@@ -891,6 +891,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<bool>("Disabled")
                         .HasColumnType("boolean");
 
+                    b.Property<decimal?>("HourlyPrice")
+                        .HasColumnType("numeric");
+
                     b.Property<int>("HowManyRented")
                         .HasColumnType("integer");
 
@@ -1080,6 +1083,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<DateTime>("EndDateUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("HoursRented")
+                        .HasColumnType("integer");
+
                     b.Property<string>("IdempotencyKey")
                         .HasColumnType("text");
 
@@ -1111,6 +1117,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<string>("PaymentStatus")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("RentalType")
+                        .HasColumnType("integer");
 
                     b.Property<decimal?>("ReturnDepositRefund")
                         .HasColumnType("numeric");
@@ -1169,6 +1178,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<decimal>("PricePerDay")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("PricePerHour")
+                        .HasColumnType("numeric");
 
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid");
