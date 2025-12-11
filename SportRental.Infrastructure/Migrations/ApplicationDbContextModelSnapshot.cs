@@ -1086,6 +1086,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<bool>("IsEmailSent")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsSmsConfirmationSent")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsSmsConfirmed")
                         .HasColumnType("boolean");
 
