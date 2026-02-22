@@ -1108,6 +1108,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<bool>("IsEmailSent")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsReminderSmsSent")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsSmsConfirmationSent")
                         .HasColumnType("boolean");
 
@@ -1133,6 +1136,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<string>("PaymentStatus")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<DateTime?>("ReminderSmsSentAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("RentalType")
                         .HasColumnType("integer");
