@@ -497,6 +497,9 @@ namespace SportRental.Infrastructure.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<bool>("ReviewEmailsOptOut")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -1132,6 +1135,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<Guid?>("IssuedByEmployeeId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("LastReviewRequestSentAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Notes")
                         .HasColumnType("text");
 
@@ -1163,6 +1169,9 @@ namespace SportRental.Infrastructure.Migrations
 
                     b.Property<Guid?>("ReturnedByEmployeeId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("ReviewRequestCount")
+                        .HasColumnType("integer");
 
                     b.Property<int>("Source")
                         .HasColumnType("integer");
