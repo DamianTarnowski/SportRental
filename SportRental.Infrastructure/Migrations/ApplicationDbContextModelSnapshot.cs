@@ -1111,6 +1111,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<bool>("IsEmailSent")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsReminderEmailSent")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsReminderSmsSent")
                         .HasColumnType("boolean");
 
@@ -1139,6 +1142,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<string>("PaymentStatus")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<DateTime?>("ReminderEmailSentAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("ReminderSmsSentAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -1294,6 +1300,52 @@ namespace SportRental.Infrastructure.Migrations
                     b.HasIndex("RentalId");
 
                     b.ToTable("RentalItems");
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.RentalReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsHidden")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("PriceScore")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("QualityScore")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RentalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ServiceScore")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("RentalId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "CreatedAtUtc");
+
+                    b.ToTable("RentalReviews");
                 });
 
             modelBuilder.Entity("SportRental.Infrastructure.Domain.ReservationHold", b =>
@@ -1695,6 +1747,33 @@ namespace SportRental.Infrastructure.Migrations
                     b.Navigation("Product");
 
                     b.Navigation("Rental");
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.RentalReview", b =>
+                {
+                    b.HasOne("SportRental.Infrastructure.Domain.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportRental.Infrastructure.Domain.Rental", "Rental")
+                        .WithMany()
+                        .HasForeignKey("RentalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SportRental.Infrastructure.Domain.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Rental");
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("SportRental.Infrastructure.Domain.SmsConfirmation", b =>
