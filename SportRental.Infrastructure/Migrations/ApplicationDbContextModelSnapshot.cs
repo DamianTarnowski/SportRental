@@ -1105,6 +1105,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<DateTime>("EndDateUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("FinalReminderSentAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int?>("HoursRented")
                         .HasColumnType("integer");
 
@@ -1112,6 +1115,9 @@ namespace SportRental.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.Property<bool>("IsEmailSent")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsFinalReminderSent")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsReminderEmailSent")
