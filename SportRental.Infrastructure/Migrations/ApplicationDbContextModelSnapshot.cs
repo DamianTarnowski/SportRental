@@ -1317,6 +1317,43 @@ namespace SportRental.Infrastructure.Migrations
                     b.ToTable("RentalItems");
                 });
 
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.RentalItemReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RentalItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RentalReviewId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("RentalItemId");
+
+                    b.HasIndex("RentalReviewId", "RentalItemId")
+                        .IsUnique();
+
+                    b.ToTable("RentalItemReviews");
+                });
+
             modelBuilder.Entity("SportRental.Infrastructure.Domain.RentalReview", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1764,6 +1801,33 @@ namespace SportRental.Infrastructure.Migrations
                     b.Navigation("Rental");
                 });
 
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.RentalItemReview", b =>
+                {
+                    b.HasOne("SportRental.Infrastructure.Domain.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportRental.Infrastructure.Domain.RentalItem", "RentalItem")
+                        .WithMany()
+                        .HasForeignKey("RentalItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportRental.Infrastructure.Domain.RentalReview", "RentalReview")
+                        .WithMany("ItemReviews")
+                        .HasForeignKey("RentalReviewId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+
+                    b.Navigation("RentalItem");
+
+                    b.Navigation("RentalReview");
+                });
+
             modelBuilder.Entity("SportRental.Infrastructure.Domain.RentalReview", b =>
                 {
                     b.HasOne("SportRental.Infrastructure.Domain.Customer", "Customer")
@@ -1823,6 +1887,11 @@ namespace SportRental.Infrastructure.Migrations
             modelBuilder.Entity("SportRental.Infrastructure.Domain.Rental", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.RentalReview", b =>
+                {
+                    b.Navigation("ItemReviews");
                 });
 #pragma warning restore 612, 618
         }
