@@ -503,6 +503,28 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
+                    b.Property<double>("TrustAverageScore")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("TrustCompletedRentalsCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TrustIncidentCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TrustLevel")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("TrustLevelCalculatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("TrustLevelManualOverride")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TrustLevelManualReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "Email");
@@ -512,6 +534,45 @@ namespace SportRental.Infrastructure.Migrations
                     b.HasIndex("TenantId", "PhoneNumber");
 
                     b.ToTable("Customers");
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.CustomerReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CommunicationScore")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ConditionScore")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RentalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("TimelinessScore")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RentalId")
+                        .IsUnique();
+
+                    b.HasIndex("CustomerId", "CreatedAtUtc");
+
+                    b.HasIndex("TenantId", "CreatedAtUtc");
+
+                    b.ToTable("CustomerReviews");
                 });
 
             modelBuilder.Entity("SportRental.Infrastructure.Domain.Employee", b =>
@@ -1674,6 +1735,33 @@ namespace SportRental.Infrastructure.Migrations
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.CustomerReview", b =>
+                {
+                    b.HasOne("SportRental.Infrastructure.Domain.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportRental.Infrastructure.Domain.Rental", "Rental")
+                        .WithMany()
+                        .HasForeignKey("RentalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SportRental.Infrastructure.Domain.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Rental");
 
                     b.Navigation("Tenant");
                 });
