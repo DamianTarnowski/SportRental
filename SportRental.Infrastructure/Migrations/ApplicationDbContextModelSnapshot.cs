@@ -267,6 +267,91 @@ namespace SportRental.Infrastructure.Migrations
                     b.ToTable("AuditLogs");
                 });
 
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.BusinessHoursDay", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DayOfWeek")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsClosed")
+                        .HasColumnType("boolean");
+
+                    b.Property<TimeOnly?>("OpenFrom")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<TimeOnly?>("OpenTo")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<Guid>("ScheduleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ScheduleId", "DayOfWeek")
+                        .IsUnique();
+
+                    b.ToTable("BusinessHoursDays", (string)null);
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.BusinessHoursException", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<TimeOnly?>("CustomClose")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<TimeOnly?>("CustomOpen")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsClosed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("BusinessHoursExceptions", (string)null);
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.BusinessHoursSchedule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique();
+
+                    b.ToTable("BusinessHoursSchedules", (string)null);
+                });
+
             modelBuilder.Entity("SportRental.Infrastructure.Domain.ChatConversation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1898,6 +1983,39 @@ namespace SportRental.Infrastructure.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.BusinessHoursDay", b =>
+                {
+                    b.HasOne("SportRental.Infrastructure.Domain.BusinessHoursSchedule", "Schedule")
+                        .WithMany("Days")
+                        .HasForeignKey("ScheduleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Schedule");
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.BusinessHoursException", b =>
+                {
+                    b.HasOne("SportRental.Infrastructure.Domain.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.BusinessHoursSchedule", b =>
+                {
+                    b.HasOne("SportRental.Infrastructure.Domain.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("SportRental.Infrastructure.Domain.ChatConversation", b =>
                 {
                     b.HasOne("SportRental.Infrastructure.Domain.Tenant", "Tenant")
@@ -2163,6 +2281,11 @@ namespace SportRental.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.BusinessHoursSchedule", b =>
+                {
+                    b.Navigation("Days");
                 });
 
             modelBuilder.Entity("SportRental.Infrastructure.Domain.ChatConversation", b =>
