@@ -692,6 +692,10 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<bool>("ReviewEmailsOptOut")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Tags")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -1921,6 +1925,13 @@ namespace SportRental.Infrastructure.Migrations
 
                     b.Property<bool>("IsHidden")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("OwnerReply")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime?>("OwnerReplyAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("PriceScore")
                         .HasColumnType("integer");
