@@ -584,6 +584,10 @@ namespace SportRental.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<string>("PostalCode")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("REGON")
                         .HasMaxLength(14)
                         .HasColumnType("character varying(14)");
