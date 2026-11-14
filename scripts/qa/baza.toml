@@ -22,6 +22,7 @@ timeout_seconds = 600
 [template.fill.env]
 ASPNETCORE_ENVIRONMENT = "Testing"
 DataProtection__KeysDirectory = "/tmp/sportrental-template-dpkeys"
+Storage__Provider = "AppData"
 Storage__RootPath = "/tmp/sportrental-template-files"
 BackgroundServices__Enabled = "false"
 Email__Smtp__Enabled = "false"

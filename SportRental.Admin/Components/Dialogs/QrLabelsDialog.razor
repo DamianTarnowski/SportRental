@@ -15,32 +15,17 @@
     </TitleContent>
     <DialogContent>
         <MudStack Spacing="3">
-            @* 
-                UWAGA: Generowanie etykiet QR Code jest zachowane w kodzie (metoda GenerateLabelsAsync),
-                ale wyłączone z interfejsu ze względów bezpieczeństwa — kody QR mogą być łatwo
-                podmienione (phishing, przekierowanie na złośliwe strony). Kody kreskowe Code 128
-                są bezpieczniejsze w środowisku wypożyczalni sprzętu.
-                Aby przywrócić QR, odkomentuj toggle poniżej i zmień _useBarcode na false.
-            *@
-            @* <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-                <MudText Typo="Typo.subtitle2">Typ kodu:</MudText>
-                <MudToggleGroup T="bool" @bind-Value="_useBarcode" Color="Color.Primary" Rounded="true" CheckMark="true">
-                    <MudToggleItem T="bool" Value="false" Text="QR Code" />
-                    <MudToggleItem T="bool" Value="true" Text="Kod kreskowy" />
-                </MudToggleGroup>
-            </MudStack> *@
-
             <!-- Label Size Selection -->
             <MudSelect T="LabelSize" @bind-Value="_selectedSize" Label="Rozmiar etykiet" Variant="Variant.Outlined">
                 <MudSelectItem Value="LabelSize.Small">Małe (38×30mm) - 45 na stronę</MudSelectItem>
                 <MudSelectItem Value="LabelSize.Medium">Średnie (62×50mm) - 15 na stronę</MudSelectItem>
                 <MudSelectItem Value="LabelSize.Large">Duże (92×70mm) - 8 na stronę</MudSelectItem>
             </MudSelect>
-            
+
             <!-- Product Selection -->
             <MudText Typo="Typo.subtitle2" Class="mt-2">Wybierz produkty:</MudText>
-            
-            <MudPaper Elevation="0" Class="pa-2" Style="max-height: 300px; overflow-y: auto; border: 1px solid var(--mud-palette-lines-default); border-radius: 4px;">
+
+            <MudPaper Elevation="0" Outlined="true" Class="pa-2" Style="max-height: 300px; overflow-y: auto; border-radius: 8px;">
                 @if (Products == null || !Products.Any())
                 {
                     <MudText Color="Color.Secondary" Class="pa-2">Brak produktów</MudText>
@@ -54,8 +39,8 @@
                             <MudListItem @key="product.Id">
                                 <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Style="width: 100%;">
                                     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-                                        <MudCheckBox T="bool" Value="isSelected" 
-                                                     ValueChanged="(val) => ToggleProduct(product, val)" 
+                                        <MudCheckBox T="bool" Value="isSelected"
+                                                     ValueChanged="(val) => ToggleProduct(product, val)"
                                                      Color="Color.Primary" />
                                         <MudStack Spacing="0">
                                             <MudText Typo="Typo.body2" Class="fw-bold">@product.Name</MudText>
@@ -66,8 +51,8 @@
                                     </MudStack>
                                     @if (isSelected)
                                     {
-                                        <MudNumericField T="int" @bind-Value="_selectedProducts[product.Id]" 
-                                                         Label="Ilość" Variant="Variant.Outlined" 
+                                        <MudNumericField T="int" @bind-Value="_selectedProducts[product.Id]"
+                                                         Label="Ilość" Variant="Variant.Outlined"
                                                          Min="1" Max="100" Style="width: 80px;"
                                                          Margin="Margin.Dense" />
                                     }
@@ -77,20 +62,20 @@
                     </MudList>
                 }
             </MudPaper>
-            
+
             <!-- Summary -->
             <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
                 <MudText Typo="Typo.body2">
-                    Wybrano <strong>@_selectedProducts.Count</strong> produktów, 
+                    Wybrano <strong>@_selectedProducts.Count</strong> produktów,
                     łącznie <strong>@_selectedProducts.Values.Sum()</strong> etykiet
                 </MudText>
             </MudAlert>
-            
+
             <!-- Preview -->
             @if (_selectedProducts.Any())
             {
                 <MudExpansionPanels>
-                    <MudExpansionPanel Text="Podgląd etykiety" IsInitiallyExpanded="false">
+                    <MudExpansionPanel Text="Podgląd etykiety" Expanded="_previewExpanded" ExpandedChanged="(v) => _previewExpanded = v">
                         <div class="label-preview">
                             <div class="label-preview-barcode">
                                 @if (!string.IsNullOrWhiteSpace(_previewBarcodeImage))
@@ -120,7 +105,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_isGenerating">Anuluj</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" 
+        <MudButton Variant="Variant.Filled" Color="Color.Primary"
                    OnClick="GenerateLabels" Disabled="!_selectedProducts.Any() || _isGenerating"
                    StartIcon="@(_isGenerating ? null : Icons.Material.Filled.Download)">
             @if (_isGenerating)
@@ -146,7 +131,7 @@
         border-radius: 8px;
         background: var(--mud-palette-background-grey);
     }
-    
+
     .label-preview-barcode {
         width: min(100%, 240px);
         min-width: 180px;
@@ -185,20 +170,18 @@
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
-    
+
     [Parameter] public IEnumerable<Product>? Products { get; set; }
     [Parameter] public IEnumerable<Guid>? PreselectedProductIds { get; set; }
-    
+
     private LabelSize _selectedSize = LabelSize.Medium;
     private Dictionary<Guid, int> _selectedProducts = new();
     private bool _isGenerating;
+    private bool _previewExpanded;
     private Product? _previewProduct;
     private string? _previewBarcodeImage;
     private string? _previewBarcodeData;
-    // BEZPIECZEŃSTWO: Kody QR wyłączone — używamy wyłącznie kodów kreskowych Code 128.
-    // Kod QR generowania (GenerateLabelsAsync) pozostaje w kodzie na wypadek przyszłej potrzeby.
-    private bool _useBarcode = true; // zawsze true — QR wyłączone z UI
-    
+
     protected override async Task OnParametersSetAsync()
     {
         if (PreselectedProductIds != null)
@@ -214,7 +197,7 @@
 
         await RefreshPreviewAsync();
     }
-    
+
     private async Task ToggleProduct(Product product, bool selected)
     {
         if (selected)
@@ -228,31 +211,27 @@
 
         await RefreshPreviewAsync();
     }
-    
+
     private async Task GenerateLabels()
     {
         if (!_selectedProducts.Any() || Products == null)
             return;
-        
+
         _isGenerating = true;
-        StateHasChanged();
-        
+
         try
         {
             var productsWithQuantities = Products
                 .Where(p => _selectedProducts.ContainsKey(p.Id))
                 .Select(p => (p, _selectedProducts[p.Id]))
                 .ToList();
-            
-            var pdfBytes = _useBarcode
-                ? await LabelGenerator.GenerateBarcodeLabelAsync(productsWithQuantities, _selectedSize)
-                : await LabelGenerator.GenerateLabelsAsync(productsWithQuantities, _selectedSize);
-            
-            // Download the PDF
-            var codeType = _useBarcode ? "barcode" : "qr";
-            var fileName = $"etykiety-{codeType}-{DateTime.Now:yyyyMMdd-HHmmss}.pdf";
+
+            // Code 128 barcodes only (QR codes disabled in UI per security policy)
+            var pdfBytes = await LabelGenerator.GenerateBarcodeLabelAsync(productsWithQuantities, _selectedSize);
+
+            var fileName = $"etykiety-barcode-{DateTime.Now:yyyyMMdd-HHmmss}.pdf";
             await DownloadFile(pdfBytes, fileName, "application/pdf");
-            
+
             Snackbar.Add($"Wygenerowano {_selectedProducts.Values.Sum()} etykiet", Severity.Success);
             MudDialog.Close(DialogResult.Ok(true));
         }
@@ -263,15 +242,21 @@
         finally
         {
             _isGenerating = false;
-            StateHasChanged();
         }
     }
-    
+
     private async Task DownloadFile(byte[] fileBytes, string fileName, string contentType)
     {
         using var stream = new MemoryStream(fileBytes);
         using var streamRef = new DotNetStreamReference(stream);
-        await JS.InvokeVoidAsync("downloadFileFromStream", fileName, contentType, streamRef);
+        try
+        {
+            await JS.InvokeVoidAsync("downloadFileFromStream", fileName, contentType, streamRef);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException)
+        {
+            _ = ex;
+        }
     }
 
     private async Task RefreshPreviewAsync()
@@ -288,6 +273,6 @@
         _previewBarcodeData = BarcodeGenerator.GenerateProductBarcodeData(_previewProduct.Id, _previewProduct.Sku);
         _previewBarcodeImage = await BarcodeGenerator.GenerateBarcodeAsync(_previewBarcodeData, 520, 140);
     }
-    
+
     private void Cancel() => MudDialog.Cancel();
 }

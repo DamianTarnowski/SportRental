@@ -11,7 +11,7 @@
             @if (_breakpoint < Breakpoint.Md)
             {
                 <MudIconButton Icon="@Icons.Material.Filled.Menu"
-                               Title="Otwórz/zamknij menu"
+                               title="Otwórz/zamknij menu"
                                aria-label="Otwórz/zamknij menu"
                                Color="Color.Default"
                                Edge="Edge.Start"
@@ -21,7 +21,7 @@
     </AuthorizeView>
     <a href="/" class="rs-brand" style="text-decoration:none;">
         <svg class="rs-brand-mark" viewBox="0 0 100 100" aria-hidden="true">
-            <circle cx="50" cy="50" r="48" fill="#F96167" />
+            <circle cx="50" cy="50" r="48" fill="#C83645" />
             <text x="50" y="72" font-family="Outfit, Inter, system-ui, sans-serif" font-size="64" font-weight="900" text-anchor="middle" fill="#FFFFFF">R</text>
         </svg>
         <span class="rs-brand-word">RentSpot<span class="rs-brand-dot">.</span></span>
@@ -80,7 +80,6 @@
             </div>
         </NotAuthorized>
     </AuthorizeView>
-    @* NXRE 2/3: banner trybu DEMO żeby tester wiedział że SMS/Email są symulowane *@
     <AuthorizeView Context="demoCtx">
         <Authorized>
             @if (IsDemoUser(demoCtx))
@@ -118,7 +117,7 @@
                    Elevation="0"
                    Variant="@(_breakpoint >= Breakpoint.Md ? DrawerVariant.Responsive : DrawerVariant.Temporary)"
                    Breakpoint="Breakpoint.Md"
-                   Class="pt-14 rs-drawer"
+                   Class="py-2 rs-drawer"
                    Width="248px">
             <NavMenu />
         </MudDrawer>
@@ -222,8 +221,6 @@
         display: flex;
         align-items: center;
     }
-    /* Feedback #1: globalny .mud-input-control{margin-bottom:1rem} (admin-theme.css) wyciekał na
-       input searcha w top-barze i wypychał go ~8px nad środek. Zerujemy dolny margines tylko tutaj. */
     .rs-topbar-search .mud-input-control { margin-bottom: 0; }
     .rs-topbar-search-input .mud-input-control-input-container { background: transparent !important; }
     .rs-search-hit {
@@ -247,7 +244,7 @@
     [data-theme="dark"] .rs-search-hit-sub,
     .mud-theme-dark .rs-search-hit-sub { color: rgba(232,235,245,0.65); }
 
-    /* NXRE 2/3: chip TRYB DEMO w topbar */
+    /* Chip TRYB DEMO w topbar */
     .rs-demo-chip {
         margin-right: 0.5rem;
         font-weight: 700 !important;
@@ -256,20 +253,16 @@
     @@media (max-width: 600px) {
         .rs-demo-chip .mud-chip-content { padding-inline: 0.3rem; font-size: 0.65rem; letter-spacing: 0.02em; }
         .rs-demo-chip { margin-right: 0.25rem; }
-        /* AppBar — ścieśnij gap żeby ostatnie ikony nie wypadały poza viewport iPhone 14 (390px) */
         .rs-appbar.mud-appbar { padding-left: 6px !important; padding-right: 6px !important; gap: 4px !important; }
         .rs-appbar.mud-appbar > * { margin-left: 0 !important; }
         .rs-brand { margin-left: 4px; gap: 6px; }
         .rs-brand-word { font-size: 1.05rem; }
-        /* Widok klienta — na bardzo wąskich ukryj external icon, zostaw tylko eye + zmniejsz padding */
         .rs-client-preview { padding: 0.3rem 0.4rem; margin-right: 0.25rem; }
     }
     @@media (max-width: 480px) {
-        /* iPhone 14 / SE — TRYB DEMO chip skróć do "DEMO" via CSS pseudo (oryginalny tekst hidden) */
         .rs-demo-chip .mud-chip-content { font-size: 0; padding-inline: 0.25rem; }
         .rs-demo-chip .mud-chip-content::after { content: "DEMO"; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.02em; }
         .rs-demo-chip .mud-chip-icon { margin-right: 0 !important; }
-        /* Widok klienta — kompletnie ukryj, eye icon nie jest krytyczny na mobile (Owner i tak głównie używa na desktop) */
         .rs-client-preview { display: none !important; }
     }
 </style>
@@ -278,8 +271,6 @@
     private bool _drawerOpen = true;
     private Breakpoint _breakpoint = Breakpoint.Md;
 
-    /// NXRE 2/3: banner DEMO — wystarczy sprawdzić email konwencji demo+xxx@rentspot.eu
-    /// bez DB hit. Faktyczna konfiguracja IsDemoUser sprawdzana w sender decorators.
     private static bool IsDemoUser(AuthenticationState ctx)
     {
         var name = ctx.User.Identity?.Name;
@@ -295,13 +286,10 @@
     {
         _breakpoint = breakpoint;
 
-        // Na mobile drawer zamknięty domyślnie, na desktop otwarty
         if (_breakpoint < Breakpoint.Md)
         {
             _drawerOpen = false;
         }
-
-        StateHasChanged();
     }
 
     private async Task<IEnumerable<SportRental.Admin.Services.Search.SearchHit>> DoSearchAsync(string? query, CancellationToken ct)

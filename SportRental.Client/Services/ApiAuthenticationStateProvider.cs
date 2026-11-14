@@ -138,7 +138,9 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClie
         await ClearLocalUserInfoAsync();
 
         InvalidateCachedState();
+#pragma warning disable BL0013
         NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
+#pragma warning restore BL0013
     }
 
     public async Task MarkUserAsLoggedOut()

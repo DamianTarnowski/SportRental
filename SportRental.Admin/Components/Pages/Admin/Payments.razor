@@ -14,14 +14,13 @@
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-3 px-2 rs-payments-container">
     @* Header banner *@
-    <MudPaper Class="pa-4 mb-3 rs-payments-banner" Elevation="0"
-              Style="background: #1B2350; color: #E8EBF5; border-radius: 16px;">
+    <MudPaper Class="rs-page-banner pa-6 mb-4 rs-payments-banner" Elevation="0">
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
             <MudIcon Icon="@Icons.Material.Filled.Payments" Size="Size.Large" />
             <div>
-                <MudText Typo="Typo.h5" Style="font-weight: 700;">Płatności</MudText>
-                <MudText Typo="Typo.body2" Style="opacity: 0.85;">
-                    Zarządzaj statusami płatności, oznaczaj wpływy gotówkowe i wysyłaj przypomnienia.
+                <MudText Typo="Typo.h4" Style="font-weight: 700;">Płatności</MudText>
+                <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
+                    Zarządzaj statusami płatności, oznaczaj wpływy gotówkowe i wysyłaj przypomnienia
                 </MudText>
             </div>
         </MudStack>
@@ -137,10 +136,12 @@
                         {
                             <MudTooltip Text="Oznacz jako opłacone">
                                 <MudIconButton Icon="@Icons.Material.Filled.Paid" Color="Color.Success"
+                                               title="Oznacz jako opłacone" aria-label="Oznacz jako opłacone"
                                                OnClick="() => MarkPaid(row)" Size="Size.Small" />
                             </MudTooltip>
                             <MudTooltip Text="Wyślij przypomnienie SMS">
                                 <MudIconButton Icon="@Icons.Material.Filled.Sms" Color="Color.Warning"
+                                               title="Wyślij przypomnienie SMS" aria-label="Wyślij przypomnienie SMS"
                                                OnClick="() => SendPaymentReminder(row)" Size="Size.Small" />
                             </MudTooltip>
                         }
@@ -148,6 +149,7 @@
                         {
                             <MudTooltip Text="Zwrot płatności">
                                 <MudIconButton Icon="@Icons.Material.Filled.Undo" Color="Color.Error"
+                                               title="Zwrot płatności" aria-label="Zwrot płatności"
                                                OnClick="() => RefundPayment(row)" Size="Size.Small" />
                             </MudTooltip>
                         }
@@ -160,20 +162,18 @@
 
 <style>
     .rs-pay-kpi {
-        border-radius: 14px;
+        border-radius: 12px;
         background: #FFFFFF;
         border: 1px solid var(--line, #DDE2EC);
-        transition: transform 120ms;
     }
-    .rs-pay-kpi:hover { transform: translateY(-1px); }
-    .rs-pay-kpi-label { font-size: 0.75rem; color: rgba(0,0,0,0.55); text-transform: uppercase; letter-spacing: 0.04em; }
+    .rs-pay-kpi-label { font-size: 0.75rem; color: #526077; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
     .rs-pay-kpi-value { font-size: 1.6rem; font-weight: 700; margin-top: 0.25rem; }
-    .rs-pay-kpi-sub { font-size: 0.78rem; color: rgba(0,0,0,0.55); margin-top: 0.1rem; }
-    .rs-pay-kpi-pending .rs-pay-kpi-value { color: #ff9800; }
-    .rs-pay-kpi-overdue .rs-pay-kpi-value { color: #f44336; }
-    .rs-pay-kpi-paid .rs-pay-kpi-value { color: #2e7d32; }
+    .rs-pay-kpi-sub { font-size: 0.78rem; color: #526077; margin-top: 0.1rem; }
+    .rs-pay-kpi-pending .rs-pay-kpi-value { color: #B45309; }
+    .rs-pay-kpi-overdue .rs-pay-kpi-value { color: #DC2626; }
+    .rs-pay-kpi-paid .rs-pay-kpi-value { color: #047857; }
     .rs-pay-kpi-month .rs-pay-kpi-value { color: #1B2350; }
-    .rs-pay-link { color: var(--coral-600, #E04A50); text-decoration: none; font-weight: 600; }
+    .rs-pay-link { color: #C83645; text-decoration: none; font-weight: 600; }
     .rs-pay-link:hover { text-decoration: underline; }
 
     /* Mobile-friendly: filtry jako wrap chips zamiast rozjeżdżającego ButtonGroup */
@@ -197,9 +197,17 @@
     [data-theme="dark"] .rs-pay-kpi-label,
     .mud-theme-dark .rs-pay-kpi-label,
     [data-theme="dark"] .rs-pay-kpi-sub,
-    .mud-theme-dark .rs-pay-kpi-sub { color: rgba(232,235,245,0.65); }
+    .mud-theme-dark .rs-pay-kpi-sub { color: rgba(232,235,245,0.72); }
+    [data-theme="dark"] .rs-pay-kpi-pending .rs-pay-kpi-value,
+    .mud-theme-dark .rs-pay-kpi-pending .rs-pay-kpi-value { color: #FBBF24; }
+    [data-theme="dark"] .rs-pay-kpi-overdue .rs-pay-kpi-value,
+    .mud-theme-dark .rs-pay-kpi-overdue .rs-pay-kpi-value { color: #F87171; }
+    [data-theme="dark"] .rs-pay-kpi-paid .rs-pay-kpi-value,
+    .mud-theme-dark .rs-pay-kpi-paid .rs-pay-kpi-value { color: #34D399; }
     [data-theme="dark"] .rs-pay-kpi-month .rs-pay-kpi-value,
     .mud-theme-dark .rs-pay-kpi-month .rs-pay-kpi-value { color: #E8EBF5; }
+    [data-theme="dark"] .rs-pay-link,
+    .mud-theme-dark .rs-pay-link { color: #FF7A80; }
 </style>
 
 @code {

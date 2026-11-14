@@ -21,20 +21,20 @@
         <MudText Typo="Typo.h5">Adres email</MudText>
     </MudStack>
 
-    <StatusMessage Message="@message"/>
-    
+    <StatusMessage Message="@message" />
+
     <form @onsubmit="OnSendEmailVerificationAsync" @formname="send-verification" id="send-verification-form" method="post">
         <AntiforgeryToken />
     </form>
-    
+
     <EditForm Model="Input" FormName="change-email" OnValidSubmit="OnValidSubmitAsync" method="post">
         <DataAnnotationsValidator />
-        
+
         <MudGrid Spacing="3">
             <MudItem xs="12" sm="6">
-                <MudTextField Value="@email" 
-                              Label="Obecny email" 
-                              Variant="Variant.Outlined" 
+                <MudTextField Value="@email"
+                              Label="Obecny email"
+                              Variant="Variant.Outlined"
                               Disabled="true"
                               Adornment="Adornment.Start"
                               AdornmentIcon="@Icons.Material.Filled.Email"
@@ -51,8 +51,8 @@
                         <MudText Typo="Typo.caption" Color="Color.Warning">
                             <MudIcon Icon="@Icons.Material.Filled.Warning" Size="Size.Small" /> Email niezweryfikowany
                         </MudText>
-                        <MudButton Variant="Variant.Text" 
-                                   Color="Color.Primary" 
+                        <MudButton Variant="Variant.Text"
+                                   Color="Color.Primary"
                                    Size="Size.Small"
                                    form="send-verification-form"
                                    ButtonType="ButtonType.Submit">
@@ -61,10 +61,10 @@
                     </MudStack>
                 }
             </MudItem>
-            
+
             <MudItem xs="12" sm="6">
-                <MudTextField @bind-Value="Input.NewEmail" 
-                              Label="Nowy adres email" 
+                <MudTextField @bind-Value="Input.NewEmail"
+                              Label="Nowy adres email"
                               Variant="Variant.Outlined"
                               Placeholder="Wprowadź nowy email"
                               Adornment="Adornment.Start"
@@ -72,13 +72,12 @@
                               InputType="InputType.Email" />
                 <ValidationMessage For="() => Input.NewEmail" class="mud-input-helper-text" style="color: var(--mud-palette-error);" />
             </MudItem>
-            
+
             <MudItem xs="12">
-                <MudButton ButtonType="ButtonType.Submit" 
-                           Variant="Variant.Filled" 
+                <MudButton ButtonType="ButtonType.Submit"
+                           Variant="Variant.Filled"
                            Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Save"
-                           Size="Size.Large">
+                           StartIcon="@Icons.Material.Filled.Save">
                     Zmień email
                 </MudButton>
             </MudItem>
@@ -96,10 +95,12 @@
     private HttpContext HttpContext { get; set; } = default!;
 
     [SupplyParameterFromForm(FormName = "change-email")]
-    private InputModel Input { get; set; } = new();
+    private InputModel Input { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
     {
+        Input ??= new();
+
         user = await UserAccessor.GetRequiredUserAsync(HttpContext);
         email = await UserManager.GetEmailAsync(user);
         isEmailConfirmed = await UserManager.IsEmailConfirmedAsync(user);

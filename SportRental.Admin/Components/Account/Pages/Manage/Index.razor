@@ -17,23 +17,23 @@
         <MudIcon Icon="@Icons.Material.Filled.Person" Color="Color.Primary" />
         <MudText Typo="Typo.h5">Profil</MudText>
     </MudStack>
-    
+
     <StatusMessage />
 
     <EditForm Model="Input" FormName="profile" OnValidSubmit="OnValidSubmitAsync" method="post">
         <DataAnnotationsValidator />
         <MudGrid Spacing="3">
             <MudItem xs="12" sm="6">
-                <MudTextField Value="@username" 
-                              Label="Nazwa użytkownika" 
-                              Variant="Variant.Outlined" 
+                <MudTextField Value="@username"
+                              Label="Nazwa użytkownika"
+                              Variant="Variant.Outlined"
                               Disabled="true"
                               Adornment="Adornment.Start"
                               AdornmentIcon="@Icons.Material.Filled.AccountCircle" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField @bind-Value="Input.PhoneNumber" 
-                              Label="Numer telefonu" 
+                <MudTextField @bind-Value="Input.PhoneNumber"
+                              Label="Numer telefonu"
                               Variant="Variant.Outlined"
                               Placeholder="Wprowadź numer telefonu"
                               Adornment="Adornment.Start"
@@ -41,11 +41,10 @@
                 <ValidationMessage For="() => Input.PhoneNumber" class="mud-input-helper-text" style="color: var(--mud-palette-error);" />
             </MudItem>
             <MudItem xs="12">
-                <MudButton ButtonType="ButtonType.Submit" 
-                           Variant="Variant.Filled" 
+                <MudButton ButtonType="ButtonType.Submit"
+                           Variant="Variant.Filled"
                            Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Save"
-                           Size="Size.Large">
+                           StartIcon="@Icons.Material.Filled.Save">
                     Zapisz zmiany
                 </MudButton>
             </MudItem>
@@ -62,10 +61,12 @@
     private HttpContext HttpContext { get; set; } = default!;
 
     [SupplyParameterFromForm]
-    private InputModel Input { get; set; } = new();
+    private InputModel Input { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
     {
+        Input ??= new();
+
         user = await UserAccessor.GetRequiredUserAsync(HttpContext);
         username = await UserManager.GetUserNameAsync(user);
         phoneNumber = await UserManager.GetPhoneNumberAsync(user);

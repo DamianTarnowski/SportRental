@@ -3,24 +3,31 @@
 <MudStack Spacing="0">
     <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
         <MudText Typo="Typo.body1">@Label</MudText>
-        <MudText Typo="Typo.h6" Color="@GetColor()" Class="fw-bold">@Value / 10</MudText>
+        <MudText Typo="Typo.h6" Color="@GetColor()" Class="fw-bold">@_value / 10</MudText>
     </MudStack>
-    <MudSlider T="int" Min="0" Max="10" Step="1" Value="Value" ValueChanged="OnValueChanged" Color="@GetColor()" />
+    <MudSlider T="int" Min="0" Max="10" Step="1" Value="_value" ValueChanged="OnValueChanged" Color="@GetColor()" />
 </MudStack>
 
 @code {
+    private int _value;
+
     [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
     [Parameter] public int Value { get; set; }
     [Parameter] public EventCallback<int> ValueChanged { get; set; }
 
+    protected override void OnParametersSet()
+    {
+        _value = Value;
+    }
+
     private async Task OnValueChanged(int v)
     {
-        Value = v;
+        _value = v;
         if (ValueChanged.HasDelegate)
             await ValueChanged.InvokeAsync(v);
     }
 
-    private Color GetColor() => Value switch
+    private Color GetColor() => _value switch
     {
         >= 8 => Color.Success,
         >= 5 => Color.Warning,

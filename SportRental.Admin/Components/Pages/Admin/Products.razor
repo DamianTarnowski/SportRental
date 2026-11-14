@@ -14,6 +14,9 @@
 @inject IJSRuntime JS
 @inject SportRental.Admin.Services.Ai.IProductAiAssistant ProductAi
 @inject IHttpClientFactory HttpClientFactory
+
+<PageTitle>Produkty — RentSpot</PageTitle>
+
 @if (_isMobile)
 {
     @* ==================== MOBILE UI ==================== *@
@@ -24,6 +27,8 @@
                 <MudText Typo="Typo.h6" Style="font-weight: 700;">Produkty</MudText>
                 <MudIconButton Icon="@Icons.Material.Filled.Add" 
                                Color="Color.Inherit" 
+                               title="Dodaj produkt"
+                               aria-label="Dodaj produkt"
                                OnClick="CreateNew" />
             </div>
         </MudPaper>
@@ -36,7 +41,7 @@
                       AdornmentIcon="@Icons.Material.Filled.Search" 
                       Clearable="true"
                       Variant="Variant.Outlined"
-                      Dense="true"
+                      Margin="Margin.Dense"
                       Class="mb-2" />
         
         @* Filtry mobilne - chipy *@
@@ -57,7 +62,9 @@
             </MudChip>
             <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
                            Size="Size.Small"
-                           OnClick="() => InvokeAsync(StateHasChanged)" />
+                           title="Odśwież listę produktów"
+                           aria-label="Odśwież listę produktów"
+                           OnClick="ReloadProductsAsync" />
         </div>
 
         @if (!filtered.Any())
@@ -70,7 +77,7 @@
             <MudStack Spacing="1">
                 @foreach (var product in filtered)
                 {
-                    <MudCard Elevation="2" Style="@($"border-radius: 10px;{(IsCurrentlyRented(product.Id) ? " border-left: 3px solid #ff9800;" : "")}")">
+                    <MudCard Elevation="0" Outlined="true" Style="@($"border-radius: 10px;{(IsCurrentlyRented(product.Id) ? " border-left: 3px solid #D97706;" : "")}")">
                         <MudCardContent Class="pa-2">
                             <div class="d-flex align-center gap-2">
                                 @if (!string.IsNullOrEmpty(product.ImageUrl))
@@ -135,26 +142,27 @@ else
                 </MudStack>
                 <MudStack Row="true" Spacing="2">
                     <MudButton Variant="Variant.Outlined" 
-                               Color="Color.Surface" 
+                               Color="Color.Inherit" 
                                StartIcon="@Icons.Material.Filled.ViewWeek"
                                OnClick="() => OpenBarcodeLabelsDialog()"
                                Size="Size.Large"
-                               Class="rounded-pill px-4">
+                               Style="border-color: rgba(255,255,255,0.45); color: #FFFFFF;"
+                               Class="rounded-lg px-4">
                         Etykiety kodów
                     </MudButton>
                     <MudButton Variant="Variant.Filled" 
-                               Color="Color.Surface" 
+                               Color="Color.Primary" 
                                StartIcon="@Icons.Material.Filled.Add"
                                OnClick="CreateNew"
                                Size="Size.Large"
-                               Class="rounded-pill px-6">
+                               Class="rounded-lg px-6">
                         Nowy produkt
                     </MudButton>
                 </MudStack>
             </MudStack>
         </MudPaper>
         
-        <MudCard Elevation="4" Class="mb-4" Style="border-radius: 16px;">
+        <MudCard Elevation="0" Outlined="true" Class="mb-4" Style="border-radius: 12px;">
             <MudCardContent Class="pa-4">
                 <MudGrid Class="mud-align-end" Spacing="3">
                     <MudItem xs="12" md="4">
@@ -185,12 +193,16 @@ else
                             <MudTooltip Text="Odśwież listę produktów">
                                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
                                                Color="Color.Primary" 
-                                               OnClick="() => InvokeAsync(StateHasChanged)"
+                                               title="Odśwież listę produktów"
+                                               aria-label="Odśwież listę produktów"
+                                               OnClick="ReloadProductsAsync"
                                                Size="Size.Large" />
                             </MudTooltip>
                             <MudTooltip Text="Widok siatki/lista">
                                 <MudIconButton Icon="@(gridView ? Icons.Material.Filled.ViewList : Icons.Material.Filled.GridView)" 
                                                Color="Color.Primary" 
+                                               title="Zmień widok siatki/listy"
+                                               aria-label="Zmień widok siatki/listy"
                                                OnClick="() => gridView = !gridView"
                                                Size="Size.Large" />
                             </MudTooltip>
@@ -202,7 +214,7 @@ else
 
         @if (!filtered.Any())
         {
-            <MudCard Elevation="2" Class="text-center pa-8" Style="border-radius: 16px;">
+            <MudCard Elevation="0" Outlined="true" Class="text-center pa-8" Style="border-radius: 12px;">
                 <MudCardContent>
                     <MudIcon Icon="@Icons.Material.Filled.SearchOff" Size="Size.Large" Color="Color.Default" Class="mb-3" />
                     <MudText Typo="Typo.h6" Color="Color.Default">Brak produktów do wyświetlenia</MudText>
@@ -218,14 +230,14 @@ else
                     @foreach (var product in filtered)
                     {
                         <MudItem xs="12" sm="6" md="4" lg="3">
-                            <MudCard Elevation="6" Class="product-card h-100" Style="@($"border-radius: 16px; transition: all 0.3s ease;{(IsCurrentlyRented(product.Id) ? " border: 2px solid #ff9800;" : "")}")">
+                            <MudCard Elevation="0" Outlined="true" Class="product-card h-100" Style="@($"border-radius: 12px;{(IsCurrentlyRented(product.Id) ? " border: 2px solid #D97706;" : "")}")">
                                 @if (!string.IsNullOrEmpty(product.ImageUrl))
                                 {
-                                    <MudCardMedia Image="@product.ImageUrl" Height="200" Style="border-radius: 16px 16px 0 0;" />
+                                    <MudCardMedia Image="@product.ImageUrl" Height="200" Style="border-radius: 12px 12px 0 0;" />
                                 }
                                 else
                                 {
-                                    <MudPaper Height="200px" Class="d-flex align-center justify-center" Style="background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%); border-radius: 16px 16px 0 0;">
+                                    <MudPaper Elevation="0" Height="200px" Class="d-flex align-center justify-center" Style="background: var(--mud-palette-background-grey); border-radius: 12px 12px 0 0;">
                                         <MudIcon Icon="@GetProductIcon(product.Category)" Size="Size.Large" Color="Color.Primary" />
                                     </MudPaper>
                                 }
@@ -453,7 +465,7 @@ else
 <MudDialog @bind-Visible="dialogOpen" Options="@productDialogOptions">
     <TitleContent>
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
-            <MudAvatar Color="Color.Info" Size="Size.Large" Style="background: linear-gradient(135deg, #4fc3f7 0%, #29b6f6 100%);">
+            <MudAvatar Color="Color.Primary" Size="Size.Large">
                 <MudIcon Icon="@Icons.Material.Filled.Inventory2" />
             </MudAvatar>
             <div>
@@ -469,7 +481,7 @@ else
     <DialogContent>
         <MudStack Spacing="4" Class="pa-2">
             @* SEKCJA: PODSTAWOWE INFORMACJE *@
-            <MudPaper Elevation="0" Class="pa-4" Style="border-radius: 16px; background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);">
+            <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                 <MudStack Spacing="3">
                     <MudStack Row="true" Class="mud-align-center" Spacing="2">
                         <MudIcon Icon="@Icons.Material.Filled.Info" Color="Color.Primary" />
@@ -484,16 +496,16 @@ else
                                        Adornment="Adornment.Start"
                                        AdornmentIcon="@Icons.Material.Filled.Category"
                                        Class="rounded-lg">
-                                <MudSelectItem Value="@("Narty")">🎿 Narty</MudSelectItem>
-                                <MudSelectItem Value="@("Snowboard")">🏂 Snowboard</MudSelectItem>
-                                <MudSelectItem Value="@("Buty narciarskie")">👟 Buty narciarskie</MudSelectItem>
-                                <MudSelectItem Value="@("Buty snowboardowe")">👢 Buty snowboardowe</MudSelectItem>
-                                <MudSelectItem Value="@("Kije")">🥢 Kije</MudSelectItem>
-                                <MudSelectItem Value="@("Kask")">⛑️ Kask</MudSelectItem>
-                                <MudSelectItem Value="@("Gogle")">🥽 Gogle</MudSelectItem>
-                                <MudSelectItem Value="@("Rower")">🚴 Rower</MudSelectItem>
-                                <MudSelectItem Value="@("SUP")">🏄 SUP</MudSelectItem>
-                                <MudSelectItem Value="@("Kajak")">🛶 Kajak</MudSelectItem>
+                                <MudSelectItem Value="@("Narty")">Narty</MudSelectItem>
+                                <MudSelectItem Value="@("Snowboard")">Snowboard</MudSelectItem>
+                                <MudSelectItem Value="@("Buty narciarskie")">Buty narciarskie</MudSelectItem>
+                                <MudSelectItem Value="@("Buty snowboardowe")">Buty snowboardowe</MudSelectItem>
+                                <MudSelectItem Value="@("Kije")">Kije</MudSelectItem>
+                                <MudSelectItem Value="@("Kask")">Kask</MudSelectItem>
+                                <MudSelectItem Value="@("Gogle")">Gogle</MudSelectItem>
+                                <MudSelectItem Value="@("Rower")">Rower</MudSelectItem>
+                                <MudSelectItem Value="@("SUP")">SUP</MudSelectItem>
+                                <MudSelectItem Value="@("Kajak")">Kajak</MudSelectItem>
                                 <MudSelectItem Value="@("Inne")">Inne</MudSelectItem>
                             </MudSelect>
                         </MudItem>
@@ -578,7 +590,7 @@ else
             </MudPaper>
 
             @* SEKCJA: CENA I DOSTĘPNOŚĆ *@
-            <MudPaper Elevation="0" Class="pa-4" Style="border-radius: 16px; background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);">
+            <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                 <MudStack Spacing="3">
                     <MudStack Row="true" Class="mud-align-center" Spacing="2">
                         <MudIcon Icon="@Icons.Material.Filled.AttachMoney" Color="Color.Success" />
@@ -621,7 +633,7 @@ else
             </MudPaper>
 
             @* SEKCJA: ZDJĘCIE *@
-            <MudPaper Elevation="0" Class="pa-4" Style="border-radius: 16px; background: linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%);">
+            <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                 <MudStack Spacing="3">
                     <MudStack Row="true" Class="mud-align-center" Spacing="2">
                         <MudIcon Icon="@Icons.Material.Filled.Image" Color="Color.Warning" />
@@ -630,7 +642,7 @@ else
                     
                     @if (!string.IsNullOrEmpty(model.ImageUrl))
                     {
-                        <MudPaper Elevation="2" Class="pa-3" Style="border-radius: 12px; background: white;">
+                        <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 12px;">
                             <MudStack Row="true" Spacing="3" Class="mud-align-center">
                                 <MudImage Src="@model.ImageUrl" 
                                           Alt="@model.Name" 
@@ -683,7 +695,7 @@ else
                                     </MudText>
                                 </div>
                                 <MudTextField @bind-Value="_aiHint" Placeholder="Dodatkowy kontekst (opcjonalnie)"
-                                              Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense"
                                               Style="max-width: 240px;" />
                                 <MudButton Variant="Variant.Filled" Color="Color.Primary"
                                            StartIcon="@Icons.Material.Filled.AutoFixHigh"
@@ -704,7 +716,7 @@ else
             </MudPaper>
 
             @* SEKCJA: KOD KRESKOWY *@
-            <MudPaper Elevation="0" Class="pa-4" Style="border-radius: 16px; background: linear-gradient(135deg, #f3e5f5 0%, #e1bee7 100%);">
+            <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                 <MudStack Spacing="3">
                     <MudStack Row="true" Class="mud-align-center" Spacing="2">
                         <MudIcon Icon="@Icons.Material.Filled.ViewWeek" Color="Color.Secondary" />
@@ -721,7 +733,7 @@ else
                     else
                     {
                         <MudStack Row="true" Spacing="4" AlignItems="AlignItems.Center" Class="flex-wrap">
-                            <MudPaper Elevation="2"
+                            <MudPaper Elevation="0" Outlined="true"
                                       Class="pa-3"
                                       Style="border-radius: 12px; background: white; cursor: pointer; min-width: 280px;"
                                       @onclick="() => ShowProductBarcode(model)">
@@ -778,7 +790,7 @@ else
         </MudStack>
     </DialogContent>
     <DialogActions>
-        <MudPaper Elevation="0" Class="pa-4 mud-width-full" Style="background: #f5f5f5; border-top: 1px solid #e0e0e0;">
+        <MudPaper Elevation="0" Class="pa-4 mud-width-full" Style="border-top: 1px solid var(--mud-palette-lines-default);">
             <MudStack Row="true" Class="mud-width-full mud-justify-space-between">
                 <MudButton Variant="Variant.Text" 
                            Color="Color.Default"
@@ -791,7 +803,7 @@ else
                            StartIcon="@Icons.Material.Filled.Save"
                            Disabled="@(string.IsNullOrWhiteSpace(model.Name) || string.IsNullOrWhiteSpace(model.Sku))"
                            OnClick="Save"
-                           Class="rounded-pill px-6">
+                           Class="rounded-lg px-6">
                     @(model.Id == Guid.Empty ? "Dodaj produkt" : "Zapisz zmiany")
                 </MudButton>
             </MudStack>
@@ -802,13 +814,22 @@ else
 <MudBreakpointProvider OnBreakpointChanged="OnBreakpointChanged" />
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     // ==================== BREAKPOINT ====================
     private bool _isMobile = false;
+    private bool _jsReady = false;
     
     private void OnBreakpointChanged(Breakpoint breakpoint)
     {
         _isMobile = breakpoint < Breakpoint.Md;
-        StateHasChanged();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            _jsReady = true;
     }
 
     // ==================== DATA ====================
@@ -824,7 +845,6 @@ else
     private bool dialogOpen;
     private readonly DialogOptions productDialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
     private Product model = new();
-    private string? _selectedImageName;
     private string? _currentProductBarcodePreview;
     private string? _currentProductBarcodeData;
 
@@ -853,12 +873,16 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        // Pobierz TenantId z AuthenticationState (działa po SignalR reconnect)
+        await ReloadProductsAsync();
+    }
+
+    private async Task ReloadProductsAsync()
+    {
         var tenantId = await GetTenantIdAsync();
         if (tenantId == Guid.Empty)
         {
-            // Brak tenanta - nie pokazuj żadnych produktów
             products = new List<Product>();
+            currentlyRentedProductIds = new HashSet<Guid>();
             return;
         }
         
@@ -1045,7 +1069,6 @@ else
                 finally
                 {
                     _croppedBase64Image = null;
-                    _selectedImageName = null;
                 }
             }
             // Przeładuj produkty tylko dla aktualnego tenanta
@@ -1074,8 +1097,19 @@ else
     private async Task<Guid> GetTenantIdAsync()
     {
         if (_cachedTenantId != Guid.Empty) return _cachedTenantId;
-        
-        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+
+        AuthenticationState authState;
+        if (AuthStateTask != null)
+        {
+            authState = await AuthStateTask;
+        }
+        else
+        {
+#pragma warning disable BL0013
+            authState = await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
+        }
+
         var user = authState.User;
         if (user?.Identity?.IsAuthenticated == true)
         {
@@ -1146,19 +1180,21 @@ else
 
     private async Task ToggleActive(Product p)
     {
+        var newState = !p.IsActive;
         await using var Db = await DbFactory.CreateDbContextAsync();
         Db.SetTenant(CurrentTenantId());
-        p.IsActive = !p.IsActive;
-        Db.Products.Update(p);
-        await Db.SaveChangesAsync();
-        
+        await Db.Products.Where(x => x.Id == p.Id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.IsActive, newState)
+                .SetProperty(x => x.UpdatedAtUtc, DateTime.UtcNow));
+
+        p.IsActive = newState;
         var localProduct = products.FirstOrDefault(x => x.Id == p.Id);
-        if (localProduct != null) localProduct.IsActive = p.IsActive;
-        
-        Snackbar.Add($"Produkt '{p.Name}' {(p.IsActive ? "aktywowany" : "deaktywowany")}", Severity.Success);
+        if (localProduct != null) localProduct.IsActive = newState;
+
+        Snackbar.Add($"Produkt '{p.Name}' {(newState ? "aktywowany" : "dezaktywowany")}", Severity.Success);
     }
 
-    [Inject] private NavigationManager Navigation { get; set; } = default!;
     private string? _croppedBase64Image;
     private string? _aiHint;
     private string? _aiRationale;
@@ -1258,7 +1294,6 @@ else
     private void OnImageReadyCropped(string base64Image)
     {
         _croppedBase64Image = base64Image;
-        _selectedImageName = "image.jpg";
     }
     
     // ==================== BULK OPS (Maciej) ====================
@@ -1394,8 +1429,15 @@ else
 
     private async Task DownloadFileAsync(byte[] fileBytes, string fileName, string contentType)
     {
+        if (!_jsReady) return;
         using var stream = new MemoryStream(fileBytes);
         using var streamRef = new DotNetStreamReference(stream);
-        await JS.InvokeVoidAsync("downloadFileFromStream", fileName, contentType, streamRef);
+        try
+        {
+            await JS.InvokeVoidAsync("downloadFileFromStream", fileName, contentType, streamRef);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException)
+        {
+        }
     }
 }

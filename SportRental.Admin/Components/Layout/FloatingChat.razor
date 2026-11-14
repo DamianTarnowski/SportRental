@@ -4,7 +4,7 @@
 @using SportRental.Admin.Services.Chat
 @using SportRental.Infrastructure.Domain
 @using System.Security.Claims
-@implements IDisposable
+@implements IAsyncDisposable
 
 @inject NavigationManager Nav
 @inject AuthenticationStateProvider AuthStateProvider
@@ -44,9 +44,20 @@
                                            Size="Size.Small"
                                            OnClick="ToggleVoice"
                                            Class="chat-close-btn"
-                                           Title="@(_voiceStatus == "disconnected" ? "Włącz głos" : $"Wyłącz głos ({_voiceStatus})")" />
-                            <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" OnClick="ClearChat" Class="chat-close-btn" Title="Wyczyść rozmowę" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="ToggleChat" Class="chat-close-btn" Title="Zamknij" />
+                                           title="@(_voiceStatus == "disconnected" ? "Włącz głos" : $"Wyłącz głos ({_voiceStatus})")"
+                                           aria-label="@(_voiceStatus == "disconnected" ? "Włącz głos" : "Wyłącz głos")" />
+                            <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
+                                           Size="Size.Small"
+                                           OnClick="ClearChat"
+                                           Class="chat-close-btn"
+                                           title="Wyczyść rozmowę"
+                                           aria-label="Wyczyść rozmowę" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Close"
+                                           Size="Size.Small"
+                                           OnClick="ToggleChat"
+                                           Class="chat-close-btn"
+                                           title="Zamknij"
+                                           aria-label="Zamknij" />
                         </div>
                     </div>
 
@@ -57,18 +68,18 @@
                                 <div class="welcome-icon">
                                     <MudIcon Icon="@Icons.Material.Filled.Chat" Size="Size.Large" Color="Color.Primary" />
                                 </div>
-                                <h3>Cześć! 👋</h3>
+                                <h3>Cześć!</h3>
                                 <p>Jestem asystentem RentSpot. Mogę wyjaśnić jak działa ta strona, przyjąć zgłoszenie błędu albo Twoją sugestię.</p>
 
                                 <div class="quick-actions">
                                     <button class="quick-action-btn" @onclick='() => SendQuickMessage("Jak działa ta strona?")'>
-                                        💡 Jak działa ta strona?
+                                        Jak działa ta strona?
                                     </button>
                                     <button class="quick-action-btn" @onclick='() => SendQuickMessage("Chcę zgłosić błąd")'>
-                                        🐛 Zgłoś błąd
+                                        Zgłoś błąd
                                     </button>
                                     <button class="quick-action-btn" @onclick='() => SendQuickMessage("Mam sugestię")'>
-                                        💭 Mam sugestię
+                                        Mam sugestię
                                     </button>
                                 </div>
                             </div>
@@ -138,7 +149,7 @@
                 </div>
             }
 
-            <button class="chat-toggle-btn @(_isOpen ? "open" : "")" @onclick="ToggleChat" title="Asystent RentSpot">
+            <button class="chat-toggle-btn @(_isOpen ? "open" : "")" @onclick="ToggleChat" title="Asystent RentSpot" aria-label="Asystent RentSpot">
                 @if (_isOpen)
                 {
                     <MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Medium" />
@@ -162,8 +173,7 @@
         .UseAdvancedExtensions()
         .Build();
 
-    // Voice state
-    private string _voiceStatus = "disconnected"; // disconnected | connecting | connected | listening | thinking | speaking | error
+    private string _voiceStatus = "disconnected";
     private DotNetObjectReference<FloatingChat>? _voiceDotNetRef;
     private string _voiceTranscriptBuffer = string.Empty;
 
@@ -171,42 +181,66 @@
     private string? _userId;
     private string? _userRole;
     private Guid _conversationId;
-    private string _selectedModel = OpenAiChatService.PrimaryModel;  // overridowany z settings + localStorage w OnAfterRenderAsync
+    private string _selectedModel = OpenAiChatService.PrimaryModel;
     private bool _allowUserModelChoice = true;
 
     protected override async Task OnInitializedAsync()
     {
         _isOpen = ChatService.IsOpen;
         Nav.LocationChanged += OnLocationChanged;
+        AuthStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
 
         var auth = await AuthStateProvider.GetAuthenticationStateAsync();
-        var u = auth.User;
+        ApplyClaims(auth.User);
+    }
+
+    private async void OnAuthenticationStateChanged(Task<AuthenticationState> task)
+    {
+        try
+        {
+            var auth = await task;
+            ApplyClaims(auth.User);
+            await InvokeAsync(StateHasChanged);
+        }
+        catch
+        {
+            // Ignore errors if component is disposing
+        }
+    }
+
+    private void ApplyClaims(ClaimsPrincipal u)
+    {
         _currentUserEmail = u.FindFirst(ClaimTypes.Name)?.Value ?? u.FindFirst(ClaimTypes.Email)?.Value;
         _userId = u.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         _userRole = u.FindFirst(ClaimTypes.Role)?.Value;
-        if (Guid.TryParse(u.FindFirst("tenant-id")?.Value, out var tid)) _tenantId = tid;
+        _tenantId = Guid.TryParse(u.FindFirst("tenant-id")?.Value, out var tid) ? tid : Guid.Empty;
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         Nav.LocationChanged -= OnLocationChanged;
+        AuthStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+        try
+        {
+            await JS.InvokeVoidAsync("realtimeVoice.disconnect");
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException or JSException)
+        {
+            // Circuit already disconnected
+        }
         _voiceDotNetRef?.Dispose();
-        // Best-effort disconnect voice peer connection on component teardown.
-        _ = JS.InvokeVoidAsync("realtimeVoice.disconnect").AsTask();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            // Najpierw globalne settings od SuperAdmina — defaultModel + czy user może wybrać.
             try
             {
                 var settings = await SettingsService.GetAsync();
                 _selectedModel = settings.DefaultModel;
                 _allowUserModelChoice = settings.AllowUserModelChoice;
 
-                // Jeśli choice włączony — pozwól localStorage nadpisać default per browser.
                 if (_allowUserModelChoice)
                 {
                     var stored = await JS.InvokeAsync<string?>("localStorage.getItem", "sportrental.chatModel");
@@ -237,7 +271,6 @@
             ? OpenAiChatService.FastModel
             : OpenAiChatService.PrimaryModel;
         try { await JS.InvokeVoidAsync("localStorage.setItem", "sportrental.chatModel", _selectedModel); } catch { }
-        StateHasChanged();
     }
 
     private string VoiceStatusText() => _voiceStatus switch
@@ -258,7 +291,6 @@
             if (await DemoGuard.IsCurrentTenantDemoAsync())
             {
                 ChatService.AddAssistantMessage("🧪 Tryb demo: połączenia głosowe z zewnętrznym modelem AI są wyłączone w piaskownicy demonstracyjnej.");
-                StateHasChanged();
                 return;
             }
 
@@ -280,7 +312,6 @@
             try { await JS.InvokeVoidAsync("realtimeVoice.disconnect"); } catch { }
             _voiceStatus = "disconnected";
         }
-        StateHasChanged();
     }
 
     [JSInvokable] public Task OnVoiceStatusChanged(string status)
@@ -362,7 +393,6 @@
         _userInput = string.Empty;
         _isThinking = true;
         ChatService.AddUserMessage(text);
-        StateHasChanged();
         await ScrollToBottom();
 
         try
@@ -375,12 +405,10 @@
 
             var currentPage = new Uri(Nav.Uri).PathAndQuery;
 
-            // Lazy init konwersacji — jedna na 30 minut idle.
             if (_conversationId == Guid.Empty)
                 _conversationId = await ChatPersistence.GetOrCreateConversationAsync(
                     _tenantId, _userId, _currentUserEmail, _userRole, "text");
 
-            // Persist user message + load cross-session history dla prompt.
             await ChatPersistence.SaveMessageAsync(_conversationId, _tenantId, "user", text, currentPage, null);
             var crossHistory = string.IsNullOrWhiteSpace(_userId)
                 ? string.Empty
@@ -393,7 +421,6 @@
                 chatHistory: ChatService.BuildHistoryForPrompt(10),
                 crossSessionHistory: crossHistory);
 
-            // Historia dla modelu — bez ostatniej wiadomości użytkownika (jest już w systemPrompt+input)
             var turns = ChatService.Messages
                 .Take(ChatService.Messages.Count - 1)
                 .TakeLast(8)
@@ -420,7 +447,6 @@
 
             ChatService.AddAssistantMessage(result.Content);
 
-            // Persist assistant response + tool calls (jeśli były) dla audytu.
             var toolCallsJson = result.ToolCallsExecuted.Count > 0
                 ? System.Text.Json.JsonSerializer.Serialize(result.ToolCallsExecuted.Select(t => new { t.FunctionName, t.ArgumentsJson }))
                 : null;
@@ -433,7 +459,6 @@
         finally
         {
             _isThinking = false;
-            StateHasChanged();
             await ScrollToBottom();
         }
     }
@@ -441,8 +466,6 @@
     private async Task Rate(FloatingChatMessage msg, bool positive)
     {
         msg.Feedback = positive ? "positive" : "negative";
-        StateHasChanged();
-        // Zapisujemy NEGATYWNY feedback do tabeli — pozytywny tylko UI.
         if (!positive && _tenantId != Guid.Empty)
         {
             try

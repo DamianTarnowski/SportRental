@@ -29,7 +29,6 @@
     </TitleContent>
     <DialogContent>
         <MudStack Spacing="2">
-            @* Info o kliencie *@
             <MudAlert Severity="Severity.Info" Dense="true" Class="pa-2">
                 <div class="d-flex align-center gap-2">
                     <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />
@@ -38,8 +37,7 @@
                     </MudText>
                 </div>
             </MudAlert>
-            
-            @* Lista produktów - kompaktowa *@
+
             <MudText Typo="Typo.caption" Style="font-weight: 600;">Produkty:</MudText>
             <MudStack Spacing="1">
                 @if (Rental?.Items != null)
@@ -54,73 +52,62 @@
                     }
                 }
             </MudStack>
-            
-            @* Depozyt *@
+
             <MudAlert Severity="Severity.Warning" Dense="true" Class="pa-2">
                 <div class="d-flex align-center justify-space-between">
                     <MudText Typo="Typo.body2">Depozyt pobrany:</MudText>
                     <MudText Typo="Typo.body2" Style="font-weight: 600;">@(CollectedDepositAmount.Pln())</MudText>
                 </div>
             </MudAlert>
-            
+
             <MudGrid Spacing="2">
                 <MudItem xs="6">
-                    <MudNumericField @bind-Value="_depositRefund" 
+                    <MudNumericField @bind-Value="_depositRefund"
                                      Label="Do zwrotu"
                                      Variant="Variant.Outlined"
                                      Adornment="Adornment.End"
                                      AdornmentText="zł"
                                      Min="0"
                                      Max="@CollectedDepositAmount"
-                                     Dense="true" />
+                                     Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="6">
-                    <MudNumericField @bind-Value="_damageCharge" 
+                    <MudNumericField @bind-Value="_damageCharge"
                                      Label="Za uszkodzenia"
                                      Variant="Variant.Outlined"
                                      Adornment="Adornment.End"
                                      AdornmentText="zł"
                                      Min="0"
-                                     Dense="true" />
+                                     Margin="Margin.Dense" />
                 </MudItem>
             </MudGrid>
-            
-            @* Stan sprzętu *@
+
             <MudText Typo="Typo.caption" Style="font-weight: 600;">Stan sprzętu:</MudText>
             <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                <MudChip T="string" 
-                         Color="@(_equipmentCondition == "good" ? Color.Success : Color.Default)" 
+                <MudChip T="string"
+                         Color="@(_equipmentCondition == "good" ? Color.Success : Color.Default)"
                          Variant="@(_equipmentCondition == "good" ? Variant.Filled : Variant.Outlined)"
                          Size="Size.Small"
-                         OnClick="SetConditionGood">
-                    Dobry
-                </MudChip>
-                <MudChip T="string" 
-                         Color="@(_equipmentCondition == "minor" ? Color.Warning : Color.Default)" 
+                         OnClick="SetConditionGood">Dobry</MudChip>
+                <MudChip T="string"
+                         Color="@(_equipmentCondition == "minor" ? Color.Warning : Color.Default)"
                          Variant="@(_equipmentCondition == "minor" ? Variant.Filled : Variant.Outlined)"
                          Size="Size.Small"
-                         OnClick="SetConditionMinor">
-                    Drobne
-                </MudChip>
-                <MudChip T="string" 
-                         Color="@(_equipmentCondition == "damaged" ? Color.Error : Color.Default)" 
+                         OnClick="SetConditionMinor">Drobne</MudChip>
+                <MudChip T="string"
+                         Color="@(_equipmentCondition == "damaged" ? Color.Error : Color.Default)"
                          Variant="@(_equipmentCondition == "damaged" ? Variant.Filled : Variant.Outlined)"
                          Size="Size.Small"
-                         OnClick="SetConditionDamaged">
-                    Uszkodzony
-                </MudChip>
+                         OnClick="SetConditionDamaged">Uszkodzony</MudChip>
             </MudStack>
-            
-            @* Uwagi *@
+
             <MudTextField @bind-Value="_returnNotes"
                           Label="Uwagi (opcjonalne)"
                           Variant="Variant.Outlined"
                           Lines="2"
-                          Dense="true"
+                          Margin="Margin.Dense"
                           Placeholder="Stan sprzętu, uszkodzenia..." />
 
-            @* Ocena klienta — RODO-friendly, bez tekstu, dla budowy historii zaufania.
-               Opcjonalne: jeśli admin pominie, recenzja nie zostaje utworzona. *@
             <MudExpansionPanels Elevation="0" Class="mt-1">
                 <MudExpansionPanel Text="@(_rateCustomer ? "Oceniasz klienta (3 oceny, opcjonalnie)" : "Oceń klienta (opcjonalnie)")"
                                    Expanded="_rateCustomer"
@@ -146,8 +133,8 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel" Variant="Variant.Text" Size="Size.Small">Anuluj</MudButton>
-        <MudButton OnClick="Submit" 
-                   Variant="Variant.Filled" 
+        <MudButton OnClick="Submit"
+                   Variant="Variant.Filled"
                    Color="Color.Primary"
                    Disabled="@(string.IsNullOrEmpty(_equipmentCondition) || _isProcessing)"
                    StartIcon="@Icons.Material.Filled.Check"
@@ -162,21 +149,18 @@
 </MudDialog>
 
 @code {
-    [CascadingParameter] 
+    [CascadingParameter]
     private IMudDialogInstance? MudDialog { get; set; }
-    
+
     [Parameter]
     public Rental? Rental { get; set; }
-    
+
     private string? _returnNotes;
     private decimal _depositRefund;
     private decimal _damageCharge;
-    // Domyślnie "Dobry" — żeby Potwierdź było od razu klikalne. Inwestor zgłaszał że
-    // "ciężko kliknąć, nic nie można" — to była ta blokada. Pracownik może zmienić.
     private string? _equipmentCondition = "good";
     private bool _isProcessing;
 
-    // Ocena klienta (RODO-friendly, opcjonalna). 1 gwiazdka = 2 punkty (skala 0-10 w bazie).
     private bool _rateCustomer = false;
     private int _timelinessStars = 0;
     private int _conditionStars = 0;
@@ -192,11 +176,10 @@
         : 0m;
 
     private void Cancel() => MudDialog?.Cancel();
-    
+
     private void SetConditionGood() => _equipmentCondition = "good";
     private void SetConditionMinor() => _equipmentCondition = "minor";
     private void SetConditionDamaged() => _equipmentCondition = "damaged";
-
 
     private async Task Submit()
     {

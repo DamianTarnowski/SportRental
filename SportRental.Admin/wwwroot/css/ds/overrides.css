@@ -27,25 +27,22 @@
 .rs-brand-dot { color: var(--coral-500, #F96167) !important; }
 
 /* ============================================
-   SIDEBAR — flat navy zawsze (DS v2: sidebar = navy element chrome)
+   SIDEBAR (.rs-drawer) — flat navy zawsze (DS v2)
+   Scoped strictly to .rs-drawer so secondary/filter drawers aren't hijacked.
    ============================================ */
-.rs-drawer,
-aside.mud-drawer {
+.rs-drawer {
     background: var(--navy-900, #1B2350) !important;
-    /* NXRE QA #9: drawer ZAWSZE fixed na desktop, żeby nie znikał przy scroll długiej strony. */
     position: fixed !important;
-    top: 60px !important; /* poniżej AppBar (60px height) */
+    top: 64px !important; /* poniżej MudAppBar (64px height) */
     bottom: 0 !important;
-    height: calc(100vh - 60px) !important;
+    height: calc(100vh - 64px) !important;
 }
 
-/* Form focus state — kluczowe: NIE zmieniaj border-width na focus (fieldset legend
-   z notchem dla labela ma fixed size i nie przelicza się na zmianie border-width,
-   przez co linia coral lądowała poza ramą). Trzymamy STAŁĄ szerokość 1px. */
+/* Form focus state — stała szerokość 1px żeby notch fieldset legend się nie rozjeżdżał */
 .mud-input.mud-input-outlined .mud-input-outlined-border,
 .mud-select .mud-input-outlined-border,
 fieldset.mud-input-outlined-border {
-    border-color: rgba(27, 35, 80, 0.2) !important; /* navy 20% */
+    border-color: rgba(27, 35, 80, 0.2) !important;
     border-width: 1px !important;
     transition: border-color 180ms;
 }
@@ -55,7 +52,7 @@ fieldset.mud-input-outlined-border {
 .mud-input.mud-input-outlined.mud-focused .mud-input-outlined-border,
 .mud-input.mud-input-outlined.mud-input-focused .mud-input-outlined-border {
     border-color: var(--navy-700, #2F3C7E) !important;
-    border-width: 1px !important; /* STAŁA szerokość — focus tylko kolorem */
+    border-width: 1px !important;
 }
 [data-theme="dark"] .mud-input.mud-input-outlined .mud-input-outlined-border,
 .mud-theme-dark .mud-input.mud-input-outlined .mud-input-outlined-border {
@@ -65,16 +62,14 @@ fieldset.mud-input-outlined-border {
 .mud-theme-dark .mud-input.mud-input-outlined.mud-focused .mud-input-outlined-border {
     border-color: rgba(255, 255, 255, 0.55) !important;
 }
-/* Floating label focused — navy dla form fields */
 .mud-input-label.mud-input-label-animated.mud-input-label-outlined.mud-focused,
 .mud-input-label.mud-input-label-outlined.mud-input-label-focused {
     color: var(--navy-700, #2F3C7E) !important;
 }
 [data-theme="dark"] .mud-input-label.mud-input-label-outlined.mud-focused,
 .mud-theme-dark .mud-input-label.mud-input-label-outlined.mud-focused {
-    color: rgba(255, 255, 255, 0.8) !important;
+    color: rgba(255, 255, 255, 0.85) !important;
 }
-/* Dropdown items */
 .mud-list-item-clickable:hover {
     background-color: rgba(27, 35, 80, 0.05) !important;
 }
@@ -83,7 +78,6 @@ fieldset.mud-input-outlined-border {
     background-color: rgba(249, 97, 103, 0.1) !important;
     color: var(--coral-700, #BC3138) !important;
 }
-/* Wyłącz browser default focus outline na inputach — używamy tylko border MudBlazor */
 .mud-input.mud-input-outlined input:focus,
 .mud-input.mud-input-outlined input:focus-visible,
 .mud-input.mud-input-outlined .mud-input-slot:focus,
@@ -91,68 +85,76 @@ fieldset.mud-input-outlined-border {
     outline: none !important;
     box-shadow: none !important;
 }
+
 @media (max-width: 959px) {
-    /* Mobile: Temporary drawer powinien się chować — pozwól MudBlazor zarządzać. */
-    .rs-drawer,
-    aside.mud-drawer { position: fixed !important; top: 0 !important; height: 100vh !important; }
+    .rs-drawer {
+        position: fixed !important;
+        top: 0 !important;
+        height: 100vh !important;
+        padding-top: 12px !important;
+    }
 }
-.rs-drawer .mud-drawer-content,
-aside.mud-drawer .mud-drawer-content {
+
+.rs-drawer .mud-drawer-content {
     background: var(--navy-900, #1B2350) !important;
-    /* Drawer ma fixed pozycję od top:appbar (60px) do bottom viewport.
-       Wewnętrzny content musi mieć fixed height + scroll żeby długa lista
-       pozycji (~14 linków) zmieściła się także na Home gdzie body jest krótkie. */
     height: 100% !important;
-    max-height: calc(100vh - 60px);
+    max-height: calc(100vh - 64px);
     overflow-y: auto !important;
     overflow-x: hidden;
 }
 
+@media (max-width: 959px) {
+    .rs-drawer .mud-drawer-content {
+        max-height: 100vh;
+    }
+}
+
 /* Custom scrollbar w drawer żeby pasował do navy */
-.rs-drawer .mud-drawer-content::-webkit-scrollbar,
-aside.mud-drawer .mud-drawer-content::-webkit-scrollbar { width: 6px; }
-.rs-drawer .mud-drawer-content::-webkit-scrollbar-track,
-aside.mud-drawer .mud-drawer-content::-webkit-scrollbar-track { background: transparent; }
-.rs-drawer .mud-drawer-content::-webkit-scrollbar-thumb,
-aside.mud-drawer .mud-drawer-content::-webkit-scrollbar-thumb {
+.rs-drawer .mud-drawer-content::-webkit-scrollbar { width: 6px; }
+.rs-drawer .mud-drawer-content::-webkit-scrollbar-track { background: transparent; }
+.rs-drawer .mud-drawer-content::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.15);
     border-radius: 3px;
 }
-.rs-drawer .mud-drawer-content::-webkit-scrollbar-thumb:hover,
-aside.mud-drawer .mud-drawer-content::-webkit-scrollbar-thumb:hover {
+.rs-drawer .mud-drawer-content::-webkit-scrollbar-thumb:hover {
     background: rgba(255, 255, 255, 0.25);
 }
 
-/* Sidebar nav items — text i ikony żeby były czytelne na navy */
-aside.mud-drawer .mud-nav-link,
-.mud-drawer .mud-nav-link {
-    color: rgba(232, 235, 245, 0.85) !important;
+/* Sidebar nav items — text i ikony czytelne na navy */
+.rs-drawer .mud-nav-link {
+    color: rgba(232, 235, 245, 0.88) !important;
+    border-radius: 8px;
 }
-aside.mud-drawer .mud-nav-link .mud-nav-link-icon,
-.mud-drawer .mud-nav-link .mud-icon-root {
-    color: rgba(232, 235, 245, 0.7) !important;
+.rs-drawer .mud-nav-link .mud-nav-link-icon,
+.rs-drawer .mud-nav-link .mud-icon-root {
+    color: rgba(232, 235, 245, 0.72) !important;
 }
-aside.mud-drawer .mud-nav-link:hover {
-    background: rgba(255, 255, 255, 0.06) !important;
+.rs-drawer .mud-nav-link:hover {
+    background: rgba(255, 255, 255, 0.07) !important;
     color: #FFFFFF !important;
 }
-aside.mud-drawer .mud-nav-link.mud-nav-link-active,
-aside.mud-drawer .mud-nav-link.active-item {
-    background: rgba(249, 97, 103, 0.15) !important;
+.rs-drawer .mud-nav-link.mud-nav-link-active,
+.rs-drawer .mud-nav-link.active-item {
+    background: rgba(249, 97, 103, 0.16) !important;
     color: var(--coral-500, #F96167) !important;
     box-shadow: none !important;
+    font-weight: 600 !important;
 }
-aside.mud-drawer .mud-nav-link.mud-nav-link-active .mud-nav-link-icon,
-aside.mud-drawer .mud-nav-link.mud-nav-link-active .mud-icon-root {
+.rs-drawer .mud-nav-link.mud-nav-link-active .mud-nav-link-icon,
+.rs-drawer .mud-nav-link.mud-nav-link-active .mud-icon-root {
     color: var(--coral-500, #F96167) !important;
+}
+.rs-drawer .mud-nav-group .mud-nav-group-title,
+.rs-drawer .mud-nav-group > .mud-nav-link {
+    color: rgba(232, 235, 245, 0.62) !important;
+    font-size: 0.75rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.06em !important;
+    text-transform: uppercase !important;
 }
 
 /* ============================================
-   PAGE HEADERS / BANNERS — flat coral tint (light) lub navy-inverse (dark)
-   Czyste: .rs-page-banner (desktop big) + .rs-page-banner-sm (mobile small) —
-   z refactor 10 stron Admin (Products, Customers, etc.), inline gradient zostały
-   zamienione na te klasy. Legacy: .mud-paper[style*="linear-gradient"] dla
-   placeholderów (image wells, avatars) ktore moga jeszcze gdziekolwiek zostać.
+   PAGE HEADERS / BANNERS (.rs-page-banner)
    ============================================ */
 .rs-page-banner,
 .rs-page-banner-sm {
@@ -176,18 +178,43 @@ aside.mud-drawer .mud-nav-link.mud-nav-link-active .mud-icon-root {
 .rs-page-banner .mud-typography-body2,
 .rs-page-banner-sm .mud-typography-subtitle1,
 .rs-page-banner-sm .mud-typography-body2 {
-    color: rgba(232, 235, 245, 0.75) !important;
+    color: rgba(232, 235, 245, 0.78) !important;
 }
 .rs-page-banner .mud-icon-root,
 .rs-page-banner-sm .mud-icon-root {
     color: var(--coral-500, #F96167) !important;
 }
-.rs-page-banner .mud-button {
-    background: rgba(255, 255, 255, 0.08) !important;
+.rs-page-banner .mud-button,
+.rs-page-banner-sm .mud-button {
+    background: rgba(255, 255, 255, 0.09) !important;
     color: #FFFFFF !important;
-    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
 }
-.rs-page-banner .mud-button:hover { background: rgba(255, 255, 255, 0.14) !important; }
+.rs-page-banner .mud-button:hover,
+.rs-page-banner-sm .mud-button:hover {
+    background: rgba(255, 255, 255, 0.16) !important;
+}
+
+/* Primary Filled CTA buttons inside page banners keep high-contrast Coral CTA styling */
+.rs-page-banner .mud-button.mud-button-filled-primary,
+.rs-page-banner-sm .mud-button.mud-button-filled-primary,
+[data-theme="dark"] .rs-page-banner .mud-button.mud-button-filled-primary,
+.mud-theme-dark .rs-page-banner .mud-button.mud-button-filled-primary {
+    background: #E04850 !important;
+    border-color: #E04850 !important;
+    color: #FFFFFF !important;
+}
+.rs-page-banner .mud-button.mud-button-filled-primary:hover,
+.rs-page-banner-sm .mud-button.mud-button-filled-primary:hover,
+[data-theme="dark"] .rs-page-banner .mud-button.mud-button-filled-primary:hover,
+.mud-theme-dark .rs-page-banner .mud-button.mud-button-filled-primary:hover {
+    background: #C83645 !important;
+    border-color: #C83645 !important;
+}
+.rs-page-banner .mud-button .mud-icon-root,
+.rs-page-banner-sm .mud-button .mud-icon-root {
+    color: #FFFFFF !important;
+}
 
 [data-theme="dark"] .rs-page-banner,
 [data-theme="dark"] .rs-page-banner-sm,
@@ -196,24 +223,6 @@ aside.mud-drawer .mud-nav-link.mud-nav-link-active .mud-icon-root {
     background: var(--navy-900, #1B2350) !important;
     color: #E8EBF5 !important;
     border: 1px solid var(--navy-800, #242E61) !important;
-}
-[data-theme="dark"] .rs-page-banner .mud-typography,
-[data-theme="dark"] .rs-page-banner-sm .mud-typography,
-[data-theme="dark"] .rs-page-banner h1, [data-theme="dark"] .rs-page-banner h2,
-[data-theme="dark"] .rs-page-banner h3, [data-theme="dark"] .rs-page-banner h4,
-.mud-theme-dark .rs-page-banner .mud-typography {
-    color: #FFFFFF !important;
-}
-[data-theme="dark"] .rs-page-banner .mud-icon-root,
-[data-theme="dark"] .rs-page-banner-sm .mud-icon-root,
-.mud-theme-dark .rs-page-banner .mud-icon-root {
-    color: rgba(232, 235, 245, 0.85) !important;
-}
-[data-theme="dark"] .rs-page-banner .mud-button,
-.mud-theme-dark .rs-page-banner .mud-button {
-    background: rgba(255, 255, 255, 0.08) !important;
-    color: #FFFFFF !important;
-    border: 1px solid rgba(255, 255, 255, 0.2) !important;
 }
 
 .admin-page-header,
@@ -234,7 +243,6 @@ aside.mud-drawer .mud-nav-link.mud-nav-link-active .mud-icon-root {
     border: 1px solid var(--navy-800, #242E61) !important;
 }
 
-/* Tekst wewnątrz tych banner'ów też musi być readable na nowym tle */
 .mud-paper[style*="linear-gradient"] .mud-typography {
     color: var(--coral-900, #671A1E) !important;
     text-shadow: none !important;
@@ -251,7 +259,6 @@ aside.mud-drawer .mud-nav-link.mud-nav-link-active .mud-icon-root {
     color: rgba(232, 235, 245, 0.85) !important;
 }
 
-/* Buttony z opacity 0.9 w starych banner-ach też trzeba przywrócić */
 .mud-paper[style*="linear-gradient"] .mud-button {
     background: rgba(255, 255, 255, 0.7) !important;
     color: var(--coral-900, #671A1E) !important;
@@ -264,7 +271,6 @@ aside.mud-drawer .mud-nav-link.mud-nav-link-active .mud-icon-root {
     border: 1px solid rgba(255, 255, 255, 0.2) !important;
 }
 
-/* Tytuły w bannerach — biały tekst za bardzo na coral tint, zmień */
 .admin-page-header h1,
 .admin-page-header .mud-typography-h4 {
     color: var(--coral-900, #671A1E) !important;
@@ -288,7 +294,7 @@ aside.mud-drawer .mud-nav-link.mud-nav-link-active .mud-icon-root {
 }
 
 /* ============================================
-   APP BACKGROUND — żeby nie było zlewania z navy AppBar w light
+   APP BACKGROUND
    ============================================ */
 body, .mud-layout {
     background: var(--surface-app, #F4F6FA) !important;
@@ -300,33 +306,16 @@ body, .mud-layout {
     background: var(--navy-950, #0F1530) !important;
 }
 
-/* ============================================
-   QUICK ACTION CARDS na Home — usuń legacy gradient ikony
-   ============================================ */
 .admin-quick-action-icon[style*="linear-gradient"] {
     background: var(--surface-brand-tint, #FEF2F2) !important;
     color: var(--coral-700, #BC3138) !important;
 }
 
 /* ============================================
-   LOGIN — ikonki email/lock były pokrzywione (top: 50% liczone z całości
-   label + input, więc lądowały w okolicach labela). Pinujemy do dołu pola.
+   DARK MODE — globalny pass dla wszystkich .rs-* card-like elementów i MudBlazor surfaces
    ============================================ */
-.auth-field-icon {
-    top: auto !important;
-    bottom: 18px !important;  /* (input-height ~56px - icon 20px) / 2 ≈ 18 */
-    transform: none !important;
-}
-
-/* ============================================
-   DARK MODE — globalny pass dla wszystkich .rs-* card-like elementów
-   i MudBlazor surfaces. Naprawia "zmiana motywu prawie nic nie zmienia".
-   Wszystkie reguły zdublowane dla [data-theme="dark"] (custom) i .mud-theme-dark (MudBlazor).
-   ============================================ */
-
-/* MudPaper / MudCard / MudTable — domyślne białe tło → semi-transparent na navy */
-[data-theme="dark"] .mud-paper:not(.rs-page-banner):not(.rs-dash-hero):not(.rs-payments-banner):not(.rs-contracts-banner),
-.mud-theme-dark .mud-paper:not(.rs-page-banner):not(.rs-dash-hero):not(.rs-payments-banner):not(.rs-contracts-banner) {
+[data-theme="dark"] .mud-paper:not(.rs-page-banner):not(.rs-page-banner-sm):not(.rs-dash-hero):not(.rs-payments-banner):not(.rs-contracts-banner),
+.mud-theme-dark .mud-paper:not(.rs-page-banner):not(.rs-page-banner-sm):not(.rs-dash-hero):not(.rs-payments-banner):not(.rs-contracts-banner) {
     background-color: rgba(255, 255, 255, 0.04) !important;
     color: #E8EBF5 !important;
     border-color: rgba(255, 255, 255, 0.1) !important;
@@ -404,7 +393,7 @@ body, .mud-layout {
 [data-theme="dark"] .rs-day-tile .lbl,
 .mud-theme-dark .rs-day-tile .lbl { color: rgba(232, 235, 245, 0.65) !important; }
 
-/* MudTabs — aktywny taby + indykator */
+/* MudTabs */
 [data-theme="dark"] .mud-tabs-toolbar,
 .mud-theme-dark .mud-tabs-toolbar {
     background-color: transparent !important;
@@ -414,14 +403,14 @@ body, .mud-layout {
 [data-theme="dark"] .mud-tab.mud-tab-active,
 .mud-theme-dark .mud-tab.mud-tab-active { color: var(--coral-500, #F96167) !important; }
 
-/* MudChip Outlined — czytelność w dark */
+/* MudChip Outlined */
 [data-theme="dark"] .mud-chip-outlined,
 .mud-theme-dark .mud-chip-outlined {
     border-color: rgba(255, 255, 255, 0.2) !important;
     color: #E8EBF5 !important;
 }
 
-/* MudDialog content — domyślne białe tło */
+/* MudDialog content */
 [data-theme="dark"] .mud-dialog .mud-dialog-content,
 .mud-theme-dark .mud-dialog .mud-dialog-content,
 [data-theme="dark"] .mud-dialog .mud-dialog-actions,
@@ -435,7 +424,7 @@ body, .mud-layout {
     color: #E8EBF5 !important;
 }
 
-/* MudAlert Info/Warning/Success — w dark mocno jasne tła; przyciemniamy */
+/* MudAlert Info/Warning/Success */
 [data-theme="dark"] .mud-alert.mud-alert-text-info,
 .mud-theme-dark .mud-alert.mud-alert-text-info {
     background-color: rgba(46, 102, 200, 0.15) !important;
@@ -457,20 +446,19 @@ body, .mud-layout {
     color: #FFE0E0 !important;
 }
 
-/* MudDivider — w dark prawie niewidoczny */
+/* MudDivider */
 [data-theme="dark"] .mud-divider,
 .mud-theme-dark .mud-divider {
     border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
-/* MudExpansionPanel — białe tło → semi-transparent */
+/* MudExpansionPanel */
 [data-theme="dark"] .mud-expansion-panels .mud-expand-panel,
 .mud-theme-dark .mud-expansion-panels .mud-expand-panel {
     background: rgba(255, 255, 255, 0.04) !important;
     color: #E8EBF5 !important;
 }
 
-/* Page banners w dark zostają navy (ok bo już ciemne) — ale tekst dodatkowo wzmacniamy */
 [data-theme="dark"] .rs-page-banner,
 .mud-theme-dark .rs-page-banner,
 [data-theme="dark"] .rs-payments-banner,
@@ -482,7 +470,7 @@ body, .mud-layout {
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3) !important;
 }
 
-/* Inputy domyślne w dark — Filled variant białe tło → semi-transparent */
+/* Inputy domyślne w dark */
 [data-theme="dark"] .mud-input.mud-input-filled,
 .mud-theme-dark .mud-input.mud-input-filled {
     background-color: rgba(255, 255, 255, 0.05) !important;
@@ -502,13 +490,13 @@ body, .mud-layout {
     color: rgba(232, 235, 245, 0.5) !important;
 }
 
-/* FloatingChat FAB — ukryj gdy otwarty MudDialog (zasłaniał przyciski akcji w dialogu, szczeg. mobile) */
+/* FloatingChat FAB — ukryj gdy otwarty MudDialog */
 body:has(.mud-dialog-container) .floating-chat-container,
 body:has(.mud-overlay-dialog) .floating-chat-container {
     display: none !important;
 }
 
-/* MudBlazor success snackbar default is too light for 15px text (WCAG AA). */
+/* MudBlazor success snackbar WCAG AA */
 .mud-snackbar.mud-alert-filled-success {
     background-color: #176B43 !important;
     color: #FFFFFF !important;

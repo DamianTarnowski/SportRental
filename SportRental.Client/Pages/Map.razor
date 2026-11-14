@@ -38,12 +38,12 @@
         <MudItem xs="12" md="4" lg="3">
             <MudStack Spacing="3">
                 @* Location controls *@
-                <MudPaper Elevation="2" Class="pa-4" Style="border-radius: 12px;">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Twoja lokalizacja</MudText>
                     
                     @if (userLat.HasValue && userLon.HasValue)
                     {
-                        <MudAlert Severity="Severity.Success" Dense="true" Class="mb-3">
+                        <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Dense="true" Class="mb-3">
                             Lokalizacja ustawiona!
                         </MudAlert>
                         
@@ -82,7 +82,7 @@
                     }
                     else
                     {
-                        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-3">
                             <MudText Typo="Typo.body2">Kliknij na mapie lub użyj geolokalizacji</MudText>
                         </MudAlert>
                         
@@ -98,7 +98,7 @@
                 </MudPaper>
 
                 @* Rental shops list *@
-                <MudPaper Elevation="2" Class="pa-4" Style="border-radius: 12px;">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3">
                         <MudText Typo="Typo.h6" HtmlTag="h2">Wypożyczalnie</MudText>
                         <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="map-primary-chip">@filteredLocations.Count</MudChip>
@@ -111,7 +111,7 @@
                     }
                     else if (!filteredLocations.Any())
                     {
-                        <MudAlert Severity="Severity.Warning" Dense="true">
+                        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">
                             @if (selectedRadius > 0)
                             {
                                 <span>Brak wypożyczalni w promieniu @selectedRadius km</span>
@@ -127,7 +127,7 @@
                         <div style="max-height: 450px; overflow-y: auto;">
                             @foreach (var loc in filteredLocations)
                             {
-                                <MudCard Elevation="1" Class="mb-2 pa-3">
+                                <MudCard Elevation="0" Outlined="true" Class="mb-2 pa-3">
                                     <MudStack Spacing="1">
                                         <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Start">
                                             <MudText Typo="Typo.subtitle2" Style="font-weight: 600;">@loc.TenantName</MudText>
@@ -178,7 +178,7 @@
 
         @* Map *@
         <MudItem xs="12" md="8" lg="9">
-             <MudPaper Elevation="3" Style="border-radius: 12px; overflow: hidden; position: relative;">
+             <MudPaper Elevation="0" Outlined="true" Style="border-radius: 12px; overflow: hidden; position: relative;">
                  <div id="rental-map" style="height: 650px; width: 100%;"></div>
 
                  @if (!string.IsNullOrWhiteSpace(_mapLoadError))
@@ -194,16 +194,16 @@
                  }
                 
                 @* Map legend *@
-                <div style="position: absolute; bottom: 20px; left: 20px; background: white; padding: 12px 16px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: 1000;">
-                    <MudText Typo="Typo.caption" Style="font-weight: 600; margin-bottom: 8px;">Legenda</MudText>
+                <div style="position: absolute; bottom: 20px; left: 20px; background: white; color: #1E293B; padding: 12px 16px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: 1000;">
+                    <MudText Typo="Typo.caption" Style="font-weight: 600; margin-bottom: 8px; color: #1E293B;">Legenda</MudText>
                     <MudStack Spacing="1">
                         <div style="display: flex; align-items: center; gap: 8px;">
-                            <div style="width: 20px; height: 20px; background:#F96167; border-radius: 50%; font-size: 10px; display: flex; align-items: center; justify-content: center;"></div>
-                            <MudText Typo="Typo.caption">Wypożyczalnia</MudText>
+                            <div style="width: 20px; height: 20px; background:#C83645; border-radius: 50%; font-size: 10px; display: flex; align-items: center; justify-content: center;"></div>
+                            <MudText Typo="Typo.caption" Style="color: #334155;">Wypożyczalnia</MudText>
                         </div>
                         <div style="display: flex; align-items: center; gap: 8px;">
-                            <div style="width: 16px; height: 16px; background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); border-radius: 50% 50% 50% 0; transform: rotate(-45deg);"></div>
-                            <MudText Typo="Typo.caption">Twoja lokalizacja</MudText>
+                            <div style="width: 16px; height: 16px; background: #1B2350; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);"></div>
+                            <MudText Typo="Typo.caption" Style="color: #334155;">Twoja lokalizacja</MudText>
                         </div>
                     </MudStack>
                 </div>
@@ -416,13 +416,19 @@
     {
         if (loc.Lat.HasValue && loc.Lon.HasValue && _mapInitialized)
         {
-            await JS.InvokeVoidAsync(
-                "leafletMap.focusShopMarker",
-                "rental-map",
-                loc.TenantId,
-                loc.Lat.Value,
-                loc.Lon.Value,
-                14);
+            try
+            {
+                await JS.InvokeVoidAsync(
+                    "leafletMap.focusShopMarker",
+                    "rental-map",
+                    loc.TenantId,
+                    loc.Lat.Value,
+                    loc.Lon.Value,
+                    14);
+            }
+            catch
+            {
+            }
         }
     }
 
@@ -430,7 +436,13 @@
     {
         if (userLat.HasValue && userLon.HasValue && _mapInitialized)
         {
-            await JS.InvokeVoidAsync("leafletMap.centerMap", "rental-map", userLat.Value, userLon.Value, 11);
+            try
+            {
+                await JS.InvokeVoidAsync("leafletMap.centerMap", "rental-map", userLat.Value, userLon.Value, 11);
+            }
+            catch
+            {
+            }
         }
     }
 
@@ -443,7 +455,13 @@
         // Stan lokalizacji jest współdzielony z katalogiem przez localStorage.
         // Samo wyzerowanie pól komponentu sprawiało, że po powrocie do katalogu
         // stara lokalizacja pojawiała się ponownie.
-        await JS.InvokeVoidAsync("leafletMap.clearUserLocation");
+        try
+        {
+            await JS.InvokeVoidAsync("leafletMap.clearUserLocation");
+        }
+        catch
+        {
+        }
         
         // Reset distances
         foreach (var loc in allLocations)
@@ -455,11 +473,15 @@
         
         if (_mapInitialized)
         {
-            await JS.InvokeVoidAsync("leafletMap.clearRadiusCircle", "rental-map");
+            try
+            {
+                await JS.InvokeVoidAsync("leafletMap.clearRadiusCircle", "rental-map");
+            }
+            catch
+            {
+            }
             await UpdateMapDisplay();
         }
-        
-        StateHasChanged();
     }
 
     private double CalculateDistance(double lat1, double lon1, double lat2, double lon2)

@@ -205,12 +205,12 @@ else
     <div class="max-w-6xl mx-auto">
         <!-- Breadcrumbs -->
         <style>
-            .rs-crumb { color:#E0454C; text-decoration:none; }
-            .rs-crumb:hover { color:#F96167; text-decoration:underline; }
+            .rs-crumb { color:#C83645; text-decoration:none; }
+            .rs-crumb:hover { color:#BC3138; text-decoration:underline; }
         </style>
         <div class="mb-6">
             <nav class="flex items-center gap-2 text-sm text-gray-500">
-                <a href="home" class="rs-crumb">Home</a>
+                <a href="home" class="rs-crumb">Strona główna</a>
                 <span>/</span>
                 <a href="products" class="rs-crumb">Katalog</a>
                 <span>/</span>
@@ -356,7 +356,7 @@ else
                                        @bind="startDate"
                                        @bind:format="yyyy-MM-ddTHH:mm"
                                        min="@EarliestStartLocal.ToString("yyyy-MM-ddTHH:mm")"
-                                       class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-purple-500 focus:outline-none" />
+                                       class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-red-700 focus:outline-none" />
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-600 mb-2">Data zakończenia</label>
@@ -364,7 +364,7 @@ else
                                        @bind="endDate"
                                        @bind:format="yyyy-MM-ddTHH:mm"
                                        min="@startDate?.AddHours(1).ToString("yyyy-MM-ddTHH:mm")"
-                                       class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-purple-500 focus:outline-none" />
+                                       class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-red-700 focus:outline-none" />
                             </div>
                         </div>
                         
@@ -373,7 +373,7 @@ else
                             <div class="flex-1">
                                 <label class="block text-sm font-medium text-gray-600 mb-2">Typ wynajmu</label>
                                 <select @bind="selectedRentalType"
-                                        class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-purple-500 focus:outline-none">
+                                        class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-red-700 focus:outline-none">
                                     <option value="0">Dzienny</option>
                                     @if (product.HourlyPrice.HasValue && product.HourlyPrice.Value > 0)
                                     {
@@ -388,7 +388,7 @@ else
                                     <input type="number" 
                                            @bind="selectedHours"
                                            min="1" max="24"
-                                           class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-purple-500 focus:outline-none" />
+                                           class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-red-700 focus:outline-none" />
                                 </div>
                             }
                         </div>
@@ -410,10 +410,10 @@ else
                                 priceDescription = $"{days} dni × {product.DailyPrice.Pln()}";
                             }
                             
-                            <div class="mt-4 p-4 bg-purple-50 rounded-xl" style="background:#FEF2F2">
+                            <div class="mt-4 p-4 rounded-xl" style="background:#FEF2F2;border:1px solid #FECACA;">
                                 <div class="flex justify-between items-center">
-                                    <span class="text-gray-600">@priceDescription</span>
-                                    <span class="text-xl font-bold text-purple-600" style="color:#E0454C">= @totalPrice.Pln()</span>
+                                    <span class="text-gray-700">@priceDescription</span>
+                                    <span class="text-xl font-bold" style="color:#C83645;">= @totalPrice.Pln()</span>
                                 </div>
                             </div>
                             <p class="text-xs text-gray-500 mt-1">Cena orientacyjna; dokładna wycena z regułami sezonowymi pojawi się w koszyku.</p>
@@ -599,7 +599,13 @@ else
         if (firstRender)
         {
             _dotNetRef = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
+            try
+            {
+                await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
+            }
+            catch
+            {
+            }
         }
     }
     

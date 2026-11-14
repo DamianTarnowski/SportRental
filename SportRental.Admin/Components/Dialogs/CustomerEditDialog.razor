@@ -4,90 +4,83 @@
 @using MudBlazor
 
 <MudDialog>
-    <DialogContent>
-        <MudStack Spacing="2">
-            @* Nagłówek - kompaktowy *@
-            <div class="d-flex align-center justify-space-between flex-wrap gap-1">
-                <div>
-                    <MudText Typo="Typo.h6" Style="font-weight: 600;">
-                        @(IsNew ? "👤 Nowy klient" : "✏️ Edytuj klienta")
-                    </MudText>
-                    <MudText Typo="Typo.caption" Color="Color.Default" Class="d-none d-sm-block">
-                        Wypełnij podstawowe dane kontaktowe klienta.
-                    </MudText>
-                </div>
+    <TitleContent>
+        <div class="d-flex align-center gap-2">
+            <MudIcon Icon="@(IsNew ? Icons.Material.Filled.PersonAdd : Icons.Material.Filled.Edit)" Color="Color.Primary" />
+            <div>
+                <MudText Typo="Typo.h6" Style="font-weight: 600;">
+                    @(IsNew ? "Nowy klient" : "Edytuj klienta")
+                </MudText>
+                <MudText Typo="Typo.caption" Color="Color.Default" Class="d-none d-sm-block">
+                    Wypełnij podstawowe dane kontaktowe klienta.
+                </MudText>
             </div>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="form">
+            <MudStack Spacing="2">
+                <MudTextField @bind-Value="Customer.FullName"
+                              Label="Imię i nazwisko"
+                              Required="true"
+                              RequiredError="Wymagane"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Person"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense" />
 
-            <MudForm @ref="form">
-                <MudStack Spacing="2">
-                    <MudTextField @bind-Value="Customer.FullName"
-                                  Label="Imię i nazwisko"
-                                  Required="true"
-                                  RequiredError="Wymagane"
-                                  Adornment="Adornment.Start"
-                                  AdornmentIcon="@Icons.Material.Filled.Person"
-                                  Variant="Variant.Outlined"
-                                  Dense="true" />
-                    
-                    @* Mobile fix: zamieniliśmy MudGrid (2 kolumny na sm+) na flat MudStack,
-                       bo na mobile MudGrid + Spacing="2" + Dense="true" + długie HelperTexty
-                       powodował overflow/zachodzenie pól. Stack pionowy zawsze = pewne renderowanie. *@
-                    <MudTextField @bind-Value="Customer.Email"
-                                  Label="Email"
-                                  InputType="InputType.Email"
-                                  Adornment="Adornment.Start"
-                                  AdornmentIcon="@Icons.Material.Filled.Email"
-                                  Variant="Variant.Outlined"
-                                  Dense="true" />
-                    <PhoneInput @bind-Value="Customer.PhoneNumber"
-                                Label="Telefon"
-                                Variant="Variant.Outlined" />
+                <MudTextField @bind-Value="Customer.Email"
+                              Label="Email"
+                              InputType="InputType.Email"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Email"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense" />
+                <PhoneInput @bind-Value="Customer.PhoneNumber"
+                            Label="Telefon"
+                            Variant="Variant.Outlined" />
 
-                    @* NXRE QA #12: jasny typ dokumentu + opis adresu *@
-                    <MudTextField @bind-Value="Customer.DocumentNumber"
-                                  Label="Nr dokumentu (PESEL lub dowód)"
-                                  Adornment="Adornment.Start"
-                                  AdornmentIcon="@Icons.Material.Filled.Badge"
-                                  Variant="Variant.Outlined"
-                                  Dense="true"
-                                  HelperText="11-cyfrowy PESEL lub seria i numer dowodu (np. ABC 123456). Pomiń jeśli nie wymagasz dokumentu."
-                                  Validation="@(new Func<string?, string?>(ValidateDocumentNumber))" />
-                    <MudTextField @bind-Value="Customer.Address"
-                                  Label="Adres"
-                                  Variant="Variant.Outlined"
-                                  Dense="true"
-                                  HelperText="Pełny adres: ulica i numer, kod pocztowy, miasto (np. ul. Rynek Jeżycki 1, 60-870 Poznań)" />
+                <MudTextField @bind-Value="Customer.DocumentNumber"
+                              Label="Nr dokumentu (PESEL lub dowód)"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Badge"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              HelperText="11-cyfrowy PESEL lub seria i numer dowodu (np. ABC 123456). Pomiń jeśli nie wymagasz dokumentu."
+                              Validation="@(new Func<string?, string?>(ValidateDocumentNumber))" />
+                <MudTextField @bind-Value="Customer.Address"
+                              Label="Adres"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              HelperText="Pełny adres: ulica i numer, kod pocztowy, miasto (np. ul. Rynek Jeżycki 1, 60-870 Poznań)" />
 
-                    @* Mobile fix: ASCII " w środku stringa Razor zamykał attribute — używamy apostrofów *@
-                    <MudTextField @bind-Value="Customer.Notes"
-                                  Label="Notatki"
-                                  Lines="2"
-                                  Variant="Variant.Outlined"
-                                  Dense="true"
-                                  HelperText="Np. 'woli SMS', 'odbiera osobiście', 'mówi po angielsku'" />
+                <MudTextField @bind-Value="Customer.Notes"
+                              Label="Notatki"
+                              Lines="2"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              HelperText="Np. 'woli SMS', 'odbiera osobiście', 'mówi po angielsku'" />
 
-                    @* Tagi (Maciej): VIP, firma, rower, narty *@
-                    <MudText Typo="Typo.caption" Style="font-weight: 600;">Tagi</MudText>
-                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                        @foreach (var preset in new[] { "VIP", "firma", "stały klient", "rower", "kajak", "narty", "SUP" })
-                        {
-                            var isOn = IsTagSet(preset);
-                            <MudChip T="string" Size="Size.Small"
-                                     Color="@(isOn ? Color.Primary : Color.Default)"
-                                     Variant="@(isOn ? Variant.Filled : Variant.Outlined)"
-                                     OnClick="@(() => ToggleTag(preset))">
-                                @preset
-                            </MudChip>
-                        }
-                    </MudStack>
-                    <MudTextField @bind-Value="Customer.Tags"
-                                  Label="Wszystkie tagi (oddziel przecinkami)"
-                                  Variant="Variant.Outlined"
-                                  Dense="true"
-                                  HelperText="Możesz wpisać własne tagi oddzielone przecinkami." />
+                <MudText Typo="Typo.caption" Style="font-weight: 600;">Tagi</MudText>
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    @foreach (var preset in new[] { "VIP", "firma", "stały klient", "rower", "kajak", "narty", "SUP" })
+                    {
+                        var isOn = IsTagSet(preset);
+                        <MudChip T="string" Size="Size.Small"
+                                 Color="@(isOn ? Color.Primary : Color.Default)"
+                                 Variant="@(isOn ? Variant.Filled : Variant.Outlined)"
+                                 OnClick="@(() => ToggleTag(preset))">
+                            @preset
+                        </MudChip>
+                    }
                 </MudStack>
-            </MudForm>
-        </MudStack>
+                <MudTextField @bind-Value="Customer.Tags"
+                              Label="Wszystkie tagi (oddziel przecinkami)"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              HelperText="Możesz wpisać własne tagi oddzielone przecinkami." />
+            </MudStack>
+        </MudForm>
     </DialogContent>
     <DialogActions>
         <MudButton Variant="Variant.Text"
@@ -134,14 +127,13 @@
         MudDialog.Cancel();
     }
 
-    // NXRE QA #12: walidacja DocumentNumber — PESEL (11 cyfr) lub seria-numer dowodu (~9 alfa-num)
     private string? ValidateDocumentNumber(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value)) return null; // opcjonalne
+        if (string.IsNullOrWhiteSpace(value)) return null;
         var trimmed = value.Trim();
-        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^\d{11}$")) return null; // PESEL
-        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^[A-Za-z]{2,3}\s?\d{6,7}$")) return null; // dowód
-        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^[A-Za-z0-9]{7,12}$")) return null; // paszport
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^\d{11}$")) return null;
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^[A-Za-z]{2,3}\s?\d{6,7}$")) return null;
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^[A-Za-z0-9]{7,12}$")) return null;
         return "Niepoprawny format: 11 cyfr PESEL, ABC 123456 (dowód) lub paszport.";
     }
 

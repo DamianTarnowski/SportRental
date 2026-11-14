@@ -223,7 +223,9 @@ namespace SportRental.Admin.Services.Logging
             {
                 try
                 {
+#pragma warning disable BL0013 // Scoped audit service queries circuit auth state on demand per log entry.
                     var state = await _authenticationStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
                     if (state?.User?.Identity?.IsAuthenticated == true)
                     {
                         return state.User;

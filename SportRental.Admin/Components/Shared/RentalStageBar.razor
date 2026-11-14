@@ -77,18 +77,18 @@
         margin-bottom: 1.1rem;
         min-width: 16px;
     }
-    .rs-stage-line-done { background: #1F9D61; }
+    .rs-stage-line-done { background: #047857; }
     .rs-stage-done .rs-stage-dot {
-        background: #1F9D61;
+        background: #047857;
         color: #FFFFFF;
-        border-color: #1F9D61;
+        border-color: #047857;
     }
-    .rs-stage-done .rs-stage-label { color: #126B43; }
+    .rs-stage-done .rs-stage-label { color: #047857; font-weight: 600; }
     .rs-stage-current .rs-stage-dot {
         background: #FFFFFF;
-        color: #F96167;
-        border-color: #F96167;
-        box-shadow: 0 0 0 4px rgba(249,97,103,0.15);
+        color: #C83645;
+        border-color: #C83645;
+        box-shadow: 0 0 0 4px rgba(200,54,69,0.15);
     }
     .rs-stage-current .rs-stage-label { color: #9F252E; font-weight: 700; }
 
@@ -98,18 +98,26 @@
     .rs-stage-bar-sm .rs-stage-label { display: none; }
     .rs-stage-bar-sm .rs-stage-line { margin-bottom: 0; }
 
-    [data-theme="dark"] .rs-stage-dot,
-    .mud-theme-dark .rs-stage-dot {
+    [data-theme="dark"] .rs-stage-future .rs-stage-dot,
+    .mud-theme-dark .rs-stage-future .rs-stage-dot {
         background: rgba(255,255,255,0.06);
         border-color: rgba(255,255,255,0.15);
-        color: rgba(232,235,245,0.6);
+        color: rgba(232,235,245,0.7);
     }
-    [data-theme="dark"] .rs-stage-line,
-    .mud-theme-dark .rs-stage-line { background: rgba(255,255,255,0.1); }
-    [data-theme="dark"] .rs-stage-label,
-    .mud-theme-dark .rs-stage-label { color: rgba(232,235,245,0.6); }
+    [data-theme="dark"] .rs-stage-line:not(.rs-stage-line-done),
+    .mud-theme-dark .rs-stage-line:not(.rs-stage-line-done) { background: rgba(255,255,255,0.12); }
+    [data-theme="dark"] .rs-stage-future .rs-stage-label,
+    .mud-theme-dark .rs-stage-future .rs-stage-label { color: rgba(232,235,245,0.7); }
+    [data-theme="dark"] .rs-stage-done .rs-stage-label,
+    .mud-theme-dark .rs-stage-done .rs-stage-label { color: #34D399; }
     [data-theme="dark"] .rs-stage-current .rs-stage-dot,
-    .mud-theme-dark .rs-stage-current .rs-stage-dot { background: #1B2350; }
+    .mud-theme-dark .rs-stage-current .rs-stage-dot {
+        background: #1B2350;
+        color: #FF7A80;
+        border-color: #FF7A80;
+    }
+    [data-theme="dark"] .rs-stage-current .rs-stage-label,
+    .mud-theme-dark .rs-stage-current .rs-stage-label { color: #FF7A80; }
 </style>
 
 @code {

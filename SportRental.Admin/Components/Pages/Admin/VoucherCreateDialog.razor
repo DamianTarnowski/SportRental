@@ -9,10 +9,10 @@
         @if (_created == null)
         {
             <MudStack Spacing="3">
-                <MudNumericField @bind-Value="_balance" Label="Wartość vouchera (PLN)" Required="true" Min="1" Step="50" Format="N2" />
-                <MudTextField @bind-Value="_toName" Label="Dla kogo (opcjonalnie)" />
-                <MudTextField @bind-Value="_toEmail" Label="Email odbiorcy (opcjonalnie)" InputType="InputType.Email" />
-                <MudDatePicker @bind-Date="_expires" Label="Data wygaśnięcia (opcjonalnie)" />
+                <MudNumericField @bind-Value="_balance" Label="Wartość vouchera (PLN)" Required="true" Min="1" Step="50" Format="N2" Variant="Variant.Outlined" />
+                <MudTextField @bind-Value="_toName" Label="Dla kogo (opcjonalnie)" Variant="Variant.Outlined" />
+                <MudTextField @bind-Value="_toEmail" Label="Email odbiorcy (opcjonalnie)" InputType="InputType.Email" Variant="Variant.Outlined" />
+                <MudDatePicker @bind-Date="_expires" Label="Data wygaśnięcia (opcjonalnie)" Variant="Variant.Outlined" />
             </MudStack>
         }
         else

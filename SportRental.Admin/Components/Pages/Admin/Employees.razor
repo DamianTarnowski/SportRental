@@ -9,7 +9,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject MudBlazor.ISnackbar Snackbar
 @inject NavigationManager Navigation
-@inject IConfiguration Configuration
+@inject IJSRuntime JS
 
 <PageTitle>Pracownicy — RentSpot</PageTitle>
 
@@ -22,6 +22,8 @@
                 <MudText Typo="Typo.h6" Style="font-weight: 700;">Pracownicy</MudText>
                 <MudIconButton Icon="@Icons.Material.Filled.PersonAdd" 
                                Color="Color.Inherit" 
+                               title="Zaproś pracownika"
+                               aria-label="Zaproś pracownika"
                                OnClick="OpenInviteDialog" />
             </div>
         </MudPaper>
@@ -40,7 +42,7 @@
                 <MudStack Spacing="1" Class="mb-2">
                     @foreach (var inv in _pendingInvitations)
                     {
-                        <MudCard Elevation="1" Style="border-radius: 8px; border-left: 3px solid #ff9800;">
+                        <MudCard Elevation="0" Outlined="true" Style="border-radius: 10px; border-left: 3px solid #D97706;">
                             <MudCardContent Class="pa-2">
                                 <div class="d-flex align-center justify-space-between">
                                     <div>
@@ -51,6 +53,8 @@
                                     </div>
                                     <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" 
                                                    Size="Size.Small" 
+                                                   title="Kopiuj link"
+                                                   aria-label="Kopiuj link"
                                                    OnClick="() => CopyInviteLink(inv)" />
                                 </div>
                             </MudCardContent>
@@ -63,7 +67,7 @@
             <MudStack Spacing="1">
                 @foreach (var emp in _employees)
                 {
-                    <MudCard Elevation="2" Style="border-radius: 10px;">
+                    <MudCard Elevation="0" Outlined="true" Style="border-radius: 10px;">
                         <MudCardContent Class="pa-2">
                             <div class="d-flex align-center gap-2">
                                 <MudAvatar Size="Size.Medium" Color="Color.Primary">
@@ -102,11 +106,11 @@ else
                     </div>
                 </MudStack>
                 <MudButton Variant="Variant.Filled" 
-                           Color="Color.Surface" 
+                           Color="Color.Primary" 
                            StartIcon="@Icons.Material.Filled.PersonAdd"
                            OnClick="OpenInviteDialog"
                            Size="Size.Large"
-                           Class="rounded-pill px-6">
+                           Class="rounded-lg px-6">
                     Zaproś pracownika
                 </MudButton>
             </MudStack>
@@ -115,7 +119,7 @@ else
         @* Pending Invitations *@
         @if (_pendingInvitations.Any())
         {
-            <MudCard Elevation="2" Class="mb-4" Style="border-radius: 16px;">
+            <MudCard Elevation="0" Outlined="true" Class="mb-4" Style="border-radius: 12px;">
                 <MudCardContent>
                     <MudText Typo="Typo.h6" Class="mb-3">
                         <MudIcon Icon="@Icons.Material.Filled.MailOutline" Class="mr-2" />
@@ -138,14 +142,17 @@ else
                                 <MudButtonGroup Variant="Variant.Text" Size="Size.Small">
                                     <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" 
                                                    OnClick="() => CopyInviteLink(context)"
-                                                   Title="Kopiuj link" />
+                                                   title="Kopiuj link"
+                                                   aria-label="Kopiuj link" />
                                     <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
                                                    OnClick="() => ResendInvitation(context)"
-                                                   Title="Wyślij ponownie" />
+                                                   title="Wyślij ponownie"
+                                                   aria-label="Wyślij ponownie" />
                                     <MudIconButton Icon="@Icons.Material.Filled.Delete" 
                                                    Color="Color.Error"
                                                    OnClick="() => CancelInvitation(context)"
-                                                   Title="Anuluj" />
+                                                   title="Anuluj"
+                                                   aria-label="Anuluj" />
                                 </MudButtonGroup>
                             </MudTd>
                         </RowTemplate>
@@ -155,7 +162,7 @@ else
         }
 
         @* Employees List *@
-        <MudCard Elevation="4" Style="border-radius: 16px;">
+        <MudCard Elevation="0" Outlined="true" Style="border-radius: 12px;">
             <MudCardContent>
                 <MudText Typo="Typo.h6" Class="mb-3">
                     <MudIcon Icon="@Icons.Material.Filled.People" Class="mr-2" />
@@ -165,7 +172,7 @@ else
                 @if (!_employees.Any())
                 {
                     <MudAlert Severity="Severity.Info">
-                        Brak aktywnych pracowników. Zaproś pierwszego pracownika do zespołu!
+                        Brak pracowników w zespole. Zaproś pierwszego pracownika do współpracy!
                     </MudAlert>
                 }
                 else
@@ -199,11 +206,13 @@ else
                                 <MudButtonGroup Variant="Variant.Text" Size="Size.Small">
                                     <MudIconButton Icon="@Icons.Material.Filled.Edit" 
                                                    OnClick="() => EditEmployee(context)"
-                                                   Title="Edytuj" />
+                                                   title="Edytuj"
+                                                   aria-label="Edytuj" />
                                     <MudIconButton Icon="@Icons.Material.Filled.Delete" 
                                                    Color="Color.Error"
                                                    OnClick="() => DeleteEmployee(context)"
-                                                   Title="Usuń" />
+                                                   title="Usuń"
+                                                   aria-label="Usuń" />
                                 </MudButtonGroup>
                             </MudTd>
                         </RowTemplate>
@@ -238,9 +247,9 @@ else
             <MudSelect T="EmployeeRole" @bind-Value="_inviteModel.Role" 
                        Label="Rola" 
                        Variant="Variant.Outlined">
-                <MudSelectItem Value="EmployeeRole.Pracownik">👤 Pracownik</MudSelectItem>
+                <MudSelectItem Value="EmployeeRole.Pracownik">Pracownik</MudSelectItem>
                 <MudSelectItem Value="EmployeeRole.Kierownik">Kierownik</MudSelectItem>
-                <MudSelectItem Value="EmployeeRole.Manager">⭐ Manager</MudSelectItem>
+                <MudSelectItem Value="EmployeeRole.Manager">Manager</MudSelectItem>
             </MudSelect>
             <MudTextField @bind-Value="_inviteModel.Notes" 
                           Label="Notatki (opcjonalne)" 
@@ -290,9 +299,9 @@ else
             <MudSelect T="EmployeeRole" @bind-Value="_editModel.Role" 
                        Label="Rola" 
                        Variant="Variant.Outlined">
-                <MudSelectItem Value="EmployeeRole.Pracownik">👤 Pracownik</MudSelectItem>
+                <MudSelectItem Value="EmployeeRole.Pracownik">Pracownik</MudSelectItem>
                 <MudSelectItem Value="EmployeeRole.Kierownik">Kierownik</MudSelectItem>
-                <MudSelectItem Value="EmployeeRole.Manager">⭐ Manager</MudSelectItem>
+                <MudSelectItem Value="EmployeeRole.Manager">Manager</MudSelectItem>
             </MudSelect>
             <MudTextField @bind-Value="_editModel.Comment" 
                           Label="Komentarz" 
@@ -314,11 +323,21 @@ else
 <MudBreakpointProvider OnBreakpointChanged="OnBreakpointChanged" />
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     private bool _isMobile = false;
+    private bool _jsReady = false;
+
     private void OnBreakpointChanged(Breakpoint breakpoint)
     {
         _isMobile = breakpoint < Breakpoint.Md;
-        StateHasChanged();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            _jsReady = true;
     }
 
     private List<Employee> _employees = new();
@@ -356,7 +375,11 @@ else
 
     private async Task<Guid> GetTenantIdAsync()
     {
-        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning disable BL0013
+        var authState = AuthStateTask is not null
+            ? await AuthStateTask
+            : await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
         var user = authState.User;
         if (user?.Identity?.IsAuthenticated == true)
         {
@@ -437,12 +460,17 @@ else
 
     private async Task CopyToClipboard(string text)
     {
+        if (!_jsReady)
+            return;
+
         try
         {
-            // This will work if JavaScript is available
-            await Task.CompletedTask;
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
         }
-        catch { }
+        catch (JSException)
+        {
+            Snackbar.Add($"Link: {text}", Severity.Info);
+        }
     }
 
     private async Task ResendInvitation(EmployeeInvitation inv)

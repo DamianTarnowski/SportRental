@@ -12,9 +12,9 @@ namespace SportRental.Admin.Services.UI
         //  - Buttons: 8px radius, nie pill (admin); pill tylko Client CTA
         //  - Gradients out — flat surfaces + tinted fills (--surface-brand-tint)
         //  - Typography: Outfit 400-800 + IBM Plex Mono dla kodów/kwot
-        private const string Coral500 = "#F96167";
-        private const string Coral600 = "#E0454C";
-        private const string Coral700 = "#BC3138";
+        private const string Coral500 = "#C83645";
+        private const string Coral600 = "#BC3138";
+        private const string Coral700 = "#9E2730";
         private const string Navy700 = "#2F3C7E";
         private const string Navy900 = "#1B2350";
         private const string Navy950 = "#0F1530";

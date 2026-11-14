@@ -9,8 +9,9 @@
 @using SportRental.Shared.Time
 
 @inject ChatSettingsService SettingsService
-@inject AuthenticationStateProvider AuthStateProvider
 @inject ISnackbar Snackbar
+
+<PageTitle>Ustawienia AI — RentSpot</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.Small" Class="mt-4">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
@@ -80,6 +81,9 @@
 </MudContainer>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     private bool _isLoading = true;
     private bool _isSaving;
     private string _defaultModel = OpenAiChatService.PrimaryModel;
@@ -112,8 +116,8 @@
         _isSaving = true;
         try
         {
-            var auth = await AuthStateProvider.GetAuthenticationStateAsync();
-            var who = auth.User.FindFirst(ClaimTypes.Name)?.Value ?? auth.User.FindFirst(ClaimTypes.Email)?.Value;
+            var auth = AuthStateTask is not null ? await AuthStateTask : null;
+            var who = auth?.User.FindFirst(ClaimTypes.Name)?.Value ?? auth?.User.FindFirst(ClaimTypes.Email)?.Value;
             await SettingsService.UpdateAsync(_defaultModel, _allowUserChoice, who);
             _lastUpdated = DateTime.UtcNow;
             _lastUpdatedBy = who;

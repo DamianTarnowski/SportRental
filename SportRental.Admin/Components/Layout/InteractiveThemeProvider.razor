@@ -30,8 +30,6 @@
         {
             try
             {
-                // NXRE QA #4: per-device preferencja motywu z localStorage przeglądarki.
-                // Każde urządzenie pamięta swój wybór osobno (komputer ↔ telefon).
                 var saved = await JS.InvokeAsync<string?>("localStorage.getItem", ThemeStorageKey);
                 if (saved == "1")
                 {
@@ -47,19 +45,19 @@
 
                 if (_mudThemeProvider != null)
                 {
-                    await _mudThemeProvider.WatchSystemPreference(OnSystemPreferenceChanged);
+                    await _mudThemeProvider.WatchSystemDarkModeAsync(OnSystemPreferenceChanged);
                 }
             }
             catch
             {
-                // Ignore JS interop errors during prerendering
+                // Ignore JS interop errors during prerendering / disconnected circuit
             }
         }
     }
 
     private Task OnSystemPreferenceChanged(bool newValue)
     {
-        // OS-level dark mode change — ignorujemy, user świadomie wybiera przez toggle.
+        // Użytkownik przełącza motyw jawnie przyciskiem w pasku górnym.
         return Task.CompletedTask;
     }
 
@@ -68,7 +66,6 @@
         _isDarkMode = Theme.IsDarkMode;
         try
         {
-            // NXRE QA #4: zapisz wybór do localStorage tego urządzenia.
             await JS.InvokeVoidAsync("localStorage.setItem", ThemeStorageKey, _isDarkMode ? "1" : "0");
         }
         catch

@@ -2,27 +2,27 @@
 @layout SportRental.Admin.Components.Layout.MainLayout
 @using MudBlazor
 
-<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
-    <MudPaper Class="pa-4 mb-4" Elevation="2" Style="background: linear-gradient(135deg, #F96167 0%, #2F3C7E 100%); border-radius: 16px;">
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4 mb-8">
+    <div class="rs-page-banner mb-4">
         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3">
-            <MudAvatar Size="Size.Large" Color="Color.Surface">
-                <MudIcon Icon="@Icons.Material.Filled.AccountCircle" Size="Size.Large" />
+            <MudAvatar Size="Size.Large" Color="Color.Primary" Variant="Variant.Outlined">
+                <MudIcon Icon="@Icons.Material.Filled.AccountCircle" Size="Size.Medium" />
             </MudAvatar>
             <MudStack Spacing="0">
-                <MudText Typo="Typo.h5" Style="color: white; font-weight: 600;">Ustawienia konta</MudText>
-                <MudText Typo="Typo.body2" Style="color: rgba(255,255,255,0.8);">Zarządzaj swoim profilem i bezpieczeństwem</MudText>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">Ustawienia konta</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">Zarządzaj swoim profilem, adresem e-mail i bezpieczeństwem</MudText>
             </MudStack>
         </MudStack>
-    </MudPaper>
+    </div>
 
     <MudGrid Spacing="3">
         <MudItem xs="12" md="3">
-            <MudPaper Class="pa-3" Elevation="1" Style="border-radius: 12px;">
+            <MudPaper Class="pa-2" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                 <ManageNavMenu />
             </MudPaper>
         </MudItem>
         <MudItem xs="12" md="9">
-            <MudPaper Class="pa-4" Elevation="1" Style="border-radius: 12px;">
+            <MudPaper Class="pa-5" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                 @Body
             </MudPaper>
         </MudItem>

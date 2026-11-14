@@ -55,12 +55,16 @@ public class BlazorTenantProvider : ITenantProvider
         if (ctx is not null)
             return null;
 
-        // AuthenticationStateProvider (works during SignalR circuit in Blazor Server)
+        // Blazor Server SignalR circuit fallback: ITenantProvider is consumed synchronously
+        // by EF Core global query filters (ApplicationDbContext), so reading the scoped
+        // circuit AuthenticationStateProvider is intentional when HttpContext is null.
         try
         {
+#pragma warning disable BL0013
             var authState = _authStateProvider.GetAuthenticationStateAsync()
                 .ConfigureAwait(false).GetAwaiter().GetResult();
-            
+#pragma warning restore BL0013
+
             if (authState?.User?.Identity?.IsAuthenticated == true)
             {
                 var claim = authState.User.FindFirst("tenant-id");

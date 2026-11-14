@@ -122,15 +122,29 @@
         border-radius: 12px;
         padding: 0.75rem;
         text-align: center;
-        background: rgba(0,0,0,0.03);
-        border: 1px solid rgba(0,0,0,0.06);
+        background: var(--mud-palette-background-grey);
+        border: 1px solid var(--mud-palette-lines-default);
     }
-    .rs-day-tile .lbl { font-size: 0.7rem; text-transform: uppercase; color: rgba(0,0,0,0.55); letter-spacing: 0.04em; }
+    .rs-day-tile .lbl {
+        font-size: 0.7rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        color: var(--mud-palette-text-secondary);
+        letter-spacing: 0.04em;
+    }
     .rs-day-tile .val { font-size: 1.4rem; font-weight: 700; margin-top: 0.2rem; }
-    .rs-day-tile-pickup .val { color: #DD8413; }
-    .rs-day-tile-return .val { color: #C62828; }
-    .rs-day-tile-contract .val { color: #2E66C8; }
-    .rs-day-tile-pay .val { color: #DD8413; }
+    .rs-day-tile-pickup .val { color: #B45309; }
+    .rs-day-tile-return .val { color: #DC2626; }
+    .rs-day-tile-contract .val { color: #1D4ED8; }
+    .rs-day-tile-pay .val { color: #B45309; }
+    [data-theme="dark"] .rs-day-tile-pickup .val,
+    .mud-theme-dark .rs-day-tile-pickup .val,
+    [data-theme="dark"] .rs-day-tile-pay .val,
+    .mud-theme-dark .rs-day-tile-pay .val { color: #FBBF24; }
+    [data-theme="dark"] .rs-day-tile-return .val,
+    .mud-theme-dark .rs-day-tile-return .val { color: #F87171; }
+    [data-theme="dark"] .rs-day-tile-contract .val,
+    .mud-theme-dark .rs-day-tile-contract .val { color: #60A5FA; }
 </style>
 
 @code {

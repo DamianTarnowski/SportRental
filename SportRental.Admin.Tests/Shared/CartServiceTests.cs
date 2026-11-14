@@ -469,11 +469,13 @@ public class CartServiceTests
         public Dictionary<string, string?> Storage { get; } = new(StringComparer.Ordinal);
         public int SetItemCallCount { get; private set; }
 
+#pragma warning disable BL0016
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
             => HandleStorageCall<TValue>(identifier, args);
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
             => HandleStorageCall<TValue>(identifier, args);
+#pragma warning restore BL0016
 
         private ValueTask<TValue> HandleStorageCall<TValue>(string identifier, object?[]? args)
         {

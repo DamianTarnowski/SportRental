@@ -9,11 +9,35 @@
 @inject SignInManager<ApplicationUser> SignInManager
 @inject IdentityRedirectManager RedirectManager
 
-<PageTitle>Confirm email change</PageTitle>
+<PageTitle>Zmiana adresu e-mail — RentSpot</PageTitle>
 
-<h1>Confirm email change</h1>
+<div class="auth-page">
+    <div class="auth-card">
+        <div class="auth-brand-accent"></div>
 
-<StatusMessage Message="@message" />
+        <div class="auth-logo">
+            <div class="auth-logo-icon">
+                <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z"/>
+                </svg>
+            </div>
+            <h1 class="auth-title">Zmiana adresu e-mail</h1>
+            <p class="auth-subtitle">Status weryfikacji nowego adresu e-mail</p>
+        </div>
+
+        <StatusMessage Message="@message" />
+
+        <div class="auth-links">
+            <a href="dashboard" class="auth-link auth-link-primary" style="justify-content: center;">
+                Przejdź do panelu
+            </a>
+        </div>
+
+        <div class="auth-footer">
+            &copy; @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.
+        </div>
+    </div>
+</div>
 
 @code {
     private string? message;
@@ -35,13 +59,13 @@
         if (UserId is null || Email is null || Code is null)
         {
             RedirectManager.RedirectToWithStatus(
-                "Account/Login", "Error: Invalid email change confirmation link.", HttpContext);
+                "Account/Login", "Błąd: nieprawidłowy link potwierdzający zmianę adresu e-mail.", HttpContext);
         }
 
         var user = await UserManager.FindByIdAsync(UserId);
         if (user is null)
         {
-            message = "Unable to find user with Id '{userId}'";
+            message = "Błąd: nie znaleziono konta użytkownika.";
             return;
         }
 
@@ -49,20 +73,18 @@
         var result = await UserManager.ChangeEmailAsync(user, Email, code);
         if (!result.Succeeded)
         {
-            message = "Error changing email.";
+            message = "Błąd: nie udało się zmienić adresu e-mail.";
             return;
         }
 
-        // In our UI email and user name are one and the same, so when we update the email
-        // we need to update the user name.
         var setUserNameResult = await UserManager.SetUserNameAsync(user, Email);
         if (!setUserNameResult.Succeeded)
         {
-            message = "Error changing user name.";
+            message = "Błąd: nie udało się zaktualizować nazwy użytkownika.";
             return;
         }
 
         await SignInManager.RefreshSignInAsync(user);
-        message = "Thank you for confirming your email change.";
+        message = "Dziękujemy za potwierdzenie zmiany adresu e-mail.";
     }
 }

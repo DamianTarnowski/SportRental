@@ -29,6 +29,11 @@
         <span>Mapa wypożyczalni</span>
     </NavLink>
 
+    <NavLink href="select-tenant" class="sr-sidebar-link" ActiveClass="active" @onclick="HandleNavigation">
+        <span class="sr-sidebar-link-icon"><Icon Name="store" /></span>
+        <span>Wypożyczalnie</span>
+    </NavLink>
+
     <NavLink href="cart" class="sr-sidebar-link" ActiveClass="active" @onclick="HandleNavigation">
         <span class="sr-sidebar-link-icon"><Icon Name="cart" /></span>
         <span>Koszyk</span>
@@ -124,6 +129,9 @@
 
     [Parameter]
     public string AriaLabel { get; set; } = "Nawigacja główna";
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
     
     private Cart _cart = new();
     private CustomerDto? _customer;
@@ -142,7 +150,7 @@
         _cart = CartService.GetCart();
         CartService.CartChanged += OnCartChanged;
 
-        await LoadSessionAsync();
+        await LoadSessionAsync(AuthStateTask);
         Session.SessionChanged += OnSessionChanged;
         
         // Subscribe to auth state changes
@@ -157,9 +165,13 @@
         }
     }
 
-    private async Task LoadSessionAsync()
+    private async Task LoadSessionAsync(Task<AuthenticationState>? stateTask = null)
     {
-        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning disable BL0013
+        var authState = stateTask is not null
+            ? await stateTask
+            : await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
         var user = authState.User;
         _isAuthenticated = user.Identity?.IsAuthenticated == true;
         _isOwnerOrAdmin = _isAuthenticated && (user.IsInRole("Owner") || user.IsInRole("SuperAdmin"));
@@ -211,7 +223,7 @@
     {
         _ = InvokeAsync(async () =>
         {
-            await LoadSessionAsync();
+            await LoadSessionAsync(task);
             StateHasChanged();
         });
     }

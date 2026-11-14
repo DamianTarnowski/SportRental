@@ -4,17 +4,17 @@
 <MudStack Spacing="3">
     @if (!_imageSelected)
     {
-        <MudPaper Elevation="2" Class="pa-4">
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
             <MudStack Spacing="2" AlignItems="AlignItems.Center">
                 <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Large" Color="Color.Primary" />
                 <MudText Typo="Typo.h6">Wybierz zdjęcie</MudText>
-                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
                     Maksymalny rozmiar: @MaxSizeMB MB | Formaty: JPEG, PNG, WebP
                 </MudText>
                 <InputFile id="imageInput" OnChange="OnFileSelected" accept="image/jpeg,image/jpg,image/png,image/webp" style="display: none;" />
-                <MudButton HtmlTag="label" 
+                <MudButton HtmlTag="label"
                            for="imageInput"
-                           Variant="Variant.Filled" 
+                           Variant="Variant.Filled"
                            Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.AddPhotoAlternate">
                     Wybierz plik
@@ -24,13 +24,15 @@
     }
     else
     {
-        <MudPaper Elevation="2" Class="pa-4">
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
             <MudStack Spacing="2">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <MudText Typo="Typo.h6">Edytuj zdjęcie</MudText>
-                    <MudIconButton Icon="@Icons.Material.Filled.Close" 
-                                   Color="Color.Error" 
-                                   Size="Size.Small" 
+                    <MudIconButton Icon="@Icons.Material.Filled.Close"
+                                   Color="Color.Error"
+                                   Size="Size.Small"
+                                   title="Anuluj wybór"
+                                   aria-label="Anuluj wybór"
                                    OnClick="CancelSelection" />
                 </div>
 
@@ -41,38 +43,36 @@
                     </MudAlert>
                 }
 
-                @* Cropper Container *@
                 <div id="cropperContainer" style="width: 100%; max-width: 400px; margin: 0 auto; min-height: 300px; overflow: visible;">
-                    <!-- Croppie will be initialized here -->
                 </div>
 
-                @* Controls *@
                 <MudStack Row="true" Justify="Justify.Center" Spacing="1">
-                    <MudIconButton Icon="@Icons.Material.Filled.RotateLeft" 
-                                   Color="Color.Primary" 
+                    <MudIconButton Icon="@Icons.Material.Filled.RotateLeft"
+                                   Color="Color.Primary"
                                    OnClick="() => RotateImage(-90)"
-                                   Title="Obróć w lewo" />
-                    <MudIconButton Icon="@Icons.Material.Filled.RotateRight" 
-                                   Color="Color.Primary" 
+                                   title="Obróć w lewo"
+                                   aria-label="Obróć w lewo" />
+                    <MudIconButton Icon="@Icons.Material.Filled.RotateRight"
+                                   Color="Color.Primary"
                                    OnClick="() => RotateImage(90)"
-                                   Title="Obróć w prawo" />
+                                   title="Obróć w prawo"
+                                   aria-label="Obróć w prawo" />
                 </MudStack>
 
-                <MudText Typo="Typo.caption" Color="Color.Secondary" Align="Align.Center">
-                    💡 Wskazówka: Użyj Ctrl + scroll aby zoom
+                <MudText Typo="Typo.caption" Class="mud-text-secondary" Align="Align.Center">
+                    Wskazówka: użyj kółka myszy lub suwaka, aby przybliżyć kadr
                 </MudText>
 
-                @* Action Buttons *@
                 <MudStack Row="true" Justify="Justify.Center" Spacing="2">
-                    <MudButton Variant="Variant.Outlined" 
-                               Color="Color.Secondary"
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Default"
                                OnClick="SkipCrop"
                                StartIcon="@Icons.Material.Filled.FastForward">
                         Pomiń obcinanie
                     </MudButton>
                     @if (_isProcessing)
                     {
-                        <MudButton Variant="Variant.Filled" 
+                        <MudButton Variant="Variant.Filled"
                                    Color="Color.Primary"
                                    Disabled="true">
                             <MudProgressCircular Size="Size.Small" Indeterminate="true" />
@@ -81,7 +81,7 @@
                     }
                     else
                     {
-                        <MudButton Variant="Variant.Filled" 
+                        <MudButton Variant="Variant.Filled"
                                    Color="Color.Primary"
                                    OnClick="CropAndUpload"
                                    StartIcon="@Icons.Material.Filled.Check">
@@ -116,7 +116,6 @@
         var file = e.File;
         if (file == null) return;
 
-        // Validate file size
         var maxBytes = MaxSizeMB * 1024 * 1024;
         if (file.Size > maxBytes)
         {
@@ -124,9 +123,8 @@
             return;
         }
 
-        // Validate file type
         var validTypes = new[] { "image/jpeg", "image/jpg", "image/png", "image/webp" };
-        if (!validTypes.Contains(file.ContentType.ToLower()))
+        if (!validTypes.Contains(file.ContentType.ToLowerInvariant()))
         {
             Snackbar.Add("Nieprawidłowy format pliku! Dozwolone: JPEG, PNG, WebP", Severity.Error);
             return;
@@ -139,7 +137,6 @@
             _selectedFileSize = FormatFileSize(file.Size);
             _imageSelected = true;
 
-            // Read file as base64
             using var stream = file.OpenReadStream(maxBytes);
             using var ms = new MemoryStream();
             await stream.CopyToAsync(ms);
@@ -148,8 +145,7 @@
 
             StateHasChanged();
 
-            // Initialize cropper
-            await Task.Delay(100); // Wait for DOM update
+            await Task.Delay(100);
             await JS.InvokeVoidAsync("imageCropper.init", _imageDataUrl, "cropperContainer");
 
             Snackbar.Add("Zdjęcie załadowane! Teraz możesz je przyciąć i obrócić.", Severity.Success);
@@ -157,7 +153,7 @@
         catch (Exception ex)
         {
             Snackbar.Add($"Błąd podczas ładowania zdjęcia: {ex.Message}", Severity.Error);
-            CancelSelection();
+            await CleanUp();
         }
     }
 
@@ -178,25 +174,19 @@
         if (_originalFile == null) return;
 
         _isProcessing = true;
-        StateHasChanged();
 
         try
         {
-            // Get cropped image as base64
             var croppedBase64 = await JS.InvokeAsync<string>("imageCropper.getCroppedImage", "jpeg", 0.85);
-            
+
             if (string.IsNullOrEmpty(croppedBase64))
             {
                 Snackbar.Add("Błąd podczas przycinania zdjęcia", Severity.Error);
                 return;
             }
 
-            // Notify parent
             await OnBase64ImageReady.InvokeAsync(croppedBase64);
-            
             Snackbar.Add("Zdjęcie przycięte pomyślnie!", Severity.Success);
-            
-            // Clean up
             await CleanUp();
         }
         catch (Exception ex)
@@ -206,7 +196,6 @@
         finally
         {
             _isProcessing = false;
-            StateHasChanged();
         }
     }
 
@@ -216,12 +205,8 @@
 
         try
         {
-            // Return original image as base64 (avoids SignalR stream issues)
             await OnBase64ImageReady.InvokeAsync(_imageDataUrl);
-            
             Snackbar.Add("Zdjęcie gotowe do uploadu (bez obcinania)", Severity.Info);
-            
-            // Clean up
             await CleanUp();
         }
         catch (Exception ex)
@@ -230,10 +215,7 @@
         }
     }
 
-    private void CancelSelection()
-    {
-        _ = CleanUp();
-    }
+    private Task CancelSelection() => CleanUp();
 
     private async Task CleanUp()
     {
@@ -249,18 +231,16 @@
         _selectedFileSize = null;
         _imageDataUrl = null;
         _isProcessing = false;
-        
-        StateHasChanged();
     }
 
     private static string FormatFileSize(long bytes)
     {
         if (bytes == 0) return "0 Bytes";
-        
+
         var k = 1024.0;
         var sizes = new[] { "Bytes", "KB", "MB", "GB" };
         var i = (int)Math.Floor(Math.Log(bytes) / Math.Log(k));
-        
+
         return $"{Math.Round(bytes / Math.Pow(k, i), 2)} {sizes[i]}";
     }
 }

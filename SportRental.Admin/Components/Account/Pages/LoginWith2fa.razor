@@ -9,47 +9,66 @@
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<LoginWith2fa> Logger
 
-<PageTitle>Two-factor authentication</PageTitle>
+<PageTitle>Weryfikacja dwuetapowa — RentSpot</PageTitle>
 
-<h1>Two-factor authentication</h1>
-<hr />
-<StatusMessage Message="@message" />
-<p>Your login is protected with an authenticator app. Enter your authenticator code below.</p>
-<div class="row">
-    <div class="col-md-4">
-        <EditForm Model="Input" FormName="login-with-2fa" OnValidSubmit="OnValidSubmitAsync" method="post">
+<div class="auth-page">
+    <div class="auth-card">
+        <div class="auth-brand-accent"></div>
+
+        <div class="auth-logo">
+            <div class="auth-logo-icon">
+                <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/>
+                </svg>
+            </div>
+            <h1 class="auth-title">Weryfikacja dwuetapowa</h1>
+            <p class="auth-subtitle">Wpisz 6-cyfrowy kod z aplikacji uwierzytelniającej</p>
+        </div>
+
+        <StatusMessage Message="@message" />
+
+        <EditForm Model="Input" FormName="login-with-2fa" OnValidSubmit="OnValidSubmitAsync" method="post" class="auth-form">
             <input type="hidden" name="ReturnUrl" value="@ResolvedReturnUrl" />
             <input type="hidden" name="RememberMe" value="@RememberMe" />
             <DataAnnotationsValidator />
-            <ValidationSummary class="text-danger" role="alert" />
-            <div class="form-floating mb-3">
-                <InputText @bind-Value="Input.TwoFactorCode" id="Input.TwoFactorCode" class="form-control" autocomplete="off" />
-                <label for="Input.TwoFactorCode" class="form-label">Authenticator code</label>
-                <ValidationMessage For="() => Input.TwoFactorCode" class="text-danger" />
+            <ValidationSummary class="auth-validation-summary" role="alert" />
+
+            <div class="auth-field">
+                <label class="auth-label" for="Input.TwoFactorCode">Kod uwierzytelniający</label>
+                <InputText @bind-Value="Input.TwoFactorCode" id="Input.TwoFactorCode" class="auth-input no-icon"
+                           autocomplete="one-time-code" placeholder="000000" />
+                <ValidationMessage For="() => Input.TwoFactorCode" />
             </div>
-            <div class="checkbox mb-3">
-                <label for="remember-machine" class="form-label">
-                    <InputCheckbox @bind-Value="Input.RememberMachine" />
-                    Remember this machine
-                </label>
+
+            <div class="auth-checkbox-wrapper">
+                <InputCheckbox @bind-Value="Input.RememberMachine" class="auth-checkbox" id="remember-machine" />
+                <label for="remember-machine" class="auth-checkbox-label">Zapamiętaj to urządzenie</label>
             </div>
-            <div>
-                <button type="submit" class="w-100 btn btn-lg btn-primary">Log in</button>
-            </div>
+
+            <button type="submit" class="auth-submit">Potwierdź i zaloguj</button>
         </EditForm>
+
+        <div class="auth-links">
+            <a href="@RecoveryCodeUrl" class="auth-link auth-link-primary">
+                Nie masz dostępu do aplikacji? Użyj kodu odzyskiwania
+            </a>
+            <a href="Account/Login" class="auth-link">
+                Wróć do logowania
+            </a>
+        </div>
+
+        <div class="auth-footer">
+            &copy; @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.
+        </div>
     </div>
 </div>
-<p>
-    Don't have access to your authenticator device? You can
-    <a href="@RecoveryCodeUrl">log in with a recovery code</a>.
-</p>
 
 @code {
     private string? message;
     private ApplicationUser user = default!;
 
     [SupplyParameterFromForm]
-    private InputModel Input { get; set; } = new();
+    private InputModel Input { get; set; } = default!;
 
     [SupplyParameterFromQuery]
     private string? ReturnUrl { get; set; }
@@ -64,7 +83,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        // Ensure the user has gone through the username & password screen first
+        Input ??= new();
+
         user = await SignInManager.GetTwoFactorAuthenticationUserAsync() ??
             throw new InvalidOperationException("Unable to load two-factor authentication user.");
     }
@@ -88,19 +108,19 @@
         else
         {
             Logger.LogWarning("Invalid authenticator code entered for user with ID '{UserId}'.", userId);
-            message = "Error: Invalid authenticator code.";
+            message = "Błąd: nieprawidłowy kod uwierzytelniający.";
         }
     }
 
     private sealed class InputModel
     {
-        [Required]
-        [StringLength(7, ErrorMessage = "The {0} must be at least {2} and at max {1} characters long.", MinimumLength = 6)]
+        [Required(ErrorMessage = "Kod uwierzytelniający jest wymagany")]
+        [StringLength(7, ErrorMessage = "Kod musi mieć od {2} do {1} znaków.", MinimumLength = 6)]
         [DataType(DataType.Text)]
-        [Display(Name = "Authenticator code")]
+        [Display(Name = "Kod uwierzytelniający")]
         public string? TwoFactorCode { get; set; }
 
-        [Display(Name = "Remember this machine")]
+        [Display(Name = "Zapamiętaj to urządzenie")]
         public bool RememberMachine { get; set; }
     }
 }

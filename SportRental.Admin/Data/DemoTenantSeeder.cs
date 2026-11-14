@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Contracts;
+using SportRental.Admin.Services.Guards;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Shared.Identity;
@@ -17,17 +19,20 @@ public class DemoTenantSeeder
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole<Guid>> _roleManager;
+    private readonly IContractGenerator _contractGenerator;
     private readonly ILogger<DemoTenantSeeder> _logger;
 
     public DemoTenantSeeder(
         IDbContextFactory<ApplicationDbContext> dbFactory,
         UserManager<ApplicationUser> userManager,
         RoleManager<IdentityRole<Guid>> roleManager,
+        IContractGenerator contractGenerator,
         ILogger<DemoTenantSeeder> logger)
     {
         _dbFactory = dbFactory;
         _userManager = userManager;
         _roleManager = roleManager;
+        _contractGenerator = contractGenerator;
         _logger = logger;
     }
 
@@ -43,7 +48,7 @@ public class DemoTenantSeeder
         {
             Id = Guid.NewGuid(),
             Name = $"Demo Wypożyczalnia [{shortId.ToUpper()}]",
-            PrimaryColorHex = "#F96167",
+            PrimaryColorHex = "#C83645",
             SecondaryColorHex = "#1B2350",
             CreatedAtUtc = now,
             IsDemo = true,
@@ -92,17 +97,12 @@ public class DemoTenantSeeder
         var customers = BuildCustomers(tenant.Id, now);
         db.Customers.AddRange(customers);
 
-        // 6. WYNAJMY — 20 sztuk w różnych statusach i okresach
-        var (rentals, items, reviews) = BuildRentals(tenant.Id, customers, products, now);
-        db.Rentals.AddRange(rentals);
-        db.RentalItems.AddRange(items);
-        db.Set<RentalReview>().AddRange(reviews);
-
-        // 7. COMPANY INFO
-        db.CompanyInfos.Add(new CompanyInfo
+        // 6. COMPANY INFO
+        var companyInfo = new CompanyInfo
         {
             Id = Guid.NewGuid(),
             TenantId = tenant.Id,
+            Tenant = tenant,
             Name = tenant.Name,
             Address = "Rynek Główny 15, 31-008 Kraków",
             City = "Kraków",
@@ -113,7 +113,33 @@ public class DemoTenantSeeder
             REGON = "12345678901234",
             LegalForm = "Działalność gospodarcza",
             OpeningHours = "Pn-Pt 9:00-19:00, Sob 10:00-16:00, Niedz zamknięte"
-        });
+        };
+        db.CompanyInfos.Add(companyInfo);
+
+        // 7. WYNAJMY — 20 sztuk w różnych statusach i okresach + realne PDF-y umów dla opłaconych wynajmów
+        var (rentals, items, reviews) = BuildRentals(tenant.Id, customers, products, now);
+        var itemsByRental = items.ToLookup(i => i.RentalId);
+        var customerById = customers.ToDictionary(c => c.Id);
+        var productById = products.ToDictionary(p => p.Id);
+
+        foreach (var rental in rentals.Where(RentalGuards.IsRentalPaid))
+        {
+            var rentalItems = itemsByRental[rental.Id].ToList();
+            var customer = customerById[rental.CustomerId];
+            var rentalProducts = rentalItems.Select(i => productById[i.ProductId]).ToList();
+            rental.ContractUrl = await _contractGenerator.GenerateAndSaveRentalContractAsync(
+                rental,
+                rentalItems,
+                customer,
+                rentalProducts,
+                companyInfo,
+                templateContent: null,
+                ct: ct);
+        }
+
+        db.Rentals.AddRange(rentals);
+        db.RentalItems.AddRange(items);
+        db.Set<RentalReview>().AddRange(reviews);
 
         await db.SaveChangesAsync(ct);
         sw.Stop();
@@ -268,8 +294,8 @@ public class DemoTenantSeeder
             var product = products[rng.Next(products.Length)];
             var startUtc = now.AddDays(startOffset);
             var endUtc = startUtc.AddDays(duration);
-            var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Completed, "DepositPaid",
-                startUtc, endUtc, product.DailyPrice * duration);
+            var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Completed, "Paid",
+                startUtc, endUtc, product.DailyPrice * duration, now);
             rentals.Add(rental);
             items.Add(NewItem(rental.Id, product.Id, 1, product.DailyPrice, product.DailyPrice * duration));
 
@@ -305,8 +331,8 @@ public class DemoTenantSeeder
             var startUtc = now.AddDays(-rng.Next(1, 5));
             var endUtc = now.AddDays(rng.Next(1, 4));
             var duration = (int)Math.Ceiling((endUtc - startUtc).TotalDays);
-            var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Active, "DepositPaid",
-                startUtc, null, product.DailyPrice * duration);
+            var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Active, "Paid",
+                startUtc, null, product.DailyPrice * duration, now);
             rentals.Add(rental);
             items.Add(NewItem(rental.Id, product.Id, 1, product.DailyPrice, product.DailyPrice * duration));
 
@@ -322,8 +348,8 @@ public class DemoTenantSeeder
             var startUtc = now.AddDays(rng.Next(1, 14));
             var duration = rng.Next(2, 6);
             var endUtc = startUtc.AddDays(duration);
-            var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Confirmed, "DepositPaid",
-                null, null, product.DailyPrice * duration);
+            var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Confirmed, "Paid",
+                null, null, product.DailyPrice * duration, now);
             rentals.Add(rental);
             items.Add(NewItem(rental.Id, product.Id, 1, product.DailyPrice, product.DailyPrice * duration));
         }
@@ -337,7 +363,7 @@ public class DemoTenantSeeder
             var duration = rng.Next(2, 4);
             var endUtc = startUtc.AddDays(duration);
             var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Pending, "",
-                null, null, product.DailyPrice * duration);
+                null, null, product.DailyPrice * duration, now);
             rentals.Add(rental);
             items.Add(NewItem(rental.Id, product.Id, 1, product.DailyPrice, product.DailyPrice * duration));
         }
@@ -346,31 +372,40 @@ public class DemoTenantSeeder
     }
 
     private static Rental NewRental(Guid tenantId, Guid customerId, DateTime startUtc, DateTime endUtc,
-        RentalStatus status, string paymentStatus, DateTime? issuedAt, DateTime? returnedAt, decimal total) =>
-        new()
+        RentalStatus status, string paymentStatus, DateTime? issuedAt, DateTime? returnedAt, decimal total, DateTime nowUtc)
+    {
+        var id = Guid.NewGuid();
+        var isPaid = paymentStatus is "DepositPaid" or "succeeded" or "paid" or "Paid";
+        // CreatedAtUtc i PaidAtUtc nie mogą leżeć w przyszłości (dla rezerwacji z przyszłym StartDateUtc
+        // przyjmujemy czas utworzenia sprzed kilku godzin/dni względem `nowUtc`).
+        var createdAtUtc = startUtc <= nowUtc
+            ? startUtc.AddDays(-1)
+            : nowUtc.AddHours(-Math.Clamp((int)(startUtc - nowUtc).TotalHours, 2, 96));
+        var paidAtUtc = isPaid
+            ? (issuedAt is { } issued && issued <= nowUtc ? issued : createdAtUtc.AddMinutes(5))
+            : (DateTime?)null;
+
+        return new()
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             TenantId = tenantId,
             CustomerId = customerId,
             StartDateUtc = startUtc,
             EndDateUtc = endUtc,
             Status = status,
             PaymentStatus = paymentStatus,
-            // Dla wynajmów opłaconych w seedzie ustawiamy PaidAtUtc tak żeby Dashboard tile
-            // "Przychód miesiąca" + Payments KPI miały realne dane od razu.
-            PaidAtUtc = paymentStatus is "DepositPaid" or "succeeded" or "paid" or "Paid"
-                ? (issuedAt ?? startUtc)
-                : (DateTime?)null,
-            PaymentMethod = paymentStatus is "DepositPaid" or "succeeded" or "paid" or "Paid"
-                ? "Cash"
-                : null,
+            PaidAmount = paymentStatus is "succeeded" or "paid" or "Paid" ? total : 0m,
+            PaidAtUtc = paidAtUtc,
+            PaymentMethod = isPaid ? "Cash" : null,
+            ContractUrl = null,
             IssuedAtUtc = issuedAt,
             ReturnedAtUtc = returnedAt,
             TotalAmount = total,
-            CreatedAtUtc = startUtc.AddDays(-1),
+            CreatedAtUtc = createdAtUtc,
             RentalType = RentalType.Daily,
             Source = RentalSource.InStore
         };
+    }
 
     private static RentalItem NewItem(Guid rentalId, Guid productId, int qty, decimal pricePerDay, decimal subtotal) =>
         new()

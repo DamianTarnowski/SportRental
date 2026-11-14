@@ -558,6 +558,19 @@ else
     private bool _showMobileItems = true;
     private DotNetObjectReference<Checkout>? _dotNetRef;
 
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    private async Task<AuthenticationState> ResolveAuthStateAsync(bool preferLiveProvider = false)
+    {
+#pragma warning disable BL0013
+        if (!preferLiveProvider && AuthStateTask is not null)
+            return await AuthStateTask;
+
+        return await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
+    }
+
     private bool CanSearchExisting => _canLookupOwnProfile && !string.IsNullOrWhiteSpace(_customer.Email);
 
     private decimal? QuotedItemSubtotal(Guid productId) =>
@@ -605,7 +618,13 @@ else
             _cart = CartService.GetCart();
             _hasInvalidGroups = HasInvalidGroups(_cart);
             _dotNetRef = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
+            try
+            {
+                await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
+            }
+            catch
+            {
+            }
             await RefreshPaymentSummaryAsync();
             StateHasChanged();
         }
@@ -625,7 +644,7 @@ else
     {
         try
         {
-            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var authState = await ResolveAuthStateAsync();
             var user = authState.User;
             if (user.Identity?.IsAuthenticated != true)
                 return;
@@ -1058,7 +1077,7 @@ else
                 // który wymusza auth na dalszych endpointach (my-rentals, rentals, PUT customers).
                 try
                 {
-                    var guestAuth = await AuthStateProvider.GetAuthenticationStateAsync();
+                    var guestAuth = await ResolveAuthStateAsync(preferLiveProvider: true);
                     var alreadyAuthenticated = guestAuth.User.Identity?.IsAuthenticated == true;
 
                     if (alreadyAuthenticated)

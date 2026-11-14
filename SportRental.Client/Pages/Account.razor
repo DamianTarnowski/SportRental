@@ -3,7 +3,6 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using SportRental.Shared.Models
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
-@inject AuthenticationStateProvider AuthStateProvider
 @inject HttpClient Http
 @inject IConfiguration Config
 
@@ -11,8 +10,8 @@
 <ClientMudProviders />
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-8">
-    <MudPaper Elevation="4" Class="pa-8">
-        <MudText Typo="Typo.h4" Class="mb-6">Moje konto</MudText>
+    <MudPaper Elevation="0" Outlined="true" Class="pa-8" Style="border-radius: 16px;">
+        <MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-6" Style="font-weight: 700;">Moje konto</MudText>
 
         <AuthorizeView>
             <Authorized>
@@ -30,9 +29,9 @@
                    Statusy negatywne są mapowane do neutralnego po stronie API. *@
                 @if (_trust is not null)
                 {
-                    <MudPaper Class="pa-4 mb-4" Elevation="0" Style="background: linear-gradient(135deg, #FEF2F2 0%, #FDE3E4 100%); border-radius: 12px;">
+                    <MudPaper Class="pa-4 mb-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <div class="d-flex align-center gap-3">
-                            <div style="color: #F96167; line-height: 0;"><Icon Name="star" Size="40" /></div>
+                            <div style="color: #C83645; line-height: 0;"><Icon Name="star" Size="40" /></div>
                             <div class="flex-1">
                                 <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">@_trust.TrustLabel</MudText>
                                 <MudText Typo="Typo.caption" Class="mud-text-secondary">

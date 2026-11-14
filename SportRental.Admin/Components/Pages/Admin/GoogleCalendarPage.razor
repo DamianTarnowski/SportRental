@@ -5,18 +5,23 @@
 @using SportRental.Infrastructure.Domain
 @inject SportRental.Admin.Services.IGoogleCalendarService GCal
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
-@inject NavigationManager NavigationManager
 @inject ISnackbar Snackbar
 @inject ILogger<GoogleCalendarPage> Logger
 
-<PageTitle>Google Calendar · RentSpot</PageTitle>
+<PageTitle>Google Calendar — RentSpot</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-4">
-    <MudText Typo="Typo.h4" Class="mb-1">Integracja z Google Calendar</MudText>
-    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
-        Każdy wynajem automatycznie pojawi się jako wydarzenie w Twoim Google Calendar.
-        Synchronizujemy datę odbioru, zwrotu, klienta i sprzęt.
-    </MudText>
+    <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
+        <MudStack Row="true" Class="mud-align-center" Spacing="3">
+            <MudIcon Icon="@Icons.Material.Filled.EventAvailable" Size="Size.Large" />
+            <div>
+                <MudText Typo="Typo.h4" Style="font-weight: 700;">Integracja z Google Calendar</MudText>
+                <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
+                    Automatyczna synchronizacja daty odbioru, zwrotu, klienta i sprzętu
+                </MudText>
+            </div>
+        </MudStack>
+    </MudPaper>
 
     @if (!string.IsNullOrEmpty(_message))
     {

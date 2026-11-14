@@ -1,0 +1,199 @@
+using System.Text.RegularExpressions;
+using FluentAssertions;
+
+namespace SportRental.Admin.Tests.Components;
+
+public sealed class DesignSystemRegressionTests
+{
+    [Fact]
+    public void SourceFiles_ContainZeroLegacyIndigoPurpleGradients()
+    {
+        var repoRoot = FindSolutionRoot();
+        var projectRoots = new[]
+        {
+            Path.Combine(repoRoot, "SportRental.Admin"),
+            Path.Combine(repoRoot, "SportRental.Client"),
+            Path.Combine(repoRoot, "SportRental.Shared")
+        };
+
+        foreach (var root in projectRoots)
+        {
+            Directory.Exists(root).Should().BeTrue($"expected UI source root '{root}' to exist");
+        }
+
+        var scannedFiles = projectRoots
+            .SelectMany(EnumerateUiSourceFiles)
+            .ToList();
+        scannedFiles.Should().NotBeEmpty("regression scan must inspect real UI source files");
+
+        var legacyHexPattern = new Regex(
+            "#(?:667eea|764ba2)\\b",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        var violations = scannedFiles
+            .SelectMany(path => File.ReadLines(path)
+                .Select((line, idx) => new { Path = path, Line = idx + 1, Text = line }))
+            .Where(entry => legacyHexPattern.IsMatch(entry.Text))
+            .Select(entry => $"{Path.GetRelativePath(repoRoot, entry.Path)}:{entry.Line}: {entry.Text.Trim()}")
+            .ToList();
+
+        violations.Should().BeEmpty(
+            "RentSpot Coral Energy Design System v2 replaced all legacy #667eea/#764ba2 gradients across Admin, Client, and Shared");
+    }
+
+    [Fact]
+    public void RazorDialogs_UseIMudDialogInstanceInterfaceExclusively()
+    {
+        var repoRoot = FindSolutionRoot();
+        var projectRoots = new[]
+        {
+            Path.Combine(repoRoot, "SportRental.Admin"),
+            Path.Combine(repoRoot, "SportRental.Client"),
+            Path.Combine(repoRoot, "SportRental.Shared")
+        };
+
+        foreach (var root in projectRoots)
+        {
+            Directory.Exists(root).Should().BeTrue($"expected Razor root '{root}' to exist");
+        }
+
+        var razorFiles = projectRoots
+            .SelectMany(root => Directory.EnumerateFiles(root, "*.razor", SearchOption.AllDirectories))
+            .Where(path => !IsExcludedBuildOrVendorPath(path))
+            .ToList();
+        razorFiles.Should().NotBeEmpty("regression scan must inspect real .razor components");
+
+        var forbiddenCascadePattern = new Regex(
+            "\\[CascadingParameter[^\\]]*\\]\\s*(?:public|private|protected|internal)?\\s*(?:MudBlazor\\.)?(?:MudDialogInstance|IDialogReference)\\b",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        var violations = razorFiles
+            .SelectMany(path => File.ReadLines(path)
+                .Select((line, idx) => new { Path = path, Line = idx + 1, Text = line }))
+            .Where(entry => forbiddenCascadePattern.IsMatch(entry.Text))
+            .Select(entry => $"{Path.GetRelativePath(repoRoot, entry.Path)}:{entry.Line}: {entry.Text.Trim()}")
+            .ToList();
+
+        violations.Should().BeEmpty(
+            "MudBlazor 8 requires [CascadingParameter] IMudDialogInstance instead of concrete MudDialogInstance or IDialogReference");
+    }
+
+    [Fact]
+    public void Dashboard_FormatsTimelinePercentagesWithInvariantCulture()
+    {
+        var repoRoot = FindSolutionRoot();
+        var dashboardPath = Path.Combine(
+            repoRoot,
+            "SportRental.Admin",
+            "Components",
+            "Pages",
+            "Dashboard.razor");
+
+        var source = File.ReadAllText(dashboardPath);
+
+        source.Should().Contain("CultureInfo.InvariantCulture");
+        var leftStyleInterpolations = Regex.Matches(
+            source,
+            "style=\"@\\(\\$?\"left:\\s*\\{[^}]+\\}%\"\\)\"",
+            RegexOptions.CultureInvariant);
+        leftStyleInterpolations.Count.Should().BeGreaterThanOrEqualTo(3);
+
+        // Ensure raw double interpolation without InvariantCulture formatting is never used in left: ...%
+        source.Should().NotContain("style=\"left: @(");
+        source.Should().NotContain(".ToString(\"F1\")%");
+        source.Should().NotContain(".ToString(\"0.##\")%");
+    }
+
+    [Fact]
+    public void ClientNavigation_ExposesCoreMarketplaceLinksWithRelativeRoutes()
+    {
+        var repoRoot = FindSolutionRoot();
+        var clientLayoutDir = Path.Combine(repoRoot, "SportRental.Client", "Layout");
+
+        var homeNav = File.ReadAllText(Path.Combine(clientLayoutDir, "HomeNavigation.razor"));
+        var shellNav = File.ReadAllText(Path.Combine(clientLayoutDir, "ClientShellNavigation.razor"));
+        var sideNav = File.ReadAllText(Path.Combine(clientLayoutDir, "NavMenu.razor"));
+
+        foreach (var route in new[] { "products", "map", "select-tenant", "contact" })
+        {
+            homeNav.Should().Contain($"href=\"{route}\"",
+                $"HomeNavigation should expose relative marketplace route '{route}'");
+            shellNav.Should().Contain($"href=\"{route}\"",
+                $"ClientShellNavigation should expose relative marketplace route '{route}'");
+            sideNav.Should().Contain($"href=\"{route}\"",
+                $"Client NavMenu should expose relative marketplace route '{route}'");
+        }
+    }
+
+    [Fact]
+    public void UiMarkup_DoesNotRenderQrCodeGenerators()
+    {
+        var repoRoot = FindSolutionRoot();
+        var uiRoots = new[]
+        {
+            Path.Combine(repoRoot, "SportRental.Admin", "Components"),
+            Path.Combine(repoRoot, "SportRental.Client")
+        };
+
+        foreach (var root in uiRoots)
+        {
+            Directory.Exists(root).Should().BeTrue($"expected UI directory '{root}' to exist");
+        }
+
+        var razorFiles = uiRoots
+            .SelectMany(root => Directory.EnumerateFiles(root, "*.razor", SearchOption.AllDirectories))
+            .Where(path => !IsExcludedBuildOrVendorPath(path))
+            .ToList();
+        razorFiles.Should().NotBeEmpty("QR scan must inspect real .razor components");
+
+        var qrUiPattern = new Regex(
+            "(?:GenerateQrCode|QRCoder|QrCodeGenerator\\.(?!ParseQrCodeData\\b))",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        var violations = razorFiles
+            .SelectMany(path => File.ReadLines(path)
+                .Select((line, idx) => new { Path = path, Line = idx + 1, Text = line }))
+            .Where(entry => qrUiPattern.IsMatch(entry.Text))
+            .Select(entry => $"{Path.GetRelativePath(repoRoot, entry.Path)}:{entry.Line}: {entry.Text.Trim()}")
+            .ToList();
+
+        violations.Should().BeEmpty("QR codes are disabled in the UI and replaced by Code 128 barcodes");
+    }
+
+    private static IEnumerable<string> EnumerateUiSourceFiles(string projectRoot)
+    {
+        var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".razor",
+            ".css",
+            ".js"
+        };
+
+        return Directory.EnumerateFiles(projectRoot, "*.*", SearchOption.AllDirectories)
+            .Where(path => extensions.Contains(Path.GetExtension(path)) && !IsExcludedBuildOrVendorPath(path));
+    }
+
+    private static bool IsExcludedBuildOrVendorPath(string fullPath)
+    {
+        var normalized = fullPath.Replace('\\', '/');
+        return normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("/wwwroot/lib/", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("/node_modules/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string FindSolutionRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
+             directory is not null;
+             directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "SportRentalHybrid.sln")))
+            {
+                return directory.FullName;
+            }
+        }
+
+        throw new DirectoryNotFoundException("Nie znaleziono katalogu rozwiązania SportRentalHybrid.sln.");
+    }
+}

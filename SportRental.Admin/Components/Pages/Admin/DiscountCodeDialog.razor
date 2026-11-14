@@ -9,26 +9,26 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3">
-            <MudTextField @bind-Value="Code.Code" Label="Kod (UPPERCASE)" Required="true"
+            <MudTextField @bind-Value="Code.Code" Label="Kod (UPPERCASE)" Required="true" Variant="Variant.Outlined"
                           HelperText="Np. LATO2026, PARTNER20, BLACKFRIDAY" />
 
-            <MudTextField @bind-Value="Code.Description" Label="Opis (opcjonalnie)" />
+            <MudTextField @bind-Value="Code.Description" Label="Opis (opcjonalnie)" Variant="Variant.Outlined" />
 
-            <MudSelect T="DiscountType" Value="Code.Type" ValueChanged="@(v => Code.Type = v)" Label="Typ">
+            <MudSelect T="DiscountType" Value="Code.Type" ValueChanged="@(v => Code.Type = v)" Label="Typ" Variant="Variant.Outlined">
                 <MudSelectItem T="DiscountType" Value="@DiscountType.Percentage">Procentowy (10 = -10%)</MudSelectItem>
                 <MudSelectItem T="DiscountType" Value="@DiscountType.FixedAmount">Kwotowy (50 = -50 zł)</MudSelectItem>
             </MudSelect>
 
-            <MudNumericField @bind-Value="Code.Value" Label="@ValueLabel(Code.Type)" Min="0" Step="1" Format="N2" />
+            <MudNumericField @bind-Value="Code.Value" Label="@ValueLabel(Code.Type)" Min="0" Step="1" Format="N2" Variant="Variant.Outlined" />
 
             <MudStack Row="true" Spacing="2">
-                <MudDatePicker @bind-Date="_validFrom" Label="Ważny od (opcjonalnie)" />
-                <MudDatePicker @bind-Date="_validTo" Label="Ważny do (opcjonalnie)" />
+                <MudDatePicker @bind-Date="_validFrom" Label="Ważny od (opcjonalnie)" Variant="Variant.Outlined" />
+                <MudDatePicker @bind-Date="_validTo" Label="Ważny do (opcjonalnie)" Variant="Variant.Outlined" />
             </MudStack>
 
             <MudStack Row="true" Spacing="2">
-                <MudNumericField @bind-Value="Code.MaxUses" Label="Max użyć (puste = ∞)" Min="1" Step="1" />
-                <MudNumericField @bind-Value="Code.MinOrderAmount" Label="Min. kwota zamówienia (PLN)" Min="0" Step="10" Format="N2" />
+                <MudNumericField @bind-Value="Code.MaxUses" Label="Max użyć (puste = bez limitu)" Min="1" Step="1" Variant="Variant.Outlined" />
+                <MudNumericField @bind-Value="Code.MinOrderAmount" Label="Min. kwota zamówienia (PLN)" Min="0" Step="10" Format="N2" Variant="Variant.Outlined" />
             </MudStack>
 
             <MudSwitch @bind-Value="Code.IsActive" Label="Aktywny" Color="Color.Primary" />

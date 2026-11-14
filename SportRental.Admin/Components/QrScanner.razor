@@ -31,15 +31,13 @@
             </MudButton>
         </div>
     }
-    
-    @* Video container — musi być widoczny PRZED scanner.start(), bo html5-qrcode
-       oblicza wymiary canvasa dekodującego na podstawie rozmiaru kontenera *@
+
     <div id="@_scannerId" class="qr-scanner-video" style="@(_isScanning || _isLoading ? "display: block;" : "display: none;")"></div>
 
     @if (_isScanning)
     {
         <div class="qr-scanner-controls">
-            <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="ToggleFlash" 
+            <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="ToggleFlash"
                        StartIcon="@(_flashOn ? Icons.Material.Filled.FlashOff : Icons.Material.Filled.FlashOn)"
                        Size="Size.Small">
                 @(_flashOn ? "Wył" : "Latarka")
@@ -60,13 +58,14 @@
         align-items: center;
         justify-content: center;
         background: var(--mud-palette-background-grey);
-        border-radius: 8px;
-        padding: 0.5rem;
+        border: 1px solid var(--mud-palette-lines-default);
+        border-radius: 12px;
+        padding: 0.75rem;
         width: 100%;
         max-height: 420px;
         overflow: hidden;
     }
-    
+
     .qr-scanner-video {
         width: 100%;
         max-width: 400px;
@@ -77,7 +76,6 @@
         background: #000;
     }
 
-    /* Force html5-qrcode to respect size */
     .qr-scanner-video video {
         width: 100% !important;
         max-height: 350px !important;
@@ -92,7 +90,7 @@
     .qr-scanner-video img {
         max-height: 350px !important;
     }
-    
+
     .qr-scanner-loading,
     .qr-scanner-error,
     .qr-scanner-start {
@@ -102,7 +100,7 @@
         text-align: center;
         padding: 1rem;
     }
-    
+
     .qr-scanner-controls {
         display: flex;
         gap: 0.5rem;
@@ -115,63 +113,66 @@
 @code {
     [Parameter]
     public EventCallback<string> OnScanned { get; set; }
-    
+
     [Parameter]
-    public bool AutoStart { get; set; } = false;
-    
-    private string _scannerId = $"qr-scanner-{Guid.NewGuid():N}";
+    public bool AutoStart { get; set; }
+
+    private readonly string _scannerId = $"qr-scanner-{Guid.NewGuid():N}";
     private DotNetObjectReference<QrScanner>? _dotNetRef;
     private bool _isLoading;
     private bool _isScanning;
     private bool _flashOn;
     private string? _error;
     private bool _initialized;
-    
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
             _dotNetRef = DotNetObjectReference.Create(this);
-            
             await Task.Delay(100);
-            
-            var result = await JS.InvokeAsync<InitResult>("QrScanner.init", _scannerId, _dotNetRef);
-            
-            if (!result.Success)
+
+            try
             {
-                _error = result.Error ?? "Błąd inicjalizacji";
+                var result = await JS.InvokeAsync<InitResult>("QrScanner.init", _scannerId, _dotNetRef);
+                if (!result.Success)
+                {
+                    _error = result.Error ?? "Błąd inicjalizacji";
+                    StateHasChanged();
+                    return;
+                }
+
+                _initialized = true;
+                if (AutoStart)
+                {
+                    await StartScanning();
+                }
+
                 StateHasChanged();
-                return;
             }
-            
-            _initialized = true;
-            
-            if (AutoStart)
+            catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException or JSException)
             {
-                await StartScanning();
+                _error = "Skaner niedostępny w tej przeglądarce.";
+                StateHasChanged();
             }
-            
-            StateHasChanged();
         }
     }
-    
+
     private async Task StartScanning()
     {
         if (!_initialized)
         {
             _error = "Skaner nie gotowy";
-            StateHasChanged();
             return;
         }
-        
+
         _isLoading = true;
         _error = null;
-        StateHasChanged();
 
         try
         {
             var result = await JS.InvokeAsync<InitResult>("QrScanner.start", true);
-            
+
             if (!result.Success)
             {
                 _error = result.Error ?? "Błąd kamery";
@@ -188,10 +189,9 @@
         finally
         {
             _isLoading = false;
-            StateHasChanged();
         }
     }
-    
+
     private async Task StopScanning()
     {
         try
@@ -201,9 +201,8 @@
             _flashOn = false;
         }
         catch { }
-        StateHasChanged();
     }
-    
+
     private async Task ToggleFlash()
     {
         try
@@ -215,21 +214,21 @@
             }
         }
         catch { }
-        StateHasChanged();
     }
-    
+
     [JSInvokable]
     public async Task OnQrCodeScanned(string qrData)
     {
-        Console.WriteLine($"QR Code scanned: {qrData}");
         await StopScanning();
-        
+
         if (OnScanned.HasDelegate)
         {
             await OnScanned.InvokeAsync(qrData);
         }
+
+        await InvokeAsync(StateHasChanged);
     }
-    
+
     public async ValueTask DisposeAsync()
     {
         try
@@ -237,16 +236,16 @@
             await JS.InvokeVoidAsync("QrScanner.dispose");
         }
         catch { }
-        
+
         _dotNetRef?.Dispose();
     }
-    
+
     private class InitResult
     {
         public bool Success { get; set; }
         public string? Error { get; set; }
     }
-    
+
     private class FlashResult
     {
         public bool Success { get; set; }

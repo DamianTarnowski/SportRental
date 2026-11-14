@@ -345,9 +345,9 @@ else
                             <!-- Actions -->
                             <div class="cart-item-actions">
                                 <div class="cart-quantity">
-                                    <button @onclick="@(() => UpdateQuantity(item, item.Quantity - 1))">−</button>
+                                    <button aria-label="Zmniejsz liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity - 1))">−</button>
                                     <span>@item.Quantity</span>
-                                    <button @onclick="@(() => UpdateQuantity(item, item.Quantity + 1))">+</button>
+                                    <button aria-label="Zwiększ liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity + 1))">+</button>
                                 </div>
                                 
                                 <div class="cart-item-total">@ItemTotal(item).Pln()</div>
@@ -374,12 +374,12 @@ else
                         
                         <div class="cart-summary-row">
                             <span>Odbiór</span>
-                            <span class="text-green-600 font-medium">@PickupPointCountLabel</span>
+                            <span class="font-medium" style="color:#047857;">@PickupPointCountLabel</span>
                         </div>
                         
                         <div class="cart-summary-row cart-summary-total">
                             <span>Wartość wynajmu</span>
-                            <span class="text-xl text-purple-600">@CartTotal.Pln()</span>
+                            <span class="text-xl font-bold" style="color:#C83645;">@CartTotal.Pln()</span>
                         </div>
 
                         @if (_quote is not null)
@@ -469,7 +469,13 @@ else
             await CartService.EnsureLoadedAsync();
             _cart = CartService.GetCart();
             _dotNetRef = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
+            try
+            {
+                await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
+            }
+            catch
+            {
+            }
             await RefreshQuoteAsync();
             StateHasChanged();
         }

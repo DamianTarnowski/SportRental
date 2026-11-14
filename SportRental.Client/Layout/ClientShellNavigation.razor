@@ -36,6 +36,12 @@
             <NavLink href="products" class="sr-header-link" ActiveClass="active">
                 <Icon Name="catalog" Size="18" /> Katalog
             </NavLink>
+            <NavLink href="map" class="sr-header-link" ActiveClass="active">
+                <Icon Name="map" Size="18" /> Mapa
+            </NavLink>
+            <NavLink href="select-tenant" class="sr-header-link" ActiveClass="active">
+                <Icon Name="store" Size="18" /> Wypożyczalnie
+            </NavLink>
             <NavLink href="contact" class="sr-header-link" ActiveClass="active">
                 <Icon Name="mail" Size="18" /> Kontakt
             </NavLink>
@@ -155,6 +161,9 @@
 }
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     private bool _drawerOpen;
     private bool _userMenuOpen;
     private bool _isAuthenticated;
@@ -187,13 +196,29 @@
 
     private async void OnAuthStateChanged(Task<AuthenticationState> task)
     {
-        await UpdateAuthState();
+        var authState = await task;
+        ApplyAuthState(authState);
         await InvokeAsync(StateHasChanged);
     }
 
     private async Task UpdateAuthState()
     {
-        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        AuthenticationState authState;
+        if (AuthStateTask != null)
+        {
+            authState = await AuthStateTask;
+        }
+        else
+        {
+#pragma warning disable BL0013
+            authState = await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
+        }
+        ApplyAuthState(authState);
+    }
+
+    private void ApplyAuthState(AuthenticationState authState)
+    {
         _isAuthenticated = authState.User.Identity?.IsAuthenticated ?? false;
         _isOwnerOrAdmin = _isAuthenticated &&
             (authState.User.IsInRole("Owner") || authState.User.IsInRole("SuperAdmin"));

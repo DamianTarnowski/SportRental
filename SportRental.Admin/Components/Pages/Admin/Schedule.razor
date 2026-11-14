@@ -6,7 +6,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IDialogService DialogService
 
-<PageTitle>Kalendarz Rezerwacji</PageTitle>
+<PageTitle>Kalendarz rezerwacji — RentSpot</PageTitle>
 
 @if (_isMobile)
 {
@@ -18,6 +18,8 @@
                 <MudText Typo="Typo.h6" Style="font-weight: 700;">Kalendarz</MudText>
                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
                                Color="Color.Inherit" 
+                               title="Odśwież kalendarz"
+                               aria-label="Odśwież kalendarz"
                                OnClick="Reload" />
             </div>
         </MudPaper>
@@ -26,7 +28,7 @@
         <MudDateRangePicker @bind-DateRange="range" 
                             Label="Zakres dat" 
                             Variant="Variant.Outlined"
-                            Dense="true"
+                            Margin="Margin.Dense"
                             Class="mb-2" />
         
         @* Statystyki mobilne - kompaktowe *@
@@ -55,7 +57,7 @@
             <MudStack Spacing="2">
                 @foreach (var group in grouped.OrderBy(x => x.Key))
                 {
-                    <MudCard Elevation="2" Style="border-radius: 10px; overflow: hidden;">
+                    <MudCard Elevation="0" Outlined="true" Style="border-radius: 10px; overflow: hidden;">
                         @* Nagłówek dnia *@
                         <div style="@GetHeaderStyle(group.Key)" class="pa-2">
                             <div class="d-flex justify-space-between align-center">
@@ -139,12 +141,12 @@ else
                         Miesiąc
                     </MudButton>
                 </MudButtonGroup>
-                <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" OnClick="@(() => ShiftRange(-1))" />
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" title="Poprzedni okres" aria-label="Poprzedni okres" OnClick="@(() => ShiftRange(-1))" />
                 <MudButton Variant="Variant.Text" OnClick="SetToday">Dzisiaj</MudButton>
-                <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" OnClick="@(() => ShiftRange(1))" />
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" title="Następny okres" aria-label="Następny okres" OnClick="@(() => ShiftRange(1))" />
                 <MudSpacer />
                 <MudDateRangePicker @bind-DateRange="range" Label="Zakres" Variant="Variant.Outlined" Style="max-width: 320px;" />
-                <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Primary" OnClick="Reload" />
+                <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Primary" title="Odśwież" aria-label="Odśwież" OnClick="Reload" />
             </MudStack>
         </MudPaper>
 
@@ -153,7 +155,7 @@ else
         {
             <MudGrid Class="mb-4" Spacing="3">
                 <MudItem xs="12" sm="6" md="3">
-                    <MudCard Elevation="2" Style="height: 100%; border-radius: 12px;">
+                    <MudCard Elevation="0" Outlined="true" Style="height: 100%; border-radius: 12px;">
                         <MudCardContent Class="text-center">
                             <MudIcon Icon="@Icons.Material.Filled.EventNote" Color="Color.Primary" Size="Size.Large" />
                             <MudText Typo="Typo.h4" Color="Color.Primary" Class="mt-2">@grouped.Values.SelectMany(x => x).Count()</MudText>
@@ -162,7 +164,7 @@ else
                     </MudCard>
                 </MudItem>
                 <MudItem xs="12" sm="6" md="3">
-                    <MudCard Elevation="2" Style="height: 100%; border-radius: 12px;">
+                    <MudCard Elevation="0" Outlined="true" Style="height: 100%; border-radius: 12px;">
                         <MudCardContent Class="text-center">
                             <MudIcon Icon="@Icons.Material.Filled.CalendarToday" Color="Color.Success" Size="Size.Large" />
                             <MudText Typo="Typo.h4" Color="Color.Success" Class="mt-2">@grouped.Count</MudText>
@@ -171,7 +173,7 @@ else
                     </MudCard>
                 </MudItem>
                 <MudItem xs="12" sm="6" md="3">
-                    <MudCard Elevation="2" Style="height: 100%; border-radius: 12px;">
+                    <MudCard Elevation="0" Outlined="true" Style="height: 100%; border-radius: 12px;">
                         <MudCardContent Class="text-center">
                             <MudIcon Icon="@Icons.Material.Filled.People" Color="Color.Info" Size="Size.Large" />
                             <MudText Typo="Typo.h4" Color="Color.Info" Class="mt-2">@grouped.Values.SelectMany(x => x).Select(x => x.CustomerName).Distinct().Count()</MudText>
@@ -180,7 +182,7 @@ else
                     </MudCard>
                 </MudItem>
                 <MudItem xs="12" sm="6" md="3">
-                    <MudCard Elevation="2" Style="height: 100%; border-radius: 12px;">
+                    <MudCard Elevation="0" Outlined="true" Style="height: 100%; border-radius: 12px;">
                         <MudCardContent Class="text-center">
                             <MudIcon Icon="@Icons.Material.Filled.Inventory" Color="Color.Warning" Size="Size.Large" />
                             <MudText Typo="Typo.h4" Color="Color.Warning" Class="mt-2">@grouped.Values.SelectMany(x => x).Sum(x => ExtractItemCount(x.ItemsSummary))</MudText>
@@ -244,7 +246,7 @@ else
                 @foreach (var group in grouped.OrderBy(x => x.Key))
                 {
                     <MudItem xs="12" lg="6" xl="4">
-                        <MudCard Elevation="3" Style="height: 100%; transition: transform 0.2s; border-radius: 12px;">
+                        <MudCard Elevation="0" Outlined="true" Style="height: 100%; border-radius: 12px; overflow: hidden;">
                             <!-- Day Header -->
                             <div style="@GetHeaderStyle(group.Key)" class="pa-4">
                                 <MudStack Row="true" Class="mud-space-between mud-align-center">
@@ -384,13 +386,15 @@ else
 </style>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     // ==================== BREAKPOINT ====================
     private bool _isMobile = false;
     
     private void OnBreakpointChanged(Breakpoint breakpoint)
     {
         _isMobile = breakpoint < Breakpoint.Md;
-        StateHasChanged();
     }
 
     // ==================== DATA ====================
@@ -464,7 +468,11 @@ else
             return _cachedTenantId;
         }
         
-        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning disable BL0013
+        var authState = AuthStateTask is not null
+            ? await AuthStateTask
+            : await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
         var user = authState.User;
         if (user?.Identity?.IsAuthenticated == true)
         {
@@ -507,12 +515,21 @@ else
             .Select(r => new { r.Id, r.CustomerId, r.StartDateUtc, r.EndDateUtc })
             .ToListAsync();
 
+        if (baseQuery.Count == 0)
+        {
+            grouped = new();
+            return;
+        }
+
+        var customerIds = baseQuery.Select(b => b.CustomerId).Distinct().ToList();
+        var rentalIds = baseQuery.Select(b => b.Id).ToList();
+
         var customerMap = await Db.Customers.AsNoTracking()
-            .Where(c => c.TenantId == tid && baseQuery.Select(b => b.CustomerId).Contains(c.Id))
+            .Where(c => c.TenantId == tid && customerIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, c => new { c.FullName, c.TrustLevel });
 
         var itemsMap = await Db.RentalItems.AsNoTracking()
-            .Where(ri => baseQuery.Select(b => b.Id).Contains(ri.RentalId))
+            .Where(ri => rentalIds.Contains(ri.RentalId))
             .GroupBy(ri => ri.RentalId)
             .ToDictionaryAsync(g => g.Key, g => g.Sum(x => x.Quantity));
 
@@ -539,10 +556,10 @@ else
     {
         var today = DateTime.Today;
         if (date.Date == today)
-            return "background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); border-radius: 8px 8px 0 0;";
+            return "background: #047857; border-radius: 10px 10px 0 0;";
         if (date.Date > today)
-            return "background: linear-gradient(135deg, #2F3C7E 0%, #F96167 100%); border-radius: 8px 8px 0 0;";
-        return "background: linear-gradient(135deg, #bdc3c7 0%, #2c3e50 100%); border-radius: 8px 8px 0 0;";
+            return "background: #1B2350; border-radius: 10px 10px 0 0;";
+        return "background: #475569; border-radius: 10px 10px 0 0;";
     }
     
     private string GetDayName(DateTime date)

@@ -1,7 +1,27 @@
 @page "/Account/InvalidUser"
 
-<PageTitle>Invalid user</PageTitle>
+<PageTitle>Nieprawidłowe konto — RentSpot</PageTitle>
 
-<h3>Invalid user</h3>
+<div class="auth-page">
+    <div class="auth-card">
+        <div class="auth-brand-accent"></div>
 
-<StatusMessage />
+        <div class="auth-logo">
+            <div class="auth-logo-icon" style="background: linear-gradient(135deg, #DC2626, #991B1B);">
+                <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+                </svg>
+            </div>
+            <h1 class="auth-title">Nie znaleziono konta</h1>
+            <p class="auth-subtitle">Sesja wygasła lub konto nie istnieje</p>
+        </div>
+
+        <StatusMessage />
+
+        <a href="Account/Login" class="auth-submit">Przejdź do logowania</a>
+
+        <div class="auth-footer">
+            &copy; @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.
+        </div>
+    </div>
+</div>

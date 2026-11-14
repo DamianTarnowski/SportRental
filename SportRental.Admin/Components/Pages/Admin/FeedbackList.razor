@@ -8,11 +8,11 @@
 @using SportRental.Infrastructure.Domain
 
 @inject FeedbackService FeedbackService
-@inject AuthenticationStateProvider AuthStateProvider
 @inject ISnackbar Snackbar
 
+<PageTitle>Zgłoszenia — RentSpot</PageTitle>
+
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
-    @* Banner DS v2 navy *@
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
             <MudIcon Icon="@Icons.Material.Filled.Feedback" Size="Size.Large" />
@@ -72,7 +72,6 @@
     }
     else if (_feedbacks.Count == 0)
     {
-        @* Empty state — onboarding hint *@
         <MudPaper Class="pa-6 text-center" Elevation="0" Outlined="true" Style="border-radius: 16px;">
             <MudIcon Icon="@Icons.Material.Filled.MarkChatRead" Size="Size.Large" Color="Color.Default" Class="mb-3" Style="opacity: 0.4;" />
             <MudText Typo="Typo.h6" Style="font-weight: 600;">Brak zgłoszeń</MudText>
@@ -91,7 +90,7 @@
         <MudStack Spacing="2">
             @foreach (var f in Filtered)
             {
-                <MudPaper Class="pa-3" Elevation="1" Style="@(f.IsResolved ? "opacity: 0.7;" : "")">
+                <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="@($"border-radius: 12px;{(f.IsResolved ? " opacity: 0.72;" : "")}")">
                     <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Start" Wrap="Wrap.Wrap">
                         <MudStack Spacing="1" Style="flex: 1; min-width: 0;">
                             <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
@@ -146,6 +145,9 @@
 </MudContainer>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     private List<UserFeedback> _feedbacks = new();
     private bool _isLoading = true;
     private bool _isSuperAdmin;
@@ -162,11 +164,14 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
-        var u = auth.User;
-        _isSuperAdmin = u.IsInRole("SuperAdmin");
-        _myEmail = u.FindFirst(ClaimTypes.Name)?.Value ?? u.FindFirst(ClaimTypes.Email)?.Value;
-        if (Guid.TryParse(u.FindFirst("tenant-id")?.Value, out var tid)) _myTenantId = tid;
+        if (AuthStateTask is not null)
+        {
+            var auth = await AuthStateTask;
+            var u = auth.User;
+            _isSuperAdmin = u.IsInRole("SuperAdmin");
+            _myEmail = u.FindFirst(ClaimTypes.Name)?.Value ?? u.FindFirst(ClaimTypes.Email)?.Value;
+            if (Guid.TryParse(u.FindFirst("tenant-id")?.Value, out var tid)) _myTenantId = tid;
+        }
 
         await LoadAsync();
     }
@@ -174,11 +179,8 @@
     private async Task LoadAsync()
     {
         _isLoading = true;
-        StateHasChanged();
         try
         {
-            // SuperAdmin: tenantId = null → wszystkie cross-tenant.
-            // Owner: tylko swój tenant.
             var scopeTenantId = _isSuperAdmin ? (Guid?)null : _myTenantId;
             _feedbacks = await FeedbackService.ListAsync(scopeTenantId, type: null, isResolved: null, limit: 500);
         }
@@ -189,7 +191,6 @@
         finally
         {
             _isLoading = false;
-            StateHasChanged();
         }
     }
 
@@ -202,7 +203,6 @@
             f.ResolvedAtUtc = DateTime.UtcNow;
             f.ResolvedBy = _myEmail;
             Snackbar.Add("Oznaczono jako rozwiązane", Severity.Success);
-            StateHasChanged();
         }
         catch (Exception ex)
         {

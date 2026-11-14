@@ -3,6 +3,7 @@
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Identity
 @using SportRental.Admin.Data
+@using MudBlazor
 
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
@@ -10,33 +11,54 @@
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<DeletePersonalData> Logger
 
-<PageTitle>Delete Personal Data</PageTitle>
+<PageTitle>Usuwanie konta — RentSpot</PageTitle>
 
-<StatusMessage Message="@message" />
+<MudStack Spacing="3">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudIcon Icon="@Icons.Material.Filled.DeleteForever" Color="Color.Error" />
+        <MudText Typo="Typo.h5" Color="Color.Error">Trwałe usunięcie konta i danych</MudText>
+    </MudStack>
 
-<h3>Delete Personal Data</h3>
+    <StatusMessage Message="@message" />
 
-<div class="alert alert-warning" role="alert">
-    <p>
-        <strong>Deleting this data will permanently remove your account, and this cannot be recovered.</strong>
-    </p>
-</div>
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Icon="@Icons.Material.Filled.WarningAmber">
+        <strong>Operacja nieodwracalna:</strong> usunięcie danych osobowych spowoduje trwałe zamknięcie konta bez możliwości jego przywrócenia.
+    </MudAlert>
 
-<div>
     <EditForm Model="Input" FormName="delete-user" OnValidSubmit="OnValidSubmitAsync" method="post">
         <DataAnnotationsValidator />
-        <ValidationSummary class="text-danger" role="alert" />
-        @if (requirePassword)
-        {
-            <div class="form-floating mb-3">
-                <InputText type="password" @bind-Value="Input.Password" id="Input.Password" class="form-control" autocomplete="current-password" aria-required="true" placeholder="Please enter your password." />
-                <label for="Input.Password" class="form-label">Password</label>
-                <ValidationMessage For="() => Input.Password" class="text-danger" />
-            </div>
-        }
-        <button class="w-100 btn btn-lg btn-danger" type="submit">Delete data and close my account</button>
+
+        <MudStack Spacing="3" Style="max-width: 460px;">
+            @if (requirePassword)
+            {
+                <div>
+                    <MudTextField @bind-Value="Input.Password"
+                                  Label="Potwierdź hasłem"
+                                  Variant="Variant.Outlined"
+                                  InputType="InputType.Password"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Lock"
+                                  Placeholder="Wprowadź obecne hasło" />
+                    <ValidationMessage For="() => Input.Password" class="mud-input-helper-text" style="color: var(--mud-palette-error);" />
+                </div>
+            }
+
+            <MudStack Row="true" Spacing="2">
+                <MudButton ButtonType="ButtonType.Submit"
+                           Variant="Variant.Filled"
+                           Color="Color.Error"
+                           StartIcon="@Icons.Material.Filled.DeleteForever">
+                    Usuń dane i zamknij konto
+                </MudButton>
+                <MudButton Href="Account/Manage/PersonalData"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default">
+                    Anuluj
+                </MudButton>
+            </MudStack>
+        </MudStack>
     </EditForm>
-</div>
+</MudStack>
 
 @code {
     private string? message;
@@ -47,7 +69,7 @@
     private HttpContext HttpContext { get; set; } = default!;
 
     [SupplyParameterFromForm]
-    private InputModel Input { get; set; } = new();
+    private InputModel Input { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
     {
@@ -60,7 +82,7 @@
     {
         if (requirePassword && !await UserManager.CheckPasswordAsync(user, Input.Password))
         {
-            message = "Error: Incorrect password.";
+            message = "Błąd: nieprawidłowe hasło.";
             return;
         }
 

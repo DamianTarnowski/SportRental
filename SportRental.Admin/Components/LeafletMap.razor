@@ -1,3 +1,4 @@
+@implements IAsyncDisposable
 @inject IJSRuntime JS
 
 <div id="@MapId" style="height: @Height; width: 100%; border-radius: 8px; z-index: 1;"></div>
@@ -5,7 +6,7 @@
 @code {
     [Parameter] public string MapId { get; set; } = "leaflet-map";
     [Parameter] public string Height { get; set; } = "400px";
-    [Parameter] public double Latitude { get; set; } = 52.0; // Default: Poland center
+    [Parameter] public double Latitude { get; set; } = 52.0;
     [Parameter] public double Longitude { get; set; } = 19.0;
     [Parameter] public int Zoom { get; set; } = 6;
     [Parameter] public bool AllowMarkerDrag { get; set; } = true;
@@ -13,7 +14,7 @@
     [Parameter] public EventCallback<LocationDetails> OnLocationDetailsChanged { get; set; }
 
     private DotNetObjectReference<LeafletMap>? _objRef;
-    private bool _mapInitialized = false;
+    private bool _mapInitialized;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -39,17 +40,27 @@
 
     public async Task SetMarkerPosition(double lat, double lon)
     {
-        if (_mapInitialized)
+        if (!_mapInitialized) return;
+        try
         {
             await JS.InvokeVoidAsync("leafletInterop.setMarkerPosition", MapId, lat, lon);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException or JSException)
+        {
+            // Ignore when circuit disconnects or map element unmounts
         }
     }
 
     public async Task CenterMap(double lat, double lon, int? zoom = null)
     {
-        if (_mapInitialized)
+        if (!_mapInitialized) return;
+        try
         {
             await JS.InvokeVoidAsync("leafletInterop.centerMap", MapId, lat, lon, zoom ?? Zoom);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException or JSException)
+        {
+            // Ignore when circuit disconnects or map element unmounts
         }
     }
 
@@ -62,7 +73,6 @@
     [JSInvokable]
     public async Task OnLocationWithDetails(double lat, double lon, string? city, string? voivodeship, string? address, string? postalCode = null)
     {
-        // Call both callbacks for compatibility
         await OnLocationChanged.InvokeAsync((lat, lon));
 
         if (OnLocationDetailsChanged.HasDelegate)
@@ -87,7 +97,10 @@
             {
                 await JS.InvokeVoidAsync("leafletInterop.destroyMap", MapId);
             }
-            catch { }
+            catch
+            {
+                // Ignore JS cleanup errors on circuit disconnect
+            }
         }
         _objRef?.Dispose();
     }
