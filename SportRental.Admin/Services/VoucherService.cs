@@ -12,7 +12,7 @@ public interface IVoucherService
 {
     Task<Voucher> CreateAsync(Guid tenantId, decimal balance, string? toName, string? toEmail,
         DateOnly? expires, Guid? createdByUserId, CancellationToken ct = default);
-    Task<VoucherValidationResult> ValidateAsync(string code, CancellationToken ct = default);
+    Task<VoucherValidationResult> ValidateAsync(string code, CancellationToken ct = default, Guid? tenantId = null);
     Task<bool> RedeemAsync(Guid voucherId, Guid rentalId, Guid tenantId, decimal amount, CancellationToken ct = default);
     Task<IReadOnlyList<Voucher>> ListAsync(Guid tenantId, CancellationToken ct = default);
 }
@@ -73,7 +73,7 @@ public sealed class VoucherService : IVoucherService
         return voucher;
     }
 
-    public async Task<VoucherValidationResult> ValidateAsync(string code, CancellationToken ct = default)
+    public async Task<VoucherValidationResult> ValidateAsync(string code, CancellationToken ct = default, Guid? tenantId = null)
     {
         if (string.IsNullOrWhiteSpace(code))
             return new VoucherValidationResult(false, null, 0, "Pusty kod.");
@@ -87,7 +87,7 @@ public sealed class VoucherService : IVoucherService
             .AsNoTracking()
             .FirstOrDefaultAsync(v => v.Code == normalized, ct);
 
-        if (voucher == null)
+        if (voucher == null || (tenantId.HasValue && tenantId.Value != Guid.Empty && voucher.TenantId != tenantId.Value))
             return new VoucherValidationResult(false, null, 0, "Voucher nieznany.");
 
         if (voucher.Status == VoucherStatus.Cancelled)
@@ -115,7 +115,7 @@ public sealed class VoucherService : IVoucherService
         var voucher = await db.Vouchers
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(v => v.Id == voucherId, ct);
-        if (voucher == null) return false;
+        if (voucher == null || (tenantId != Guid.Empty && voucher.TenantId != tenantId)) return false;
 
         if (voucher.RemainingBalance < amount)
             amount = voucher.RemainingBalance; // wykorzystaj ile jest

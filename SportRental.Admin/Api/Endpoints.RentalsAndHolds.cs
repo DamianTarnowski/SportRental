@@ -1,0 +1,926 @@
+using System.Security.Claims;
+using SportRental.Admin.Services;
+using SportRental.Admin.Services.Auth;
+using SportRental.Infrastructure.Data;
+using SportRental.Infrastructure.Domain;
+using SportRental.Infrastructure.Tenancy;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using SportRental.Admin.Services.Contracts;
+using SportRental.Admin.Services.Sms;
+using SportRental.Admin.Services.Storage;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authentication;
+using System.Data;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Identity;
+using System.ComponentModel.DataAnnotations;
+using System.Text;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.WebUtilities;
+using SportRental.Shared.Legal;
+using SportRental.Shared.Identity;
+using SportRental.Shared.Time;
+using SportRental.Shared.Branding;
+using SharedModels = SportRental.Shared.Models;
+
+namespace SportRental.Admin.Api
+{
+    public static partial class Endpoints
+    {
+        private static void MapRentalsAndHoldsEndpoints(IEndpointRouteBuilder app, RouteGroupBuilder api)
+        {
+            // Checkout endpoints for Stripe redirect flow
+            MapCheckoutEndpoints(api);
+            
+            if (app.ServiceProvider.GetRequiredService<IConfiguration>()
+                .GetValue<bool>(SmsRoutingSettings.LegacyReplyConfirmationEnabledKey))
+            {
+#pragma warning disable CS0618 // Deliberately available only through an opt-in legacy flag.
+                MapLegacySmsConfirmationEndpoints(api);
+#pragma warning restore CS0618
+            }
+
+            api.MapPost("/rentals", [Authorize(Roles = "Owner,Employee,SuperAdmin")] async (
+                SharedModels.CreateRentalRequest req,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                ITenantProvider tenantProvider,
+                IContractGenerator contracts,
+                IRentalConfirmationService confirmations,
+                IFileStorage storage,
+                ILoggerFactory loggerFactory,
+                CancellationToken ct) =>
+            {
+                var logger = loggerFactory.CreateLogger("RentalEndpoints");
+                var tid = tenantProvider.GetCurrentTenantId() ?? Guid.Empty;
+                if (tid == Guid.Empty)
+                    return Results.Forbid();
+
+                // Walidacja wejścia
+                if (req == null)
+                    return Results.BadRequest("Brak danych żądania");
+                if (req.StartDateUtc >= req.EndDateUtc)
+                    return Results.BadRequest("Data zakończenia musi być po dacie rozpoczęcia");
+                if (req.Items == null || req.Items.Count == 0)
+                    return Results.BadRequest("Brak pozycji wynajmu");
+                if (req.Items.Any(i => i.Quantity <= 0))
+                    return Results.BadRequest("Ilość w pozycji musi być większa od zera");
+                var duplicates = req.Items
+                    .GroupBy(i => i.ProductId)
+                    .Where(g => g.Count() > 1)
+                    .Select(g => g.Key)
+                    .ToList();
+                if (duplicates.Count > 0)
+                    return Results.BadRequest($"Zduplikowane produkty w zamówieniu: {string.Join(", ", duplicates)}");
+
+                await using var db = await dbFactory.CreateTenantDbContextAsync(tid, ct);
+
+                // Weryfikacja istnienia klienta
+                var customerExists = await db.Customers.AnyAsync(c => c.Id == req.CustomerId, ct);
+                if (!customerExists)
+                    return Results.BadRequest("Nie znaleziono klienta");
+
+                // Idempotency: if key provided and a rental exists, return it
+                if (!string.IsNullOrWhiteSpace(req.IdempotencyKey))
+                {
+                    var existing = await db.Rentals
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(r => r.TenantId == tid && r.IdempotencyKey == req.IdempotencyKey, ct);
+                    if (existing != null)
+                    {
+                        return Results.Created($"/api/rentals/{existing.Id}", new { existing.Id, existing.TotalAmount, existing.ContractUrl });
+                    }
+                }
+
+                var productIds = req.Items.Select(i => i.ProductId).ToList();
+                var productMap = await db.Products
+                    .Where(p => productIds.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id, p => p, ct);
+                if (productMap.Count != productIds.Count)
+                {
+                    var missing = productIds.Where(id => !productMap.ContainsKey(id));
+                    return Results.BadRequest($"Nie znaleziono produktów: {string.Join(", ", missing)}");
+                }
+
+                var days = Math.Max(1, (int)Math.Ceiling((req.EndDateUtc - req.StartDateUtc).TotalDays));
+
+                // Sekcja krytyczna: transakcja Serializable + automatyczny retry 40001
+                var (earlyResult, createdRental, createdItems) = await PostgresSerializationRetry.ExecuteConditionalAsync<(IResult? EarlyResult, Rental? Rental, List<RentalItem>? Items)>(
+                    dbFactory,
+                    async (txDb, _, innerCt) =>
+                    {
+                        if (!string.IsNullOrWhiteSpace(req.IdempotencyKey))
+                        {
+                            var existingInTx = await txDb.Rentals
+                                .AsNoTracking()
+                                .FirstOrDefaultAsync(r => r.TenantId == tid && r.IdempotencyKey == req.IdempotencyKey, innerCt);
+                            if (existingInTx != null)
+                            {
+                                var idempotentResult = Results.Created(
+                                    $"/api/rentals/{existingInTx.Id}",
+                                    new { existingInTx.Id, existingInTx.TotalAmount, existingInTx.ContractUrl });
+                                return ((idempotentResult, null, null), false);
+                            }
+                        }
+
+                        var txProducts = await txDb.Products
+                            .Where(p => productIds.Contains(p.Id))
+                            .ToDictionaryAsync(p => p.Id, p => p, innerCt);
+                        if (txProducts.Count != productIds.Count)
+                        {
+                            var missing = productIds.Where(id => !txProducts.ContainsKey(id));
+                            return ((Results.BadRequest($"Nie znaleziono produktów: {string.Join(", ", missing)}"), null, null), false);
+                        }
+
+                        var rental = new Rental
+                        {
+                            Id = Guid.NewGuid(),
+                            TenantId = tid,
+                            CustomerId = req.CustomerId,
+                            StartDateUtc = req.StartDateUtc,
+                            EndDateUtc = req.EndDateUtc,
+                            // Pending = „Oczekuje płatności"; endpoint nie księguje wpłaty,
+                            // więc Confirmed („Oczekuje wydania") nadaje dopiero opłacenie.
+                            Status = RentalStatus.Pending,
+                            Source = RentalSource.InStore, // Wypożyczenie fizyczne przez panel Admin
+                            RentalType = (SportRental.Infrastructure.Domain.RentalType)(int)req.RentalType,
+                            HoursRented = req.HoursRented,
+                            CreatedAtUtc = DateTime.UtcNow,
+                            IdempotencyKey = string.IsNullOrWhiteSpace(req.IdempotencyKey) ? null : req.IdempotencyKey
+                        };
+
+                        var items = new List<RentalItem>();
+                        decimal total = 0;
+                        var nowUtc = DateTime.UtcNow;
+
+                        foreach (var it in req.Items)
+                        {
+                            var product = txProducts[it.ProductId];
+                            var isHourly = req.RentalType == SharedModels.RentalTypeDto.Hourly && product.HourlyPrice.HasValue && req.HoursRented.HasValue;
+                            var price = isHourly ? product.HourlyPrice!.Value : product.DailyPrice;
+
+                            var overlappingReservedQty = await txDb.RentalItems
+                                .Where(ri => ri.ProductId == it.ProductId)
+                                .Join(txDb.Rentals.WhereInventoryBlocking(), ri => ri.RentalId, r => r.Id, (ri, r) => new { ri, r })
+                                .Where(x => x.r.TenantId == tid
+                                            && x.r.EndDateUtc > req.StartDateUtc
+                                            && x.r.StartDateUtc < req.EndDateUtc)
+                                .SumAsync(x => (int?)x.ri.Quantity, innerCt) ?? 0;
+
+                            var activeHoldsQty = await txDb.ReservationHolds
+                                .Where(h => h.ProductId == it.ProductId
+                                            && h.TenantId == tid
+                                            && h.ExpiresAtUtc > nowUtc
+                                            && h.EndDateUtc > req.StartDateUtc
+                                            && h.StartDateUtc < req.EndDateUtc)
+                                .SumAsync(h => (int?)h.Quantity, innerCt) ?? 0;
+
+                            if (overlappingReservedQty + activeHoldsQty + it.Quantity > product.AvailableQuantity)
+                            {
+                                var conflict = Results.Conflict(new
+                                {
+                                    message = $"Brak dostępności dla produktu {product.Name}. Dostępne: {Math.Max(0, product.AvailableQuantity - overlappingReservedQty)}",
+                                    productId = product.Id
+                                });
+                                return ((conflict, null, null), false);
+                            }
+
+                            var subtotal = isHourly
+                                ? price * it.Quantity * req.HoursRented!.Value
+                                : price * it.Quantity * days;
+                            items.Add(new RentalItem
+                            {
+                                Id = Guid.NewGuid(),
+                                RentalId = rental.Id,
+                                ProductId = product.Id,
+                                Quantity = it.Quantity,
+                                PricePerDay = product.DailyPrice,
+                                PricePerHour = product.HourlyPrice,
+                                Subtotal = subtotal
+                            });
+                            total += subtotal;
+                        }
+
+                        rental.TotalAmount = total;
+                        await txDb.Rentals.AddAsync(rental, innerCt);
+                        await txDb.RentalItems.AddRangeAsync(items, innerCt);
+                        await txDb.SaveChangesAsync(innerCt);
+
+                        return ((null, rental, items), true);
+                    },
+                    tenantId: tid,
+                    cancellationToken: ct);
+
+                if (earlyResult is not null)
+                {
+                    return earlyResult;
+                }
+
+                var committedRental = createdRental!;
+                var committedItems = createdItems!;
+
+                // Po commit: generowanie PDF i aktualizacja URL umowy (poza transakcją i blokadami)
+                var customer = await db.Customers.FirstAsync(c => c.Id == committedRental.CustomerId, ct);
+                var companyInfo = await db.CompanyInfos
+                    .Include(ci => ci.Tenant)
+                    .FirstOrDefaultAsync(ci => ci.TenantId == committedRental.TenantId, ct);
+                var template = await db.ContractTemplates.FirstOrDefaultAsync(ctpl => ctpl.TenantId == committedRental.TenantId, ct);
+
+                byte[] pdf = template == null
+                    ? await contracts.GenerateRentalContractAsync(committedRental, committedItems, customer, productMap.Values, companyInfo)
+                    : await contracts.GenerateRentalContractAsync(template.Content, committedRental, committedItems, customer, productMap.Values, companyInfo);
+                var relativePath = $"contracts/{committedRental.TenantId}/{committedRental.Id}.pdf";
+                var storageReference = await storage.SavePrivateAsync(relativePath, pdf);
+
+                var persistedRental = await db.Rentals.FirstAsync(r => r.Id == committedRental.Id, ct);
+                persistedRental.ContractUrl = storageReference;
+                committedRental.ContractUrl = storageReference;
+                await db.SaveChangesAsync(ct);
+
+                var demoState = await db.Tenants.IgnoreQueryFilters()
+                    .Where(t => t.Id == tid)
+                    .Select(t => (bool?)t.IsDemo)
+                    .FirstOrDefaultAsync(ct);
+                var isDemoTenant = demoState ?? true;
+
+                if (!isDemoTenant && !string.IsNullOrWhiteSpace(customer.Email))
+                {
+                    try
+                    {
+                        await contracts.SendRentalConfirmationEmailAsync(
+                            persistedRental, committedItems, customer, productMap.Values, companyInfo,
+                            template?.Content);
+                        persistedRental.IsEmailSent = true;
+                        await db.SaveChangesAsync(ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex,
+                            "Wysyłka umowy e-mailem nie powiodła się dla wynajmu {RentalId}",
+                            persistedRental.Id);
+                    }
+                }
+
+                if (!isDemoTenant
+                    && companyInfo?.SmsConfirmationEnabled == true
+                    && (!string.IsNullOrWhiteSpace(customer.PhoneNumber)
+                        || !string.IsNullOrWhiteSpace(customer.Email)))
+                {
+                    try
+                    {
+                        var token = await confirmations.CreateConfirmationForTenantAsync(tid, persistedRental.Id);
+                        var delivery = await confirmations.SendConfirmationLinkForTenantAsync(
+                            tid, persistedRental.Id, token);
+                        if (!delivery.AnySent)
+                        {
+                            logger.LogWarning(
+                                "Nie udało się wysłać linku potwierdzenia dla wynajmu {RentalId}",
+                                persistedRental.Id);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex,
+                            "Wysyłka linku potwierdzenia nie powiodła się dla wynajmu {RentalId}",
+                            persistedRental.Id);
+                    }
+                }
+
+                return Results.Created($"/api/rentals/{persistedRental.Id}", new { persistedRental.Id, persistedRental.TotalAmount, persistedRental.ContractUrl });
+            });
+
+            api.MapGet("/contracts/{id:guid}", [Authorize] async (Guid id, IDbContextFactory<ApplicationDbContext> dbFactory, IFileStorage storage, ClaimsPrincipal user) =>
+            {
+                // SEC: ownership check. Bez tego query filter `TenantId == null || ...`
+                // pozwalał komuś z tenanta A pobrać kontrakt B podając jego rental Id.
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                if (callerTenant == Guid.Empty && !callerIsSuperAdmin) return Results.Forbid();
+
+                await using var db = await dbFactory.CreateDbContextAsync();
+                var rental = await db.Rentals.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Id == id);
+                if (rental == null || string.IsNullOrWhiteSpace(rental.ContractUrl))
+                    return Results.NotFound();
+                if (!callerIsSuperAdmin && rental.TenantId != callerTenant)
+                    return Results.NotFound(); // 404 zamiast 403 — nie ujawniamy istnienia rekordu cross-tenant
+
+                var sasUrl = await storage.GetPrivateReadUrlAsync(rental.ContractUrl, TimeSpan.FromMinutes(10));
+                return Results.Redirect(sasUrl);
+            });
+
+            // Faza 9a — walidacja kodu rabatowego (publiczny endpoint do checkout client)
+            api.MapPost("/discount-codes/validate", [AllowAnonymous] async (
+                SportRental.Shared.Models.DiscountValidateRequest req,
+                SportRental.Admin.Services.IDiscountService discounts,
+                CancellationToken ct) =>
+            {
+                if (req == null || string.IsNullOrWhiteSpace(req.Code) || req.TenantId == Guid.Empty)
+                    return Results.BadRequest(new { error = "Niepełne dane." });
+                var r = await discounts.ValidateAsync(req.TenantId, req.Code, req.OrderAmount, ct);
+                return Results.Ok(new { isValid = r.IsValid, discountAmount = r.DiscountAmount, reason = r.Reason });
+            }).RequireRateLimiting("api");
+
+            // Faza 9b — walidacja vouchera (izolowana per tenant, jeśli podano TenantId)
+            api.MapPost("/vouchers/validate", [AllowAnonymous] async (
+                SportRental.Shared.Models.VoucherValidateRequest req,
+                SportRental.Admin.Services.IVoucherService vouchers,
+                CancellationToken ct) =>
+            {
+                if (req == null || string.IsNullOrWhiteSpace(req.Code))
+                    return Results.BadRequest(new { error = "Pusty kod." });
+                var r = await vouchers.ValidateAsync(req.Code, ct, req.TenantId);
+                return Results.Ok(new { isValid = r.IsValid, remainingBalance = r.RemainingBalance, reason = r.Reason });
+            }).RequireRateLimiting("api");
+
+            // Faza 9c — Google Calendar OAuth flow (admin redirect → Google → callback z podpisanym i wygasającym state)
+            api.MapGet("/google-calendar/connect", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = "Owner,SuperAdmin")] (
+                HttpRequest request,
+                ClaimsPrincipal user,
+                IDataProtectionProvider dataProtection,
+                SportRental.Admin.Services.IGoogleCalendarService gcal,
+                ITenantProvider tenantProvider) =>
+            {
+                var tenantId = tenantProvider.GetCurrentTenantId();
+                if (tenantId == null || tenantId == Guid.Empty)
+                    return Results.BadRequest(new { error = "Brak tenanta." });
+
+                var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrWhiteSpace(userId))
+                    return Results.Unauthorized();
+
+                var protector = dataProtection
+                    .CreateProtector(GoogleCalendarStateProtectorPurpose)
+                    .ToTimeLimitedDataProtector();
+                var protectedState = protector.Protect($"{tenantId.Value:N}:{userId}", TimeSpan.FromMinutes(15));
+                var redirectUri = $"{request.Scheme}://{request.Host}/api/google-calendar/callback";
+                return Results.Redirect(gcal.BuildAuthorizationUrl(redirectUri, tenantId.Value, protectedState));
+            });
+
+            api.MapGet("/google-calendar/callback", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = "Owner,SuperAdmin")] async (
+                HttpRequest request,
+                ClaimsPrincipal user,
+                IDataProtectionProvider dataProtection,
+                string? code,
+                string? state,
+                string? error,
+                SportRental.Admin.Services.IGoogleCalendarService gcal,
+                CancellationToken ct) =>
+            {
+                if (!string.IsNullOrWhiteSpace(error))
+                    return Results.Redirect("/admin/google-calendar?error=" + Uri.EscapeDataString(error));
+                if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(state))
+                    return Results.BadRequest(new { error = "Brak code lub state." });
+
+                var protector = dataProtection
+                    .CreateProtector(GoogleCalendarStateProtectorPurpose)
+                    .ToTimeLimitedDataProtector();
+
+                string unprotected;
+                try
+                {
+                    unprotected = protector.Unprotect(state);
+                }
+                catch (CryptographicException)
+                {
+                    return Results.BadRequest(new { error = "Niepoprawny lub wygasły parametr state." });
+                }
+
+                var parts = unprotected.Split(':', 2);
+                if (parts.Length != 2 ||
+                    !Guid.TryParseExact(parts[0], "N", out var tenantId) ||
+                    tenantId == Guid.Empty)
+                {
+                    return Results.BadRequest(new { error = "Niepoprawny state." });
+                }
+
+                var currentUserId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrWhiteSpace(currentUserId) ||
+                    !string.Equals(parts[1], currentUserId, StringComparison.Ordinal))
+                {
+                    return Results.BadRequest(new { error = "Niepoprawny lub wygasły parametr state." });
+                }
+
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                if (!callerIsSuperAdmin && callerTenant != tenantId)
+                {
+                    return Results.Forbid();
+                }
+
+                var redirectUri = $"{request.Scheme}://{request.Host}/api/google-calendar/callback";
+                try
+                {
+                    await gcal.ConnectTenantAsync(tenantId, code, redirectUri, ct);
+                    return Results.Redirect("/admin/google-calendar?connected=1");
+                }
+                catch (Exception ex)
+                {
+                    return Results.Redirect("/admin/google-calendar?error=" + Uri.EscapeDataString(ex.Message));
+                }
+            });
+
+            // Faza 8c — faktury VAT
+            // POST /api/rentals/{id}/invoice — wystawia fakturę dla wynajmu (idempotent przez Number unique)
+            api.MapPost("/rentals/{id:guid}/invoice", [Authorize(Roles = "Owner,SuperAdmin")] async (
+                Guid id,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                SportRental.Admin.Services.IInvoiceService invoices,
+                ClaimsPrincipal user) =>
+            {
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                if (callerTenant == Guid.Empty && !callerIsSuperAdmin) return Results.Forbid();
+
+                await using var db = await dbFactory.CreateDbContextAsync();
+                var rental = await db.Rentals.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Id == id);
+                if (rental == null) return Results.NotFound();
+                if (!callerIsSuperAdmin && rental.TenantId != callerTenant) return Results.NotFound();
+
+                // Idempotency: jeśli już istnieje invoice dla tego rentala, zwróć go (nie generuj ponownie)
+                var existing = await db.Invoices.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.RentalId == id);
+                if (existing != null)
+                    return Results.Ok(new { id = existing.Id, number = existing.Number, status = existing.Status.ToString() });
+
+                var inv = await invoices.CreateForRentalAsync(id);
+                return Results.Created($"/api/invoices/{inv.Id}", new { id = inv.Id, number = inv.Number, status = inv.Status.ToString() });
+            });
+
+            // GET /api/invoices/{id}/pdf — pobierz PDF
+            api.MapGet("/invoices/{id:guid}/pdf", [Authorize] async (
+                Guid id,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                SportRental.Admin.Services.IInvoiceService invoices,
+                ClaimsPrincipal user) =>
+            {
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                if (callerTenant == Guid.Empty && !callerIsSuperAdmin) return Results.Forbid();
+
+                await using var db = await dbFactory.CreateDbContextAsync();
+                var inv = await db.Invoices.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == id);
+                if (inv == null) return Results.NotFound();
+                if (!callerIsSuperAdmin && inv.TenantId != callerTenant) return Results.NotFound();
+
+                var pdf = await invoices.GeneratePdfAsync(id);
+                return Results.File(pdf, "application/pdf", fileDownloadName: $"{inv.Number.Replace('/', '_')}.pdf");
+            });
+
+            // Upload zdjęcia produktu
+            api.MapPost("/products/{id:guid}/image", [Authorize(Roles = "Owner,SuperAdmin")] async (Guid id, HttpRequest request, IDbContextFactory<ApplicationDbContext> dbFactory, ImageVariantService images, IConfiguration config, ClaimsPrincipal user) =>
+            {
+                // SEC: ownership check — Owner może zmieniać zdjęcia tylko swojego tenanta;
+                // SuperAdmin cross-tenant. Bez checka Owner z tenanta A mógł nadpisać zdjęcie produktu B.
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                if (callerTenant == Guid.Empty && !callerIsSuperAdmin) return Results.Forbid();
+
+                await using var db = await dbFactory.CreateDbContextAsync();
+                var product = await db.Products.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == id);
+                if (product == null) return Results.NotFound();
+                if (!callerIsSuperAdmin && product.TenantId != callerTenant)
+                    return Results.NotFound();
+                if (!request.HasFormContentType) return Results.BadRequest("Brak form-data");
+                var form = await request.ReadFormAsync();
+                var file = form.Files.FirstOrDefault();
+                if (file == null || file.Length == 0) return Results.BadRequest("Brak pliku");
+                var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+                var allowed = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+                if (!allowed.Contains(ext)) return Results.BadRequest("Nieobsługiwane rozszerzenie pliku");
+                var maxMb = config.GetValue<int?>("Storage:MaxUploadMB") ?? 5;
+                if (file.Length > maxMb * 1024L * 1024L) return Results.BadRequest($"Plik jest zbyt duży. Maks: {maxMb} MB");
+                await using var s = file.OpenReadStream();
+                var (basePath, defaultUrl, variants) = await images.SaveProductImageAsync(product.TenantId, product.Id, file.FileName, s);
+                product.ImageBasePath = basePath;
+                product.ImageUrl = defaultUrl;
+                product.ImageVariantWidths = variants.Keys.OrderBy(width => width).ToArray();
+                product.HasOriginalImage = true;
+                db.Products.Update(product);
+                await db.SaveChangesAsync();
+                return Results.Ok(new
+                {
+                    imageUrl = product.ImageUrl,
+                    basePath = product.ImageBasePath,
+                    variants,
+                    imageVariantWidths = product.ImageVariantWidths,
+                    hasOriginalImage = product.HasOriginalImage
+                });
+            });
+
+            // Upload logo tenanta
+            api.MapPost("/tenants/{id:guid}/logo", [Authorize(Roles = "Owner,SuperAdmin")] async (Guid id, HttpRequest request, IDbContextFactory<ApplicationDbContext> dbFactory, IFileStorage storage, IConfiguration config, ClaimsPrincipal user) =>
+            {
+                // SEC: ownership check — Owner może zmieniać logo TYLKO swojego tenanta.
+                // Bez tego Owner z tenanta A mógł nadpisać logo tenanta B podając jego id.
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                if (callerTenant == Guid.Empty && !callerIsSuperAdmin) return Results.Forbid();
+                if (!callerIsSuperAdmin && id != callerTenant) return Results.NotFound();
+
+                await using var db = await dbFactory.CreateDbContextAsync();
+                db.SetTenant(Guid.Empty);
+                var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == id);
+                if (tenant == null) return Results.NotFound();
+                if (!request.HasFormContentType) return Results.BadRequest("Brak form-data");
+                var form = await request.ReadFormAsync();
+                var file = form.Files.FirstOrDefault();
+                if (file == null || file.Length == 0) return Results.BadRequest("Brak pliku");
+                var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+                var allowed = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+                if (!allowed.Contains(ext)) return Results.BadRequest("Nieobsługiwane rozszerzenie pliku");
+                var maxMb = config.GetValue<int?>("Storage:MaxUploadMB") ?? 5;
+                if (file.Length > maxMb * 1024L * 1024L) return Results.BadRequest($"Plik jest zbyt duży. Maks: {maxMb} MB");
+                var rel = $"images/tenants/{id}/{id}{ext}";
+                await using var s = file.OpenReadStream();
+                var url = await storage.SaveAsync(rel, s);
+                tenant.LogoUrl = url;
+                db.Tenants.Update(tenant);
+                await db.SaveChangesAsync();
+                return Results.Ok(new { logoUrl = url });
+            });
+
+            // Anulowanie (usunięcie logiczne) wynajmu — deleguje do wspólnego IRentalLifecycleService
+            // (Stripe refund poza blokadami DB, retry 40001, zwolnienie HowManyRented przy anulowaniu wydanego sprzętu).
+            api.MapDelete("/rentals/{id:guid}", [Authorize(AuthenticationSchemes = ApiAuthSchemes)] async (
+                Guid id,
+                ClaimsPrincipal user,
+                SportRental.Admin.Services.Rentals.IRentalLifecycleService lifecycle,
+                CancellationToken ct) =>
+            {
+                var actorIdRaw = user.FindFirstValue(ClaimTypes.NameIdentifier);
+                Guid? actorUserId = Guid.TryParse(actorIdRaw, out var parsedActor) ? parsedActor : null;
+
+                var result = await lifecycle.CancelRentalAsync(
+                    new SportRental.Admin.Services.Rentals.RentalCancelCommand(
+                        RentalId: id,
+                        CallerCustomerId: user.GetCustomerId(),
+                        CallerIsStaff: user.IsAdmin(),
+                        CallerIsSuperAdmin: user.IsInRole(RoleNames.SuperAdmin),
+                        CallerStaffTenantId: user.GetTenantId() ?? Guid.Empty,
+                        ActorUserId: actorUserId,
+                        ActorName: user.Identity?.Name),
+                    ct);
+
+                if (!result.Succeeded)
+                {
+                    return result.ErrorKind switch
+                    {
+                        SportRental.Admin.Services.Rentals.RentalOperationErrorKind.NotFound => Results.NotFound(),
+                        SportRental.Admin.Services.Rentals.RentalOperationErrorKind.PaymentGatewayFailure => Results.Json(
+                            new { error = result.ErrorMessage ?? "Nie udało się zlecić zwrotu płatności. Wynajem nie został anulowany." },
+                            statusCode: StatusCodes.Status502BadGateway),
+                        _ => result.CurrentStatus.HasValue
+                            ? Results.Conflict(new { error = result.ErrorMessage, status = result.CurrentStatus.Value.ToString() })
+                            : Results.Conflict(new { error = result.ErrorMessage })
+                    };
+                }
+
+                if (result.AlreadyProcessed)
+                {
+                    return Results.Ok(new { id, status = RentalStatus.Cancelled.ToString() });
+                }
+
+                return Results.Ok(new { id, status = RentalStatus.Cancelled.ToString(), refunded = result.Refunded });
+            });
+
+            // Lista wynajmów zalogowanego użytkownika/klienta (tenant scoped).
+            // customer-id pobierane z tokena, nie z query — zapobiega IDOR (SEC-A03).
+            api.MapGet("/my-rentals", [Authorize(AuthenticationSchemes = ApiAuthSchemes)] async (
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                IContractAccessLinkService contractLinks,
+                System.Security.Claims.ClaimsPrincipal user,
+                string? status,
+                DateTime? from,
+                DateTime? to) =>
+            {
+                var customerId = user.GetCustomerId();
+                if (customerId is null)
+                {
+                    return Results.Forbid();
+                }
+
+                await using var db = await dbFactory.CreateDbContextAsync();
+                var query = db.Rentals
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Include(r => r.Items)
+                        .ThenInclude(i => i.Product)
+                    .Include(r => r.Customer)
+                    .Include(r => r.MarketplaceOrder)
+                    .Where(r => r.CustomerId == customerId.Value);
+
+                if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<RentalStatus>(status, true, out var st))
+                {
+                    query = query.Where(r => r.Status == st);
+                }
+
+                if (from.HasValue)
+                {
+                    query = query.Where(r => r.EndDateUtc >= from.Value);
+                }
+                if (to.HasValue)
+                {
+                    query = query.Where(r => r.StartDateUtc <= to.Value);
+                }
+
+                var list = await query
+                    .OrderByDescending(r => r.StartDateUtc)
+                    .Select(r => new SharedModels.MyRentalDto
+                    {
+                        Id = r.Id,
+                        TenantId = r.TenantId,
+                        MarketplaceOrderId = r.MarketplaceOrderId,
+                        MarketplaceOrderNumber = r.MarketplaceOrder != null
+                            ? r.MarketplaceOrder.OrderNumber
+                            : null,
+                        OrderSequence = r.OrderSequence,
+                        OrderRentalCount = r.MarketplaceOrderId == null
+                            ? 1
+                            : db.Rentals.IgnoreQueryFilters().Count(other =>
+                                other.MarketplaceOrderId == r.MarketplaceOrderId),
+                        TenantName = db.Tenants.IgnoreQueryFilters()
+                            .Where(t => t.Id == r.TenantId)
+                            .Select(t => t.Name)
+                            .FirstOrDefault() ?? string.Empty,
+                        PickupAddress = db.CompanyInfos.IgnoreQueryFilters()
+                            .Where(ci => ci.TenantId == r.TenantId)
+                            .Select(ci => ci.Address)
+                            .FirstOrDefault(),
+                        PickupCity = db.CompanyInfos.IgnoreQueryFilters()
+                            .Where(ci => ci.TenantId == r.TenantId)
+                            .Select(ci => ci.City)
+                            .FirstOrDefault(),
+                        TenantPhoneNumber = db.CompanyInfos.IgnoreQueryFilters()
+                            .Where(ci => ci.TenantId == r.TenantId)
+                            .Select(ci => ci.PhoneNumber)
+                            .FirstOrDefault(),
+                        TenantEmail = db.CompanyInfos.IgnoreQueryFilters()
+                            .Where(ci => ci.TenantId == r.TenantId)
+                            .Select(ci => ci.Email)
+                            .FirstOrDefault(),
+                        OpeningHours = db.CompanyInfos.IgnoreQueryFilters()
+                            .Where(ci => ci.TenantId == r.TenantId)
+                            .Select(ci => ci.OpeningHours)
+                            .FirstOrDefault(),
+                        Title = r.Items.Count == 0
+                            ? "Wynajem"
+                            : (r.Items.Select(i => i.Product!.Name).FirstOrDefault() ?? "Wynajem") + (r.Items.Count > 1 ? $" (+{r.Items.Count - 1})" : string.Empty),
+                        CustomerName = r.Customer != null ? r.Customer.FullName : string.Empty,
+                        StartDateUtc = r.StartDateUtc,
+                        EndDateUtc = r.EndDateUtc,
+                        Quantity = r.Items.Sum(i => i.Quantity),
+                        TotalAmount = r.TotalAmount,
+                        DepositAmount = r.DepositAmount,
+                        PaidAmount = r.PaidAmount,
+                        DepositPaidAtUtc = r.DepositPaidAtUtc,
+                        PaymentStatus = r.PaymentStatus,
+                        Status = r.Status.ToString(),
+                        CanCancel = (r.Status == RentalStatus.Pending || r.Status == RentalStatus.Confirmed) &&
+                                    r.StartDateUtc > DateTime.UtcNow &&
+                                    r.PaidAmount <= 0m &&
+                                    r.PaymentStatus != "Paid" &&
+                                    r.PaymentStatus != "paid" &&
+                                    r.PaymentStatus != "Succeeded" &&
+                                    r.PaymentStatus != "succeeded" &&
+                                    (r.DepositAmount <= 0m ||
+                                     r.ReturnDepositRefund != null ||
+                                     r.PaymentStatus == "DepositRefunded" ||
+                                     r.PaymentStatus == "depositrefunded" ||
+                                     (r.DepositPaidAtUtc == null &&
+                                      r.PaymentStatus != "DepositPaid" &&
+                                      r.PaymentStatus != "depositpaid") ||
+                                     r.PaymentIntentId != null),
+                        ContractUrl = r.ContractUrl,
+                        HasReview = db.RentalReviews.IgnoreQueryFilters().Any(rv => rv.RentalId == r.Id),
+                        RentalType = (SharedModels.RentalTypeDto)(int)r.RentalType,
+                        HoursRented = r.HoursRented,
+                        PaymentMethod = r.PaymentMethod,
+                        PaidAtUtc = r.PaidAtUtc,
+                        DamageCharge = r.DamageCharge,
+                        IsSmsConfirmed = r.IsSmsConfirmed,
+                        // Nowe pola do śledzenia wydania/zwrotu
+                        IssuedAtUtc = r.IssuedAtUtc,
+                        ReturnedAtUtc = r.ReturnedAtUtc,
+                        IssueNotes = r.IssueNotes,
+                        ReturnNotes = r.ReturnNotes,
+                        ReturnDepositRefund = r.ReturnDepositRefund,
+                        Items = r.Items.Select(i => new SharedModels.MyRentalItemDto
+                        {
+                            RentalItemId = i.Id,
+                            ProductId = i.ProductId,
+                            ProductName = i.Product != null ? i.Product.Name : string.Empty,
+                            Quantity = i.Quantity,
+                            DailyPrice = i.PricePerDay,
+                            HourlyPrice = i.PricePerHour,
+                            TotalPrice = i.Subtotal
+                        }).ToList()
+                    })
+                    .ToListAsync();
+
+                foreach (var rental in list)
+                {
+                    rental.PublicContractUrl = string.IsNullOrWhiteSpace(rental.ContractUrl)
+                        ? null
+                        : contractLinks.CreatePath(rental.Id);
+                }
+
+                return Results.Ok(list);
+            });
+
+            // Utworzenie krótkotrwałego holda na produkt.
+            // Zalogowany: customer-id bierzemy z tokena; gość: generujemy serwerowy sessionId i zwracamy klientowi.
+            // req.CustomerId jest ignorowane — poprzednio umożliwiało atakującemu podstawienie cudzego ID (SEC-A03).
+            api.MapPost("/holds", [AllowAnonymous] async (
+                SharedModels.CreateHoldRequest req,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                ITenantProvider tenantProvider,
+                IBusinessHoursService businessHours,
+                System.Security.Claims.ClaimsPrincipal user) =>
+            {
+                if (req == null) return Results.BadRequest("Brak danych");
+                if (req.Quantity <= 0) return Results.BadRequest("Ilość musi być > 0");
+                if (req.StartDateUtc >= req.EndDateUtc) return Results.BadRequest("Zakres dat niepoprawny");
+                var nowUtc = DateTime.UtcNow;
+                if (!PolishRentalTime.IsStartSafelyInFuture(req.StartDateUtc, nowUtc))
+                    return Results.BadRequest("Data rozpoczęcia musi być co najmniej 2 minuty w przyszłości");
+
+                await using var db = await dbFactory.CreateDbContextAsync();
+
+                var product = await db.Products.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(p => p.Id == req.ProductId && p.IsActive && p.Available && !p.Disabled && !p.IsDeleted);
+                if (product == null) return Results.NotFound("Nie znaleziono produktu");
+
+                var isDemoTenant = await db.Tenants.IgnoreQueryFilters()
+                    .Where(t => t.Id == product.TenantId)
+                    .Select(t => (bool?)t.IsDemo)
+                    .FirstOrDefaultAsync();
+                if (isDemoTenant != false) return Results.NotFound("Nie znaleziono produktu");
+
+                var tid = product.TenantId;
+
+                var businessWindow = await businessHours.ValidateRentalWindowAsync(
+                    tid,
+                    req.StartDateUtc,
+                    req.EndDateUtc);
+                if (!businessWindow.IsValid)
+                {
+                    return Results.BadRequest(new
+                    {
+                        error = businessWindow.Reason ?? "Wypożyczalnia jest zamknięta w wybranym terminie."
+                    });
+                }
+
+                var ttl = Math.Clamp(req.TtlMinutes ?? 10, 5, 30);
+
+                var customerIdFromClaim = user.GetCustomerId();
+                string? sessionId = null;
+                if (customerIdFromClaim is null)
+                {
+                    // Guest path: accept client-provided sessionId only if it's long enough to resist guessing.
+                    // Otherwise generate a cryptographically strong one server-side and return it.
+                    sessionId = (!string.IsNullOrEmpty(req.SessionId) && req.SessionId.Length >= 24)
+                        ? req.SessionId
+                        : GenerateSessionId();
+                }
+
+                return await PostgresSerializationRetry.ExecuteConditionalAsync<IResult>(
+                    dbFactory,
+                    async (txDb, _, innerCt) =>
+                    {
+                        var txProduct = await txDb.Products.IgnoreQueryFilters()
+                            .FirstOrDefaultAsync(p => p.Id == req.ProductId && p.IsActive && p.Available && !p.Disabled && !p.IsDeleted, innerCt);
+                        if (txProduct == null)
+                            return (Results.NotFound("Nie znaleziono produktu"), false);
+
+                        var currentUtc = DateTime.UtcNow;
+                        var overlappingReservedQty = await txDb.RentalItems
+                            .IgnoreQueryFilters()
+                            .Where(ri => ri.ProductId == req.ProductId)
+                            .Join(txDb.Rentals.IgnoreQueryFilters().WhereInventoryBlocking(), ri => ri.RentalId, r => r.Id, (ri, r) => new { ri, r })
+                            .Where(x => x.r.TenantId == tid
+                                        && x.r.EndDateUtc > req.StartDateUtc
+                                        && x.r.StartDateUtc < req.EndDateUtc)
+                            .SumAsync(x => (int?)x.ri.Quantity, innerCt) ?? 0;
+
+                        var activeHoldsQty = await txDb.ReservationHolds
+                            .IgnoreQueryFilters()
+                            .Where(h => h.ProductId == req.ProductId
+                                        && h.TenantId == tid
+                                        && h.ExpiresAtUtc > currentUtc
+                                        && h.EndDateUtc > req.StartDateUtc
+                                        && h.StartDateUtc < req.EndDateUtc)
+                            .SumAsync(h => (int?)h.Quantity, innerCt) ?? 0;
+
+                        if (overlappingReservedQty + activeHoldsQty + req.Quantity > txProduct.AvailableQuantity)
+                        {
+                            var conflict = Results.Conflict(new
+                            {
+                                message = $"Brak dostępności. Dostępne: {Math.Max(0, txProduct.AvailableQuantity - overlappingReservedQty - activeHoldsQty)}"
+                            });
+                            return (conflict, false);
+                        }
+
+                        var hold = new ReservationHold
+                        {
+                            Id = Guid.NewGuid(),
+                            TenantId = tid,
+                            ProductId = req.ProductId,
+                            Quantity = req.Quantity,
+                            StartDateUtc = req.StartDateUtc,
+                            EndDateUtc = req.EndDateUtc,
+                            CreatedAtUtc = currentUtc,
+                            ExpiresAtUtc = currentUtc.AddMinutes(ttl),
+                            CustomerId = customerIdFromClaim,
+                            SessionId = sessionId
+                        };
+
+                        await txDb.ReservationHolds.AddAsync(hold, innerCt);
+                        await txDb.SaveChangesAsync(innerCt);
+                        return (Results.Created($"/api/holds/{hold.Id}", new { hold.Id, hold.ExpiresAtUtc, SessionId = sessionId }), true);
+                    });
+            });
+
+            // Atomowe przedłużenie własnego holda. Nie tworzymy drugiego holda przed
+            // usunięciem pierwszego, więc pełny stan magazynowy może być odświeżany.
+            api.MapPost("/holds/{id:guid}/refresh", [AllowAnonymous] async (
+                Guid id,
+                string? sessionId,
+                int? ttlMinutes,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                return await PostgresSerializationRetry.ExecuteConditionalAsync<IResult>(
+                    dbFactory,
+                    async (txDb, _, innerCt) =>
+                    {
+                        var hold = await txDb.ReservationHolds.IgnoreQueryFilters()
+                            .FirstOrDefaultAsync(h => h.Id == id, innerCt);
+                        if (hold is null)
+                            return (Results.NotFound(), false);
+
+                        var customerId = user.GetCustomerId();
+                        var ownedByCustomer = customerId.HasValue && hold.CustomerId == customerId.Value;
+                        var ownedBySession = SessionIdEquals(hold.SessionId, sessionId);
+                        var (staffTenantId, isSuperAdmin) = ResolveTenantContext(user);
+                        var managedByStaff = user.IsAdmin() &&
+                                             (isSuperAdmin || staffTenantId == hold.TenantId);
+                        if (!managedByStaff && !ownedByCustomer && !ownedBySession)
+                            return (Results.NotFound(), false);
+
+                        var product = await txDb.Products.IgnoreQueryFilters()
+                            .FirstOrDefaultAsync(p => p.Id == hold.ProductId && p.IsActive && p.Available && !p.Disabled && !p.IsDeleted, innerCt);
+                        if (product is null)
+                            return (Results.NotFound(), false);
+
+                        var nowUtc = DateTime.UtcNow;
+                        if (!PolishRentalTime.IsStartSafelyInFuture(hold.StartDateUtc, nowUtc))
+                            return (Results.Conflict(new { error = "Termin wynajmu już się rozpoczął. Wybierz nowy termin." }), false);
+
+                        var reservedQty = await txDb.RentalItems.IgnoreQueryFilters()
+                            .Where(ri => ri.ProductId == hold.ProductId)
+                            .Join(txDb.Rentals.IgnoreQueryFilters().WhereInventoryBlocking(), ri => ri.RentalId, r => r.Id, (ri, r) => new { ri, r })
+                            .Where(x => x.r.EndDateUtc > hold.StartDateUtc &&
+                                        x.r.StartDateUtc < hold.EndDateUtc)
+                            .SumAsync(x => (int?)x.ri.Quantity, innerCt) ?? 0;
+                        var otherHoldsQty = await txDb.ReservationHolds.IgnoreQueryFilters()
+                            .Where(h => h.Id != hold.Id && h.ProductId == hold.ProductId &&
+                                        h.ExpiresAtUtc > nowUtc &&
+                                        h.EndDateUtc > hold.StartDateUtc &&
+                                        h.StartDateUtc < hold.EndDateUtc)
+                            .SumAsync(h => (int?)h.Quantity, innerCt) ?? 0;
+
+                        if (reservedQty + otherHoldsQty + hold.Quantity > product.AvailableQuantity)
+                            return (Results.Conflict(new { error = "Wybrana ilość nie jest już dostępna." }), false);
+
+                        hold.ExpiresAtUtc = nowUtc.AddMinutes(Math.Clamp(ttlMinutes ?? 10, 5, 30));
+                        await txDb.SaveChangesAsync(innerCt);
+                        return (Results.Ok(new { hold.Id, hold.ExpiresAtUtc, hold.SessionId }), true);
+                    },
+                    cancellationToken: ct);
+            });
+
+            // Usunięcie (zwolnienie) holda — ownership: customer-id z tokena LUB sessionId z query (SEC-A03).
+            api.MapDelete("/holds/{id:guid}", [AllowAnonymous] async (
+                Guid id,
+                string? sessionId,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                System.Security.Claims.ClaimsPrincipal user) =>
+            {
+                await using var db = await dbFactory.CreateDbContextAsync();
+                var hold = await db.ReservationHolds.IgnoreQueryFilters().FirstOrDefaultAsync(h => h.Id == id);
+                if (hold == null) return Results.NotFound();
+
+                var customerIdFromClaim = user.GetCustomerId();
+                var ownedByCustomer = customerIdFromClaim.HasValue && hold.CustomerId == customerIdFromClaim.Value;
+                var ownedBySession = SessionIdEquals(hold.SessionId, sessionId);
+                var (staffTenantId, isSuperAdmin) = ResolveTenantContext(user);
+                var managedByStaff = user.IsAdmin() &&
+                                     (isSuperAdmin || staffTenantId == hold.TenantId);
+
+                if (!managedByStaff && !ownedByCustomer && !ownedBySession)
+                {
+                    return Results.NotFound();
+                }
+
+                db.ReservationHolds.Remove(hold);
+                await db.SaveChangesAsync();
+                return Results.Ok();
+            });
+        }
+    }
+}

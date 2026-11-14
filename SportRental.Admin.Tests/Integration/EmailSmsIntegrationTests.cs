@@ -23,6 +23,7 @@ namespace SportRental.Admin.Tests.Integration;
 /// - Detached entity concurrency fix (the bug where Update() on detached entity throws)
 /// - Full rental save → email → SMS flow
 /// </summary>
+[Collection("live-db")]
 [Trait("Category", "RequiresLiveDb")]
 public class EmailSmsIntegrationTests : IAsyncLifetime
 {
@@ -52,9 +53,16 @@ public class EmailSmsIntegrationTests : IAsyncLifetime
             .Options;
 
         _dbContext = new ApplicationDbContext(options);
+        await _dbContext.Database.MigrateAsync();
 
         var tenant = await _dbContext.Tenants.FirstOrDefaultAsync();
-        _tenantId = tenant!.Id;
+        if (tenant is null)
+        {
+            tenant = new Tenant { Id = Guid.NewGuid(), Name = "EmailSms Integration Tenant" };
+            _dbContext.Tenants.Add(tenant);
+            await _dbContext.SaveChangesAsync();
+        }
+        _tenantId = tenant.Id;
 
         // Create isolated test customer
         _customer = new Customer

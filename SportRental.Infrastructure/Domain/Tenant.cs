@@ -21,13 +21,19 @@ namespace SportRental.Infrastructure.Domain
         [MaxLength(16)]
         public string? SecondaryColorHex { get; set; }
 
+        /// <summary>
         /// Tryb demo — tenant utworzony przez kliknięcie "Wypróbuj demo".
         /// Cleanup background service usuwa demo tenants po DemoExpiresAtUtc.
+        /// </summary>
         public bool IsDemo { get; set; }
 
-        /// Czas wygaśnięcia trybu demo (null dla zwykłych tenantów).
+        /// <summary>Czas wygaśnięcia trybu demo (null dla zwykłych tenantów).</summary>
         public DateTime? DemoExpiresAtUtc { get; set; }
+
+        /// <summary>
+        /// Konfigurowalny per-tenant tryb akcji zapisujących asystenta AI:
+        /// Suggest (domyślnie — wymaga potwierdzenia) lub AutoExecute (natychmiastowy zapis + audyt).
+        /// </summary>
+        public AiWriteMode AiWriteMode { get; set; } = AiWriteMode.Suggest;
     }
 }
-
-

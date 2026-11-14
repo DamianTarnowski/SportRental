@@ -16,7 +16,7 @@ namespace SportRental.Infrastructure.Domain
         public Guid Id { get; set; } = Guid.Empty;
 
         [Required, MaxLength(64)]
-        public string DefaultModel { get; set; } = "gpt-5.5";
+        public string DefaultModel { get; set; } = "gpt-6.1-sol-eu";
 
         public bool AllowUserModelChoice { get; set; } = true;
 

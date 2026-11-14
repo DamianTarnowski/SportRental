@@ -170,7 +170,7 @@
     private string? _userId;
     private string? _userRole;
     private Guid _conversationId;
-    private string _selectedModel = "gpt-5.5";  // overridowany z settings + localStorage w OnAfterRenderAsync
+    private string _selectedModel = OpenAiChatService.PrimaryModel;  // overridowany z settings + localStorage w OnAfterRenderAsync
     private bool _allowUserModelChoice = true;
 
     protected override async Task OnInitializedAsync()
@@ -220,19 +220,21 @@
 
     private static string ModelIcon(string m) => m switch
     {
-        "gpt-5.4-mini" => "🚀",
+        OpenAiChatService.FastModel => "🚀",
         _ => "🧠"
     };
 
     private static string ModelLabel(string m) => m switch
     {
-        "gpt-5.4-mini" => "Szybki (5.4-mini)",
-        _ => "Mądry (5.5)"
+        OpenAiChatService.FastModel => "Szybki (6-Luna)",
+        _ => "Główny (6.1-Sol)"
     };
 
     private async Task ToggleModel()
     {
-        _selectedModel = _selectedModel == "gpt-5.5" ? "gpt-5.4-mini" : "gpt-5.5";
+        _selectedModel = _selectedModel == OpenAiChatService.PrimaryModel
+            ? OpenAiChatService.FastModel
+            : OpenAiChatService.PrimaryModel;
         try { await JS.InvokeVoidAsync("localStorage.setItem", "sportrental.chatModel", _selectedModel); } catch { }
         StateHasChanged();
     }

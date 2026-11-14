@@ -704,7 +704,7 @@
             {
                 CustomerName = c?.FullName ?? d.CustomerId.ToString(),
                 CustomerTrustLevel = c?.TrustLevel ?? CustomerTrustLevel.Unverified,
-                EndDateLocal = d.EndDateUtc.ToLocalTime(),
+                EndDateLocal = d.EndDateUtc.ToPolishTime(),
                 ItemsSummary = $"{itemsMap.GetValueOrDefault(d.Id, 0)} szt.",
                 TotalAmount = d.TotalAmount
             };
@@ -717,7 +717,7 @@
         {
             var day = utcToday.AddDays(-i);
             var count = await Db.Rentals.AsNoTracking().CountAsync(r => r.StartDateUtc >= day && r.StartDateUtc < day.AddDays(1));
-            labels.Add(day.ToLocalTime().ToString("MM-dd"));
+            labels.Add(day.ToPolishTime().ToString("MM-dd"));
             values.Add(count);
         }
         weekLabels = labels.ToArray();
@@ -733,8 +733,8 @@
             {
                 CustomerName = c?.FullName ?? a.CustomerId.ToString(),
                 CustomerTrustLevel = c?.TrustLevel ?? CustomerTrustLevel.Unverified,
-                StartDateLocal = a.StartDateUtc.ToLocalTime(),
-                EndDateLocal = a.EndDateUtc.ToLocalTime(),
+                StartDateLocal = a.StartDateUtc.ToPolishTime(),
+                EndDateLocal = a.EndDateUtc.ToPolishTime(),
                 TotalAmount = a.TotalAmount
             };
         }).ToList();

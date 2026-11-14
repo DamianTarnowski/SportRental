@@ -59,7 +59,7 @@
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(TenantProvider.GetCurrentTenantId());
+            db.RequireTenant(TenantProvider.GetCurrentTenantId());
             var products = await db.Products.Where(p => ProductIds.Contains(p.Id)).ToListAsync();
 
             foreach (var p in products)

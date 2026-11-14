@@ -57,7 +57,7 @@
                                                 </MudText>
                                             </div>
                                             <MudText Typo="Typo.caption">
-                                                @rental.StartDateUtc.ToLocalTime().ToString("dd.MM") - @rental.EndDateUtc.ToLocalTime().ToString("dd.MM.yy")
+                                                @rental.StartDateUtc.ToPolishTime().ToString("dd.MM") - @rental.EndDateUtc.ToPolishTime().ToString("dd.MM.yy")
                                             </MudText>
                                         </div>
                                         <div class="d-flex flex-wrap gap-1">
@@ -103,9 +103,9 @@
                                     <MudTh>PDF</MudTh>
                                 </HeaderContent>
                                 <RowTemplate Context="r">
-                                    <MudTd Style="font-weight: 600;">UM/@r.CreatedAtUtc.ToLocalTime().Year/@r.Id.ToString()[..6].ToUpper()</MudTd>
-                                    <MudTd>@r.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</MudTd>
-                                    <MudTd>@r.StartDateUtc.ToLocalTime().ToString("dd.MM")&ndash;@r.EndDateUtc.ToLocalTime().ToString("dd.MM.yyyy")</MudTd>
+                                    <MudTd Style="font-weight: 600;">UM/@r.CreatedAtUtc.ToPolishTime().Year/@r.Id.ToString()[..6].ToUpper()</MudTd>
+                                    <MudTd>@r.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy")</MudTd>
+                                    <MudTd>@r.StartDateUtc.ToPolishTime().ToString("dd.MM")&ndash;@r.EndDateUtc.ToPolishTime().ToString("dd.MM.yyyy")</MudTd>
                                     <MudTd>@(r.Items?.Sum(i => i.Quantity) ?? 0) szt.</MudTd>
                                     <MudTd Style="font-weight: 600;">@r.TotalAmount.Pln()</MudTd>
                                     <MudTd>
@@ -194,7 +194,7 @@
                             {
                                 <MudPaper Class="pa-2 mb-1" Elevation="0" Outlined="true" Style="border-radius: 8px;">
                                     <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                        #@r.Id.ToString()[..8].ToUpper() · @r.StartDateUtc.ToLocalTime().ToString("dd.MM.yyyy")
+                                        #@r.Id.ToString()[..8].ToUpper() · @r.StartDateUtc.ToPolishTime().ToString("dd.MM.yyyy")
                                     </MudText>
                                     <MudText Typo="Typo.body2">@r.Notes</MudText>
                                 </MudPaper>

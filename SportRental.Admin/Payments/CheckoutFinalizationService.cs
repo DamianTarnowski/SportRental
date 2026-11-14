@@ -150,7 +150,7 @@ public sealed class CheckoutFinalizationService
         }
     }
 
-    internal async Task<PersistResult> PersistRentalsAsync(
+    internal Task<PersistResult> PersistRentalsAsync(
         Guid checkoutSessionId,
         string stripeSessionId,
         string? paymentIntentId,
@@ -158,9 +158,32 @@ public sealed class CheckoutFinalizationService
         string? paidCurrency,
         CancellationToken ct)
     {
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        return PostgresSerializationRetry.ExecuteConditionalAsync(
+            _dbFactory,
+            async (db, _, innerCt) =>
+            {
+                var result = await PersistRentalsCoreAsync(
+                    db,
+                    checkoutSessionId,
+                    stripeSessionId,
+                    paymentIntentId,
+                    paidAmountMinor,
+                    paidCurrency,
+                    innerCt);
+                return (result, result.Success);
+            },
+            cancellationToken: ct);
+    }
 
+    private async Task<PersistResult> PersistRentalsCoreAsync(
+        ApplicationDbContext db,
+        Guid checkoutSessionId,
+        string stripeSessionId,
+        string? paymentIntentId,
+        long? paidAmountMinor,
+        string? paidCurrency,
+        CancellationToken ct)
+    {
         var checkoutSession = await db.CheckoutSessions
             .FirstOrDefaultAsync(cs => cs.Id == checkoutSessionId, ct);
         if (checkoutSession is null)
@@ -406,7 +429,6 @@ public sealed class CheckoutFinalizationService
         checkoutSession.IsProcessed = true;
         checkoutSession.StripeSessionId = stripeSessionId;
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
 
         return PersistResult.Completed(
             rentalIds.Distinct().OrderBy(id => id).ToList(),

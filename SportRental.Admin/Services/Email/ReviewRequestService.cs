@@ -71,6 +71,7 @@ namespace SportRental.Admin.Services.Email
                 var clientBaseUrl = ClientAppUrlResolver.Resolve(config, adminBaseUrl);
 
                 await using var db = await dbFactory.CreateDbContextAsync();
+                db.EnableSystemCrossTenantAccess();
                 await ProcessAsync(db, emailSender, protectorProvider, surveyTokenService, adminBaseUrl, clientBaseUrl);
             }
             catch (Exception ex)

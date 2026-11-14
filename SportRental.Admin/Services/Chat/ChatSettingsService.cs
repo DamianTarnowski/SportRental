@@ -5,8 +5,8 @@ using SportRental.Infrastructure.Domain;
 namespace SportRental.Admin.Services.Chat;
 
 /// <summary>
-/// Get/Update globalnych ustawień chat (domyślny model + czy user może wybierać).
-/// Singleton: jeden rekord z Id = Guid.Empty. Tworzony lazy gdy brak.
+/// Get/Update globalnych ustawień chat (domyślny model + czy user może wybierać)
+/// oraz odczyt/zapis trybu AI write-actions per tenant.
 /// </summary>
 public sealed class ChatSettingsService
 {
@@ -23,13 +23,22 @@ public sealed class ChatSettingsService
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var s = await db.ChatSettings.FirstOrDefaultAsync(x => x.Id == Guid.Empty, ct);
-        if (s != null) return s;
+        if (s != null)
+        {
+            var normalized = OpenAiChatService.NormalizeModelName(s.DefaultModel);
+            if (!string.Equals(s.DefaultModel, normalized, StringComparison.Ordinal))
+            {
+                s.DefaultModel = normalized;
+                s.UpdatedAtUtc = DateTime.UtcNow;
+                try { await db.SaveChangesAsync(ct); } catch { /* ignore concurrent update */ }
+            }
+            return s;
+        }
 
-        // Lazy create with defaults gdy brak.
         s = new ChatSettings
         {
             Id = Guid.Empty,
-            DefaultModel = "gpt-5.5",
+            DefaultModel = OpenAiChatService.PrimaryModel,
             AllowUserModelChoice = true,
             UpdatedAtUtc = DateTime.UtcNow
         };
@@ -56,5 +65,25 @@ public sealed class ChatSettingsService
         s.UpdatedBy = updatedBy;
         await db.SaveChangesAsync(ct);
         _logger.LogInformation("ChatSettings updated by {User}: model={Model} allowChoice={Allow}", updatedBy, defaultModel, allowUserChoice);
+    }
+
+    public async Task<AiWriteMode> GetTenantWriteModeAsync(Guid tenantId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
+        var mode = await db.Tenants
+            .AsNoTracking()
+            .Where(t => t.Id == tenantId)
+            .Select(t => (AiWriteMode?)t.AiWriteMode)
+            .FirstOrDefaultAsync(ct);
+        return mode ?? AiWriteMode.Suggest;
+    }
+
+    public async Task UpdateTenantWriteModeAsync(Guid tenantId, AiWriteMode mode, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
+        var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId, ct)
+            ?? throw new InvalidOperationException("Nie znaleziono wypożyczalni.");
+        tenant.AiWriteMode = mode;
+        await db.SaveChangesAsync(ct);
     }
 }

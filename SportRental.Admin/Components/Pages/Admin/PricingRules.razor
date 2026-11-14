@@ -168,8 +168,10 @@
 
         try
         {
-            await using var db = await DbFactory.CreateDbContextAsync();
-            db.PriceRules.Remove(rule);
+            await using var db = await DbFactory.CreateTenantDbContextAsync(TenantProvider);
+            var tracked = await db.PriceRules.FirstOrDefaultAsync(r => r.Id == rule.Id);
+            if (tracked is null) return;
+            db.PriceRules.Remove(tracked);
             await db.SaveChangesAsync();
             Snackbar.Add("Reguła usunięta.", Severity.Success);
             await ReloadAsync();

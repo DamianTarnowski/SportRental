@@ -7,31 +7,58 @@ namespace SportRental.Admin.Payments;
 public sealed class StripePaymentGateway : IPaymentGateway
 {
     private readonly StripeOptions _options;
-    private readonly PaymentIntentService _paymentIntentService;
-    private readonly RefundService _refundService;
+    private readonly object _sync = new();
+    private PaymentIntentService? _paymentIntentService;
+    private RefundService? _refundService;
 
     public StripePaymentGateway(IOptions<StripeOptions> options)
     {
         _options = options.Value;
-        
+        if (!string.IsNullOrWhiteSpace(_options.SecretKey))
+        {
+            InitializeServices(_options.SecretKey);
+        }
+    }
+
+    private (PaymentIntentService PaymentIntents, RefundService Refunds) GetServices()
+    {
+        if (_paymentIntentService is not null && _refundService is not null)
+        {
+            return (_paymentIntentService, _refundService);
+        }
+
         if (string.IsNullOrWhiteSpace(_options.SecretKey))
         {
             throw new InvalidOperationException("Stripe:SecretKey is required in configuration");
         }
 
-        StripeConfiguration.ApiKey = _options.SecretKey;
-        
-        _paymentIntentService = new PaymentIntentService();
-        _refundService = new RefundService();
+        lock (_sync)
+        {
+            if (_paymentIntentService is null || _refundService is null)
+            {
+                InitializeServices(_options.SecretKey);
+            }
+
+            return (_paymentIntentService!, _refundService!);
+        }
+    }
+
+    private void InitializeServices(string secretKey)
+    {
+        var client = new StripeClient(secretKey);
+        _paymentIntentService = new PaymentIntentService(client);
+        _refundService = new RefundService(client);
     }
 
     public async Task<PaymentIntentDto> CreatePaymentIntentAsync(
-        Guid tenantId, 
-        decimal amount, 
-        decimal depositAmount, 
-        string currency, 
+        Guid tenantId,
+        decimal amount,
+        decimal depositAmount,
+        string currency,
         Dictionary<string, string>? metadata = null)
     {
+        var (paymentIntents, _) = GetServices();
+
         // Stripe uses smallest currency unit (grosze for PLN, cents for USD)
         var amountInCents = (long)(amount * 100);
         var depositInCents = (long)(depositAmount * 100);
@@ -64,16 +91,17 @@ public sealed class StripePaymentGateway : IPaymentGateway
             }
         }
 
-        var paymentIntent = await _paymentIntentService.CreateAsync(createOptions);
+        var paymentIntent = await paymentIntents.CreateAsync(createOptions);
 
         return MapToDto(paymentIntent, depositAmount);
     }
 
     public async Task<PaymentIntentDto?> GetPaymentIntentAsync(Guid tenantId, string id)
     {
+        var (paymentIntents, _) = GetServices();
         try
         {
-            var paymentIntent = await _paymentIntentService.GetAsync(id);
+            var paymentIntent = await paymentIntents.GetAsync(id);
 
             if (!VerifyTenantOwnership(paymentIntent, tenantId))
             {
@@ -94,10 +122,11 @@ public sealed class StripePaymentGateway : IPaymentGateway
 
     public async Task<bool> CapturePaymentAsync(Guid tenantId, string id)
     {
+        var (paymentIntents, _) = GetServices();
         try
         {
-            var paymentIntent = await _paymentIntentService.GetAsync(id);
-            
+            var paymentIntent = await paymentIntents.GetAsync(id);
+
             // Verify tenant
             if (!VerifyTenantOwnership(paymentIntent, tenantId))
             {
@@ -107,7 +136,7 @@ public sealed class StripePaymentGateway : IPaymentGateway
             if (paymentIntent.Status == "requires_capture")
             {
                 var captureOptions = new PaymentIntentCaptureOptions();
-                await _paymentIntentService.CaptureAsync(id, captureOptions);
+                await paymentIntents.CaptureAsync(id, captureOptions);
             }
 
             return true;
@@ -120,10 +149,11 @@ public sealed class StripePaymentGateway : IPaymentGateway
 
     public async Task<bool> CancelPaymentAsync(Guid tenantId, string id)
     {
+        var (paymentIntents, _) = GetServices();
         try
         {
-            var paymentIntent = await _paymentIntentService.GetAsync(id);
-            
+            var paymentIntent = await paymentIntents.GetAsync(id);
+
             // Verify tenant
             if (!VerifyTenantOwnership(paymentIntent, tenantId))
             {
@@ -136,7 +166,7 @@ public sealed class StripePaymentGateway : IPaymentGateway
                 {
                     CancellationReason = "requested_by_customer"
                 };
-                await _paymentIntentService.CancelAsync(id, cancelOptions);
+                await paymentIntents.CancelAsync(id, cancelOptions);
                 return true;
             }
 
@@ -155,10 +185,11 @@ public sealed class StripePaymentGateway : IPaymentGateway
         string? reason = null,
         string? idempotencyKey = null)
     {
+        var (paymentIntents, refunds) = GetServices();
         try
         {
-            var paymentIntent = await _paymentIntentService.GetAsync(id);
-            
+            var paymentIntent = await paymentIntents.GetAsync(id);
+
             // Verify tenant
             if (!VerifyTenantOwnership(paymentIntent, tenantId))
             {
@@ -189,7 +220,7 @@ public sealed class StripePaymentGateway : IPaymentGateway
             var requestOptions = string.IsNullOrWhiteSpace(idempotencyKey)
                 ? null
                 : new RequestOptions { IdempotencyKey = idempotencyKey };
-            await _refundService.CreateAsync(refundOptions, requestOptions);
+            await refunds.CreateAsync(refundOptions, requestOptions);
             return true;
         }
         catch (StripeException)
@@ -224,7 +255,7 @@ public sealed class StripePaymentGateway : IPaymentGateway
             ClientSecret = paymentIntent.ClientSecret // Needed for frontend Stripe.js
         };
     }
-    
+
     private static bool VerifyTenantOwnership(PaymentIntent paymentIntent, Guid tenantId)
     {
         if (tenantId == Guid.Empty)

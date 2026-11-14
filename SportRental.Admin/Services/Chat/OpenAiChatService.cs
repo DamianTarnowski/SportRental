@@ -5,21 +5,24 @@ using SportRental.Admin.Services.Ai;
 namespace SportRental.Admin.Services.Chat;
 
 /// <summary>
-/// Wrapper na Azure OpenAI ChatClient — robi multi-turn z function calling.
-/// Pętla: send messages → jeśli tool_calls, wykonaj przez handler i dolej outputs do
-/// messages, ponowny request. Max 3 rundy żeby model nie pętlił w nieskończoność.
+/// Wrapper na Azure OpenAI ChatClient — realizuje multi-turn z function calling.
+/// Używa wyłącznie aktualnych modeli rodziny GPT-6 (gpt-6.1-sol-eu / gpt-6-luna-eu)
+/// bez niestandardowego parametru temperature.
 /// </summary>
 public sealed class OpenAiChatService
 {
+    public const string PrimaryModel = "gpt-6.1-sol-eu";
+    public const string FastModel = "gpt-6-luna-eu";
+
     private readonly AzureOpenAiClientProvider _clientProvider;
     private readonly string _defaultDeployment;
     private readonly ILogger<OpenAiChatService> _logger;
 
-    /// <summary>Whitelist deploymentów na które user może się przełączyć z UI.</summary>
+    /// <summary>Whitelist aktualnych modeli/deploymentów dostępnych w UI.</summary>
     public static readonly HashSet<string> AllowedDeployments = new(StringComparer.OrdinalIgnoreCase)
     {
-        "gpt-5.5",
-        "gpt-5.4-mini"
+        PrimaryModel,
+        FastModel
     };
 
     public OpenAiChatService(
@@ -28,13 +31,30 @@ public sealed class OpenAiChatService
         ILogger<OpenAiChatService> logger)
     {
         _clientProvider = clientProvider;
-        _defaultDeployment = config["OpenAI:TextDeployment"] ?? "gpt-5.5";
+        _defaultDeployment = NormalizeModelName(config["OpenAI:TextDeployment"]);
         _logger = logger;
     }
 
     public string DefaultDeployment => _defaultDeployment;
 
     public bool IsAvailable => _clientProvider.IsConfigured;
+
+    public static string NormalizeModelName(string? configured)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+            return PrimaryModel;
+
+        if (AllowedDeployments.Contains(configured))
+            return configured;
+
+        if (configured.Contains("mini", StringComparison.OrdinalIgnoreCase) ||
+            configured.Contains("luna", StringComparison.OrdinalIgnoreCase))
+        {
+            return FastModel;
+        }
+
+        return PrimaryModel;
+    }
 
     public async Task<ChatCompletionResult> ChatAsync(
         string systemPrompt,
@@ -54,21 +74,16 @@ public sealed class OpenAiChatService
             };
         }
 
-        // Hard cap całego flow chat (3 rundy + tool dispatch). Po 60s dla całego ChatAsync
-        // zwracamy błąd zamiast utrzymywać blokujące _isThinking w UI w nieskończoność.
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(60));
         ct = timeoutCts.Token;
 
-        // Sprawdź whitelist override → fallback na default jeśli ktoś podał śmieci
         var deployment = !string.IsNullOrWhiteSpace(overrideDeployment) && AllowedDeployments.Contains(overrideDeployment)
             ? overrideDeployment
             : _defaultDeployment;
         var chat = client.GetChatClient(deployment);
 
-        // Buildujemy listę wiadomości — DeveloperChatMessage (nowy odpowiednik System dla
-        // gpt-5+) plus historia user/assistant. ToolChatMessage jest dodawany w pętli niżej.
-        var messages = new List<ChatMessage>
+        var messages = new List<OpenAI.Chat.ChatMessage>
         {
             new SystemChatMessage(systemPrompt)
         };
@@ -77,11 +92,7 @@ public sealed class OpenAiChatService
             messages.Add(turn.IsUser ? new UserChatMessage(turn.Content) : new AssistantChatMessage(turn.Content));
         }
 
-        // ReasoningEffortLevel = Low byłoby super (czas pierwszego tokenu ~1-2s zamiast 5-8s)
-        // ale Azure.AI.OpenAI 2.2.0-beta.4 wysyła `reasoning_effort` w body jako parametr który
-        // używana api-version Azure jeszcze nie akceptuje → HTTP 400 'invalid_request_error
-        // Parameter: reasoning_effort'. Direct curl z `api-version=2024-12-01-preview` działa,
-        // SDK używa innej. Wracamy na 2.1 stable, default reasoning. Re-enable gdy SDK fix wyjdzie.
+        // Nie ustawiamy niestandardowego Temperature (wymóg modeli z rodziny GPT-6.1).
         var options = new ChatCompletionOptions();
         foreach (var t in tools) options.Tools.Add(t);
 
@@ -114,7 +125,6 @@ public sealed class OpenAiChatService
 
             if (completion.FinishReason == ChatFinishReason.ToolCalls)
             {
-                // Dodajemy assistant message z tool_calls (bez treści) do historii.
                 messages.Add(new AssistantChatMessage(completion));
 
                 foreach (var tc in completion.ToolCalls)
@@ -134,10 +144,9 @@ public sealed class OpenAiChatService
                     toolCallsExecuted.Add(new ExecutedToolCall(tc.FunctionName, argsJson, toolResult));
                     messages.Add(new ToolChatMessage(tc.Id, toolResult));
                 }
-                continue; // kolejna runda
+                continue;
             }
 
-            // Inne finish_reason (length / content_filter) — zwracamy co jest.
             var partial = completion.Content.Count > 0 ? completion.Content[0].Text : string.Empty;
             return new ChatCompletionResult
             {

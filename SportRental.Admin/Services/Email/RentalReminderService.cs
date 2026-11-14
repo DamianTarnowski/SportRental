@@ -65,6 +65,7 @@ namespace SportRental.Admin.Services.Email
                 var smsSender = scope.ServiceProvider.GetRequiredService<ISmsSender>();
 
                 await using var db = await dbFactory.CreateDbContextAsync();
+                db.EnableSystemCrossTenantAccess();
 
                 // Load company settings per tenant.
                 // Demo tenanty POMIJAMY w całości: background nie ma ambient tenanta, więc

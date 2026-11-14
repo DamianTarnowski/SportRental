@@ -60,7 +60,7 @@
                     <MudText><strong>Konto Google:</strong> @(_config.ConnectedEmail ?? "—")</MudText>
                     <MudText><strong>Kalendarz:</strong> @_config.CalendarId</MudText>
                     <MudText><strong>Ostatnia synchronizacja:</strong>
-                        @(_config.LastSyncAtUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")
+                        @(_config.LastSyncAtUtc?.ToPolishTime().ToString("dd.MM.yyyy HH:mm") ?? "—")
                     </MudText>
                     <MudText><strong>Liczba wynajmów zsynchronizowanych:</strong> @_config.SyncedCount</MudText>
                 </MudStack>

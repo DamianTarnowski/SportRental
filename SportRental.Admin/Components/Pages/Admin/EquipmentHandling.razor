@@ -58,7 +58,7 @@
                                                 @(rental.Customer?.FullName ?? "—")
                                             </MudText>
                                             <div class="d-flex align-center gap-1 flex-wrap">
-                                                <MudText Typo="Typo.caption">@rental.StartDateUtc.ToLocalTime().ToString("dd.MM HH:mm")</MudText>
+                                                <MudText Typo="Typo.caption">@rental.StartDateUtc.ToPolishTime().ToString("dd.MM HH:mm")</MudText>
                                                 <MudText Typo="Typo.caption">•</MudText>
                                                 <MudText Typo="Typo.caption" Color="Color.Success">@rental.TotalAmount.PlnInt()</MudText>
                                             </div>
@@ -110,7 +110,7 @@
                                                 }
                                                 else
                                                 {
-                                                    <MudText Typo="Typo.caption">Zwrot do: @rental.EndDateUtc.ToLocalTime().ToString("dd.MM HH:mm")</MudText>
+                                                    <MudText Typo="Typo.caption">Zwrot do: @rental.EndDateUtc.ToPolishTime().ToString("dd.MM HH:mm")</MudText>
                                                 }
                                             </div>
                                             <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary);">
@@ -153,7 +153,7 @@
                                             <MudText Typo="Typo.body2">@(rental.Customer?.FullName ?? "—")</MudText>
                                             <div class="d-flex align-center gap-1">
                                                 <MudText Typo="Typo.caption">
-                                                    @(rental.ReturnedAtUtc?.ToLocalTime().ToString("dd.MM") ?? rental.IssuedAtUtc?.ToLocalTime().ToString("dd.MM") ?? "—")
+                                                    @(rental.ReturnedAtUtc?.ToPolishTime().ToString("dd.MM") ?? rental.IssuedAtUtc?.ToPolishTime().ToString("dd.MM") ?? "—")
                                                 </MudText>
                                                 <MudChip T="string" Color="@GetStatusColor(rental.Status)" Size="Size.Small">
                                                     @GetStatusText(rental.Status)
@@ -240,7 +240,7 @@ else
                                                              Color="Color.Default"
                                                              Variant="Variant.Outlined"
                                                              Size="Size.Small">
-                                                        @rental.StartDateUtc.ToLocalTime().ToString("dd.MM HH:mm") - @rental.EndDateUtc.ToLocalTime().ToString("dd.MM HH:mm")
+                                                        @rental.StartDateUtc.ToPolishTime().ToString("dd.MM HH:mm") - @rental.EndDateUtc.ToPolishTime().ToString("dd.MM HH:mm")
                                                     </MudChip>
                                                 </MudStack>
                                                 
@@ -357,11 +357,11 @@ else
                                             <MudStack Spacing="1">
                                                 <MudText Typo="Typo.body2">
                                                     <MudIcon Icon="@Icons.Material.Filled.Output" Size="Size.Small" />
-                                                    Wydano: <strong>@(rental.IssuedAtUtc?.ToLocalTime().ToString("dd.MM HH:mm") ?? "-")</strong>
+                                                    Wydano: <strong>@(rental.IssuedAtUtc?.ToPolishTime().ToString("dd.MM HH:mm") ?? "-")</strong>
                                                 </MudText>
                                                 <MudText Typo="Typo.body2">
                                                     <MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Small" />
-                                                    Termin zwrotu: <strong>@rental.EndDateUtc.ToLocalTime().ToString("dd.MM HH:mm")</strong>
+                                                    Termin zwrotu: <strong>@rental.EndDateUtc.ToPolishTime().ToString("dd.MM HH:mm")</strong>
                                                 </MudText>
                                                 <MudText Typo="Typo.body2">
                                                     <MudIcon Icon="@Icons.Material.Filled.AccountBalance" Size="Size.Small" />
@@ -433,11 +433,11 @@ else
                                     @GetSourceText(context.Source)
                                 </MudChip>
                             </MudTd>
-                            <MudTd>@(context.IssuedAtUtc?.ToLocalTime().ToString("dd.MM HH:mm") ?? "-")</MudTd>
+                            <MudTd>@(context.IssuedAtUtc?.ToPolishTime().ToString("dd.MM HH:mm") ?? "-")</MudTd>
                             <MudTd>
                                 @if (context.ReturnedAtUtc.HasValue)
                                 {
-                                    <span>@context.ReturnedAtUtc.Value.ToLocalTime().ToString("dd.MM HH:mm")</span>
+                                    <span>@context.ReturnedAtUtc.Value.ToPolishTime().ToString("dd.MM HH:mm")</span>
                                 }
                                 else if (context.Status == RentalStatus.Completed)
                                 {

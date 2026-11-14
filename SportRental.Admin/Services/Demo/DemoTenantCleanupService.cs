@@ -47,6 +47,7 @@ public class DemoTenantCleanupService : BackgroundService
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        db.EnableSystemCrossTenantAccess();
         var now = DateTime.UtcNow;
 
         var expired = await db.Tenants

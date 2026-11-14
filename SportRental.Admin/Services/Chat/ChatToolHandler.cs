@@ -151,7 +151,7 @@ public sealed class ChatToolHandler
         if (string.IsNullOrWhiteSpace(args.CustomerIdOrEmail) || string.IsNullOrWhiteSpace(args.Notes))
             return JsonSerializer.Serialize(new { error = "missing_required" });
         return await _write.UpdateCustomerNotesAsync(
-            ctx.TenantId, args.CustomerIdOrEmail!, args.Notes!, args.Mode, args.Confirm ?? false, ct);
+            ctx.TenantId, args.CustomerIdOrEmail!, args.Notes!, args.Mode, args.Confirm ?? false, ResolveActorGuid(ctx), ctx.UserEmail, ct);
     }
 
     private async Task<string> HandleMarkReturned(string argsJson, ChatToolContext ctx, CancellationToken ct)
@@ -160,7 +160,7 @@ public sealed class ChatToolHandler
         if (!Guid.TryParse(args.RentalId, out var rid))
             return JsonSerializer.Serialize(new { error = "invalid_rental_id" });
         return await _write.MarkRentalReturnedAsync(
-            ctx.TenantId, rid, args.Condition, args.ReturnNotes, args.Confirm ?? false, ct);
+            ctx.TenantId, rid, args.Condition, args.ReturnNotes, args.Confirm ?? false, ResolveActorGuid(ctx), ctx.UserEmail, ct);
     }
 
     private async Task<string> HandleSendSms(string argsJson, ChatToolContext ctx, CancellationToken ct)
@@ -169,8 +169,11 @@ public sealed class ChatToolHandler
         if (!Guid.TryParse(args.RentalId, out var rid))
             return JsonSerializer.Serialize(new { error = "invalid_rental_id" });
         return await _write.SendReminderSmsAsync(
-            ctx.TenantId, rid, args.CustomMessage, args.Confirm ?? false, ct);
+            ctx.TenantId, rid, args.CustomMessage, args.Confirm ?? false, ResolveActorGuid(ctx), ctx.UserEmail, ct);
     }
+
+    private static Guid? ResolveActorGuid(ChatToolContext ctx) =>
+        Guid.TryParse(ctx.UserId, out var parsed) && parsed != Guid.Empty ? parsed : null;
 
     private sealed class TopCustomersArgs
     {

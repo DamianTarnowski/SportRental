@@ -1,23 +1,24 @@
 @rendermode InteractiveServer
 @using SportRental.Infrastructure.Data
 @using SportRental.Infrastructure.Domain
+@using SportRental.Infrastructure.Tenancy
 @using Microsoft.EntityFrameworkCore
 @using Microsoft.AspNetCore.DataProtection
-@using System.Data
 @using SportRental.Admin.Services
 @using SportRental.Admin.Services.Email
 @using SportRental.Admin.Services.Guards
+@using SportRental.Admin.Services.Rentals
 
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject IRentalLifecycleService RentalLifecycle
+@inject ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
 @inject IEmailSender EmailSender
 @inject IDataProtectionProvider ProtectorProvider
 @inject IConfiguration Config
 @inject ILogger<ReturnEquipmentDialog> Logger
 @inject SportRental.Admin.Services.IReviewSurveyTokenService SurveyTokenService
-@inject SportRental.Admin.Services.ICustomerTrustCalculator TrustCalc
 @inject NavigationManager NavigationManager
-@inject SportRental.Admin.Payments.IPaymentGateway PaymentGateway
 
 <MudDialog>
     <TitleContent>
@@ -196,6 +197,7 @@
     private void SetConditionMinor() => _equipmentCondition = "minor";
     private void SetConditionDamaged() => _equipmentCondition = "damaged";
 
+
     private async Task Submit()
     {
         if (Rental == null || string.IsNullOrEmpty(_equipmentCondition)) return;
@@ -204,180 +206,57 @@
 
         try
         {
-            await using var db = await DbFactory.CreateDbContextAsync();
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-            var usesPostgresRowLocks = db.Database.ProviderName?.Contains(
-                "Npgsql",
-                StringComparison.OrdinalIgnoreCase) == true;
-
-            var rental = usesPostgresRowLocks
-                ? await db.Rentals
-                    .FromSqlInterpolated($"SELECT * FROM \"Rentals\" WHERE \"Id\" = {Rental.Id} FOR UPDATE")
-                    .Include(r => r.Customer)
-                    .FirstOrDefaultAsync()
-                : await db.Rentals
-                    .Include(r => r.Customer)
-                    .FirstOrDefaultAsync(r => r.Id == Rental.Id);
-
-            if (rental == null)
+            var tenantId = TenantProvider.GetCurrentTenantId();
+            if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
             {
-                Snackbar.Add("Nie znaleziono wypożyczenia", Severity.Error);
+                Snackbar.Add("Brak aktywnego kontekstu wypożyczalni.", Severity.Error);
                 MudDialog?.Cancel();
                 return;
             }
 
-            if (rental.ReturnedAtUtc.HasValue || rental.Status == RentalStatus.Completed)
+            var result = await RentalLifecycle.ReturnRentalAsync(new RentalReturnCommand(
+                TenantId: tenantId.Value,
+                RentalId: Rental.Id,
+                EquipmentCondition: _equipmentCondition,
+                ReturnNotes: _returnNotes,
+                DepositRefund: _depositRefund,
+                DamageCharge: _damageCharge > 0 ? _damageCharge : null,
+                TimelinessScore: _timelinessStars * 2,
+                ConditionScore: _conditionStars * 2,
+                CommunicationScore: _communicationStars * 2,
+                RateCustomer: _rateCustomer));
+
+            if (!result.Succeeded)
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Nie udało się zapisać zwrotu.", Severity.Error);
+                if (result.ErrorKind == RentalOperationErrorKind.NotFound)
+                {
+                    MudDialog?.Cancel();
+                }
+                return;
+            }
+
+            if (result.AlreadyProcessed)
             {
                 Snackbar.Add("Ten zwrot został już wcześniej zapisany.", Severity.Info);
                 MudDialog?.Close(DialogResult.Ok(true));
                 return;
             }
 
-            MarketplaceOrder? marketplaceOrder = null;
-            if (rental.MarketplaceOrderId.HasValue)
-            {
-                marketplaceOrder = usesPostgresRowLocks
-                    ? await db.MarketplaceOrders
-                        .FromSqlInterpolated($"SELECT * FROM \"MarketplaceOrders\" WHERE \"Id\" = {rental.MarketplaceOrderId.Value} FOR UPDATE")
-                        .FirstOrDefaultAsync()
-                    : await db.MarketplaceOrders
-                        .FirstOrDefaultAsync(order => order.Id == rental.MarketplaceOrderId.Value);
-            }
+            var snapshot = result.RentalSnapshot ?? Rental;
+            var now = result.TimestampUtc ?? DateTime.UtcNow;
 
-            var collectedDeposit = RentalGuards.IsDepositCollected(rental)
-                ? Math.Max(0m, rental.DepositAmount)
-                : 0m;
-            if (_depositRefund < 0m || _depositRefund > collectedDeposit)
-            {
-                Snackbar.Add("Kwota zwrotu depozytu jest nieprawidłowa. Odśwież wynajem i spróbuj ponownie.", Severity.Error);
-                return;
-            }
-
-            var now = DateTime.UtcNow;
-
-            // Depozyt online musi zostać faktycznie zwrócony w Stripe, zanim panel
-            // zapisze sukces. Dla depozytu gotówkowego zapis potwierdza operację kasową.
-            if (_depositRefund > 0m && !string.IsNullOrWhiteSpace(rental.PaymentIntentId))
-            {
-                var refundSucceeded = await PaymentGateway.RefundPaymentAsync(
-                    Guid.Empty,
-                    rental.PaymentIntentId,
-                    _depositRefund,
-                    "requested_by_customer",
-                    $"return-deposit:{rental.Id:N}");
-                if (!refundSucceeded)
-                {
-                    Snackbar.Add("Nie udało się zwrócić depozytu w Stripe. Zwrot sprzętu nie został zapisany.", Severity.Error);
-                    return;
-                }
-            }
-
-            rental.ReturnedAtUtc = now;
-            rental.ReturnNotes = _returnNotes;
-            rental.ReturnDepositRefund = _depositRefund;
-            if (_depositRefund > 0m)
-            {
-                rental.PaymentStatus = _depositRefund >= rental.DepositAmount
-                    ? "DepositRefunded"
-                    : "DepositPartiallyRefunded";
-                if (_depositRefund >= rental.DepositAmount)
-                    rental.DepositPaidAtUtc = null;
-            }
-            else if (collectedDeposit > 0m)
-            {
-                rental.PaymentStatus = "DepositRetained";
-            }
-            rental.DamageCharge = _damageCharge > 0 ? _damageCharge : null;
-            rental.Status = RentalStatus.Completed;
-
-            if (marketplaceOrder is not null)
-            {
-                if (_depositRefund > 0m)
-                    SportRental.Admin.Payments.MarketplaceOrderAccounting.ApplyRefund(
-                        marketplaceOrder,
-                        _depositRefund,
-                        now);
-
-                var hasOpenRental = await db.Rentals.IgnoreQueryFilters()
-                    .AnyAsync(other =>
-                        other.MarketplaceOrderId == marketplaceOrder.Id &&
-                        other.Id != rental.Id &&
-                        other.Status != RentalStatus.Completed &&
-                        other.Status != RentalStatus.Cancelled);
-                SportRental.Admin.Payments.MarketplaceOrderAccounting.MarkRentalCompleted(
-                    marketplaceOrder,
-                    hasOpenRental,
-                    now);
-            }
-
-            // NXRE QA #17: zmniejsz HowManyRented (zwracamy sprzęt do dostępności)
-            var rentalItems = await db.RentalItems.Where(i => i.RentalId == rental.Id).ToListAsync();
-            foreach (var grp in rentalItems.GroupBy(i => i.ProductId))
-            {
-                var qty = grp.Sum(i => i.Quantity);
-                await db.Products.Where(p => p.Id == grp.Key)
-                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.HowManyRented,
-                        p => p.HowManyRented - qty < 0 ? 0 : p.HowManyRented - qty));
-            }
-
-            var conditionText = _equipmentCondition switch
-            {
-                "good" => "Stan: dobry",
-                "minor" => "Stan: drobne uszkodzenia",
-                "damaged" => "Stan: poważne uszkodzenia",
-                _ => ""
-            };
-
-            if (!string.IsNullOrEmpty(conditionText))
-            {
-                rental.ReturnNotes = string.IsNullOrEmpty(rental.ReturnNotes)
-                    ? conditionText
-                    : $"{conditionText}. {rental.ReturnNotes}";
-            }
-
-            // Ocena klienta (opcjonalna) — RODO-friendly, bez tekstów. Pomijamy jeśli admin
-            // nie kliknął żadnej gwiazdki w żadnym wymiarze.
-            var hasAnyRating = _timelinessStars > 0 || _conditionStars > 0 || _communicationStars > 0;
-            CustomerReview? newCustomerReview = null;
-            if (_rateCustomer && hasAnyRating)
-            {
-                var alreadyExists = await db.CustomerReviews.IgnoreQueryFilters()
-                    .AnyAsync(cr => cr.RentalId == rental.Id);
-                if (!alreadyExists)
-                {
-                    newCustomerReview = new CustomerReview
-                    {
-                        Id = Guid.NewGuid(),
-                        TenantId = rental.TenantId,
-                        CustomerId = rental.CustomerId,
-                        RentalId = rental.Id,
-                        TimelinessScore = Math.Clamp(_timelinessStars * 2, 0, 10),
-                        ConditionScore = Math.Clamp(_conditionStars * 2, 0, 10),
-                        CommunicationScore = Math.Clamp(_communicationStars * 2, 0, 10),
-                        CreatedAtUtc = now
-                    };
-                    db.CustomerReviews.Add(newCustomerReview);
-                }
-            }
-
-            await db.SaveChangesAsync();
-            await transaction.CommitAsync();
-
-            // Thank-you mail wysyłamy dopiero po trwałym zapisie zwrotu. Błąd kanału
-            // komunikacji nie może wycofać rozliczenia ani trzymać blokady zamówienia.
-            var mailSent = await TrySendReturnThankYouAsync(rental, now);
+            var mailSent = await TrySendReturnThankYouAsync(tenantId.Value, snapshot, now);
             if (mailSent)
             {
-                rental.ReviewRequestCount = 1;
-                rental.LastReviewRequestSentAtUtc = now;
-                await db.SaveChangesAsync();
-            }
-
-            // Recalc trust level — dopiero po SaveChanges, bo Recalculate czyta z bazy.
-            if (newCustomerReview != null)
-            {
-                try { await TrustCalc.RecalculateAsync(rental.CustomerId); }
-                catch (Exception ex) { Logger.LogError(ex, "Trust recalc failed for {CustomerId}", rental.CustomerId); }
+                await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId.Value);
+                var tracked = await db.Rentals.FirstOrDefaultAsync(r => r.Id == snapshot.Id);
+                if (tracked is not null)
+                {
+                    tracked.ReviewRequestCount = 1;
+                    tracked.LastReviewRequestSentAtUtc = now;
+                    await db.SaveChangesAsync();
+                }
             }
 
             MudDialog?.Close(DialogResult.Ok(true));
@@ -393,29 +272,25 @@
         }
     }
 
-    private async Task<bool> TrySendReturnThankYouAsync(Rental rental, DateTime now)
+    private async Task<bool> TrySendReturnThankYouAsync(Guid tenantId, Rental rental, DateTime now)
     {
         if (rental.Customer?.Email is null) return false;
         if (rental.Customer.ReviewEmailsOptOut) return false;
 
         try
         {
-            // Link do ankiety kieruje na sradmin (Blazor Server) — ładuje się natychmiast, bez
-            // logowania, token-validated. Host pobieramy z bieżącego requestu, żeby dev i prod
-            // działały bez osobnej konfiguracji (w dev np. https://localhost:7083/ankieta/...).
             var adminBaseUrl = new Uri(NavigationManager.BaseUri).GetLeftPart(UriPartial.Authority);
             var surveyToken = SurveyTokenService.Generate(rental.Id);
             var reviewUrl = $"{adminBaseUrl}/ankieta/{rental.Id:D}?t={Uri.EscapeDataString(surveyToken)}";
 
-            // Opt-out zostaje na kliencie WASM (tam jest publiczna lista opinii z linkiem "zrezygnuj").
             var clientBaseUrl = ClientAppUrlResolver.Resolve(Config, adminBaseUrl);
             var optOutProtector = ProtectorProvider.CreateProtector("ReviewOptOut");
             var optOutToken = optOutProtector.Protect(rental.Customer.Id.ToString("N"));
             var optOutUrl = $"{clientBaseUrl}/reviews/opt-out?token={Uri.EscapeDataString(optOutToken)}";
 
-            await using var db = await DbFactory.CreateDbContextAsync();
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
             var companyName = await db.CompanyInfos.AsNoTracking()
-                .Where(c => c.TenantId == rental.TenantId)
+                .Where(c => c.TenantId == tenantId)
                 .Select(c => c.Name)
                 .FirstOrDefaultAsync();
 

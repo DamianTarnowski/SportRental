@@ -150,8 +150,10 @@
         if (ok != true) return;
         try
         {
-            await using var db = await DbFactory.CreateDbContextAsync();
-            db.DiscountCodes.Remove(code);
+            await using var db = await DbFactory.CreateTenantDbContextAsync(TenantProvider);
+            var tracked = await db.DiscountCodes.FirstOrDefaultAsync(d => d.Id == code.Id);
+            if (tracked is null) return;
+            db.DiscountCodes.Remove(tracked);
             await db.SaveChangesAsync();
             Snackbar.Add("Kod usunięty.", Severity.Success);
             await ReloadAsync();

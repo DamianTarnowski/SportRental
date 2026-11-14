@@ -40,7 +40,7 @@ public class ProductAiAssistant : IProductAiAssistant
         ILogger<ProductAiAssistant> logger)
     {
         _clientProvider = clientProvider;
-        _deployment = config["OpenAI:TextDeployment"] ?? "gpt-5.5";
+        _deployment = SportRental.Admin.Services.Chat.OpenAiChatService.NormalizeModelName(config["OpenAI:TextDeployment"]);
         _logger = logger;
     }
 

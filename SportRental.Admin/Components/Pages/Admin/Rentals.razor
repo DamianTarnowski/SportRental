@@ -10,6 +10,7 @@
 @inject SportRental.Admin.Services.Sms.ISmsSender SmsSender
 @inject SportRental.Admin.Services.IRentalConfirmationService RentalConfirmationService
 @inject SportRental.Admin.Services.IInvoiceService InvoiceService
+@inject SportRental.Admin.Hubs.IRentalNotificationService RentalNotifications
 @inject ILogger<Rentals> Logger
 @inject NavigationManager NavigationManager
 @inject AuthenticationStateProvider AuthStateProvider
@@ -109,7 +110,7 @@
                                         </MudText>
                                         <MudText Typo="Typo.caption">•</MudText>
                                         <MudText Typo="Typo.caption">
-                                            @rental.StartDateUtc.ToLocalTime().ToString("dd.MM") - @rental.EndDateUtc.ToLocalTime().ToString("dd.MM")
+                                            @rental.StartDateUtc.ToPolishTime().ToString("dd.MM") - @rental.EndDateUtc.ToPolishTime().ToString("dd.MM")
                                         </MudText>
                                     </div>
                                 </div>
@@ -333,7 +334,7 @@ else
                                                         <div>
                                                             <MudText Typo="Typo.caption" Color="Color.Default">Początek</MudText>
                                                             <MudText Typo="Typo.body2" Style="font-weight: 600;">
-                                                                @rental.StartDateUtc.ToLocalTime().ToString("dd.MM HH:mm")
+                                                                @rental.StartDateUtc.ToPolishTime().ToString("dd.MM HH:mm")
                                                             </MudText>
                                                         </div>
                                                     </MudStack>
@@ -346,7 +347,7 @@ else
                                                         <div>
                                                             <MudText Typo="Typo.caption" Color="Color.Default">Koniec</MudText>
                                                             <MudText Typo="Typo.body2" Style="font-weight: 600;">
-                                                                @rental.EndDateUtc.ToLocalTime().ToString("dd.MM HH:mm")
+                                                                @rental.EndDateUtc.ToPolishTime().ToString("dd.MM HH:mm")
                                                             </MudText>
                                                         </div>
                                                     </MudStack>
@@ -468,7 +469,7 @@ else
                                                          Variant="Variant.Filled"
                                                          Size="Size.Small">
                                                     @(rental.ReminderSmsSentAtUtc.HasValue
-                                                        ? $"Przypomnienie SMS: {rental.ReminderSmsSentAtUtc.Value.ToLocalTime():dd.MM HH:mm}"
+                                                        ? $"Przypomnienie SMS: {rental.ReminderSmsSentAtUtc.Value.ToPolishTime():dd.MM HH:mm}"
                                                         : "Przypomnienie SMS ✓")
                                                 </MudChip>
                                             }
@@ -1248,7 +1249,7 @@ else
     // ==================== BREAKPOINT ====================
     private bool _isMobile = false;
     private bool _smsConfirmationEnabled;
-    private Microsoft.AspNetCore.SignalR.Client.HubConnection? _hubConnection;
+    private IDisposable? _notificationSubscription;
     
     private void OnBreakpointChanged(Breakpoint breakpoint)
     {
@@ -1328,62 +1329,38 @@ else
         }
     }
 
-    private async Task ConnectToSignalRAsync()
+    private Task ConnectToSignalRAsync()
     {
-        try
-        {
-            var baseUri = NavigationManager.BaseUri.TrimEnd('/');
-            _hubConnection = new Microsoft.AspNetCore.SignalR.Client.HubConnectionBuilder()
-                .WithUrl(new Uri($"{baseUri}/hubs/rentals"))
-                .WithAutomaticReconnect()
-                .Build();
+        _notificationSubscription?.Dispose();
+        var tid = CurrentTenantId();
+        if (tid == Guid.Empty) return Task.CompletedTask;
 
-            _hubConnection.On("RentalStatusChanged", (SportRental.Admin.Hubs.RentalStatusChangedEvent evt) =>
+        _notificationSubscription = RentalNotifications.Subscribe(tid, evt =>
+        {
+            var rental = rentals.FirstOrDefault(r => r.Id == evt.RentalId);
+            if (rental != null)
             {
-                Logger.LogInformation("Received RentalStatusChanged for rental {RentalId}", evt.RentalId);
-                
-                var rental = rentals.FirstOrDefault(r => r.Id == evt.RentalId);
-                if (rental != null)
+                rental.IsSmsConfirmed = evt.IsSmsConfirmed;
+                rental.IsSmsConfirmationSent = evt.IsSmsConfirmationSent;
+                if (Enum.TryParse<RentalStatus>(evt.NewStatus, out var newStatus))
                 {
-                    rental.IsSmsConfirmed = evt.IsSmsConfirmed;
-                    rental.IsSmsConfirmationSent = evt.IsSmsConfirmationSent;
-                    if (Enum.TryParse<RentalStatus>(evt.NewStatus, out var newStatus))
-                    {
-                        rental.Status = newStatus;
-                    }
-                    _ = InvokeAsync(() =>
-                    {
-                        StateHasChanged();
-                        Snackbar.Add($"Status wynajmu zaktualizowany: {GetRentalStatusText(rental)}", MudBlazor.Severity.Info);
-                    });
+                    rental.Status = newStatus;
                 }
-            });
-
-            await _hubConnection.StartAsync();
-            await _hubConnection.SendAsync("JoinTenantGroup", CurrentTenantId().ToString());
-            Logger.LogInformation("Connected to SignalR hub for tenant {TenantId}", CurrentTenantId());
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Failed to connect to SignalR hub - real-time updates disabled");
-        }
+                _ = InvokeAsync(() =>
+                {
+                    StateHasChanged();
+                    Snackbar.Add($"Status wynajmu zaktualizowany: {GetRentalStatusText(rental)}", MudBlazor.Severity.Info);
+                });
+            }
+        });
+        return Task.CompletedTask;
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (_hubConnection != null)
-        {
-            try
-            {
-                await _hubConnection.SendAsync("LeaveTenantGroup", CurrentTenantId().ToString());
-                await _hubConnection.DisposeAsync();
-            }
-            catch
-            {
-                // ignore
-            }
-            _hubConnection = null;
-        }
+        _notificationSubscription?.Dispose();
+        _notificationSubscription = null;
+        return ValueTask.CompletedTask;
     }
 
     private void CreateNew()
@@ -1430,8 +1407,8 @@ else
             RentalType = r.RentalType,
             HoursRented = r.HoursRented
         };
-        var localStart = r.StartDateUtc.ToLocalTime();
-        var localEnd = r.EndDateUtc.ToLocalTime();
+        var localStart = r.StartDateUtc.ToPolishTime();
+        var localEnd = r.EndDateUtc.ToPolishTime();
         startDate = localStart.Date;
         endDate = localEnd.Date;
         startTime = localStart.TimeOfDay;
@@ -1721,8 +1698,8 @@ else
             Db.SetTenant(CurrentTenantId());
             var sUtc = (startDate ?? DateTime.Today).Date;
             var eUtc = (endDate ?? DateTime.Today.AddDays(1)).Date;
-            sUtc = DateTime.SpecifyKind(sUtc, DateTimeKind.Local).ToUniversalTime();
-            eUtc = DateTime.SpecifyKind(eUtc, DateTimeKind.Local).ToUniversalTime();
+            sUtc = PolishTimeZone.ToUtc(sUtc);
+            eUtc = PolishTimeZone.ToUtc(eUtc);
 
             var blockingRentals = Db.Rentals.WhereInventoryBlocking();
             if (editModel.Id != Guid.Empty)
@@ -1771,8 +1748,8 @@ else
             var eLocal = endDate.Value.Date;
             if (startTime.HasValue) sLocal = sLocal.Add(startTime.Value);
             if (endTime.HasValue) eLocal = eLocal.Add(endTime.Value);
-            editModel.StartDateUtc = DateTime.SpecifyKind(sLocal, DateTimeKind.Local).ToUniversalTime();
-            editModel.EndDateUtc = DateTime.SpecifyKind(eLocal, DateTimeKind.Local).ToUniversalTime();
+            editModel.StartDateUtc = PolishTimeZone.ToUtc(sLocal);
+            editModel.EndDateUtc = PolishTimeZone.ToUtc(eLocal);
             editModel.TotalAmount = effectiveTotal;
 
             // Blokady (Maciej): nie zarezerwujesz egzemplarza, który jest zajęty.
@@ -2172,9 +2149,9 @@ else
     private string GetEquipmentStatusText(Rental rental)
     {
         if (rental.ReturnedAtUtc.HasValue)
-            return $"Zwrócono {rental.ReturnedAtUtc.Value.ToLocalTime():dd.MM HH:mm}";
+            return $"Zwrócono {rental.ReturnedAtUtc.Value.ToPolishTime():dd.MM HH:mm}";
         if (rental.IssuedAtUtc.HasValue)
-            return $"Wydano {rental.IssuedAtUtc.Value.ToLocalTime():dd.MM HH:mm}";
+            return $"Wydano {rental.IssuedAtUtc.Value.ToPolishTime():dd.MM HH:mm}";
         // Nieopłacony sprzęt nie jest jeszcze „do wydania" — wydanie blokuje RentalGuards.
         return RentalGuards.IsRentalPaid(rental)
             ? "Oczekuje na wydanie"
@@ -2581,7 +2558,7 @@ else
         // klient się spodziewał. Maciej zgłosił "Mamy 11:47 a przychodzi SMS że kończy się 10:00".
         var newEndDate = DateTime.Now.AddDays(7);
         endDate = newEndDate;
-        editModel.EndDateUtc = DateTime.SpecifyKind(newEndDate, DateTimeKind.Local).ToUniversalTime();
+        editModel.EndDateUtc = PolishTimeZone.ToUtc(newEndDate);
 
         Snackbar.Add("Zmień datę zakończenia aby przedłużyć wynajem", MudBlazor.Severity.Warning);
     }
@@ -2765,7 +2742,7 @@ else
         try
         {
             // Idempotent: jeśli faktura już istnieje, otwiera istniejącą zamiast tworzyć duplikat
-            await using var db = await DbFactory.CreateDbContextAsync();
+            await using var db = await DbFactory.CreateTenantDbContextAsync(CurrentTenantId());
             var existing = await db.Invoices.FirstOrDefaultAsync(i => i.RentalId == rental.Id);
 
             SportRental.Infrastructure.Domain.Invoice invoice;

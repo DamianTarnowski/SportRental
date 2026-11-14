@@ -1,10 +1,11 @@
 @rendermode InteractiveServer
 @using SportRental.Infrastructure.Data
 @using SportRental.Infrastructure.Domain
-@using Microsoft.EntityFrameworkCore
-@using SportRental.Admin.Services.Guards
+@using SportRental.Infrastructure.Tenancy
+@using SportRental.Admin.Services.Rentals
 
-@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject IRentalLifecycleService RentalLifecycle
+@inject ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
 
 <MudDialog>
@@ -95,41 +96,27 @@
 
         try
         {
-            await using var db = await DbFactory.CreateDbContextAsync();
-
-            var rental = await db.Rentals.FirstOrDefaultAsync(r => r.Id == Rental.Id);
-            if (rental == null)
+            var tenantId = TenantProvider.GetCurrentTenantId();
+            if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
             {
-                Snackbar.Add("Nie znaleziono wypożyczenia", Severity.Error);
+                Snackbar.Add("Brak aktywnego kontekstu wypożyczalni.", Severity.Error);
                 MudDialog?.Cancel();
                 return;
             }
 
-            // Blokady (Maciej): nie wydasz sprzętu bez umowy i opłaty.
-            var block = RentalGuards.GetIssueBlockReason(rental);
-            if (block is not null)
+            var result = await RentalLifecycle.IssueRentalAsync(new RentalIssueCommand(
+                tenantId.Value,
+                Rental.Id,
+                _issueNotes));
+
+            if (!result.Succeeded)
             {
-                Snackbar.Add($"Nie można wydać sprzętu: {block}", Severity.Warning);
+                var severity = result.ErrorKind == RentalOperationErrorKind.Conflict ? Severity.Warning : Severity.Error;
+                var prefix = result.ErrorKind == RentalOperationErrorKind.Conflict ? "Nie można wydać sprzętu: " : string.Empty;
+                Snackbar.Add($"{prefix}{result.ErrorMessage}", severity);
                 MudDialog?.Cancel();
                 return;
             }
-
-            rental.IssuedAtUtc = DateTime.UtcNow;
-            rental.IssueNotes = _issueNotes;
-            rental.Status = RentalStatus.Active;
-
-            // NXRE QA #17: aktualizuj HowManyRented na produktach (stock decrement).
-            // Wszystkie 3 moduły (Produkty / Wynajmy / Wydania) używają AvailableQty-HowManyRented
-            // jako "wolne", więc to jedyne źródło prawdy.
-            var items = await db.RentalItems.Where(i => i.RentalId == rental.Id).ToListAsync();
-            foreach (var grp in items.GroupBy(i => i.ProductId))
-            {
-                var qty = grp.Sum(i => i.Quantity);
-                await db.Products.Where(p => p.Id == grp.Key)
-                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.HowManyRented, p => p.HowManyRented + qty));
-            }
-
-            await db.SaveChangesAsync();
 
             MudDialog?.Close(DialogResult.Ok(true));
         }
