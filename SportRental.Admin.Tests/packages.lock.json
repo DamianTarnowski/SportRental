@@ -1058,11 +1058,7 @@
           "Stripe.net": "[49.0.0, )",
           "Swashbuckle.AspNetCore": "[9.0.6, )",
           "Ziarno": "[0.1.0-eduedu.39, )",
-          "Ziarno.Anthropic": "[0.1.0-eduedu.39, )",
-          "Ziarno.Google": "[0.1.0-eduedu.39, )",
-          "Ziarno.OpenAI": "[0.1.0-eduedu.39, )",
-          "Ziarno.Realtime.AspNetCore": "[0.1.0-eduedu.39, )",
-          "Ziarno.Usage.PostgreSql": "[0.1.0-eduedu.39, )"
+          "Ziarno.OpenAI": "[0.1.0-eduedu.39, )"
         }
       },
       "sportrental.client": {
@@ -1431,49 +1427,12 @@
           "Microsoft.Extensions.Options.ConfigurationExtensions": "10.0.15"
         }
       },
-      "Ziarno.Anthropic": {
-        "type": "CentralTransitive",
-        "requested": "[0.1.0-eduedu.39, )",
-        "resolved": "0.1.0-eduedu.39",
-        "contentHash": "7+HvuRw99XGXuKeq3gGKtqyQY5oR1+po76PDaLcyKaNy3pPqIYaL0+Q7frGTnShTdt8joyiqb8N1D2ZIzHhUiQ==",
-        "dependencies": {
-          "Ziarno": "0.1.0-eduedu.39"
-        }
-      },
-      "Ziarno.Google": {
-        "type": "CentralTransitive",
-        "requested": "[0.1.0-eduedu.39, )",
-        "resolved": "0.1.0-eduedu.39",
-        "contentHash": "C0tM1ATZFJk5kkfIOqj08+zaQ3Alz8US/fWycuIQyVVUzgK0TOkMewQc783G3I8/rQN2J/UK7Nyu+7gNOpWckg==",
-        "dependencies": {
-          "Ziarno": "0.1.0-eduedu.39"
-        }
-      },
       "Ziarno.OpenAI": {
         "type": "CentralTransitive",
         "requested": "[0.1.0-eduedu.39, )",
         "resolved": "0.1.0-eduedu.39",
         "contentHash": "p3Jeniz41VViUNjJ+lXREXBjmgrXtFaV6pHhJu/hwjV0ikg5JT6JDRvEgXT5+/m+igCsd278vd0OdcsAdXRp3A==",
         "dependencies": {
-          "Ziarno": "0.1.0-eduedu.39"
-        }
-      },
-      "Ziarno.Realtime.AspNetCore": {
-        "type": "CentralTransitive",
-        "requested": "[0.1.0-eduedu.39, )",
-        "resolved": "0.1.0-eduedu.39",
-        "contentHash": "3yAL6xBCORihFcO9PEIu2+6LCZ1DXSrYsxlbKzo0bwOlcnLDP9sKEPhb6ZVp66hucaZjchSGrf4t55/KbW5K+Q==",
-        "dependencies": {
-          "Ziarno": "0.1.0-eduedu.39"
-        }
-      },
-      "Ziarno.Usage.PostgreSql": {
-        "type": "CentralTransitive",
-        "requested": "[0.1.0-eduedu.39, )",
-        "resolved": "0.1.0-eduedu.39",
-        "contentHash": "mkL8vSfIRwiyxhw7XsbNPuftcsMa8Kc5EsGUinCidOfAAY8A9Poglzlyc/15P8yEEbJam8W7QykF6XibmfcAEw==",
-        "dependencies": {
-          "Npgsql": "10.0.3",
           "Ziarno": "0.1.0-eduedu.39"
         }
       }

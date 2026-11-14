@@ -1,5 +1,8 @@
 using System.Text.Json;
 using FluentAssertions;
+using Kombajn.AI;
+using Kombajn.AspNetCore;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,6 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using SportRental.Admin.Services.Ai;
 using SportRental.Admin.Services.Chat;
 using Ziarno;
+using Ziarno.Testing;
 using AiChatMessage = Microsoft.Extensions.AI.ChatMessage;
 
 namespace SportRental.Admin.Tests.Services.Ai;
@@ -227,6 +231,182 @@ public sealed class ZiarnoAiIntegrationUnitTests
         parsed.Name.Should().Be("Rower MTB Trek Marlin 7");
         parsed.Category.Should().Be("Rowery");
         parsed.DailyPriceHigh.Should().Be(120m);
+    }
+
+    [Fact]
+    public async Task ChatAsync_ExecutesThreeToolRoundsAndFinalToolFreeSynthesis_ViaRealZiarnoResponsesWireProtocol()
+    {
+        var round0Reply = FaultyReply.Body(BuildResponsesFunctionCallJson("resp_0", "call_r0", "count_active_rentals", "{}"));
+        var round1Reply = FaultyReply.Body(BuildResponsesFunctionCallJson("resp_1", "call_r1", "get_product_status", "{\"sku_or_name\":\"ROW-1\"}"));
+        var round2Reply = FaultyReply.Body(BuildResponsesFunctionCallJson("resp_2", "call_r2", "get_overdue_rentals", "{}"));
+        var synthesisReply = FaultyReply.Body(BuildResponsesTextJson("resp_3", "Masz 2 aktywne wypożyczenia, Rower ROW-1 jest dostępny i nie ma opóźnień."));
+
+        await using var provider = FaultyProvider.Create(
+            FaultyScriptExhaustion.FailOnExhaustion,
+            round0Reply,
+            round1Reply,
+            round2Reply,
+            synthesisReply);
+
+        var configuration = BuildConfiguration(new Dictionary<string, string?>
+        {
+            ["OpenAI:Endpoint"] = $"{provider.Url.TrimEnd('/')}/v1",
+            ["OpenAI:ProviderType"] = "OpenAI",
+            ["OpenAI:ApiKey"] = "test-wire-key",
+            ["OpenAI:TextDeployment"] = OpenAiChatService.PrimaryModel
+        });
+
+        await using var app = BuildAppWithLedger(configuration);
+        var sp = app.Services;
+        var service = new OpenAiChatService(
+            sp.GetRequiredService<IZiarno>(),
+            sp.GetRequiredService<ZiarnoAiAvailability>(),
+            configuration,
+            NullLogger<OpenAiChatService>.Instance);
+
+        var result = await service.ChatAsync(
+            systemPrompt: "Jesteś asystentem wypożyczalni.",
+            history: [new ChatTurn("Sprawdź stan wypożyczalni.", IsUser: true)],
+            tools: ChatToolDefinitions.All,
+            toolHandler: (name, args) => Task.FromResult(JsonSerializer.Serialize(new { tool = name, ok = true, args })));
+
+        result.Error.Should().BeNull();
+        result.Content.Should().Contain("Masz 2 aktywne wypożyczenia");
+        result.ToolCallsExecuted.Should().HaveCount(3);
+        result.ToolCallsExecuted.Select(t => t.FunctionName).Should().Equal(
+            "count_active_rentals",
+            "get_product_status",
+            "get_overdue_rentals");
+
+        provider.VerifyScriptComplete();
+        provider.Bodies.Should().HaveCount(4);
+
+        foreach (var body in provider.Bodies)
+        {
+            body.Should().NotContain("\"temperature\"");
+        }
+
+        provider.Bodies[1].Should().Contain("call_r0");
+        provider.Bodies[2].Should().Contain("call_r1");
+        provider.Bodies[3].Should().Contain("call_r2");
+
+        // Final synthesis request (index 3) must disable further tool calls so executed tool results are never lost.
+        using (var synthesisDoc = JsonDocument.Parse(provider.Bodies[3]))
+        {
+            var hasTools = synthesisDoc.RootElement.TryGetProperty("tools", out var toolsEl) &&
+                           toolsEl.ValueKind == JsonValueKind.Array &&
+                           toolsEl.GetArrayLength() > 0;
+            hasTools.Should().BeFalse();
+        }
+
+        var ledger = sp.GetRequiredService<KombajnAiLedger>();
+        var summary = ledger.GetSummary(null);
+        summary.ExternalCalls.Should().Be(4);
+        summary.PolicyViolationCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ChatAsync_ProviderServerError_MasksRawUpstreamExceptionDetails()
+    {
+        await using var provider = new FaultyProvider(
+            FaultyReply.ServerError(500, "{\"error\":{\"message\":\"SENSITIVE_UPSTREAM_SECRET_TRACE_991\"}}"));
+
+        var configuration = BuildConfiguration(new Dictionary<string, string?>
+        {
+            ["OpenAI:Endpoint"] = $"{provider.Url.TrimEnd('/')}/v1",
+            ["OpenAI:ProviderType"] = "OpenAI",
+            ["OpenAI:ApiKey"] = "test-wire-key",
+            ["OpenAI:TextDeployment"] = OpenAiChatService.PrimaryModel
+        });
+
+        await using var app = BuildAppWithLedger(configuration);
+        var sp = app.Services;
+        var service = new OpenAiChatService(
+            sp.GetRequiredService<IZiarno>(),
+            sp.GetRequiredService<ZiarnoAiAvailability>(),
+            configuration,
+            NullLogger<OpenAiChatService>.Instance);
+
+        var result = await service.ChatAsync(
+            systemPrompt: "system",
+            history: [new ChatTurn("Cześć", IsUser: true)],
+            tools: ChatToolDefinitions.All,
+            toolHandler: (_, _) => Task.FromResult("{}"));
+
+        result.Error.Should().Be("chat_provider_error");
+        result.Error.Should().NotContain("SENSITIVE_UPSTREAM_SECRET_TRACE_991");
+        result.Content.Should().NotContain("SENSITIVE_UPSTREAM_SECRET_TRACE_991");
+    }
+
+    private static string BuildResponsesFunctionCallJson(string responseId, string callId, string name, string argumentsJson) =>
+        JsonSerializer.Serialize(new
+        {
+            id = responseId,
+            @object = "response",
+            status = "completed",
+            model = OpenAiChatService.PrimaryModel,
+            output = new object[]
+            {
+                new
+                {
+                    type = "function_call",
+                    id = $"fc_{callId}",
+                    call_id = callId,
+                    name,
+                    arguments = argumentsJson
+                }
+            },
+            usage = new
+            {
+                input_tokens = 120,
+                output_tokens = 25,
+                total_tokens = 145
+            }
+        });
+
+    private static string BuildResponsesTextJson(string responseId, string text) =>
+        JsonSerializer.Serialize(new
+        {
+            id = responseId,
+            @object = "response",
+            status = "completed",
+            model = OpenAiChatService.PrimaryModel,
+            output = new object[]
+            {
+                new
+                {
+                    type = "message",
+                    id = $"msg_{responseId}",
+                    status = "completed",
+                    role = "assistant",
+                    content = new object[]
+                    {
+                        new
+                        {
+                            type = "output_text",
+                            text
+                        }
+                    }
+                }
+            },
+            usage = new
+            {
+                input_tokens = 200,
+                output_tokens = 40,
+                total_tokens = 240
+            }
+        });
+
+    private static WebApplication BuildAppWithLedger(IConfiguration configuration)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddConfiguration(configuration);
+        builder.Logging.ClearProviders();
+        builder.AddKombajn(o => o.ServiceName = "sportrental-unit");
+        builder.AddKombajnAi();
+        builder.Services.AddSingleton<ILlmUsageSink, KombajnAiUsageBridge>();
+        builder.Services.AddSportRentalZiarno(builder.Configuration);
+        return builder.Build();
     }
 
     private static ZiarnoAiAvailability CreateAvailability(Dictionary<string, string?> values) =>

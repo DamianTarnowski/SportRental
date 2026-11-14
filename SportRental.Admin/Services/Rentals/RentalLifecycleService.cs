@@ -236,11 +236,13 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                         snapshot: rental), false);
                 }
 
-                if (!rental.IssuedAtUtc.HasValue)
+                if (!rental.IssuedAtUtc.HasValue || rental.Status == RentalStatus.Cancelled)
                 {
                     return (RentalOperationResult.Fail(
                         RentalOperationErrorKind.Conflict,
-                        "Sprzęt nie został jeszcze wydany klientowi.",
+                        rental.Status == RentalStatus.Cancelled
+                            ? "Wypożyczenie zostało wcześniej anulowane."
+                            : "Sprzęt nie został jeszcze wydany klientowi.",
                         rental.Status), false);
                 }
 
@@ -510,25 +512,38 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                         snapshot: rental), false);
                 }
 
-                if (!refunded)
+                if (rental.Status == RentalStatus.Completed || rental.ReturnedAtUtc.HasValue)
                 {
-                    if (ownedByCustomer && !managedByStaff &&
-                        (rental.Status is not (RentalStatus.Pending or RentalStatus.Confirmed) ||
-                         rental.StartDateUtc <= DateTime.UtcNow))
+                    if (refunded)
                     {
-                        return (RentalOperationResult.Fail(
-                            RentalOperationErrorKind.Conflict,
-                            "Wypożyczenia nie można już anulować online.",
-                            rental.Status), false);
+                        _logger.LogWarning(
+                            "Reconciliation alert: concurrent CancelRentalAsync observed already-Completed rental {RentalId} after deposit refund; preserving Completed state.",
+                            rental.Id);
                     }
 
-                    if (managedByStaff && rental.Status == RentalStatus.Completed)
+                    return (RentalOperationResult.Fail(
+                        RentalOperationErrorKind.Conflict,
+                        "Zakończonego wypożyczenia nie można anulować.",
+                        rental.Status), false);
+                }
+
+                if (ownedByCustomer && !managedByStaff &&
+                    (rental.Status is not (RentalStatus.Pending or RentalStatus.Confirmed) ||
+                     rental.IssuedAtUtc.HasValue ||
+                     rental.StartDateUtc <= DateTime.UtcNow))
+                {
+                    if (refunded)
                     {
-                        return (RentalOperationResult.Fail(
-                            RentalOperationErrorKind.Conflict,
-                            "Zakończonego wypożyczenia nie można anulować.",
-                            rental.Status), false);
+                        _logger.LogWarning(
+                            "Reconciliation alert: customer CancelRentalAsync raced with issuance/start for rental {RentalId} (status={Status}); preserving active state.",
+                            rental.Id,
+                            rental.Status);
                     }
+
+                    return (RentalOperationResult.Fail(
+                        RentalOperationErrorKind.Conflict,
+                        "Wypożyczenia nie można już anulować online.",
+                        rental.Status), false);
                 }
 
                 MarketplaceOrder? marketplaceOrder = null;
@@ -544,9 +559,12 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
 
                 if (refunded)
                 {
-                    rental.PaymentStatus = "DepositRefunded";
-                    rental.PaidAmount = 0m;
+                    rental.PaidAmount = Math.Max(0m, rental.PaidAmount - rental.DepositAmount);
                     rental.DepositPaidAtUtc = null;
+                    if (rental.PaidAmount <= 0m)
+                    {
+                        rental.PaymentStatus = "DepositRefunded";
+                    }
                 }
 
                 // Release physical stock counter if staff cancels an already-issued rental!

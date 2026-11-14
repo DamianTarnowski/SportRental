@@ -88,8 +88,7 @@ builder.AddKombajn(options =>
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents()
-    .AddInteractiveWebAssemblyComponents()
-    .AddAuthenticationStateSerialization(options => options.SerializeAllClaims = true);
+    .AddInteractiveWebAssemblyComponents();
 
 builder.AddKombajnBlazor();
 builder.AddKombajnAi();
@@ -145,7 +144,7 @@ builder.Services.AddRateLimiter(options =>
             partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
             factory: _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 100,
+                PermitLimit = 300,
                 Window = TimeSpan.FromMinutes(1),
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 QueueLimit = 0,
@@ -166,10 +165,8 @@ builder.Services.AddRateLimiter(options =>
                 AutoReplenishment = true
             }));
 
-    // Odświeżenie istniejącej sesji i jawny hand-off Admin -> Client nie
-    // weryfikują hasła, więc nie mogą współdzielić budżetu 5/min z endpointami
-    // credentiali. Ograniczamy je osobno per zalogowany użytkownik; fallback IP
-    // obowiązuje tylko wtedy, gdy uwierzytelnienie nie dostarczy identyfikatora.
+    // Odświeżenie istniejącej sesji, odczyt /auth/me, wylogowanie i jawny hand-off Admin -> Client nie
+    // weryfikują hasła, więc nie mogą współdzielić budżetu 5/min z endpointami credentiali ani budżetu IP katalogu.
     options.AddPolicy("session", context =>
     {
         var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -181,7 +178,27 @@ builder.Services.AddRateLimiter(options =>
             partitionKey,
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 30,
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    // Osobny budżet zapytań do asystenta AI / sesji głosowych per zalogowany pracownik/właściciel.
+    options.AddPolicy("ai", context =>
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? $"ai-user:{userId}"
+            : $"ai-ip:{context.Connection.RemoteIpAddress?.ToString() ?? "anonymous"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
                 Window = TimeSpan.FromMinutes(1),
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 QueueLimit = 0,
@@ -445,6 +462,13 @@ authBuilder.AddIdentityCookies(cookies =>
         opt.Events.OnRedirectToLogin = ctx =>
         {
             var path = ctx.Request.Path.Value ?? string.Empty;
+            if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/api", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return Task.CompletedTask;
+            }
+
             if (path.StartsWith("/my-rentals", StringComparison.OrdinalIgnoreCase)
                 || path.Equals("/profile", StringComparison.OrdinalIgnoreCase)
                 || path.Equals("/account", StringComparison.OrdinalIgnoreCase))
@@ -455,6 +479,20 @@ authBuilder.AddIdentityCookies(cookies =>
             }
 
             return defaultRedirectToLogin(ctx);
+        };
+
+        var defaultRedirectToAccessDenied = opt.Events.OnRedirectToAccessDenied;
+        opt.Events.OnRedirectToAccessDenied = ctx =>
+        {
+            var path = ctx.Request.Path.Value ?? string.Empty;
+            if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/api", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return Task.CompletedTask;
+            }
+
+            return defaultRedirectToAccessDenied(ctx);
         };
     });
 });

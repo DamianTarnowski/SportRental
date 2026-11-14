@@ -1,24 +1,33 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Chat;
+using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 
 namespace SportRental.Admin.Api;
 
 public static class ChatEndpoints
 {
+    private const string ApiAuthSchemes = $"{JwtBearerDefaults.AuthenticationScheme},Identity.Application";
+    private const string StaffRoles = "Owner,Employee,SuperAdmin";
+
     public static void MapChatEndpoints(this IEndpointRouteBuilder app)
     {
-        var chat = app.MapGroup("/api/chat").WithTags("FloatingChat");
+        var chat = app.MapGroup("/api/chat")
+            .WithTags("FloatingChat")
+            .RequireRateLimiting("ai");
 
         // POST /api/chat/send — wysyła wiadomość do asystenta z aktualnym kontekstem strony,
-        // dostaje odpowiedź (po ewentualnych tool calls). Tylko zalogowani.
-        chat.MapPost("/send", [Authorize] async (
+        // dostaje odpowiedź (po ewentualnych tool calls). Tylko pracownicy/właściciele/SuperAdmin.
+        chat.MapPost("/send", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = StaffRoles)] async (
             ChatSendRequest req,
             ClaimsPrincipal user,
             FloatingChatService session,
             OpenAiChatService openAi,
             ChatToolHandler toolHandler,
+            IDbContextFactory<ApplicationDbContext> dbFactory,
             ILogger<OpenAiChatService> logger,
             CancellationToken ct) =>
         {
@@ -28,6 +37,15 @@ public static class ChatEndpoints
             var (tenantId, userId, email, role) = ResolveUser(user);
             if (tenantId == Guid.Empty)
                 return Results.Forbid();
+
+            if (await IsDemoTenantAsync(dbFactory, tenantId, ct))
+            {
+                return Results.Ok(new ChatSendResponse
+                {
+                    Content = "🧪 Tryb demo: zewnętrzne wywołania modelu AI są wyłączone w piaskownicy demonstracyjnej.",
+                    Error = "demo_sandbox_disabled"
+                });
+            }
 
             // Dolewamy user message do session history (in-memory per scope) — Blazor Server scoped
             // kontekst ma TĘ SAMĄ instancję FloatingChatService dla całej sesji circuit.
@@ -54,7 +72,8 @@ public static class ChatEndpoints
                 UserEmail = email,
                 UserRole = role,
                 CurrentPage = req.CurrentPage,
-                ContextJson = req.ContextJson
+                ContextJson = req.ContextJson,
+                RequestId = Guid.NewGuid().ToString("N")
             };
 
             var result = await openAi.ChatAsync(
@@ -75,15 +94,14 @@ public static class ChatEndpoints
         });
 
         // POST /api/chat/clear — wyczyść historię w bieżącej sesji.
-        chat.MapPost("/clear", [Authorize] (FloatingChatService session) =>
+        chat.MapPost("/clear", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = StaffRoles)] (FloatingChatService session) =>
         {
             session.Clear();
             return Results.NoContent();
         });
 
-        // GET /api/chat/settings — pobiera globalne settings (każdy zalogowany; UI floating
-        // chat-a z tego korzysta przy starcie żeby wiedzieć czy pokazać toggle modelu).
-        chat.MapGet("/settings", [Authorize] async (
+        // GET /api/chat/settings — pobiera globalne settings (pracownicy/właściciele/SuperAdmin).
+        chat.MapGet("/settings", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = StaffRoles)] async (
             ChatSettingsService settings,
             CancellationToken ct) =>
         {
@@ -97,7 +115,7 @@ public static class ChatEndpoints
         });
 
         // PUT /api/chat/settings — TYLKO SuperAdmin może zmieniać.
-        chat.MapPut("/settings", [Authorize(Roles = "SuperAdmin")] async (
+        chat.MapPut("/settings", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = "SuperAdmin")] async (
             ChatSettingsRequest req,
             ClaimsPrincipal user,
             ChatSettingsService settings,
@@ -118,7 +136,7 @@ public static class ChatEndpoints
         });
 
         // GET /api/chat/tenant-mode — pobiera tryb AI write-actions bieżącego tenanta (Suggest vs AutoExecute).
-        chat.MapGet("/tenant-mode", [Authorize] async (
+        chat.MapGet("/tenant-mode", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = StaffRoles)] async (
             ClaimsPrincipal user,
             ChatSettingsService settings,
             CancellationToken ct) =>
@@ -131,7 +149,7 @@ public static class ChatEndpoints
         });
 
         // PUT /api/chat/tenant-mode — Owner / SuperAdmin zmienia tryb AI write-actions swojego tenanta.
-        chat.MapPut("/tenant-mode", [Authorize(Roles = "Owner,SuperAdmin")] async (
+        chat.MapPut("/tenant-mode", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = "Owner,SuperAdmin")] async (
             TenantAiWriteModeRequest req,
             ClaimsPrincipal user,
             ChatSettingsService settings,
@@ -161,9 +179,8 @@ public static class ChatEndpoints
             return Results.Ok(new { tenantId = targetTenant, aiWriteMode = parsedMode.ToString() });
         });
 
-        // POST /api/feedback — bezpośredni zapis feedbacku bez asystenta (np. przycisk
-        // „Zgłoś błąd" z poziomu UI, albo 👎 pod odpowiedzią asystenta).
-        chat.MapPost("/feedback", [Authorize] async (
+        // POST /api/chat/feedback — bezpośredni zapis feedbacku personelu/właściciela.
+        chat.MapPost("/feedback", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = StaffRoles)] async (
             FeedbackDirectRequest req,
             ClaimsPrincipal user,
             FeedbackService feedback,
@@ -190,6 +207,27 @@ public static class ChatEndpoints
             var id = await feedback.SaveAsync(entry, ct);
             return Results.Ok(new { id });
         });
+    }
+
+    private static async Task<bool> IsDemoTenantAsync(
+        IDbContextFactory<ApplicationDbContext> dbFactory,
+        Guid tenantId,
+        CancellationToken ct)
+    {
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            return await db.Tenants
+                .AsNoTracking()
+                .IgnoreQueryFilters()
+                .Where(t => t.Id == tenantId)
+                .Select(t => t.IsDemo)
+                .FirstOrDefaultAsync(ct);
+        }
+        catch
+        {
+            return true; // fail-closed: w razie błędu odczytu traktuj jak piaskownicę demo
+        }
     }
 
     private static FeedbackType ParseType(string? raw) => raw?.ToLowerInvariant() switch

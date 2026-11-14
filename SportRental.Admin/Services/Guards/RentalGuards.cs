@@ -64,8 +64,16 @@ public static class RentalGuards
     public static decimal GetPaidAmount(Rental rental)
     {
         var status = rental.PaymentStatus?.Trim() ?? string.Empty;
-        if (status is "Refunded" or "refunded" or "DepositRefunded" or "depositrefunded")
+        if (status is "Refunded" or "refunded")
             return 0m;
+
+        if (status is "DepositRefunded" or "depositrefunded")
+        {
+            if ((rental.ReturnDepositRefund.HasValue || rental.PaidAtUtc.HasValue) && rental.PaidAmount > 0m)
+                return Math.Min(Math.Max(0m, rental.TotalAmount), rental.PaidAmount);
+
+            return 0m;
+        }
 
         if (rental.PaidAmount > 0m)
             return Math.Min(Math.Max(0m, rental.TotalAmount), rental.PaidAmount);
@@ -132,7 +140,18 @@ public static class RentalGuards
                 (item, rental) => item.Quantity)
             .SumAsync(quantity => (int?)quantity, ct) ?? 0;
 
-        var availableQuantity = Math.Max(0, product.AvailableQuantity - reservedQuantity);
+        var nowUtc = DateTime.UtcNow;
+        var activeHoldQuantity = await db.ReservationHolds
+            .AsNoTracking()
+            .IgnoreQueryFilters()
+            .Where(hold => hold.TenantId == tenantId
+                && hold.ProductId == productId
+                && hold.ExpiresAtUtc > nowUtc
+                && hold.StartDateUtc < endUtc
+                && hold.EndDateUtc > startUtc)
+            .SumAsync(hold => (int?)hold.Quantity, ct) ?? 0;
+
+        var availableQuantity = Math.Max(0, product.AvailableQuantity - reservedQuantity - activeHoldQuantity);
         if (requestedQuantity <= availableQuantity)
             return null;
 

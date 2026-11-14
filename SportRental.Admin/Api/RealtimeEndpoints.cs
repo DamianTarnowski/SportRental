@@ -2,9 +2,11 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using SportRental.Admin.Services.Ai;
 using SportRental.Admin.Services.Chat;
+using SportRental.Infrastructure.Data;
 using Ziarno;
 
 namespace SportRental.Admin.Api;
@@ -17,14 +19,18 @@ namespace SportRental.Admin.Api;
 public static class RealtimeEndpoints
 {
     private const string ApiAuthSchemes = $"{JwtBearerDefaults.AuthenticationScheme},Identity.Application";
+    private const string StaffRoles = "Owner,Employee,SuperAdmin";
 
     public static void MapRealtimeEndpoints(this IEndpointRouteBuilder app)
     {
-        var rt = app.MapGroup("/api/realtime").WithTags("FloatingChatVoice");
+        var rt = app.MapGroup("/api/realtime")
+            .WithTags("FloatingChatVoice")
+            .RequireRateLimiting("ai");
 
-        rt.MapPost("/session", [Authorize(AuthenticationSchemes = ApiAuthSchemes)] async (
+        rt.MapPost("/session", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = StaffRoles)] async (
             IZiarno ziarno,
             ZiarnoAiAvailability availability,
+            IDbContextFactory<ApplicationDbContext> dbFactory,
             IConfiguration config,
             ClaimsPrincipal user,
             ILogger<Program> logger,
@@ -39,6 +45,9 @@ public static class RealtimeEndpoints
             var (tenantId, _, email, role) = ResolveUser(user);
             if (tenantId == Guid.Empty)
                 return Results.Forbid();
+
+            if (await IsDemoTenantAsync(dbFactory, tenantId, ct))
+                return Results.Problem("Sesje głosowe AI są wyłączone w piaskownicy demonstracyjnej.", statusCode: StatusCodes.Status403Forbidden);
 
             var deployment = SportRentalZiarnoConfiguration.NormalizeRealtimeDeployment(config["OpenAI:RealtimeDeployment"]);
             var taskName = SportRentalZiarnoConfiguration.RealtimeTask(deployment);
@@ -87,7 +96,7 @@ public static class RealtimeEndpoints
             }
         });
 
-        rt.MapPost("/function/{name}", [Authorize(AuthenticationSchemes = ApiAuthSchemes)] async (
+        rt.MapPost("/function/{name}", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = StaffRoles)] async (
             string name,
             HttpRequest request,
             ChatToolHandler toolHandler,
@@ -111,7 +120,8 @@ public static class RealtimeEndpoints
                 UserId = userId,
                 UserEmail = email,
                 UserRole = role,
-                CurrentPage = request.Headers["X-Current-Page"].ToString()
+                CurrentPage = request.Headers["X-Current-Page"].ToString(),
+                RequestId = Guid.NewGuid().ToString("N")
             };
 
             try
@@ -122,9 +132,30 @@ public static class RealtimeEndpoints
             catch (Exception ex)
             {
                 logger.LogError(ex, "Realtime function {Name} failed", name);
-                return Results.Ok(new { result = JsonSerializer.Serialize(new { error = ex.Message }) });
+                return Results.Ok(new { result = JsonSerializer.Serialize(new { error = "tool_execution_failed" }) });
             }
         });
+    }
+
+    private static async Task<bool> IsDemoTenantAsync(
+        IDbContextFactory<ApplicationDbContext> dbFactory,
+        Guid tenantId,
+        CancellationToken ct)
+    {
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            return await db.Tenants
+                .AsNoTracking()
+                .IgnoreQueryFilters()
+                .Where(t => t.Id == tenantId)
+                .Select(t => t.IsDemo)
+                .FirstOrDefaultAsync(ct);
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private static (Guid TenantId, string? UserId, string? Email, string? Role) ResolveUser(ClaimsPrincipal user)

@@ -65,7 +65,7 @@ public sealed class ChatToolHandler
         catch (Exception ex)
         {
             _logger.LogError(ex, "Tool {Name} failed", functionName);
-            return JsonSerializer.Serialize(new { error = "tool_execution_failed", details = ex.Message });
+            return JsonSerializer.Serialize(new { error = "tool_execution_failed", details = "Wystąpił błąd podczas wykonywania narzędzia." });
         }
     }
 
@@ -151,7 +151,7 @@ public sealed class ChatToolHandler
         if (string.IsNullOrWhiteSpace(args.CustomerIdOrEmail) || string.IsNullOrWhiteSpace(args.Notes))
             return JsonSerializer.Serialize(new { error = "missing_required" });
         return await _write.UpdateCustomerNotesAsync(
-            ctx.TenantId, args.CustomerIdOrEmail!, args.Notes!, args.Mode, args.Confirm ?? false, ResolveActorGuid(ctx), ctx.UserEmail, ct);
+            ctx.TenantId, args.CustomerIdOrEmail!, args.Notes!, args.Mode, args.Confirm ?? false, ResolveActorGuid(ctx), ctx.UserEmail, ct, ctx.RequestId);
     }
 
     private async Task<string> HandleMarkReturned(string argsJson, ChatToolContext ctx, CancellationToken ct)
@@ -160,7 +160,7 @@ public sealed class ChatToolHandler
         if (!Guid.TryParse(args.RentalId, out var rid))
             return JsonSerializer.Serialize(new { error = "invalid_rental_id" });
         return await _write.MarkRentalReturnedAsync(
-            ctx.TenantId, rid, args.Condition, args.ReturnNotes, args.Confirm ?? false, ResolveActorGuid(ctx), ctx.UserEmail, ct);
+            ctx.TenantId, rid, args.Condition, args.ReturnNotes, args.Confirm ?? false, ResolveActorGuid(ctx), ctx.UserEmail, ct, ctx.RequestId);
     }
 
     private async Task<string> HandleSendSms(string argsJson, ChatToolContext ctx, CancellationToken ct)
@@ -169,7 +169,7 @@ public sealed class ChatToolHandler
         if (!Guid.TryParse(args.RentalId, out var rid))
             return JsonSerializer.Serialize(new { error = "invalid_rental_id" });
         return await _write.SendReminderSmsAsync(
-            ctx.TenantId, rid, args.CustomMessage, args.Confirm ?? false, ResolveActorGuid(ctx), ctx.UserEmail, ct);
+            ctx.TenantId, rid, args.CustomMessage, args.Confirm ?? false, ResolveActorGuid(ctx), ctx.UserEmail, ct, ctx.RequestId);
     }
 
     private static Guid? ResolveActorGuid(ChatToolContext ctx) =>
@@ -277,4 +277,6 @@ public sealed class ChatToolContext
     public string? CurrentPage { get; init; }
     /// <summary>Dodatkowy JSON z kontekstem (historia ostatnich N message itp.).</summary>
     public string? ContextJson { get; init; }
+    /// <summary>Unikalny identyfikator pojedynczej tury żądania użytkownika — zapobiega zatwierdzeniu akcji zapisu w tej samej turze.</summary>
+    public string RequestId { get; init; } = Guid.NewGuid().ToString("N");
 }
