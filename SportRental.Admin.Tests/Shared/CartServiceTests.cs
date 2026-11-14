@@ -361,11 +361,8 @@ public class CartServiceTests
         item.HoldId.Should().Be(holdId);
         item.HoldExpiresAtUtc.Should().Be(extendedUntil);
         api.Verify(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()), Times.Once);
-        js.Verify(
-            runtime => runtime.InvokeAsync<object>(
-                "localStorage.setItem",
-                It.IsAny<object?[]>()),
-            Times.AtLeastOnce);
+        js.SetItemCallCount.Should().BeGreaterThan(0);
+        js.Storage.Should().ContainKey("sport-rental-cart");
     }
 
     [Fact]
@@ -443,15 +440,7 @@ public class CartServiceTests
         service.LastUnavailableProductIds.Should().Contain(product.Id);
     }
 
-    private static Mock<IJSRuntime> CreateJsRuntimeMock()
-    {
-        var js = new Mock<IJSRuntime>();
-        js.Setup(j => j.InvokeAsync<string>(It.IsAny<string>(), It.IsAny<object?[]>()))
-            .ReturnsAsync(string.Empty);
-        js.Setup(j => j.InvokeAsync<object>(It.IsAny<string>(), It.IsAny<object?[]>()))
-            .ReturnsAsync((object?)null);
-        return js;
-    }
+    private static InMemoryLocalStorageJsRuntime CreateJsRuntimeMock() => new();
 
     private static ProductDto CreateProduct(Guid tenantId, string name) => new()
     {
@@ -470,11 +459,50 @@ public class CartServiceTests
     private static async Task<CartService> CreateServiceAsync(IJSRuntime jsRuntime, IApiService apiService)
     {
         var service = new CartService(jsRuntime, apiService);
-        // allow background load from local storage to complete
-        await Task.Delay(5);
+        await service.EnsureLoadedAsync();
         return service;
     }
 
-    private static Task<CartService> CreateServiceAsync(Mock<IJSRuntime> jsRuntime, IApiService apiService)
-        => CreateServiceAsync(jsRuntime.Object, apiService);
+    private sealed class InMemoryLocalStorageJsRuntime : IJSRuntime
+    {
+        public IJSRuntime Object => this;
+        public Dictionary<string, string?> Storage { get; } = new(StringComparer.Ordinal);
+        public int SetItemCallCount { get; private set; }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+            => HandleStorageCall<TValue>(identifier, args);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+            => HandleStorageCall<TValue>(identifier, args);
+
+        private ValueTask<TValue> HandleStorageCall<TValue>(string identifier, object?[]? args)
+        {
+            if (string.Equals(identifier, "localStorage.getItem", StringComparison.Ordinal) &&
+                args is { Length: >= 1 } &&
+                args[0] is string getKey)
+            {
+                Storage.TryGetValue(getKey, out var val);
+                return new ValueTask<TValue>((TValue)(object)val!);
+            }
+
+            if (string.Equals(identifier, "localStorage.setItem", StringComparison.Ordinal) &&
+                args is { Length: >= 2 } &&
+                args[0] is string setKey)
+            {
+                SetItemCallCount++;
+                Storage[setKey] = args[1]?.ToString();
+                return new ValueTask<TValue>(default(TValue)!);
+            }
+
+            if (string.Equals(identifier, "localStorage.removeItem", StringComparison.Ordinal) &&
+                args is { Length: >= 1 } &&
+                args[0] is string rmKey)
+            {
+                Storage.Remove(rmKey);
+                return new ValueTask<TValue>(default(TValue)!);
+            }
+
+            return new ValueTask<TValue>(default(TValue)!);
+        }
+    }
 }

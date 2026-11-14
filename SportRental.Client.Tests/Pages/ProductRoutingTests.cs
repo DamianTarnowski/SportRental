@@ -14,7 +14,7 @@ using SportRental.Shared.Services;
 
 namespace SportRental.Client.Tests.Pages;
 
-public sealed class ProductRoutingTests : TestContext
+public sealed class ProductRoutingTests : AsyncBunitContext
 {
     private readonly Mock<IApiService> _apiService = new();
     private readonly Mock<ICartService> _cartService = new();
@@ -56,8 +56,8 @@ public sealed class ProductRoutingTests : TestContext
         navigation.NavigateTo(
             $"products?search=%20%20narty%20%20&category=%20%20Zimowe%20%20&tenantId=%20%20{tenantId:D}%20%20");
 
-        RenderComponent<MudPopoverProvider>();
-        RenderComponent<Products>();
+        Render<MudPopoverProvider>();
+        Render<Products>();
 
         _apiService.Verify(x => x.GetProductsPagedAsync(
             It.Is<ProductFilterRequest>(filter =>
@@ -76,8 +76,8 @@ public sealed class ProductRoutingTests : TestContext
             .Setup(storage => storage.GetItemAsync<string>("selected_tenant_id", default))
             .ReturnsAsync(tenantId.ToString("D"));
 
-        RenderComponent<MudPopoverProvider>();
-        RenderComponent<Products>();
+        Render<MudPopoverProvider>();
+        Render<Products>();
 
         _apiService.Verify(service => service.GetProductsPagedAsync(
             It.Is<ProductFilterRequest>(filter =>
@@ -123,8 +123,8 @@ public sealed class ProductRoutingTests : TestContext
             .Returns(Task.CompletedTask);
         _cartService.Setup(service => service.EnsureHoldsAsync()).ReturnsAsync(true);
 
-        RenderComponent<MudPopoverProvider>();
-        var component = RenderComponent<Products>();
+        Render<MudPopoverProvider>();
+        var component = Render<Products>();
         component.Find("button.product-add-btn").Click();
 
         capturedStart.Should().NotBeNull();
@@ -169,8 +169,8 @@ public sealed class ProductRoutingTests : TestContext
         _cartService.SetupGet(service => service.LastHoldError)
             .Returns("Wypożyczalnia jest zamknięta w wybranym terminie.");
 
-        RenderComponent<MudPopoverProvider>();
-        var component = RenderComponent<Products>();
+        Render<MudPopoverProvider>();
+        var component = Render<Products>();
 
         component.WaitForAssertion(() =>
         {
@@ -252,8 +252,8 @@ public sealed class ProductRoutingTests : TestContext
                 AveragePrice = 90m
             });
 
-        RenderComponent<MudPopoverProvider>();
-        var component = RenderComponent<Products>();
+        Render<MudPopoverProvider>();
+        var component = Render<Products>();
         component.InvokeAsync(() => component.Instance.OnScreenResize(true));
 
         component.WaitForAssertion(() =>
@@ -341,8 +341,8 @@ public sealed class ProductRoutingTests : TestContext
                 TotalPages = 9
             });
 
-        RenderComponent<MudPopoverProvider>();
-        var component = RenderComponent<Products>();
+        Render<MudPopoverProvider>();
+        var component = Render<Products>();
 
         component.WaitForAssertion(() =>
         {
@@ -394,8 +394,8 @@ public sealed class ProductRoutingTests : TestContext
                 TotalPages = 1
             });
 
-        RenderComponent<MudPopoverProvider>();
-        var component = RenderComponent<Products>();
+        Render<MudPopoverProvider>();
+        var component = Render<Products>();
 
         component.WaitForAssertion(() =>
         {
@@ -488,8 +488,8 @@ public sealed class ProductRoutingTests : TestContext
             .Returns(Task.CompletedTask);
         _cartService.Setup(service => service.EnsureHoldsAsync()).ReturnsAsync(true);
 
-        RenderComponent<MudPopoverProvider>();
-        var component = RenderComponent<ProductDetails>(parameters => parameters
+        Render<MudPopoverProvider>();
+        var component = Render<ProductDetails>(parameters => parameters
             .Add(page => page.Id, addedProduct.Id));
 
         component.WaitForElement("button.product-details-add-btn").Click();
@@ -546,8 +546,8 @@ public sealed class ProductRoutingTests : TestContext
         _apiService.Setup(service => service.GetTenantLocationsAsync()).ReturnsAsync([]);
         _apiService.Setup(service => service.GetProductsAsync(1, 200)).ReturnsAsync([product, related]);
 
-        RenderComponent<MudPopoverProvider>();
-        var component = RenderComponent<ProductDetails>(parameters => parameters
+        Render<MudPopoverProvider>();
+        var component = Render<ProductDetails>(parameters => parameters
             .Add(page => page.Id, product.Id));
 
         component.WaitForAssertion(() =>
@@ -581,7 +581,7 @@ public sealed class ProductRoutingTests : TestContext
         var tenant = new TenantInfo { Id = Guid.NewGuid(), Name = "Ta sama nazwa" };
         _tenantListHandler.Tenants = [tenant];
 
-        var component = RenderComponent<SelectTenant>();
+        var component = Render<SelectTenant>();
         component.WaitForElement("div.cursor-pointer").Click();
 
         _localStorage.Verify(storage => storage.SetItemAsync(
@@ -593,7 +593,7 @@ public sealed class ProductRoutingTests : TestContext
     [Fact]
     public void Home_CategoryCardsUseExactCategoryFiltersAndContainsNoDeadRoutes()
     {
-        var component = RenderComponent<Home>();
+        var component = Render<Home>();
         var links = component.FindAll("a")
             .Select(element => element.GetAttribute("href"))
             .Where(href => href is not null)

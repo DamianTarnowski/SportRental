@@ -1,0 +1,267 @@
+using System.Net;
+using FluentAssertions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using SportRental.Admin.Tests.Integration.Infrastructure;
+using SportRental.Infrastructure.Domain;
+using Xunit;
+
+namespace SportRental.Admin.Tests.Integration;
+
+/// <summary>
+/// Testy integracyjne zunifikowanego hostingu .NET 11 Blazor Web App (Static SSR + InteractiveAuto + InteractiveServer)
+/// wykonywane na prawdziwej bazie PostgreSQL (zero mocków):
+/// - czyste Static SSR bez obwodu SignalR na <c>/</c> i <c>/Account/Login</c>
+/// - renderowanie SSR dla <c>/home</c>, <c>/terms</c>, <c>/privacy</c>, <c>/checkout/cancel</c>, <c>/not-found</c> z realnym odczytem danych prawnych operatora in-process
+/// - prerendering <c>InteractiveAuto</c> dla <c>/products</c>, <c>/products/{id}</c> i <c>/reviews</c> z danymi z PostgreSQL oraz emisją markerów <c>auto</c>
+/// - separacja przekierowań autoryzacyjnych (<c>/my-rentals</c>, <c>/profile</c>, <c>/account</c> -> <c>/login?returnUrl=...</c>, natomiast <c>/dashboard</c> -> <c>/Account/Login</c>)
+/// - kompatybilność wsteczna tras <c>/_client/*</c> i ochrona przed open-redirect.
+/// </summary>
+[Collection("postgres")]
+public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
+{
+    [Fact]
+    public async Task StaticSsrPages_RenderPureServerHtmlWithoutSignalRCircuitOnLandingAndPartnerAuth()
+    {
+        await pg.ResetDataAsync();
+
+        await using var factory = new UnifiedWebAppFactory(pg.ConnectionString);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
+
+        var rootResp = await client.GetAsync("/");
+        rootResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var rootHtml = await rootResp.Content.ReadAsStringAsync();
+        rootHtml.Should().Contain("Wynajem sprzętu sportowego");
+        rootHtml.Should().Contain("href=\"/home\"");
+        rootHtml.Should().NotContain("href=\"/_client/\"");
+        // Pure Static SSR landing: brak markerów obwodu Blazor Server ani WASM
+        rootHtml.Should().NotContain("\"type\":\"server\"");
+        rootHtml.Should().NotContain("\"type\":\"auto\"");
+
+        var partnerLoginResp = await client.GetAsync("/Account/Login");
+        partnerLoginResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var partnerLoginHtml = await partnerLoginResp.Content.ReadAsStringAsync();
+        partnerLoginHtml.Should().Contain("Panel partnera");
+        partnerLoginHtml.Should().NotContain("\"type\":\"server\"");
+
+        // Statyczne podstrony prawne pobierają dane operatora przez ServerClientHttpHandler bez wyjścia na gniazdo TCP
+        var termsResp = await client.GetAsync("/terms");
+        termsResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var termsHtml = WebUtility.HtmlDecode(await termsResp.Content.ReadAsStringAsync());
+        termsHtml.Should().Contain("Regulamin korzystania z platformy RentSpot");
+        termsHtml.Should().Contain("RentSpot Operator Test Sp. z o.o.");
+        termsHtml.Should().Contain("kontakt@rentspot.example.test");
+
+        var privacyResp = await client.GetAsync("/privacy");
+        privacyResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var privacyHtml = WebUtility.HtmlDecode(await privacyResp.Content.ReadAsStringAsync());
+        privacyHtml.Should().Contain("Polityka prywatności RentSpot");
+        privacyHtml.Should().Contain("iod@rentspot.example.test");
+
+        var cancelResp = await client.GetAsync("/checkout/cancel");
+        cancelResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        WebUtility.HtmlDecode(await cancelResp.Content.ReadAsStringAsync()).Should().Contain("Płatność anulowana");
+
+        var notFoundResp = await client.GetAsync("/not-found");
+        notFoundResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        WebUtility.HtmlDecode(await notFoundResp.Content.ReadAsStringAsync()).Should().Contain("Strona nie znaleziona");
+    }
+
+    [Fact]
+    public async Task InteractiveAutoPages_PrerenderRealPostgresData_AndEmitAutoComponentMarkers()
+    {
+        await pg.ResetDataAsync();
+
+        var tenantId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var rentalId = Guid.NewGuid();
+
+        await using (var db = pg.CreateDbContext())
+        {
+            db.Tenants.Add(new Tenant
+            {
+                Id = tenantId,
+                Name = "Tatrzańska Wypożyczalnia Pro"
+            });
+            db.CompanyInfos.Add(new CompanyInfo
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                Name = "Tatrzańska Wypożyczalnia Pro",
+                Address = "ul. Krupówki 99",
+                City = "Zakopane",
+                PhoneNumber = "+48 500 700 900",
+                Email = "zakopane@rentspot.example.test",
+                CreatedAtUtc = DateTime.UtcNow,
+                UpdatedAtUtc = DateTime.UtcNow
+            });
+            db.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Name = "Narty Skiturowe Dynafit Radical 88",
+                Sku = "DYN-RAD-88",
+                Category = "Narty",
+                Description = "Lekkie narty skiturowe z fokami w zestawie.",
+                DailyPrice = 169m,
+                HourlyPrice = 35m,
+                AvailableQuantity = 5
+            });
+            db.Customers.Add(new Customer
+            {
+                Id = customerId,
+                TenantId = tenantId,
+                FullName = "Anna Gąsienica",
+                Email = "anna.gasienica@example.test",
+                PhoneNumber = "+48501202303"
+            });
+            db.Rentals.Add(new Rental
+            {
+                Id = rentalId,
+                TenantId = tenantId,
+                CustomerId = customerId,
+                StartDateUtc = DateTime.UtcNow.AddDays(-3),
+                EndDateUtc = DateTime.UtcNow.AddDays(-2),
+                TotalAmount = 169m,
+                PaidAmount = 169m,
+                Status = RentalStatus.Completed
+            });
+            db.RentalReviews.Add(new RentalReview
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                RentalId = rentalId,
+                CustomerId = customerId,
+                QualityScore = 10,
+                PriceScore = 9,
+                ServiceScore = 10,
+                Comment = "Świetnie przygotowane krawędzie i szybkie wydanie sprzętu!",
+                IsHidden = false,
+                CreatedAtUtc = DateTime.UtcNow.AddDays(-1)
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await using var factory = new UnifiedWebAppFactory(pg.ConnectionString);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
+
+        var productsResp = await client.GetAsync("/products");
+        productsResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var productsRawHtml = await productsResp.Content.ReadAsStringAsync();
+        var productsHtml = WebUtility.HtmlDecode(productsRawHtml);
+        productsHtml.Should().Contain("Narty Skiturowe Dynafit Radical 88");
+        productsHtml.Should().Contain("Tatrzańska Wypożyczalnia Pro");
+        productsHtml.Should().Contain("Odbiór: ul. Krupówki 99");
+        productsRawHtml.Should().Contain("\"type\":\"auto\"");
+        productsRawHtml.Should().Contain("_framework/blazor.web.js");
+
+        var detailsResp = await client.GetAsync($"/products/{productId:D}");
+        detailsResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var detailsRawHtml = await detailsResp.Content.ReadAsStringAsync();
+        var detailsHtml = WebUtility.HtmlDecode(detailsRawHtml);
+        detailsHtml.Should().Contain("Narty Skiturowe Dynafit Radical 88");
+        detailsHtml.Should().Contain("Lekkie narty skiturowe z fokami w zestawie.");
+        detailsHtml.Should().Contain("ul. Krupówki 99");
+        detailsRawHtml.Should().Contain("\"type\":\"auto\"");
+
+        var reviewsResp = await client.GetAsync("/reviews");
+        reviewsResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var reviewsRawHtml = await reviewsResp.Content.ReadAsStringAsync();
+        var reviewsHtml = WebUtility.HtmlDecode(reviewsRawHtml);
+        reviewsHtml.Should().Contain("Świetnie przygotowane krawędzie i szybkie wydanie sprzętu!");
+        reviewsRawHtml.Should().Contain("\"type\":\"auto\"");
+
+        var homeResp = await client.GetAsync("/home");
+        homeResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var homeHtml = WebUtility.HtmlDecode(await homeResp.Content.ReadAsStringAsync());
+        homeHtml.Should().Contain("Odkryj");
+        homeHtml.Should().Contain("Przeglądaj sprzęt");
+    }
+
+    [Theory]
+    [InlineData("/my-rentals", "/login?returnUrl=my-rentals")]
+    [InlineData("/my-rentals/22222222-2222-2222-2222-222222222222", "/login?returnUrl=my-rentals%2F22222222-2222-2222-2222-222222222222")]
+    [InlineData("/profile", "/login?returnUrl=profile")]
+    [InlineData("/account", "/login?returnUrl=account")]
+    public async Task ProtectedClientPages_ChallengeAnonymousRequestsToCustomerLogin_WhileAdminChallengesToPartnerLogin(
+        string clientProtectedPath,
+        string expectedCustomerLoginLocation)
+    {
+        await pg.ResetDataAsync();
+
+        await using var factory = new UnifiedWebAppFactory(pg.ConnectionString);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
+
+        var clientChallenge = await client.GetAsync(clientProtectedPath);
+        clientChallenge.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        clientChallenge.Headers.Location?.OriginalString.Should().Be(expectedCustomerLoginLocation);
+
+        var adminChallenge = await client.GetAsync("/dashboard");
+        adminChallenge.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var adminLocation = adminChallenge.Headers.Location?.IsAbsoluteUri == true
+            ? adminChallenge.Headers.Location.PathAndQuery
+            : adminChallenge.Headers.Location?.OriginalString;
+        adminLocation.Should().StartWith("/Account/Login");
+    }
+
+    [Theory]
+    [InlineData("/_client", "/home")]
+    [InlineData("/_client/", "/home")]
+    [InlineData("/_client/products?category=Narty", "/products?category=Narty")]
+    [InlineData("/_client//evil.example", "/home")]
+    public async Task LegacyClientUrls_RedirectCleanlyToUnifiedRoutes_AndRejectOpenRedirect(
+        string legacyUrl,
+        string expectedLocation)
+    {
+        await pg.ResetDataAsync();
+
+        await using var factory = new UnifiedWebAppFactory(pg.ConnectionString);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
+
+        var resp = await client.GetAsync(legacyUrl);
+        resp.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        resp.Headers.Location?.OriginalString.Should().Be(expectedLocation);
+    }
+
+    private sealed class UnifiedWebAppFactory(string connectionString) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:DefaultConnection"] = connectionString,
+                    ["Email:Smtp:Enabled"] = "false",
+                    ["Sms:Provider"] = "Console",
+                    ["BackgroundServices:Enabled"] = "false",
+                    ["Legal:OperatorName"] = "RentSpot Operator Test Sp. z o.o.",
+                    ["Legal:OperatorAddress"] = "ul. Testowa 1, 00-001 Warszawa",
+                    ["Legal:OperatorNip"] = "PL5250000000",
+                    ["Legal:OperatorEmail"] = "kontakt@rentspot.example.test",
+                    ["Legal:OperatorPhone"] = "+48 22 000 00 00",
+                    ["Legal:PrivacyEmail"] = "iod@rentspot.example.test"
+                });
+            });
+        }
+    }
+}

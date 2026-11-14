@@ -7,7 +7,28 @@ namespace SportRental.Admin.Services.Auth;
 /// </summary>
 public static class SafeReturnUrl
 {
-    public const string ClientFallback = "/_client/";
+    public const string ClientFallback = "/home";
+
+    private static readonly string[] AllowedClientRootPrefixes =
+    [
+        "/home",
+        "/products",
+        "/cart",
+        "/checkout",
+        "/contact",
+        "/map",
+        "/privacy",
+        "/terms",
+        "/reviews",
+        "/select-tenant",
+        "/guest-access",
+        "/account",
+        "/profile",
+        "/my-rentals",
+        "/login",
+        "/register",
+        "/not-found"
+    ];
 
     public static string ResolveLocal(string? returnUrl, string fallback = "/")
     {
@@ -50,16 +71,47 @@ public static class SafeReturnUrl
     public static string ResolveClient(string? returnUrl)
     {
         var candidate = ResolveLocal(returnUrl, ClientFallback);
+
+        // Normalize legacy /_client/* links transparently to root-hosted unified routes
+        if (IsLegacyClientPath(candidate))
+        {
+            var suffix = candidate["/_client".Length..];
+            if (string.IsNullOrEmpty(suffix) || suffix == "/")
+                return ClientFallback;
+
+            if (suffix[0] is '?' or '#')
+                return $"{ClientFallback}{suffix}";
+
+            candidate = ResolveLocal(suffix, ClientFallback);
+        }
+
         return IsClientPath(candidate) ? candidate : ClientFallback;
     }
 
     public static bool IsClientPath(string? returnUrl)
     {
-        if (string.IsNullOrEmpty(returnUrl) ||
-            !returnUrl.StartsWith("/_client", StringComparison.OrdinalIgnoreCase))
-        {
+        if (string.IsNullOrEmpty(returnUrl))
             return false;
+
+        if (IsLegacyClientPath(returnUrl))
+            return true;
+
+        foreach (var prefix in AllowedClientRootPrefixes)
+        {
+            if (returnUrl.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                (returnUrl.Length == prefix.Length || returnUrl[prefix.Length] is '/' or '?' or '#'))
+            {
+                return true;
+            }
         }
+
+        return false;
+    }
+
+    private static bool IsLegacyClientPath(string returnUrl)
+    {
+        if (!returnUrl.StartsWith("/_client", StringComparison.OrdinalIgnoreCase))
+            return false;
 
         return returnUrl.Length == "/_client".Length ||
                returnUrl["/_client".Length] is '/' or '?' or '#';

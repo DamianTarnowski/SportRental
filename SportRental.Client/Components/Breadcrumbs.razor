@@ -50,9 +50,9 @@
         var path = currentRoute.Split(['?', '#'], 2)[0].ToLowerInvariant().Trim('/');
 
         // Zawsze dodaj Home
-        _breadcrumbs.Add(new BreadcrumbItem { Label = "Strona główna", Url = "./" });
+        _breadcrumbs.Add(new BreadcrumbItem { Label = "Strona główna", Url = "home" });
 
-        if (string.IsNullOrEmpty(path))
+        if (string.IsNullOrEmpty(path) || path == "home")
         {
             return; // Jesteśmy na home
         }

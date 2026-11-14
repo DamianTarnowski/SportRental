@@ -1,10 +1,12 @@
 @page "/reviews"
+@rendermode InteractiveAuto
 @using MudBlazor
 @using SportRental.Shared.Models
 @using SportRental.Shared.Services
 @inject IApiService Api
 
 <PageTitle>Opinie klientów — RentSpot</PageTitle>
+<ClientMudProviders />
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-6">
     <MudText Typo="Typo.h4" Class="mb-4">

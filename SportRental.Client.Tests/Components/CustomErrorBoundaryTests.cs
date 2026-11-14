@@ -6,12 +6,12 @@ using SportRental.Client.Components;
 
 namespace SportRental.Client.Tests.Components;
 
-public sealed class CustomErrorBoundaryTests : TestContext
+public sealed class CustomErrorBoundaryTests : AsyncBunitContext
 {
     [Fact]
     public void ErrorView_HidesExceptionDetailsByDefault()
     {
-        var component = RenderComponent<CustomErrorBoundary>(parameters => parameters
+        var component = Render<CustomErrorBoundary>(parameters => parameters
             .AddChildContent<ThrowingComponent>());
 
         component.Markup.Should().Contain("Wystąpił nieoczekiwany błąd");
@@ -23,7 +23,7 @@ public sealed class CustomErrorBoundaryTests : TestContext
     [Fact]
     public void ErrorView_ShowsExceptionDetailsOnlyWhenExplicitlyEnabled()
     {
-        var component = RenderComponent<CustomErrorBoundary>(parameters => parameters
+        var component = Render<CustomErrorBoundary>(parameters => parameters
             .Add(parameter => parameter.ShowDetails, true)
             .AddChildContent<ThrowingComponent>());
 

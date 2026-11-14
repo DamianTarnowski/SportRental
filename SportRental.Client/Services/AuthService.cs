@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Configuration;
 using SportRental.Shared.Legal;
+using SportRental.Shared.Services;
 
 namespace SportRental.Client.Services;
 
@@ -21,7 +22,7 @@ public class AuthService
         _httpClient = httpClient;
         _authStateProvider = authStateProvider;
         _customerSession = customerSession;
-        _apiBaseUrl = (configuration["Api:BaseUrl"] ?? "http://localhost:5001").TrimEnd('/');
+        _apiBaseUrl = (configuration["Api:BaseUrl"] ?? string.Empty).TrimEnd('/');
     }
 
     public async Task<AuthResult> RegisterAsync(string email, string password, string? fullName = null, string? phoneNumber = null, string? documentNumber = null)
@@ -57,9 +58,12 @@ public class AuthService
             if (result.EmailConfirmationRequired)
                 return AuthResult.ConfirmationRequired();
 
-            await ((ApiAuthenticationStateProvider)_authStateProvider).MarkUserAsAuthenticated(
-                result.User?.Id.ToString(),
-                result.User?.Email);
+            if (_authStateProvider is IClientAuthStateNotifier notifier)
+            {
+                await notifier.MarkUserAsAuthenticatedAsync(
+                    result.User?.Id.ToString(),
+                    result.User?.Email);
+            }
 
             return AuthResult.Success();
         }
@@ -73,7 +77,6 @@ public class AuthService
     {
         try
         {
-            // Login nie wymaga tenant ID - użytkownik ma przypisany tenant w bazie
             var response = await _httpClient.PostAsJsonAsync($"{_apiBaseUrl}/api/auth/login", new
             {
                 Email = email,
@@ -86,7 +89,7 @@ public class AuthService
                 {
                     return AuthResult.Failure("Nieprawidłowy email lub hasło");
                 }
-                
+
                 var content = await response.Content.ReadAsStringAsync();
                 if (!string.IsNullOrWhiteSpace(content))
                 {
@@ -108,9 +111,12 @@ public class AuthService
             if (result == null)
                 return AuthResult.Failure("Nieprawidłowa odpowiedź serwera");
 
-            await ((ApiAuthenticationStateProvider)_authStateProvider).MarkUserAsAuthenticated(
-                result.User?.Id.ToString(),
-                result.User?.Email);
+            if (_authStateProvider is IClientAuthStateNotifier notifier)
+            {
+                await notifier.MarkUserAsAuthenticatedAsync(
+                    result.User?.Id.ToString(),
+                    result.User?.Email);
+            }
 
             return AuthResult.Success();
         }
@@ -159,7 +165,14 @@ public class AuthService
     {
         try
         {
-            await ((ApiAuthenticationStateProvider)_authStateProvider).MarkUserAsLoggedOut();
+            if (_authStateProvider is IClientAuthStateNotifier notifier)
+            {
+                await notifier.MarkUserAsLoggedOutAsync();
+            }
+            else
+            {
+                await _httpClient.PostAsync($"{_apiBaseUrl}/api/auth/logout", content: null);
+            }
         }
         finally
         {
@@ -167,8 +180,6 @@ public class AuthService
         }
     }
 
-    // SEC-009: po /auth/login, /auth/register, /auth/guest-session serwer ustawia HttpOnly cookie
-    // i NIE zwraca już JWT w body — stąd brak AccessToken/TokenType w response.
     private record AuthResponse(int ExpiresIn, UserInfo? User, bool EmailConfirmationRequired = false);
     private record UserInfo(Guid Id, string Email, Guid? TenantId, Guid? CustomerId);
     private record ErrorResponse(string Error, string? Code = null);

@@ -9,12 +9,12 @@ namespace SportRental.E2ETests;
 public sealed class ClientReadOnlyTests : ClientReadOnlyTestBase
 {
     private static readonly Regex ProductDetailsPath = new(
-        @"/_client/products/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:[?#]|$)",
+        @"/products/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:[?#]|$)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly (string Route, string Name)[] PublicRoutes =
     [
-        ("/", "home"),
+        ("/home", "home"),
         ("/products", "products"),
         ("/map", "map"),
         ("/reviews", "reviews"),
@@ -150,10 +150,10 @@ public sealed class ClientReadOnlyTests : ClientReadOnlyTestBase
     }
 
     [Test]
-    public async Task LegacyProductsRoute_RedirectsToBundledClient_AndPreservesQuery()
+    public async Task LegacyBundledProductsRoute_RedirectsToUnifiedRoot_AndPreservesQuery()
     {
-        var legacyUrl = new Uri(AdminRoot, "/products?e2e=legacy-readonly").AbsoluteUri;
-        ReportObservation("Navigate legacy route: /products?e2e=<redacted>");
+        var legacyUrl = new Uri(AdminRoot, "/_client/products?e2e=legacy-readonly").AbsoluteUri;
+        ReportObservation("Navigate legacy route: /_client/products?e2e=<redacted>");
 
         var response = await Page.GotoAsync(legacyUrl, new PageGotoOptions
         {
@@ -175,8 +175,8 @@ public sealed class ClientReadOnlyTests : ClientReadOnlyTestBase
         var finalUrl = new Uri(Page.Url);
         Assert.Multiple(() =>
         {
-            Assert.That(finalUrl.AbsolutePath, Is.EqualTo("/_client/products").IgnoreCase,
-                "Legacy /products nie przekierował do katalogu bundlowanego Client WASM.");
+            Assert.That(finalUrl.AbsolutePath, Is.EqualTo("/products").IgnoreCase,
+                "Legacy /_client/products nie przekierował do zunifikowanego katalogu /products.");
             Assert.That(finalUrl.Query, Does.Contain("e2e=legacy-readonly"),
                 "Przekierowanie legacy zgubiło query string.");
         });

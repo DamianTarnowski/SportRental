@@ -1,21 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <StaticWebAssetBasePath>_client</StaticWebAssetBasePath>
-    <!-- Wyłącz generowanie web.config przez dotnet publish - używamy własnego -->
-    <PublishIISAssets>false</PublishIISAssets>
+    <TargetFramework>net11.0</TargetFramework>
+    <NoDefaultLaunchSettingsFile>true</NoDefaultLaunchSettingsFile>
+    <StaticWebAssetProjectMode>Default</StaticWebAssetProjectMode>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Blazored.LocalStorage" Version="4.5.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.0" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
-    <PackageReference Include="MudBlazor" Version="8.15.0" />
+    <PackageReference Include="Blazored.LocalStorage" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="MudBlazor" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,29 +20,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <BlazorWebAssemblyLazyLoad Include="PhoneNumbers.wasm" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Content Update="wwwroot\appsettings.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <!-- Samodzielne outputy i narzędzia frontendu nie są częścią runtime WASM
-         bundlowanego pod /_client. Bez tego ProjectReference propaguje stare
-         katalogi publish-swa/pub do paczki Admin. -->
     <Content Remove="pub\**\*;publish-swa\**\*;node_modules\**\*;*.zip;Dockerfile;nginx.conf;package.json;package-lock.json;postcss.config.js;tailwind.config.js" />
     <None Remove="pub\**\*;publish-swa\**\*;node_modules\**\*;*.zip;Dockerfile;nginx.conf;package.json;package-lock.json;postcss.config.js;tailwind.config.js" />
   </ItemGroup>
-
-  <!--
-    Client WASM nie publikuje się już samodzielnie do żadnego hostingu. Od kwietnia 2026 jedyny
-    aktualizowany endpoint to /_client/ wbudowany w Admin (sradmin.azurewebsites.net/_client/) —
-    deploy idzie przez `dotnet publish SportRental.Admin`, który w swoim targetcie
-    `PublishClientWasmIntoAdmin` wywołuje publish tego projektu i kopiuje output.
-
-    Dawne targety (FixWebConfigAfterPublish dla srclient-blazor App Service + DeployToStaticWebAppAfterPublish
-    dla SWA kind-tree) zostały usunięte — VS Publish trwał kilkanaście minut i wisiał na MSDeploy.
-    Stare hostingi pozostają pod oryginalnymi URL-ami z ostatnim wdrożonym buildem (jako legacy).
-  -->
 
 </Project>

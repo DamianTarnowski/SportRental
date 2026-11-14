@@ -9,7 +9,7 @@ using CartPage = SportRental.Client.Pages.Cart;
 
 namespace SportRental.Client.Tests.Pages;
 
-public sealed class CartTenantGroupingTests : TestContext
+public sealed class CartTenantGroupingTests : AsyncBunitContext
 {
     [Fact]
     public void Cart_GroupsItemsByTenantAndExplainsSeparatePickupsOnDesktopAndMobile()
@@ -67,9 +67,9 @@ public sealed class CartTenantGroupingTests : TestContext
 
         Services.AddSingleton(cartService.Object);
         Services.AddSingleton(api.Object);
-        RenderComponent<MudBlazor.MudPopoverProvider>();
+        Render<MudBlazor.MudPopoverProvider>();
 
-        var component = RenderComponent<CartPage>();
+        var component = Render<CartPage>();
 
         component.WaitForAssertion(() =>
         {

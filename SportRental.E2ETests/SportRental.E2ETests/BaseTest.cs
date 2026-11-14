@@ -9,7 +9,7 @@ public class BaseTest : PageTest
     // Override przez env var dla testów na srental2 albo innym środowisku.
     protected static readonly string AdminUrl =
         Environment.GetEnvironmentVariable("SR_ADMIN_URL") ?? "http://localhost:5001";
-    protected static readonly string BaseUrl = $"{AdminUrl.TrimEnd('/')}/_client";
+    protected static readonly string BaseUrl = AdminUrl.TrimEnd('/');
     protected static readonly string ApiBaseUrl = AdminUrl;
 
     [SetUp]

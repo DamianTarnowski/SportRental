@@ -1,4 +1,5 @@
 @page "/register"
+@rendermode InteractiveAuto
 @layout HomeLayout
 @using SportRental.Client.Services
 @using System.ComponentModel.DataAnnotations
@@ -7,6 +8,7 @@
 @inject ISnackbar Snackbar
 
 <PageTitle>RentSpot — Rejestracja</PageTitle>
+<ClientMudProviders />
 
 <div class="register-page">
     <!-- Background decoration -->
@@ -673,7 +675,7 @@
                 else
                 {
                     Snackbar.Add("Konto utworzono pomyślnie!", Severity.Success);
-                    NavigationManager.NavigateTo("./");
+                    NavigationManager.NavigateTo("home", forceLoad: true);
                 }
             }
             else

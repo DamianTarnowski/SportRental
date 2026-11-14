@@ -98,16 +98,16 @@ public abstract class ClientReadOnlyTestBase : PageTest
         TestContext.AddTestAttachment(reportPath, "Client WASM read-only diagnostics");
     }
 
-    protected string ClientUrl(string route = "/")
+    protected string ClientUrl(string route = "/home")
     {
         var normalized = string.IsNullOrWhiteSpace(route) || route == "/"
-            ? string.Empty
+            ? "home"
             : route.TrimStart('/');
 
-        return new Uri(AdminRoot, $"/_client/{normalized}").AbsoluteUri;
+        return new Uri(AdminRoot, $"/{normalized}").AbsoluteUri;
     }
 
-    protected async Task<IResponse?> OpenClientRouteAsync(string route = "/")
+    protected async Task<IResponse?> OpenClientRouteAsync(string route = "/home")
     {
         var target = ClientUrl(route);
         Report($"Navigate: {SanitizeUrl(target)}");
@@ -151,15 +151,21 @@ public abstract class ClientReadOnlyTestBase : PageTest
     protected void AssertClientLocation(string context)
     {
         var current = new Uri(Page.Url);
-        var staysInClient = current.AbsolutePath.Equals("/_client", StringComparison.OrdinalIgnoreCase)
-                            || current.AbsolutePath.StartsWith("/_client/", StringComparison.OrdinalIgnoreCase);
+        var escapedToAdmin = current.AbsolutePath.StartsWith("/admin", StringComparison.OrdinalIgnoreCase)
+                             || current.AbsolutePath.Equals("/dashboard", StringComparison.OrdinalIgnoreCase)
+                             || current.AbsolutePath.StartsWith("/Account/", StringComparison.OrdinalIgnoreCase);
 
-        Assert.That(staysInClient, Is.True,
-            $"Trasa '{context}' opuściła aplikację Client WASM: {SanitizeUrl(current.AbsoluteUri)}.");
+        Assert.That(escapedToAdmin, Is.False,
+            $"Trasa '{context}' uciekła z widoku klienta do panelu administracyjnego: {SanitizeUrl(current.AbsoluteUri)}.");
     }
 
     protected async Task AssertWasmBootedAsync()
     {
+        await Page.WaitForFunctionAsync(
+            "() => typeof globalThis.Blazor === 'object' && globalThis.Blazor !== null",
+            null,
+            new PageWaitForFunctionOptions { Timeout = 15_000 });
+
         var runtime = await Page.EvaluateAsync<WasmRuntimeState>(
             """
             () => {
@@ -230,8 +236,9 @@ public abstract class ClientReadOnlyTestBase : PageTest
                 continue;
             }
 
-            if (!resolved.AbsolutePath.Equals("/_client", StringComparison.OrdinalIgnoreCase)
-                && !resolved.AbsolutePath.StartsWith("/_client/", StringComparison.OrdinalIgnoreCase))
+            if (resolved.AbsolutePath.StartsWith("/admin", StringComparison.OrdinalIgnoreCase)
+                || resolved.AbsolutePath.Equals("/dashboard", StringComparison.OrdinalIgnoreCase)
+                || resolved.AbsolutePath.StartsWith("/Account/", StringComparison.OrdinalIgnoreCase))
             {
                 if (IsAllowedClientAuthHandoff(resolved.AbsolutePath))
                 {
@@ -247,7 +254,7 @@ public abstract class ClientReadOnlyTestBase : PageTest
             $"Same-origin links checked ({context}): {hrefs.Length}; "
             + $"allowed auth handoffs: {allowedAuthHandoffs.Count}; escaped: {escapedLinks.Count}");
         Assert.That(escapedLinks, Is.Empty,
-            $"Linki na stronie '{context}' wychodzą poza /_client/:\n{string.Join(Environment.NewLine, escapedLinks)}");
+            $"Linki na stronie '{context}' prowadzą nieoczekiwanie do tras administracyjnych:\n{string.Join(Environment.NewLine, escapedLinks)}");
     }
 
     protected async Task AssertNoHorizontalOverflowAsync(string context)

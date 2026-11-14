@@ -16,7 +16,7 @@ using System.Security.Claims;
 
 namespace SportRental.Admin.Tests.Components;
 
-public class EmployeesPageTests : TestContext
+public class EmployeesPageTests : AsyncBunitContext
 {
     private readonly Guid _tenantId = Guid.NewGuid();
     private readonly string _dbName;
@@ -55,7 +55,7 @@ public class EmployeesPageTests : TestContext
         attr.Roles.Should().Contain("SuperAdmin");
     }
 
-    private IRenderedFragment RenderEmployeesWithProviders()
+    private IRenderedComponent<IComponent> RenderEmployeesWithProviders()
     {
         // MudBlazor requires several providers (popover/dialog/snackbar/theme) to be rendered
         // somewhere in the tree before MudSelect/MudDialog components can initialise.

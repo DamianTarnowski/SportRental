@@ -1,4 +1,5 @@
 @page "/guest-access"
+@rendermode InteractiveAuto
 @layout HomeLayout
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Components.Authorization
@@ -11,10 +12,11 @@
 @inject NavigationManager Navigation
 
 <PageTitle>Odzyskaj rezerwacje gościa — RentSpot</PageTitle>
+<ClientMudProviders />
 
 <main class="guest-access-page">
     <section class="guest-access-card" aria-labelledby="guest-access-title">
-        <a href="./" class="guest-access-logo">RentSpot<span>.</span></a>
+        <a href="home" class="guest-access-logo">RentSpot<span>.</span></a>
 
         @if (_isRedeeming)
         {
@@ -104,10 +106,19 @@
     private bool _redeemFailed;
     private string? _error;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnParametersSet()
     {
-        if (!string.IsNullOrWhiteSpace(Token))
+        if (!string.IsNullOrWhiteSpace(Token) && !_redeemFailed)
+            _isRedeeming = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !string.IsNullOrWhiteSpace(Token))
+        {
             await RedeemAsync(Token);
+            StateHasChanged();
+        }
     }
 
     private async Task RequestAccessAsync()
@@ -155,8 +166,10 @@
                 return;
             }
 
-            await ((ApiAuthenticationStateProvider)AuthStateProvider)
-                .MarkUserAsAuthenticated(guest.CustomerId.ToString(), guest.Email);
+            if (AuthStateProvider is IClientAuthStateNotifier authNotifier)
+            {
+                await authNotifier.MarkUserAsAuthenticatedAsync(guest.CustomerId.ToString(), guest.Email);
+            }
             await CustomerSession.SetCustomerAsync(new CustomerDto
             {
                 Id = guest.CustomerId,

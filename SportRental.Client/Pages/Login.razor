@@ -1,4 +1,5 @@
 @page "/login"
+@rendermode InteractiveAuto
 @layout HomeLayout
 @using SportRental.Client.Services
 @using SportRental.Shared.Legal
@@ -9,6 +10,7 @@
 @inject IConfiguration Configuration
 
 <PageTitle>RentSpot — Logowanie</PageTitle>
+<ClientMudProviders />
 
 <div class="login-page">
     <!-- Background decoration -->
@@ -670,8 +672,7 @@
     }
 
     private string ApiBaseUrl =>
-        (Configuration["Api:BaseUrl"] ?? new Uri(NavigationManager.BaseUri).GetLeftPart(UriPartial.Authority))
-        .TrimEnd('/');
+        ApiBaseUrlResolver.Resolve(NavigationManager.BaseUri, Configuration["Api:BaseUrl"]);
 
     private string ForgotPasswordUrl => $"{ApiBaseUrl}/Account/ForgotPassword";
 
@@ -689,7 +690,7 @@
             if (result.Succeeded)
             {
                 Snackbar.Add("Zalogowano pomyślnie!", Severity.Success);
-                NavigationManager.NavigateTo(SafeClientNavigation.NormalizeRelativeReturnUrl(ReturnUrl));
+                NavigationManager.NavigateTo(SafeClientNavigation.NormalizeRelativeReturnUrl(ReturnUrl), forceLoad: true);
             }
             else
             {

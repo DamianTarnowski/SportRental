@@ -1,4 +1,5 @@
 @page "/account"
+@rendermode InteractiveAuto
 @using Microsoft.AspNetCore.Components.Authorization
 @using SportRental.Shared.Models
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
@@ -7,6 +8,7 @@
 @inject IConfiguration Config
 
 <PageTitle>Moje konto — RentSpot</PageTitle>
+<ClientMudProviders />
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-8">
     <MudPaper Elevation="4" Class="pa-8">
@@ -92,17 +94,19 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var apiBase = (Config["Api:BaseUrl"] ?? "").TrimEnd('/');
-        if (string.IsNullOrEmpty(apiBase)) return;
+        var apiBase = (Config["Api:BaseUrl"] ?? string.Empty).TrimEnd('/');
         try
         {
-            var resp = await Http.GetAsync($"{apiBase}/api/customers/me/trust");
+            var url = string.IsNullOrEmpty(apiBase)
+                ? "/api/customers/me/trust"
+                : $"{apiBase}/api/customers/me/trust";
+            var resp = await Http.GetAsync(url);
             if (resp.IsSuccessStatusCode)
             {
                 _trust = await resp.Content.ReadFromJsonAsync<CustomerTrustSummaryDto>();
             }
         }
-        catch { /* tichy fallback — bez statusu */ }
+        catch { /* cichy fallback — bez statusu */ }
     }
 
     private string GetAccountManagementUrl(string path) =>

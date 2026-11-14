@@ -583,6 +583,7 @@ run-logs/
 output/
 test2/
 tmp/
+**/pub/
 .claude/*.lock
 .claude/settings.local.json
 -files --others --exclude-standard

@@ -15,7 +15,8 @@ public class CartService : ICartService
     private static readonly TimeSpan DefaultRefreshBeforeExpiry = TimeSpan.FromMinutes(2);
     private IReadOnlyCollection<Guid> _lastUnavailableProducts = Array.Empty<Guid>();
     private string? _holdSessionId;
-    private readonly Task _loadTask;
+    private Task _loadTask;
+    private bool _storageLoaded;
 
     public event EventHandler? CartChanged;
 
@@ -26,19 +27,31 @@ public class CartService : ICartService
         _loadTask = LoadCartFromStorageAsync();
     }
 
+    public Task EnsureLoadedAsync()
+    {
+        if (_storageLoaded)
+            return Task.CompletedTask;
+
+        if (!_loadTask.IsCompleted)
+            return _loadTask;
+
+        _loadTask = LoadCartFromStorageAsync();
+        return _loadTask;
+    }
+
     public async Task<string> GetHoldSessionIdAsync()
     {
         if (!string.IsNullOrWhiteSpace(_holdSessionId)) return _holdSessionId!;
         try
         {
-            var existing = await _jsRuntime.InvokeAsync<string?>("localStorage.getItem", HOLD_SESSION_KEY);
+            var existing = await _jsRuntime.InvokeAsync<string?>("localStorage.getItem", new object?[] { HOLD_SESSION_KEY });
             if (!string.IsNullOrWhiteSpace(existing))
             {
                 _holdSessionId = existing;
                 return existing;
             }
             var fresh = Guid.NewGuid().ToString("N");
-            await _jsRuntime.InvokeVoidAsync("localStorage.setItem", HOLD_SESSION_KEY, fresh);
+            await _jsRuntime.InvokeVoidAsync("localStorage.setItem", new object?[] { HOLD_SESSION_KEY, fresh });
             _holdSessionId = fresh;
             return fresh;
         }
@@ -55,7 +68,7 @@ public class CartService : ICartService
 
     public async Task AddToCartAsync(ProductDto product, int quantity = 1, DateTime? startDate = null, DateTime? endDate = null)
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         if (quantity <= 0)
             throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be greater than zero.");
         if (startDate.HasValue && endDate.HasValue && endDate <= startDate)
@@ -102,7 +115,7 @@ public class CartService : ICartService
 
     public async Task RemoveFromCartAsync(Guid productId)
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         // Release hold if exists
         var item = _cart.Items.FirstOrDefault(i => i.ProductId == productId);
         if (item?.HoldId is Guid hid)
@@ -116,7 +129,7 @@ public class CartService : ICartService
 
     public async Task UpdateQuantityAsync(Guid productId, int quantity)
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         var item = _cart.Items.FirstOrDefault(i => i.ProductId == productId);
         if (item?.HoldId is Guid holdId)
         {
@@ -133,7 +146,7 @@ public class CartService : ICartService
 
     public async Task UpdateDatesAsync(Guid productId, DateTime startDate, DateTime endDate)
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         var item = _cart.Items.FirstOrDefault(i => i.ProductId == productId);
         if (item != null)
         {
@@ -154,7 +167,7 @@ public class CartService : ICartService
 
     public async Task UpdateRentalTypeAsync(Guid productId, Models.RentalTypeDto rentalType, int? hoursRented)
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         var item = _cart.Items.FirstOrDefault(i => i.ProductId == productId);
         if (item != null)
         {
@@ -172,7 +185,7 @@ public class CartService : ICartService
         Models.RentalTypeDto rentalType,
         int? hoursRented)
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         if (tenantId == Guid.Empty)
             throw new ArgumentException("TenantId is required.", nameof(tenantId));
         if (endDate <= startDate)
@@ -204,7 +217,7 @@ public class CartService : ICartService
 
     public async Task ClearCartAsync()
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         // Release all holds
         foreach (var it in _cart.Items)
         {
@@ -220,7 +233,7 @@ public class CartService : ICartService
 
     public async Task<bool> ValidateAvailabilityAsync()
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         _lastUnavailableProducts = Array.Empty<Guid>();
 
         if (_cart.Items.Count == 0)
@@ -258,7 +271,7 @@ public class CartService : ICartService
 
     public async Task<bool> EnsureHoldsAsync()
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         LastHoldError = null;
         var success = true;
         var nowUtc = DateTime.UtcNow;
@@ -312,7 +325,7 @@ public class CartService : ICartService
 
     public async Task RefreshHoldsIfNeededAsync(TimeSpan? beforeExpiry = null)
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         var threshold = beforeExpiry ?? DefaultRefreshBeforeExpiry;
         var nowUtc = DateTime.UtcNow;
         var success = true;
@@ -346,7 +359,7 @@ public class CartService : ICartService
         IReadOnlyCollection<Guid> holdIds,
         DateTime expiresAtUtc)
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         if (holdIds.Count == 0)
             return;
 
@@ -370,7 +383,7 @@ public class CartService : ICartService
 
     public async Task ReleaseHoldAsync(Guid productId)
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         var it = _cart.Items.FirstOrDefault(i => i.ProductId == productId);
         if (it?.HoldId is Guid hid)
         {
@@ -390,7 +403,7 @@ public class CartService : ICartService
 
     public async Task ReleaseAllHoldsAsync()
     {
-        await _loadTask;
+        await EnsureLoadedAsync();
         foreach (var it in _cart.Items)
         {
             if (it.HoldId is Guid hid)
@@ -409,7 +422,7 @@ public class CartService : ICartService
         try
         {
             var json = JsonSerializer.Serialize(_cart);
-            await _jsRuntime.InvokeVoidAsync("localStorage.setItem", CART_KEY, json);
+            await _jsRuntime.InvokeVoidAsync("localStorage.setItem", new object?[] { CART_KEY, json });
         }
         catch (Exception)
         {
@@ -421,11 +434,12 @@ public class CartService : ICartService
     {
         try
         {
-            var json = await _jsRuntime.InvokeAsync<string>("localStorage.getItem", CART_KEY);
+            var json = await _jsRuntime.InvokeAsync<string?>("localStorage.getItem", new object?[] { CART_KEY });
+            _storageLoaded = true;
             if (!string.IsNullOrEmpty(json))
             {
                 var cart = JsonSerializer.Deserialize<Cart>(json);
-                if (cart != null)
+                if (cart != null && _cart.Items.Count == 0)
                 {
                     _cart = cart;
                     await HydrateTenantMetadataAsync();
@@ -435,8 +449,8 @@ public class CartService : ICartService
         }
         catch (Exception)
         {
-            // Handle JS interop errors silently
-            _cart = new Cart();
+            // JS interop may be unavailable during SSR prerendering; EnsureLoadedAsync retries on first interactive render
+            // without wiping any items already added in-memory.
         }
     }
 

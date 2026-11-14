@@ -6,6 +6,7 @@ public interface ICartService
 {
     event EventHandler? CartChanged;
     Cart GetCart();
+    Task EnsureLoadedAsync() => Task.CompletedTask;
     IReadOnlyCollection<Guid> LastUnavailableProductIds { get; }
     string? LastHoldError { get; }
     Task AddToCartAsync(ProductDto product, int quantity = 1, DateTime? startDate = null, DateTime? endDate = null);

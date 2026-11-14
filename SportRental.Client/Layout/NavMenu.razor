@@ -14,7 +14,7 @@
 
 <nav aria-label="@AriaLabel">
     <!-- Main Navigation -->
-    <NavLink href="./" Match="NavLinkMatch.All" class="sr-sidebar-link" ActiveClass="active" @onclick="HandleNavigation">
+    <NavLink href="home" Match="NavLinkMatch.All" class="sr-sidebar-link" ActiveClass="active" @onclick="HandleNavigation">
         <span class="sr-sidebar-link-icon"><Icon Name="home" /></span>
         <span>Strona główna</span>
     </NavLink>
@@ -133,8 +133,7 @@
     private bool _isLoggingOut;
 
     private string ApiBaseUrl =>
-        (Configuration["Api:BaseUrl"] ?? new Uri(Navigation.BaseUri).GetLeftPart(UriPartial.Authority))
-        .TrimEnd('/');
+        ApiBaseUrlResolver.Resolve(Navigation.BaseUri, Configuration["Api:BaseUrl"]);
 
     private string OwnerPanelUrl => $"{ApiBaseUrl}/dashboard";
 
@@ -231,8 +230,7 @@
             
             _customer = null;
             _isAuthenticated = false;
-            Snackbar.Add("Wylogowano.", Severity.Info);
-            Navigation.NavigateTo("./", true);
+            Navigation.NavigateTo("home", true);
         }
         finally
         {

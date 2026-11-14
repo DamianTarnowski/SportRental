@@ -1,4 +1,5 @@
 @page "/my-rentals"
+@rendermode InteractiveAuto
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using SportRental.Client.Components
 @using SportRental.Client.Helpers
@@ -13,6 +14,7 @@
 @implements IAsyncDisposable
 
 <PageTitle>Moje wypożyczenia — RentSpot</PageTitle>
+<ClientMudProviders />
 
 @* ============================================
    MOBILE UI - Compact rental cards

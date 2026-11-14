@@ -31,10 +31,10 @@ namespace SportRental.Admin.Api
     {
         private static void MapCatalogAndTenantEndpoints(RouteGroupBuilder api)
         {
-            api.MapGet("/products", [AllowAnonymous] async (
+            api.MapGet("/products", [AllowAnonymous] (
                 HttpRequest request,
-                IDbContextFactory<ApplicationDbContext> dbFactory, 
-                int? page, 
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                int? page,
                 int? pageSize,
                 string? search,
                 string? category,
@@ -48,6 +48,51 @@ namespace SportRental.Admin.Api
                 string? sort,
                 double? userLat,
                 double? userLon) =>
+                GetProductsResultAsync(request, dbFactory, page, pageSize, search, category, city, voivodeship, tenant, tenantId, minPrice, maxPrice, available, sort, userLat, userLon));
+
+            api.MapGet("/products/facets", [AllowAnonymous] (
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                CancellationToken ct) =>
+                GetProductFacetsResultAsync(dbFactory, ct));
+
+            api.MapGet("/products/{id:guid}", [AllowAnonymous] (
+                HttpRequest request,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                Guid id,
+                CancellationToken ct) =>
+                GetProductByIdResultAsync(request, dbFactory, id, ct));
+
+            api.MapGet("/tenants", [AllowAnonymous] (
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                CancellationToken ct) =>
+                GetTenantsResultAsync(dbFactory, ct));
+
+            api.MapGet("/tenants/locations", [AllowAnonymous] (
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                CancellationToken ct) =>
+                GetTenantLocationsResultAsync(dbFactory, ct));
+
+            MapCatalogPostEndpoints(api);
+        }
+
+        internal static async Task<IResult> GetProductsResultAsync(
+            HttpRequest request,
+            IDbContextFactory<ApplicationDbContext> dbFactory,
+            int? page,
+            int? pageSize,
+            string? search,
+            string? category,
+            string? city,
+            string? voivodeship,
+            string? tenant,
+            Guid? tenantId,
+            decimal? minPrice,
+            decimal? maxPrice,
+            bool? available,
+            string? sort,
+            double? userLat,
+            double? userLon)
+        {
             {
                 await using var db = await dbFactory.CreateDbContextAsync();
                 var catalogTenantId = ResolvePublicCatalogTenantId(request, tenantId);
@@ -219,13 +264,13 @@ namespace SportRental.Admin.Api
                     AveragePrice = Math.Round(averagePrice, 2),
                     MinimumPrice = minimumPrice
                 });
-            });
+            }
+        }
 
-            // GET /api/products/facets - lekkie opcje filtrów i statystyki marketplace.
-            // Klient nie musi pobierać wszystkich stron produktów przed pokazaniem katalogu.
-            api.MapGet("/products/facets", [AllowAnonymous] async (
-                IDbContextFactory<ApplicationDbContext> dbFactory,
-                CancellationToken ct) =>
+        internal static async Task<IResult> GetProductFacetsResultAsync(
+            IDbContextFactory<ApplicationDbContext> dbFactory,
+            CancellationToken ct = default)
+        {
             {
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
                 var rows = await db.Products
@@ -301,14 +346,15 @@ namespace SportRental.Admin.Api
                     MaximumPrice = prices.Count > 0 ? prices.Max() : 0m,
                     AveragePrice = prices.Count > 0 ? Math.Round(prices.Average(), 2) : 0m
                 });
-            });
+            }
+        }
 
-            // GET /api/products/{id} - pojedynczy produkt
-            api.MapGet("/products/{id:guid}", [AllowAnonymous] async (
-                HttpRequest request,
-                IDbContextFactory<ApplicationDbContext> dbFactory,
-                Guid id,
-                CancellationToken ct) =>
+        internal static async Task<IResult> GetProductByIdResultAsync(
+            HttpRequest request,
+            IDbContextFactory<ApplicationDbContext> dbFactory,
+            Guid id,
+            CancellationToken ct = default)
+        {
             {
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
                 var catalogTenantId = ResolvePublicCatalogTenantId(request);
@@ -378,12 +424,13 @@ namespace SportRental.Admin.Api
                     City = LegacyPublicTextNormalizer.Normalize(product.City),
                     Voivodeship = LegacyPublicTextNormalizer.Normalize(product.Voivodeship)
                 });
-            });
+            }
+        }
 
-            // GET /api/tenants - lista wszystkich wypożyczalni z produktami
-            api.MapGet("/tenants", [AllowAnonymous] async (
-                IDbContextFactory<ApplicationDbContext> dbFactory,
-                CancellationToken ct) =>
+        internal static async Task<IResult> GetTenantsResultAsync(
+            IDbContextFactory<ApplicationDbContext> dbFactory,
+            CancellationToken ct = default)
+        {
             {
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
                 db.SetTenant(null); // Globalny dostęp
@@ -435,12 +482,13 @@ namespace SportRental.Admin.Api
                 }).ToList();
 
                 return Results.Ok(result);
-            });
+            }
+        }
 
-            // GET /api/tenants/locations - lokalizacje wypożyczalni (dla mapy)
-            api.MapGet("/tenants/locations", [AllowAnonymous] async (
-                IDbContextFactory<ApplicationDbContext> dbFactory,
-                CancellationToken ct) =>
+        internal static async Task<IResult> GetTenantLocationsResultAsync(
+            IDbContextFactory<ApplicationDbContext> dbFactory,
+            CancellationToken ct = default)
+        {
             {
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
 
@@ -511,8 +559,11 @@ namespace SportRental.Admin.Api
                 }).ToList();
 
                 return Results.Ok(locations);
-            });
+            }
+        }
 
+        private static void MapCatalogPostEndpoints(RouteGroupBuilder api)
+        {
             // POST /api/contact - publiczny formularz kontaktowy klienta do wybranej wypożyczalni.
             api.MapPost("/contact", [AllowAnonymous] async (
                 SharedModels.ContactMessageRequest req,

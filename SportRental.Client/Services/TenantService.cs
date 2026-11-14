@@ -1,5 +1,6 @@
-using Blazored.LocalStorage;
 using System.Net.Http.Json;
+using Blazored.LocalStorage;
+using Microsoft.JSInterop;
 
 namespace SportRental.Client.Services;
 
@@ -24,24 +25,51 @@ public class TenantService
 
     public async Task<string?> GetSelectedTenantIdAsync()
     {
-        return await _localStorage.GetItemAsync<string>(TENANT_KEY);
+        try
+        {
+            return await _localStorage.GetItemAsync<string>(TENANT_KEY);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException)
+        {
+            // During Static SSR / Pass 1 prerendering, browser localStorage is not connected yet.
+            return null;
+        }
     }
 
     public async Task<string?> GetSelectedTenantNameAsync()
     {
-        return await _localStorage.GetItemAsync<string>(TENANT_NAME_KEY);
+        try
+        {
+            return await _localStorage.GetItemAsync<string>(TENANT_NAME_KEY);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException)
+        {
+            return null;
+        }
     }
 
     public async Task SetSelectedTenantAsync(string tenantId, string tenantName)
     {
-        await _localStorage.SetItemAsync(TENANT_KEY, tenantId);
-        await _localStorage.SetItemAsync(TENANT_NAME_KEY, tenantName);
+        try
+        {
+            await _localStorage.SetItemAsync(TENANT_KEY, tenantId);
+            await _localStorage.SetItemAsync(TENANT_NAME_KEY, tenantName);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException)
+        {
+        }
     }
 
     public async Task ClearSelectedTenantAsync()
     {
-        await _localStorage.RemoveItemAsync(TENANT_KEY);
-        await _localStorage.RemoveItemAsync(TENANT_NAME_KEY);
+        try
+        {
+            await _localStorage.RemoveItemAsync(TENANT_KEY);
+            await _localStorage.RemoveItemAsync(TENANT_NAME_KEY);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException)
+        {
+        }
     }
 }
 

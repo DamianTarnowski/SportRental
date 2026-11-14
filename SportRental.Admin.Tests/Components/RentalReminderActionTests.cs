@@ -1,5 +1,6 @@
 using Bunit;
 using FluentAssertions;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 using MudBlazor.Services;
@@ -7,7 +8,7 @@ using SportRental.Admin.Components.Shared;
 
 namespace SportRental.Admin.Tests.Components;
 
-public class RentalReminderActionTests : TestContext
+public class RentalReminderActionTests : AsyncBunitContext
 {
     public RentalReminderActionTests()
     {
@@ -41,7 +42,7 @@ public class RentalReminderActionTests : TestContext
         ContrastRatio("#FFFFFF", "#1B5E20").Should().BeGreaterThanOrEqualTo(7d);
     }
 
-    private IRenderedFragment RenderAction(bool wasSent) => Render(builder =>
+    private IRenderedComponent<IComponent> RenderAction(bool wasSent) => Render(builder =>
     {
         builder.OpenComponent<MudPopoverProvider>(0);
         builder.CloseComponent();

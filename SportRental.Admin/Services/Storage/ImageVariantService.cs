@@ -1,60 +1,68 @@
 using Microsoft.Extensions.Configuration;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Processing;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Formats.Webp;
+using SkiaSharp;
 
-namespace SportRental.Admin.Services.Storage
+namespace SportRental.Admin.Services.Storage;
+
+public sealed class ImageVariantService
 {
-    public sealed class ImageVariantService
+    private readonly IFileStorage _storage;
+    private readonly ILogger<ImageVariantService> _logger;
+
+    private static readonly int[] ImageWidths = [400, 800, 1280];
+
+    public ImageVariantService(IFileStorage storage, IConfiguration config, ILogger<ImageVariantService> logger)
     {
-        private readonly IFileStorage _storage;
-        private readonly ILogger<ImageVariantService> _logger;
+        _storage = storage;
+        _logger = logger;
+    }
 
-        // Responsive image sizes for different devices
-        private static readonly int[] ImageWidths = new[] { 400, 800, 1280 };
+    public async Task<(string basePath, string defaultUrl, Dictionary<int, string> variants)> SaveProductImageAsync(
+        Guid tenantId,
+        Guid productId,
+        string fileName,
+        Stream content,
+        CancellationToken ct = default)
+    {
+        var ext = Path.GetExtension(fileName).ToLowerInvariant();
+        const int version = 1;
+        var basePath = $"images/products/{tenantId}/{productId}/v{version}";
 
-        public ImageVariantService(IFileStorage storage, IConfiguration config, ILogger<ImageVariantService> logger)
+        await using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, ct);
+        var rawBytes = buffer.ToArray();
+        if (rawBytes.Length == 0)
         {
-            _storage = storage;
-            _logger = logger;
+            throw new InvalidDataException("Image stream is empty.");
         }
 
-        public async Task<(string basePath, string defaultUrl, Dictionary<int, string> variants)> SaveProductImageAsync(
-            Guid tenantId, 
-            Guid productId, 
-            string fileName, 
-            Stream content, 
-            CancellationToken ct = default)
+        using var skData = SKData.CreateCopy(rawBytes);
+        using var codec = SKCodec.Create(skData)
+            ?? throw new InvalidDataException("Unsupported or corrupted image format.");
+        using var decoded = SKBitmap.Decode(codec)
+            ?? throw new InvalidDataException("Failed to decode image bitmap.");
+        using var image = ApplyExifOrientation(decoded, codec.EncodedOrigin, out var ownsOriented);
+
+        try
         {
-            var ext = Path.GetExtension(fileName).ToLowerInvariant();
-            var version = 1;
-            var basePath = $"images/products/{tenantId}/{productId}/v{version}";
-            
-            // Load image
-            using var image = await Image.LoadAsync(content, ct);
             var originalWidth = image.Width;
             var originalHeight = image.Height;
-            
-            _logger.LogInformation("Loaded image: {Width}x{Height}", originalWidth, originalHeight);
-
-            // Save original
-            var originalPath = $"{basePath}/original{ext}";
-            using (var originalStream = new MemoryStream())
+            if (originalWidth <= 0 || originalHeight <= 0)
             {
-                await SaveImageToStreamAsync(image, originalStream, ext);
-                var originalBytes = originalStream.ToArray();
-                await _storage.SaveAsync(originalPath, originalBytes, ct);
-                _logger.LogInformation("Saved original: {Path}, Size: {Size}KB", originalPath, originalBytes.Length / 1024);
+                throw new InvalidDataException("Image dimensions must be positive.");
             }
 
-            // Create and save variants
+            _logger.LogInformation("Loaded image: {Width}x{Height}", originalWidth, originalHeight);
+
+            var originalPath = $"{basePath}/original{ext}";
+            var originalBytes = EncodeBitmap(image, ext);
+            await _storage.SaveAsync(originalPath, originalBytes, ct);
+            _logger.LogInformation("Saved original: {Path}, Size: {Size}KB", originalPath, originalBytes.Length / 1024);
+
             var variants = new Dictionary<int, string>();
-            string defaultUrl = string.Empty;
+            var defaultUrl = string.Empty;
 
             foreach (var width in ImageWidths)
             {
-                // Skip if original is smaller than target width
                 if (originalWidth <= width && width != 800)
                 {
                     _logger.LogInformation("Skipping variant w{Width} (original is {OriginalWidth}px)", width, originalWidth);
@@ -62,69 +70,114 @@ namespace SportRental.Admin.Services.Storage
                 }
 
                 var variantPath = $"{basePath}/w{width}{ext}";
-                
-                // Clone image for resizing
-                using var resized = image.Clone(ctx =>
-                {
-                    // Calculate height maintaining aspect ratio
-                    var targetHeight = (int)(originalHeight * ((double)width / originalWidth));
-                    ctx.Resize(new ResizeOptions
-                    {
-                        Size = new Size(width, targetHeight),
-                        Mode = ResizeMode.Max,
-                        Sampler = KnownResamplers.Lanczos3 // High quality resampling
-                    });
-                });
+                var targetHeight = Math.Max(1, (int)Math.Round(originalHeight * ((double)width / originalWidth)));
+                var targetInfo = new SKImageInfo(width, targetHeight, image.ColorType, image.AlphaType);
 
-                using (var variantStream = new MemoryStream())
-                {
-                    await SaveImageToStreamAsync(resized, variantStream, ext);
-                    var variantBytes = variantStream.ToArray();
-                    var variantUrl = await _storage.SaveAsync(variantPath, variantBytes, ct);
-                    variants[width] = variantUrl;
-                    
-                    _logger.LogInformation("Saved variant w{Width}: {Path}, Size: {Size}KB", 
-                        width, variantPath, variantBytes.Length / 1024);
+                using var resized = image.Resize(targetInfo, SKFilterQuality.High)
+                    ?? throw new InvalidOperationException($"Failed to resize image to {width}x{targetHeight}.");
 
-                    // Use w800 as default
-                    if (width == 800)
-                    {
-                        defaultUrl = variantUrl;
-                    }
+                var variantBytes = EncodeBitmap(resized, ext);
+                var variantUrl = await _storage.SaveAsync(variantPath, variantBytes, ct);
+                variants[width] = variantUrl;
+
+                _logger.LogInformation(
+                    "Saved variant w{Width}: {Path}, Size: {Size}KB",
+                    width,
+                    variantPath,
+                    variantBytes.Length / 1024);
+
+                if (width == 800)
+                {
+                    defaultUrl = variantUrl;
                 }
             }
 
-            // If no w800 was created (image too small), use original
-            if (string.IsNullOrEmpty(defaultUrl) && variants.Any())
+            if (string.IsNullOrEmpty(defaultUrl) && variants.Count > 0)
             {
                 defaultUrl = variants.Values.First();
             }
 
             return (basePath, defaultUrl, variants);
         }
-
-        private static async Task SaveImageToStreamAsync(Image image, Stream stream, string extension)
+        finally
         {
-            // Save with appropriate format and quality
-            if (extension == ".jpg" || extension == ".jpeg")
+            if (ownsOriented && !ReferenceEquals(image, decoded))
             {
-                await image.SaveAsJpegAsync(stream, new JpegEncoder { Quality = 85 });
-            }
-            else if (extension == ".webp")
-            {
-                await image.SaveAsWebpAsync(stream, new WebpEncoder { Quality = 85 });
-            }
-            else if (extension == ".png")
-            {
-                await image.SaveAsPngAsync(stream);
-            }
-            else
-            {
-                // Default to JPEG
-                await image.SaveAsJpegAsync(stream, new JpegEncoder { Quality = 85 });
+                image.Dispose();
             }
         }
     }
+
+    private static byte[] EncodeBitmap(SKBitmap bitmap, string extension)
+    {
+        var (format, quality) = extension switch
+        {
+            ".jpg" or ".jpeg" => (SKEncodedImageFormat.Jpeg, 85),
+            ".webp" => (SKEncodedImageFormat.Webp, 85),
+            ".png" => (SKEncodedImageFormat.Png, 100),
+            _ => (SKEncodedImageFormat.Jpeg, 85)
+        };
+
+        using var skImage = SKImage.FromBitmap(bitmap);
+        using var encoded = skImage.Encode(format, quality)
+            ?? throw new InvalidOperationException($"Failed to encode image as {format}.");
+        return encoded.ToArray();
+    }
+
+    private static SKBitmap ApplyExifOrientation(SKBitmap source, SKEncodedOrigin origin, out bool ownsResult)
+    {
+        if (origin is SKEncodedOrigin.TopLeft or (SKEncodedOrigin)0)
+        {
+            ownsResult = false;
+            return source;
+        }
+
+        var swapDimensions = origin is SKEncodedOrigin.LeftTop
+            or SKEncodedOrigin.RightTop
+            or SKEncodedOrigin.RightBottom
+            or SKEncodedOrigin.LeftBottom;
+
+        var targetWidth = swapDimensions ? source.Height : source.Width;
+        var targetHeight = swapDimensions ? source.Width : source.Height;
+        var oriented = new SKBitmap(targetWidth, targetHeight, source.ColorType, source.AlphaType);
+
+        using var canvas = new SKCanvas(oriented);
+        canvas.Clear(SKColors.Transparent);
+
+        switch (origin)
+        {
+            case SKEncodedOrigin.TopRight:
+                canvas.Scale(-1, 1, targetWidth / 2f, 0);
+                break;
+            case SKEncodedOrigin.BottomRight:
+                canvas.RotateDegrees(180, targetWidth / 2f, targetHeight / 2f);
+                break;
+            case SKEncodedOrigin.BottomLeft:
+                canvas.Scale(1, -1, 0, targetHeight / 2f);
+                break;
+            case SKEncodedOrigin.LeftTop:
+                canvas.Translate(0, targetHeight);
+                canvas.RotateDegrees(270);
+                canvas.Scale(-1, 1, source.Width / 2f, 0);
+                break;
+            case SKEncodedOrigin.RightTop:
+                canvas.Translate(targetWidth, 0);
+                canvas.RotateDegrees(90);
+                break;
+            case SKEncodedOrigin.RightBottom:
+                canvas.Translate(targetWidth, 0);
+                canvas.RotateDegrees(90);
+                canvas.Scale(-1, 1, source.Width / 2f, 0);
+                break;
+            case SKEncodedOrigin.LeftBottom:
+                canvas.Translate(0, targetHeight);
+                canvas.RotateDegrees(270);
+                break;
+        }
+
+        canvas.DrawBitmap(source, 0, 0);
+        canvas.Flush();
+        ownsResult = true;
+        return oriented;
+    }
 }
-
-

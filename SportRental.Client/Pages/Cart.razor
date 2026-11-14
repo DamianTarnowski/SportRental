@@ -1,4 +1,5 @@
 @page "/cart"
+@rendermode InteractiveAuto
 @using SportRental.Shared.Models
 @using SportRental.Shared.Services
 @inject ICartService CartService
@@ -9,6 +10,7 @@
 @implements IAsyncDisposable
 
 <PageTitle>Koszyk — RentSpot</PageTitle>
+<ClientMudProviders />
 
 @* ============================================
    MOBILE UI - Compact cart view
@@ -464,9 +466,12 @@ else
     {
         if (firstRender)
         {
+            await CartService.EnsureLoadedAsync();
+            _cart = CartService.GetCart();
             _dotNetRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
             await RefreshQuoteAsync();
+            StateHasChanged();
         }
     }
     

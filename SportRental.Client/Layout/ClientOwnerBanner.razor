@@ -1,0 +1,47 @@
+@rendermode InteractiveAuto
+@using SportRental.Client.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IConfiguration Configuration
+@implements IDisposable
+
+@if (_isOwnerOrAdmin)
+{
+    <div class="sr-owner-banner" role="note">
+        <Icon Name="briefcase" Size="18" />
+        <span class="sr-owner-banner-text">Przeglądasz aplikację klienta jako właściciel.</span>
+        <a href="@OwnerPanelUrl" rel="external" class="sr-owner-banner-link">Wróć do panelu właściciela</a>
+    </div>
+}
+
+@code {
+    private bool _isOwnerOrAdmin;
+
+    private string OwnerPanelUrl =>
+        $"{ApiBaseUrlResolver.Resolve(Navigation.BaseUri, Configuration["Api:BaseUrl"])}/dashboard";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await UpdateAsync();
+        AuthStateProvider.AuthenticationStateChanged += OnAuthStateChanged;
+    }
+
+    private async void OnAuthStateChanged(Task<AuthenticationState> task)
+    {
+        await UpdateAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task UpdateAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _isOwnerOrAdmin = state.User.Identity?.IsAuthenticated == true &&
+            (state.User.IsInRole("Owner") || state.User.IsInRole("SuperAdmin"));
+    }
+
+    public void Dispose()
+    {
+        AuthStateProvider.AuthenticationStateChanged -= OnAuthStateChanged;
+    }
+}

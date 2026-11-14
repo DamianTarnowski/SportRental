@@ -415,12 +415,45 @@ namespace SportRental.Admin.Api
             });
 
             // GET /api/tenants/{tenantId}/reviews — publiczna lista opinii dla tenanta.
-            api.MapGet("/tenants/{tenantId:guid}/reviews", [AllowAnonymous] async (
+            api.MapGet("/tenants/{tenantId:guid}/reviews", [AllowAnonymous] (
                 IDbContextFactory<ApplicationDbContext> dbFactory,
                 Guid tenantId,
                 int? page,
                 int? pageSize,
                 CancellationToken ct) =>
+                GetTenantReviewsResultAsync(dbFactory, tenantId, page, pageSize, ct));
+
+            // GET /api/tenants/{tenantId}/reviews/summary — średnie i łączna liczba opinii.
+            api.MapGet("/tenants/{tenantId:guid}/reviews/summary", [AllowAnonymous] (
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                Guid tenantId,
+                CancellationToken ct) =>
+                GetTenantReviewSummaryResultAsync(dbFactory, tenantId, ct));
+
+            // GET /api/reviews — publiczna globalna lista opinii (wszystkich tenantów).
+            api.MapGet("/reviews", [AllowAnonymous] (
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                int? page,
+                int? pageSize,
+                CancellationToken ct) =>
+                GetReviewsResultAsync(dbFactory, page, pageSize, ct));
+
+            // GET /api/reviews/summary — agregat globalny wszystkich opinii.
+            api.MapGet("/reviews/summary", [AllowAnonymous] (
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                CancellationToken ct) =>
+                GetReviewSummaryResultAsync(dbFactory, ct));
+
+            MapReviewOptOutEndpoint(api);
+        }
+
+        internal static async Task<IResult> GetTenantReviewsResultAsync(
+            IDbContextFactory<ApplicationDbContext> dbFactory,
+            Guid tenantId,
+            int? page,
+            int? pageSize,
+            CancellationToken ct = default)
+        {
             {
                 var take = Math.Clamp(pageSize ?? 20, 1, 100);
                 var skip = Math.Max(0, ((page ?? 1) - 1) * take);
@@ -471,13 +504,14 @@ namespace SportRental.Admin.Api
                 }).ToList();
 
                 return Results.Ok(result);
-            });
+            }
+        }
 
-            // GET /api/tenants/{tenantId}/reviews/summary — średnie i łączna liczba opinii.
-            api.MapGet("/tenants/{tenantId:guid}/reviews/summary", [AllowAnonymous] async (
-                IDbContextFactory<ApplicationDbContext> dbFactory,
-                Guid tenantId,
-                CancellationToken ct) =>
+        internal static async Task<IResult> GetTenantReviewSummaryResultAsync(
+            IDbContextFactory<ApplicationDbContext> dbFactory,
+            Guid tenantId,
+            CancellationToken ct = default)
+        {
             {
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
 
@@ -509,15 +543,15 @@ namespace SportRental.Admin.Api
                     AverageService = Math.Round(agg.AvgS, 2),
                     AverageOverall = Math.Round((agg.AvgQ + agg.AvgP + agg.AvgS) / 3.0, 2)
                 });
-            });
+            }
+        }
 
-            // GET /api/reviews — publiczna globalna lista opinii (wszystkich tenantów).
-            // Klient WASM z reguły nie ma wybranej wypożyczalni, więc ta jest domyślnym źródłem.
-            api.MapGet("/reviews", [AllowAnonymous] async (
-                IDbContextFactory<ApplicationDbContext> dbFactory,
-                int? page,
-                int? pageSize,
-                CancellationToken ct) =>
+        internal static async Task<IResult> GetReviewsResultAsync(
+            IDbContextFactory<ApplicationDbContext> dbFactory,
+            int? page,
+            int? pageSize,
+            CancellationToken ct = default)
+        {
             {
                 var take = Math.Clamp(pageSize ?? 20, 1, 100);
                 var skip = Math.Max(0, ((page ?? 1) - 1) * take);
@@ -566,12 +600,13 @@ namespace SportRental.Admin.Api
                 }).ToList();
 
                 return Results.Ok(result);
-            });
+            }
+        }
 
-            // GET /api/reviews/summary — agregat globalny wszystkich opinii.
-            api.MapGet("/reviews/summary", [AllowAnonymous] async (
-                IDbContextFactory<ApplicationDbContext> dbFactory,
-                CancellationToken ct) =>
+        internal static async Task<IResult> GetReviewSummaryResultAsync(
+            IDbContextFactory<ApplicationDbContext> dbFactory,
+            CancellationToken ct = default)
+        {
             {
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
 
@@ -603,8 +638,11 @@ namespace SportRental.Admin.Api
                     AverageService = Math.Round(agg.AvgS, 2),
                     AverageOverall = Math.Round((agg.AvgQ + agg.AvgP + agg.AvgS) / 3.0, 2)
                 });
-            });
+            }
+        }
 
+        private static void MapReviewOptOutEndpoint(IEndpointRouteBuilder api)
+        {
             // POST /api/reviews/opt-out — link z maila. Token = Customer.Id chroniony przez DataProtection.
             api.MapPost("/reviews/opt-out", [AllowAnonymous] async (
                 IDbContextFactory<ApplicationDbContext> dbFactory,

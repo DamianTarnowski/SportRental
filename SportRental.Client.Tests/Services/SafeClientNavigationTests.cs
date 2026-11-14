@@ -8,30 +8,32 @@ public sealed class SafeClientNavigationTests
     [Theory]
     [InlineData("my-rentals", "my-rentals")]
     [InlineData("products?search=narty", "products?search=narty")]
-    [InlineData("/products", "./")]
-    [InlineData("https://example.test", "./")]
-    [InlineData("//example.test", "./")]
-    [InlineData("../admin", "./")]
-    [InlineData("foo\\bar", "./")]
+    [InlineData("/products", "home")]
+    [InlineData("https://example.test", "home")]
+    [InlineData("//example.test", "home")]
+    [InlineData("../admin", "home")]
+    [InlineData("foo\\bar", "home")]
     public void NormalizeRelativeReturnUrl_AllowsOnlyLocalClientRoutes(string input, string expected)
     {
         SafeClientNavigation.NormalizeRelativeReturnUrl(input).Should().Be(expected);
     }
 
     [Fact]
-    public void ToBundledClientPath_PreservesSafeRequestedRoute()
+    public void ToBundledClientPath_PreservesSafeRequestedRouteOnUnifiedRoot()
     {
         SafeClientNavigation.ToBundledClientPath("my-rentals?status=Confirmed")
-            .Should().Be("/_client/my-rentals?status=Confirmed");
+            .Should().Be("/my-rentals?status=Confirmed");
+        SafeClientNavigation.ToBundledClientPath(null)
+            .Should().Be("/home");
     }
 
     [Fact]
-    public void RelativeClientRoute_ResolvesInsideBundledBasePath()
+    public void RelativeClientRoute_ResolvesInsideUnifiedBasePath()
     {
-        var bundledBase = new Uri("https://app.example.test/_client/");
+        var hostBase = new Uri("https://app.example.test/");
         var safeRoute = SafeClientNavigation.NormalizeRelativeReturnUrl("products?search=narty");
 
-        new Uri(bundledBase, safeRoute).AbsoluteUri
-            .Should().Be("https://app.example.test/_client/products?search=narty");
+        new Uri(hostBase, safeRoute).AbsoluteUri
+            .Should().Be("https://app.example.test/products?search=narty");
     }
 }
