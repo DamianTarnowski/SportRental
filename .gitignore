@@ -577,3 +577,19 @@ azure-logs.zip
 _DEPRECATED_SportRental.Api/
 _DEPRECATED_SportRental.Api.Tests/
 tmp-playwright/
+
+## Lokalny runtime, logi uruchomieniowe i katalogi tymczasowe
+run-logs/
+output/
+test2/
+tmp/
+.claude/*.lock
+.claude/settings.local.json
+-files --others --exclude-standard
+
+## Przypięte feedy NuGet (Ziarno / Kombajn) z weryfikacją SHA-256
+!nuget/
+!nuget/*.nupkg
+!ziarno-packages/
+!ziarno-packages/*.nupkg
+
