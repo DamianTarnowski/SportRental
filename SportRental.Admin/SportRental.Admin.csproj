@@ -1,41 +1,41 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>SportRental</AssemblyName>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>aspnet-BlazorApp3-52a4a1a3-e838-475e-af0a-44cf00e16864</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Azure.AI.OpenAI" Version="2.1.0" />
-    <PackageReference Include="Azure.Extensions.AspNetCore.Configuration.Secrets" Version="1.4.0" />
-    <PackageReference Include="Azure.Identity" Version="1.16.0" />
-    <PackageReference Include="Azure.Storage.Blobs" Version="12.25.1" />
-    <PackageReference Include="Markdig" Version="0.42.0" />
-    <PackageReference Include="BarcodeLib" Version="3.0.2" />
-    <PackageReference Include="MailKit" Version="4.16.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="10.0.1" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.1" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.1" />
-    <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="9.0.9" />
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.1" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="9.0.9">
+    <PackageReference Include="Azure.AI.OpenAI" />
+    <PackageReference Include="Azure.Extensions.AspNetCore.Configuration.Secrets" />
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Azure.Storage.Blobs" />
+    <PackageReference Include="BarcodeLib" />
+    <PackageReference Include="Blazored.LocalStorage" />
+    <PackageReference Include="MailKit" />
+    <PackageReference Include="Markdig" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" />
+    <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.9">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="MudBlazor" Version="8.15.0" />
-    <PackageReference Include="QRCoder" Version="1.6.0" />
-    <PackageReference Include="QuestPDF" Version="2025.7.2" />
-    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.11" />
-    <PackageReference Include="SMSAPI.pl" Version="2.2.1" />
-    <PackageReference Include="Stripe.net" Version="49.0.0" />
-    <PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.6" />
+    <PackageReference Include="MudBlazor" />
+    <PackageReference Include="QRCoder" />
+    <PackageReference Include="QuestPDF" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <PackageReference Include="SMSAPI.pl" />
+    <PackageReference Include="Stripe.net" />
+    <PackageReference Include="Swashbuckle.AspNetCore" />
   </ItemGroup>
 
   <ItemGroup>
@@ -45,9 +45,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Remove="Build/StripClientEndpoints.cs" />
-    <!-- Deterministyczne, statyczne odmiany fontu umów. Nie używamy tu
-         variable TTF: QuestPDF 2025.7.2 błędnie mapuje jego wagi na Thin. -->
     <EmbeddedResource Include="Assets\Fonts\Outfit-Regular.ttf"
                       LogicalName="SportRental.Assets.Outfit-Regular.ttf" />
     <EmbeddedResource Include="Assets\Fonts\Outfit-SemiBold.ttf"
@@ -59,9 +56,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Lokalne fixture'y i stare artefakty publikacji nigdy nie mogą trafić do
-         paczki App Service. TestDataSeeder czyta test-data.json bezpośrednio z
-         katalogu roboczego podczas lokalnego developmentu. -->
     <Content Remove="test-data.json" />
     <None Include="test-data.json">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
@@ -71,76 +65,6 @@
     <None Remove="publish\**\*;publish-swa\**\*;admin.zip;sradmin.zip;build.log" />
   </ItemGroup>
 
-  <!--
-    Publish Client WASM i skopiuj jego output do $(PublishDir)wwwroot\_client\ — tak żeby
-    Admin hostował aktualną wersję Client pod /_client/ po każdym Admin deploy.
-
-    Dlaczego to trzeba wymusić ręcznie:
-    - ProjectReference do Client + MapStaticAssets() działają w dev, ale `dotnet publish` Admin
-      NIE kopiuje WASM artefaktów Client do wwwroot\_client\ automatycznie (SDK w .NET 10
-      traktuje static web assets jako linkowe — runtime szuka ich z manifestu, ale w App
-      Service Windows z IIS to nie działa).
-    - Skutek: https://sradmin.azurewebsites.net/_client/ miało grudniowy kod tygodniami,
-      bo Admin publish nigdy nie zastępował Client assets; tylko inkrementalnie nadpisywał DLL-e.
-    - SkipSwaDeploy=true = nie wyzwalaj SWA deploy Client z poziomu Admin publish
-      (Admin idzie na srclient-blazor/sradmin; SWA ma osobny deploy z Client publish).
-  -->
-  <Target Name="PublishClientWasmIntoAdmin" BeforeTargets="Publish">
-    <PropertyGroup>
-      <ClientWasmTempDir>$(MSBuildProjectDirectory)\obj\ClientWasmForAdmin</ClientWasmTempDir>
-    </PropertyGroup>
-
-    <RemoveDir Directories="$(ClientWasmTempDir)" />
-    <MakeDir Directories="$(ClientWasmTempDir)" />
-
-    <Message Importance="high" Text="[admin publish] Publikuję SportRental.Client do $(ClientWasmTempDir)..." />
-    <!--
-      Używamy Exec (osobny proces dotnet), NIE <MSBuild Targets="Publish">. Ten drugi
-      w .NET 10 z pubxml generuje cykl:
-        Publish<-_CopyAspNetCoreFilesToIntermediateOutputPath<-CorePublish<-DotNetPublish<-_PublishBuildAlternative<-Publish
-      bo SDK rozwija `_PublishBuildAlternative` który dependOn'uje od Publish globalnie
-      w tym samym grafie MSBuild.
-    -->
-    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\SportRental.Client\SportRental.Client.csproj&quot; -c $(Configuration) -o &quot;$(ClientWasmTempDir)&quot; -p:SkipSwaDeploy=true --nologo" />
-
-    <!-- Kopiujemy WSZYSTKIE pliki (łącznie z .br i .gz). Manifest Admin
-         `SportRental.staticwebassets.endpoints.json` zawiera endpoint entries wskazujące na
-         .br/.gz AssetFile (pre-compressed). Gdyby ich brakło fizycznie, MapStaticAssets
-         próbuje je otworzyć i wyrzuca 500 (obserwowany bug: GET /_client/_framework/dotnet.js
-         → status 200 w HEAD ale 500 JSON body w GET). Rozmiar ~60MB zamiast 27MB, OK dla
-         App Service — SWA inaczej bo tam ma limit uploadu. -->
-    <ItemGroup>
-      <ClientWasmFiles Include="$(ClientWasmTempDir)\wwwroot\_client\**\*.*" />
-    </ItemGroup>
-
-    <RemoveDir Directories="$(PublishDir)wwwroot\_client" Condition=" '$(PublishDir)' != '' " />
-    <Copy SourceFiles="@(ClientWasmFiles)" DestinationFiles="@(ClientWasmFiles->'$(PublishDir)wwwroot\_client\%(RecursiveDir)%(Filename)%(Extension)')" Condition=" '$(PublishDir)' != '' " />
-
-    <Message Importance="high" Text="[admin publish] Skopiowano Client WASM (@(ClientWasmFiles-&gt;Count()) plików) do $(PublishDir)wwwroot\_client\" />
-
-    <!--
-      Fix <base href="/"> na <base href="/_client/"> w index.html hostowanym przez Admin.
-      Blazor WASM ładuje wszystkie relative assets od base href. Gdy Client jest na subpath
-      (/_client/) bez tej poprawki przeglądarka szuka assets w ROOT adminu (brak → 404 → pusty
-      ekran). Oryginalny index.html z Client zostaje nieruszony dla srclient-blazor + SWA
-      (one hostują na root, więc base="/" jest poprawne).
-    -->
-    <ReplaceFileText Condition=" '$(PublishDir)' != '' " InputFile="$(PublishDir)wwwroot\_client\index.html" Find="&lt;base href=&quot;/&quot; /&gt;" Replace="&lt;base href=&quot;/_client/&quot; /&gt;" />
-    <Message Importance="high" Text="[admin publish] Poprawiono base href w $(PublishDir)wwwroot\_client\index.html na /_client/" />
-
-    <!--
-      Usuń wpisy _client/* z SportRental.staticwebassets.endpoints.json żeby MapStaticAssets
-      NIE rejestrował endpointów dla ścieżek w Client WASM (tylko dla Admin own assets).
-      Inaczej endpoint routing łapie /_client/_framework/dotnet.js i serwuje BROKEN asset
-      z manifestu (mimo fizycznej obecności pliku). Po usunięciu tych wpisów, requests dla
-      /_client/* trafiają do app.Map("/_client") branchu który czyta z dysku.
-    -->
-    <!-- File-based C# app działa tak samo na Windows i Linux, a SDK .NET 10 jest już
-         wymagane do publikacji. Nie zależymy od powershell/pwsh na hoście budującym. -->
-    <Exec Condition=" '$(PublishDir)' != '' " Command="dotnet run --file &quot;$(MSBuildProjectDirectory)/Build/StripClientEndpoints.cs&quot; -- &quot;$(PublishDir)SportRental.staticwebassets.endpoints.json&quot;" />
-    <Message Importance="high" Text="[admin publish] Wyczyszczono _client/* entries z manifestu" />
-  </Target>
-
   <Target Name="ValidatePublishedArtifactSafety" AfterTargets="Publish" Condition=" '$(PublishDir)' != '' ">
     <ItemGroup>
       <ForbiddenPublishedArtifacts Include="$(PublishDir)**\test-data.json;$(PublishDir)**\secrets*.json;$(PublishDir)**\*.pfx;$(PublishDir)**\*.key;$(PublishDir)publish\**\*;$(PublishDir)publish-swa\**\*" />
@@ -148,31 +72,5 @@
     <Error Condition=" '@(ForbiddenPublishedArtifacts)' != '' "
            Text="[admin publish] Zatrzymano publikację: artefakt zawiera lokalne fixture, sekret lub zagnieżdżony katalog starego publish." />
   </Target>
-
-  <!-- Inline task do podmiany tekstu w pliku (cross-platform, bez zewnętrznego shell). -->
-  <UsingTask TaskName="ReplaceFileText" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <InputFile ParameterType="System.String" Required="true" />
-      <Find ParameterType="System.String" Required="true" />
-      <Replace ParameterType="System.String" Required="true" />
-    </ParameterGroup>
-    <Task>
-      <Code Type="Fragment" Language="cs">
-        <![CDATA[
-        if (System.IO.File.Exists(InputFile))
-        {
-            var text = System.IO.File.ReadAllText(InputFile);
-            if (text.Contains(Find))
-            {
-                text = text.Replace(Find, Replace);
-                System.IO.File.WriteAllText(InputFile, text);
-                Log.LogMessage(Microsoft.Build.Framework.MessageImportance.High,
-                    $"  [ReplaceFileText] {InputFile}: '{Find}' -> '{Replace}'");
-            }
-        }
-        ]]>
-      </Code>
-    </Task>
-  </UsingTask>
 
 </Project>

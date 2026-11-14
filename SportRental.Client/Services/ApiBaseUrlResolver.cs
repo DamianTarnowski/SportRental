@@ -2,22 +2,20 @@ namespace SportRental.Client.Services;
 
 public static class ApiBaseUrlResolver
 {
-    private const string DefaultDevelopmentApiUrl = "http://localhost:5001";
-
     public static string Resolve(string hostAddress, string? configuredBaseUrl)
     {
         var hostUri = new Uri(hostAddress, UriKind.Absolute);
         var hostPath = hostUri.AbsolutePath.TrimEnd('/');
 
-        // Admin bundles the WASM client under /_client on every domain and port.
-        // Domain-name checks break custom domains, reverse proxies and local test hosts.
         if (hostPath.EndsWith("/_client", StringComparison.OrdinalIgnoreCase))
         {
             return hostUri.GetLeftPart(UriPartial.Authority);
         }
 
+        // In the unified .NET 11 Blazor Web App, the client and API share the same origin by default.
+        // An explicit non-empty Api:BaseUrl remains authoritative for standalone WASM dev hosting.
         return string.IsNullOrWhiteSpace(configuredBaseUrl)
-            ? DefaultDevelopmentApiUrl
+            ? hostUri.GetLeftPart(UriPartial.Authority)
             : configuredBaseUrl.TrimEnd('/');
     }
 }

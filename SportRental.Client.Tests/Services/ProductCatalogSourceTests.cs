@@ -8,14 +8,18 @@ public sealed class ProductCatalogSourceTests
     [Fact]
     public void ProductImages_ExposeKnownFallbackBeforeUsingPlaceholder()
     {
-        var clientRoot = FindClientProjectRoot();
-        var index = File.ReadAllText(Path.Combine(clientRoot, "wwwroot", "index.html"));
+        var repoRoot = FindSolutionRoot();
+        var clientRoot = Path.Combine(repoRoot, "SportRental.Client");
+        var adminRoot = Path.Combine(repoRoot, "SportRental.Admin");
+        var browserFetchJs = File.ReadAllText(Path.Combine(adminRoot, "wwwroot", "js", "browser-fetch.js"));
+        var appShell = File.ReadAllText(Path.Combine(adminRoot, "Components", "App.razor"));
 
-        index.Should().Contain("img.dataset.fallbackSrc");
-        index.Should().Contain("img.dataset.fallbackAttempted");
-        index.Should().Contain("img.removeAttribute(\"srcset\")");
-        index.IndexOf("img.src = fallback", StringComparison.Ordinal).Should().BeLessThan(
-            index.IndexOf("data:image/svg+xml", StringComparison.Ordinal));
+        appShell.Should().Contain("/js/browser-fetch.js");
+        browserFetchJs.Should().Contain("img.dataset.fallbackSrc");
+        browserFetchJs.Should().Contain("img.dataset.fallbackAttempted");
+        browserFetchJs.Should().Contain("img.removeAttribute('srcset')");
+        browserFetchJs.IndexOf("img.src = fallback", StringComparison.Ordinal).Should().BeLessThan(
+            browserFetchJs.IndexOf("data:image/svg+xml", StringComparison.Ordinal));
 
         var presentationFiles = new[]
         {
@@ -40,7 +44,7 @@ public sealed class ProductCatalogSourceTests
     [Fact]
     public void ProductCatalog_AvoidsNestedInteractiveCardsAndLowContrastCoralActions()
     {
-        var clientRoot = FindClientProjectRoot();
+        var clientRoot = Path.Combine(FindSolutionRoot(), "SportRental.Client");
         var products = File.ReadAllText(Path.Combine(clientRoot, "Pages", "Products.razor"));
         var css = File.ReadAllText(Path.Combine(clientRoot, "wwwroot", "css", "products.css"));
 
@@ -62,17 +66,16 @@ public sealed class ProductCatalogSourceTests
         css.Should().NotContain("linear-gradient(135deg, #F96167");
     }
 
-    private static string FindClientProjectRoot()
+    private static string FindSolutionRoot()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
              directory is not null;
              directory = directory.Parent)
         {
-            var candidate = Path.Combine(directory.FullName, "SportRental.Client");
-            if (File.Exists(Path.Combine(candidate, "SportRental.Client.csproj")))
-                return candidate;
+            if (File.Exists(Path.Combine(directory.FullName, "SportRentalHybrid.sln")))
+                return directory.FullName;
         }
 
-        throw new DirectoryNotFoundException("Nie znaleziono katalogu projektu SportRental.Client.");
+        throw new DirectoryNotFoundException("Nie znaleziono katalogu rozwiązania SportRentalHybrid.sln.");
     }
 }

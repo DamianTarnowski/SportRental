@@ -9,7 +9,7 @@ using SportRental.Shared.Models;
 
 namespace SportRental.Client.Tests.Components;
 
-public sealed class ProductDetailsDialogTests : TestContext
+public sealed class ProductDetailsDialogTests : AsyncBunitContext
 {
     [Fact]
     public async Task AddButton_DelegatesProductToCatalogCallback()
@@ -26,8 +26,8 @@ public sealed class ProductDetailsDialogTests : TestContext
         };
         ProductDto? selectedProduct = null;
 
-        RenderComponent<MudPopoverProvider>();
-        var dialogProvider = RenderComponent<MudDialogProvider>();
+        Render<MudPopoverProvider>();
+        var dialogProvider = Render<MudDialogProvider>();
         var parameters = new DialogParameters
         {
             [nameof(ProductDetailsDialog.Product)] = product,
@@ -61,8 +61,8 @@ public sealed class ProductDetailsDialogTests : TestContext
             AvailableQuantity = 1
         };
 
-        RenderComponent<MudPopoverProvider>();
-        var dialogProvider = RenderComponent<MudDialogProvider>();
+        Render<MudPopoverProvider>();
+        var dialogProvider = Render<MudDialogProvider>();
         await Services.GetRequiredService<IDialogService>().ShowAsync<ProductDetailsDialog>(
             "Szczegóły produktu",
             new DialogParameters { [nameof(ProductDetailsDialog.Product)] = product });
@@ -88,8 +88,8 @@ public sealed class ProductDetailsDialogTests : TestContext
             AvailableQuantity = 1
         };
 
-        RenderComponent<MudPopoverProvider>();
-        var dialogProvider = RenderComponent<MudDialogProvider>();
+        Render<MudPopoverProvider>();
+        var dialogProvider = Render<MudDialogProvider>();
         await Services.GetRequiredService<IDialogService>().ShowAsync<ProductDetailsDialog>(
             "Szczegóły produktu",
             new DialogParameters { [nameof(ProductDetailsDialog.Product)] = product });

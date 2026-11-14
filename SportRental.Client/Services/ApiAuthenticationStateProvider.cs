@@ -3,14 +3,16 @@ using System.Security.Claims;
 using Blazored.LocalStorage;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Configuration;
+using Microsoft.JSInterop;
+using SportRental.Shared.Services;
 
 namespace SportRental.Client.Services;
 
-// SEC-009: po migracji tokena do HttpOnly cookie (`sr_access_token`) ten provider
+// SEC-009: po migracji tokena do HttpOnly cookie (`__Host-sr_access_token`) ten provider
 // nie zna już samego JWT — stan uwierzytelnienia pytamy serwera przez GET /api/auth/me.
 // Nie utrwalamy tożsamości ani PII w localStorage; źródłem prawdy jest wyłącznie
 // chronione HttpOnly cookie i odpowiedź serwera.
-public class ApiAuthenticationStateProvider : AuthenticationStateProvider
+public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClientAuthStateNotifier
 {
     private readonly HttpClient _httpClient;
     private readonly ILocalStorageService _localStorage;
@@ -30,7 +32,7 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider
         _lastKnownState = _anonymous;
     }
 
-    private string ApiBaseUrl => (_configuration["Api:BaseUrl"] ?? "http://localhost:5001").TrimEnd('/');
+    private string ApiBaseUrl => (_configuration["Api:BaseUrl"] ?? string.Empty).TrimEnd('/');
 
     public override Task<AuthenticationState> GetAuthenticationStateAsync()
     {
@@ -121,16 +123,16 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider
         }
         catch
         {
-            // Błąd sieci/5xx nie jest dowodem wylogowania. Zachowujemy ostatni
-            // potwierdzony stan wyłącznie w pamięci bieżącej karty; 401/403 nadal
-            // jednoznacznie czyszczą sesję powyżej.
             return GetLastKnownState();
         }
     }
 
-    // Wywoływane po udanym loginie lub guest-session — serwer już ustawił cookie.
-    // Rejestracja oczekująca na potwierdzenie adresu nie wywołuje tej metody.
-    // Czyścimy legacy dane lokalne i notyfikujemy o zmianie stanu.
+    public Task MarkUserAsAuthenticatedAsync(string? userId = null, string? email = null)
+        => MarkUserAsAuthenticated(userId, email);
+
+    public Task MarkUserAsLoggedOutAsync()
+        => MarkUserAsLoggedOut();
+
     public async Task MarkUserAsAuthenticated(string? userId = null, string? email = null)
     {
         await ClearLocalUserInfoAsync();
@@ -141,14 +143,12 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider
 
     public async Task MarkUserAsLoggedOut()
     {
-        // Wywołujemy logout na serwerze, żeby skasować HttpOnly cookie.
         try
         {
             await _httpClient.PostAsync($"{ApiBaseUrl}/api/auth/logout", content: null);
         }
         catch
         {
-            // best-effort — jeśli serwer nieosiągalny, dalej czyścimy lokalny stan.
         }
 
         await ClearLocalUserInfoAsync();
@@ -189,11 +189,16 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider
 
     private async Task ClearLocalUserInfoAsync()
     {
-        await _localStorage.RemoveItemAsync("userId");
-        await _localStorage.RemoveItemAsync("userEmail");
-        // Legacy keys z poprzednich wersji — czyścimy, żeby nie zostały wiszące wrażliwe dane.
-        await _localStorage.RemoveItemAsync("authToken");
-        await _localStorage.RemoveItemAsync("refreshToken");
+        try
+        {
+            await _localStorage.RemoveItemAsync("userId");
+            await _localStorage.RemoveItemAsync("userEmail");
+            await _localStorage.RemoveItemAsync("authToken");
+            await _localStorage.RemoveItemAsync("refreshToken");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException)
+        {
+        }
     }
 
     private sealed record MeResponse(string? Id, string? Email, Guid? TenantId, Guid? CustomerId, string[]? Roles);

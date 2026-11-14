@@ -1,0 +1,37 @@
+<MudThemeProvider Theme="ClientMudTheme.Default" />
+<span data-sr-interactive="@(IsInteractiveSafe() ? "true" : "false")" data-sr-renderer="@GetRendererNameSafe()" hidden></span>
+@if (ShouldRenderProviders())
+{
+    <MudPopoverProvider />
+    <MudDialogProvider />
+    <MudSnackbarProvider />
+}
+
+@code {
+    private bool ShouldRenderProviders() =>
+        GetRendererNameSafe() is "Static" or "Server" or "WebAssembly";
+
+    private bool IsInteractiveSafe()
+    {
+        try
+        {
+            return RendererInfo.IsInteractive;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private string GetRendererNameSafe()
+    {
+        try
+        {
+            return RendererInfo.Name;
+        }
+        catch
+        {
+            return "Test";
+        }
+    }
+}

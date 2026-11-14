@@ -32,6 +32,7 @@ using SportRental.Admin.Data;
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
 using Azure.Extensions.AspNetCore.Configuration.Secrets;
+using Blazored.LocalStorage;
 using System.Security.Claims;
 
 // QuestPDF license - Community is free for revenue < $1M USD
@@ -72,7 +73,9 @@ if (builder.Environment.IsEnvironment("Testing"))
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents()
+    .AddInteractiveWebAssemblyComponents()
+    .AddAuthenticationStateSerialization(options => options.SerializeAllClaims = true);
 
 // Configure SignalR for large file uploads
 builder.Services.Configure<Microsoft.AspNetCore.SignalR.HubOptions>(options =>
@@ -82,7 +85,7 @@ builder.Services.Configure<Microsoft.AspNetCore.SignalR.HubOptions>(options =>
     options.HandshakeTimeout = TimeSpan.FromSeconds(30);
 });
 
-builder.Services.AddMudServices();
+builder.Services.AddMudServices(cfg => cfg.PopoverOptions.ThrowOnDuplicateProvider = false);
 builder.Services.AddControllers();
 
 // Configure CORS for WASM Client
@@ -199,6 +202,25 @@ builder.Services.AddScoped<ITenantProvider, SportRental.Admin.Services.Tenancy.B
 builder.Services.AddScoped<IContractGenerator, QuestPdfContractGenerator>();
 builder.Services.AddSingleton<IContractAccessLinkService, ContractAccessLinkService>();
 builder.Services.AddHttpClient();
+
+// Unified Blazor Web App DI parity for SportRental.Client components (Static SSR, InteractiveAuto Prerender & Server phase)
+builder.Services.AddBlazoredLocalStorage();
+builder.Services.AddScoped<SportRental.Admin.Services.ClientHosting.ServerClientHttpHandler>();
+builder.Services.AddScoped<HttpClient>(sp =>
+    new HttpClient(sp.GetRequiredService<SportRental.Admin.Services.ClientHosting.ServerClientHttpHandler>(), disposeHandler: false)
+    {
+        BaseAddress = new Uri("https://rentspot.local/")
+    });
+builder.Services.AddScoped<SportRental.Shared.Services.IApiService>(sp =>
+{
+    var svc = new SportRental.Shared.Services.ApiService(sp.GetRequiredService<HttpClient>());
+    svc.SetBaseUrl(string.Empty);
+    return svc;
+});
+builder.Services.AddScoped<SportRental.Shared.Services.ICartService, SportRental.Shared.Services.CartService>();
+builder.Services.AddScoped<SportRental.Client.Services.ICustomerSessionService, SportRental.Client.Services.CustomerSessionService>();
+builder.Services.AddScoped<SportRental.Client.Services.TenantService>();
+builder.Services.AddScoped<SportRental.Client.Services.AuthService>();
 
 // SerwerSMS.pl Configuration - integracja z SerwerSMS.pl
 // Dokumentacja: https://dev.serwersms.pl/https-api-v2/wprowadzenie
@@ -351,8 +373,23 @@ builder.Services.AddScoped<AccidentalOwnerPromotionRepair>();
 
 var authBuilder = builder.Services.AddAuthentication(options =>
     {
-        options.DefaultScheme = IdentityConstants.ApplicationScheme;
+        options.DefaultScheme = "SmartDefaultAuth";
+        options.DefaultAuthenticateScheme = "SmartDefaultAuth";
+        options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme;
         options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
+    })
+    .AddPolicyScheme("SmartDefaultAuth", "Identity cookie or Client JWT cookie", options =>
+    {
+        options.ForwardDefaultSelector = ctx =>
+        {
+            if (ctx.Request.Cookies.ContainsKey(".AspNetCore.Identity.Application"))
+                return IdentityConstants.ApplicationScheme;
+
+            if (ctx.Request.Cookies.ContainsKey(SportRental.Admin.Api.Endpoints.AccessTokenCookieName))
+                return JwtBearerDefaults.AuthenticationScheme;
+
+            return IdentityConstants.ApplicationScheme;
+        };
     });
 
 // Google OAuth — sekrety z Key Vault (GoogleOAuth--ClientId / GoogleOAuth--ClientSecret),
@@ -378,7 +415,27 @@ if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(goo
     });
 }
 
-authBuilder.AddIdentityCookies();
+authBuilder.AddIdentityCookies(cookies =>
+{
+    cookies.ApplicationCookie?.Configure(opt =>
+    {
+        var defaultRedirectToLogin = opt.Events.OnRedirectToLogin;
+        opt.Events.OnRedirectToLogin = ctx =>
+        {
+            var path = ctx.Request.Path.Value ?? string.Empty;
+            if (path.StartsWith("/my-rentals", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/profile", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/account", StringComparison.OrdinalIgnoreCase))
+            {
+                var relativeReturnUrl = path.TrimStart('/') + ctx.Request.QueryString.Value;
+                ctx.Response.Redirect($"/login?returnUrl={Uri.EscapeDataString(relativeReturnUrl)}");
+                return Task.CompletedTask;
+            }
+
+            return defaultRedirectToLogin(ctx);
+        };
+    });
+});
 
 builder.Services.AddAuthentication()
     .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
@@ -615,31 +672,6 @@ app.UseAntiforgery();
 // wpisy dla /_client/* (hashowane WASM Client nie są w manifeście Admin, niektóre
 // AssetFile-entries wyrzucają 500 mimo że plik fizycznie jest). MapWhen tworzy branch
 // pipeline — request na /_client/* nigdy nie dochodzi do global endpoint routing.
-var clientWebRoot = Path.Combine(app.Environment.WebRootPath, "_client");
-if (Directory.Exists(clientWebRoot))
-{
-    var clientFileProvider = new PhysicalFileProvider(clientWebRoot);
-    // Używamy Map() (nie MapWhen) bo Map ZMIENIA PathBase — zjada prefix /_client z Path,
-    // dzięki czemu UseStaticFiles bez RequestPath bezpośrednio szuka pliku w FileProvider
-    // (wwwroot/_client). MapWhen zostawiał /_client w Path, więc UseStaticFiles z
-    // RequestPath="/_client" nie trafiał, a wszystko trafiało do SPA fallback.
-    app.Map("/_client", branch =>
-    {
-        branch.UseStaticFiles(new StaticFileOptions
-        {
-            FileProvider = clientFileProvider,
-            ServeUnknownFileTypes = true
-        });
-        // SPA fallback dla Blazor routing (/_client/reviews, /_client/my-rentals, itp.)
-        branch.Run(async ctx =>
-        {
-            ctx.Response.ContentType = "text/html";
-            ctx.Response.Headers.CacheControl = "no-cache";
-            await ctx.Response.SendFileAsync(clientFileProvider.GetFileInfo("index.html"));
-        });
-    });
-}
-
 app.MapStaticAssets();
 
 // Serwowanie plikĂłw z App_Data (wewnÄ™trzny blob) pod /files
@@ -652,7 +684,9 @@ app.UseStaticFiles(new StaticFileOptions
     RequestPath = filesRequestPath
 });
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+    .AddInteractiveServerRenderMode()
+    .AddInteractiveWebAssemblyRenderMode()
+    .AddAdditionalAssemblies(typeof(SportRental.Client._Imports).Assembly);
 
 // Health endpoints
 app.MapHealthChecks("/health");
@@ -663,10 +697,6 @@ app.MapAdditionalIdentityEndpoints();
 
 // User-friendly redirects — `/login` istnieje tylko w Client WASM pod
 // `/_client/login`, a Admin używa `/Account/Login`.
-app.MapGet("/login", () => Results.Redirect("/Account/Login", permanent: false))
-   .AllowAnonymous();
-app.MapGet("/register", () => Results.Redirect("/Account/Register", permanent: false))
-   .AllowAnonymous();
 app.MapGet("/logout", () => Results.Redirect("/Account/Logout", permanent: false))
    .AllowAnonymous();
 

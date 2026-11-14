@@ -13,7 +13,7 @@ namespace SportRental.Admin.Tests.Components;
 /// CustomerTrustBadge ma 4 mapowania TrustLevel -> (emoji, label, color, tooltip).
 /// To pure presentational, więc bUnit z parametrami wystarczy — bez DbContext/Auth.
 /// </summary>
-public class CustomerTrustBadgeTests : TestContext
+public class CustomerTrustBadgeTests : AsyncBunitContext
 {
     public CustomerTrustBadgeTests()
     {
@@ -21,7 +21,7 @@ public class CustomerTrustBadgeTests : TestContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-    private IRenderedFragment RenderWithProviders(Customer customer, bool showMetrics = true)
+    private IRenderedComponent<IComponent> RenderWithProviders(Customer customer, bool showMetrics = true)
     {
         // MudTooltip wewnątrz CustomerTrustBadge potrzebuje MudPopoverProvider w drzewie.
         return Render(builder =>

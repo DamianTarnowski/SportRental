@@ -26,7 +26,7 @@ public sealed class ClientIsolatedWritableTests : PageTest
         if (!target.IsLoopback)
             Assert.Fail("ClientIsolatedWritable może działać wyłącznie przeciw hostowi loopback.");
 
-        _clientUrl = $"{_adminUrl}/_client";
+        _clientUrl = _adminUrl;
         _email = RequireEnvironment("SR_E2E_TEST_EMAIL");
         _password = RequireEnvironment("SR_E2E_TEST_PASSWORD");
         _artifactDir = Environment.GetEnvironmentVariable("SR_E2E_ARTIFACT_DIR")
@@ -56,6 +56,7 @@ public sealed class ClientIsolatedWritableTests : PageTest
         await AddProductAsync(Page, "Narty all-mountain 170 cm");
 
         await Page.GotoAsync($"{_clientUrl}/cart", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await WaitForInteractivePageAsync(Page);
         await Expect(Page.Locator("section.cart-tenant-group")).ToHaveCountAsync(2);
         await Expect(Page.Locator(".cart-multi-tenant-notice-desktop"))
             .ToContainTextAsync("Każda wypożyczalnia przygotuje osobną rezerwację");
@@ -66,7 +67,8 @@ public sealed class ClientIsolatedWritableTests : PageTest
         await ScreenshotAsync(Page, "02-cart-separated-by-tenant");
 
         await Page.Locator("button.cart-checkout-btn").ClickAsync();
-        await Page.WaitForURLAsync(new Regex(@"/_client/checkout(?:\?|$)"));
+        await Page.WaitForURLAsync(new Regex(@"^https?://[^/]+/checkout(?:[?#]|$)"));
+        await WaitForInteractivePageAsync(Page);
         await Expect(Page.Locator("article.checkout-rental-group-summary")).ToHaveCountAsync(2);
         await Expect(Page.Locator("body")).ToContainTextAsync("Rowerowa Przystań");
         await Expect(Page.Locator("body")).ToContainTextAsync("Górski Zakątek");
@@ -94,21 +96,26 @@ public sealed class ClientIsolatedWritableTests : PageTest
         await submit.ClickAsync();
         await Expect(Page.Locator(".mud-snackbar").Last)
             .ToContainTextAsync("Nie udało się rozpocząć płatności", new() { Timeout = 30_000 });
-        await Expect(Page).ToHaveURLAsync(new Regex(@"/_client/checkout(?:\?|$)"));
+        await Expect(Page).ToHaveURLAsync(new Regex(@"^https?://[^/]+/checkout(?:[?#]|$)"));
         await ScreenshotAsync(Page, "04-checkout-controlled-stripe-boundary");
 
         await VerifyConflictingHoldAsync();
 
         // Symulujemy dokładnie przejście z panelu: zostaje cookie Identity, ale usuwamy
-        // klientowy JWT. Endpoint preview ma wystawić go ponownie i otworzyć WASM.
+        // klientowy JWT. Endpoint preview ma wystawić go ponownie i otworzyć ujednoliconą aplikację.
         await Page.Context.ClearCookiesAsync(new() { Name = "__Host-sr_access_token" });
         Assert.That(await FetchStatusAsync(Page, "/api/auth/me"), Is.EqualTo(401));
         await Page.GotoAsync($"{_adminUrl}/Account/Login", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-        var preview = Page.GetByRole(AriaRole.Link, new() { Name = "Przejdź do aplikacji klienta" });
+        var preview = Page.GetByRole(AriaRole.Link, new() { NameRegex = new Regex("Aplikacja klienta") });
         await Expect(preview).ToBeVisibleAsync();
         await ScreenshotAsync(Page, "05-owner-login-page-preview-action");
         await preview.ClickAsync();
-        await Page.WaitForURLAsync(new Regex(@"/_client/?(?:\?|$)"));
+        await Page.WaitForURLAsync(new Regex(@"^https?://[^/]+/home(?:[?#]|$)"));
+        await Page.Locator("header[data-sr-nav-interactive='true']").WaitForAsync(new()
+        {
+            State = WaitForSelectorState.Attached,
+            Timeout = 120_000
+        });
         Assert.That(await FetchStatusAsync(Page, "/api/auth/me"), Is.EqualTo(200));
         Assert.That(
             (await Page.Context.CookiesAsync()).Any(cookie => cookie.Name == "__Host-sr_access_token"),
@@ -122,7 +129,7 @@ public sealed class ClientIsolatedWritableTests : PageTest
             response.Request.Method == "POST" && response.Url.EndsWith("/api/auth/logout", StringComparison.Ordinal));
         await logout.ClickAsync();
         Assert.That((await logoutResponse).Status, Is.EqualTo(200));
-        await Page.WaitForURLAsync(new Regex(@"/_client/?(?:\?|$)"));
+        await Page.WaitForURLAsync(new Regex(@"^https?://[^/]+/home(?:[?#]|$)"));
         await Page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
         await Page.WaitForTimeoutAsync(500);
         Assert.That(await FetchStatusAsync(Page, "/api/auth/me"), Is.EqualTo(401));
@@ -142,18 +149,32 @@ public sealed class ClientIsolatedWritableTests : PageTest
     private async Task LoginAsync()
     {
         await Page.GotoAsync($"{_clientUrl}/login", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await WaitForInteractivePageAsync(Page);
         await Page.Locator("input[type='email']").FillAsync(_email);
         await Page.Locator("input[type='password']").FillAsync(_password);
+        var loginResponse = Page.WaitForResponseAsync(response =>
+            response.Request.Method == "POST" && response.Url.EndsWith("/api/auth/login", StringComparison.Ordinal));
         await Page.Locator("button.login-button").ClickAsync();
-        await Page.WaitForURLAsync(new Regex(@"/_client/(?!login)(?:.*)$"));
+        Assert.That((await loginResponse).Status, Is.EqualTo(200));
+        await Page.WaitForURLAsync(new Regex(@"^https?://[^/]+/(?!login(?:[?#]|$)).*$"));
     }
 
     private async Task OpenCatalogAsync(IPage page)
     {
         await page.GotoAsync($"{_clientUrl}/products", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await WaitForInteractivePageAsync(page);
         await page.Locator("article.product-card").First.WaitForAsync(new()
         {
             State = WaitForSelectorState.Visible,
+            Timeout = 120_000
+        });
+    }
+
+    private static async Task WaitForInteractivePageAsync(IPage page)
+    {
+        await page.Locator("[data-sr-interactive='true']").WaitForAsync(new()
+        {
+            State = WaitForSelectorState.Attached,
             Timeout = 120_000
         });
     }

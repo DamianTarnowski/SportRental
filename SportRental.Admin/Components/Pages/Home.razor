@@ -1,5 +1,5 @@
 @page "/"
-@rendermode InteractiveServer
+@layout SportRental.Admin.Components.Layout.LandingLayout
 @inject NavigationManager Nav
 
 <PageTitle>RentSpot — wynajem sprzętu sportowego online</PageTitle>
@@ -42,7 +42,7 @@
                                 Załóż konto firmowe
                             </MudButton>
                         </div>
-                        <a href="/_client/" class="rs-landing-tertiary">
+                        <a href="/home" class="rs-landing-tertiary">
                             Mam konto klienta — przejdź do rezerwacji →
                         </a>
                     </div>
@@ -136,7 +136,7 @@
                             <span class="rs-role-cta">Załóż konto firmowe →</span>
                         </a>
 
-                        <a href="/_client/" class="rs-role-card">
+                        <a href="/home" class="rs-role-card">
                             <div class="rs-role-icon-wrap rs-role-icon-navy">
                                 <MudIcon Icon="@Icons.Material.Filled.DirectionsBike" />
                             </div>
@@ -191,7 +191,7 @@
                     <div class="rs-landing-footer-links">
                         <a href="/Account/Login">Zaloguj się</a>
                         <a href="/Account/Register">Załóż konto firmowe</a>
-                        <a href="/_client/">Aplikacja klienta</a>
+                        <a href="/home">Aplikacja klienta</a>
                     </div>
                 </div>
             </section>
@@ -592,9 +592,10 @@
         _isAuthed = state.User.Identity?.IsAuthenticated == true;
         if (_isAuthed)
         {
-            // Prerender + interactive: NavigateTo wyrzuca NavigationException, którego
-            // serwer obsługuje jako 302. Po hydration działa identycznie.
-            Nav.NavigateTo("/dashboard", forceLoad: false);
+            var isStaff = state.User.IsInRole("Owner")
+                          || state.User.IsInRole("Employee")
+                          || state.User.IsInRole("SuperAdmin");
+            Nav.NavigateTo(isStaff ? "/dashboard" : "/home", forceLoad: false);
         }
     }
 }

@@ -41,9 +41,15 @@ public class CustomerSessionService : ICustomerSessionService
     {
         await EnsureLoadedAsync();
         _cached = customer;
-        var json = JsonSerializer.Serialize(customer, _serializerOptions);
-        await _jsRuntime.InvokeVoidAsync("sessionStorage.setItem", SessionStorageKey, json);
-        await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", SessionStorageKey);
+        try
+        {
+            var json = JsonSerializer.Serialize(customer, _serializerOptions);
+            await _jsRuntime.InvokeVoidAsync("sessionStorage.setItem", SessionStorageKey, json);
+            await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", SessionStorageKey);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException)
+        {
+        }
         SessionChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -51,8 +57,14 @@ public class CustomerSessionService : ICustomerSessionService
     {
         await EnsureLoadedAsync();
         _cached = null;
-        await _jsRuntime.InvokeVoidAsync("sessionStorage.removeItem", SessionStorageKey);
-        await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", SessionStorageKey);
+        try
+        {
+            await _jsRuntime.InvokeVoidAsync("sessionStorage.removeItem", SessionStorageKey);
+            await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", SessionStorageKey);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException)
+        {
+        }
         SessionChanged?.Invoke(this, EventArgs.Empty);
     }
 

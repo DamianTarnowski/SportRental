@@ -1,0 +1,345 @@
+using System.Globalization;
+using System.Net;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.JSInterop;
+using SportRental.Admin.Api;
+using SportRental.Infrastructure.Data;
+
+namespace SportRental.Admin.Services.ClientHosting;
+
+/// <summary>
+/// Unified .NET 11 Blazor Web App HTTP handler for <c>SportRental.Client</c> components running on the server:
+/// - During Static SSR and <c>InteractiveAuto</c> Pass 1 Prerender, executes public read queries directly in-process
+///   (zero TCP loopback, zero 127.0.0.1 rate-limit consumption, works identically in Kestrel and WebApplicationFactory).
+/// - During <c>InteractiveAuto</c> Pass 2 Server circuit (while WASM caches in the background), delegates requests
+///   to <c>window.srBrowserFetch</c> inside the user's browser so HttpOnly cookies (<c>__Host-sr_access_token</c>)
+///   and per-IP rate limits behave identically to WebAssembly.
+/// </summary>
+public sealed class ServerClientHttpHandler : HttpMessageHandler
+{
+    private readonly IJSRuntime _jsRuntime;
+    private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IServiceProvider _serviceProvider;
+
+    public ServerClientHttpHandler(
+        IJSRuntime jsRuntime,
+        IHttpContextAccessor httpContextAccessor,
+        IServiceProvider serviceProvider)
+    {
+        _jsRuntime = jsRuntime;
+        _httpContextAccessor = httpContextAccessor;
+        _serviceProvider = serviceProvider;
+    }
+
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        var httpContext = _httpContextAccessor.HttpContext;
+        var isStaticSsrOrPrerender = httpContext is not null && !httpContext.WebSockets.IsWebSocketRequest;
+
+        if (!isStaticSsrOrPrerender)
+        {
+            var browserResponse = await TrySendViaBrowserFetchAsync(request, cancellationToken);
+            if (browserResponse is not null)
+                return browserResponse;
+        }
+
+        return await DispatchInProcessSsrReadAsync(request, httpContext, cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage?> TrySendViaBrowserFetchAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var header in request.Headers)
+                headers[header.Key] = string.Join(", ", header.Value);
+
+            string? body = null;
+            if (request.Content is not null)
+            {
+                foreach (var header in request.Content.Headers)
+                    headers[header.Key] = string.Join(", ", header.Value);
+
+                body = await request.Content.ReadAsStringAsync(cancellationToken);
+            }
+
+            var pathAndQuery = request.RequestUri is null
+                ? "/"
+                : request.RequestUri.IsAbsoluteUri
+                    ? request.RequestUri.PathAndQuery
+                    : request.RequestUri.OriginalString;
+
+            var fetchResult = await _jsRuntime.InvokeAsync<BrowserFetchResponse>(
+                "window.srBrowserFetch",
+                cancellationToken,
+                new
+                {
+                    url = pathAndQuery,
+                    method = request.Method.Method,
+                    headers,
+                    body
+                });
+
+            var statusCode = fetchResult.Status is >= 100 and <= 599
+                ? (HttpStatusCode)fetchResult.Status
+                : HttpStatusCode.InternalServerError;
+
+            var mediaType = ExtractMediaType(fetchResult.ContentType);
+            var response = new HttpResponseMessage(statusCode)
+            {
+                ReasonPhrase = string.IsNullOrWhiteSpace(fetchResult.StatusText) ? null : fetchResult.StatusText,
+                Content = new StringContent(fetchResult.Body ?? string.Empty, Encoding.UTF8, mediaType)
+            };
+
+            if (!string.IsNullOrWhiteSpace(fetchResult.Location) &&
+                Uri.TryCreate(fetchResult.Location, UriKind.RelativeOrAbsolute, out var locationUri))
+            {
+                response.Headers.Location = locationUri;
+            }
+
+            return response;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSDisconnectedException or JSException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<HttpResponseMessage> DispatchInProcessSsrReadAsync(
+        HttpRequestMessage request,
+        HttpContext? activeHttpContext,
+        CancellationToken ct)
+    {
+        if (request.Method != HttpMethod.Get)
+        {
+            return CreateJsonResponse(HttpStatusCode.MethodNotAllowed, new { error = "Static SSR supports GET only." });
+        }
+
+        var path = (request.RequestUri?.IsAbsoluteUri == true
+            ? request.RequestUri.AbsolutePath
+            : request.RequestUri?.OriginalString.Split('?', 2)[0] ?? "/").TrimEnd('/');
+        if (string.IsNullOrEmpty(path))
+            path = "/";
+
+        var queryString = request.RequestUri?.IsAbsoluteUri == true
+            ? request.RequestUri.Query
+            : request.RequestUri?.OriginalString.Contains('?') == true
+                ? "?" + request.RequestUri.OriginalString.Split('?', 2)[1]
+                : string.Empty;
+        var query = QueryHelpers.ParseQuery(queryString);
+
+        await using var scope = _serviceProvider.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var dbFactory = sp.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
+        var config = sp.GetRequiredService<IConfiguration>();
+
+        var syntheticContext = BuildSyntheticHttpContext(sp, activeHttpContext, request, path, queryString);
+
+        IResult? result = null;
+
+        if (string.Equals(path, "/api/legal/info", StringComparison.OrdinalIgnoreCase))
+        {
+            result = Results.Ok(Endpoints.BuildLegalInfo(config));
+        }
+        else if (string.Equals(path, "/api/auth/providers", StringComparison.OrdinalIgnoreCase))
+        {
+            var signInManager = sp.GetRequiredService<SignInManager<ApplicationUser>>();
+            result = await Endpoints.GetAuthProvidersResultAsync(signInManager);
+        }
+        else if (string.Equals(path, "/api/auth/me", StringComparison.OrdinalIgnoreCase))
+        {
+            var user = activeHttpContext?.User;
+            if (user?.Identity?.IsAuthenticated != true)
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+            var email = user.FindFirstValue(ClaimTypes.Email) ?? user.Identity.Name;
+            if (string.IsNullOrWhiteSpace(email))
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+            return CreateJsonResponse(HttpStatusCode.OK, new
+            {
+                Id = user.FindFirstValue(ClaimTypes.NameIdentifier),
+                Email = email,
+                TenantId = Guid.TryParse(user.FindFirstValue("tenant-id"), out var tid) ? tid : (Guid?)null,
+                CustomerId = Guid.TryParse(user.FindFirstValue("customer-id"), out var cid) ? cid : (Guid?)null,
+                Roles = user.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray()
+            });
+        }
+        else if (string.Equals(path, "/api/products/facets", StringComparison.OrdinalIgnoreCase))
+        {
+            result = await Endpoints.GetProductFacetsResultAsync(dbFactory, ct);
+        }
+        else if (string.Equals(path, "/api/products", StringComparison.OrdinalIgnoreCase))
+        {
+            result = await Endpoints.GetProductsResultAsync(
+                syntheticContext.Request,
+                dbFactory,
+                ReadInt(query, "page"),
+                ReadInt(query, "pageSize"),
+                ReadString(query, "search"),
+                ReadString(query, "category"),
+                ReadString(query, "city"),
+                ReadString(query, "voivodeship"),
+                ReadString(query, "tenant"),
+                ReadGuid(query, "tenantId"),
+                ReadDecimal(query, "minPrice"),
+                ReadDecimal(query, "maxPrice"),
+                ReadBool(query, "available"),
+                ReadString(query, "sort"),
+                ReadDouble(query, "userLat"),
+                ReadDouble(query, "userLon"));
+        }
+        else if (path.StartsWith("/api/products/", StringComparison.OrdinalIgnoreCase) &&
+                 Guid.TryParse(path["/api/products/".Length..], out var productId))
+        {
+            result = await Endpoints.GetProductByIdResultAsync(syntheticContext.Request, dbFactory, productId, ct);
+        }
+        else if (string.Equals(path, "/api/tenants/locations", StringComparison.OrdinalIgnoreCase))
+        {
+            result = await Endpoints.GetTenantLocationsResultAsync(dbFactory, ct);
+        }
+        else if (string.Equals(path, "/api/tenants", StringComparison.OrdinalIgnoreCase))
+        {
+            result = await Endpoints.GetTenantsResultAsync(dbFactory, ct);
+        }
+        else if (string.Equals(path, "/api/reviews/summary", StringComparison.OrdinalIgnoreCase))
+        {
+            result = await Endpoints.GetReviewSummaryResultAsync(dbFactory, ct);
+        }
+        else if (string.Equals(path, "/api/reviews", StringComparison.OrdinalIgnoreCase))
+        {
+            result = await Endpoints.GetReviewsResultAsync(
+                dbFactory,
+                ReadInt(query, "page"),
+                ReadInt(query, "pageSize"),
+                ct);
+        }
+        else if (path.StartsWith("/api/tenants/", StringComparison.OrdinalIgnoreCase))
+        {
+            var suffix = path["/api/tenants/".Length..];
+            if (suffix.EndsWith("/reviews/summary", StringComparison.OrdinalIgnoreCase) &&
+                Guid.TryParse(suffix[..^"/reviews/summary".Length], out var summaryTenantId))
+            {
+                result = await Endpoints.GetTenantReviewSummaryResultAsync(dbFactory, summaryTenantId, ct);
+            }
+            else if (suffix.EndsWith("/reviews", StringComparison.OrdinalIgnoreCase) &&
+                     Guid.TryParse(suffix[..^"/reviews".Length], out var reviewsTenantId))
+            {
+                result = await Endpoints.GetTenantReviewsResultAsync(
+                    dbFactory,
+                    reviewsTenantId,
+                    ReadInt(query, "page"),
+                    ReadInt(query, "pageSize"),
+                    ct);
+            }
+        }
+        else if (string.Equals(path, "/api/my-rentals", StringComparison.OrdinalIgnoreCase))
+        {
+            // Authenticated rentals hydrate once interactive or empty during anonymous prerender
+            if (activeHttpContext?.User?.Identity?.IsAuthenticated != true)
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+            return CreateJsonResponse(HttpStatusCode.OK, Array.Empty<object>());
+        }
+
+        if (result is null)
+        {
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+
+        await result.ExecuteAsync(syntheticContext);
+        syntheticContext.Response.Body.Position = 0;
+        using var reader = new StreamReader(syntheticContext.Response.Body, Encoding.UTF8, leaveOpen: true);
+        var payload = await reader.ReadToEndAsync(ct);
+
+        var status = syntheticContext.Response.StatusCode is >= 100 and <= 599
+            ? (HttpStatusCode)syntheticContext.Response.StatusCode
+            : HttpStatusCode.OK;
+        var contentType = ExtractMediaType(syntheticContext.Response.ContentType);
+
+        return new HttpResponseMessage(status)
+        {
+            Content = new StringContent(payload, Encoding.UTF8, contentType)
+        };
+    }
+
+    private static DefaultHttpContext BuildSyntheticHttpContext(
+        IServiceProvider sp,
+        HttpContext? activeHttpContext,
+        HttpRequestMessage request,
+        string path,
+        string queryString)
+    {
+        var ctx = new DefaultHttpContext
+        {
+            RequestServices = sp
+        };
+        ctx.Request.Method = HttpMethods.Get;
+        ctx.Request.Scheme = activeHttpContext?.Request.Scheme ?? "https";
+        ctx.Request.Host = activeHttpContext?.Request.Host is { HasValue: true } host
+            ? host
+            : new HostString("localhost");
+        ctx.Request.Path = path;
+        ctx.Request.QueryString = new QueryString(queryString);
+        if (request.Headers.TryGetValues("X-Tenant-Id", out var tenantHeaders))
+            ctx.Request.Headers["X-Tenant-Id"] = tenantHeaders.FirstOrDefault();
+
+        ctx.Response.Body = new MemoryStream();
+        return ctx;
+    }
+
+    private static HttpResponseMessage CreateJsonResponse<T>(HttpStatusCode status, T value)
+    {
+        var json = JsonSerializer.Serialize(value, JsonSerializerOptions.Web);
+        return new HttpResponseMessage(status)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+    }
+
+    private static string ExtractMediaType(string? contentType)
+    {
+        if (string.IsNullOrWhiteSpace(contentType))
+            return "application/json";
+
+        var semi = contentType.IndexOf(';');
+        return (semi >= 0 ? contentType[..semi] : contentType).Trim();
+    }
+
+    private static string? ReadString(Dictionary<string, Microsoft.Extensions.Primitives.StringValues> q, string key) =>
+        q.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val.ToString()) ? val.ToString() : null;
+
+    private static int? ReadInt(Dictionary<string, Microsoft.Extensions.Primitives.StringValues> q, string key) =>
+        int.TryParse(ReadString(q, key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+
+    private static decimal? ReadDecimal(Dictionary<string, Microsoft.Extensions.Primitives.StringValues> q, string key) =>
+        decimal.TryParse(ReadString(q, key), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+
+    private static double? ReadDouble(Dictionary<string, Microsoft.Extensions.Primitives.StringValues> q, string key) =>
+        double.TryParse(ReadString(q, key), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+
+    private static bool? ReadBool(Dictionary<string, Microsoft.Extensions.Primitives.StringValues> q, string key) =>
+        bool.TryParse(ReadString(q, key), out var parsed) ? parsed : null;
+
+    private static Guid? ReadGuid(Dictionary<string, Microsoft.Extensions.Primitives.StringValues> q, string key) =>
+        Guid.TryParse(ReadString(q, key), out var parsed) ? parsed : null;
+
+    private sealed class BrowserFetchResponse
+    {
+        public int Status { get; set; }
+        public string? StatusText { get; set; }
+        public string? ContentType { get; set; }
+        public string? Location { get; set; }
+        public string? Body { get; set; }
+    }
+}

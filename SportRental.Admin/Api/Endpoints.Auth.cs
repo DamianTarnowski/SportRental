@@ -35,14 +35,7 @@ namespace SportRental.Admin.Api
 
             auth.MapGet("/providers", [AllowAnonymous] async (
                 SignInManager<ApplicationUser> signInManager) =>
-            {
-                var schemes = await signInManager.GetExternalAuthenticationSchemesAsync();
-                return Results.Ok(new
-                {
-                    google = schemes.Any(scheme =>
-                        string.Equals(scheme.Name, "Google", StringComparison.OrdinalIgnoreCase))
-                });
-            }).RequireRateLimiting("api");
+                await GetAuthProvidersResultAsync(signInManager)).RequireRateLimiting("api");
 
             // Rejestracja tworzy konto i profil, ale pełna sesja Client powstaje dopiero
             // po potwierdzeniu skrzynki. Gość nadal może korzystać z osobnego guest flow.
@@ -664,7 +657,7 @@ namespace SportRental.Admin.Api
             {
                 var user = await userManager.GetUserAsync(httpContext.User);
                 if (user is null || string.IsNullOrWhiteSpace(user.Email))
-                    return Results.Redirect("/_client/login");
+                    return Results.Redirect("/login");
 
                 var roles = await userManager.GetRolesAsync(user);
                 if (roles.Count == 0)
@@ -677,7 +670,7 @@ namespace SportRental.Admin.Api
                 {
                     DeleteAccessTokenCookie(httpContext);
                     await signInManager.SignOutAsync();
-                    return Results.Redirect("/_client/login?error=client_access_denied");
+                    return Results.Redirect("/login?error=client_access_denied");
                 }
 
                 var customer = await customerIdentity.GetOrCreateAsync(
@@ -709,6 +702,16 @@ namespace SportRental.Admin.Api
                     CustomerId = Guid.TryParse(customerIdStr, out var cid) ? cid : (Guid?)null,
                     Roles = roles
                 });
+            });
+        }
+
+        internal static async Task<IResult> GetAuthProvidersResultAsync(SignInManager<ApplicationUser> signInManager)
+        {
+            var schemes = await signInManager.GetExternalAuthenticationSchemesAsync();
+            return Results.Ok(new
+            {
+                google = schemes.Any(scheme =>
+                    string.Equals(scheme.Name, "Google", StringComparison.OrdinalIgnoreCase))
             });
         }
 

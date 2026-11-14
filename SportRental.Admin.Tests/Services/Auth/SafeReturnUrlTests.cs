@@ -6,8 +6,8 @@ namespace SportRental.Admin.Tests.Services.Auth;
 public sealed class SafeReturnUrlTests
 {
     [Theory]
-    [InlineData("/_client/products?category=Narty", "/_client/products?category=Narty")]
-    [InlineData("/_client", "/_client")]
+    [InlineData("/products?category=Narty", "/products?category=Narty")]
+    [InlineData("/home", "/home")]
     [InlineData("~/dashboard", "/dashboard")]
     [InlineData("dashboard", "/dashboard")]
     public void ResolveLocal_AllowsWellFormedLocalPaths(string input, string expected)
@@ -28,9 +28,12 @@ public sealed class SafeReturnUrlTests
     }
 
     [Theory]
-    [InlineData("/_client/products", "/_client/products")]
-    [InlineData("/_CLIENT?view=map", "/_CLIENT?view=map")]
+    [InlineData("/products", "/products")]
+    [InlineData("/home?view=map", "/home?view=map")]
+    [InlineData("/_client/products?category=Narty", "/products?category=Narty")]
+    [InlineData("/_CLIENT?view=map", "/home?view=map")]
     [InlineData("/dashboard", SafeReturnUrl.ClientFallback)]
+    [InlineData("/admin/rentals", SafeReturnUrl.ClientFallback)]
     [InlineData("/_client-evil", SafeReturnUrl.ClientFallback)]
     [InlineData("//evil.example", SafeReturnUrl.ClientFallback)]
     public void ResolveClient_RequiresClientPathBoundary(string input, string expected)

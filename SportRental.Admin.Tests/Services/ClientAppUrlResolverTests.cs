@@ -21,9 +21,9 @@ public sealed class ClientAppUrlResolverTests
     }
 
     [Theory]
-    [InlineData("https://admin.example.test", "https://admin.example.test/_client")]
-    [InlineData("https://admin.example.test/", "https://admin.example.test/_client")]
-    public void Resolve_WithoutExplicitClientUrl_UsesBundledClientPath(
+    [InlineData("https://admin.example.test", "https://admin.example.test")]
+    [InlineData("https://admin.example.test/", "https://admin.example.test")]
+    public void Resolve_WithoutExplicitClientUrl_UsesUnifiedRootHost(
         string adminBaseUrl,
         string expected)
     {
@@ -61,7 +61,7 @@ public sealed class ClientAppUrlResolverTests
     }
 
     [Fact]
-    public void TryResolveSecurityBaseUrl_ProductionUsesConfiguredAdminBundledClient()
+    public void TryResolveSecurityBaseUrl_ProductionUsesConfiguredUnifiedAdminRoot()
     {
         var configuration = CreateConfiguration(
             clientBaseUrl: null,
@@ -73,7 +73,7 @@ public sealed class ClientAppUrlResolverTests
             out var result);
 
         Assert.True(success);
-        Assert.Equal("https://admin.example.test/_client", result);
+        Assert.Equal("https://admin.example.test", result);
     }
 
     [Theory]
@@ -93,7 +93,7 @@ public sealed class ClientAppUrlResolverTests
     }
 
     [Fact]
-    public void TryResolveSecurityBaseUrl_DevelopmentUsesFixedLoopbackFallback()
+    public void TryResolveSecurityBaseUrl_DevelopmentUsesUnifiedLoopbackFallback()
     {
         var success = ClientAppUrlResolver.TryResolveSecurityBaseUrl(
             CreateConfiguration(clientBaseUrl: null, adminBaseUrl: null),
@@ -101,7 +101,7 @@ public sealed class ClientAppUrlResolverTests
             out var result);
 
         Assert.True(success);
-        Assert.Equal("http://localhost:5014", result);
+        Assert.Equal("http://localhost:5001", result);
     }
 
     private static IConfiguration CreateConfiguration(string? clientBaseUrl, string? adminBaseUrl = null)

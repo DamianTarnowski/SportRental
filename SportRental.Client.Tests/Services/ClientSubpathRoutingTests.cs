@@ -7,21 +7,21 @@ using SportRental.Client.Components;
 
 namespace SportRental.Client.Tests.Services;
 
-public sealed class ClientSubpathRoutingTests : TestContext
+public sealed class ClientSubpathRoutingTests : AsyncBunitContext
 {
     [Fact]
     public void Breadcrumbs_RecognizesRouteAndKeepsLinksInsideBundledClientBasePath()
     {
         var productId = Guid.NewGuid();
         Services.AddSingleton<NavigationManager>(new SubpathNavigationManager(
-            "https://app.example.test/_client/",
-            $"https://app.example.test/_client/products/{productId:D}?source=map"));
+            "https://app.example.test/",
+            $"https://app.example.test/products/{productId:D}?source=map"));
 
-        var component = RenderComponent<Breadcrumbs>();
+        var component = Render<Breadcrumbs>();
 
         component.FindAll("a")
             .Select(anchor => anchor.GetAttribute("href"))
-            .Should().Equal("./", "products");
+            .Should().Equal("home", "products");
         component.Markup.Should().Contain("Szczegóły produktu");
         component.Markup.Should().NotContain("href=\"/products\"");
     }

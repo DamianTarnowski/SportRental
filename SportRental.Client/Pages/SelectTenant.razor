@@ -1,10 +1,12 @@
 @page "/select-tenant"
+@rendermode InteractiveAuto
 @using SportRental.Client.Services
 @using SportRental.Shared.Branding
 @inject TenantService TenantService
 @inject NavigationManager Navigation
 
 <PageTitle>Wybierz wypożyczalnię</PageTitle>
+<ClientMudProviders />
 
 <div class="min-h-screen flex items-center justify-center p-4" style="background:linear-gradient(135deg,#1B2350 0%,#2F3C7E 100%);">
     <div class="max-w-4xl w-full">

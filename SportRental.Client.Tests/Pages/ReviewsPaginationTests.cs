@@ -9,7 +9,7 @@ using SportRental.Shared.Services;
 
 namespace SportRental.Client.Tests.Pages;
 
-public sealed class ReviewsPaginationTests : TestContext
+public sealed class ReviewsPaginationTests : AsyncBunitContext
 {
     private const int PageSize = 20;
     private readonly Mock<IApiService> _apiService = new();
@@ -33,7 +33,7 @@ public sealed class ReviewsPaginationTests : TestContext
         _apiService.Setup(x => x.GetReviewsAsync(3, PageSize))
             .ReturnsAsync(CreateReviews(41, 5));
 
-        var component = RenderComponent<Reviews>();
+        var component = Render<Reviews>();
 
         component.WaitForAssertion(() => FindLoadMoreButtons(component).Should().ContainSingle());
 

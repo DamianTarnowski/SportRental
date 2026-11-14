@@ -1,180 +1,134 @@
 using FluentAssertions;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
-using Moq;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging.Abstractions;
+using SkiaSharp;
 using SportRental.Admin.Services.Storage;
 
 namespace SportRental.Admin.Tests.Services.Storage;
 
-public class ImageVariantServiceTests
+public sealed class ImageVariantServiceTests : IDisposable
 {
-    private readonly Mock<IFileStorage> _mockStorage;
-    private readonly Mock<ILogger<ImageVariantService>> _mockLogger;
+    private readonly string _tempRoot;
+    private readonly LocalFileStorage _storage;
     private readonly ImageVariantService _service;
     private readonly Guid _tenantId = Guid.NewGuid();
     private readonly Guid _productId = Guid.NewGuid();
 
     public ImageVariantServiceTests()
     {
-        _mockStorage = new Mock<IFileStorage>();
-        _mockLogger = new Mock<ILogger<ImageVariantService>>();
-        
-        // Setup storage to return URL based on path
-        _mockStorage.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string path, byte[] _, CancellationToken _) => $"https://storage.test/{path}");
+        _tempRoot = Path.Combine(Path.GetTempPath(), $"sr-img-variants-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempRoot);
 
+        _storage = new LocalFileStorage(new TempWebHostEnvironment(_tempRoot));
         var config = new ConfigurationBuilder().Build();
-        _service = new ImageVariantService(_mockStorage.Object, config, _mockLogger.Object);
+        _service = new ImageVariantService(_storage, config, NullLogger<ImageVariantService>.Instance);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_tempRoot))
+            {
+                Directory.Delete(_tempRoot, recursive: true);
+            }
+        }
+        catch
+        {
+            // Best-effort cleanup of test temp folder.
+        }
     }
 
     [Fact]
-    public async Task SaveProductImageAsync_WithLargeImage_CreatesAllVariants()
+    public async Task SaveProductImageAsync_WithLargeImage_CreatesAllVariantsOnDisk()
     {
-        // Arrange - create a 2000x1500 test image
-        using var testImage = new Image<Rgba32>(2000, 1500);
-        using var stream = new MemoryStream();
-        await testImage.SaveAsJpegAsync(stream);
-        stream.Position = 0;
+        using var stream = CreateEncodedImageStream(2000, 1500, SKEncodedImageFormat.Jpeg);
 
-        // Act
         var (basePath, defaultUrl, variants) = await _service.SaveProductImageAsync(
             _tenantId, _productId, "test.jpg", stream);
 
-        // Assert
         basePath.Should().Contain(_tenantId.ToString());
         basePath.Should().Contain(_productId.ToString());
-        
-        defaultUrl.Should().NotBeNullOrEmpty();
-        defaultUrl.Should().Contain("w800");
+        defaultUrl.Should().Contain("w800.jpg");
 
-        // Should have variants for 400, 800, 1280
-        variants.Should().ContainKey(400);
-        variants.Should().ContainKey(800);
-        variants.Should().ContainKey(1280);
+        variants.Should().ContainKeys(400, 800, 1280);
 
-        // Verify storage was called for original + 3 variants
-        _mockStorage.Verify(s => s.SaveAsync(
-            It.Is<string>(p => p.Contains("original")),
-            It.IsAny<byte[]>(),
-            It.IsAny<CancellationToken>()), Times.Once);
-
-        _mockStorage.Verify(s => s.SaveAsync(
-            It.Is<string>(p => p.Contains("w400")),
-            It.IsAny<byte[]>(),
-            It.IsAny<CancellationToken>()), Times.Once);
-
-        _mockStorage.Verify(s => s.SaveAsync(
-            It.Is<string>(p => p.Contains("w800")),
-            It.IsAny<byte[]>(),
-            It.IsAny<CancellationToken>()), Times.Once);
-
-        _mockStorage.Verify(s => s.SaveAsync(
-            It.Is<string>(p => p.Contains("w1280")),
-            It.IsAny<byte[]>(),
-            It.IsAny<CancellationToken>()), Times.Once);
+        (await _storage.ExistsAsync($"{basePath}/original.jpg")).Should().BeTrue();
+        (await _storage.ExistsAsync($"{basePath}/w400.jpg")).Should().BeTrue();
+        (await _storage.ExistsAsync($"{basePath}/w800.jpg")).Should().BeTrue();
+        (await _storage.ExistsAsync($"{basePath}/w1280.jpg")).Should().BeTrue();
     }
 
     [Fact]
     public async Task SaveProductImageAsync_WithSmallImage_SkipsBiggerVariants()
     {
-        // Arrange - create a 300x200 test image (smaller than 400px)
-        using var testImage = new Image<Rgba32>(300, 200);
-        using var stream = new MemoryStream();
-        await testImage.SaveAsJpegAsync(stream);
-        stream.Position = 0;
+        using var stream = CreateEncodedImageStream(300, 200, SKEncodedImageFormat.Jpeg);
 
-        // Act
-        var (basePath, defaultUrl, variants) = await _service.SaveProductImageAsync(
+        var (basePath, _, variants) = await _service.SaveProductImageAsync(
             _tenantId, _productId, "small.jpg", stream);
 
-        // Assert
         basePath.Should().NotBeNullOrEmpty();
-        
-        // Should still have w800 (forced) but skip others
-        variants.Should().ContainKey(800); // w800 is always created as default
-
-        // Should NOT have w1280 (original is smaller)
+        variants.Should().ContainKey(800);
+        variants.Should().NotContainKey(400);
         variants.Should().NotContainKey(1280);
     }
 
     [Fact]
     public async Task SaveProductImageAsync_WithPngFile_PreservesPngFormat()
     {
-        // Arrange
-        using var testImage = new Image<Rgba32>(1000, 800);
-        using var stream = new MemoryStream();
-        await testImage.SaveAsPngAsync(stream);
-        stream.Position = 0;
+        using var stream = CreateEncodedImageStream(1000, 800, SKEncodedImageFormat.Png);
 
-        // Act
-        var (basePath, _, _) = await _service.SaveProductImageAsync(
+        var (basePath, defaultUrl, _) = await _service.SaveProductImageAsync(
             _tenantId, _productId, "test.png", stream);
 
-        // Assert
-        _mockStorage.Verify(s => s.SaveAsync(
-            It.Is<string>(p => p.EndsWith(".png")),
-            It.IsAny<byte[]>(),
-            It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+        defaultUrl.Should().EndWith(".png");
+        var bytes = await _storage.ReadAsync($"{basePath}/w800.png");
+        using var codec = SKCodec.Create(SKData.CreateCopy(bytes));
+        codec.Should().NotBeNull();
+        codec!.EncodedFormat.Should().Be(SKEncodedImageFormat.Png);
     }
 
     [Fact]
     public async Task SaveProductImageAsync_WithWebpFile_PreservesWebpFormat()
     {
-        // Arrange
-        using var testImage = new Image<Rgba32>(1000, 800);
-        using var stream = new MemoryStream();
-        await testImage.SaveAsWebpAsync(stream);
-        stream.Position = 0;
+        using var stream = CreateEncodedImageStream(1000, 800, SKEncodedImageFormat.Webp);
 
-        // Act
-        var (basePath, _, _) = await _service.SaveProductImageAsync(
+        var (basePath, defaultUrl, _) = await _service.SaveProductImageAsync(
             _tenantId, _productId, "test.webp", stream);
 
-        // Assert
-        _mockStorage.Verify(s => s.SaveAsync(
-            It.Is<string>(p => p.EndsWith(".webp")),
-            It.IsAny<byte[]>(),
-            It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+        defaultUrl.Should().EndWith(".webp");
+        var bytes = await _storage.ReadAsync($"{basePath}/w800.webp");
+        using var codec = SKCodec.Create(SKData.CreateCopy(bytes));
+        codec.Should().NotBeNull();
+        codec!.EncodedFormat.Should().Be(SKEncodedImageFormat.Webp);
     }
 
     [Fact]
     public async Task SaveProductImageAsync_ReturnsCorrectBasePath()
     {
-        // Arrange
-        using var testImage = new Image<Rgba32>(800, 600);
-        using var stream = new MemoryStream();
-        await testImage.SaveAsJpegAsync(stream);
-        stream.Position = 0;
+        using var stream = CreateEncodedImageStream(800, 600, SKEncodedImageFormat.Jpeg);
 
-        // Act
         var (basePath, _, _) = await _service.SaveProductImageAsync(
             _tenantId, _productId, "test.jpg", stream);
 
-        // Assert
         basePath.Should().Be($"images/products/{_tenantId}/{_productId}/v1");
     }
 
     [Fact]
     public async Task SaveProductImageAsync_VariantUrlsAreValid()
     {
-        // Arrange
-        using var testImage = new Image<Rgba32>(1500, 1000);
-        using var stream = new MemoryStream();
-        await testImage.SaveAsJpegAsync(stream);
-        stream.Position = 0;
+        using var stream = CreateEncodedImageStream(1500, 1000, SKEncodedImageFormat.Jpeg);
 
-        // Act
         var (_, defaultUrl, variants) = await _service.SaveProductImageAsync(
             _tenantId, _productId, "test.jpg", stream);
 
-        // Assert
-        defaultUrl.Should().StartWith("https://");
-        
+        defaultUrl.Should().StartWith("/images/products/");
+
         foreach (var (width, url) in variants)
         {
-            url.Should().StartWith("https://");
+            url.Should().StartWith("/images/products/");
             url.Should().Contain($"w{width}");
         }
     }
@@ -182,30 +136,49 @@ public class ImageVariantServiceTests
     [Fact]
     public async Task SaveProductImageAsync_MaintainsAspectRatio()
     {
-        // Arrange - wide image 1600x800 (2:1 ratio)
-        using var testImage = new Image<Rgba32>(1600, 800);
-        using var stream = new MemoryStream();
-        await testImage.SaveAsJpegAsync(stream);
-        stream.Position = 0;
+        using var stream = CreateEncodedImageStream(1600, 800, SKEncodedImageFormat.Jpeg);
 
-        byte[]? savedBytes800 = null;
-        _mockStorage.Setup(s => s.SaveAsync(
-            It.Is<string>(p => p.Contains("w800")),
-            It.IsAny<byte[]>(),
-            It.IsAny<CancellationToken>()))
-            .Callback<string, byte[], CancellationToken>((_, bytes, _) => savedBytes800 = bytes)
-            .ReturnsAsync("https://test/w800.jpg");
+        var (basePath, _, _) = await _service.SaveProductImageAsync(
+            _tenantId, _productId, "wide.jpg", stream);
 
-        // Act
-        await _service.SaveProductImageAsync(_tenantId, _productId, "wide.jpg", stream);
+        var savedBytes800 = await _storage.ReadAsync($"{basePath}/w800.jpg");
+        using var resizedBitmap = SKBitmap.Decode(savedBytes800);
 
-        // Assert - verify the resized image maintains aspect ratio
-        savedBytes800.Should().NotBeNull();
-        using var resizedImage = Image.Load(savedBytes800!);
-        
-        // Width should be 800, height should be ~400 (maintaining 2:1 ratio)
-        resizedImage.Width.Should().Be(800);
-        resizedImage.Height.Should().BeInRange(395, 405); // Allow small rounding difference
+        resizedBitmap.Should().NotBeNull();
+        resizedBitmap.Width.Should().Be(800);
+        resizedBitmap.Height.Should().BeInRange(395, 405);
+    }
+
+    [Fact]
+    public async Task SaveProductImageAsync_WithInvalidBytes_FailsClosed()
+    {
+        await using var invalidStream = new MemoryStream("not-an-image"u8.ToArray());
+
+        var act = () => _service.SaveProductImageAsync(_tenantId, _productId, "bad.jpg", invalidStream);
+
+        await act.Should().ThrowAsync<InvalidDataException>();
+    }
+
+    private static MemoryStream CreateEncodedImageStream(int width, int height, SKEncodedImageFormat format)
+    {
+        using var bitmap = new SKBitmap(width, height);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(new SKColor(28, 110, 242));
+        }
+
+        using var image = SKImage.FromBitmap(bitmap);
+        using var encoded = image.Encode(format, 85);
+        return new MemoryStream(encoded.ToArray());
+    }
+
+    private sealed class TempWebHostEnvironment(string webRootPath) : IWebHostEnvironment
+    {
+        public string ApplicationName { get; set; } = "SportRental.Tests";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+        public string ContentRootPath { get; set; } = webRootPath;
+        public string EnvironmentName { get; set; } = "Development";
+        public string WebRootPath { get; set; } = webRootPath;
+        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
     }
 }
-

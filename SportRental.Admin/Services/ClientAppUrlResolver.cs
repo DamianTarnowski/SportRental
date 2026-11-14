@@ -1,9 +1,9 @@
 namespace SportRental.Admin.Services;
 
 /// <summary>
-/// Resolves the public root of the customer WASM application. In production the
-/// client is bundled into Admin under /_client; an explicitly configured URL
-/// remains authoritative for standalone hosting.
+/// Resolves the public root of the customer storefront. In the unified .NET 11 Blazor Web App,
+/// Admin and Client share the same origin at root (<c>/</c>); an explicitly configured URL
+/// remains authoritative if hosted behind a dedicated domain.
 /// </summary>
 public static class ClientAppUrlResolver
 {
@@ -18,7 +18,7 @@ public static class ClientAppUrlResolver
         var normalizedAdminUrl = adminBaseUrl?.TrimEnd('/');
         return string.IsNullOrWhiteSpace(normalizedAdminUrl)
             ? string.Empty
-            : $"{normalizedAdminUrl}/_client";
+            : normalizedAdminUrl;
     }
 
     /// <summary>
@@ -36,11 +36,11 @@ public static class ClientAppUrlResolver
         {
             var adminBaseUrl = configuration["Admin:PublicBaseUrl"];
             if (!string.IsNullOrWhiteSpace(adminBaseUrl))
-                candidate = $"{adminBaseUrl.TrimEnd('/')}/_client";
+                candidate = adminBaseUrl.TrimEnd('/');
         }
 
         if (string.IsNullOrWhiteSpace(candidate) && environment.IsDevelopment())
-            candidate = "http://localhost:5014";
+            candidate = "http://localhost:5001";
 
         if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri) ||
             !string.IsNullOrEmpty(uri.UserInfo) ||

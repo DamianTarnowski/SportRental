@@ -48,14 +48,14 @@
                            style="text-decoration: none; display: inline-block; text-align: center;">
                             Przejdź do panelu partnera
                         </a>
-                        <a href="/api/auth/client-preview?returnUrl=%2F_client%2F"
+                        <a href="/api/auth/client-preview?returnUrl=%2Fhome"
                            class="auth-button-secondary" style="text-align: center; justify-content: center;">
                             Aplikacja klienta (podgląd)
                         </a>
                     }
                     else
                     {
-                        <a href="@(isClientUser ? "/_client/" : "dashboard")"
+                        <a href="@(isClientUser ? "/home" : "dashboard")"
                            class="auth-submit"
                            style="text-decoration: none; display: inline-block; text-align: center;">
                             @(isClientUser ? "Przejdź do aplikacji klienta" : "Przejdź do panelu")

@@ -9,7 +9,7 @@ using SportRental.Shared.Services;
 
 namespace SportRental.Client.Tests.Pages;
 
-public sealed class MyRentalsFlowTests : TestContext
+public sealed class MyRentalsFlowTests : AsyncBunitContext
 {
     private readonly Mock<IApiService> _api = new();
 
@@ -26,7 +26,7 @@ public sealed class MyRentalsFlowTests : TestContext
         var rental = CreateHourlyRental();
         _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { rental });
 
-        var component = RenderComponent<MyRentals>();
+        var component = Render<MyRentals>();
 
         component.WaitForAssertion(() =>
         {
@@ -50,7 +50,7 @@ public sealed class MyRentalsFlowTests : TestContext
     {
         var rental = CreateHourlyRental();
         _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { rental });
-        var component = RenderComponent<MyRentals>();
+        var component = Render<MyRentals>();
         component.WaitForAssertion(() => component.FindAll(".rental-card").Should().ContainSingle());
 
         component.Instance.OnScreenResize(true);
@@ -75,7 +75,7 @@ public sealed class MyRentalsFlowTests : TestContext
     {
         _api.Setup(GetMyRentalsCall()).ThrowsAsync(new HttpRequestException("offline"));
 
-        var component = RenderComponent<MyRentals>();
+        var component = Render<MyRentals>();
 
         component.WaitForAssertion(() =>
         {
@@ -93,7 +93,7 @@ public sealed class MyRentalsFlowTests : TestContext
         rental.Status = "Confirmed";
         _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { rental });
 
-        var component = RenderComponent<RentalDetails>(parameters => parameters.Add(p => p.Id, rental.Id));
+        var component = Render<RentalDetails>(parameters => parameters.Add(p => p.Id, rental.Id));
 
         component.WaitForAssertion(() =>
         {
@@ -119,7 +119,7 @@ public sealed class MyRentalsFlowTests : TestContext
         rental.CanCancel = true;
         _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { rental });
 
-        var component = RenderComponent<RentalDetails>(parameters => parameters.Add(p => p.Id, rental.Id));
+        var component = Render<RentalDetails>(parameters => parameters.Add(p => p.Id, rental.Id));
 
         component.WaitForAssertion(() => component.Markup.Should().Contain("Anuluj wypożyczenie"));
     }
@@ -134,7 +134,7 @@ public sealed class MyRentalsFlowTests : TestContext
         rental.EndDateUtc = new DateTime(2026, 7, 15, 20, 0, 0, DateTimeKind.Utc);
         _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { rental });
 
-        var component = RenderComponent<RentalDetails>(parameters => parameters.Add(p => p.Id, rental.Id));
+        var component = Render<RentalDetails>(parameters => parameters.Add(p => p.Id, rental.Id));
 
         component.WaitForAssertion(() =>
         {
@@ -159,7 +159,7 @@ public sealed class MyRentalsFlowTests : TestContext
 
         _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { completed, active });
 
-        var component = RenderComponent<MyRentals>();
+        var component = Render<MyRentals>();
 
         component.WaitForAssertion(() =>
         {
@@ -181,7 +181,7 @@ public sealed class MyRentalsFlowTests : TestContext
         rental.DamageCharge = 100m;
         _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { rental });
 
-        var component = RenderComponent<MyRentals>();
+        var component = Render<MyRentals>();
 
         component.WaitForAssertion(() =>
         {
@@ -218,7 +218,7 @@ public sealed class MyRentalsFlowTests : TestContext
 
         _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { second, first });
 
-        var component = RenderComponent<MyRentals>();
+        var component = Render<MyRentals>();
 
         component.WaitForAssertion(() =>
         {

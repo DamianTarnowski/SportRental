@@ -32,8 +32,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 
 namespace SportRental.Admin.Tests;
 
@@ -63,7 +62,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Tenant:Id"] = TestTenantId.ToString(),
-                    ["ClientApp:PublicBaseUrl"] = "https://client.example.test/_client"
+                    ["ClientApp:PublicBaseUrl"] = "https://client.example.test"
                 });
             });
 
@@ -329,10 +328,14 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var client = await CreateClientAsync();
         var productId = await SeedQuoteProductAsync(TestTenantId, dailyPrice: 40m);
 
-        using var image = new Image<Rgba32>(500, 300);
-        await using var imageStream = new MemoryStream();
-        await image.SaveAsJpegAsync(imageStream);
-        using var fileContent = new ByteArrayContent(imageStream.ToArray());
+        using var bitmap = new SKBitmap(500, 300);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(SKColors.CornflowerBlue);
+        }
+        using var skImage = SKImage.FromBitmap(bitmap);
+        using var encoded = skImage.Encode(SKEncodedImageFormat.Jpeg, 85);
+        using var fileContent = new ByteArrayContent(encoded.ToArray());
         fileContent.Headers.ContentType = new("image/jpeg");
         using var multipart = new MultipartFormDataContent();
         multipart.Add(fileContent, "file", "product.jpg");
@@ -1733,9 +1736,9 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.OK, refreshResponse.StatusCode);
 
         var previewResponse = await client.GetAsync(
-            "/api/auth/client-preview?returnUrl=%2F_client%2Fproducts");
+            "/api/auth/client-preview?returnUrl=%2Fproducts");
         Assert.Equal(HttpStatusCode.Redirect, previewResponse.StatusCode);
-        Assert.Equal("/_client/products", previewResponse.Headers.Location?.OriginalString);
+        Assert.Equal("/products", previewResponse.Headers.Location?.OriginalString);
         Assert.Contains(
             previewResponse.Headers.GetValues("Set-Cookie"),
             value => value.Contains(Endpoints.AccessTokenCookieName, StringComparison.Ordinal));
@@ -1743,16 +1746,16 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var unsafeReturnResponse = await client.GetAsync(
             "/api/auth/client-preview?returnUrl=https%3A%2F%2Fevil.example");
         Assert.Equal(HttpStatusCode.Redirect, unsafeReturnResponse.StatusCode);
-        Assert.Equal("/_client/", unsafeReturnResponse.Headers.Location?.OriginalString);
+        Assert.Equal("/home", unsafeReturnResponse.Headers.Location?.OriginalString);
 
         // Hand-off i odświeżenie sesji mają osobny limiter od credentiali 5/min.
         // Stara konfiguracja zwracała tutaj 429 już po kilku wejściach w podgląd.
         for (var attempt = 0; attempt < 8; attempt++)
         {
             var repeatedPreview = await client.GetAsync(
-                "/api/auth/client-preview?returnUrl=%2F_client%2F");
+                "/api/auth/client-preview?returnUrl=%2Fhome");
             Assert.Equal(HttpStatusCode.Redirect, repeatedPreview.StatusCode);
-            Assert.Equal("/_client/", repeatedPreview.Headers.Location?.OriginalString);
+            Assert.Equal("/home", repeatedPreview.Headers.Location?.OriginalString);
         }
 
         var meResponse = await client.GetAsync("/api/auth/me");
@@ -1772,7 +1775,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var loginHtml = await loginPage.Content.ReadAsStringAsync();
         Assert.Contains("Przejdź do panelu partnera", loginHtml, StringComparison.Ordinal);
         Assert.Contains("Aplikacja klienta (podgląd)", loginHtml, StringComparison.Ordinal);
-        Assert.Contains("/api/auth/client-preview?returnUrl=%2F_client%2F", loginHtml, StringComparison.Ordinal);
+        Assert.Contains("/api/auth/client-preview?returnUrl=%2Fhome", loginHtml, StringComparison.Ordinal);
         Assert.Contains("action=\"/Account/Logout\"", loginHtml, StringComparison.Ordinal);
         Assert.Contains("name=\"ReturnUrl\" value=\"/Account/Login\"", loginHtml, StringComparison.Ordinal);
 
@@ -1805,10 +1808,12 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Theory]
-    [InlineData("/products?search=narty&page=2", "/_client/products?search=narty&page=2")]
-    [InlineData("/checkout/cancel?session_id=cs_test", "/_client/checkout/cancel?session_id=cs_test")]
-    [InlineData("/my-rentals/22222222-2222-2222-2222-222222222222", "/_client/my-rentals/22222222-2222-2222-2222-222222222222")]
-    public async Task LegacyClientRoute_RedirectsToBundledWasmAndPreservesQuery(
+    [InlineData("/_client", "/home")]
+    [InlineData("/_client/", "/home")]
+    [InlineData("/_client/products?search=narty&page=2", "/products?search=narty&page=2")]
+    [InlineData("/_client/checkout/cancel?session_id=cs_test", "/checkout/cancel?session_id=cs_test")]
+    [InlineData("/_client/my-rentals/22222222-2222-2222-2222-222222222222", "/my-rentals/22222222-2222-2222-2222-222222222222")]
+    public async Task LegacyBundledClientRoute_RedirectsToUnifiedRootAndPreservesQuery(
         string requestUrl,
         string expectedLocation)
     {
@@ -1821,14 +1826,15 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
-    public async Task RootLogin_RemainsAdminLoginEntryPoint()
+    public async Task UnifiedLoginRoutes_ServeCustomerLoginAtRootAndPartnerLoginUnderAccount()
     {
         var client = await CreateClientAsync(authenticated: false);
 
-        var response = await client.GetAsync("/login");
+        var customerLogin = await client.GetAsync("/login");
+        Assert.Equal(HttpStatusCode.OK, customerLogin.StatusCode);
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/Account/Login", response.Headers.Location?.OriginalString);
+        var partnerLogin = await client.GetAsync("/Account/Login");
+        Assert.Equal(HttpStatusCode.OK, partnerLogin.StatusCode);
     }
 
     [Fact]

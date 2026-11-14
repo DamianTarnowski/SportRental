@@ -146,7 +146,7 @@ namespace SportRental.Admin.Api
                     {
                         ["userId"] = user.Id.ToString(),
                         ["code"] = encodedCode,
-                        ["returnUrl"] = "/_client/login?emailConfirmed=true"
+                        ["returnUrl"] = "/login?emailConfirmed=true"
                     });
 
                 await emailSender.SendConfirmationLinkAsync(
@@ -308,44 +308,45 @@ namespace SportRental.Admin.Api
         private static void MapLegalEndpoints(RouteGroupBuilder api)
         {
             api.MapGet("/legal/info", [AllowAnonymous] (IConfiguration configuration) =>
+                Results.Ok(BuildLegalInfo(configuration)));
+        }
+
+        internal static LegalInfoDto BuildLegalInfo(IConfiguration configuration)
+        {
+            static string? ReadPublicValue(IConfiguration config, string key)
             {
-                static string? ReadPublicValue(IConfiguration config, string key)
-                {
-                    var value = config[key]?.Trim();
-                    return string.IsNullOrWhiteSpace(value) ? null : value;
-                }
+                var value = config[key]?.Trim();
+                return string.IsNullOrWhiteSpace(value) ? null : value;
+            }
 
-                var operatorName = ReadPublicValue(configuration, "Legal:OperatorName");
-                var operatorAddress = ReadPublicValue(configuration, "Legal:OperatorAddress");
-                var operatorNip = ReadPublicValue(configuration, "Legal:OperatorNip");
-                var operatorKrs = ReadPublicValue(configuration, "Legal:OperatorKrs");
-                var operatorEmail = ReadPublicValue(configuration, "Legal:OperatorEmail");
-                var operatorPhone = ReadPublicValue(configuration, "Legal:OperatorPhone");
+            var operatorName = ReadPublicValue(configuration, "Legal:OperatorName");
+            var operatorAddress = ReadPublicValue(configuration, "Legal:OperatorAddress");
+            var operatorNip = ReadPublicValue(configuration, "Legal:OperatorNip");
+            var operatorKrs = ReadPublicValue(configuration, "Legal:OperatorKrs");
+            var operatorEmail = ReadPublicValue(configuration, "Legal:OperatorEmail");
+            var operatorPhone = ReadPublicValue(configuration, "Legal:OperatorPhone");
 
-                var info = new LegalInfoDto
-                {
-                    ServiceName = ReadPublicValue(configuration, "Legal:ServiceName") ?? "RentSpot",
-                    OperatorName = operatorName,
-                    OperatorAddress = operatorAddress,
-                    OperatorNip = operatorNip,
-                    OperatorKrs = operatorKrs,
-                    OperatorEmail = operatorEmail,
-                    OperatorPhone = operatorPhone,
-                    ComplaintsEmail = ReadPublicValue(configuration, "Legal:ComplaintsEmail") ?? operatorEmail,
-                    PrivacyEmail = ReadPublicValue(configuration, "Legal:PrivacyEmail") ?? operatorEmail,
-                    TermsVersion = LegalDocumentVersions.Terms,
-                    PrivacyVersion = LegalDocumentVersions.Privacy,
-                    EffectiveFromUtc = LegalDocumentVersions.EffectiveFromUtc,
-                    IsOperatorDataComplete =
-                        operatorName is not null &&
-                        operatorAddress is not null &&
-                        operatorEmail is not null &&
-                        operatorPhone is not null &&
-                        (operatorNip is not null || operatorKrs is not null)
-                };
-
-                return Results.Ok(info);
-            });
+            return new LegalInfoDto
+            {
+                ServiceName = ReadPublicValue(configuration, "Legal:ServiceName") ?? "RentSpot",
+                OperatorName = operatorName,
+                OperatorAddress = operatorAddress,
+                OperatorNip = operatorNip,
+                OperatorKrs = operatorKrs,
+                OperatorEmail = operatorEmail,
+                OperatorPhone = operatorPhone,
+                ComplaintsEmail = ReadPublicValue(configuration, "Legal:ComplaintsEmail") ?? operatorEmail,
+                PrivacyEmail = ReadPublicValue(configuration, "Legal:PrivacyEmail") ?? operatorEmail,
+                TermsVersion = LegalDocumentVersions.Terms,
+                PrivacyVersion = LegalDocumentVersions.Privacy,
+                EffectiveFromUtc = LegalDocumentVersions.EffectiveFromUtc,
+                IsOperatorDataComplete =
+                    operatorName is not null &&
+                    operatorAddress is not null &&
+                    operatorEmail is not null &&
+                    operatorPhone is not null &&
+                    (operatorNip is not null || operatorKrs is not null)
+            };
         }
     }
 }

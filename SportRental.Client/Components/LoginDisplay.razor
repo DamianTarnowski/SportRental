@@ -39,6 +39,6 @@
     private async Task HandleLogout()
     {
         await AuthService.LogoutAsync();
-        NavigationManager.NavigateTo("./", forceLoad: true);
+        NavigationManager.NavigateTo("home", forceLoad: true);
     }
 }

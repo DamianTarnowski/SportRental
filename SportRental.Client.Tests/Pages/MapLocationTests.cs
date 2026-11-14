@@ -9,7 +9,7 @@ using SportRental.Shared.Services;
 
 namespace SportRental.Client.Tests.Pages;
 
-public sealed class MapLocationTests : TestContext
+public sealed class MapLocationTests : AsyncBunitContext
 {
     [Fact]
     public void CatalogMap_ShowsOnlyLocationsWithPublishedProducts()
@@ -40,7 +40,7 @@ public sealed class MapLocationTests : TestContext
             ]);
         Services.AddSingleton(apiService.Object);
 
-        var component = RenderComponent<Map>();
+        var component = Render<Map>();
 
         component.WaitForAssertion(() =>
         {
@@ -75,7 +75,7 @@ public sealed class MapLocationTests : TestContext
             ]);
         Services.AddSingleton(apiService.Object);
 
-        var component = RenderComponent<Map>();
+        var component = Render<Map>();
         component.WaitForElement("button");
         component.FindAll("button")
             .Single(button => button.TextContent.Contains("Pokaż na mapie", StringComparison.Ordinal))
@@ -98,7 +98,7 @@ public sealed class MapLocationTests : TestContext
             .ReturnsAsync([]);
         Services.AddSingleton(apiService.Object);
 
-        var component = RenderComponent<Map>();
+        var component = Render<Map>();
         await component.InvokeAsync(() => component.Instance.OnUserLocationChanged(50.1, 19.9));
 
         component.FindAll("button")

@@ -1,0 +1,98 @@
+@inherits LayoutComponentBase
+@inject SportRental.Admin.Services.UI.ThemeService Theme
+
+<MudThemeProvider Theme="@Theme.CurrentTheme" />
+
+<header class="rs-static-landing-bar">
+    <div class="rs-static-landing-bar-inner">
+        <a href="/" class="rs-static-brand">
+            <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true">
+                <circle cx="50" cy="50" r="48" fill="#F96167" />
+                <text x="50" y="72" font-family="Outfit, Inter, system-ui, sans-serif" font-size="64" font-weight="900" text-anchor="middle" fill="#FFFFFF">R</text>
+            </svg>
+            <span class="rs-static-brand-word">RentSpot<span class="rs-static-brand-dot">.</span></span>
+        </a>
+        <nav class="rs-static-landing-actions" aria-label="Nawigacja główna">
+            <a href="/home" class="rs-static-link">Katalog sprzętu</a>
+            <a href="/Account/Login" class="rs-static-link">Zaloguj się</a>
+            <a href="/Account/Register" class="rs-static-cta">Załóż konto</a>
+        </nav>
+    </div>
+</header>
+
+<main id="main-content" class="rs-static-landing-main">
+    @Body
+</main>
+
+<style>
+    .rs-static-landing-bar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        background: rgba(255, 255, 255, 0.96);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--line, #DDE2EC);
+    }
+    [data-theme="dark"] .rs-static-landing-bar,
+    .mud-theme-dark .rs-static-landing-bar {
+        background: rgba(15, 21, 48, 0.94);
+        border-bottom-color: rgba(255, 255, 255, 0.1);
+    }
+    .rs-static-landing-bar-inner {
+        max-width: 1200px;
+        margin: 0 auto;
+        height: 64px;
+        padding: 0 1.25rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+    }
+    .rs-static-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+    }
+    .rs-static-brand-word {
+        font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+        font-weight: 700;
+        font-size: 1.25rem;
+        letter-spacing: -0.01em;
+        color: var(--navy-900, #1B2350);
+    }
+    [data-theme="dark"] .rs-static-brand-word,
+    .mud-theme-dark .rs-static-brand-word { color: #FFFFFF; }
+    .rs-static-brand-dot { color: #F96167; margin-left: 1px; font-weight: 900; }
+    .rs-static-landing-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+    .rs-static-link {
+        color: var(--navy-900, #1B2350);
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 0.92rem;
+        padding: 0.4rem 0.65rem;
+        border-radius: 8px;
+    }
+    .rs-static-link:hover { background: rgba(27, 35, 80, 0.06); }
+    [data-theme="dark"] .rs-static-link,
+    .mud-theme-dark .rs-static-link { color: #E8EBF5; }
+    .rs-static-cta {
+        background: #F96167;
+        color: #FFFFFF !important;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 0.92rem;
+        padding: 0.45rem 1.05rem;
+        border-radius: 10px;
+        white-space: nowrap;
+    }
+    .rs-static-cta:hover { background: #E0454C; text-decoration: none; }
+    .rs-static-landing-main { padding: 1rem 0.5rem 0; }
+    @@media (max-width: 640px) {
+        .rs-static-link { display: none; }
+    }
+</style>

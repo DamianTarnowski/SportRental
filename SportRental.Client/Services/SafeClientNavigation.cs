@@ -2,7 +2,7 @@ namespace SportRental.Client.Services;
 
 public static class SafeClientNavigation
 {
-    public static string NormalizeRelativeReturnUrl(string? returnUrl, string fallback = "./")
+    public static string NormalizeRelativeReturnUrl(string? returnUrl, string fallback = "home")
     {
         if (string.IsNullOrWhiteSpace(returnUrl))
             return fallback;
@@ -32,7 +32,7 @@ public static class SafeClientNavigation
     {
         var relative = NormalizeRelativeReturnUrl(returnUrl, string.Empty).TrimStart('/');
         return string.IsNullOrEmpty(relative)
-            ? "/_client/"
-            : $"/_client/{relative}";
+            ? "/home"
+            : $"/{relative}";
     }
 }

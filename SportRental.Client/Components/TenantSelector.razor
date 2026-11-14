@@ -69,6 +69,6 @@
     private async Task ClearFilter()
     {
         await TenantService.ClearSelectedTenantAsync();
-        Navigation.NavigateTo("./", forceLoad: true);
+        Navigation.NavigateTo("home", forceLoad: true);
     }
 }

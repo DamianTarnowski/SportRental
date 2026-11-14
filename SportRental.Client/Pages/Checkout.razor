@@ -1,4 +1,5 @@
 @page "/checkout"
+@rendermode InteractiveAuto
 @implements IAsyncDisposable
 @using System.ComponentModel.DataAnnotations
 @using SportRental.Shared.Models
@@ -17,6 +18,7 @@
 @inject IJSRuntime JS
 
 <PageTitle>Finalizacja zamówienia — RentSpot</PageTitle>
+<ClientMudProviders />
 
 @* Payment loading overlay - shared *@
 @if (_isPaymentInProgress)
@@ -599,8 +601,13 @@ else
     {
         if (firstRender)
         {
+            await CartService.EnsureLoadedAsync();
+            _cart = CartService.GetCart();
+            _hasInvalidGroups = HasInvalidGroups(_cart);
             _dotNetRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
+            await RefreshPaymentSummaryAsync();
+            StateHasChanged();
         }
     }
     
@@ -981,7 +988,7 @@ else
             _customer.FullName = _customer.FullName.Trim();
             _customer.Email = _customer.Email.Trim();
             _customer.PhoneNumber = _customer.PhoneNumber?.Trim() ?? string.Empty;
-            if (!_customerEditContext.Validate())
+            if (!await _customerEditContext.ValidateAsync())
             {
                 Snackbar.Add("Popraw oznaczone dane klienta.", Severity.Error);
                 return;
@@ -1083,8 +1090,10 @@ else
                             return;
                         }
                         // SEC-009: serwer ustawił HttpOnly cookie — zapisujemy tylko id/email do UI.
-                        await ((SportRental.Client.Services.ApiAuthenticationStateProvider)AuthStateProvider)
-                            .MarkUserAsAuthenticated(guest.CustomerId.ToString(), guest.Email);
+                        if (AuthStateProvider is IClientAuthStateNotifier authNotifier)
+                        {
+                            await authNotifier.MarkUserAsAuthenticatedAsync(guest.CustomerId.ToString(), guest.Email);
+                        }
 
                         customer = new CustomerDto
                         {

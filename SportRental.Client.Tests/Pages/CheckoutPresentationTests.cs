@@ -16,7 +16,7 @@ using CartModel = SportRental.Shared.Models.Cart;
 
 namespace SportRental.Client.Tests.Pages;
 
-public sealed class CheckoutPresentationTests : TestContext
+public sealed class CheckoutPresentationTests : AsyncBunitContext
 {
     private readonly Mock<IApiService> _api = new();
     private readonly Mock<ICartService> _cart = new();
@@ -104,8 +104,8 @@ public sealed class CheckoutPresentationTests : TestContext
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
 
-            RenderComponent<MudPopoverProvider>();
-            var component = RenderComponent<Checkout>();
+            Render<MudPopoverProvider>();
+            var component = Render<Checkout>();
 
             component.WaitForAssertion(() =>
             {
@@ -180,8 +180,8 @@ public sealed class CheckoutPresentationTests : TestContext
                 ]
             });
 
-        RenderComponent<MudPopoverProvider>();
-        var component = RenderComponent<Checkout>();
+        Render<MudPopoverProvider>();
+        var component = Render<Checkout>();
 
         component.WaitForElement(".checkout-submit-btn");
         component.Find("#checkout-fullname").Change("Jan Kowalski");

@@ -46,9 +46,8 @@ public sealed class PostgresFixture : IAsyncLifetime
         }
         else
         {
-            _container = new PostgreSqlBuilder()
+            _container = new PostgreSqlBuilder("postgres:17-alpine")
                 .WithLogger(NullLogger.Instance)
-                .WithImage("postgres:16-alpine")
                 .WithDatabase("sr_tests")
                 .WithUsername("sr_test")
                 .WithPassword("sr_test_pass")
