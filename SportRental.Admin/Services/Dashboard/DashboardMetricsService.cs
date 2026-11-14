@@ -126,7 +126,8 @@ public class DashboardMetricsService
             && r.ReturnedAtUtc == null));
 
         var unpaidRentalsT = CountRentals(q => q.Where(r =>
-            (r.Status == RentalStatus.Confirmed || r.Status == RentalStatus.Active)
+            (r.Status == RentalStatus.Pending || r.Status == RentalStatus.Confirmed
+                || r.Status == RentalStatus.Active)
             && (r.PaymentStatus == "" || r.PaymentStatus == "pending"
                 || r.PaymentStatus == "requires_payment_method"
                 || r.PaymentStatus == "failed")));

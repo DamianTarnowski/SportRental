@@ -1809,7 +1809,11 @@ else
                 editModel.Id = Guid.NewGuid();
                 editModel.CreatedAtUtc = DateTime.UtcNow;
                 editModel.TenantId = CurrentTenantId();
-                editModel.Status = RentalStatus.Confirmed;
+                // Pending = „Oczekuje płatności"; Confirmed = „Oczekuje wydania" dopiero
+                // po zaksięgowaniu pełnej opłaty (statusy odzwierciedlają etap procesu).
+                editModel.Status = RentalGuards.IsRentalPaid(editModel)
+                    ? RentalStatus.Confirmed
+                    : RentalStatus.Pending;
                 await Db.Rentals.AddAsync(editModel);
                 rentalToSave = editModel;
             }
@@ -2171,7 +2175,10 @@ else
             return $"Zwrócono {rental.ReturnedAtUtc.Value.ToLocalTime():dd.MM HH:mm}";
         if (rental.IssuedAtUtc.HasValue)
             return $"Wydano {rental.IssuedAtUtc.Value.ToLocalTime():dd.MM HH:mm}";
-        return "Oczekuje na wydanie";
+        // Nieopłacony sprzęt nie jest jeszcze „do wydania" — wydanie blokuje RentalGuards.
+        return RentalGuards.IsRentalPaid(rental)
+            ? "Oczekuje na wydanie"
+            : "Do wydania po opłaceniu";
     }
 
     private Color GetStatusColor(RentalStatus status) => status switch
@@ -2188,10 +2195,10 @@ else
     private string GetStatusText(RentalStatus status) => status switch
     {
         RentalStatus.Draft => "Szkic",
-        RentalStatus.Pending => "Oczekujący",
-        RentalStatus.Confirmed => "Potwierdzony",
+        RentalStatus.Pending => "Oczekuje płatności",
+        RentalStatus.Confirmed => "Oczekuje wydania",
         RentalStatus.Active => "Aktywny",
-        RentalStatus.Completed => "Zakończony", 
+        RentalStatus.Completed => "Zakończony",
         RentalStatus.Cancelled => "Anulowany",
         _ => status.ToString()
     };
@@ -2292,13 +2299,19 @@ else
                     .SetProperty(r => r.PaymentStatus, "Paid")
                     .SetProperty(r => r.PaidAmount, r => r.TotalAmount)
                     .SetProperty(r => r.PaymentMethod, method)
-                    .SetProperty(r => r.PaidAtUtc, now));
+                    .SetProperty(r => r.PaidAtUtc, now)
+                    // Opłacony wynajem przechodzi z „Oczekuje płatności" na „Oczekuje wydania".
+                    .SetProperty(r => r.Status, r => r.Status == RentalStatus.Pending
+                        ? RentalStatus.Confirmed
+                        : r.Status));
 
             // Mutacja lokalna żeby UI od razu odzwierciedlał stan bez ponownego load
             rental.PaymentStatus = "Paid";
             rental.PaidAmount = rental.TotalAmount;
             rental.PaymentMethod = method;
             rental.PaidAtUtc = now;
+            if (rental.Status == RentalStatus.Pending)
+                rental.Status = RentalStatus.Confirmed;
 
             Snackbar.Add($"Płatność zatwierdzona ({method}). Teraz możesz wydać sprzęt.", MudBlazor.Severity.Success);
 
@@ -2508,7 +2521,9 @@ else
             if (result.Success)
             {
                 rental.IsSmsConfirmed = true;
-                if (rental.Status == RentalStatus.Pending)
+                // Potwierdzenie klienta nie kończy etapu płatności — na „Oczekuje wydania"
+                // przechodzi tylko wynajem już opłacony (spójnie z serwisami potwierdzeń).
+                if (rental.Status == RentalStatus.Pending && RentalGuards.IsRentalPaid(rental))
                     rental.Status = RentalStatus.Confirmed;
                 Snackbar.Add($"{result.Message}", MudBlazor.Severity.Success);
                 StateHasChanged();

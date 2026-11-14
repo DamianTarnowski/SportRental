@@ -7,6 +7,7 @@
 @inject ICartService CartService
 @inject AuthenticationStateProvider AuthStateProvider
 @inject AuthService AuthService
+@inject IConfiguration Configuration
 @implements IDisposable
 
 <!-- =============================================
@@ -70,6 +71,14 @@
                     @if (_userMenuOpen)
                     {
                         <div class="sr-user-dropdown">
+                            @if (_isOwnerOrAdmin)
+                            {
+                                <a href="@OwnerPanelUrl" rel="external" class="sr-dropdown-item">
+                                    <Icon Name="briefcase" Size="18" />
+                                    Panel właściciela
+                                </a>
+                                <div class="sr-dropdown-divider"></div>
+                            }
                             <a href="profile" class="sr-dropdown-item">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 18px; height: 18px;">
                                     <path d="M10 8a3 3 0 100-6 3 3 0 000 6zM3.465 14.493a1.23 1.23 0 00.41 1.412A9.957 9.957 0 0010 18c2.31 0 4.438-.784 6.131-2.1.43-.333.604-.903.408-1.41a7.002 7.002 0 00-13.074.003z" />
@@ -150,6 +159,14 @@
      MAIN CONTENT
      ============================================= -->
 <div class="sr-main">
+    @if (_isOwnerOrAdmin)
+    {
+        <div class="sr-owner-banner" role="note">
+            <Icon Name="briefcase" Size="18" />
+            <span class="sr-owner-banner-text">Przeglądasz aplikację klienta jako właściciel.</span>
+            <a href="@OwnerPanelUrl" rel="external" class="sr-owner-banner-link">Wróć do panelu właściciela</a>
+        </div>
+    }
     <main class="sr-main-content">
         @Body
     </main>
@@ -161,8 +178,15 @@
     private bool _drawerOpen = false;
     private bool _userMenuOpen = false;
     private bool _isAuthenticated = false;
+    private bool _isOwnerOrAdmin = false;
     private string? _userEmail;
     private Cart _cart = new();
+
+    private string ApiBaseUrl =>
+        (Configuration["Api:BaseUrl"] ?? new Uri(Navigation.BaseUri).GetLeftPart(UriPartial.Authority))
+        .TrimEnd('/');
+
+    private string OwnerPanelUrl => $"{ApiBaseUrl}/dashboard";
 
     protected override async Task OnInitializedAsync()
     {
@@ -189,6 +213,8 @@
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         _isAuthenticated = authState.User.Identity?.IsAuthenticated ?? false;
+        _isOwnerOrAdmin = _isAuthenticated &&
+            (authState.User.IsInRole("Owner") || authState.User.IsInRole("SuperAdmin"));
         _userEmail = authState.User.Identity?.Name;
     }
 

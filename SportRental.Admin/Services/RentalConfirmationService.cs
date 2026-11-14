@@ -5,6 +5,7 @@ using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Infrastructure.Tenancy;
 using SportRental.Admin.Hubs;
+using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Sms;
 using SportRental.Admin.Services.Email;
 
@@ -312,7 +313,9 @@ public class RentalConfirmationService : IRentalConfirmationService
 
         // Update rental
         rental.IsSmsConfirmed = true;
-        if (rental.Status == RentalStatus.Pending)
+        // Potwierdzenie klienta nie zastępuje płatności: status „Oczekuje wydania"
+        // (Confirmed) dostaje dopiero wynajem w pełni opłacony.
+        if (rental.Status == RentalStatus.Pending && RentalGuards.IsRentalPaid(rental))
         {
             rental.Status = RentalStatus.Confirmed;
         }
@@ -531,7 +534,7 @@ public class RentalConfirmationService : IRentalConfirmationService
 
         // Update rental
         rental.IsSmsConfirmed = true;
-        if (rental.Status == RentalStatus.Pending)
+        if (rental.Status == RentalStatus.Pending && RentalGuards.IsRentalPaid(rental))
             rental.Status = RentalStatus.Confirmed;
 
         // Update RentalConfirmation if exists

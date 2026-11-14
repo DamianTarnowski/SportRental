@@ -1762,7 +1762,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var loginPage = await client.GetAsync("/Account/Login");
         Assert.Equal(HttpStatusCode.OK, loginPage.StatusCode);
         var loginHtml = await loginPage.Content.ReadAsStringAsync();
-        Assert.Contains("Przejdź do aplikacji klienta", loginHtml, StringComparison.Ordinal);
+        Assert.Contains("Przejdź do panelu partnera", loginHtml, StringComparison.Ordinal);
+        Assert.Contains("Aplikacja klienta (podgląd)", loginHtml, StringComparison.Ordinal);
         Assert.Contains("/api/auth/client-preview?returnUrl=%2F_client%2F", loginHtml, StringComparison.Ordinal);
         Assert.Contains("action=\"/Account/Logout\"", loginHtml, StringComparison.Ordinal);
         Assert.Contains("name=\"ReturnUrl\" value=\"/Account/Login\"", loginHtml, StringComparison.Ordinal);
@@ -2246,7 +2247,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     {
         var client = await CreateClientAsync(authenticated: false);
         const string maliciousCompanyName = "</title><script>alert(1)</script>";
-        var rentalId = await SeedRentalAsync(TestTenantId, companyName: maliciousCompanyName);
+        // Opłacony wynajem: potwierdzenie klienta podnosi wtedy status do Confirmed.
+        var rentalId = await SeedRentalAsync(TestTenantId, companyName: maliciousCompanyName, paid: true);
 
         string token;
         using (var scope = _factory.Services.CreateScope())
@@ -2605,7 +2607,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     private async Task<Guid> SeedRentalAsync(
         Guid tenantId,
         string? contractUrl = null,
-        string companyName = "Test Rental")
+        string companyName = "Test Rental",
+        bool paid = false)
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -2654,6 +2657,9 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             DepositAmount = 100,
             ContractUrl = contractUrl,
             Status = RentalStatus.Pending,
+            PaidAmount = paid ? 50 : 0,
+            PaymentStatus = paid ? "Paid" : string.Empty,
+            PaidAtUtc = paid ? DateTime.UtcNow : null,
             CreatedAtUtc = DateTime.UtcNow
         });
         db.RentalItems.Add(new RentalItem

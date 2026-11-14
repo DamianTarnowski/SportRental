@@ -276,6 +276,11 @@ public class SmsConfirmationServiceTests : IDisposable
                 TenantId = tenantId,
                 CustomerId = Guid.NewGuid(),
                 Status = RentalStatus.Pending,
+                // Opłacony: dopiero wtedy potwierdzenie podnosi status do Confirmed.
+                TotalAmount = 100,
+                PaidAmount = 100,
+                PaymentStatus = "Paid",
+                PaidAtUtc = DateTime.UtcNow,
                 StartDateUtc = DateTime.UtcNow.Date,
                 EndDateUtc = DateTime.UtcNow.Date.AddDays(1)
             });

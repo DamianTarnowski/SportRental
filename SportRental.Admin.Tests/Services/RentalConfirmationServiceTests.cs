@@ -19,7 +19,8 @@ public class RentalConfirmationServiceTests
     [Fact]
     public async Task ProcessConfirmation_WithValidToken_StoresProofAndConfirmsRental()
     {
-        var fixture = await CreateFixtureAsync();
+        // Opłacony wynajem: potwierdzenie klienta przenosi go na „Oczekuje wydania".
+        var fixture = await CreateFixtureAsync(paid: true);
         var token = await fixture.Service.CreateConfirmationAsync(fixture.RentalId);
         var longUserAgent = new string('a', 600);
 
@@ -46,6 +47,28 @@ public class RentalConfirmationServiceTests
         var page = await fixture.Service.GetConfirmationDataAsync(token);
         page.Should().NotBeNull();
         page!.IsAlreadyConfirmed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ProcessConfirmation_UnpaidRental_RecordsProofButStaysAwaitingPayment()
+    {
+        var fixture = await CreateFixtureAsync();
+        var token = await fixture.Service.CreateConfirmationAsync(fixture.RentalId);
+
+        var result = await fixture.Service.ProcessConfirmationAsync(token, "203.0.113.10", "test-agent");
+
+        result.Success.Should().BeTrue();
+
+        await using var db = fixture.Factory.CreateDbContext();
+        db.SetTenant(fixture.TenantId);
+        var rental = await db.Rentals.SingleAsync(r => r.Id == fixture.RentalId);
+        var confirmation = await db.RentalConfirmations.SingleAsync(r => r.Token == token);
+
+        // Potwierdzenie nie zastępuje płatności — nieopłacony wynajem dalej
+        // „Oczekuje płatności"; dowód potwierdzenia zostaje zapisany.
+        rental.Status.Should().Be(RentalStatus.Pending);
+        rental.IsSmsConfirmed.Should().BeTrue();
+        confirmation.IsConfirmed.Should().BeTrue();
     }
 
     [Fact]
@@ -232,7 +255,8 @@ public class RentalConfirmationServiceTests
 
     private static async Task<Fixture> CreateFixtureAsync(
         bool ambientTenant = true,
-        string? marketplaceOrderNumber = null)
+        string? marketplaceOrderNumber = null,
+        bool paid = false)
     {
         var tenantId = Guid.NewGuid();
         var customerId = Guid.NewGuid();
@@ -294,6 +318,9 @@ public class RentalConfirmationServiceTests
                 StartDateUtc = DateTime.UtcNow.AddDays(1),
                 EndDateUtc = DateTime.UtcNow.AddDays(2),
                 TotalAmount = 50,
+                PaidAmount = paid ? 50 : 0,
+                PaymentStatus = paid ? "Paid" : string.Empty,
+                PaidAtUtc = paid ? DateTime.UtcNow : null,
                 Status = RentalStatus.Pending
             });
             db.RentalItems.Add(new RentalItem

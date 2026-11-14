@@ -67,6 +67,10 @@ public class RentalConfirmationPostgresTests
                 EndDateUtc = DateTime.UtcNow.AddDays(2),
                 TotalAmount = 75,
                 DepositAmount = 100,
+                // Opłacony: potwierdzenie klienta podnosi wtedy status do Confirmed.
+                PaidAmount = 75,
+                PaymentStatus = "Paid",
+                PaidAtUtc = DateTime.UtcNow,
                 Status = RentalStatus.Pending
             });
             db.RentalItems.Add(new RentalItem

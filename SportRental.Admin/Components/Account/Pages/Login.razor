@@ -43,13 +43,14 @@
                 <div class="auth-button-group">
                     @if (canOpenClientPreview)
                     {
-                        <a href="/api/auth/client-preview?returnUrl=%2F_client%2F"
+                        <a href="dashboard"
                            class="auth-submit"
                            style="text-decoration: none; display: inline-block; text-align: center;">
-                            Przejdź do aplikacji klienta
+                            Przejdź do panelu partnera
                         </a>
-                        <a href="dashboard" class="auth-button-secondary" style="text-align: center; justify-content: center;">
-                            Wróć do panelu partnera
+                        <a href="/api/auth/client-preview?returnUrl=%2F_client%2F"
+                           class="auth-button-secondary" style="text-align: center; justify-content: center;">
+                            Aplikacja klienta (podgląd)
                         </a>
                     }
                     else

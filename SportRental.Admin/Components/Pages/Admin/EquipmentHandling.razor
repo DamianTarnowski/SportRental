@@ -662,8 +662,8 @@ else
     private string GetStatusText(RentalStatus status) => status switch
     {
         RentalStatus.Draft => "Szkic",
-        RentalStatus.Pending => "Oczekujące",
-        RentalStatus.Confirmed => "Potwierdzone",
+        RentalStatus.Pending => "Oczekuje płatności",
+        RentalStatus.Confirmed => "Oczekuje wydania",
         RentalStatus.Active => "Aktywne",
         RentalStatus.Completed => "Zakończone",
         RentalStatus.Cancelled => "Anulowane",
