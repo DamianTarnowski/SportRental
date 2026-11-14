@@ -8,8 +8,10 @@
 @using SportRental.Admin.Services.QrCode
 @using SportRental.Infrastructure.Data
 @using SportRental.Infrastructure.Domain
+@using SportRental.Infrastructure.Tenancy
 
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject ITenantProvider TenantProvider
 @inject IDialogService DialogService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
@@ -159,29 +161,38 @@
         Product? product = null;
         string? errorMessage = null;
         
+        var tenantId = TenantProvider.GetCurrentTenantId();
+        if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
+        {
+            Snackbar.Add("Brak aktywnego kontekstu wypożyczalni.", Severity.Error);
+            return;
+        }
+
+        await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId.Value);
+
         if (type == "Product" && id.HasValue)
         {
-            await using var db = await DbFactory.CreateDbContextAsync();
-            product = await db.Products.FirstOrDefaultAsync(p => p.Id == id.Value);
-            
+            product = await db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id.Value);
             if (product == null)
             {
-                errorMessage = "Produkt o tym ID nie istnieje w bazie danych.";
+                errorMessage = "Produkt o tym ID nie istnieje w Twojej wypożyczalni.";
             }
         }
         else if (type == "Barcode" && !string.IsNullOrEmpty(skuOrCode))
         {
-            // Barcode scanned — search by SKU or barcode data
-            await using var db = await DbFactory.CreateDbContextAsync();
-            product = await db.Products.FirstOrDefaultAsync(p => p.Sku == skuOrCode);
-            
-            // Also try short ID format (SR + first 8 chars of GUID)
+            product = await db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Sku == skuOrCode);
+
             if (product == null && skuOrCode.StartsWith("SR", StringComparison.OrdinalIgnoreCase) && skuOrCode.Length == 10)
             {
-                var shortId = skuOrCode[2..].ToLower();
-                product = await db.Products.FirstOrDefaultAsync(p => p.Id.ToString().Replace("-", "").StartsWith(shortId));
+                var shortId = skuOrCode[2..];
+                var candidateIds = await db.Products.AsNoTracking().Select(p => p.Id).ToListAsync();
+                var matchedId = candidateIds.FirstOrDefault(pid => pid.ToString("N").StartsWith(shortId, StringComparison.OrdinalIgnoreCase));
+                if (matchedId != Guid.Empty)
+                {
+                    product = await db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == matchedId);
+                }
             }
-            
+
             if (product == null)
             {
                 errorMessage = $"Nie znaleziono produktu o kodzie: {skuOrCode}";
@@ -189,9 +200,7 @@
         }
         else if (id.HasValue)
         {
-            // Try to find product by ID even if type is unknown
-            await using var db = await DbFactory.CreateDbContextAsync();
-            product = await db.Products.FirstOrDefaultAsync(p => p.Id == id.Value);
+            product = await db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id.Value);
         }
         else
         {
@@ -203,7 +212,7 @@
         {
             QrData = qrData,
             Product = product,
-            ScannedAt = DateTime.Now
+            ScannedAt = PolishTimeZone.Now
         });
 
         // Po skanie od razu wchodzi w kartę zgodnie z wybranym trybem (Maciej feedback).

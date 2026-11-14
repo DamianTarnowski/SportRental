@@ -1,3 +1,4 @@
+using SportRental.Shared.Time;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
@@ -69,18 +70,26 @@ public class SearchService
 
         // Wynajmy — id (8 pierwszych znaków UUID), klient name
         // SQL: rental.Id::text ILIKE pattern AND join customer
-        var rentals = await db.Rentals.AsNoTracking()
+        var rentalRows = await db.Rentals.AsNoTracking()
             .Include(r => r.Customer)
             .Where(r => EF.Functions.ILike(r.Id.ToString(), pattern)
                 || (r.Customer != null && EF.Functions.ILike(r.Customer.FullName, pattern)))
             .OrderByDescending(r => r.CreatedAtUtc)
             .Take(max)
-            .Select(r => new SearchHit(
-                SearchHitType.Rental,
-                $"#{r.Id.ToString().Substring(0, 8).ToUpper()} · {(r.Customer != null ? r.Customer.FullName : "—")}",
-                $"{r.StartDateUtc.ToLocalTime():dd.MM HH:mm} – {r.EndDateUtc.ToLocalTime():dd.MM HH:mm}",
-                $"/admin/rentals?highlight={r.Id}"))
+            .Select(r => new
+            {
+                r.Id,
+                CustomerName = r.Customer != null ? r.Customer.FullName : "—",
+                r.StartDateUtc,
+                r.EndDateUtc
+            })
             .ToListAsync(ct);
+
+        var rentals = rentalRows.Select(r => new SearchHit(
+            SearchHitType.Rental,
+            $"#{r.Id.ToString().Substring(0, 8).ToUpper()} · {r.CustomerName}",
+            $"{r.StartDateUtc.ToPolishTime():dd.MM HH:mm} – {r.EndDateUtc.ToPolishTime():dd.MM HH:mm}",
+            $"/admin/rentals?highlight={r.Id}")).ToList();
 
         return customers.Concat(products).Concat(rentals).Take(max * 2).ToList();
     }

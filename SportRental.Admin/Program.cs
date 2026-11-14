@@ -232,7 +232,7 @@ builder.Services.AddScoped<SportRental.Admin.Services.ICustomerTrustCalculator, 
 // Zapisz lokalnie:
 //   dotnet user-secrets set "OpenAI:Endpoint" "https://foundrypolska.cognitiveservices.azure.com/"
 //   dotnet user-secrets set "OpenAI:ApiKey" "..."
-//   dotnet user-secrets set "OpenAI:TextDeployment" "gpt-5.5"
+//   dotnet user-secrets set "OpenAI:TextDeployment" "gpt-6.1-sol-eu"
 // Integracja jest opcjonalna: brak konfiguracji wyłącza elementy AI, ale nie może
 // przerwać obwodu Blazor na stronach niezwiązanych z asystentem.
 builder.Services.AddSingleton<SportRental.Admin.Services.Ai.AzureOpenAiClientProvider>();
@@ -242,6 +242,7 @@ builder.Services.AddScoped<SportRental.Admin.Services.Chat.ReadToolService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.WriteToolService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.ChatPersistenceService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.ChatSettingsService>();
+builder.Services.AddScoped<SportRental.Admin.Services.Rentals.IRentalLifecycleService, SportRental.Admin.Services.Rentals.RentalLifecycleService>();
 builder.Services.AddScoped<SportRental.Admin.Payments.CheckoutFinalizationService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IBusinessHoursService, SportRental.Admin.Services.BusinessHoursService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IPriceCalculator, SportRental.Admin.Services.PriceCalculator>();
@@ -406,6 +407,15 @@ builder.Services.AddAuthentication()
                 {
                     ctx.Token = cookieToken;
                 }
+                if (string.IsNullOrEmpty(ctx.Token) &&
+                    ctx.Request.Path.StartsWithSegments("/hubs/rentals"))
+                {
+                    var accessToken = ctx.Request.Query["access_token"].ToString();
+                    if (!string.IsNullOrWhiteSpace(accessToken))
+                    {
+                        ctx.Token = accessToken;
+                    }
+                }
                 return Task.CompletedTask;
             }
         };
@@ -422,8 +432,12 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 // Zwykła fabryka (bez poolingu): ApplicationDbContext przechowuje mutable tenant context.
 // Pooling mógłby przenieść `_tenantId` pomiędzy żądaniami, bo własne pola kontekstu nie
 // są częścią automatycznego resetu stanu EF.
-builder.Services.AddDbContextFactory<ApplicationDbContext>(options =>
-    options.UseNpgsql(connectionString, npg => npg.MigrationsAssembly("SportRental.Infrastructure")));
+builder.Services.AddDbContextFactory<ApplicationDbContext>((sp, options) =>
+{
+    var cfg = sp.GetRequiredService<IConfiguration>();
+    var resolvedCs = cfg.GetConnectionString("DefaultConnection") ?? connectionString;
+    options.UseNpgsql(resolvedCs, npg => npg.MigrationsAssembly("SportRental.Infrastructure"));
+});
 // Scoped DbContext dla Identity (pobiera z factory)
 builder.Services.AddScoped<ApplicationDbContext>(sp => 
     sp.GetRequiredService<IDbContextFactory<ApplicationDbContext>>().CreateDbContext());

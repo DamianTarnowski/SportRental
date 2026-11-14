@@ -104,7 +104,7 @@
                                     <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">Rozwiązane</MudChip>
                                 }
                                 <MudText Typo="Typo.caption" Color="Color.Default">
-                                    @f.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @f.UserEmail (@f.UserRole)
+                                    @f.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm") · @f.UserEmail (@f.UserRole)
                                 </MudText>
                                 @if (_isSuperAdmin)
                                 {
@@ -124,7 +124,7 @@
                             @if (f.IsResolved)
                             {
                                 <MudText Typo="Typo.caption" Color="Color.Success">
-                                    Zamknięte przez @f.ResolvedBy @f.ResolvedAtUtc?.ToLocalTime().ToString("dd.MM HH:mm")
+                                    Zamknięte przez @f.ResolvedBy @f.ResolvedAtUtc?.ToPolishTime().ToString("dd.MM HH:mm")
                                     @if (!string.IsNullOrWhiteSpace(f.ResolutionNotes)) { <span>· @f.ResolutionNotes</span> }
                                 </MudText>
                             }

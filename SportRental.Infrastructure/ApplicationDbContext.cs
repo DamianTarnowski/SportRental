@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Infrastructure.Domain;
@@ -20,6 +20,28 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     public void SetTenant(Guid? tenantId)
     {
         _tenantId = tenantId;
+    }
+
+    /// <summary>
+    /// Fail-closed tenant scope assignment. Throws <see cref="UnauthorizedAccessException"/>
+    /// when <paramref name="tenantId"/> is null or <see cref="Guid.Empty"/> so a missing claim
+    /// never silently exposes rows from all tenants.
+    /// </summary>
+    public ApplicationDbContext RequireTenant(Guid? tenantId)
+    {
+        if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
+        {
+            throw new UnauthorizedAccessException("Wymagany aktywny kontekst wypożyczalni (TenantId).");
+        }
+
+        _tenantId = tenantId.Value;
+        return this;
+    }
+
+    public ApplicationDbContext EnableSystemCrossTenantAccess()
+    {
+        _tenantId = null;
+        return this;
     }
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Product> Products => Set<Product>();
@@ -93,6 +115,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
         {
             entity.HasKey(t => t.Id);
             entity.Property(t => t.Name).HasMaxLength(200).IsRequired();
+            entity.Property(t => t.AiWriteMode).HasDefaultValue(AiWriteMode.Suggest);
         });
 
         modelBuilder.Entity<Product>(entity =>

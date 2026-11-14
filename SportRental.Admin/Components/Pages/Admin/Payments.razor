@@ -262,7 +262,7 @@
                 DepositAmount: r.DepositAmount,
                 PaidAmount: paidAmount,
                 OutstandingAmount: outstandingAmount,
-                DueDate: r.StartDateUtc.ToLocalTime(),
+                DueDate: r.StartDateUtc.ToPolishTime(),
                 PaidAtUtc: r.PaidAtUtc,
                 DepositPaidAtUtc: r.DepositPaidAtUtc,
                 Status: r.Status,
@@ -355,7 +355,7 @@
     private static bool IsInLocalRange(DateTime? utc, DateTime fromLocal, DateTime toLocal)
     {
         if (!utc.HasValue) return false;
-        var local = utc.Value.ToLocalTime();
+        var local = utc.Value.ToPolishTime();
         return local >= fromLocal && local < toLocal;
     }
 
@@ -372,14 +372,14 @@
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(TenantProvider.GetCurrentTenantId() ?? Guid.Empty);
+            db.RequireTenant(TenantProvider.GetCurrentTenantId());
             var now = DateTime.UtcNow;
             await db.Rentals.Where(r => r.Id == row.RentalId)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(r => r.PaymentStatus, "Paid")
                     .SetProperty(r => r.PaidAmount, r => r.TotalAmount)
                     .SetProperty(r => r.PaymentMethod, method)
-                    .SetProperty(r => r.PaidAtUtc, now));
+                    .SetProperty(r => r.PaidAtUtc, now).SetProperty(r => r.Status, r => r.Status == RentalStatus.Pending ? RentalStatus.Confirmed : r.Status));
             Snackbar.Add($"Wynajem #{row.RentalId.ToString()[..8].ToUpper()} oznaczony jako opłacony ({method}).",
                 MudBlazor.Severity.Success);
             await Load();
@@ -395,8 +395,8 @@
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(TenantProvider.GetCurrentTenantId() ?? Guid.Empty);
-            var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.FullName == row.CustomerName);
+            db.RequireTenant(TenantProvider.GetCurrentTenantId());
+            var customer = await db.Rentals.AsNoTracking().Where(r => r.Id == row.RentalId).Select(r => r.Customer).FirstOrDefaultAsync();
             if (customer?.PhoneNumber is null)
             {
                 Snackbar.Add("Klient nie ma numeru telefonu.", MudBlazor.Severity.Warning);
@@ -421,7 +421,7 @@
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(TenantProvider.GetCurrentTenantId() ?? Guid.Empty);
+            db.RequireTenant(TenantProvider.GetCurrentTenantId());
             await db.Rentals.Where(r => r.Id == row.RentalId)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(r => r.PaymentStatus, "Refunded")

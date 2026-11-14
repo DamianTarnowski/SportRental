@@ -37,7 +37,7 @@
                         <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                             <MudText Typo="Typo.caption" Color="Color.Secondary">Ostatni wynajem</MudText>
                             <MudText Typo="Typo.body2" Style="font-weight: 600;">
-                                @(_history.LastRentalAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")
+                                @(_history.LastRentalAt?.ToPolishTime().ToString("dd.MM.yyyy HH:mm") ?? "—")
                             </MudText>
                         </MudPaper>
                     </MudItem>
@@ -94,7 +94,7 @@
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(TenantProvider.GetCurrentTenantId());
+            db.RequireTenant(TenantProvider.GetCurrentTenantId());
 
             var items = await db.RentalItems.AsNoTracking()
                 .Where(ri => ri.ProductId == ProductId)
@@ -119,8 +119,8 @@
                 RecentRentals = items.Select(ri => new RentalRow
                 {
                     CustomerName = ri.Rental?.Customer?.FullName ?? "—",
-                    Start = ri.Rental?.StartDateUtc.ToLocalTime() ?? DateTime.MinValue,
-                    End = ri.Rental?.EndDateUtc.ToLocalTime() ?? DateTime.MinValue,
+                    Start = ri.Rental?.StartDateUtc.ToPolishTime() ?? DateTime.MinValue,
+                    End = ri.Rental?.EndDateUtc.ToPolishTime() ?? DateTime.MinValue,
                     Quantity = ri.Quantity,
                     Subtotal = ri.Subtotal,
                     Status = ri.Rental?.Status.ToString() ?? "—"

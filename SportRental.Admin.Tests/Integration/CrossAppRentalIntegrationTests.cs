@@ -15,6 +15,7 @@ namespace SportRental.Admin.Tests.Integration;
 /// and admins manage those bookings in the admin panel.
 /// Wymaga żywego Postgresa — domyślnie pomijane filtrem `Category!=RequiresLiveDb`.
 /// </summary>
+[Collection("live-db")]
 [Trait("Category", "RequiresLiveDb")]
 public class CrossAppRentalIntegrationTests : IAsyncLifetime
 {
@@ -46,10 +47,17 @@ public class CrossAppRentalIntegrationTests : IAsyncLifetime
             .Options;
 
         _dbContext = new ApplicationDbContext(options);
+        await _dbContext.Database.MigrateAsync();
 
-        // Get tenant
+        // Get or seed tenant
         var tenant = await _dbContext.Tenants.FirstOrDefaultAsync();
-        _testTenantId = tenant!.Id;
+        if (tenant is null)
+        {
+            tenant = new Tenant { Id = Guid.NewGuid(), Name = "CrossApp Integration Tenant" };
+            _dbContext.Tenants.Add(tenant);
+            await _dbContext.SaveChangesAsync();
+        }
+        _testTenantId = tenant.Id;
         _testTenantName = tenant.Name ?? "Unknown";
         _output.WriteLine($"[CrossApp Test] Tenant: {_testTenantName} ({_testTenantId})");
 

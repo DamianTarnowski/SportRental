@@ -44,6 +44,23 @@ public static class PolishRentalTime
         return TimeZoneInfo.ConvertTimeToUtc(wallClock, Zone);
     }
 
+    /// <summary>
+    /// Safe wall-clock to UTC conversion for UI date-range filters and day boundaries:
+    /// if the local time falls into the spring DST transition gap (02:00–03:00), advances
+    /// forward to the first valid post-transition instant instead of throwing.
+    /// </summary>
+    public static DateTime ToUtcLenient(DateTime polishLocal)
+    {
+        var wallClock = DateTime.SpecifyKind(polishLocal, DateTimeKind.Unspecified);
+        if (Zone.IsInvalidTime(wallClock))
+        {
+            var adjusted = wallClock.AddHours(1);
+            return TimeZoneInfo.ConvertTimeToUtc(adjusted, Zone);
+        }
+
+        return ToUtc(wallClock);
+    }
+
     public static bool TryToUtc(DateTime polishLocal, out DateTime utc)
     {
         try
@@ -102,4 +119,12 @@ public static class PolishRentalTime
             "PL-Fallback",
             "PL-Fallback");
     }
+}
+
+public static class PolishTimeExtensions
+{
+    public static DateTime ToPolishTime(this DateTime utc) => PolishRentalTime.FromUtc(utc);
+
+    public static DateTime? ToPolishTime(this DateTime? utc) =>
+        utc.HasValue ? PolishRentalTime.FromUtc(utc.Value) : null;
 }

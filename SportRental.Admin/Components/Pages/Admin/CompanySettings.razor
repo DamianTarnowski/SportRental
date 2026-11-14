@@ -430,6 +430,19 @@ else
                 </MudItem>
                 
                 <MudItem xs="12">
+                    <MudPaper Class="pa-4" Elevation="2">
+                        <MudText Typo="Typo.h6" Class="mb-2">Asystent AI — tryb operacji zapisu</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+                            Wybierz, czy asystent AI w Twojej wypożyczalni ma zawsze najpierw proponować zmianę i prosić o potwierdzenie, czy wykonywać polecenia zapisu automatycznie. Każda operacja trafia do dziennika audytu.
+                        </MudText>
+                        <MudSelect T="AiWriteMode" @bind-Value="tenant.AiWriteMode" Label="Tryb zapisu asystenta AI" Variant="Variant.Outlined">
+                            <MudSelectItem Value="AiWriteMode.Suggest">Proponuj i pytaj o zgodę (Suggest — domyślnie)</MudSelectItem>
+                            <MudSelectItem Value="AiWriteMode.AutoExecute">Wykonuj automatycznie z zapisem w audycie (AutoExecute)</MudSelectItem>
+                        </MudSelect>
+                    </MudPaper>
+                </MudItem>
+
+                <MudItem xs="12">
                     <MudStack Row="true" Spacing="2" Class="mud-justify-end mt-6 mb-6">
                         <MudButton Href="/admin/owner" Variant="Variant.Outlined">Anuluj</MudButton>
                         <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Save" Disabled="@isSaving">
@@ -485,8 +498,7 @@ else
         {
             _tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
             
-            if (_tenantId == Guid.Empty)
-            {
+            if (_tenantId == Guid.Empty) {
                 var authState = await AuthStateProvider.GetAuthenticationStateAsync();
                 var userPrincipal = authState.User;
                 if (userPrincipal?.Identity?.IsAuthenticated == true)
@@ -509,8 +521,8 @@ else
 
     private async Task LoadData()
     {
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(_tenantId);
+        if (_tenantId == Guid.Empty) { Snackbar.Add("Nie znaleziono kontekstu wypożyczalni", Severity.Error); return; }
+        await using var Db = await DbFactory.CreateTenantDbContextAsync(_tenantId);
         
         tenant = await Db.Tenants.FirstOrDefaultAsync(t => t.Id == _tenantId);
         if (tenant == null)
@@ -648,8 +660,8 @@ else
         isSaving = true;
         try
         {
-            await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(_tenantId);
+            if (_tenantId == Guid.Empty) { Snackbar.Add("Nie znaleziono kontekstu wypożyczalni", Severity.Error); return; }
+        await using var Db = await DbFactory.CreateTenantDbContextAsync(_tenantId);
             
             Db.Tenants.Update(tenant);
             

@@ -29,7 +29,7 @@ public interface IGoogleCalendarService
     /// <summary>Create / update event w kalendarzu partnera dla danego rentala. Idempotent przez GoogleCalendarEvent map.</summary>
     Task SyncRentalAsync(Guid rentalId, CancellationToken ct = default);
 
-    string BuildAuthorizationUrl(string redirectUri, Guid tenantId);
+    string BuildAuthorizationUrl(string redirectUri, Guid tenantId, string? protectedState = null);
 }
 
 public sealed class GoogleCalendarService : IGoogleCalendarService
@@ -64,12 +64,12 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
         return (id, secret);
     }
 
-    public string BuildAuthorizationUrl(string redirectUri, Guid tenantId)
+    public string BuildAuthorizationUrl(string redirectUri, Guid tenantId, string? protectedState = null)
     {
         var (clientId, _) = GetClientCreds();
         var scope = Uri.EscapeDataString($"openid email {CalendarScope}");
         var redir = Uri.EscapeDataString(redirectUri);
-        var state = Uri.EscapeDataString(tenantId.ToString("N"));
+        var state = Uri.EscapeDataString(string.IsNullOrWhiteSpace(protectedState) ? tenantId.ToString("N") : protectedState);
         return "https://accounts.google.com/o/oauth2/v2/auth"
             + $"?client_id={clientId}"
             + $"&redirect_uri={redir}"

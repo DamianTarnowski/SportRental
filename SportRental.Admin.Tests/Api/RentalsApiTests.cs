@@ -375,22 +375,17 @@ public class RentalsApiTests : IClassFixture<WebApplicationFactory<Program>>
         public Guid? GetCurrentTenantId() => _tenantId;
     }
 
-    private sealed class TestDbContextFactory : IDbContextFactory<ApplicationDbContext>
+    private sealed class TestDbContextFactory(DbContextOptions<ApplicationDbContext> options, ITenantProvider tenantProvider) : IDbContextFactory<ApplicationDbContext>
     {
-        private readonly IServiceProvider _serviceProvider;
-
-        public TestDbContextFactory(IServiceProvider serviceProvider)
-        {
-            _serviceProvider = serviceProvider;
-        }
-
         public ApplicationDbContext CreateDbContext()
         {
-            return _serviceProvider.GetRequiredService<ApplicationDbContext>();
+            var db = new ApplicationDbContext(options);
+            db.SetTenant(tenantProvider.GetCurrentTenantId());
+            return db;
         }
 
-        public ValueTask<ApplicationDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
-            => new(CreateDbContext());
+        public Task<ApplicationDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(CreateDbContext());
     }
 }
 

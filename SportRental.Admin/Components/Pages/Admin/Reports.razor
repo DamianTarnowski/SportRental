@@ -279,8 +279,8 @@
             await using var Db = await DbFactory.CreateDbContextAsync();
             Db.SetTenant(TenantId);
 
-            var startDate = DateTime.SpecifyKind(dateRange.Start.Value.Date, DateTimeKind.Local).ToUniversalTime();
-            var endDate = DateTime.SpecifyKind(dateRange.End.Value.Date.AddDays(1).AddTicks(-1), DateTimeKind.Local).ToUniversalTime();
+            var startDate = PolishTimeZone.ToUtc(dateRange.Start.Value.Date);
+            var endDate = PolishTimeZone.ToUtc(dateRange.End.Value.Date.AddDays(1).AddTicks(-1));
 
             // Basic stats
             var allRentals = await Db.Rentals
@@ -382,7 +382,7 @@
 
             for (var date = dateRange.Start.Value.Date; date <= dateRange.End.Value.Date; date = date.AddDays(1))
             {
-                var dayStart = DateTime.SpecifyKind(date, DateTimeKind.Local).ToUniversalTime();
+                var dayStart = PolishTimeZone.ToUtc(date);
                 var dayEnd = dayStart.AddDays(1).AddTicks(-1);
                 
                 var dayRentals = allRentals.Count(r => r.CreatedAtUtc >= dayStart && r.CreatedAtUtc <= dayEnd);
@@ -460,7 +460,7 @@
 
             // Dzień tygodnia z największymi przychodami
             var revenueByDayOfWeek = allRentals
-                .GroupBy(r => r.CreatedAtUtc.ToLocalTime().DayOfWeek)
+                .GroupBy(r => r.CreatedAtUtc.ToPolishTime().DayOfWeek)
                 .Select(g => new { Day = g.Key, Rev = g.Sum(x => x.TotalAmount) })
                 .OrderByDescending(x => x.Rev)
                 .FirstOrDefault();

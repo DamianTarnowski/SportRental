@@ -13,6 +13,7 @@ namespace SportRental.Admin.Tests.Integration;
 /// Simulates creating rentals from admin panel and verifying they appear correctly.
 /// Wymaga żywego Postgresa — domyślnie pomijane filtrem `Category!=RequiresLiveDb`.
 /// </summary>
+[Collection("live-db")]
 [Trait("Category", "RequiresLiveDb")]
 public class AdminRentalIntegrationTests : IAsyncLifetime
 {
@@ -43,12 +44,15 @@ public class AdminRentalIntegrationTests : IAsyncLifetime
             .Options;
 
         _dbContext = new ApplicationDbContext(options);
+        await _dbContext.Database.MigrateAsync();
 
-        // Get existing tenant for testing
+        // Get or seed tenant for testing
         var tenant = await _dbContext.Tenants.FirstOrDefaultAsync();
         if (tenant is null)
         {
-            throw new InvalidOperationException("No tenant found in database. Please seed the database first.");
+            tenant = new Tenant { Id = Guid.NewGuid(), Name = "Admin Integration Tenant" };
+            _dbContext.Tenants.Add(tenant);
+            await _dbContext.SaveChangesAsync();
         }
         _testTenantId = tenant.Id;
         _output.WriteLine($"[Admin Test] Using tenant: {tenant.Name} ({_testTenantId})");

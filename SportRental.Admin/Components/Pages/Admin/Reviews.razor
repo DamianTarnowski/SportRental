@@ -110,7 +110,7 @@
                         <MudStack Spacing="0">
                             <MudText Typo="Typo.subtitle1" Class="fw-bold">@r.CustomerName</MudText>
                             <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                @r.CustomerEmail · @r.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                                @r.CustomerEmail · @r.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm")
                             </MudText>
                         </MudStack>
                         <MudStack Row="true" Spacing="1">
@@ -146,7 +146,7 @@
                     {
                         <MudPaper Class="pa-2 mt-2" Elevation="0" Style="border-radius: 8px; background: var(--surface-brand-tint, #FEF2F2); border-left: 3px solid var(--coral-500, #F96167);">
                             <MudText Typo="Typo.caption" Style="font-weight: 600;">
-                                Odpowiedź właściciela · @r.OwnerReplyAtUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                                Odpowiedź właściciela · @r.OwnerReplyAtUtc?.ToPolishTime().ToString("dd.MM.yyyy HH:mm")
                             </MudText>
                             <MudText Typo="Typo.body2">@r.OwnerReply</MudText>
                         </MudPaper>

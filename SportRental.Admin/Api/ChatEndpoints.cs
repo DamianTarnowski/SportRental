@@ -117,6 +117,50 @@ public static class ChatEndpoints
             }
         });
 
+        // GET /api/chat/tenant-mode — pobiera tryb AI write-actions bieżącego tenanta (Suggest vs AutoExecute).
+        chat.MapGet("/tenant-mode", [Authorize] async (
+            ClaimsPrincipal user,
+            ChatSettingsService settings,
+            CancellationToken ct) =>
+        {
+            var (tenantId, _, _, _) = ResolveUser(user);
+            if (tenantId == Guid.Empty)
+                return Results.Forbid();
+            var mode = await settings.GetTenantWriteModeAsync(tenantId, ct);
+            return Results.Ok(new { tenantId, aiWriteMode = mode.ToString() });
+        });
+
+        // PUT /api/chat/tenant-mode — Owner / SuperAdmin zmienia tryb AI write-actions swojego tenanta.
+        chat.MapPut("/tenant-mode", [Authorize(Roles = "Owner,SuperAdmin")] async (
+            TenantAiWriteModeRequest req,
+            ClaimsPrincipal user,
+            ChatSettingsService settings,
+            SportRental.Admin.Services.Logging.IAuditLogger audit,
+            CancellationToken ct) =>
+        {
+            var (tenantId, userId, email, _) = ResolveUser(user);
+            var targetTenant = tenantId != Guid.Empty ? tenantId : (req.TenantId ?? Guid.Empty);
+            if (targetTenant == Guid.Empty || (!user.IsInRole("SuperAdmin") && targetTenant != tenantId))
+                return Results.Forbid();
+
+            if (!Enum.TryParse<AiWriteMode>(req.AiWriteMode, ignoreCase: true, out var parsedMode))
+                return Results.BadRequest(new { error = "Dozwolone wartości: Suggest, AutoExecute" });
+
+            await settings.UpdateTenantWriteModeAsync(targetTenant, parsedMode, ct);
+            var actorGuid = Guid.TryParse(userId, out var uid) ? uid : (Guid?)null;
+            await audit.LogTenantActionAsync(
+                targetTenant,
+                "AiWriteMode.Updated",
+                nameof(Tenant),
+                targetTenant,
+                $"Zmieniono tryb akcji zapisu AI na {parsedMode}",
+                actorGuid,
+                email,
+                cancellationToken: ct);
+
+            return Results.Ok(new { tenantId = targetTenant, aiWriteMode = parsedMode.ToString() });
+        });
+
         // POST /api/feedback — bezpośredni zapis feedbacku bez asystenta (np. przycisk
         // „Zgłoś błąd" z poziomu UI, albo 👎 pod odpowiedzią asystenta).
         chat.MapPost("/feedback", [Authorize] async (
@@ -193,6 +237,12 @@ public sealed class FeedbackDirectRequest
 
 public sealed class ChatSettingsRequest
 {
-    public string DefaultModel { get; set; } = "gpt-5.5";
+    public string DefaultModel { get; set; } = OpenAiChatService.PrimaryModel;
     public bool AllowUserModelChoice { get; set; } = true;
+}
+
+public sealed class TenantAiWriteModeRequest
+{
+    public Guid? TenantId { get; set; }
+    public string AiWriteMode { get; set; } = nameof(SportRental.Infrastructure.Domain.AiWriteMode.Suggest);
 }

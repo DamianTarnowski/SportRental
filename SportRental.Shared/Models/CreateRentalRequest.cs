@@ -17,9 +17,8 @@ public class CreateRentalRequest
     [MinLength(1)]
     public List<CreateRentalItem> Items { get; set; } = new();
 
-    [Required]
     [MaxLength(64)]
-    public string PaymentIntentId { get; set; } = string.Empty;
+    public string? PaymentIntentId { get; set; }
 
     // Dodatkowe informacje od klienta
     public string? Notes { get; set; }

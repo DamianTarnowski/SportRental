@@ -112,8 +112,8 @@
                                     </MudStack>
                                 </MudTd>
                                 <MudTd DataLabel="Nazwa">@(context.TenantName ?? "-")</MudTd>
-                                <MudTd DataLabel="Wysłano">@context.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
-                                <MudTd DataLabel="Wygasa">@context.ExpiresAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
+                                <MudTd DataLabel="Wysłano">@context.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
+                                <MudTd DataLabel="Wygasa">@context.ExpiresAtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
                                 <MudTd DataLabel="Status">
                                     @if (context.IsUsed)
                                     {
@@ -223,7 +223,7 @@
                                             <MudStack Spacing="1">
                                                 <MudText Typo="Typo.body2">
                                                     <MudIcon Icon="@Icons.Material.Filled.CalendarToday" Size="Size.Small" Class="mr-1" />
-                                                    Utworzono: @tenant.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")
+                                                    Utworzono: @tenant.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy")
                                                 </MudText>
                                                 @{
                                                     var stats = tenantStats.GetValueOrDefault(tenant.Id);

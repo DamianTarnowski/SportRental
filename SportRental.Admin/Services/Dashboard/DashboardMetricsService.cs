@@ -1,3 +1,4 @@
+using SportRental.Shared.Time;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
@@ -207,17 +208,17 @@ public class DashboardMetricsService
 
         var events = new List<TimelineEvent>();
         events.AddRange(pickups.Select(r => new TimelineEvent(
-            r.StartDateUtc.ToLocalTime(), TimelineEventType.Pickup,
+            r.StartDateUtc.ToPolishTime(), TimelineEventType.Pickup,
             r.Customer?.FullName ?? "—",
             $"Wydanie · {r.Items.Sum(i => i.Quantity)} szt.",
             r.Id)));
         events.AddRange(returns.Select(r => new TimelineEvent(
-            r.EndDateUtc.ToLocalTime(), TimelineEventType.Return,
+            r.EndDateUtc.ToPolishTime(), TimelineEventType.Return,
             r.Customer?.FullName ?? "—",
             $"Zwrot · {r.Items.Sum(i => i.Quantity)} szt.",
             r.Id)));
         events.AddRange(overdue.Select(r => new TimelineEvent(
-            r.EndDateUtc.ToLocalTime(), TimelineEventType.Overdue,
+            r.EndDateUtc.ToPolishTime(), TimelineEventType.Overdue,
             r.Customer?.FullName ?? "—",
             $"Spóźniony zwrot · {(int)(DateTime.UtcNow - r.EndDateUtc).TotalDays + 1} dni",
             r.Id)));

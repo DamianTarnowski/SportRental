@@ -46,7 +46,7 @@
                                     <div>
                                         <MudText Typo="Typo.body2" Style="font-weight: 600;">@inv.Email</MudText>
                                         <MudText Typo="Typo.caption" Color="Color.Warning">
-                                            Wygasa: @inv.ExpiresAtUtc.ToLocalTime().ToString("dd.MM HH:mm")
+                                            Wygasa: @inv.ExpiresAtUtc.ToPolishTime().ToString("dd.MM HH:mm")
                                         </MudText>
                                     </div>
                                     <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" 
@@ -133,7 +133,7 @@ else
                             <MudTd>@context.Email</MudTd>
                             <MudTd>@(context.FullName ?? "-")</MudTd>
                             <MudTd><MudChip T="string" Size="Size.Small" Color="@GetRoleColor(context.Role)">@context.Role</MudChip></MudTd>
-                            <MudTd>@context.ExpiresAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
+                            <MudTd>@context.ExpiresAtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
                             <MudTd>
                                 <MudButtonGroup Variant="Variant.Text" Size="Size.Small">
                                     <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" 
@@ -194,7 +194,7 @@ else
                             <MudTd>@context.City</MudTd>
                             <MudTd>@context.Position</MudTd>
                             <MudTd><MudChip T="string" Size="Size.Small" Color="@GetRoleColor(context.Role)">@context.Role</MudChip></MudTd>
-                            <MudTd>@context.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</MudTd>
+                            <MudTd>@context.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy")</MudTd>
                             <MudTd>
                                 <MudButtonGroup Variant="Variant.Text" Size="Size.Small">
                                     <MudIconButton Icon="@Icons.Material.Filled.Edit" 
@@ -448,7 +448,7 @@ else
     private async Task ResendInvitation(EmployeeInvitation inv)
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        var toUpdate = await db.EmployeeInvitations.IgnoreQueryFilters().FirstAsync(i => i.Id == inv.Id);
+        var toUpdate = await db.EmployeeInvitations.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == inv.Id && i.TenantId == _tenantId); if (toUpdate is null) return;
         toUpdate.ExpiresAtUtc = DateTime.UtcNow.AddDays(7);
         await db.SaveChangesAsync();
 
@@ -462,7 +462,7 @@ else
     private async Task CancelInvitation(EmployeeInvitation inv)
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        var toDelete = await db.EmployeeInvitations.IgnoreQueryFilters().FirstAsync(i => i.Id == inv.Id);
+        var toDelete = await db.EmployeeInvitations.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == inv.Id && i.TenantId == _tenantId); if (toDelete is null) return;
         db.EmployeeInvitations.Remove(toDelete);
         await db.SaveChangesAsync();
 

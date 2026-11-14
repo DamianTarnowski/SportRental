@@ -25,6 +25,7 @@ namespace SportRental.Admin.Services.Holds
                     using var scope = _scopeFactory.CreateScope();
                     var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
                     await using var db = await dbFactory.CreateDbContextAsync(stoppingToken);
+                    db.EnableSystemCrossTenantAccess();
                     var now = DateTime.UtcNow;
                     var expired = await db.ReservationHolds
                         .Where(h => h.ExpiresAtUtc <= now)
