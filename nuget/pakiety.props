@@ -1,0 +1,38 @@
+<Project>
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <_ZiarnoFeedRoot>$(MSBuildThisFileDirectory)</_ZiarnoFeedRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.0.1.0-eduedu.39.nupkg" ExpectedHash="B7641D3C43E6AA71B7A1F7F4E01E0249D7BFA10E33F3CE6935ED9F5AB587A9F9" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Anthropic.0.1.0-eduedu.39.nupkg" ExpectedHash="B977BF14132D255FF54AB1FAA1F2A6FEB1D8A579EF0E43BEB747905B740CF4BD" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Blazor.0.1.0-eduedu.39.nupkg" ExpectedHash="B57665A4342BD0B6E4FDEC67655632B77DDC540C213B13D3524C85FE5D6324DA" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Blazor.Server.0.1.0-eduedu.39.nupkg" ExpectedHash="A8F7F91592EC6FF02DA54F8D5CA0625C2E7899382A67F06664933D1F28E23541" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Decisions.0.1.0-eduedu.39.nupkg" ExpectedHash="55CEA630BB22C5789BE66A5599D9999942A9224232B3747E3AAE4874B26C5380" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Generators.0.1.0-eduedu.39.nupkg" ExpectedHash="3A9401EA8E8C8F5074CAB0553C265B22BF63B04B182FABB0ED23468C95A0B97C" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Google.0.1.0-eduedu.39.nupkg" ExpectedHash="4D80F3CE44ACDF83D5604F63606D00C31609B5541F13C4CC170A7CE7AA5C4944" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Memory.0.1.0-eduedu.39.nupkg" ExpectedHash="9B572BE1A4731C1576249EFAE684A80D1D44B27FAE4FC2A9CB4491DA224D1BBD" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Memory.PostgreSql.0.1.0-eduedu.39.nupkg" ExpectedHash="599985D89C5270D024AB5A290D0EFF117E3B2B6BA39C4239D6949BA27595CD83" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Ollama.0.1.0-eduedu.39.nupkg" ExpectedHash="3650EBEA773277F6CFF15647858A88177C877938150452A6B76EC5FD87C79ABE" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.OpenAI.0.1.0-eduedu.39.nupkg" ExpectedHash="2F8052AA15DE90D9FA2CCBD83A3AA1D56899F9ECCBEA191AC0EE3B88FC7804B1" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Rag.0.1.0-eduedu.39.nupkg" ExpectedHash="5690F8459146FAF7329EAC95BD9E5CAED9156EC1E50D33A2E035F80A2D8E8276" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Rag.Pdf.0.1.0-eduedu.39.nupkg" ExpectedHash="FD644AB318C795C492D0C02F2934D84963A8A750F604CCE93A2A9BB1B8096266" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Rag.PostgreSql.0.1.0-eduedu.39.nupkg" ExpectedHash="4E6B6D675DE866839BB4FAB024E1DA69EA443D17466B9FD2FEF6A1BA61AFBC23" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Realtime.AspNetCore.0.1.0-eduedu.39.nupkg" ExpectedHash="21791E18EC2C0FBF5E16E8E4870B4A58ED6122952AE31BB2B6D8B18F22D477FB" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Sandbox.0.1.0-eduedu.39.nupkg" ExpectedHash="53DB0B0B27993A2943C04E2E29B645DF746EA8B0747B6E35A2AE4AE9946AF5E7" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Testing.0.1.0-eduedu.39.nupkg" ExpectedHash="1E1BF1CDDC11A17811E5BF8C2E93B13105E98C30635C07C46510A2C903C761B6" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Tokenizers.0.1.0-eduedu.39.nupkg" ExpectedHash="69350CA3D2249EFA59D4BDB0A6737B557A999BEBA4029855E95F63B93CFE93CC" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Usage.PostgreSql.0.1.0-eduedu.39.nupkg" ExpectedHash="0AD86307335E18B892DE2C991C0D36D98245EA796E2345BC51B24DA5202F8250" />
+  </ItemGroup>
+  <Target Name="VerifyPinnedZiarnoPackages" BeforeTargets="Restore;PrepareForBuild">
+    <ItemGroup>
+      <ZiarnoPresent Include="$(_ZiarnoFeedRoot)../ziarno-packages/*.nupkg" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(ZiarnoPinnedPackage.Identity)')" Text="Brak przypiętej paczki Ziarno: %(ZiarnoPinnedPackage.Filename)" />
+    <Error Condition="'@(ZiarnoPresent->Count())' != '@(ZiarnoPinnedPackage->Count())'" Text="Nieznana paczka w feedzie Ziarno; wymagany jawny pin i SHA w nuget/pakiety.props." />
+    <GetFileHash Files="@(ZiarnoPinnedPackage)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="ZiarnoHash" />
+    </GetFileHash>
+    <Error Condition="'%(ZiarnoHash.FileHash)' != '%(ZiarnoHash.ExpectedHash)'" Text="Zmieniona paczka Ziarno: %(ZiarnoHash.Filename). Sprawdź wydanie i manifest SHA." />
+  </Target>
+</Project>

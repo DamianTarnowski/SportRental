@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <ManagePackageVersionsCentrally Condition="'$(ManagePackageVersionsCentrally)' == ''">true</ManagePackageVersionsCentrally>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 
   <ItemGroup>
@@ -37,12 +37,13 @@
     <PackageVersion Include="MudBlazor" Version="8.15.0" />
 
     <!-- Cloud, Payments, Media & Integrations -->
-    <PackageVersion Include="Azure.AI.OpenAI" Version="2.1.0" />
     <PackageVersion Include="Azure.Extensions.AspNetCore.Configuration.Secrets" Version="1.4.0" />
     <PackageVersion Include="Azure.Identity" Version="1.16.0" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.25.1" />
     <PackageVersion Include="BarcodeLib" Version="3.0.2" />
     <PackageVersion Include="MailKit" Version="4.16.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.0" />
     <PackageVersion Include="QRCoder" Version="1.6.0" />
     <PackageVersion Include="QuestPDF" Version="2025.7.2" />
     <PackageVersion Include="SkiaSharp" Version="2.88.9" />
@@ -50,6 +51,15 @@
     <PackageVersion Include="SMSAPI.pl" Version="2.2.1" />
     <PackageVersion Include="Stripe.net" Version="49.0.0" />
     <PackageVersion Include="Swashbuckle.AspNetCore" Version="9.0.6" />
+
+    <!-- Ziarno (pinned SHA-256 local feed 0.1.0-eduedu.39) -->
+    <PackageVersion Include="Ziarno" Version="0.1.0-eduedu.39" />
+    <PackageVersion Include="Ziarno.Anthropic" Version="0.1.0-eduedu.39" />
+    <PackageVersion Include="Ziarno.Google" Version="0.1.0-eduedu.39" />
+    <PackageVersion Include="Ziarno.OpenAI" Version="0.1.0-eduedu.39" />
+    <PackageVersion Include="Ziarno.Realtime.AspNetCore" Version="0.1.0-eduedu.39" />
+    <PackageVersion Include="Ziarno.Testing" Version="0.1.0-eduedu.39" />
+    <PackageVersion Include="Ziarno.Usage.PostgreSql" Version="0.1.0-eduedu.39" />
 
     <!-- Testing (xUnit, bUnit, Testcontainers, Playwright E2E) -->
     <PackageVersion Include="AngleSharp" Version="1.10.3" />
@@ -67,4 +77,16 @@
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
   </ItemGroup>
+  <!-- kombajn:begin central-packages (zarządza kombajn sync; zmiany ręczne zostaną nadpisane) -->
+  <ItemGroup>
+    <PackageVersion Include="Kombajn.AI" Version="0.1.0-dev.551.geed266d" />
+    <PackageVersion Include="Kombajn.AspNetCore" Version="0.1.0-dev.551.geed266d" />
+    <PackageVersion Include="Kombajn.Blazor" Version="0.1.0-dev.551.geed266d" />
+    <PackageVersion Include="Kombajn.Blazor.WebAssembly" Version="0.1.0-dev.551.geed266d" />
+    <PackageVersion Include="Kombajn.EntityFrameworkCore" Version="0.1.0-dev.551.geed266d" />
+    <PackageVersion Include="Kombajn.Testing" Version="0.1.0-dev.551.geed266d" />
+    <PackageVersion Include="Kombajn.Testing.AI" Version="0.1.0-dev.551.geed266d" />
+    <PackageVersion Include="Kombajn.Testing.AspNetCore" Version="0.1.0-dev.551.geed266d" />
+  </ItemGroup>
+  <!-- kombajn:end central-packages -->
 </Project>

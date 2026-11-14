@@ -24,4 +24,9 @@
     <None Remove="pub\**\*;publish-swa\**\*;node_modules\**\*;*.zip;Dockerfile;nginx.conf;package.json;package-lock.json;postcss.config.js;tailwind.config.js" />
   </ItemGroup>
 
+  <!-- kombajn:begin packages (zarządza kombajn sync; zmiany ręczne zostaną nadpisane) -->
+  <ItemGroup>
+    <PackageReference Include="Kombajn.Blazor.WebAssembly" />
+  </ItemGroup>
+  <!-- kombajn:end packages -->
 </Project>

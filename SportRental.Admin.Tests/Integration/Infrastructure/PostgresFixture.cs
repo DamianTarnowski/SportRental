@@ -23,7 +23,17 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        var kombajnConn = Environment.GetEnvironmentVariable("KOMBAJN_DB_CONNECTION_STRING");
         var envConn = Environment.GetEnvironmentVariable("SR_TEST_DB");
+        if (!string.IsNullOrWhiteSpace(kombajnConn))
+        {
+            // Kombajn gate dostarcza już odizolowany klon z wygranym schematem (--kombajn-migrate) i rolą bez CREATEDB.
+            ConnectionString = new NpgsqlConnectionStringBuilder(kombajnConn).ConnectionString;
+            await using var kombajnCtx = CreateDbContext();
+            await kombajnCtx.Database.MigrateAsync();
+            return;
+        }
+
         if (!string.IsNullOrWhiteSpace(envConn))
         {
             var adminBuilder = new NpgsqlConnectionStringBuilder(envConn);
@@ -115,6 +125,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             "\"SmsConfirmations\"",
             "\"AuditLogs\"",
             "\"ErrorLogs\"",
+            "\"kombajn_error_occurrences\"",
             "\"UserFeedbacks\"",
             "\"ChatMessages\"",
             "\"ChatConversations\"",

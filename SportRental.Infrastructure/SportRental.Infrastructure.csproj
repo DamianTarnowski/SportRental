@@ -15,4 +15,9 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
 
+  <!-- kombajn:begin packages (zarządza kombajn sync; zmiany ręczne zostaną nadpisane) -->
+  <ItemGroup>
+    <PackageReference Include="Kombajn.EntityFrameworkCore" />
+  </ItemGroup>
+  <!-- kombajn:end packages -->
 </Project>

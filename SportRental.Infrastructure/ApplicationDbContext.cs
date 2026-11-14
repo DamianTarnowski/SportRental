@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Kombajn.EntityFrameworkCore;
 using SportRental.Infrastructure.Domain;
 
 namespace SportRental.Infrastructure.Data;
@@ -101,6 +102,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.AddKombajnErrors();
 
         modelBuilder.Entity<ApplicationUser>(entity =>
         {

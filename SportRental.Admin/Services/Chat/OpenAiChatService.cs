@@ -1,20 +1,23 @@
 using System.Text.Json;
-using OpenAI.Chat;
+using Microsoft.Extensions.AI;
 using SportRental.Admin.Services.Ai;
+using Ziarno;
+using AiChatMessage = Microsoft.Extensions.AI.ChatMessage;
 
 namespace SportRental.Admin.Services.Chat;
 
 /// <summary>
-/// Wrapper na Azure OpenAI ChatClient — realizuje multi-turn z function calling.
-/// Używa wyłącznie aktualnych modeli rodziny GPT-6 (gpt-6.1-sol-eu / gpt-6-luna-eu)
-/// bez niestandardowego parametru temperature.
+/// Usługa czatu wieloturowego oparta na <c>Ziarno</c> (<see cref="IZiarno"/> + <c>Microsoft.Extensions.AI</c>).
+/// Używa wyłącznie aktualnych modeli rodziny GPT-6 (<c>gpt-6.1-sol-eu</c> / <c>gpt-6-luna-eu</c>)
+/// bez niestandardowego parametru <c>Temperature</c> oraz egzekwuje zabezpieczenia D254 i D260 dla wywołań narzędzi.
 /// </summary>
 public sealed class OpenAiChatService
 {
     public const string PrimaryModel = "gpt-6.1-sol-eu";
     public const string FastModel = "gpt-6-luna-eu";
 
-    private readonly AzureOpenAiClientProvider _clientProvider;
+    private readonly IZiarno _ziarno;
+    private readonly ZiarnoAiAvailability _availability;
     private readonly string _defaultDeployment;
     private readonly ILogger<OpenAiChatService> _logger;
 
@@ -26,29 +29,32 @@ public sealed class OpenAiChatService
     };
 
     public OpenAiChatService(
-        AzureOpenAiClientProvider clientProvider,
+        IZiarno ziarno,
+        ZiarnoAiAvailability availability,
         IConfiguration config,
         ILogger<OpenAiChatService> logger)
     {
-        _clientProvider = clientProvider;
+        _ziarno = ziarno;
+        _availability = availability;
         _defaultDeployment = NormalizeModelName(config["OpenAI:TextDeployment"]);
         _logger = logger;
     }
 
     public string DefaultDeployment => _defaultDeployment;
 
-    public bool IsAvailable => _clientProvider.IsConfigured;
+    public bool IsAvailable => _availability.IsConfigured;
 
     public static string NormalizeModelName(string? configured)
     {
         if (string.IsNullOrWhiteSpace(configured))
             return PrimaryModel;
 
-        if (AllowedDeployments.Contains(configured))
-            return configured;
+        var trimmed = configured.Trim();
+        if (AllowedDeployments.Contains(trimmed))
+            return string.Equals(trimmed, FastModel, StringComparison.OrdinalIgnoreCase) ? FastModel : PrimaryModel;
 
-        if (configured.Contains("mini", StringComparison.OrdinalIgnoreCase) ||
-            configured.Contains("luna", StringComparison.OrdinalIgnoreCase))
+        if (trimmed.Contains("mini", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("luna", StringComparison.OrdinalIgnoreCase))
         {
             return FastModel;
         }
@@ -56,16 +62,120 @@ public sealed class OpenAiChatService
         return PrimaryModel;
     }
 
+    public static List<AiChatMessage> BuildInitialMessages(string systemPrompt, IReadOnlyList<ChatTurn> history)
+    {
+        var messages = new List<AiChatMessage>(history.Count + 1)
+        {
+            new(ChatRole.System, systemPrompt)
+        };
+        foreach (var turn in history)
+        {
+            messages.Add(new AiChatMessage(turn.IsUser ? ChatRole.User : ChatRole.Assistant, turn.Content));
+        }
+        return messages;
+    }
+
+    public static ChatOptions BuildChatOptions(IReadOnlyList<ChatToolSpec> tools)
+    {
+        // Nie ustawiamy niestandardowego Temperature (wymóg modeli z rodziny GPT-6.1 oraz reguł Kombajn.AI).
+        return new ChatOptions
+        {
+            Temperature = null,
+            Tools = tools.Count > 0
+                ? tools.Select(static t => (AITool)t.ToAiFunctionDeclaration()).ToList()
+                : null
+        };
+    }
+
+    /// <summary>
+    /// Klasyfikuje odpowiedź modelu zgodnie z inwariantami bezpieczeństwa Ziarna:
+    /// - D260: odpowiedź zatrzymana przez <see cref="ChatFinishReason.ContentFilter"/> nigdy nie wykonuje narzędzi.
+    /// - D254: wywołanie narzędzia z błędem parsowania (<see cref="FunctionCallContent.Exception"/> lub <see cref="ZiarnoKeys.RawToolArguments"/>)
+    ///   jest odrzucane przed wywołaniem handlera domenowego zamiast podstawiania pustego <c>{}</c>.
+    /// </summary>
+    public static ChatTurnDecision EvaluateResponseTurn(ChatResponse response)
+    {
+        if (response.FinishReason == ChatFinishReason.ContentFilter)
+        {
+            var filteredText = response.Text;
+            return new ChatTurnDecision(
+                Kind: ChatTurnDecisionKind.StopWithError,
+                Text: string.IsNullOrWhiteSpace(filteredText)
+                    ? "Odpowiedź została obcięta lub odfiltrowana."
+                    : filteredText,
+                Error: "finish_reason=content_filter",
+                ToolCalls: Array.Empty<ValidatedToolCall>());
+        }
+
+        var functionCalls = response.Messages
+            .SelectMany(static m => m.Contents.OfType<FunctionCallContent>())
+            .ToList();
+
+        if (functionCalls.Count > 0)
+        {
+            var validated = new List<ValidatedToolCall>(functionCalls.Count);
+            foreach (var call in functionCalls)
+            {
+                var hasRawUnparsed = call.AdditionalProperties is not null &&
+                    call.AdditionalProperties.ContainsKey(ZiarnoKeys.RawToolArguments);
+                if (call.Exception is not null || hasRawUnparsed)
+                {
+                    var reason = call.Exception?.Message ?? "Nieprawidłowy JSON argumentów narzędzia.";
+                    validated.Add(new ValidatedToolCall(
+                        CallId: call.CallId,
+                        FunctionName: call.Name,
+                        ArgumentsJson: string.Empty,
+                        IsMalformed: true,
+                        RefusalReason: reason));
+                    continue;
+                }
+
+                var argsJson = call.Arguments is { Count: > 0 }
+                    ? JsonSerializer.Serialize(call.Arguments)
+                    : "{}";
+                validated.Add(new ValidatedToolCall(
+                    CallId: call.CallId,
+                    FunctionName: call.Name,
+                    ArgumentsJson: argsJson,
+                    IsMalformed: false,
+                    RefusalReason: null));
+            }
+
+            return new ChatTurnDecision(
+                Kind: ChatTurnDecisionKind.ExecuteTools,
+                Text: string.Empty,
+                Error: null,
+                ToolCalls: validated);
+        }
+
+        if (response.FinishReason is null || response.FinishReason == ChatFinishReason.Stop || response.FinishReason == ChatFinishReason.ToolCalls)
+        {
+            return new ChatTurnDecision(
+                Kind: ChatTurnDecisionKind.FinalAnswer,
+                Text: response.Text ?? string.Empty,
+                Error: null,
+                ToolCalls: Array.Empty<ValidatedToolCall>());
+        }
+
+        var partial = response.Text;
+        return new ChatTurnDecision(
+            Kind: ChatTurnDecisionKind.StopWithError,
+            Text: string.IsNullOrWhiteSpace(partial)
+                ? "Odpowiedź została obcięta lub odfiltrowana."
+                : partial,
+            Error: $"finish_reason={response.FinishReason.Value.Value}",
+            ToolCalls: Array.Empty<ValidatedToolCall>());
+    }
+
     public async Task<ChatCompletionResult> ChatAsync(
         string systemPrompt,
         IReadOnlyList<ChatTurn> history,
-        IReadOnlyList<ChatTool> tools,
+        IReadOnlyList<ChatToolSpec> tools,
         Func<string, string, Task<string>> toolHandler,
         string? overrideDeployment = null,
         CancellationToken ct = default)
     {
-        var client = _clientProvider.Client;
-        if (client is null)
+        if (!_availability.IsConfigured)
         {
             return new ChatCompletionResult
             {
@@ -74,41 +184,42 @@ public sealed class OpenAiChatService
             };
         }
 
+        var deployment = !string.IsNullOrWhiteSpace(overrideDeployment) && AllowedDeployments.Contains(overrideDeployment.Trim())
+            ? NormalizeModelName(overrideDeployment)
+            : _defaultDeployment;
+        var taskName = SportRentalZiarnoConfiguration.ResolveChatTask(deployment);
+
+        var route = _ziarno.Route(taskName);
+        if (route.Candidates.Count != 1 ||
+            !string.Equals(route.Candidates[0].ModelId, deployment, StringComparison.OrdinalIgnoreCase))
+        {
+            return new ChatCompletionResult
+            {
+                Content = "Konfiguracja trasy modelu AI jest niespójna.",
+                Error = "invalid_model_route"
+            };
+        }
+
+        var chat = _ziarno.Chat(taskName);
+
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(60));
         ct = timeoutCts.Token;
 
-        var deployment = !string.IsNullOrWhiteSpace(overrideDeployment) && AllowedDeployments.Contains(overrideDeployment)
-            ? overrideDeployment
-            : _defaultDeployment;
-        var chat = client.GetChatClient(deployment);
-
-        var messages = new List<OpenAI.Chat.ChatMessage>
-        {
-            new SystemChatMessage(systemPrompt)
-        };
-        foreach (var turn in history)
-        {
-            messages.Add(turn.IsUser ? new UserChatMessage(turn.Content) : new AssistantChatMessage(turn.Content));
-        }
-
-        // Nie ustawiamy niestandardowego Temperature (wymóg modeli z rodziny GPT-6.1).
-        var options = new ChatCompletionOptions();
-        foreach (var t in tools) options.Tools.Add(t);
-
+        var messages = BuildInitialMessages(systemPrompt, history);
+        var options = BuildChatOptions(tools);
         var toolCallsExecuted = new List<ExecutedToolCall>();
 
-        for (int round = 0; round < 3; round++)
+        for (var round = 0; round < 3; round++)
         {
-            ChatCompletion completion;
+            ChatResponse response;
             try
             {
-                var resp = await chat.CompleteChatAsync(messages, options, ct);
-                completion = resp.Value;
+                response = await chat.GetResponseAsync(messages, options, ct);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Azure OpenAI ChatCompletion failed (round {Round})", round);
+                _logger.LogError(ex, "Ziarno chat failed for task {Task} (round {Round})", taskName, round);
                 return new ChatCompletionResult
                 {
                     Content = "Przepraszam, asystent jest chwilowo niedostępny. Spróbuj za moment.",
@@ -117,45 +228,61 @@ public sealed class OpenAiChatService
                 };
             }
 
-            if (completion.FinishReason == ChatFinishReason.Stop)
+            var decision = EvaluateResponseTurn(response);
+            if (decision.Kind == ChatTurnDecisionKind.FinalAnswer)
             {
-                var text = string.Concat(completion.Content.Select(c => c.Text));
-                return new ChatCompletionResult { Content = text, ToolCallsExecuted = toolCallsExecuted };
-            }
-
-            if (completion.FinishReason == ChatFinishReason.ToolCalls)
-            {
-                messages.Add(new AssistantChatMessage(completion));
-
-                foreach (var tc in completion.ToolCalls)
+                return new ChatCompletionResult
                 {
-                    var argsJson = tc.FunctionArguments?.ToString() ?? "{}";
-                    string toolResult;
-                    try
-                    {
-                        toolResult = await toolHandler(tc.FunctionName, argsJson);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Tool call {Name} failed", tc.FunctionName);
-                        toolResult = JsonSerializer.Serialize(new { error = ex.Message });
-                    }
-
-                    toolCallsExecuted.Add(new ExecutedToolCall(tc.FunctionName, argsJson, toolResult));
-                    messages.Add(new ToolChatMessage(tc.Id, toolResult));
-                }
-                continue;
+                    Content = decision.Text,
+                    ToolCallsExecuted = toolCallsExecuted
+                };
             }
 
-            var partial = completion.Content.Count > 0 ? completion.Content[0].Text : string.Empty;
-            return new ChatCompletionResult
+            if (decision.Kind == ChatTurnDecisionKind.StopWithError)
             {
-                Content = string.IsNullOrWhiteSpace(partial)
-                    ? "Odpowiedź została obcięta lub odfiltrowana."
-                    : partial,
-                ToolCallsExecuted = toolCallsExecuted,
-                Error = $"finish_reason={completion.FinishReason}"
-            };
+                return new ChatCompletionResult
+                {
+                    Content = decision.Text,
+                    ToolCallsExecuted = toolCallsExecuted,
+                    Error = decision.Error
+                };
+            }
+
+            foreach (var assistantMsg in response.Messages)
+            {
+                messages.Add(assistantMsg);
+            }
+
+            var resultContents = new List<AIContent>(decision.ToolCalls.Count);
+            foreach (var tc in decision.ToolCalls)
+            {
+                if (tc.IsMalformed)
+                {
+                    var malformedPayload = JsonSerializer.Serialize(new
+                    {
+                        error = "malformed_tool_arguments",
+                        detail = tc.RefusalReason
+                    });
+                    resultContents.Add(new FunctionResultContent(tc.CallId, malformedPayload));
+                    continue;
+                }
+
+                string toolResult;
+                try
+                {
+                    toolResult = await toolHandler(tc.FunctionName, tc.ArgumentsJson);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Tool call {Name} failed", tc.FunctionName);
+                    toolResult = JsonSerializer.Serialize(new { error = ex.Message });
+                }
+
+                toolCallsExecuted.Add(new ExecutedToolCall(tc.FunctionName, tc.ArgumentsJson, toolResult));
+                resultContents.Add(new FunctionResultContent(tc.CallId, toolResult));
+            }
+
+            messages.Add(new AiChatMessage(ChatRole.Tool, resultContents));
         }
 
         return new ChatCompletionResult
@@ -166,6 +293,26 @@ public sealed class OpenAiChatService
         };
     }
 }
+
+public enum ChatTurnDecisionKind
+{
+    FinalAnswer,
+    ExecuteTools,
+    StopWithError
+}
+
+public sealed record ValidatedToolCall(
+    string CallId,
+    string FunctionName,
+    string ArgumentsJson,
+    bool IsMalformed,
+    string? RefusalReason);
+
+public sealed record ChatTurnDecision(
+    ChatTurnDecisionKind Kind,
+    string Text,
+    string? Error,
+    IReadOnlyList<ValidatedToolCall> ToolCalls);
 
 public sealed record ChatTurn(string Content, bool IsUser);
 

@@ -40,6 +40,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Include="Ziarno.Testing" />
   </ItemGroup>
 
   <ItemGroup>
@@ -51,4 +52,11 @@
     <ProjectReference Include="..\SportRental.Shared\SportRental.Shared.csproj" />
   </ItemGroup>
 
+  <!-- kombajn:begin packages (zarządza kombajn sync; zmiany ręczne zostaną nadpisane) -->
+  <ItemGroup>
+    <PackageReference Include="Kombajn.Testing" />
+    <PackageReference Include="Kombajn.Testing.AI" />
+    <PackageReference Include="Kombajn.Testing.AspNetCore" />
+  </ItemGroup>
+  <!-- kombajn:end packages -->
 </Project>

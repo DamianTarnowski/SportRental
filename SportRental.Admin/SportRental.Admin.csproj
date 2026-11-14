@@ -7,7 +7,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Azure.AI.OpenAI" />
     <PackageReference Include="Azure.Extensions.AspNetCore.Configuration.Secrets" />
     <PackageReference Include="Azure.Identity" />
     <PackageReference Include="Azure.Storage.Blobs" />
@@ -28,6 +27,8 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
     <PackageReference Include="MudBlazor" />
     <PackageReference Include="QRCoder" />
     <PackageReference Include="QuestPDF" />
@@ -36,6 +37,12 @@
     <PackageReference Include="SMSAPI.pl" />
     <PackageReference Include="Stripe.net" />
     <PackageReference Include="Swashbuckle.AspNetCore" />
+    <PackageReference Include="Ziarno" />
+    <PackageReference Include="Ziarno.Anthropic" />
+    <PackageReference Include="Ziarno.Google" />
+    <PackageReference Include="Ziarno.OpenAI" />
+    <PackageReference Include="Ziarno.Realtime.AspNetCore" />
+    <PackageReference Include="Ziarno.Usage.PostgreSql" />
   </ItemGroup>
 
   <ItemGroup>
@@ -73,4 +80,12 @@
            Text="[admin publish] Zatrzymano publikację: artefakt zawiera lokalne fixture, sekret lub zagnieżdżony katalog starego publish." />
   </Target>
 
+  <!-- kombajn:begin packages (zarządza kombajn sync; zmiany ręczne zostaną nadpisane) -->
+  <ItemGroup>
+    <PackageReference Include="Kombajn.AI" />
+    <PackageReference Include="Kombajn.AspNetCore" />
+    <PackageReference Include="Kombajn.Blazor" />
+    <PackageReference Include="Kombajn.EntityFrameworkCore" />
+  </ItemGroup>
+  <!-- kombajn:end packages -->
 </Project>

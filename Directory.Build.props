@@ -5,4 +5,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+
+  <Import Project="$(MSBuildThisFileDirectory)nuget/pakiety.props" />
+  <!-- kombajn:begin import (zarządza kombajn sync; zmiany ręczne zostaną nadpisane) -->
+  <Import Project="$(MSBuildThisFileDirectory)nuget/kombajn.props" Condition="'$(KombajnSdkPropsImported)' != 'true'" />
+  <!-- kombajn:end import -->
 </Project>

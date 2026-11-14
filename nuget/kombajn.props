@@ -1,0 +1,40 @@
+<Project>
+  <!-- Wygenerowane przez kombajn sync (repo Kombajnu: docs/sdk-dystrybucja.md). Nie edytuj ręcznie: wersję zmienia
+       kombajn sync z opcją version, a ten plik importuje Directory.Build.props apki. -->
+  <PropertyGroup>
+    <KombajnSdkPropsImported>true</KombajnSdkPropsImported>
+    <KombajnSdkVersion>0.1.0-dev.551.geed266d</KombajnSdkVersion>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.AI.0.1.0-dev.551.geed266d.nupkg" Sha256="8ff3e836da47cab3b861060904c73c268ce5152baec723a4102f73154cab52b5" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.AspNetCore.0.1.0-dev.551.geed266d.nupkg" Sha256="d432cb46830b616a771271c9d5fb1239e56aa78473779c10c6ec2ea46e494025" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Blazor.0.1.0-dev.551.geed266d.nupkg" Sha256="83cc2a9257ab85d213f1065962f1de9cd4f95c92530728705ee183ce1cbd3130" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Blazor.WebAssembly.0.1.0-dev.551.geed266d.nupkg" Sha256="61831cbc187ba34f9dbba78560533445f067ed69ef04dd98c120500435b63765" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.EntityFrameworkCore.0.1.0-dev.551.geed266d.nupkg" Sha256="9f29da1165a959e0dff61dc4116cffd2397a7942c372de576f3ade5a21178438" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Testing.0.1.0-dev.551.geed266d.nupkg" Sha256="a7bef531bfeaee3b53839f45b2bfe7ee28deae51dbfed4084014f73b0c58aca4" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Testing.AI.0.1.0-dev.551.geed266d.nupkg" Sha256="1dd6fce640784de919acdda8e018f42acdf321587a56e0ea6364993892e8d3ce" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Testing.AspNetCore.0.1.0-dev.551.geed266d.nupkg" Sha256="b87783e2bece7a6eb6f41d80a458b0b2e057fe7420fa4ae9bec13cff6e8d9258" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Testing.Postgres.0.1.0-dev.551.geed266d.nupkg" Sha256="1a5fb9f07367a9bb23b49ed191c4432e87c57ae960915306e0de890856c31a6a" />
+  </ItemGroup>
+  <!-- Paczka Kombajnu w nuget/ podmieniona albo spoza kombajn.lock.json = błąd restore i buildu, zanim NuGet jej użyje
+       (także gdy w globalnym cache NuGet leży już oryginał o tej samej wersji). -->
+  <Target Name="KombajnVerifyPackages" BeforeTargets="CollectPackageReferences;BeforeBuild">
+    <ItemGroup>
+      <_KombajnFeedPackage Include="$(MSBuildThisFileDirectory)*.nupkg" />
+      <_KombajnFeedPackage Remove="@(KombajnLockedPackage)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="CaseSensitive" />
+      <_KombajnFeedFile Include="$(MSBuildThisFileDirectory)*" />
+    </ItemGroup>
+    <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_KombajnFeedFile.Identity)', '\.[nN][uU][pP][kK][gG]\z')) and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(_KombajnFeedFile.Identity)', '\.nupkg\z'))"
+           Text="Kombajn: archiwum NuGet musi mieć dokładne rozszerzenie .nupkg: %(_KombajnFeedFile.Identity)." />
+    <Error Condition="!Exists('%(KombajnLockedPackage.FullPath)')"
+           Text="Kombajn: brak %(KombajnLockedPackage.Filename)%(KombajnLockedPackage.Extension) w nuget/ (kombajn.lock.json). Uruchom kombajn sync." />
+    <GetFileHash Files="@(KombajnLockedPackage)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_KombajnHashedPackage" />
+    </GetFileHash>
+    <Error Condition="'%(_KombajnHashedPackage.FileHash)' != '%(_KombajnHashedPackage.Sha256)'"
+           Text="Kombajn: %(_KombajnHashedPackage.Filename)%(_KombajnHashedPackage.Extension) ma SHA-256 %(_KombajnHashedPackage.FileHash), a kombajn.lock.json wymaga %(_KombajnHashedPackage.Sha256). Paczka w nuget/ jest podmieniona; przywróć ją z gita albo uruchom kombajn sync." />
+    <Error Condition="'@(_KombajnFeedPackage)' != ''"
+           Text="Kombajn: w nuget/ są paczki spoza kombajn.lock.json: @(_KombajnFeedPackage->'%(Filename)%(Extension)'). Usuń je albo uruchom kombajn sync." />
+  </Target>
+</Project>

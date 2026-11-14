@@ -10,9 +10,26 @@ namespace SportRental.Admin.Services.Storage
 
         public AppDataFileStorage(IConfiguration configuration)
         {
-            _rootPath = configuration["Storage:RootPath"]
-                        ?? Path.Combine(AppContext.BaseDirectory, "App_Data");
-            Directory.CreateDirectory(_rootPath);
+            var configuredRoot = configuration["Storage:RootPath"];
+            if (!string.IsNullOrWhiteSpace(configuredRoot))
+            {
+                _rootPath = configuredRoot;
+                Directory.CreateDirectory(_rootPath);
+            }
+            else
+            {
+                var defaultRoot = Path.Combine(AppContext.BaseDirectory, "App_Data");
+                try
+                {
+                    Directory.CreateDirectory(defaultRoot);
+                    _rootPath = defaultRoot;
+                }
+                catch (Exception)
+                {
+                    _rootPath = Path.Combine(Path.GetTempPath(), "sportrental-appdata");
+                    Directory.CreateDirectory(_rootPath);
+                }
+            }
             _requestBase = configuration["Storage:RequestPath"] ?? "/files"; // musi być zmapowane w Program.cs
         }
 
