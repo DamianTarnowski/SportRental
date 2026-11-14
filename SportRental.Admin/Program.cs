@@ -199,7 +199,6 @@ builder.Services.AddScoped<ITenantProvider, SportRental.Admin.Services.Tenancy.B
 builder.Services.AddScoped<IContractGenerator, QuestPdfContractGenerator>();
 builder.Services.AddSingleton<IContractAccessLinkService, ContractAccessLinkService>();
 builder.Services.AddHttpClient();
-builder.Services.AddHttpClient("MediaStorage");
 
 // SerwerSMS.pl Configuration - integracja z SerwerSMS.pl
 // Dokumentacja: https://dev.serwersms.pl/https-api-v2/wprowadzenie
@@ -276,8 +275,6 @@ builder.Services.AddSingleton<IFileStorage>(sp =>
         "azureblob" or "blob" => new SportRental.Admin.Services.Storage.AzureBlobStorage(cfg, 
             sp.GetRequiredService<ILogger<SportRental.Admin.Services.Storage.AzureBlobStorage>>()),
 
-        // Remote MediaStorage microservice
-        "remote" or "mediastorage" => CreateRemoteFileStorage(cfg, sp),
 
         // Local App_Data (Development)
         "appdata" => new SportRental.Admin.Services.Storage.AppDataFileStorage(cfg),
@@ -285,8 +282,6 @@ builder.Services.AddSingleton<IFileStorage>(sp =>
         // Local wwwroot
         "local" => new LocalFileStorage(sp.GetRequiredService<IWebHostEnvironment>()),
 
-        // S3-compatible
-        "s3" => new SportRental.Admin.Services.Storage.S3FileStorage(cfg),
 
         // Auto-detect
         _ => AutoDetectStorageProvider(cfg, sp, logger)
@@ -304,13 +299,6 @@ static IFileStorage AutoDetectStorageProvider(IConfiguration cfg, IServiceProvid
             sp.GetRequiredService<ILogger<SportRental.Admin.Services.Storage.AzureBlobStorage>>());
     }
 
-    // Check Remote MediaStorage
-    var mediaBaseUrl = cfg["MediaStorage:BaseUrl"];
-    if (!string.IsNullOrWhiteSpace(mediaBaseUrl))
-    {
-        logger.LogInformation("Auto-detected: Remote MediaStorage");
-        return CreateRemoteFileStorage(cfg, sp);
-    }
 
     // Default: App_Data
     logger.LogInformation("Auto-detected: App_Data Storage (development)");
@@ -320,17 +308,6 @@ static IFileStorage AutoDetectStorageProvider(IConfiguration cfg, IServiceProvid
     return new LocalFileStorage(sp.GetRequiredService<IWebHostEnvironment>());
 }
 
-static RemoteFileStorage CreateRemoteFileStorage(IConfiguration cfg, IServiceProvider sp)
-{
-    var factory = sp.GetRequiredService<IHttpClientFactory>();
-    var client = factory.CreateClient("MediaStorage");
-    var baseUrl = cfg["MediaStorage:BaseUrl"];
-    if (client.BaseAddress is null && !string.IsNullOrWhiteSpace(baseUrl))
-    {
-        client.BaseAddress = new Uri(baseUrl);
-    }
-    return new RemoteFileStorage(client, cfg);
-}
 // NXRE QA #4: per-device theme — Scoped zamiast Singleton (Singleton = wszyscy userzy współdzielili stan!)
 builder.Services.AddScoped<ThemeService>();
 builder.Services.AddSingleton<ImageVariantService>();
@@ -510,12 +487,6 @@ builder.Services.AddSingleton<SportRental.Admin.Payments.IPaymentGateway, SportR
 // Authorization builder (musi być przed var app = builder.Build())
 builder.Services.AddAuthorizationBuilder();
 
-var mediaConfig = builder.Configuration.GetSection("MediaStorage");
-var mediaAutoStart = mediaConfig.GetValue<bool?>("AutoStart") ?? false;
-if (builder.Environment.IsDevelopment() && mediaAutoStart)
-{
-    builder.Services.AddHostedService<SportRental.Admin.Services.Media.MediaStorageProcessHostedService>();
-}
 
 // Perf: in-memory cache (tenant lookups, business hours, settings)
 builder.Services.AddMemoryCache();

@@ -10,6 +10,7 @@ namespace SportRental.Admin.Tests.Services;
 /// Integration tests for Azure Blob Storage
 /// These tests require actual Azure Storage Account connection
 /// </summary>
+[Trait("Category", "RequiresLiveServices")]
 public class AzureBlobStorageTests : IDisposable
 {
     private readonly AzureBlobStorage _storage;
@@ -274,9 +275,9 @@ public class AzureBlobStorageTests : IDisposable
 
 /// <summary>
 /// Manual integration test - requires real Azure credentials
-/// Run with: dotnet test --filter "Category=Integration"
+/// Run with: dotnet test --filter "Category=RequiresLiveServices"
 /// </summary>
-[Trait("Category", "Integration")]
+[Trait("Category", "RequiresLiveServices")]
 public class AzureBlobStorageManualTests
 {
     [Fact]

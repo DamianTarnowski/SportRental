@@ -42,6 +42,14 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     private const string TestAuthScheme = "TestAuth";
     private const string AuthHeaderName = "X-Test-Auth";
     private static readonly Guid TestTenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static int FutureYear => DateTime.UtcNow.Year + 1;
+
+    private static DateOnly GetLastSundayOfOctober(int year)
+    {
+        var oct31 = new DateOnly(year, 10, 31);
+        var daysSinceSunday = ((int)oct31.DayOfWeek - (int)DayOfWeek.Sunday + 7) % 7;
+        return oct31.AddDays(-daysSinceSunday);
+    }
 
     private readonly WebApplicationFactory<Program> _factory;
 
@@ -559,7 +567,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         });
         Assert.Equal(HttpStatusCode.OK, guestResponse.StatusCode);
 
-        var start = new DateTime(2026, 8, 12, 8, 0, 0, DateTimeKind.Utc);
+        var start = new DateTime(FutureYear, 8, 12, 8, 0, 0, DateTimeKind.Utc);
         var end = start.AddDays(1);
         var holdSessionId = Guid.NewGuid().ToString("N");
         var holdResponse = await client.PostAsJsonAsync("/api/holds", new CreateHoldRequest
@@ -820,8 +828,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             availableQuantity: 3);
         var request = new PaymentQuoteRequest
         {
-            StartDateUtc = new DateTime(2026, 8, 1, 8, 0, 0, DateTimeKind.Utc),
-            EndDateUtc = new DateTime(2026, 8, 1, 12, 0, 0, DateTimeKind.Utc),
+            StartDateUtc = new DateTime(FutureYear, 8, 1, 8, 0, 0, DateTimeKind.Utc),
+            EndDateUtc = new DateTime(FutureYear, 8, 1, 12, 0, 0, DateTimeKind.Utc),
             RentalType = RentalTypeDto.Hourly,
             HoursRented = 4,
             Items = [new CreateRentalItem { ProductId = productId, Quantity = 2 }]
@@ -877,16 +885,16 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
                 new RentalGroupQuoteRequest
                 {
                     TenantId = dailyTenantId,
-                    StartDateUtc = new DateTime(2026, 8, 1, 8, 0, 0, DateTimeKind.Utc),
-                    EndDateUtc = new DateTime(2026, 8, 3, 8, 0, 0, DateTimeKind.Utc),
+                    StartDateUtc = new DateTime(FutureYear, 8, 1, 8, 0, 0, DateTimeKind.Utc),
+                    EndDateUtc = new DateTime(FutureYear, 8, 3, 8, 0, 0, DateTimeKind.Utc),
                     RentalType = RentalTypeDto.Daily,
                     Items = [new CreateRentalItem { ProductId = dailyProductId, Quantity = 1 }]
                 },
                 new RentalGroupQuoteRequest
                 {
                     TenantId = hourlyTenantId,
-                    StartDateUtc = new DateTime(2026, 8, 5, 8, 0, 0, DateTimeKind.Utc),
-                    EndDateUtc = new DateTime(2026, 8, 5, 11, 0, 0, DateTimeKind.Utc),
+                    StartDateUtc = new DateTime(FutureYear, 8, 5, 8, 0, 0, DateTimeKind.Utc),
+                    EndDateUtc = new DateTime(FutureYear, 8, 5, 11, 0, 0, DateTimeKind.Utc),
                     RentalType = RentalTypeDto.Hourly,
                     HoursRented = 3,
                     Items = [new CreateRentalItem { ProductId = hourlyProductId, Quantity = 1 }]
@@ -936,8 +944,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
                 new RentalGroupQuoteRequest
                 {
                     TenantId = declaredTenantId,
-                    StartDateUtc = new DateTime(2026, 8, 1, 8, 0, 0, DateTimeKind.Utc),
-                    EndDateUtc = new DateTime(2026, 8, 2, 8, 0, 0, DateTimeKind.Utc),
+                    StartDateUtc = new DateTime(FutureYear, 8, 1, 8, 0, 0, DateTimeKind.Utc),
+                    EndDateUtc = new DateTime(FutureYear, 8, 2, 8, 0, 0, DateTimeKind.Utc),
                     Items = [new CreateRentalItem { ProductId = productId, Quantity = 1 }]
                 }
             ]
@@ -953,7 +961,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var tenantId = await SeedTenantAsync("Powtórzona wypożyczalnia");
         var firstProductId = await SeedQuoteProductAsync(tenantId, dailyPrice: 40m);
         var secondProductId = await SeedQuoteProductAsync(tenantId, dailyPrice: 50m);
-        var start = new DateTime(2026, 8, 1, 8, 0, 0, DateTimeKind.Utc);
+        var start = new DateTime(FutureYear, 8, 1, 8, 0, 0, DateTimeKind.Utc);
 
         var response = await client.PostAsJsonAsync("/api/payments/quote", new PaymentQuoteRequest
         {
@@ -1033,8 +1041,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             availableQuantity: 3);
         var request = new PaymentQuoteRequest
         {
-            StartDateUtc = new DateTime(2026, 8, 1, 8, 0, 0, DateTimeKind.Utc),
-            EndDateUtc = new DateTime(2026, 8, 2, 8, 0, 0, DateTimeKind.Utc),
+            StartDateUtc = new DateTime(FutureYear, 8, 1, 8, 0, 0, DateTimeKind.Utc),
+            EndDateUtc = new DateTime(FutureYear, 8, 2, 8, 0, 0, DateTimeKind.Utc),
             RentalType = RentalTypeDto.Hourly,
             HoursRented = 1,
             Items = [new CreateRentalItem { ProductId = productId, Quantity = 1 }]
@@ -1052,8 +1060,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var productId = await SeedQuoteProductAsync(TestTenantId, dailyPrice: 100m);
         var request = CreateDailyQuoteRequest(
             productId,
-            new DateTime(2026, 8, 1, 8, 0, 0, DateTimeKind.Utc),
-            new DateTime(2027, 8, 2, 8, 0, 0, DateTimeKind.Utc));
+            new DateTime(FutureYear, 8, 1, 8, 0, 0, DateTimeKind.Utc),
+            new DateTime(FutureYear + 1, 8, 2, 8, 0, 0, DateTimeKind.Utc));
 
         var response = await client.PostAsJsonAsync("/api/payments/quote", request);
 
@@ -1065,7 +1073,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     {
         var client = await CreateClientAsync(authenticated: false);
         var productId = await SeedQuoteProductAsync(TestTenantId, dailyPrice: 100m);
-        var firstDay = new DateOnly(2026, 8, 1);
+        var firstDay = new DateOnly(FutureYear, 8, 1);
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -1100,8 +1108,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         }
         var request = CreateDailyQuoteRequest(
             productId,
-            new DateTime(2026, 8, 1, 0, 0, 0, DateTimeKind.Utc),
-            new DateTime(2026, 8, 4, 0, 0, 0, DateTimeKind.Utc));
+            new DateTime(FutureYear, 8, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(FutureYear, 8, 4, 0, 0, 0, DateTimeKind.Utc));
 
         var response = await client.PostAsJsonAsync("/api/payments/quote", request);
 
@@ -1127,8 +1135,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
                 TenantId = TestTenantId,
                 ProductId = productId,
                 Name = "Cena od północy czasu polskiego",
-                FromDate = new DateOnly(2026, 8, 1),
-                ToDate = new DateOnly(2026, 8, 1),
+                FromDate = new DateOnly(FutureYear, 8, 1),
+                ToDate = new DateOnly(FutureYear, 8, 1),
                 Type = PriceRuleType.FixedReplace,
                 Value = 225m,
                 Priority = 10,
@@ -1140,8 +1148,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         // 31.07 22:30 UTC is already 01.08 00:30 in Europe/Warsaw.
         var request = CreateDailyQuoteRequest(
             productId,
-            new DateTime(2026, 7, 31, 22, 30, 0, DateTimeKind.Utc),
-            new DateTime(2026, 8, 1, 22, 30, 0, DateTimeKind.Utc));
+            new DateTime(FutureYear, 7, 31, 22, 30, 0, DateTimeKind.Utc),
+            new DateTime(FutureYear, 8, 1, 22, 30, 0, DateTimeKind.Utc));
 
         var response = await client.PostAsJsonAsync("/api/payments/quote", request);
 
@@ -1158,13 +1166,13 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var client = await CreateClientAsync(authenticated: false);
         var productId = await SeedQuoteProductAsync(TestTenantId, dailyPrice: 100m);
 
-        // Europe/Warsaw changes from UTC+2 to UTC+1 on 25.10.2026. The UTC
-        // interval is 25 hours, while the customer-selected local interval is
-        // exactly 24 hours: 09:00 -> 09:00 on the next calendar day.
-        var request = CreateDailyQuoteRequest(
-            productId,
-            new DateTime(2026, 10, 24, 7, 0, 0, DateTimeKind.Utc),
-            new DateTime(2026, 10, 25, 8, 0, 0, DateTimeKind.Utc));
+        // Europe/Warsaw changes from UTC+2 to UTC+1 on the last Sunday of October.
+        // The UTC interval is 25 hours, while the customer-selected local interval
+        // is 09:00 -> 09:00 on the next calendar day (1 rental day).
+        var dstSunday = GetLastSundayOfOctober(FutureYear);
+        var startUtc = PolishRentalTime.ToUtc(dstSunday.AddDays(-1).ToDateTime(new TimeOnly(9, 0)));
+        var endUtc = PolishRentalTime.ToUtc(dstSunday.ToDateTime(new TimeOnly(9, 0)));
+        var request = CreateDailyQuoteRequest(productId, startUtc, endUtc);
 
         var response = await client.PostAsJsonAsync("/api/payments/quote", request);
 
@@ -1182,8 +1190,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var productId = await SeedQuoteProductAsync(TestTenantId, dailyPrice: 50m);
         var request = CreateDailyQuoteRequest(
             productId,
-            new DateTime(2026, 8, 1, 0, 0, 0, DateTimeKind.Utc),
-            new DateTime(2026, 8, 2, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(FutureYear, 8, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(FutureYear, 8, 2, 0, 0, 0, DateTimeKind.Utc),
             quantity: 0);
 
         var response = await client.PostAsJsonAsync("/api/payments/quote", request);
@@ -1198,8 +1206,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var productId = await SeedQuoteProductAsync(TestTenantId, dailyPrice: 50m, isActive: false);
         var request = CreateDailyQuoteRequest(
             productId,
-            new DateTime(2026, 8, 1, 0, 0, 0, DateTimeKind.Utc),
-            new DateTime(2026, 8, 2, 0, 0, 0, DateTimeKind.Utc));
+            new DateTime(FutureYear, 8, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(FutureYear, 8, 2, 0, 0, 0, DateTimeKind.Utc));
 
         var response = await client.PostAsJsonAsync("/api/payments/quote", request);
 
@@ -1225,8 +1233,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var productId = await SeedQuoteProductAsync(demoTenantId, dailyPrice: 50m);
         var request = CreateDailyQuoteRequest(
             productId,
-            new DateTime(2026, 8, 1, 0, 0, 0, DateTimeKind.Utc),
-            new DateTime(2026, 8, 2, 0, 0, 0, DateTimeKind.Utc));
+            new DateTime(FutureYear, 8, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(FutureYear, 8, 2, 0, 0, 0, DateTimeKind.Utc));
 
         var response = await client.PostAsJsonAsync("/api/payments/quote", request);
 
