@@ -9,52 +9,66 @@ so this file contains no secrets or private infrastructure names.
 Multi-tenant SaaS for **sport-equipment rental businesses** (PL market). One deployment serves many
 tenants (rental shops); each tenant is isolated via EF Core global query filters on `TenantId`.
 
-## Tech stack (verified against the csproj files — keep exact)
-- **Runtime:** .NET 10 (`net10.0`), C# 14 (net10.0 default — `LangVersion` is not pinned).
-- **Frontend:** Blazor **Server** (Admin panel) + Blazor **WebAssembly** (public Client). MudBlazor
-  (`8.15.0` in Admin/Client, `8.13.0` in Shared — known skew) + TailwindCSS (Client). SignalR.
-- **Data:** **EF Core `9.0.9`** (NOT v10) + **Npgsql provider `9.0.4`** → **PostgreSQL**. Some
-  ASP.NET Core packages are on 10.x while EF stays on 9.x — this mix is intentional. No central package
-  management (versions are per-csproj), no `Directory.Build.props`, no `global.json`.
-- **Integrations:** Stripe.net `49.0.0` (Checkout Sessions + PaymentIntents), QuestPDF `2025.7.2`
-  (contracts/invoices), SMSAPI.pl `2.2.1` (SMS), MailKit (SMTP email), Azure.Identity + Azure Blob +
-  Key Vault config provider, BarcodeLib/QRCoder + SkiaSharp (Code 128 barcodes).
-- **Tests:** xUnit + bUnit + Moq + FluentAssertions + Testcontainers.PostgreSql; E2E is NUnit + Playwright.
-- **SQLite** is used **only** by the standalone `SportRental.MediaStorage` microservice — the main app is PostgreSQL.
+## Tech stack (verified against `Directory.Build.props` & `Directory.Packages.props` — keep exact)
+- **Runtime:** .NET 11 (`net11.0`), `LangVersion=latest` (`Directory.Build.props`), Central Package
+  Management (`Directory.Packages.props`) with NuGet lock files (`RestorePackagesWithLockFile=true`).
+- **Frontend:** Unified **Blazor Web App** hosted by `SportRental.Admin` (`AddRazorComponents` with
+  `InteractiveServer` + `InteractiveWebAssembly`):
+  - **Static SSR** for public informational and Identity pages (`/`, `/home`, `/terms`, `/privacy`,
+    `/checkout/cancel`, `/not-found`, `/Error`, `/Account/*`).
+  - **`InteractiveAuto`** for public marketplace pages and shell components (`SportRental.Client`:
+    `/products`, `/products/{id}`, `/cart`, `/checkout`, `/checkout/success`, `/my-rentals`, `/profile`,
+    `/reviews`, `/map`, `/contact`, `/select-tenant`, `/guest-access`, `/login`, `/register`).
+  - **`InteractiveServer`** for the partner admin panel (`/dashboard`, `/admin/*`).
+  - MudBlazor `8.15.0` (aligned across Admin, Client, and Shared) + TailwindCSS + RentSpot Design System v2
+    (Coral `#C83645` + Deep Navy `#1B2350`, WCAG AA light & dark modes). SignalR with authenticated tenant verification.
+- **Data:** **EF Core `10.0.15`** + **Npgsql `10.0.2`** / **`Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.1`** →
+  **PostgreSQL**. `ApplicationDbContext` enforces fail-closed multi-tenancy (`RequireTenant`, or explicit
+  `EnableSystemCrossTenantAccess` for system-wide operations).
+- **AI & Quality Gate:** **Ziarno `0.1.0-eduedu.39`** (pinned SHA-256 local feed in `nuget/pakiety.props`;
+  chat, product assistant, and voice realtime on `gpt-6.1-sol-eu` / `gpt-6-luna-eu` without custom `temperature`;
+  per-tenant `AiWriteMode.Suggest` vs `AutoExecute` with audit logging) + **Kombajn** (`Kombajn.AspNetCore`,
+  `Kombajn.EntityFrameworkCore`, `Kombajn.Blazor`, `Kombajn.Blazor.WebAssembly`, `Kombajn.AI` bridged via
+  `KombajnAiUsageBridge`).
+- **Integrations:** Stripe.net `49.0.0` (Checkout Sessions + PaymentIntents; external Stripe HTTP calls run
+  outside `Serializable` DB transactions with `PostgresSerializationRetry` on `40001`/`40P01`), QuestPDF
+  `2025.7.2` (contracts/invoices), SMSAPI.pl `2.2.1` (SMS), MailKit `4.16.0` (SMTP email), Azure.Identity
+  `1.16.0` + Azure.Storage.Blobs `12.25.1` + Key Vault config provider `1.4.0`, BarcodeLib `3.0.2` +
+  SkiaSharp `2.88.9` (MIT — image variants & Code 128 barcodes).
+- **Tests:** xUnit `2.9.3` + bUnit `2.15.2` + FluentAssertions `8.7.1` + Testcontainers.PostgreSql `4.16.0` +
+  Playwright E2E (`tests/e2e` TypeScript + axe-core WCAG AA, plus Kombajn gate `kombajn.toml`).
 
 ## Solution layout & architecture reality (this trips up agents)
-`SportRentalHybrid.sln` contains **9 projects**: `SportRental.Admin`, `.Admin.Tests`, `.Client`,
-`.Client.Tests`, `.Shared`, `.Infrastructure`, `.MediaStorage`, `.MediaStorage.Tests`, `.Backend`.
+`SportRentalHybrid.sln` contains **6 projects**: `SportRental.Admin`, `SportRental.Admin.Tests`,
+`SportRental.Client`, `SportRental.Client.Tests`, `SportRental.Shared`, `SportRental.Infrastructure`.
 
-- **`SportRental.Admin`** (Blazor Server, AssemblyName `SportRental`) is the whole app: it renders the
-  admin UI, **hosts the REST API in-process** (`MapSportRentalApi` / `MapControllers` + JWT bearer
-  alongside Identity cookies), **and serves the Client WASM bundled under `/_client/`** via the
-  `PublishClientWasmIntoAdmin` MSBuild target. There is **no separate API service running**.
-- **`SportRental.Api/`** is an **empty placeholder folder** (no code, not in the sln). The former
-  standalone API lives in **`_DEPRECATED_SportRental.Api/`** (full code, excluded from the build).
-  Do not treat either as a live/production API.
-- **`SportRental.MediaStorage`** is **idle/optional** — Admin does not reference it; files go straight to
-  Azure Blob (`Storage:Provider=AzureBlob`). It only runs as a dev-only auto-start service.
-- **`SportRental.Infrastructure`** = EF Core `ApplicationDbContext`, domain entities, migrations.
-- **`SportRental.Backend`** = build/test helper that link-compiles `SportRental.Admin/Data/**/*.cs`
-  (shared EF layer) so tooling/tests can use it without the full web host.
-- Loose folders `DbTool/`, `DbQuery/`, `TempHasher/`, `SportRental.E2ETests/`, and `Sport Rental old project/`
+- **`SportRental.Admin`** (Blazor Web App host, AssemblyName `SportRental`) is the whole web host: it renders
+  Static SSR pages, InteractiveServer admin views, **hosts the REST API and SignalR hubs in-process**
+  (`MapSportRentalApi` / `MapControllers` + JWT bearer alongside Identity cookies, returning `401`/`403` for
+  `/api/*`), **and serves `SportRental.Client` via native Blazor Web App `InteractiveAuto`** (legacy `/_client/*`
+  URLs redirect safely to root paths). There is **no separate API service running**.
+- **`SportRental.Client`** = Razor components, pages, layouts, and client services rendered via `InteractiveAuto`
+  (with full server/WASM DI parity via `ServerClientHttpHandler` + `window.srBrowserFetch`).
+- **`SportRental.Infrastructure`** = EF Core `ApplicationDbContext`, domain entities, tenancy guards, migrations.
+- **`SportRental.Shared`** = shared DTOs, contracts, legal metadata, and reusable Razor components.
+- **`SportRental.Api/`** (empty placeholder) and **`_DEPRECATED_SportRental.Api/`** are legacy/excluded; retired
+  `MediaStorage` and `Backend` projects were removed from the solution (files go straight to Azure Blob or local storage).
+- Loose folders `SportRental.DbTool/`, `DbQuery/`, `TempHasher/`, `SportRental.E2ETests/`, and `Sport Rental old project/`
   are **not** in the sln — utilities/legacy, don't build them as part of the solution.
 
 ## Build · run · test
 ```bash
-dotnet build SportRentalHybrid.sln                                   # solution build (0 errors expected)
-dotnet run --project SportRental.Admin --urls http://localhost:5001  # admin UI + REST API (+ Swagger at /swagger in Dev)
-dotnet run --project SportRental.Client --urls http://localhost:5014 # standalone Client dev (prod uses the bundled /_client/)
-dotnet test SportRental.Admin.Tests        # ~303 xUnit tests
-dotnet test SportRental.Client.Tests       # 6 tests
-dotnet test SportRental.MediaStorage.Tests # 6 tests
+dotnet build SportRentalHybrid.sln -c Release                        # solution build (0 errors, 0 warnings expected)
+dotnet run --project SportRental.Admin --urls http://localhost:5001  # unified Blazor Web App + REST API (+ Swagger in Dev)
+dotnet test SportRental.Client.Tests                                 # Client bUnit & contract tests
+dotnet test SportRental.Admin.Tests                                  # Admin/API/Postgres/Ziarno/Kombajn xUnit tests
 ```
-- The 3 in-sln xUnit projects total **~315 tests**. `SportRental.E2ETests` (NUnit + Playwright, ~52 tests)
-  is **outside the sln** and needs a live app — run it separately.
+- The 2 in-sln xUnit projects total **~800+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`).
+  Playwright E2E suites live in `tests/e2e` (TypeScript + `@axe-core/playwright`), and full gate verification
+  is defined in `kombajn.toml`.
 - **Environment for tests/dev (never hardcode these):**
-  - `SR_TEST_DB` — connection string for integration tests (they hit a real Postgres).
-  - `SR_TEST_GMAIL_APP_PASSWORD` — Gmail app-password for the email E2E test.
+  - `SR_TEST_DB` — connection string for live-DB integration tests (PostgreSQL).
+  - `SR_TEST_GMAIL_APP_PASSWORD` — Gmail app-password for the live email E2E test (`Category=RequiresLiveServices`).
   - `Admin:DevPassword` (user-secrets/env) — dev superadmin seed password; without it the seed is skipped.
 
 ## Conventions & HARD RULES
@@ -62,16 +76,17 @@ dotnet test SportRental.MediaStorage.Tests # 6 tests
   code, tests, `appsettings*.json`, or docs. All secrets come from **Azure Key Vault** via
   `DefaultAzureCredential` (the config provider maps `--` → `:`, e.g. `Email--Smtp--Password`). Locally
   use user-secrets / environment variables.
-- **No CI / no GitHub Actions.** Build, test, and deploy are done **locally**. Do not add
+- **No CI / no GitHub Actions.** Build, test, and deploy are done outside GitHub Actions. Do not add
   `.github/workflows`, `act`, `husky`, or similar — this is a deliberate choice.
-- **No Docker by default.** Use local service installs (or Azure managed services); do not add
-  Dockerfiles / docker-compose / Testcontainers-for-everything without asking.
+- **No Docker by default.** Use native service installs (or Azure managed services); do not add
+  Dockerfiles / docker-compose without asking.
 - **QR codes are disabled in the UI** (security, since 2026-04) and replaced by **Code 128 barcodes**
-  (`BarcodeGenerator`). QR generators still exist in code but are unused — don't reintroduce QR in the UI.
+  (`BarcodeGenerator`). QR generators still exist in code for backward compatibility — don't reintroduce QR in the UI.
 - **Demo tenants** (`Tenant.IsDemo`) must **never send real SMS/email**. `DemoAware{Sms,Email}Sender`
   suppress-and-log in request scope; the background `RentalReminderService` explicitly skips demo tenants.
-- **AI write-actions** (if/when added) must be **configurable per tenant** (Suggest vs AutoExecute) with an
-  audit log — do not force a confirmation gate on every operation.
+- **AI write-actions** (`WriteToolService`) are **configurable per tenant** (`Tenant.AiWriteMode`: `Suggest`
+  with server-verified confirmation vs `AutoExecute`) with an `IAuditLogger` trail, and default to latest
+  `gpt-6.1-sol-eu` / `gpt-6-luna-eu` models without custom `temperature`.
 - **Language:** the maintainer communicates in **Polish** — write commit messages and user-facing prose in
   Polish; keep code, identifiers, and this file in English.
 
@@ -91,11 +106,12 @@ dotnet test SportRental.MediaStorage.Tests # 6 tests
   30-min-before; a **final 30-min-before-return reminder** goes out by **email + SMS**. Demo tenants skipped.
 
 ## Common gotchas
-- EF Core on .NET 9/10: `new[]{ … }.Contains(x)` inside a `Where` throws `TypeLoadException` — use an OR
-  chain or a `List<>` instead.
 - PostgreSQL: `sr_user` may not own tables; `ALTER TABLE` migrations can fail — fix once with
   `REASSIGN OWNED BY pgadmin TO sr_user`.
-- MudBlazor version skew between `Shared` (8.13) and Admin/Client (8.15) — align before upgrading.
+- Time zones: always use `PolishTimeZone` / `PolishRentalTime` (`Europe/Warsaw`) for rental boundary logic —
+  never call `.ToLocalTime()` on server timestamps.
+- Pinned Ziarno feed: `nuget/pakiety.props` verifies SHA-256 hashes of every `.nupkg` in `ziarno-packages/`
+  before restore/build (`VerifyPinnedZiarnoPackages`).
 
 ## Where to look next
 `README.md` (overview) · `doc/ARCHITECTURE.md` · `doc/DEVELOPER_GUIDE.md` · `doc/API_DOCUMENTATION.md` ·

@@ -129,6 +129,7 @@
         "resolved": "11.0.0",
         "contentHash": "JZlrW64sFEC8jptrWNUD/SsTiZXgH1fcAZawIUyVsAUGGg/FeEAKV8SfYh+wH8N009BAkCl38KRO/gYZu+QUhA=="
       }
-    }
+    },
+    "net11.0/linux-x64": {}
   }
 }

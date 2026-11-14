@@ -22,8 +22,7 @@
                     Ustawienia chatu AI
                 </MudNavLink>
             </AuthorizeView>
-            
-            @* Sekcja dla Owner i SuperAdmin - pełny dostęp *@
+
             <AuthorizeView Roles="Owner,SuperAdmin" Context="ownerCtx">
                 <MudNavGroup Title="Zarządzanie" Icon="@Icons.Material.Filled.Business" @bind-Expanded="_managementExpanded">
                     <MudNavLink Href="admin/owner" Icon="@Icons.Material.Filled.Stars">
@@ -88,10 +87,8 @@
                     </MudNavLink>
                 </MudNavGroup>
             </AuthorizeView>
-            
-            @* Sekcja dla Employee - ograniczony dostęp (bez szablonu umowy, ustawień firmy, pracowników) *@
+
             <AuthorizeView Roles="Employee" Context="employeeCtx">
-                @* Pokaż tylko jeśli NIE jest Owner/SuperAdmin (bo wtedy ma pełne menu powyżej) *@
                 @if (!context.User.IsInRole("Owner") && !context.User.IsInRole("SuperAdmin"))
                 {
                     <MudNavGroup Title="Zarządzanie" Icon="@Icons.Material.Filled.Business" @bind-Expanded="_managementExpanded">
@@ -104,8 +101,6 @@
                         <MudNavLink Href="admin/rentals" Icon="@Icons.Material.Filled.Assignment">
                             Wynajmy
                         </MudNavLink>
-                        @* NXRE r2 audit: Payments + Contracts strony mają Employee w @Authorize,
-                           więc NavMenu Employee też je pokazuje (spójność). *@
                         <MudNavLink Href="admin/payments" Icon="@Icons.Material.Filled.Payments">
                             Płatności
                         </MudNavLink>
@@ -127,7 +122,7 @@
                     </MudNavGroup>
                 }
             </AuthorizeView>
-            
+
             <MudDivider Class="my-2" />
 
             <MudNavLink Href="Account/Manage" Icon="@Icons.Material.Filled.Person" Class="rs-user-link">
@@ -137,7 +132,7 @@
                 <AntiforgeryToken />
                 <input type="hidden" name="ReturnUrl" value="/Account/Login" />
                 <button type="submit" class="rs-logout-link">
-                    <MudIcon Icon="@Icons.Material.Filled.Logout" Color="Color.Error" />
+                    <MudIcon Icon="@Icons.Material.Filled.Logout" />
                     <span>Wyloguj</span>
                 </button>
             </form>
@@ -176,8 +171,6 @@
         NavigationManager.LocationChanged -= OnLocationChanged;
     }
 
-    /// Demo userzy mają email `demo+<8znaków>@rentspot.eu` — w UI pokazujemy "Demo Owner"
-    /// zamiast brzydkiego maila. Reszta userów: skróć email do @local part jeśli długi.
     private static string DisplayName(string? identityName)
     {
         if (string.IsNullOrWhiteSpace(identityName)) return "Użytkownik";
@@ -191,8 +184,7 @@
 }
 
 <style>
-    /* NavMenu — usunięta przerwa nad Dashboard, ellipsis dla długich emaili */
-    .rs-nav-menu { padding-top: 0 !important; }
+    .rs-nav-menu { padding-top: 4px !important; padding-bottom: 12px !important; }
     .rs-user-link .mud-nav-link-text,
     .rs-user-name {
         overflow: hidden;
@@ -201,7 +193,7 @@
         display: inline-block;
         max-width: 180px;
     }
-    .rs-logout-form { margin: 0; }
+    .rs-logout-form { margin: 2px 8px 0 8px; }
     .rs-logout-link {
         width: 100%;
         display: flex;
@@ -209,16 +201,22 @@
         gap: 16px;
         padding: 8px 16px;
         border: 0;
-        border-radius: 4px;
+        border-radius: 8px;
         background: transparent;
-        color: var(--mud-palette-text-primary);
+        color: rgba(232, 235, 245, 0.88);
         font: inherit;
+        font-weight: 500;
         text-align: left;
         cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .rs-logout-link .mud-icon-root {
+        color: #FCA5A5 !important;
     }
     .rs-logout-link:hover,
     .rs-logout-link:focus-visible {
-        background: var(--mud-palette-action-default-hover);
+        background: rgba(249, 97, 103, 0.16);
+        color: #FFFFFF;
         outline: none;
     }
 </style>

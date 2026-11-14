@@ -6,29 +6,29 @@
 <MudIconButton Icon="@(_isDarkMode ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
                Color="Color.Inherit"
                OnClick="ToggleTheme"
-               Title="Przełącz motyw"
+               title="Przełącz motyw"
                aria-label="Przełącz motyw" />
 
 @code {
     private bool _isDarkMode;
-    
+
     protected override void OnInitialized()
     {
         _isDarkMode = Theme.IsDarkMode;
         Theme.OnChanged += HandleThemeChanged;
     }
-    
+
     private void HandleThemeChanged()
     {
         _isDarkMode = Theme.IsDarkMode;
         InvokeAsync(StateHasChanged);
     }
-    
+
     private void ToggleTheme()
     {
         Theme.Toggle();
     }
-    
+
     public void Dispose()
     {
         Theme.OnChanged -= HandleThemeChanged;

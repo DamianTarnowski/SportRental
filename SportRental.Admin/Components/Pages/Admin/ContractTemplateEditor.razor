@@ -6,12 +6,12 @@
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
 
+<PageTitle>Postanowienia umowy — RentSpot</PageTitle>
+
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
-            <MudAvatar Size="Size.Large" Style="background: rgba(255,255,255,0.2);">
-                <MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Large" />
-            </MudAvatar>
+            <MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Large" />
             <div>
                 <MudText Typo="Typo.h4" Style="font-weight: 700;">Postanowienia umowy</MudText>
                 <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Dostosuj warunki, a RentSpot zadba o profesjonalny układ PDF</MudText>
@@ -21,7 +21,7 @@
 
     <MudGrid Spacing="4">
         <MudItem xs="12" md="8">
-            <MudCard Elevation="4" Style="border-radius: 16px;">
+            <MudCard Elevation="0" Outlined="true" Style="border-radius: 16px;">
                 <MudCardContent Class="pa-5">
                     <MudStack Spacing="4">
                         <MudStack Row="true" Class="mud-align-center" Spacing="2">
@@ -34,28 +34,27 @@
                             logo i kolory są składane automatycznie. Tutaj edytujesz tylko treść warunków umowy.
                         </MudAlert>
 
-                        <MudTextField @bind-Value="content" 
-                                      Lines="20" 
-                                      FullWidth="true" 
+                        <MudTextField @bind-Value="content"
+                                      Lines="20"
+                                      FullWidth="true"
                                       Label="Treść warunków umowy"
                                       Variant="Variant.Outlined"
                                       Class="rounded-lg"
                                       Style="font-family: 'Consolas', 'Monaco', monospace; font-size: 14px;" />
 
-                        <MudStack Row="true" Spacing="2" Class="mt-4">
-                            <MudButton Variant="Variant.Filled" 
-                                       Color="Color.Primary" 
+                        <MudStack Row="true" Spacing="2" Class="mt-2 flex-wrap">
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Primary"
                                        StartIcon="@Icons.Material.Filled.Save"
                                        OnClick="Save"
                                        Size="Size.Large"
-                                       Class="rounded-pill px-6">
+                                       Class="px-6">
                                 Zapisz szablon
                             </MudButton>
-                            <MudButton Variant="Variant.Outlined" 
+                            <MudButton Variant="Variant.Outlined"
                                        Color="Color.Warning"
                                        StartIcon="@Icons.Material.Filled.Refresh"
-                                       OnClick="ResetDefault"
-                                       Class="rounded-pill">
+                                       OnClick="ResetDefault">
                                 Przywróć domyślny
                             </MudButton>
                         </MudStack>
@@ -66,29 +65,28 @@
 
         <MudItem xs="12" md="4">
             <MudStack Spacing="3">
-                @* DOSTĘPNE ZMIENNE *@
-                <MudCard Elevation="4" Style="border-radius: 16px; background: linear-gradient(135deg, #2F3C7E 0%, #F96167 100%); color: white;">
+                <MudCard Elevation="0" Outlined="true" Style="border-radius: 16px;">
                     <MudCardContent Class="pa-5">
                         <MudStack Spacing="3">
                             <MudStack Row="true" Class="mud-align-center" Spacing="2">
-                                <MudIcon Icon="@Icons.Material.Filled.Code" />
+                                <MudIcon Icon="@Icons.Material.Filled.Code" Color="Color.Primary" />
                                 <MudText Typo="Typo.h6" Style="font-weight: 600;">Dostępne zmienne</MudText>
                             </MudStack>
-                            <MudText Typo="Typo.body2" Style="opacity: 0.9;">
-                                Kliknij na zmienną, aby skopiować do schowka
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                Kliknij zmienną, aby skopiować ją do schowka
                             </MudText>
-                            <MudStack Spacing="2">
+                            <MudStack Spacing="1" Style="max-height: 460px; overflow-y: auto;">
                                 @foreach (var variable in availableVariables)
                                 {
-                                    <MudButton Variant="Variant.Filled" 
+                                    <MudButton Variant="Variant.Outlined"
                                                FullWidth="true"
-                                               Style="background: rgba(255,255,255,0.15); color: white; text-transform: none; justify-content: flex-start;"
+                                               Color="Color.Default"
+                                               Style="text-transform: none; justify-content: flex-start; text-align: left;"
                                                StartIcon="@Icons.Material.Filled.ContentCopy"
-                                               OnClick="() => CopyVariable(variable.Key)"
-                                               Class="rounded-lg">
+                                               OnClick="() => CopyVariable(variable.Key)">
                                         <MudStack Spacing="0" Class="text-left">
-                                            <MudText Typo="Typo.body2" Style="font-weight: 600;">@variable.Key</MudText>
-                                            <MudText Typo="Typo.caption" Style="opacity: 0.8;">@variable.Value</MudText>
+                                            <MudText Typo="Typo.body2" Style="font-weight: 600; font-family: monospace;">@variable.Key</MudText>
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@variable.Value</MudText>
                                         </MudStack>
                                     </MudButton>
                                 }
@@ -97,8 +95,7 @@
                     </MudCardContent>
                 </MudCard>
 
-                @* WSKAZÓWKI *@
-                <MudCard Elevation="2" Style="border-radius: 16px;">
+                <MudCard Elevation="0" Outlined="true" Style="border-radius: 16px;">
                     <MudCardContent Class="pa-4">
                         <MudStack Spacing="2">
                             <MudStack Row="true" Class="mud-align-center" Spacing="2">
@@ -106,17 +103,16 @@
                                 <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">Wskazówki</MudText>
                             </MudStack>
                             <MudText Typo="Typo.body2" Color="Color.Default">
-                                • Zmienne w formacie <code>@("{{Zmienna}}")</code> zostaną automatycznie zastąpione danymi<br/>
-                                • Każdy numerowany punkt zostanie sformatowany jako osobne postanowienie<br/>
-                                • Nie używaj HTML — wygląd dokumentu jest nadawany automatycznie<br/>
+                                • Zmienne w formacie <code>@("{{Zmienna}}")</code> zostaną automatycznie zastąpione danymi<br />
+                                • Każdy numerowany punkt zostanie sformatowany jako osobne postanowienie<br />
+                                • Nie używaj HTML — wygląd dokumentu jest nadawany automatycznie<br />
                                 • Dane firmy, logo i kolory są pobierane z ustawień
                             </MudText>
                         </MudStack>
                     </MudCardContent>
                 </MudCard>
 
-                @* PODGLĄD *@
-                <MudCard Elevation="2" Style="border-radius: 16px;">
+                <MudCard Elevation="0" Outlined="true" Style="border-radius: 16px;">
                     <MudCardContent Class="pa-4">
                         <MudStack Spacing="2">
                             <MudStack Row="true" Class="mud-align-center" Spacing="2">
@@ -124,11 +120,11 @@
                                 <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">Przykładowe dane</MudText>
                             </MudStack>
                             <MudText Typo="Typo.caption" Color="Color.Default">
-                                <strong>Klient:</strong> Jan Kowalski<br/>
-                                <strong>Dokument:</strong> ABC123456<br/>
-                                <strong>Okres:</strong> 15.12.2025 - 22.12.2025<br/>
-                                <strong>Produkt:</strong> Narty Atomic Pro (2 szt.)<br/>
-                                <strong>Kwota:</strong> 840.00 zł
+                                <strong>Klient:</strong> Jan Kowalski<br />
+                                <strong>Dokument:</strong> ABC123456<br />
+                                <strong>Okres:</strong> 15.12.2026 – 22.12.2026<br />
+                                <strong>Produkt:</strong> Narty Atomic Pro (2 szt.)<br />
+                                <strong>Kwota:</strong> 840,00 zł
                             </MudText>
                         </MudStack>
                     </MudCardContent>
@@ -174,49 +170,49 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(TenantId);
-        var tpl = await Db.ContractTemplates.FirstOrDefaultAsync(ct => ct.TenantId == TenantId);
-        if (tpl == null)
-        {
-            content = DefaultTemplate();
-        }
-        else
-        {
-            content = tpl.Content;
-        }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.SetTenant(TenantId);
+        var tpl = await db.ContractTemplates.FirstOrDefaultAsync(ct => ct.TenantId == TenantId);
+        content = tpl == null ? DefaultTemplate() : tpl.Content;
     }
 
     private async Task Save()
     {
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(TenantId);
-        var tpl = await Db.ContractTemplates.FirstOrDefaultAsync(ct => ct.TenantId == TenantId);
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.SetTenant(TenantId);
+        var tpl = await db.ContractTemplates.FirstOrDefaultAsync(ct => ct.TenantId == TenantId);
         if (tpl == null)
         {
             tpl = new ContractTemplate { Id = Guid.NewGuid(), TenantId = TenantId, Content = content };
-            await Db.ContractTemplates.AddAsync(tpl);
+            await db.ContractTemplates.AddAsync(tpl);
         }
         else
         {
             tpl.Content = content;
             tpl.UpdatedAtUtc = DateTime.UtcNow;
-            Db.ContractTemplates.Update(tpl);
+            db.ContractTemplates.Update(tpl);
         }
-        await Db.SaveChangesAsync();
+        await db.SaveChangesAsync();
         Snackbar.Add("Szablon został zapisany", MudBlazor.Severity.Success);
     }
 
     private void ResetDefault()
     {
         content = DefaultTemplate();
-        Snackbar.Add("🔄 Przywrócono domyślny szablon", MudBlazor.Severity.Info);
+        Snackbar.Add("Przywrócono domyślny szablon", MudBlazor.Severity.Info);
     }
 
     private async Task CopyVariable(string variable)
     {
-        await JS.InvokeVoidAsync("navigator.clipboard.writeText", variable);
-        Snackbar.Add($"Skopiowano: {variable}", MudBlazor.Severity.Success);
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", variable);
+            Snackbar.Add($"Skopiowano: {variable}", MudBlazor.Severity.Success);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException or JSException)
+        {
+            _ = ex;
+        }
     }
 
     private static string DefaultTemplate() => ContractTemplateDefaults.StandardTerms;

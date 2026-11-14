@@ -1,23 +1,31 @@
-<StatusMessage Message="@StatusMessage" />
-<h3>Recovery codes</h3>
-<div class="alert alert-warning" role="alert">
-    <p>
-        <strong>Put these codes in a safe place.</strong>
-    </p>
-    <p>
-        If you lose your device and don't have the recovery codes you will lose access to your account.
-    </p>
-</div>
-<div class="row">
-    <div class="col-md-12">
-        @foreach (var recoveryCode in RecoveryCodes)
-        {
-            <div>
-                <code class="recovery-code">@recoveryCode</code>
-            </div>
-        }
-    </div>
-</div>
+@using MudBlazor
+
+<MudStack Spacing="3">
+    <StatusMessage Message="@StatusMessage" />
+
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudIcon Icon="@Icons.Material.Filled.Key" Color="Color.Primary" />
+        <MudText Typo="Typo.h5">Kody odzyskiwania 2FA</MudText>
+    </MudStack>
+
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Icon="@Icons.Material.Filled.WarningAmber">
+        <strong>Zapisz te kody w bezpiecznym miejscu.</strong><br />
+        Jeśli utracisz dostęp do urządzenia uwierzytelniającego i nie zachowasz kodów odzyskiwania, stracisz dostęp do konta.
+    </MudAlert>
+
+    <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
+        <MudGrid Spacing="2">
+            @foreach (var recoveryCode in RecoveryCodes)
+            {
+                <MudItem xs="12" sm="6">
+                    <div style="font-family: var(--rs-font-mono, monospace); font-size: 0.95rem; font-weight: 600; padding: 0.55rem 0.85rem; border-radius: 8px; background: var(--mud-palette-background-grey); border: 1px solid var(--mud-palette-lines-default);">
+                        @recoveryCode
+                    </div>
+                </MudItem>
+            }
+        </MudGrid>
+    </MudPaper>
+</MudStack>
 
 @code {
     [Parameter]

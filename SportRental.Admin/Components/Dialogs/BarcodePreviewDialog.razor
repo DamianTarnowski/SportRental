@@ -34,7 +34,7 @@
                     </MudChip>
                 </MudStack>
 
-                <MudPaper Elevation="2" Class="pa-4" Style="background: white; border-radius: 16px;">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="background: white; border-radius: 14px;">
                     <img src="@_barcodeImageUrl"
                          alt="@($"Kod kreskowy produktu {Product.Name}")"
                          style="display: block; width: 100%; max-width: 960px; height: auto; margin: 0 auto;" />
@@ -109,7 +109,14 @@
     {
         using var stream = new MemoryStream(fileBytes);
         using var streamRef = new DotNetStreamReference(stream);
-        await JS.InvokeVoidAsync("downloadFileFromStream", fileName, contentType, streamRef);
+        try
+        {
+            await JS.InvokeVoidAsync("downloadFileFromStream", fileName, contentType, streamRef);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException)
+        {
+            _ = ex;
+        }
     }
 
     private void Close() => MudDialog.Cancel();

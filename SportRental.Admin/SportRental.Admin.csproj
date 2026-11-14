@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
+    <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
     <AssemblyName>SportRental</AssemblyName>
     <UserSecretsId>aspnet-BlazorApp3-52a4a1a3-e838-475e-af0a-44cf00e16864</UserSecretsId>
   </PropertyGroup>

@@ -2,70 +2,102 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
 
-@inject IDbContextFactory<ApplicationDbContext> DbFactory
 @using Microsoft.AspNetCore.Identity
+@using SportRental.Shared.Identity
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
-@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager Nav
 @inject MudBlazor.ISnackbar Snackbar
-@using SportRental.Shared.Identity
 
-<MudContainer Class="mt-6">
-    <MudText Typo="Typo.h5">Konfiguracja wstępna</MudText>
-    @if (!hasOwners)
-    {
-        <MudAlert Severity="Severity.Warning" Class="mt-2">Nie wykryto właścicieli. Możesz uczynić swoje konto właścicielem (Owner) domyślnego tenanta.</MudAlert>
-        <MudButton OnClick="MakeMeOwner" Disabled="@isBusy" Color="Color.Primary" Class="mt-2">
-            @(isBusy ? (MarkupString)"Przetwarzanie..." : (MarkupString)"Utwórz mnie jako Owner")
-        </MudButton>
-    }
-    else
-    {
-        <MudText Typo="Typo.body1" Class="mt-2">System skonfigurowany. Przejdź do panelu.</MudText>
-        <MudButton Href="/dashboard" Color="Color.Primary" Class="mt-2">Panel</MudButton>
-    }
+<PageTitle>Konfiguracja wstępna — RentSpot</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="mt-6">
+    <MudPaper Class="rs-page-banner pa-5 mb-4" Elevation="0">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3">
+            <MudIcon Icon="@Icons.Material.Filled.RocketLaunch" Size="Size.Large" />
+            <div>
+                <MudText Typo="Typo.h5" Style="font-weight: 700;">Konfiguracja wstępna</MudText>
+                <MudText Typo="Typo.body2">Inicjalizacja pierwszego właściciela wypożyczalni</MudText>
+            </div>
+        </MudStack>
+    </MudPaper>
+
+    <MudPaper Elevation="0" Outlined="true" Class="pa-5" Style="border-radius: 16px;">
+        @if (!hasOwners)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
+                Nie wykryto właścicieli. Możesz uczynić swoje konto właścicielem (Owner) domyślnego tenanta.
+            </MudAlert>
+            <MudButton OnClick="MakeMeOwner"
+                       Disabled="@isBusy"
+                       Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.AdminPanelSettings">
+                @(isBusy ? "Przetwarzanie..." : "Utwórz mnie jako Owner")
+            </MudButton>
+        }
+        else
+        {
+            <MudStack Spacing="3">
+                <MudText Typo="Typo.body1">System skonfigurowany. Przejdź do panelu.</MudText>
+                <div>
+                    <MudButton Href="/dashboard" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Dashboard">
+                        Panel
+                    </MudButton>
+                </div>
+            </MudStack>
+        }
+    </MudPaper>
 </MudContainer>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     private bool hasOwners;
     private bool isBusy;
 
     protected override async Task OnInitializedAsync()
     {
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(null); // na stronie setup sprawdzamy globalnie
-        hasOwners = await Db.TenantUsers.AnyAsync(tu => tu.Role == "Owner");
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.SetTenant(null);
+        hasOwners = await db.TenantUsers.AnyAsync(tu => tu.Role == "Owner");
     }
 
     private async Task MakeMeOwner()
     {
         if (isBusy) return;
         isBusy = true;
-        StateHasChanged();
         try
         {
-            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            if (AuthStateTask is null)
+            {
+                Snackbar.Add("Brak kontekstu autoryzacji.", MudBlazor.Severity.Error);
+                return;
+            }
+
+            var authState = await AuthStateTask;
             var user = await UserManager.GetUserAsync(authState.User);
             if (user == null)
             {
                 Snackbar.Add("Brak zalogowanego użytkownika.", MudBlazor.Severity.Error);
                 return;
             }
-            // Ensure tenant
-            await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(null);
-            var tenant = await Db.Tenants.FirstOrDefaultAsync();
+
+            await using var db = await DbFactory.CreateDbContextAsync();
+            db.SetTenant(null);
+            var tenant = await db.Tenants.FirstOrDefaultAsync();
             if (tenant == null)
             {
                 tenant = new Tenant { Id = Guid.NewGuid(), Name = "Default" };
-                Db.Tenants.Add(tenant);
-                await Db.SaveChangesAsync();
+                db.Tenants.Add(tenant);
+                await db.SaveChangesAsync();
             }
-            // Add tenant user
-            if (!await Db.TenantUsers.AnyAsync(tu => tu.UserId == user.Id && tu.TenantId == tenant.Id))
+
+            if (!await db.TenantUsers.AnyAsync(tu => tu.UserId == user.Id && tu.TenantId == tenant.Id))
             {
-                Db.TenantUsers.Add(new TenantUser
+                db.TenantUsers.Add(new TenantUser
                 {
                     Id = Guid.NewGuid(),
                     TenantId = tenant.Id,
@@ -73,14 +105,14 @@
                     DisplayName = user.Email,
                     Role = "Owner"
                 });
-                await Db.SaveChangesAsync();
+                await db.SaveChangesAsync();
             }
-            // Add Identity role
+
             if (!await UserManager.IsInRoleAsync(user, RoleNames.Owner))
                 await UserManager.AddToRoleAsync(user, RoleNames.Owner);
             if (!await UserManager.IsInRoleAsync(user, RoleNames.Client))
                 await UserManager.AddToRoleAsync(user, RoleNames.Client);
-            // Add tenant-id claim
+
             var claims = await UserManager.GetClaimsAsync(user);
             var tenantClaim = claims.FirstOrDefault(c => c.Type == "tenant-id");
             if (tenantClaim == null)
@@ -89,6 +121,7 @@
             {
                 await UserManager.ReplaceClaimAsync(user, tenantClaim, new System.Security.Claims.Claim("tenant-id", tenant.Id.ToString()));
             }
+
             await SignInManager.RefreshSignInAsync(user);
             Snackbar.Add("Przyznano uprawnienia Owner i przypisano tenanta.", MudBlazor.Severity.Success);
             Nav.NavigateTo("/dashboard", forceLoad: true);
@@ -100,9 +133,6 @@
         finally
         {
             isBusy = false;
-            StateHasChanged();
         }
     }
 }
-
-

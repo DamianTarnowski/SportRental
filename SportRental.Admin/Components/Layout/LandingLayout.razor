@@ -13,9 +13,9 @@
             <span class="rs-static-brand-word">RentSpot<span class="rs-static-brand-dot">.</span></span>
         </a>
         <nav class="rs-static-landing-actions" aria-label="Nawigacja główna">
-            <a href="/home" class="rs-static-link">Katalog sprzętu</a>
-            <a href="/Account/Login" class="rs-static-link">Zaloguj się</a>
-            <a href="/Account/Register" class="rs-static-cta">Załóż konto</a>
+            <a href="/home" class="rs-static-link rs-static-link-secondary">Katalog sprzętu</a>
+            <a href="/Account/Login" class="rs-static-link rs-topbar-login">Zaloguj się</a>
+            <a href="/Account/Register" class="rs-static-cta rs-topbar-register">Załóż konto</a>
         </nav>
     </div>
 </header>
@@ -81,7 +81,7 @@
     [data-theme="dark"] .rs-static-link,
     .mud-theme-dark .rs-static-link { color: #E8EBF5; }
     .rs-static-cta {
-        background: #F96167;
+        background: #C83645;
         color: #FFFFFF !important;
         text-decoration: none;
         font-weight: 600;
@@ -90,9 +90,9 @@
         border-radius: 10px;
         white-space: nowrap;
     }
-    .rs-static-cta:hover { background: #E0454C; text-decoration: none; }
+    .rs-static-cta:hover { background: #A82836; text-decoration: none; }
     .rs-static-landing-main { padding: 1rem 0.5rem 0; }
     @@media (max-width: 640px) {
-        .rs-static-link { display: none; }
+        .rs-static-link-secondary { display: none; }
     }
 </style>

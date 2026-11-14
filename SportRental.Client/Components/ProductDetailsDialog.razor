@@ -16,7 +16,7 @@
             }
             else
             {
-                <MudPaper Class="pa-4 pa-sm-6 text-center" Elevation="0" Style="border-radius: 12px; background: #f1f5f9;">
+                <MudPaper Class="pa-4 pa-sm-6 text-center" Elevation="0" Outlined="true" Style="border-radius: 12px; background: var(--rs-surface-muted, #f1f5f9);">
                     <MudIcon Icon="@Icons.Material.Filled.Image" Size="Size.Large" Color="Color.Default" />
                     <MudText Typo="Typo.body2" Color="Color.Secondary">Zdjęcie wkrótce dostępne</MudText>
                 </MudPaper>
@@ -75,21 +75,21 @@
     .product-dialog {
         max-width: 500px;
     }
-    
+
     .product-dialog-image {
         width: 100%;
         max-height: 250px;
         object-fit: cover;
         border-radius: 12px;
     }
-    
+
     .product-dialog-title {
         font-size: 1.1rem;
         line-height: 1.3;
     }
-    
+
     .product-dialog-description {
-        color: #64748b;
+        color: var(--rs-text-secondary, #64748b);
         line-height: 1.5;
         max-height: 100px;
         overflow-y: auto;
@@ -100,27 +100,27 @@
         flex-direction: column;
         gap: 0.125rem;
         padding: 0.625rem 0.75rem;
-        color: #263258;
-        background: #f7f8fb;
-        border: 1px solid #e2e6ef;
+        color: var(--rs-text-primary, #1B2350);
+        background: var(--rs-surface-muted, #f7f8fb);
+        border: 1px solid var(--rs-border, #e2e6ef);
         border-radius: 10px;
         font-size: 0.85rem;
     }
 
     .product-dialog-tenant span {
-        color: #5b6b82;
+        color: var(--rs-text-secondary, #5b6b82);
         font-size: 0.8rem;
     }
-    
+
     @@media (max-width: 600px) {
         .product-dialog-image {
             max-height: 180px;
         }
-        
+
         .product-dialog-title {
             font-size: 1rem;
         }
-        
+
         .product-dialog-description {
             max-height: 80px;
             font-size: 0.85rem;
@@ -129,11 +129,11 @@
 </style>
 
 @code {
-    [CascadingParameter] public IDialogReference DialogReference { get; set; } = default!;
+    [CascadingParameter] private IMudDialogInstance? MudDialog { get; set; }
     [Parameter, EditorRequired] public ProductDto Product { get; set; } = default!;
     [Parameter] public EventCallback<ProductDto> AddToCart { get; set; }
 
-    private void Cancel() => DialogReference.Close(DialogResult.Cancel());
+    private void Cancel() => MudDialog?.Cancel();
 
     private async Task AddToCartClicked()
     {
@@ -142,11 +142,6 @@
             await AddToCart.InvokeAsync(Product);
         }
 
-        if (DialogReference != null)
-        {
-            DialogReference.Close(DialogResult.Ok(true));
-        }
+        MudDialog?.Close(DialogResult.Ok(true));
     }
 }
-
-

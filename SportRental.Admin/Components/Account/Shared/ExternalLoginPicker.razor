@@ -50,6 +50,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        externalLogins = (await SignInManager.GetExternalAuthenticationSchemesAsync()).ToArray();
+        externalLogins = (await SignInManager.GetExternalAuthenticationSchemesAsync())
+            .Where(scheme => !string.Equals(scheme.Name, "SmartDefaultAuth", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
     }
 }

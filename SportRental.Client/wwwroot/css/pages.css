@@ -16,8 +16,8 @@
 }
 
 @keyframes pulse-glow {
-    0%, 100% { box-shadow: 0 0 20px rgba(249, 97, 103, 0.3); }
-    50% { box-shadow: 0 0 40px rgba(249, 97, 103, 0.5); }
+    0%, 100% { box-shadow: 0 0 20px rgba(200, 54, 69, 0.3); }
+    50% { box-shadow: 0 0 40px rgba(200, 54, 69, 0.5); }
 }
 
 @keyframes shimmer {
@@ -40,7 +40,7 @@
 }
 
 .cart-header {
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     border-radius: 24px;
     padding: 2.5rem;
     margin-bottom: 2rem;
@@ -219,8 +219,8 @@
 
 .cart-tenant-controls input:focus-visible,
 .cart-tenant-controls select:focus-visible {
-    border-color: #e0454c;
-    outline: 2px solid rgba(224, 69, 76, 0.2);
+    border-color: #C83645;
+    outline: 2px solid rgba(200, 54, 69, 0.2);
     outline-offset: 1px;
 }
 
@@ -267,7 +267,7 @@
     align-items: center;
     animation: fadeInUp 0.5s ease-out;
     animation-fill-mode: both;
-    border: 1px solid rgba(249, 97, 103, 0.1);
+    border: 1px solid rgba(200, 54, 69, 0.1);
 }
 
 .cart-item:nth-child(1) { animation-delay: 0.1s; }
@@ -277,8 +277,8 @@
 
 .cart-item:hover {
     transform: translateY(-4px) scale(1.01);
-    box-shadow: 0 12px 30px rgba(249, 97, 103, 0.15);
-    border-color: rgba(249, 97, 103, 0.3);
+    box-shadow: 0 12px 30px rgba(200, 54, 69, 0.15);
+    border-color: rgba(200, 54, 69, 0.3);
 }
 
 .cart-item-image {
@@ -292,12 +292,12 @@
     width: 120px;
     height: 100px;
     border-radius: 12px;
-    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    background: #f1f5f9;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 2rem;
-    color: #999;
+    color: #64748b;
 }
 
 .cart-item-details h3 {
@@ -309,7 +309,7 @@
 
 .cart-item-price {
     font-size: 1rem;
-    color: #F96167;
+    color: #C83645;
     font-weight: 600;
     margin-bottom: 0.75rem;
 }
@@ -344,7 +344,7 @@
     border-radius: 10px;
     cursor: pointer;
     font-size: 1.25rem;
-    color: #F96167;
+    color: #C83645;
     transition: all 0.2s;
     display: flex;
     align-items: center;
@@ -352,7 +352,7 @@
 }
 
 .cart-quantity button:hover {
-    background: #F96167;
+    background: #C83645;
     color: white;
 }
 
@@ -372,7 +372,7 @@
 .cart-remove-btn {
     background: none;
     border: none;
-    color: #ef4444;
+    color: #b91c1c;
     cursor: pointer;
     font-size: 0.9rem;
     display: flex;
@@ -394,7 +394,7 @@
     top: 100px;
     animation: fadeInUp 0.6s ease-out 0.3s;
     animation-fill-mode: both;
-    border: 1px solid rgba(249, 97, 103, 0.1);
+    border: 1px solid rgba(200, 54, 69, 0.1);
 }
 
 .cart-summary h2 {
@@ -424,13 +424,13 @@
     color: #333;
     padding-top: 1rem;
     margin-top: 0.5rem;
-    border-top: 2px solid #F96167;
+    border-top: 2px solid #C83645;
 }
 
 .cart-checkout-btn {
     width: 100%;
     padding: 1rem 2rem;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
     border: none;
     border-radius: 14px;
@@ -464,7 +464,7 @@
 
 .cart-checkout-btn:hover:not(:disabled) {
     transform: translateY(-3px);
-    box-shadow: 0 10px 30px rgba(249, 97, 103, 0.4);
+    box-shadow: 0 10px 30px rgba(200, 54, 69, 0.4);
 }
 
 .cart-checkout-btn:active:not(:disabled) {
@@ -481,8 +481,8 @@
     width: 100%;
     padding: 0.875rem 2rem;
     background: transparent;
-    color: #F96167;
-    border: 2px solid #F96167;
+    color: #C83645;
+    border: 2px solid #C83645;
     border-radius: 14px;
     font-size: 1rem;
     font-weight: 600;
@@ -496,7 +496,7 @@
 }
 
 .cart-continue-btn:hover {
-    background: #F96167;
+    background: #C83645;
     color: white;
 }
 
@@ -539,7 +539,7 @@
     top: 72px;
     z-index: 20;
     padding: 1rem;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
 }
 
@@ -599,7 +599,7 @@
 .cart-mobile-cta {
     display: inline-block;
     padding: 0.75rem 1.5rem;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
     text-decoration: none;
     border-radius: 12px;
@@ -730,7 +730,7 @@
 
 .cart-mobile-item-price {
     font-size: 0.8rem;
-    color: #F96167;
+    color: #C83645;
     font-weight: 600;
 }
 
@@ -740,7 +740,7 @@
     border-radius: 8px;
     background: #fee2e2;
     border: none;
-    color: #ef4444;
+    color: #b91c1c;
     font-size: 0.9rem;
     cursor: pointer;
 }
@@ -840,7 +840,7 @@
     background: white;
     border-radius: 8px;
     font-size: 1.1rem;
-    color: #F96167;
+    color: #C83645;
     cursor: pointer;
 }
 
@@ -910,7 +910,7 @@
 .cart-mobile-checkout {
     width: 100%;
     padding: 1rem;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
     border: none;
     border-radius: 12px;
@@ -925,7 +925,7 @@
     width: 100%;
     text-align: center;
     padding: 0.75rem;
-    color: #F96167;
+    color: #C83645;
     text-decoration: none;
     font-weight: 600;
     font-size: 0.9rem;
@@ -941,7 +941,7 @@
 }
 
 .profile-header {
-    background: linear-gradient(135deg, #F96167 0%, #FA8186 100%);
+    background: #C83645;
     border-radius: 24px;
     padding: 2.5rem;
     margin-bottom: 2rem;
@@ -1008,13 +1008,13 @@
 .profile-form-group input:focus,
 .profile-form-group textarea:focus {
     outline: none;
-    border-color: #F96167;
-    box-shadow: 0 0 0 3px rgba(249, 97, 103, 0.1);
+    border-color: #C83645;
+    box-shadow: 0 0 0 3px rgba(200, 54, 69, 0.1);
 }
 
 .profile-save-btn {
     padding: 1rem 2rem;
-    background: linear-gradient(135deg, #F96167 0%, #FA8186 100%);
+    background: #C83645;
     color: white;
     border: none;
     border-radius: 14px;
@@ -1026,7 +1026,7 @@
 
 .profile-save-btn:hover:not(:disabled) {
     transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(249, 97, 103, 0.4);
+    box-shadow: 0 8px 20px rgba(200, 54, 69, 0.4);
 }
 
 .profile-save-btn:disabled {
@@ -1037,8 +1037,8 @@
 .profile-logout-btn {
     padding: 0.75rem 1.5rem;
     background: transparent;
-    color: #ef4444;
-    border: 2px solid #ef4444;
+    color: #b91c1c;
+    border: 2px solid #b91c1c;
     border-radius: 12px;
     font-size: 0.95rem;
     font-weight: 600;
@@ -1047,7 +1047,7 @@
 }
 
 .profile-logout-btn:hover {
-    background: #ef4444;
+    background: #b91c1c;
     color: white;
 }
 
@@ -1061,7 +1061,7 @@
 }
 
 .rentals-header {
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     border-radius: 24px;
     padding: 2.5rem;
     margin-bottom: 2rem;
@@ -1184,7 +1184,7 @@
 .rental-order-sequence {
     display: block;
     margin-bottom: 0.25rem;
-    color: #6d28d9;
+    color: #1B2350;
     font-size: 0.68rem;
     font-weight: 750;
     letter-spacing: 0.04em;
@@ -1205,7 +1205,7 @@
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     animation: fadeInUp 0.5s ease-out;
     animation-fill-mode: both;
-    border: 1px solid rgba(249, 97, 103, 0.1);
+    border: 1px solid rgba(200, 54, 69, 0.1);
 }
 
 .rental-card:nth-child(1) { animation-delay: 0.1s; }
@@ -1216,8 +1216,8 @@
 
 .rental-card:hover {
     transform: translateY(-4px);
-    box-shadow: 0 12px 30px rgba(249, 97, 103, 0.15);
-    border-color: rgba(249, 97, 103, 0.3);
+    box-shadow: 0 12px 30px rgba(200, 54, 69, 0.15);
+    border-color: rgba(200, 54, 69, 0.3);
 }
 
 .rental-card-header {
@@ -1264,14 +1264,14 @@
     letter-spacing: 0.03em;
 }
 
-.rental-status.pending { background: #fef3c7; color: #d97706; }
-.rental-status.reserved { background: #e0e7ff; color: #4f46e5; }
-.rental-status.confirmed { background: #dbeafe; color: #2563eb; }
-.rental-status.active { background: #d1fae5; color: #059669; }
-.rental-status.completed { background: #e0e7ff; color: #4f46e5; }
-.rental-status.returned { background: #f3f4f6; color: #6b7280; }
-.rental-status.cancelled { background: #fee2e2; color: #dc2626; }
-.rental-status.overdue { background: #fee2e2; color: #dc2626; }
+.rental-status.pending { background: #fef3c7; color: #92400e; }
+.rental-status.reserved { background: #EBEEF5; color: #1B2350; }
+.rental-status.confirmed { background: #dbeafe; color: #1e40af; }
+.rental-status.active { background: #d1fae5; color: #065f46; }
+.rental-status.completed { background: #EBEEF5; color: #1B2350; }
+.rental-status.returned { background: #f1f5f9; color: #334155; }
+.rental-status.cancelled { background: #fee2e2; color: #991b1b; }
+.rental-status.overdue { background: #fee2e2; color: #991b1b; }
 
 .rental-status-badges {
     display: flex;
@@ -1281,8 +1281,8 @@
 }
 
 .rental-overdue-warning {
-    background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
-    color: #dc2626;
+    background: #fee2e2;
+    color: #991b1b;
     padding: 0.75rem 1rem;
     border-radius: 8px;
     font-weight: 600;
@@ -1350,30 +1350,30 @@
 }
 
 .rental-btn-primary {
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
     border: none;
 }
 
 .rental-btn-primary:hover {
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(249, 97, 103, 0.4);
+    box-shadow: 0 4px 12px rgba(200, 54, 69, 0.4);
 }
 
 .rental-btn-secondary {
     background: transparent;
-    color: #F96167;
-    border: 2px solid #F96167;
+    color: #C83645;
+    border: 2px solid #C83645;
 }
 
 .rental-btn-secondary:hover {
-    background: #F96167;
+    background: #C83645;
     color: white;
 }
 
 /* Prominent "Oceń" CTA — wyróżniony gradientowo żeby klient widział że może ocenić */
 .rental-btn-review {
-    background: linear-gradient(135deg, #fb923c 0%, #f97316 100%);
+    background: #C2410C;
     color: white;
     border: none;
     font-weight: 700;
@@ -1383,7 +1383,7 @@
 .rental-btn-review:hover {
     transform: translateY(-1px);
     box-shadow: 0 4px 14px rgba(249, 115, 22, 0.5);
-    background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+    background: #9A3412;
 }
 
 .rental-review-done-badge {
@@ -1411,7 +1411,7 @@
     top: 72px;
     z-index: 20;
     padding: 1rem;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
 }
 
@@ -1481,7 +1481,7 @@
 .rentals-mobile-cta {
     display: inline-block;
     padding: 0.75rem 1.5rem;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
     text-decoration: none;
     border-radius: 12px;
@@ -1516,7 +1516,7 @@
 }
 
 .rental-mobile-card.overdue {
-    border: 2px solid #ef4444;
+    border: 2px solid #b91c1c;
 }
 
 .rental-mobile-badges {
@@ -1533,12 +1533,12 @@
     font-weight: 600;
 }
 
-.rental-mobile-status.pending { background: #fef3c7; color: #d97706; }
-.rental-mobile-status.reserved { background: #e0e7ff; color: #4f46e5; }
-.rental-mobile-status.active { background: #d1fae5; color: #059669; }
-.rental-mobile-status.completed { background: #f3e8ff; color: #7c3aed; }
-.rental-mobile-status.cancelled { background: #fee2e2; color: #dc2626; }
-.rental-mobile-status.overdue { background: #fee2e2; color: #dc2626; }
+.rental-mobile-status.pending { background: #fef3c7; color: #92400e; }
+.rental-mobile-status.reserved { background: #EBEEF5; color: #1B2350; }
+.rental-mobile-status.active { background: #d1fae5; color: #065f46; }
+.rental-mobile-status.completed { background: #EBEEF5; color: #1B2350; }
+.rental-mobile-status.cancelled { background: #fee2e2; color: #991b1b; }
+.rental-mobile-status.overdue { background: #fee2e2; color: #991b1b; }
 
 .rental-mobile-equip {
     width: 28px;
@@ -1552,12 +1552,12 @@
 
 .rental-mobile-equip.pending { background: #fef3c7; }
 .rental-mobile-equip.active { background: #d1fae5; }
-.rental-mobile-equip.completed { background: #f3e8ff; }
+.rental-mobile-equip.completed { background: #EBEEF5; }
 .rental-mobile-equip.overdue { background: #fee2e2; }
 
 .rental-mobile-overdue {
-    background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
-    color: #dc2626;
+    background: #fee2e2;
+    color: #991b1b;
     padding: 0.5rem 0.75rem;
     border-radius: 8px;
     font-size: 0.8rem;
@@ -1598,7 +1598,7 @@
 }
 
 .date-arrow {
-    color: #94a3b8;
+    color: #64748b;
     font-size: 1.25rem;
 }
 
@@ -1616,7 +1616,7 @@
 .rental-mobile-more {
     display: block;
     font-size: 0.8rem;
-    color: #94a3b8;
+    color: #64748b;
     font-style: italic;
 }
 
@@ -1647,7 +1647,7 @@
 
 .rental-mobile-btn {
     padding: 0.5rem 1rem;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
     border: none;
     border-radius: 10px;
@@ -1660,7 +1660,7 @@
     margin-top: 0.5rem;
     width: 100%;
     padding: 0.65rem 1rem;
-    background: linear-gradient(135deg, #fb923c 0%, #f97316 100%);
+    background: #C2410C;
     color: white;
     border: none;
     border-radius: 10px;
@@ -1697,7 +1697,7 @@
 }
 
 .checkout-header {
-    background: linear-gradient(135deg, #F96167 0%, #FA8186 100%);
+    background: #C83645;
     border-radius: 24px;
     padding: 2.5rem;
     margin-bottom: 2rem;
@@ -1759,7 +1759,7 @@
 
 .checkout-step.active .checkout-step-number {
     background: white;
-    color: #F96167;
+    color: #C83645;
 }
 
 .checkout-grid {
@@ -1810,14 +1810,14 @@
 
 .checkout-item-price {
     font-weight: 700;
-    color: #F96167;
+    color: #C83645;
     font-size: 1.1rem;
 }
 
 .checkout-remove-btn {
     background: none;
     border: none;
-    color: #ef4444;
+    color: #b91c1c;
     cursor: pointer;
     padding: 0.5rem;
     font-size: 1.25rem;
@@ -1864,13 +1864,13 @@
     color: #333;
     padding-top: 1rem;
     margin-top: 0.5rem;
-    border-top: 2px solid #F96167;
+    border-top: 2px solid #C83645;
 }
 
 .checkout-submit-btn {
     width: 100%;
     padding: 1.125rem 2rem;
-    background: linear-gradient(135deg, #F96167 0%, #FA8186 100%);
+    background: #C83645;
     color: white;
     border: none;
     border-radius: 14px;
@@ -1887,7 +1887,7 @@
 
 .checkout-submit-btn:hover:not(:disabled) {
     transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(249, 97, 103, 0.4);
+    box-shadow: 0 8px 20px rgba(200, 54, 69, 0.4);
 }
 
 .checkout-submit-btn:disabled {
@@ -1908,7 +1908,7 @@
 .checkout-legal-ack input {
     flex: 0 0 auto;
     margin-top: 0.2rem;
-    accent-color: #f96167;
+    accent-color: #C83645;
 }
 
 .checkout-legal-ack a {
@@ -1979,8 +1979,8 @@
     flex: 0 0 auto;
     padding: 0.25rem 0.5rem;
     border-radius: 999px;
-    background: #ede9fe;
-    color: #6d28d9;
+    background: #EBEEF5;
+    color: #1B2350;
     font-size: 0.68rem;
     font-weight: 700;
     letter-spacing: 0.02em;
@@ -2046,7 +2046,7 @@
 }
 
 .checkout-rental-terms summary:focus-visible {
-    outline: 3px solid rgba(249, 97, 103, 0.3);
+    outline: 3px solid rgba(200, 54, 69, 0.3);
     outline-offset: 3px;
     border-radius: 4px;
 }
@@ -2091,7 +2091,7 @@
     width: 18px;
     height: 18px;
     min-width: 18px;
-    accent-color: #f96167;
+    accent-color: #C83645;
 }
 
 /* Checkout Overlay */
@@ -2140,7 +2140,7 @@
     top: 72px;
     z-index: 20;
     padding: 1rem;
-    background: linear-gradient(135deg, #F96167 0%, #FA8186 100%);
+    background: #C83645;
     color: white;
 }
 
@@ -2189,7 +2189,7 @@
 
 .checkout-mobile-steps .step.active {
     background: white;
-    color: #F96167;
+    color: #C83645;
 }
 
 .checkout-mobile-steps .step-line {
@@ -2228,7 +2228,7 @@
 .checkout-mobile-cta {
     display: inline-block;
     padding: 0.75rem 1.5rem;
-    background: linear-gradient(135deg, #F96167 0%, #FA8186 100%);
+    background: #C83645;
     color: white;
     text-decoration: none;
     border-radius: 12px;
@@ -2257,7 +2257,7 @@
 }
 
 .section-toggle {
-    color: #94a3b8;
+    color: #64748b;
 }
 
 .checkout-mobile-section-title {
@@ -2291,7 +2291,7 @@
 
 .checkout-mobile-item .item-qty {
     font-size: 0.8rem;
-    color: #94a3b8;
+    color: #64748b;
 }
 
 .checkout-mobile-item .item-price {
@@ -2302,7 +2302,7 @@
 .checkout-mobile-warning {
     padding: 0.75rem 1rem;
     background: #fef3c7;
-    color: #d97706;
+    color: #92400e;
     font-size: 0.85rem;
     font-weight: 500;
 }
@@ -2341,7 +2341,7 @@
 .checkout-mobile-form input:focus,
 .checkout-mobile-form textarea:focus {
     outline: none;
-    border-color: #F96167;
+    border-color: #C83645;
 }
 
 .checkout-mobile-form .lookup-btn {
@@ -2377,7 +2377,7 @@
 
 .checkout-mobile-error {
     background: #fef3c7;
-    color: #d97706;
+    color: #92400e;
     padding: 0.5rem 0.75rem;
     border-radius: 8px;
     font-size: 0.85rem;
@@ -2390,7 +2390,7 @@
 .checkout-mobile-error button {
     background: none;
     border: none;
-    color: #d97706;
+    color: #92400e;
     text-decoration: underline;
     cursor: pointer;
 }
@@ -2429,13 +2429,13 @@
     font-family: 'Outfit', sans-serif;
     font-size: 1.25rem;
     font-weight: 700;
-    color: #F96167;
+    color: #C83645;
 }
 
 .checkout-mobile-submit {
     width: 100%;
     padding: 1rem;
-    background: linear-gradient(135deg, #F96167 0%, #FA8186 100%);
+    background: #C83645;
     color: white;
     border: none;
     border-radius: 12px;
@@ -2453,7 +2453,7 @@
 .checkout-mobile-secure {
     text-align: center;
     font-size: 0.8rem;
-    color: #94a3b8;
+    color: #64748b;
     margin-top: 0.5rem;
 }
 
@@ -2531,13 +2531,13 @@
 .product-details-image-placeholder {
     width: 100%;
     height: 400px;
-    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    background: #f1f5f9;
     border-radius: 24px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    color: #999;
+    color: #64748b;
 }
 
 .product-details-info {
@@ -2549,7 +2549,7 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 1rem;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
     border-radius: 20px;
     font-size: 0.875rem;
@@ -2577,7 +2577,7 @@
 .product-details-price {
     font-size: 2rem;
     font-weight: 700;
-    color: #F96167;
+    color: #C83645;
 }
 
 .product-details-availability {
@@ -2589,12 +2589,12 @@
 
 .product-details-availability.available {
     background: #d1fae5;
-    color: #059669;
+    color: #065f46;
 }
 
 .product-details-availability.unavailable {
     background: #fee2e2;
-    color: #dc2626;
+    color: #991b1b;
 }
 
 .product-details-stock {
@@ -2642,7 +2642,7 @@
     flex: 1;
     min-width: 200px;
     padding: 1rem 2rem;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
     border: none;
     border-radius: 14px;
@@ -2656,7 +2656,7 @@
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     position: relative;
     overflow: hidden;
-    box-shadow: 0 4px 15px rgba(249, 97, 103, 0.3);
+    box-shadow: 0 4px 15px rgba(200, 54, 69, 0.3);
 }
 
 .product-details-add-btn::before {
@@ -2676,7 +2676,7 @@
 
 .product-details-add-btn:hover:not(:disabled) {
     transform: translateY(-3px) scale(1.02);
-    box-shadow: 0 12px 30px rgba(249, 97, 103, 0.4);
+    box-shadow: 0 12px 30px rgba(200, 54, 69, 0.4);
 }
 
 .product-details-add-btn:active:not(:disabled) {
@@ -2693,8 +2693,8 @@
 .product-details-back-btn {
     padding: 1rem 2rem;
     background: transparent;
-    color: #F96167;
-    border: 2px solid #F96167;
+    color: #C83645;
+    border: 2px solid #C83645;
     border-radius: 14px;
     font-size: 1rem;
     font-weight: 600;
@@ -2703,7 +2703,7 @@
 }
 
 .product-details-back-btn:hover {
-    background: #F96167;
+    background: #C83645;
     color: white;
 }
 
@@ -2733,13 +2733,13 @@
     box-shadow: 0 4px 15px rgba(0,0,0,0.08);
     cursor: pointer;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    border: 1px solid rgba(249, 97, 103, 0.1);
+    border: 1px solid rgba(200, 54, 69, 0.1);
 }
 
 .related-product-card:hover {
     transform: translateY(-8px) scale(1.02);
-    box-shadow: 0 15px 40px rgba(249, 97, 103, 0.15);
-    border-color: rgba(249, 97, 103, 0.3);
+    box-shadow: 0 15px 40px rgba(200, 54, 69, 0.15);
+    border-color: rgba(200, 54, 69, 0.3);
 }
 
 .related-product-image {
@@ -2842,7 +2842,7 @@
 .product-mobile-cta {
     display: inline-block;
     padding: 0.75rem 1.5rem;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
     border: none;
     border-radius: 12px;
@@ -2901,7 +2901,7 @@
 
 .product-mobile-image-badges .badge-available {
     padding: 0.375rem 0.75rem;
-    background: #10b981;
+    background: #047857;
     color: white;
     border-radius: 20px;
     font-size: 0.8rem;
@@ -2910,7 +2910,7 @@
 
 .product-mobile-image-badges .badge-unavailable {
     padding: 0.375rem 0.75rem;
-    background: #ef4444;
+    background: #b91c1c;
     color: white;
     border-radius: 20px;
     font-size: 0.8rem;
@@ -2925,7 +2925,7 @@
 .product-mobile-category {
     display: inline-block;
     padding: 0.375rem 0.75rem;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
     border-radius: 20px;
     font-size: 0.75rem;
@@ -2960,7 +2960,7 @@
     font-family: 'Outfit', sans-serif;
     font-size: 1.75rem;
     font-weight: 700;
-    color: #F96167;
+    color: #C83645;
 }
 
 .product-mobile-prices .price-period {
@@ -3067,7 +3067,7 @@
     font-family: 'Outfit', sans-serif;
     font-size: 1.125rem;
     font-weight: 700;
-    color: #E0454C;
+    color: #C83645;
 }
 
 .product-mobile-description {
@@ -3105,7 +3105,7 @@
 .product-mobile-add {
     width: 100%;
     padding: 1rem;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: white;
     border: none;
     border-radius: 12px;
@@ -3144,13 +3144,13 @@
     box-shadow: 0 20px 60px rgba(0,0,0,0.12);
     text-align: center;
     animation: fadeInUp 0.6s ease-out;
-    border: 1px solid rgba(249, 97, 103, 0.1);
+    border: 1px solid rgba(200, 54, 69, 0.1);
 }
 
 .success-icon {
     width: 120px;
     height: 120px;
-    background: linear-gradient(135deg, #F96167 0%, #FA8186 100%);
+    background: #C83645;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -3159,7 +3159,7 @@
     font-size: 3.5rem;
     color: white;
     animation: success-bounce 0.8s ease, pulse-glow 2s ease-in-out infinite;
-    box-shadow: 0 10px 40px rgba(249, 97, 103, 0.3);
+    box-shadow: 0 10px 40px rgba(200, 54, 69, 0.3);
 }
 
 @keyframes success-bounce {
@@ -3172,12 +3172,9 @@
 .success-title {
     font-family: var(--font-sans);
     font-size: 2.5rem;
-    color: #333;
+    font-weight: 700;
+    color: #1B2350;
     margin-bottom: 1rem;
-    background: linear-gradient(135deg, #F96167 0%, #FA8186 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
 }
 
 .success-subtitle {
@@ -3268,7 +3265,7 @@
 .success-rental-sequence {
     display: block;
     margin-bottom: 0.2rem;
-    color: #6d28d9;
+    color: #1B2350;
     font-size: 0.7rem;
     font-weight: 750;
     text-transform: uppercase;
@@ -3350,8 +3347,12 @@
     }
 
     .success-title {
-        font-size: 1.8rem;
-    }
+    font-family: var(--font-sans);
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: #1B2350;
+    margin-bottom: 1rem;
+}
 
     .success-order-summary {
         grid-template-columns: 1fr;

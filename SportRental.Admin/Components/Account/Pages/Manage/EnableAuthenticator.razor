@@ -1,19 +1,17 @@
 @page "/Account/Manage/EnableAuthenticator"
 
 @using System.ComponentModel.DataAnnotations
-@using System.Globalization
 @using System.Text
-@using System.Text.Encodings.Web
 @using Microsoft.AspNetCore.Identity
 @using SportRental.Admin.Data
+@using MudBlazor
 
 @inject UserManager<ApplicationUser> UserManager
 @inject IdentityUserAccessor UserAccessor
-@inject UrlEncoder UrlEncoder
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<EnableAuthenticator> Logger
 
-<PageTitle>Configure authenticator app</PageTitle>
+<PageTitle>Konfiguracja aplikacji Authenticator — RentSpot</PageTitle>
 
 @if (recoveryCodes is not null)
 {
@@ -21,76 +19,88 @@
 }
 else
 {
-    <StatusMessage Message="@message" />
-    <h3>Configure authenticator app</h3>
-    <div>
-        <p>To use an authenticator app go through the following steps:</p>
-        <ol class="list">
-            <li>
-                <p>
-                    Download a two-factor authenticator app like Microsoft Authenticator for
-                    <a href="https://go.microsoft.com/fwlink/?Linkid=825072">Android</a> and
-                    <a href="https://go.microsoft.com/fwlink/?Linkid=825073">iOS</a> or
-                    Google Authenticator for
-                    <a href="https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2&amp;hl=en">Android</a> and
-                    <a href="https://itunes.apple.com/us/app/google-authenticator/id388497605?mt=8">iOS</a>.
-                </p>
-            </li>
-            <li>
-                <p>Scan the QR Code or enter this key <kbd>@sharedKey</kbd> into your two factor authenticator app. Spaces and casing do not matter.</p>
-                <div class="alert alert-info">Learn how to <a href="https://go.microsoft.com/fwlink/?Linkid=852423">enable QR code generation</a>.</div>
-                <div></div>
-                <div data-url="@authenticatorUri"></div>
-            </li>
-            <li>
-                <p>
-                    Once you have scanned the QR code or input the key above, your two factor authentication app will provide you
-                    with a unique code. Enter the code in the confirmation box below.
-                </p>
-                <div class="row">
-                    <div class="col-xl-6">
-                        <EditForm Model="Input" FormName="send-code" OnValidSubmit="OnValidSubmitAsync" method="post">
-                            <DataAnnotationsValidator />
-                            <div class="form-floating mb-3">
-                                <InputText @bind-Value="Input.Code" id="Input.Code" class="form-control" autocomplete="off" placeholder="Enter the code" />
-                                <label for="Input.Code" class="control-label form-label">Verification Code</label>
-                                <ValidationMessage For="() => Input.Code" class="text-danger" />
-                            </div>
-                            <button type="submit" class="w-100 btn btn-lg btn-primary">Verify</button>
-                            <ValidationSummary class="text-danger" role="alert" />
-                        </EditForm>
+    <MudStack Spacing="3">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudIcon Icon="@Icons.Material.Filled.PhonelinkLock" Color="Color.Primary" />
+            <MudText Typo="Typo.h5">Konfiguracja aplikacji Authenticator</MudText>
+        </MudStack>
+
+        <StatusMessage Message="@message" />
+
+        <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
+            <MudStack Spacing="3">
+                <MudText Typo="Typo.body2">
+                    <strong>Krok 1.</strong> Zainstaluj aplikację uwierzytelniającą TOTP na telefonie (np. Google Authenticator, Microsoft Authenticator lub Authy).
+                </MudText>
+
+                <div>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>Krok 2.</strong> Dodaj nowe konto w aplikacji i przepisz ręcznie poniższy klucz konfiguracyjny (odstępy oraz wielkość liter nie mają znaczenia):
+                    </MudText>
+                    <div style="font-family: var(--rs-font-mono, monospace); font-size: 1.05rem; font-weight: 700; letter-spacing: 0.06em; padding: 0.75rem 1rem; border-radius: 10px; background: var(--mud-palette-background-grey); border: 1px solid var(--mud-palette-lines-default); display: inline-block;">
+                        @sharedKey
                     </div>
                 </div>
-            </li>
-        </ol>
-    </div>
+
+                <MudText Typo="Typo.body2">
+                    <strong>Krok 3.</strong> Wpisz wygenerowany 6-cyfrowy kod weryfikacyjny poniżej, aby aktywować ochronę 2FA.
+                </MudText>
+            </MudStack>
+        </MudPaper>
+
+        <EditForm Model="Input" FormName="send-code" OnValidSubmit="OnValidSubmitAsync" method="post">
+            <DataAnnotationsValidator />
+
+            <MudStack Spacing="3" Style="max-width: 420px;">
+                <div>
+                    <MudTextField @bind-Value="Input.Code"
+                                  Label="Kod weryfikacyjny (6 cyfr)"
+                                  Variant="Variant.Outlined"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Pin"
+                                  Placeholder="000000" />
+                    <ValidationMessage For="() => Input.Code" class="mud-input-helper-text" style="color: var(--mud-palette-error);" />
+                </div>
+
+                <MudStack Row="true" Spacing="2">
+                    <MudButton ButtonType="ButtonType.Submit"
+                               Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.VerifiedUser">
+                        Zweryfikuj i włącz 2FA
+                    </MudButton>
+                    <MudButton Href="Account/Manage/TwoFactorAuthentication"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default">
+                        Wróć
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </EditForm>
+    </MudStack>
 }
 
 @code {
-    private const string AuthenticatorUriFormat = "otpauth://totp/{0}:{1}?secret={2}&issuer={0}&digits=6";
-
     private string? message;
     private ApplicationUser user = default!;
     private string? sharedKey;
-    private string? authenticatorUri;
     private IEnumerable<string>? recoveryCodes;
 
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
 
     [SupplyParameterFromForm]
-    private InputModel Input { get; set; } = new();
+    private InputModel Input { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
     {
+        Input ??= new();
         user = await UserAccessor.GetRequiredUserAsync(HttpContext);
-
-        await LoadSharedKeyAndQrCodeUriAsync(user);
+        await LoadSharedKeyAsync(user);
     }
 
     private async Task OnValidSubmitAsync()
     {
-        // Strip spaces and hyphens
         var verificationCode = Input.Code.Replace(" ", string.Empty).Replace("-", string.Empty);
 
         var is2faTokenValid = await UserManager.VerifyTwoFactorTokenAsync(
@@ -98,7 +108,7 @@ else
 
         if (!is2faTokenValid)
         {
-            message = "Error: Verification code is invalid.";
+            message = "Błąd: kod weryfikacyjny jest nieprawidłowy.";
             return;
         }
 
@@ -106,7 +116,7 @@ else
         var userId = await UserManager.GetUserIdAsync(user);
         Logger.LogInformation("User with ID '{UserId}' has enabled 2FA with an authenticator app.", userId);
 
-        message = "Your authenticator app has been verified.";
+        message = "Aplikacja uwierzytelniająca została zweryfikowana.";
 
         if (await UserManager.CountRecoveryCodesAsync(user) == 0)
         {
@@ -118,26 +128,22 @@ else
         }
     }
 
-    private async ValueTask LoadSharedKeyAndQrCodeUriAsync(ApplicationUser user)
+    private async ValueTask LoadSharedKeyAsync(ApplicationUser targetUser)
     {
-        // Load the authenticator key & QR code URI to display on the form
-        var unformattedKey = await UserManager.GetAuthenticatorKeyAsync(user);
+        var unformattedKey = await UserManager.GetAuthenticatorKeyAsync(targetUser);
         if (string.IsNullOrEmpty(unformattedKey))
         {
-            await UserManager.ResetAuthenticatorKeyAsync(user);
-            unformattedKey = await UserManager.GetAuthenticatorKeyAsync(user);
+            await UserManager.ResetAuthenticatorKeyAsync(targetUser);
+            unformattedKey = await UserManager.GetAuthenticatorKeyAsync(targetUser);
         }
 
         sharedKey = FormatKey(unformattedKey!);
-
-        var email = await UserManager.GetEmailAsync(user);
-        authenticatorUri = GenerateQrCodeUri(email!, unformattedKey!);
     }
 
-    private string FormatKey(string unformattedKey)
+    private static string FormatKey(string unformattedKey)
     {
         var result = new StringBuilder();
-        int currentPosition = 0;
+        var currentPosition = 0;
         while (currentPosition + 4 < unformattedKey.Length)
         {
             result.Append(unformattedKey.AsSpan(currentPosition, 4)).Append(' ');
@@ -151,22 +157,12 @@ else
         return result.ToString().ToLowerInvariant();
     }
 
-    private string GenerateQrCodeUri(string email, string unformattedKey)
-    {
-        return string.Format(
-            CultureInfo.InvariantCulture,
-            AuthenticatorUriFormat,
-            UrlEncoder.Encode("Microsoft.AspNetCore.Identity.UI"),
-            UrlEncoder.Encode(email),
-            unformattedKey);
-    }
-
     private sealed class InputModel
     {
-        [Required]
-        [StringLength(7, ErrorMessage = "The {0} must be at least {2} and at max {1} characters long.", MinimumLength = 6)]
+        [Required(ErrorMessage = "Kod weryfikacyjny jest wymagany")]
+        [StringLength(7, ErrorMessage = "Kod musi mieć od {2} do {1} znaków.", MinimumLength = 6)]
         [DataType(DataType.Text)]
-        [Display(Name = "Verification Code")]
+        [Display(Name = "Kod weryfikacyjny")]
         public string Code { get; set; } = "";
     }
 }

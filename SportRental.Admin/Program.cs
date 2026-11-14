@@ -322,53 +322,12 @@ builder.Services.AddScoped<SportRental.Admin.Services.Chat.ChatToolHandler>();
 // SignalR Hub for real-time rental notifications
 builder.Services.AddSingleton<SportRental.Admin.Hubs.IRentalNotificationService, SportRental.Admin.Hubs.RentalNotificationService>();
 
-// WewnÄ™trzny blob: domyĹ›lnie App_Data (+ mapowanie StaticFiles), alternatywnie wwwroot
+// Wewnętrzny blob: domyślnie App_Data (+ mapowanie StaticFiles), alternatywnie wwwroot
 builder.Services.AddSingleton<IFileStorage>(sp =>
-{
-    var cfg = sp.GetRequiredService<IConfiguration>();
-    var logger = sp.GetRequiredService<ILogger<Program>>();
-    var provider = cfg["Storage:Provider"]?.ToLowerInvariant();
-
-    logger.LogInformation("Storage Provider: {Provider}", provider ?? "auto-detect");
-
-    return provider switch
-    {
-        // Azure Blob Storage (Production)
-        "azureblob" or "blob" => new SportRental.Admin.Services.Storage.AzureBlobStorage(cfg, 
-            sp.GetRequiredService<ILogger<SportRental.Admin.Services.Storage.AzureBlobStorage>>()),
-
-
-        // Local App_Data (Development)
-        "appdata" => new SportRental.Admin.Services.Storage.AppDataFileStorage(cfg),
-
-        // Local wwwroot
-        "local" => new LocalFileStorage(sp.GetRequiredService<IWebHostEnvironment>()),
-
-
-        // Auto-detect
-        _ => AutoDetectStorageProvider(cfg, sp, logger)
-    };
-});
-
-static IFileStorage AutoDetectStorageProvider(IConfiguration cfg, IServiceProvider sp, ILogger logger)
-{
-    // Check Azure Blob first
-    var azureBlobConn = cfg["Storage:AzureBlob:ConnectionString"];
-    if (!string.IsNullOrWhiteSpace(azureBlobConn))
-    {
-        logger.LogInformation("Auto-detected: Azure Blob Storage");
-        return new SportRental.Admin.Services.Storage.AzureBlobStorage(cfg, 
-            sp.GetRequiredService<ILogger<SportRental.Admin.Services.Storage.AzureBlobStorage>>());
-    }
-
-
-    // Default: App_Data
-    logger.LogInformation("Auto-detected: App_Data Storage (development)");
-    var useAppData = cfg.GetValue<bool?>("Storage:UseAppData") ?? true;
-    if (useAppData)
-        return new SportRental.Admin.Services.Storage.AppDataFileStorage(cfg);
-    return new LocalFileStorage(sp.GetRequiredService<IWebHostEnvironment>());
-}
+    Program.CreateFileStorage(
+        sp.GetRequiredService<IConfiguration>(),
+        sp.GetRequiredService<IWebHostEnvironment>(),
+        sp));
 
 // NXRE QA #4: per-device theme — Scoped zamiast Singleton (Singleton = wszyscy userzy współdzielili stan!)
 builder.Services.AddScoped<ThemeService>();
@@ -417,7 +376,7 @@ var authBuilder = builder.Services.AddAuthentication(options =>
         options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme;
         options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
     })
-    .AddPolicyScheme("SmartDefaultAuth", "Identity cookie or Client JWT cookie", options =>
+    .AddPolicyScheme("SmartDefaultAuth", displayName: null, options =>
     {
         options.ForwardDefaultSelector = ctx =>
         {
@@ -680,6 +639,13 @@ builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompress
 });
 
 var app = builder.Build();
+
+if (app.Environment.IsProduction())
+{
+    // Fail-closed na starcie w Production: wymusza walidację konfiguracji IFileStorage (np. AzureBlob ConnectionString)
+    // zanim serwer przyjmie ruch lub rozpocznie migracje.
+    _ = app.Services.GetRequiredService<IFileStorage>();
+}
 
 if (args.Contains("--kombajn-migrate", StringComparer.Ordinal))
 {
@@ -1069,7 +1035,61 @@ if (app.Environment.IsDevelopment())
 
 app.Run();
 
-public partial class Program { }
+public partial class Program
+{
+    public static IFileStorage CreateFileStorage(IConfiguration cfg, IWebHostEnvironment env, IServiceProvider sp)
+    {
+        var logger = sp.GetRequiredService<ILogger<Program>>();
+        var provider = cfg["Storage:Provider"]?.ToLowerInvariant();
+
+        logger.LogInformation("Storage Provider: {Provider}", provider ?? "auto-detect");
+
+        if (provider is "azureblob" or "blob")
+        {
+            if (string.IsNullOrWhiteSpace(cfg["Storage:AzureBlob:ConnectionString"]) && !env.IsProduction())
+            {
+                logger.LogWarning(
+                    "Storage:Provider is {Provider}, but Storage:AzureBlob:ConnectionString is missing in {Environment}; falling back to local storage.",
+                    provider,
+                    env.EnvironmentName);
+                return AutoDetectStorageProvider(cfg, env, sp, logger);
+            }
+
+            return new SportRental.Admin.Services.Storage.AzureBlobStorage(
+                cfg,
+                sp.GetRequiredService<ILogger<SportRental.Admin.Services.Storage.AzureBlobStorage>>());
+        }
+
+        return provider switch
+        {
+            "appdata" => new SportRental.Admin.Services.Storage.AppDataFileStorage(cfg),
+            "local" => new LocalFileStorage(env),
+            _ => AutoDetectStorageProvider(cfg, env, sp, logger)
+        };
+    }
+
+    private static IFileStorage AutoDetectStorageProvider(
+        IConfiguration cfg,
+        IWebHostEnvironment env,
+        IServiceProvider sp,
+        ILogger logger)
+    {
+        var azureBlobConn = cfg["Storage:AzureBlob:ConnectionString"];
+        if (!string.IsNullOrWhiteSpace(azureBlobConn))
+        {
+            logger.LogInformation("Auto-detected: Azure Blob Storage");
+            return new SportRental.Admin.Services.Storage.AzureBlobStorage(
+                cfg,
+                sp.GetRequiredService<ILogger<SportRental.Admin.Services.Storage.AzureBlobStorage>>());
+        }
+
+        logger.LogInformation("Auto-detected: App_Data Storage (development)");
+        var useAppData = cfg.GetValue<bool?>("Storage:UseAppData") ?? true;
+        return useAppData
+            ? new SportRental.Admin.Services.Storage.AppDataFileStorage(cfg)
+            : new LocalFileStorage(env);
+    }
+}
 
 public sealed class RegistrationFeatureFlags
 {

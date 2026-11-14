@@ -50,7 +50,7 @@
                     <a href="login" class="profile-save-btn" style="text-decoration: none;">
                         Zaloguj się
                     </a>
-                    <a href="register" class="profile-logout-btn" style="text-decoration: none; color: #F96167; border-color: #F96167;">
+                    <a href="register" class="profile-logout-btn" style="text-decoration: none; color: #C83645; border-color: #C83645;">
                         Zarejestruj się
                     </a>
                 </div>
@@ -143,12 +143,15 @@
     
     .profile-input:focus {
         outline: none;
-        border-color: #F96167;
-        box-shadow: 0 0 0 3px rgba(249,97,103,.15);
+        border-color: #C83645;
+        box-shadow: 0 0 0 3px rgba(200,54,69,.15);
     }
 </style>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     private Guid? _customerId;
     private ProfileModel? _model;
     private bool _loading = true;
@@ -166,7 +169,17 @@
         try
         {
             CustomerDto? customer = null;
-            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            AuthenticationState authState;
+            if (AuthStateTask != null)
+            {
+                authState = await AuthStateTask;
+            }
+            else
+            {
+#pragma warning disable BL0013
+                authState = await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
+            }
             var user = authState.User;
             var customerIdClaim = user.FindFirst("customer-id")?.Value;
             if (Guid.TryParse(customerIdClaim, out var customerId))

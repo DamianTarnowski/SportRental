@@ -7,13 +7,20 @@
 @inject ISnackbar Snackbar
 @inject ILogger<BusinessHours> Logger
 
-<PageTitle>Godziny pracy · RentSpot</PageTitle>
+<PageTitle>Godziny pracy — RentSpot</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-4">
-    <MudText Typo="Typo.h4" Class="mb-1">Godziny pracy wypożyczalni</MudText>
-    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
-        Klient nie wybierze rezerwacji poza godzinami otwarcia. Brak ustawień = domyślnie 8:00–20:00 codziennie.
-    </MudText>
+    <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
+        <MudStack Row="true" Class="mud-align-center" Spacing="3">
+            <MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Large" />
+            <div>
+                <MudText Typo="Typo.h4" Style="font-weight: 700;">Godziny pracy wypożyczalni</MudText>
+                <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
+                    Klient nie wybierze rezerwacji poza godzinami otwarcia (domyślnie 8:00–20:00 codziennie)
+                </MudText>
+            </div>
+        </MudStack>
+    </MudPaper>
 
     @if (_loading)
     {
@@ -46,7 +53,7 @@
             </MudButton>
         </MudStack>
 
-        <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 16px;">
+        <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
             <MudTable Items="@_days" Hover="true" Dense="true" Bordered="false" Elevation="0">
                 <HeaderContent>
                     <MudTh>Dzień tygodnia</MudTh>
@@ -185,7 +192,6 @@
                 d.OpenTo = new TimeOnly(toHour, 0);
             }
         }
-        StateHasChanged();
         Snackbar.Add("Gotowiec zastosowany — kliknij Zapisz aby utrwalić.", Severity.Info);
     }
 

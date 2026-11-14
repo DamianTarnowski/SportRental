@@ -7,6 +7,9 @@
 @inject IDialogService DialogService
 @inject NavigationManager Navigation
 @inject IConfiguration Configuration
+@inject IJSRuntime JS
+
+<PageTitle>SuperAdmin — RentSpot</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
@@ -21,17 +24,17 @@
         </MudStack>
     </MudPaper>
 
-    <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4" Class="rounded-lg">
+    <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4" Class="rounded-lg">
         <MudTabPanel Text="Zaproszenia" Icon="@Icons.Material.Filled.Mail">
             <MudStack Spacing="4">
-                <MudPaper Class="pa-4" Elevation="2" Style="border-radius: 12px;">
-                    <MudText Typo="Typo.h6" Class="mb-3">
+                <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 14px;">
+                    <MudText Typo="Typo.h6" Class="mb-3" Style="font-weight: 600;">
                         <MudIcon Icon="@Icons.Material.Filled.PersonAdd" Class="mr-2" />
                         Wyślij zaproszenie
                     </MudText>
                     <MudGrid Spacing="3">
                         <MudItem xs="12" md="5">
-                            <MudTextField @bind-Value="newInviteEmail" 
+                            <MudTextField @bind-Value="newInviteEmail"
                                           Label="Email nowego właściciela"
                                           Placeholder="jan.kowalski@example.com"
                                           InputType="InputType.Email"
@@ -40,7 +43,7 @@
                                           Variant="Variant.Outlined" />
                         </MudItem>
                         <MudItem xs="12" md="4">
-                            <MudTextField @bind-Value="newInviteTenantName" 
+                            <MudTextField @bind-Value="newInviteTenantName"
                                           Label="Nazwa wypożyczalni (opcjonalnie)"
                                           Placeholder="Ski Rental Zakopane"
                                           Adornment="Adornment.Start"
@@ -48,8 +51,8 @@
                                           Variant="Variant.Outlined" />
                         </MudItem>
                         <MudItem xs="12" md="3" Class="d-flex align-end">
-                            <MudButton Variant="Variant.Filled" 
-                                       Color="Color.Primary" 
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Primary"
                                        StartIcon="@Icons.Material.Filled.Send"
                                        OnClick="SendInvitation"
                                        Disabled="@(string.IsNullOrWhiteSpace(newInviteEmail) || isSending)"
@@ -69,13 +72,13 @@
                     </MudGrid>
                 </MudPaper>
 
-                <MudPaper Class="pa-4" Elevation="2" Style="border-radius: 12px;">
+                <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 14px;">
                     <MudStack Row="true" Class="mud-space-between mud-align-center mb-3">
-                        <MudText Typo="Typo.h6">
+                        <MudText Typo="Typo.h6" Style="font-weight: 600;">
                             <MudIcon Icon="@Icons.Material.Filled.History" Class="mr-2" />
                             Historia zaproszeń
                         </MudText>
-                        <MudButton Variant="Variant.Outlined" 
+                        <MudButton Variant="Variant.Outlined"
                                    StartIcon="@Icons.Material.Filled.Refresh"
                                    OnClick="LoadInvitations"
                                    Size="Size.Small">
@@ -89,7 +92,7 @@
                     }
                     else if (!invitations.Any())
                     {
-                        <MudAlert Severity="Severity.Info" Elevation="0">
+                        <MudAlert Severity="Severity.Info" Elevation="0" Variant="Variant.Outlined">
                             Brak wysłanych zaproszeń. Wyślij pierwsze zaproszenie powyżej!
                         </MudAlert>
                     }
@@ -139,21 +142,27 @@
                                         @if (!context.IsUsed && context.ExpiresAtUtc > DateTime.UtcNow)
                                         {
                                             <MudTooltip Text="Kopiuj link zaproszenia">
-                                                <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" 
+                                                <MudIconButton Icon="@Icons.Material.Filled.ContentCopy"
                                                                Size="Size.Small"
+                                                               title="Kopiuj link zaproszenia"
+                                                               aria-label="Kopiuj link zaproszenia"
                                                                OnClick="() => CopyInviteLink(context)" />
                                             </MudTooltip>
                                             <MudTooltip Text="Wyślij ponownie email">
-                                                <MudIconButton Icon="@Icons.Material.Filled.Replay" 
+                                                <MudIconButton Icon="@Icons.Material.Filled.Replay"
                                                                Size="Size.Small"
                                                                Color="Color.Primary"
+                                                               title="Wyślij ponownie email"
+                                                               aria-label="Wyślij ponownie email"
                                                                OnClick="() => ResendInvitation(context)" />
                                             </MudTooltip>
                                         }
                                         <MudTooltip Text="Usuń zaproszenie">
-                                            <MudIconButton Icon="@Icons.Material.Filled.Delete" 
+                                            <MudIconButton Icon="@Icons.Material.Filled.Delete"
                                                            Size="Size.Small"
                                                            Color="Color.Error"
+                                                           title="Usuń zaproszenie"
+                                                           aria-label="Usuń zaproszenie"
                                                            OnClick="() => DeleteInvitation(context)" />
                                         </MudTooltip>
                                     </MudStack>
@@ -166,13 +175,13 @@
         </MudTabPanel>
 
         <MudTabPanel Text="Wypożyczalnie" Icon="@Icons.Material.Filled.Store">
-            <MudPaper Class="pa-4" Elevation="2" Style="border-radius: 12px;">
+            <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 14px;">
                 <MudStack Row="true" Class="mud-space-between mud-align-center mb-3">
-                    <MudText Typo="Typo.h6">
+                    <MudText Typo="Typo.h6" Style="font-weight: 600;">
                         <MudIcon Icon="@Icons.Material.Filled.Business" Class="mr-2" />
                         Lista wypożyczalni
                     </MudText>
-                    <MudButton Variant="Variant.Outlined" 
+                    <MudButton Variant="Variant.Outlined"
                                StartIcon="@Icons.Material.Filled.Refresh"
                                OnClick="LoadTenants"
                                Size="Size.Small">
@@ -186,7 +195,7 @@
                 }
                 else if (!tenants.Any())
                 {
-                    <MudAlert Severity="Severity.Info" Elevation="0">
+                    <MudAlert Severity="Severity.Info" Elevation="0" Variant="Variant.Outlined">
                         Brak zarejestrowanych wypożyczalni.
                     </MudAlert>
                 }
@@ -196,7 +205,7 @@
                         @foreach (var tenant in tenants)
                         {
                             <MudItem xs="12" md="6" lg="4">
-                                <MudCard Elevation="3" Style="border-radius: 12px;">
+                                <MudCard Elevation="0" Outlined="true" Style="border-radius: 14px;">
                                     <MudCardContent>
                                         <MudStack Spacing="2">
                                             <MudStack Row="true" Class="mud-align-center" Spacing="2">
@@ -213,7 +222,7 @@
                                                     </MudAvatar>
                                                 }
                                                 <div>
-                                                    <MudText Typo="Typo.h6">@tenant.Name</MudText>
+                                                    <MudText Typo="Typo.h6" Style="font-weight: 600;">@tenant.Name</MudText>
                                                     <MudText Typo="Typo.caption" Color="Color.Secondary">
                                                         ID: @tenant.Id.ToString()[..8]...
                                                     </MudText>
@@ -244,7 +253,7 @@
                                         </MudStack>
                                     </MudCardContent>
                                     <MudCardActions>
-                                        <MudButton Variant="Variant.Text" 
+                                        <MudButton Variant="Variant.Text"
                                                    Color="Color.Primary"
                                                    StartIcon="@Icons.Material.Filled.ManageAccounts"
                                                    OnClick="() => ManageTenant(tenant)">
@@ -260,12 +269,12 @@
         </MudTabPanel>
 
         <MudTabPanel Text="Użytkownicy" Icon="@Icons.Material.Filled.People">
-            <MudPaper Class="pa-4" Elevation="2" Style="border-radius: 12px;">
-                <MudText Typo="Typo.h6" Class="mb-3">
+            <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 14px;">
+                <MudText Typo="Typo.h6" Class="mb-3" Style="font-weight: 600;">
                     <MudIcon Icon="@Icons.Material.Filled.SupervisorAccount" Class="mr-2" />
                     Wszyscy użytkownicy systemu
                 </MudText>
-                
+
                 @if (users == null)
                 {
                     <MudProgressLinear Indeterminate="true" />
@@ -301,17 +310,17 @@
     </MudTabs>
 </MudContainer>
 
-@inject IJSRuntime JS
-
 @code {
     private List<TenantInvitation>? invitations;
     private List<Tenant>? tenants;
     private List<UserWithRoles>? users;
     private Dictionary<Guid, TenantStats> tenantStats = new();
-    
+
     private string newInviteEmail = "";
     private string newInviteTenantName = "";
-    private bool isSending = false;
+    private bool isSending;
+
+    [Inject] private IServiceProvider ServiceProvider { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
     {
@@ -327,36 +336,49 @@
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         invitations = await db.TenantInvitations
+            .AsNoTracking()
             .OrderByDescending(i => i.CreatedAtUtc)
             .Take(100)
             .ToListAsync();
-        StateHasChanged();
     }
 
     private async Task LoadTenants()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        tenants = await db.Tenants.OrderByDescending(t => t.CreatedAtUtc).ToListAsync();
-        
-        // Load stats for each tenant
+        tenants = await db.Tenants.AsNoTracking().OrderByDescending(t => t.CreatedAtUtc).ToListAsync();
+
+        var productCounts = await db.Products.IgnoreQueryFilters()
+            .GroupBy(p => p.TenantId)
+            .Select(g => new { TenantId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.TenantId, x => x.Count);
+        var customerCounts = await db.Customers.IgnoreQueryFilters()
+            .GroupBy(c => c.TenantId)
+            .Select(g => new { TenantId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.TenantId, x => x.Count);
+        var rentalCounts = await db.Rentals.IgnoreQueryFilters()
+            .GroupBy(r => r.TenantId)
+            .Select(g => new { TenantId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.TenantId, x => x.Count);
+
         tenantStats.Clear();
         foreach (var tenant in tenants)
         {
-            var products = await db.Products.IgnoreQueryFilters().CountAsync(p => p.TenantId == tenant.Id);
-            var customers = await db.Customers.IgnoreQueryFilters().CountAsync(c => c.TenantId == tenant.Id);
-            var rentals = await db.Rentals.IgnoreQueryFilters().CountAsync(r => r.TenantId == tenant.Id);
-            tenantStats[tenant.Id] = new TenantStats { Products = products, Customers = customers, Rentals = rentals };
+            tenantStats[tenant.Id] = new TenantStats
+            {
+                Products = productCounts.GetValueOrDefault(tenant.Id, 0),
+                Customers = customerCounts.GetValueOrDefault(tenant.Id, 0),
+                Rentals = rentalCounts.GetValueOrDefault(tenant.Id, 0)
+            };
         }
-        StateHasChanged();
     }
 
     private async Task LoadUsers()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        var allUsers = await db.Users.ToListAsync();
-        var userRoles = await db.UserRoles.ToListAsync();
-        var roles = await db.Roles.ToListAsync();
-        
+        var allUsers = await db.Users.AsNoTracking().ToListAsync();
+        var userRoles = await db.UserRoles.AsNoTracking().ToListAsync();
+        var roles = await db.Roles.AsNoTracking().ToListAsync();
+
         users = allUsers.Select(u => new UserWithRoles
         {
             Id = u.Id,
@@ -368,7 +390,6 @@
                 .Where(r => !string.IsNullOrEmpty(r))
                 .ToList()
         }).ToList();
-        StateHasChanged();
     }
 
     private async Task SendInvitation()
@@ -383,11 +404,11 @@
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            
-            // Check if invitation already exists
+
+            var normalizedEmail = newInviteEmail.Trim().ToLowerInvariant();
             var existing = await db.TenantInvitations
-                .FirstOrDefaultAsync(i => i.Email == newInviteEmail && !i.IsUsed && i.ExpiresAtUtc > DateTime.UtcNow);
-            
+                .FirstOrDefaultAsync(i => i.Email == normalizedEmail && !i.IsUsed && i.ExpiresAtUtc > DateTime.UtcNow);
+
             if (existing != null)
             {
                 Snackbar.Add("Zaproszenie dla tego emaila już istnieje i jest aktywne", Severity.Warning);
@@ -397,7 +418,7 @@
             var invitation = new TenantInvitation
             {
                 Id = Guid.NewGuid(),
-                Email = newInviteEmail.Trim().ToLowerInvariant(),
+                Email = normalizedEmail,
                 TenantName = string.IsNullOrWhiteSpace(newInviteTenantName) ? null : newInviteTenantName.Trim(),
                 Token = GenerateToken(),
                 CreatedAtUtc = DateTime.UtcNow,
@@ -408,13 +429,12 @@
             db.TenantInvitations.Add(invitation);
             await db.SaveChangesAsync();
 
-            // Send email
             await SendInvitationEmail(invitation);
 
             newInviteEmail = "";
             newInviteTenantName = "";
             await LoadInvitations();
-            
+
             Snackbar.Add($"Zaproszenie wysłane do {invitation.Email}", Severity.Success);
         }
         catch (Exception ex)
@@ -432,61 +452,48 @@
         try
         {
             var baseUrl = Navigation.BaseUri.TrimEnd('/');
-            var inviteUrl = $"{baseUrl}/Account/RegisterOwner?token={invitation.Token}";
-            
-            var subject = "Zaproszenie do SportRental - Załóż swoją wypożyczalnię!";
+            var inviteUrl = $"{baseUrl}/Account/RegisterOwner?token={Uri.EscapeDataString(invitation.Token)}";
+            var safeTenantName = System.Net.WebUtility.HtmlEncode(invitation.TenantName);
+
+            var subject = "Zaproszenie do RentSpot — Załóż swoją wypożyczalnię";
             var htmlBody = $@"
 <!DOCTYPE html>
 <html>
 <head>
     <style>
-        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; }}
+        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #1C2438; }}
         .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
-        .header {{ background: linear-gradient(135deg, #2F3C7E 0%, #F96167 100%); color: white; padding: 30px; border-radius: 12px 12px 0 0; text-align: center; }}
-        .content {{ background: #f9fafb; padding: 30px; border-radius: 0 0 12px 12px; }}
-        .button {{ display: inline-block; background: linear-gradient(135deg, #2F3C7E 0%, #F96167 100%); color: white; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; margin: 20px 0; }}
+        .header {{ background: #1B2350; color: white; padding: 28px; border-radius: 12px 12px 0 0; text-align: center; }}
+        .content {{ background: #f8fafc; padding: 28px; border-radius: 0 0 12px 12px; border: 1px solid #e2e8f0; border-top: none; }}
+        .button {{ display: inline-block; background: #E04850; color: white; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; margin: 20px 0; }}
         .footer {{ text-align: center; color: #6b7280; font-size: 12px; margin-top: 20px; }}
     </style>
 </head>
 <body>
     <div class='container'>
         <div class='header'>
-            <h1>🎿 SportRental</h1>
-            <p>Profesjonalne zarządzanie wypożyczalnią</p>
+            <h1 style='margin:0;'>RentSpot.</h1>
+            <p style='margin:6px 0 0; opacity:0.85;'>Profesjonalne zarządzanie wypożyczalnią sprzętu sportowego</p>
         </div>
         <div class='content'>
             <h2>Cześć!</h2>
-            <p>Zostałeś zaproszony do założenia konta właściciela wypożyczalni w systemie <strong>SportRental</strong>.</p>
-            
-            {(string.IsNullOrEmpty(invitation.TenantName) ? "" : $"<p>Nazwa Twojej wypożyczalni: <strong>{invitation.TenantName}</strong></p>")}
-            
+            <p>Zostałeś zaproszony do założenia konta właściciela wypożyczalni w systemie <strong>RentSpot</strong>.</p>
+            {(string.IsNullOrEmpty(safeTenantName) ? "" : $"<p>Nazwa Twojej wypożyczalni: <strong>{safeTenantName}</strong></p>")}
             <p>Kliknij poniższy przycisk, aby utworzyć swoje konto i rozpocząć zarządzanie wypożyczalnią:</p>
-            
             <p style='text-align: center;'>
-                <a href='{inviteUrl}' class='button'>🚀 Załóż konto właściciela</a>
+                <a href='{inviteUrl}' class='button'>Załóż konto właściciela</a>
             </p>
-            
-            <p><strong>Co zyskujesz?</strong></p>
-            <ul>
-                <li>✅ Zarządzanie produktami i sprzętem</li>
-                <li>✅ System rezerwacji online</li>
-                <li>✅ Automatyczne umowy PDF</li>
-                <li>✅ Płatności Stripe</li>
-                <li>✅ Kalendarz wypożyczeń</li>
-            </ul>
-            
             <p style='color: #6b7280; font-size: 14px;'>
                 Link jest ważny przez 7 dni. Jeśli nie prosiłeś o to zaproszenie, zignoruj tę wiadomość.
             </p>
         </div>
         <div class='footer'>
-            <p>© {DateTime.Now.Year} SportRental. Wszelkie prawa zastrzeżone.</p>
+            <p>© {DateTime.UtcNow.Year} RentSpot. Wszelkie prawa zastrzeżone.</p>
         </div>
     </div>
 </body>
 </html>";
 
-            // Try to send email via IEmailSender if available
             var emailSender = GetEmailSender();
             if (emailSender != null)
             {
@@ -494,7 +501,6 @@
             }
             else
             {
-                // Log that email wasn't sent (SMTP not configured)
                 Snackbar.Add("Email nie został wysłany - skonfiguruj SMTP. Link: " + inviteUrl, Severity.Info);
             }
         }
@@ -504,8 +510,6 @@
         }
     }
 
-    [Inject] private IServiceProvider ServiceProvider { get; set; } = default!;
-    
     private SportRental.Admin.Services.Email.IEmailSender? GetEmailSender()
     {
         try
@@ -521,10 +525,17 @@
     private async Task CopyInviteLink(TenantInvitation invitation)
     {
         var baseUrl = Navigation.BaseUri.TrimEnd('/');
-        var inviteUrl = $"{baseUrl}/Account/RegisterOwner?token={invitation.Token}";
-        
-        await JS.InvokeVoidAsync("navigator.clipboard.writeText", inviteUrl);
-        Snackbar.Add("Link skopiowany do schowka!", Severity.Success);
+        var inviteUrl = $"{baseUrl}/Account/RegisterOwner?token={Uri.EscapeDataString(invitation.Token)}";
+
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", inviteUrl);
+            Snackbar.Add("Link skopiowany do schowka!", Severity.Success);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException or JSException)
+        {
+            _ = ex;
+        }
     }
 
     private async Task ResendInvitation(TenantInvitation invitation)

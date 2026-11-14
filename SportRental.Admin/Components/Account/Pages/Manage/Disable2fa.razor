@@ -2,33 +2,41 @@
 
 @using Microsoft.AspNetCore.Identity
 @using SportRental.Admin.Data
+@using MudBlazor
 
 @inject UserManager<ApplicationUser> UserManager
 @inject IdentityUserAccessor UserAccessor
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<Disable2fa> Logger
 
-<PageTitle>Disable two-factor authentication (2FA)</PageTitle>
+<PageTitle>Wyłącz weryfikację dwuetapową — RentSpot</PageTitle>
 
-<StatusMessage />
-<h3>Disable two-factor authentication (2FA)</h3>
+<MudStack Spacing="3">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudIcon Icon="@Icons.Material.Filled.GppMaybe" Color="Color.Warning" />
+        <MudText Typo="Typo.h5">Wyłącz weryfikację dwuetapową (2FA)</MudText>
+    </MudStack>
 
-<div class="alert alert-warning" role="alert">
-    <p>
-        <strong>This action only disables 2FA.</strong>
-    </p>
-    <p>
-        Disabling 2FA does not change the keys used in authenticator apps. If you wish to change the key
-        used in an authenticator app you should <a href="Account/Manage/ResetAuthenticator">reset your authenticator keys.</a>
-    </p>
-</div>
+    <StatusMessage />
 
-<div>
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Icon="@Icons.Material.Filled.WarningAmber">
+        <strong>Ta operacja wyłącza jedynie wymóg podawania kodu 2FA przy logowaniu.</strong><br />
+        Nie zmienia ona kluczy zapisanych w aplikacji uwierzytelniającej. Aby unieważnić dotychczasowy klucz, przejdź do
+        <MudLink Href="Account/Manage/ResetAuthenticator">resetowania klucza Authenticator</MudLink>.
+    </MudAlert>
+
     <form @formname="disable-2fa" @onsubmit="OnSubmitAsync" method="post">
         <AntiforgeryToken />
-        <button class="btn btn-danger" type="submit">Disable 2FA</button>
+        <MudStack Row="true" Spacing="2">
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.Close">
+                Wyłącz 2FA
+            </MudButton>
+            <MudButton Href="Account/Manage/TwoFactorAuthentication" Variant="Variant.Outlined" Color="Color.Default">
+                Anuluj
+            </MudButton>
+        </MudStack>
     </form>
-</div>
+</MudStack>
 
 @code {
     private ApplicationUser user = default!;
@@ -58,7 +66,7 @@
         Logger.LogInformation("User with ID '{UserId}' has disabled 2fa.", userId);
         RedirectManager.RedirectToWithStatus(
             "Account/Manage/TwoFactorAuthentication",
-            "2fa has been disabled. You can reenable 2fa when you setup an authenticator app",
+            "Weryfikacja dwuetapowa została wyłączona.",
             HttpContext);
     }
 }

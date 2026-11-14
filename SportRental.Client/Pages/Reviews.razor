@@ -31,7 +31,7 @@
     }
     else
     {
-        <MudPaper Class="pa-4 mb-4" Elevation="2">
+        <MudPaper Class="pa-4 mb-4 rounded-xl" Elevation="0" Outlined="true">
             <MudStack Row="true" Spacing="4" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
                 <MudStack Spacing="0" AlignItems="AlignItems.Center">
                     <MudText Typo="Typo.h3" Color="Color.Primary" Class="fw-bold">
@@ -52,14 +52,14 @@
 
         @if (_reviews.Count == 0)
         {
-            <MudAlert Severity="Severity.Info">Brak opinii. Bądź pierwszy!</MudAlert>
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Brak opinii. Bądź pierwszy!</MudAlert>
         }
         else
         {
             <MudStack Spacing="3">
                 @foreach (var r in _reviews)
                 {
-                    <MudPaper Class="pa-4" Elevation="1">
+                    <MudPaper Class="pa-4 rounded-xl" Elevation="0" Outlined="true">
                         <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-2">
                             <MudText Typo="Typo.subtitle1" Class="fw-bold">@r.CustomerName</MudText>
                             <MudText Typo="Typo.caption" Color="Color.Secondary">

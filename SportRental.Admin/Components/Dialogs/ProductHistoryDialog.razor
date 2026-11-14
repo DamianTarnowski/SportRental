@@ -69,7 +69,7 @@
                             </MudTd>
                             <MudTd>×@row.Quantity</MudTd>
                             <MudTd>@row.Subtotal.Pln()</MudTd>
-                            <MudTd><MudChip T="string" Size="Size.Small" Color="@StatusColor(row.Status)">@row.Status</MudChip></MudTd>
+                            <MudTd><MudChip T="string" Size="Size.Small" Color="@StatusColor(row.Status)">@StatusText(row.Status)</MudChip></MudTd>
                         </RowTemplate>
                     </MudTable>
                 }
@@ -131,6 +131,17 @@
     }
 
     private void Close() => MudDialog.Close(DialogResult.Ok(true));
+
+    private static string StatusText(string s) => s switch
+    {
+        "Draft" => "Szkic",
+        "Pending" => "Oczekuje",
+        "Confirmed" => "Potwierdzony",
+        "Active" => "Aktywny",
+        "Completed" => "Zakończony",
+        "Cancelled" => "Anulowany",
+        _ => s
+    };
 
     private static Color StatusColor(string s) => s switch
     {

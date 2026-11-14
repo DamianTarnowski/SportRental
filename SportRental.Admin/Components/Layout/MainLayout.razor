@@ -10,7 +10,7 @@
 <MudLayout>
     <InteractiveNavigation />
 
-    <MudMainContent Class="pt-16 px-2 px-sm-4" role="main" id="main-content">
+    <MudMainContent Class="pt-16 px-2 px-sm-4 pb-8" role="main" id="main-content">
         @Body
     </MudMainContent>
 </MudLayout>
@@ -21,21 +21,28 @@
 }
 
 @code {
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        _ = LoadBranding();
+        await LoadBrandingAsync();
     }
 
-    private async Task LoadBranding()
+    private async Task LoadBrandingAsync()
     {
-        var tenantId = TenantProvider.GetCurrentTenantId();
-        if (tenantId is null) return;
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(tenantId);
-        var t = await Db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId.Value);
-        if (t != null)
+        try
         {
-            Theme.SetColors(t.PrimaryColorHex, t.SecondaryColorHex);
+            var tenantId = TenantProvider.GetCurrentTenantId();
+            if (tenantId is null) return;
+            await using var db = await DbFactory.CreateDbContextAsync();
+            db.SetTenant(tenantId);
+            var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId.Value);
+            if (tenant is not null)
+            {
+                Theme.SetColors(tenant.PrimaryColorHex, tenant.SecondaryColorHex);
+            }
+        }
+        catch
+        {
+            // Fallback do domyślnych kolorów motywu przy braku kontekstu najemcy
         }
     }
 }

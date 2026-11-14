@@ -12,24 +12,53 @@
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
 
-<PageTitle>Resend email confirmation</PageTitle>
+<PageTitle>Potwierdzenie adresu e-mail — RentSpot</PageTitle>
 
-<h1>Resend email confirmation</h1>
-<h2>Enter your email.</h2>
-<hr />
-<StatusMessage Message="@message" />
-<div class="row">
-    <div class="col-md-4">
-        <EditForm Model="Input" FormName="resend-email-confirmation" OnValidSubmit="OnValidSubmitAsync" method="post">
-            <DataAnnotationsValidator />
-            <ValidationSummary class="text-danger" role="alert" />
-            <div class="form-floating mb-3">
-                <InputText @bind-Value="Input.Email" id="Input.Email" class="form-control" aria-required="true" placeholder="name@example.com" />
-                <label for="Input.Email" class="form-label">Email</label>
-                <ValidationMessage For="() => Input.Email" class="text-danger" />
+<div class="auth-page">
+    <div class="auth-card">
+        <div class="auth-brand-accent"></div>
+
+        <div class="auth-logo">
+            <div class="auth-logo-icon">
+                <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z"/>
+                </svg>
             </div>
-            <button type="submit" class="w-100 btn btn-lg btn-primary">Resend</button>
+            <h1 class="auth-title">Wyślij ponownie link</h1>
+            <p class="auth-subtitle">Podaj swój adres e-mail, aby otrzymać nowy link aktywacyjny</p>
+        </div>
+
+        <StatusMessage Message="@message" />
+
+        <EditForm Model="Input" FormName="resend-email-confirmation" OnValidSubmit="OnValidSubmitAsync" method="post" class="auth-form">
+            <DataAnnotationsValidator />
+            <ValidationSummary class="auth-validation-summary" role="alert" />
+
+            <div class="auth-field">
+                <label class="auth-label" for="Input.Email">Adres email</label>
+                <div class="auth-input-wrap">
+                    <svg class="auth-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+                        <polyline points="22,6 12,13 2,6"/>
+                    </svg>
+                    <InputText @bind-Value="Input.Email" id="Input.Email" class="auth-input" type="email"
+                               aria-required="true" placeholder="twoj@email.pl" autocomplete="email" />
+                </div>
+                <ValidationMessage For="() => Input.Email" />
+            </div>
+
+            <button type="submit" class="auth-submit">Wyślij ponownie</button>
         </EditForm>
+
+        <div class="auth-links">
+            <a href="Account/Login" class="auth-link">
+                Wróć do logowania
+            </a>
+        </div>
+
+        <div class="auth-footer">
+            &copy; @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.
+        </div>
     </div>
 </div>
 
@@ -37,14 +66,19 @@
     private string? message;
 
     [SupplyParameterFromForm]
-    private InputModel Input { get; set; } = new();
+    private InputModel Input { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+    }
 
     private async Task OnValidSubmitAsync()
     {
         var user = await UserManager.FindByEmailAsync(Input.Email!);
         if (user is null)
         {
-            message = "Verification email sent. Please check your email.";
+            message = "Wysłaliśmy wiadomość weryfikacyjną. Sprawdź swoją skrzynkę e-mail.";
             return;
         }
 
@@ -56,13 +90,13 @@
             new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code });
         await EmailSender.SendConfirmationLinkAsync(user, Input.Email, HtmlEncoder.Default.Encode(callbackUrl));
 
-        message = "Verification email sent. Please check your email.";
+        message = "Wysłaliśmy wiadomość weryfikacyjną. Sprawdź swoją skrzynkę e-mail.";
     }
 
     private sealed class InputModel
     {
-        [Required]
-        [EmailAddress]
+        [Required(ErrorMessage = "Email jest wymagany")]
+        [EmailAddress(ErrorMessage = "Nieprawidłowy format adresu email")]
         public string Email { get; set; } = "";
     }
 }

@@ -9,21 +9,26 @@
 @inject IDialogService DialogService
 @inject ILogger<Vouchers> Logger
 
-<PageTitle>Vouchery · RentSpot</PageTitle>
+<PageTitle>Vouchery — RentSpot</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
-    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-2">
-        <div>
-            <MudText Typo="Typo.h4">Vouchery</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                Karty podarunkowe z saldem do wykorzystania na wynajmy. Kod 16-znakowy globalnie unikalny.
-            </MudText>
-        </div>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                   StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog">
-            Nowy voucher
-        </MudButton>
-    </MudStack>
+    <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+            <MudStack Row="true" Class="mud-align-center" Spacing="3">
+                <MudIcon Icon="@Icons.Material.Filled.CardGiftcard" Size="Size.Large" />
+                <div>
+                    <MudText Typo="Typo.h4" Style="font-weight: 700;">Vouchery</MudText>
+                    <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
+                        Karty podarunkowe z saldem do wykorzystania na wynajmy (unikalny kod 16-znakowy)
+                    </MudText>
+                </div>
+            </MudStack>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog" Class="rounded-lg px-5">
+                Nowy voucher
+            </MudButton>
+        </MudStack>
+    </MudPaper>
 
     @if (_loading)
     {

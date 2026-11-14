@@ -26,6 +26,7 @@
                 <MudIconButton Icon="@Icons.Material.Filled.Save" 
                                Color="Color.Inherit" 
                                OnClick="Save"
+                               title="Zapisz ustawienia"
                                aria-label="Zapisz ustawienia"
                                Disabled="@isSaving" />
             </div>
@@ -39,15 +40,15 @@
         {
             <MudStack Spacing="2">
                 @* Informacje podstawowe *@
-                <MudExpansionPanels Elevation="2">
-                    <MudExpansionPanel Text="Dane firmy" IsInitiallyExpanded="true" Style="border-radius: 10px;">
+                <MudExpansionPanels Elevation="0" Outlined="true">
+                    <MudExpansionPanel Text="Dane firmy" Expanded="true" Style="border-radius: 10px;">
                         <MudStack Spacing="2">
-                            <MudTextField @bind-Value="tenant.Name" Label="Nazwa firmy" Required="true" Dense="true" Variant="Variant.Outlined" />
-                            <MudTextField @bind-Value="companyInfo.Address" Label="Adres" Lines="2" Dense="true" Variant="Variant.Outlined" HelperText="Ulica i numer (np. Rynek Jeżycki 1)" />
-                            <MudTextField @bind-Value="companyInfo.PhoneNumber" Label="Telefon" Dense="true" Variant="Variant.Outlined" />
-                            <MudTextField @bind-Value="companyInfo.Email" Label="Email" InputType="InputType.Email" Dense="true" Variant="Variant.Outlined" />
-                            <MudTextField @bind-Value="companyInfo.NIP" Label="NIP" MaxLength="20" Dense="true" Variant="Variant.Outlined" />
-                            <MudTextField @bind-Value="companyInfo.REGON" Label="REGON" MaxLength="14" Dense="true" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="tenant.Name" Label="Nazwa firmy" Required="true" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="companyInfo.Address" Label="Adres" Lines="2" Margin="Margin.Dense" Variant="Variant.Outlined" HelperText="Ulica i numer (np. Rynek Jeżycki 1)" />
+                            <MudTextField @bind-Value="companyInfo.PhoneNumber" Label="Telefon" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="companyInfo.Email" Label="Email" InputType="InputType.Email" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="companyInfo.NIP" Label="NIP" MaxLength="20" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="companyInfo.REGON" Label="REGON" MaxLength="14" Margin="Margin.Dense" Variant="Variant.Outlined" />
                         </MudStack>
                     </MudExpansionPanel>
                     
@@ -58,8 +59,8 @@
                                 w umowach PDF i e-mailach potwierdzających rezerwację.
                                 SMS pozostaje wiadomością tekstową i korzysta z osobnych szablonów.
                             </MudAlert>
-                            <MudTextField @bind-Value="tenant.PrimaryColorHex" Label="Kolor główny (#RRGGBB)" HelperText="Np. #2F3C7E" Dense="true" Variant="Variant.Outlined" />
-                            <MudTextField @bind-Value="tenant.SecondaryColorHex" Label="Kolor dodatkowy (#RRGGBB)" HelperText="Np. #F96167" Dense="true" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="tenant.PrimaryColorHex" Label="Kolor główny (#RRGGBB)" HelperText="Np. #2F3C7E" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="tenant.SecondaryColorHex" Label="Kolor dodatkowy (#RRGGBB)" HelperText="Np. #F96167" Margin="Margin.Dense" Variant="Variant.Outlined" />
                             <MudText Typo="Typo.caption">Logo firmy (PNG/JPG/WebP)</MudText>
                             <InputFile OnChange="OnLogoSelected" accept="image/png,image/jpeg,image/webp" aria-label="Logo firmy" />
                             @if (!string.IsNullOrWhiteSpace(tenant.LogoUrl))
@@ -71,8 +72,8 @@
                     
                     <MudExpansionPanel Text="Szablony Email" Style="border-radius: 10px;">
                         <MudStack Spacing="2">
-                            <MudTextField @bind-Value="companyInfo.EmailThanksText" Label="Email - podziękowanie" Lines="2" Dense="true" Variant="Variant.Outlined" />
-                            <MudTextField @bind-Value="companyInfo.EmailReminderText" Label="Email - przypomnienie" Lines="2" Dense="true" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="companyInfo.EmailThanksText" Label="Email - podziękowanie" Lines="2" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="companyInfo.EmailReminderText" Label="Email - przypomnienie" Lines="2" Margin="Margin.Dense" Variant="Variant.Outlined" />
                         </MudStack>
                     </MudExpansionPanel>
                     
@@ -82,18 +83,15 @@
                                 SMSAPI.pl aktywne
                             </MudAlert>
                             <MudSwitch T="bool" 
-                                       Value="@companyInfo.SmsConfirmationEnabled" 
-                                       ValueChanged="@(v => { companyInfo.SmsConfirmationEnabled = v; StateHasChanged(); })"
+                                       @bind-Value="companyInfo.SmsConfirmationEnabled"
                                        Color="Color.Primary"
                                        Label="Potwierdzenie umowy" />
                             <MudSwitch T="bool" 
-                                       Value="@companyInfo.SmsThanksEnabled" 
-                                       ValueChanged="@(v => { companyInfo.SmsThanksEnabled = v; StateHasChanged(); })"
+                                       @bind-Value="companyInfo.SmsThanksEnabled"
                                        Color="Color.Primary"
                                        Label="Podziękowanie po zwrocie" />
                             <MudSwitch T="bool" 
-                                       Value="@companyInfo.SmsReminderEnabled" 
-                                       ValueChanged="@(v => { companyInfo.SmsReminderEnabled = v; StateHasChanged(); })"
+                                       @bind-Value="companyInfo.SmsReminderEnabled"
                                        Color="Color.Primary"
                                        Label="Przypomnienie o zwrocie" />
 
@@ -111,10 +109,10 @@
                     <MudExpansionPanel Text="Lokalizacja" Style="border-radius: 10px;">
                         <MudStack Spacing="2">
                             @* NXRE QA #6: edytowalne (auto-fill z mapy + manual edit) *@
-                            <MudTextField @bind-Value="companyInfo.City" Label="Miasto" Required="true" Dense="true" Variant="Variant.Outlined" HelperText="Auto-uzupełnione z mapy; możesz poprawić ręcznie." />
+                            <MudTextField @bind-Value="companyInfo.City" Label="Miasto" Required="true" Margin="Margin.Dense" Variant="Variant.Outlined" HelperText="Auto-uzupełnione z mapy; możesz poprawić ręcznie." />
                             @* Feedback #9: kod pocztowy — na umowie PDF *@
-                            <MudTextField @bind-Value="companyInfo.PostalCode" Label="Kod pocztowy" MaxLength="10" Dense="true" Variant="Variant.Outlined" HelperText="np. 60-001; auto-uzupełniony z mapy." />
-                            <MudSelect T="string" @bind-Value="companyInfo.Voivodeship" Label="Województwo" Required="true" Dense="true" Variant="Variant.Outlined">
+                            <MudTextField @bind-Value="companyInfo.PostalCode" Label="Kod pocztowy" MaxLength="10" Margin="Margin.Dense" Variant="Variant.Outlined" HelperText="np. 60-001; auto-uzupełniony z mapy." />
+                            <MudSelect T="string" @bind-Value="companyInfo.Voivodeship" Label="Województwo" Required="true" Margin="Margin.Dense" Variant="Variant.Outlined">
                                 @foreach (var v in _voivodeships)
                                 {
                                     <MudSelectItem Value="@v">@v</MudSelectItem>
@@ -133,10 +131,10 @@
                     
                     <MudExpansionPanel Text="Dodatkowe" Style="border-radius: 10px;">
                         <MudStack Spacing="2">
-                            <MudTextField @bind-Value="companyInfo.LegalForm" Label="Forma prawna" Dense="true" Variant="Variant.Outlined" />
-                            <MudTextField @bind-Value="companyInfo.OpeningHours" Label="Godziny otwarcia" Dense="true" Variant="Variant.Outlined" />
-                            <MudTextField @bind-Value="companyInfo.Description" Label="Opis" Lines="2" Dense="true" Variant="Variant.Outlined" />
-                            <MudTextField @bind-Value="companyInfo.ExtraInfo" Label="Dodatkowe info" Lines="2" Dense="true" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="companyInfo.LegalForm" Label="Forma prawna" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="companyInfo.OpeningHours" Label="Godziny otwarcia" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="companyInfo.Description" Label="Opis" Lines="2" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="companyInfo.ExtraInfo" Label="Dodatkowe info" Lines="2" Margin="Margin.Dense" Variant="Variant.Outlined" />
                         </MudStack>
                     </MudExpansionPanel>
                 </MudExpansionPanels>
@@ -175,7 +173,7 @@ else
         {
             <MudGrid Spacing="3">
                 <MudItem xs="12" md="6">
-                    <MudPaper Class="pa-4" Elevation="3" Style="border-radius: 16px;">
+                    <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Informacje podstawowe</MudText>
                         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
                             <MudText Typo="Typo.body2">
@@ -197,7 +195,7 @@ else
                 </MudItem>
                 
                 <MudItem xs="12" md="6">
-                    <MudPaper Class="pa-4" Elevation="3" Style="border-radius: 16px;">
+                    <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Personalizacja</MudText>
                         <MudStack Spacing="3">
                             <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
@@ -221,7 +219,7 @@ else
                 </MudItem>
                 
                 <MudItem xs="12" md="6">
-                    <MudPaper Class="pa-4" Elevation="3" Style="border-radius: 16px;">
+                    <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Szablony Email</MudText>
                         <MudStack Spacing="3">
                             <MudTextField @bind-Value="companyInfo.EmailThanksText" 
@@ -248,7 +246,7 @@ else
                 </MudItem>
                 
                 <MudItem xs="12" md="6">
-                    <MudPaper Class="pa-4" Elevation="3" Style="border-radius: 16px;">
+                    <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Ustawienia SMS</MudText>
                         <MudAlert Severity="Severity.Success" Dense="true" Class="mb-3">
                             <MudText Typo="Typo.body2">
@@ -257,18 +255,15 @@ else
                         </MudAlert>
                         <MudStack Spacing="3">
                             <MudSwitch T="bool" 
-                                       Value="@companyInfo.SmsConfirmationEnabled" 
-                                       ValueChanged="@(v => { companyInfo.SmsConfirmationEnabled = v; StateHasChanged(); })"
+                                       @bind-Value="companyInfo.SmsConfirmationEnabled"
                                        Color="Color.Primary"
                                        Label="Wysyłaj SMS z prośbą o potwierdzenie umowy" />
                             <MudSwitch T="bool" 
-                                       Value="@companyInfo.SmsThanksEnabled" 
-                                       ValueChanged="@(v => { companyInfo.SmsThanksEnabled = v; StateHasChanged(); })"
+                                       @bind-Value="companyInfo.SmsThanksEnabled"
                                        Color="Color.Primary"
                                        Label="Wysyłaj SMS z podziękowaniem po zwrocie" />
                             <MudSwitch T="bool" 
-                                       Value="@companyInfo.SmsReminderEnabled" 
-                                       ValueChanged="@(v => { companyInfo.SmsReminderEnabled = v; StateHasChanged(); })"
+                                       @bind-Value="companyInfo.SmsReminderEnabled"
                                        Color="Color.Primary"
                                        Label="Wysyłaj SMS z przypomnieniem o zwrocie" />
 
@@ -318,7 +313,7 @@ else
                 </MudItem>
                 
                 <MudItem xs="12">
-                    <MudPaper Class="pa-4" Elevation="3" Style="border-radius: 16px;">
+                    <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Regulamin wypożyczalni</MudText>
                         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
                             <MudText Typo="Typo.caption">
@@ -340,7 +335,7 @@ else
                 </MudItem>
                 
                 <MudItem xs="12">
-                    <MudPaper Class="pa-4" Elevation="3" Style="border-radius: 16px;">
+                    <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Dodatkowe informacje</MudText>
                         <MudTextField @bind-Value="companyInfo.ExtraInfo" 
                                       Label="Dodatkowe informacje" 
@@ -351,7 +346,7 @@ else
                 </MudItem>
                 
                 <MudItem xs="12">
-                    <MudPaper Class="pa-4" Elevation="3" Style="border-radius: 16px;">
+                    <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Lokalizacja wypożyczalni</MudText>
                         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
                             <MudText Typo="Typo.body2">
@@ -430,7 +425,7 @@ else
                 </MudItem>
                 
                 <MudItem xs="12">
-                    <MudPaper Class="pa-4" Elevation="2">
+                    <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <MudText Typo="Typo.h6" Class="mb-2">Asystent AI — tryb operacji zapisu</MudText>
                         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
                             Wybierz, czy asystent AI w Twojej wypożyczalni ma zawsze najpierw proponować zmianę i prosić o potwierdzenie, czy wykonywać polecenia zapisu automatycznie. Każda operacja trafia do dziennika audytu.
@@ -466,13 +461,15 @@ else
 <MudBreakpointProvider OnBreakpointChanged="OnBreakpointChanged" />
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     // ==================== BREAKPOINT ====================
     private bool _isMobile = false;
     
     private void OnBreakpointChanged(Breakpoint breakpoint)
     {
         _isMobile = breakpoint < Breakpoint.Md;
-        StateHasChanged();
     }
 
     // ==================== DATA ====================
@@ -499,7 +496,11 @@ else
             _tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
             
             if (_tenantId == Guid.Empty) {
-                var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning disable BL0013
+                var authState = AuthStateTask is not null
+                    ? await AuthStateTask
+                    : await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
                 var userPrincipal = authState.User;
                 if (userPrincipal?.Identity?.IsAuthenticated == true)
                 {
@@ -585,7 +586,6 @@ else
     {
         companyInfo.Lat = Math.Round(location.Lat, 6);
         companyInfo.Lon = Math.Round(location.Lon, 6);
-        StateHasChanged();
     }
 
     private void OnLocationDetailsChanged(LeafletMap.LocationDetails details)
@@ -602,7 +602,6 @@ else
         {
             companyInfo.Address = details.Address;
         }
-        StateHasChanged();
     }
 
     private void ClearLocation()
@@ -612,12 +611,11 @@ else
         companyInfo.City = null;
         companyInfo.PostalCode = null;
         companyInfo.Voivodeship = null;
-        StateHasChanged();
     }
 
     private async Task Save()
     {
-        if (tenant == null) return;
+        if (tenant == null || companyInfo == null) return;
 
         var normalizedPrimary = BrandColor.NormalizeHex(tenant.PrimaryColorHex);
         if (!string.IsNullOrWhiteSpace(tenant.PrimaryColorHex) && normalizedPrimary is null)
@@ -643,18 +641,15 @@ else
         }
 
         // NXRE QA #7: blokada zapisu bez Miasto/Województwo
-        if (companyInfo != null)
+        if (string.IsNullOrWhiteSpace(companyInfo.City))
         {
-            if (string.IsNullOrWhiteSpace(companyInfo.City))
-            {
-                Snackbar.Add("Uzupełnij pole Miasto — wybierz lokalizację na mapie lub wpisz ręcznie.", Severity.Warning);
-                return;
-            }
-            if (string.IsNullOrWhiteSpace(companyInfo.Voivodeship))
-            {
-                Snackbar.Add("Wybierz województwo z listy.", Severity.Warning);
-                return;
-            }
+            Snackbar.Add("Uzupełnij pole Miasto — wybierz lokalizację na mapie lub wpisz ręcznie.", Severity.Warning);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(companyInfo.Voivodeship))
+        {
+            Snackbar.Add("Wybierz województwo z listy.", Severity.Warning);
+            return;
         }
 
         isSaving = true;
@@ -823,10 +818,5 @@ else
         public string? EmailReminderText2 { get; set; }
         public string? EmailReminderText3 { get; set; }
         public string? RegulationsText { get; set; }
-    }
-
-    private class LogoResponse 
-    { 
-        public string? logoUrl { get; set; } 
     }
 }

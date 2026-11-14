@@ -17,6 +17,8 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject UserManager<ApplicationUser> UserManager
 
+<PageTitle>Obsługa sprzętu — RentSpot</PageTitle>
+
 @if (_isMobile)
 {
     @* ==================== MOBILE UI ==================== *@
@@ -27,12 +29,14 @@
                 <MudText Typo="Typo.h6" Style="font-weight: 700;">Obsługa sprzętu</MudText>
                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
                                Color="Color.Inherit" 
+                               title="Odśwież"
+                               aria-label="Odśwież"
                                OnClick="LoadData" />
             </div>
         </MudPaper>
 
         @* Taby mobilne *@
-        <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-2" Style="border-radius: 12px;" Class="rs-handling-tabs">
+        <MudTabs Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-2" Style="border-radius: 12px;" Class="rs-handling-tabs">
             <MudTabPanel Text="Wydanie" Icon="@Icons.Material.Filled.Output" BadgeData="@_toIssueCount" BadgeColor="Color.Warning">
                 @if (_toIssueRentals == null)
                 {
@@ -40,14 +44,15 @@
                 }
                 else if (!_toIssueRentals.Any())
                 {
-                    <MudAlert Severity="Severity.Success" Dense="true">✓ Brak do wydania</MudAlert>
+                    <MudAlert Severity="Severity.Success" Dense="true">Brak wypożyczeń do wydania</MudAlert>
                 }
                 else
                 {
                     <MudStack Spacing="1">
                         @foreach (var rental in _toIssueRentals)
                         {
-                            <MudCard Elevation="2" Style="border-radius: 10px; border-left: 3px solid #ff9800;">
+                            var mobileBlockReason = SportRental.Admin.Services.Guards.RentalGuards.GetIssueBlockReason(rental);
+                            <MudCard Elevation="0" Outlined="true" Style="border-radius: 10px; border-left: 3px solid #D97706;">
                                 <MudCardContent Class="pa-2">
                                     <div class="d-flex align-center gap-2">
                                         <MudAvatar Color="Color.Warning" Size="Size.Medium">
@@ -66,9 +71,18 @@
                                                 @string.Join(", ", rental.Items.Select(i => $"{i.Product?.Name} x{i.Quantity}").Take(2))
                                                 @if (rental.Items.Count > 2) { <text>...</text> }
                                             </MudText>
+                                            @if (mobileBlockReason is not null)
+                                            {
+                                                <MudText Typo="Typo.caption" Color="Color.Warning" Class="d-block mt-1">
+                                                    @mobileBlockReason
+                                                </MudText>
+                                            }
                                         </div>
                                         <MudIconButton Icon="@Icons.Material.Filled.Output" 
                                                        Color="Color.Success" 
+                                                       Disabled="@(mobileBlockReason is not null)"
+                                                       title="@(mobileBlockReason ?? "Wydaj sprzęt")"
+                                                       aria-label="Wydaj sprzęt"
                                                        OnClick="() => IssueEquipment(rental)" />
                                     </div>
                                 </MudCardContent>
@@ -85,7 +99,7 @@
                 }
                 else if (!_toReturnRentals.Any())
                 {
-                    <MudAlert Severity="Severity.Success" Dense="true">✓ Brak do zwrotu</MudAlert>
+                    <MudAlert Severity="Severity.Success" Dense="true">Brak wypożyczeń do zwrotu</MudAlert>
                 }
                 else
                 {
@@ -93,7 +107,7 @@
                         @foreach (var rental in _toReturnRentals)
                         {
                             var isOverdue = rental.EndDateUtc < DateTime.UtcNow;
-                            <MudCard Elevation="2" Style="@($"border-radius: 10px; border-left: 3px solid {(isOverdue ? "#f44336" : "#4caf50")};")">
+                            <MudCard Elevation="0" Outlined="true" Style="@($"border-radius: 10px; border-left: 3px solid {(isOverdue ? "#DC2626" : "#059669")};")">
                                 <MudCardContent Class="pa-2">
                                     <div class="d-flex align-center gap-2">
                                         <MudAvatar Color="@(isOverdue ? Color.Error : Color.Success)" Size="Size.Medium">
@@ -120,6 +134,8 @@
                                         </div>
                                         <MudIconButton Icon="@Icons.Material.Filled.Input" 
                                                        Color="@(isOverdue ? Color.Error : Color.Primary)" 
+                                                       title="Przyjmij zwrot"
+                                                       aria-label="Przyjmij zwrot"
                                                        OnClick="() => ReturnEquipment(rental)" />
                                     </div>
                                 </MudCardContent>
@@ -143,7 +159,7 @@
                     <MudStack Spacing="1">
                         @foreach (var rental in _historyRentals.Take(20))
                         {
-                            <MudCard Elevation="1" Style="border-radius: 8px;">
+                            <MudCard Elevation="0" Outlined="true" Style="border-radius: 8px;">
                                 <MudCardContent Class="pa-2">
                                     <div class="d-flex align-center gap-2">
                                         <MudAvatar Color="@GetStatusColor(rental.Status)" Size="Size.Small">
@@ -184,7 +200,7 @@ else
             </MudStack>
         </MudPaper>
 
-        <MudTabs Elevation="4" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-6" Style="border-radius: 16px;" Class="rs-handling-tabs">
+        <MudTabs Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-6" Style="border-radius: 12px;" Class="rs-handling-tabs">
             <MudTabPanel Text="Do wydania" Icon="@Icons.Material.Filled.Output" BadgeData="@_toIssueCount" BadgeColor="Color.Warning">
                 <MudText Typo="Typo.h6" Class="mb-4">
                     <MudIcon Icon="@Icons.Material.Filled.Output" Class="mr-2" />
@@ -263,21 +279,33 @@ else
                                                 </MudText>
                                                 <MudText Typo="Typo.body2">
                                                     <MudIcon Icon="@Icons.Material.Filled.Payment" Size="Size.Small" />
-                                                    Płatność: <strong>@rental.PaymentStatus</strong>
+                                                    Płatność: <strong>@FormatPaymentStatus(rental)</strong>
                                                 </MudText>
                                             </MudStack>
                                         </MudItem>
                                         
                                         <MudItem xs="12" md="3">
-                                            <MudButton Variant="Variant.Filled" 
-                                                       Color="Color.Success" 
-                                                       StartIcon="@Icons.Material.Filled.Output"
-                                                       OnClick="() => IssueEquipment(rental)"
-                                                       FullWidth="true"
-                                                       Size="Size.Large"
-                                                       Class="rounded-lg">
-                                                Wydaj sprzęt
-                                            </MudButton>
+                                            @{
+                                                var desktopBlockReason = SportRental.Admin.Services.Guards.RentalGuards.GetIssueBlockReason(rental);
+                                            }
+                                            <MudStack Spacing="1">
+                                                <MudButton Variant="Variant.Filled" 
+                                                           Color="Color.Success" 
+                                                           StartIcon="@Icons.Material.Filled.Output"
+                                                           Disabled="@(desktopBlockReason is not null)"
+                                                           OnClick="() => IssueEquipment(rental)"
+                                                           FullWidth="true"
+                                                           Size="Size.Large"
+                                                           Class="rounded-lg">
+                                                    Wydaj sprzęt
+                                                </MudButton>
+                                                @if (desktopBlockReason is not null)
+                                                {
+                                                    <MudText Typo="Typo.caption" Color="Color.Warning">
+                                                        @desktopBlockReason
+                                                    </MudText>
+                                                }
+                                            </MudStack>
                                         </MudItem>
                                     </MudGrid>
                                 </MudCardContent>
@@ -423,6 +451,8 @@ else
                             <MudTd>
                                 <MudIconButton Icon="@(_expandedRows.Contains(context.Id) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                                                Size="Size.Small"
+                                               title="Rozwiń pozycje"
+                                               aria-label="Rozwiń pozycje"
                                                OnClick="@(() => ToggleHistoryRow(context.Id))" />
                             </MudTd>
                             <MudTd>@(context.Customer?.FullName ?? "-")</MudTd>
@@ -497,13 +527,15 @@ else
 <MudBreakpointProvider OnBreakpointChanged="OnBreakpointChanged" />
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     // ==================== BREAKPOINT ====================
     private bool _isMobile = false;
     
     private void OnBreakpointChanged(Breakpoint breakpoint)
     {
         _isMobile = breakpoint < Breakpoint.Md;
-        StateHasChanged();
     }
 
     // ==================== DATA ====================
@@ -532,7 +564,11 @@ else
         _tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
         if (_tenantId == Guid.Empty)
         {
-            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning disable BL0013
+            var authState = AuthStateTask is not null
+                ? await AuthStateTask
+                : await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
             var user = await UserManager.GetUserAsync(authState.User);
             _tenantId = user?.TenantId ?? Guid.Empty;
         }
@@ -540,15 +576,18 @@ else
         
         var now = DateTime.UtcNow;
         
-        _toIssueRentals = await db.Rentals
+        var candidateToIssue = await db.Rentals
             .Include(r => r.Customer)
             .Include(r => r.Items).ThenInclude(i => i.Product)
             .Where(r => r.TenantId == _tenantId)
             .Where(r => r.Status == RentalStatus.Confirmed || r.Status == RentalStatus.Pending)
             .Where(r => r.IssuedAtUtc == null)
-            .OrderBy(r => r.StartDateUtc)
             .ToListAsync();
-        _toIssueCount = _toIssueRentals.Count;
+        _toIssueRentals = candidateToIssue
+            .OrderByDescending(SportRental.Admin.Services.Guards.RentalGuards.CanIssue)
+            .ThenBy(r => r.StartDateUtc)
+            .ToList();
+        _toIssueCount = _toIssueRentals.Count(SportRental.Admin.Services.Guards.RentalGuards.CanIssue);
         
         _toReturnRentals = await db.Rentals
             .Include(r => r.Customer)
@@ -629,6 +668,16 @@ else
         RentalSource.InStore => "W sklepie",
         _ => "Nieznane"
     };
+
+    private static string FormatPaymentStatus(Rental rental)
+    {
+        if (SportRental.Admin.Services.Guards.RentalGuards.IsRentalPaid(rental))
+            return "Opłacono";
+        if (SportRental.Admin.Services.Guards.RentalGuards.HasAnyPayment(rental) ||
+            SportRental.Admin.Services.Guards.RentalGuards.IsDepositCollected(rental))
+            return "Częściowo / kaucja";
+        return "Do zapłaty";
+    }
 
     // Priorytet zwrotu na podstawie godzin do EndDateUtc (Maciej: zielony/pomarańczowy/czerwony).
     private (string Label, Color Color) GetReturnPriority(Rental r)

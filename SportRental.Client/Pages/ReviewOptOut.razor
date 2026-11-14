@@ -2,13 +2,12 @@
 @rendermode @(new InteractiveAutoRenderMode(prerender: false))
 @using MudBlazor
 @inject HttpClient Http
-@inject NavigationManager Nav
 
 <PageTitle>Rezygnacja z e-maili o opinie — RentSpot</PageTitle>
 <ClientMudProviders />
 
 <MudContainer MaxWidth="MaxWidth.Small" Class="mt-8">
-    <MudPaper Class="pa-6 text-center" Elevation="2">
+    <MudPaper Class="pa-6 text-center rounded-xl" Elevation="0" Outlined="true">
         @if (_isLoading)
         {
             <MudProgressCircular Indeterminate="true" Size="Size.Large" Class="mb-3" />

@@ -1,10 +1,7 @@
 @page "/Account/RegisterEmployee"
 
 @using System.ComponentModel.DataAnnotations
-@using System.Text
-@using System.Text.Encodings.Web
 @using Microsoft.AspNetCore.Identity
-@using Microsoft.AspNetCore.WebUtilities
 @using Microsoft.EntityFrameworkCore
 @using SportRental.Infrastructure.Data
 @using SportRental.Infrastructure.Domain
@@ -20,348 +17,151 @@
 
 <PageTitle>Rejestracja pracownika — RentSpot</PageTitle>
 
-<div class="register-employee-container">
-    <div class="register-card">
-        <div class="register-header">
-            <div class="logo-icon">
-                <svg viewBox="0 0 100 100" width="60" height="60" xmlns="http://www.w3.org/2000/svg">
+<div class="auth-page">
+    <div class="auth-card auth-card-wide">
+        <div class="auth-brand-accent"></div>
+
+        <div class="auth-logo">
+            <div class="auth-logo-icon">
+                <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
                     <circle cx="50" cy="50" r="48" fill="#F96167" />
                     <text x="50" y="72" font-family="Inter, system-ui, sans-serif" font-size="64" font-weight="900" text-anchor="middle" fill="#FFFFFF">R</text>
                 </svg>
             </div>
-            <h1>RentSpot<span style="color:#F96167">.</span></h1>
-            <p>Rejestracja pracownika</p>
+            <h1 class="auth-title">RentSpot<span style="color:#F96167">.</span></h1>
+            <p class="auth-subtitle">Rejestracja pracownika wypożyczalni</p>
         </div>
 
         @if (invitation == null)
         {
-            <div class="error-state">
-                <div class="error-icon">❌</div>
-                <h2>Nieprawidłowy lub wygasły link</h2>
-                <p>@errorMessage</p>
-                <a href="/Account/Login" class="btn-link">Przejdź do logowania</a>
+            <div class="auth-alert auth-alert-error">
+                <svg class="auth-alert-icon" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+                </svg>
+                <div>
+                    <strong>Nieprawidłowy lub wygasły link</strong><br />
+                    @errorMessage
+                </div>
             </div>
+            <a href="/Account/Login" class="auth-button-secondary" style="width: 100%;">Przejdź do logowania</a>
         }
         else if (isRegistered)
         {
-            <div class="success-state">
-                <div class="success-icon">🎉</div>
-                <h2>Konto utworzone!</h2>
-                <p>Zostałeś dodany jako pracownik wypożyczalni <strong>@tenantName</strong>.</p>
-                <p>Za chwilę zostaniesz przekierowany do panelu...</p>
-                <a href="/" class="btn-primary">Przejdź do panelu</a>
+            <div class="auth-logged-in">
+                <div class="auth-logged-in-icon">
+                    <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                    </svg>
+                </div>
+                <p class="auth-logged-in-text">
+                    Zostałeś dodany jako pracownik wypożyczalni <strong>@tenantName</strong>.
+                </p>
+                <a href="/dashboard" class="auth-submit">Przejdź do panelu</a>
             </div>
         }
         else
         {
-            <div class="invite-info">
-                <div class="invite-badge">✨ Zaproszenie aktywne</div>
+            <div class="auth-invite-banner">
+                <div class="auth-invite-badge">Zaproszenie aktywne</div>
                 <p>Wypożyczalnia: <strong>@tenantName</strong></p>
-                <p class="invite-email">Email: <strong>@invitation.Email</strong></p>
-                <p class="invite-role">Rola: <strong>@invitation.Role</strong></p>
+                <p>Email: <strong>@invitation.Email</strong></p>
+                <p>Rola: <strong>@invitation.Role</strong></p>
             </div>
 
-            <EditForm Model="Input" asp-route-returnUrl="@ReturnUrl" method="post" OnValidSubmit="RegisterUser" FormName="register-employee">
+            @if (!string.IsNullOrEmpty(registerError))
+            {
+                <div class="auth-alert auth-alert-error">
+                    <svg class="auth-alert-icon" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+                    </svg>
+                    <span>@registerError</span>
+                </div>
+            }
+
+            <EditForm Model="Input" asp-route-returnUrl="@ReturnUrl" method="post" OnValidSubmit="RegisterUser" FormName="register-employee" class="auth-form">
                 <DataAnnotationsValidator />
-                
-                <div class="form-group">
-                    <label for="full-name">Imię i nazwisko *</label>
-                    <InputText id="full-name" @bind-Value="Input.FullName" class="form-input" placeholder="Jan Kowalski" />
-                    <ValidationMessage For="() => Input.FullName" class="validation-message" />
+
+                <div class="auth-field">
+                    <label class="auth-label" for="full-name">Imię i nazwisko *</label>
+                    <InputText id="full-name" @bind-Value="Input.FullName" class="auth-input no-icon" placeholder="Jan Kowalski" />
+                    <ValidationMessage For="() => Input.FullName" />
                 </div>
 
-                <div class="form-group">
-                    <label for="email">Email</label>
-                    <InputText id="email" @bind-Value="Input.Email" class="form-input" disabled="true" />
+                <div class="auth-field">
+                    <label class="auth-label" for="email">Email</label>
+                    <InputText id="email" @bind-Value="Input.Email" class="auth-input no-icon" type="email" readonly />
                 </div>
 
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="password">Hasło *</label>
-                        <InputText id="password" type="password" @bind-Value="Input.Password" class="form-input" placeholder="Min. 8 znaków" />
-                        <ValidationMessage For="() => Input.Password" class="validation-message" />
+                <div class="auth-row-2col">
+                    <div class="auth-field">
+                        <label class="auth-label" for="password">Hasło *</label>
+                        <div class="auth-input-wrap">
+                            <InputText id="password" type="password" @bind-Value="Input.Password" class="auth-input no-icon auth-input-password" placeholder="Min. 8 znaków" autocomplete="new-password" />
+                            <button type="button" class="auth-password-toggle" aria-label="Pokaż/ukryj hasło"
+                                    onclick="(function(b){var i=document.getElementById('password');i.type=i.type==='password'?'text':'password';b.classList.toggle('shown');})(this)">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            </button>
+                        </div>
+                        <ValidationMessage For="() => Input.Password" />
                     </div>
-                    <div class="form-group">
-                        <label for="confirm-password">Potwierdź hasło *</label>
-                        <InputText id="confirm-password" type="password" @bind-Value="Input.ConfirmPassword" class="form-input" placeholder="Powtórz hasło" />
-                        <ValidationMessage For="() => Input.ConfirmPassword" class="validation-message" />
+                    <div class="auth-field">
+                        <label class="auth-label" for="confirm-password">Potwierdź hasło *</label>
+                        <div class="auth-input-wrap">
+                            <InputText id="confirm-password" type="password" @bind-Value="Input.ConfirmPassword" class="auth-input no-icon auth-input-password" placeholder="Powtórz hasło" autocomplete="new-password" />
+                            <button type="button" class="auth-password-toggle" aria-label="Pokaż/ukryj hasło"
+                                    onclick="(function(b){var i=document.getElementById('confirm-password');i.type=i.type==='password'?'text':'password';b.classList.toggle('shown');})(this)">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            </button>
+                        </div>
+                        <ValidationMessage For="() => Input.ConfirmPassword" />
                     </div>
                 </div>
 
-                <div class="form-group">
-                    <label for="phone">Telefon kontaktowy</label>
-                    <InputText id="phone" @bind-Value="Input.PhoneNumber" class="form-input" placeholder="+48 123 456 789" />
-                </div>
-
-                <div class="form-group">
-                    <label for="city">Miasto</label>
-                    <InputText id="city" @bind-Value="Input.City" class="form-input" placeholder="Warszawa" />
-                </div>
-
-                @if (!string.IsNullOrEmpty(registerError))
-                {
-                    <div class="error-message">
-                        @registerError
+                <div class="auth-row-2col">
+                    <div class="auth-field">
+                        <label class="auth-label" for="phone">Telefon kontaktowy</label>
+                        <InputText id="phone" @bind-Value="Input.PhoneNumber" class="auth-input no-icon" placeholder="+48 123 456 789" />
+                        <ValidationMessage For="() => Input.PhoneNumber" />
                     </div>
-                }
+                    <div class="auth-field">
+                        <label class="auth-label" for="city">Miasto</label>
+                        <InputText id="city" @bind-Value="Input.City" class="auth-input no-icon" placeholder="Warszawa" />
+                    </div>
+                </div>
 
-                <button type="submit" class="btn-submit" disabled="@isSubmitting">
+                <button type="submit" class="auth-submit" disabled="@isSubmitting">
                     @if (isSubmitting)
                     {
-                        <span class="spinner"></span>
+                        <span class="auth-spinner"></span>
                         <span>Tworzenie konta...</span>
                     }
                     else
                     {
-                        <span>🚀 Utwórz konto pracownika</span>
+                        <span>Utwórz konto pracownika</span>
                     }
                 </button>
             </EditForm>
 
-            <div class="form-footer">
-                <p>Masz już konto? <a href="/Account/Login">Zaloguj się</a></p>
+            <div class="auth-links">
+                <a href="/Account/Login" class="auth-link auth-link-primary" style="justify-content: center;">
+                    Masz już konto? Zaloguj się
+                </a>
             </div>
         }
+
+        <div class="auth-footer">
+            &copy; @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.
+        </div>
     </div>
 </div>
-
-<style>
-    .register-employee-container {
-        min-height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: linear-gradient(135deg, #1F2A5C 0%, #2F3C7E 50%, #F96167 100%);
-        padding: 20px;
-    }
-
-    .register-card {
-        background: white;
-        border-radius: 20px;
-        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-        max-width: 520px;
-        width: 100%;
-        padding: 40px;
-        animation: slideUp 0.5s ease-out;
-    }
-
-    @@keyframes slideUp {
-        from { opacity: 0; transform: translateY(30px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
-
-    .register-header {
-        text-align: center;
-        margin-bottom: 30px;
-    }
-
-    .logo-icon {
-        font-size: 48px;
-        margin-bottom: 10px;
-    }
-
-    .register-header h1 {
-        font-size: 28px;
-        font-weight: 700;
-        color: #1f2937;
-        margin: 0 0 5px 0;
-    }
-
-    .register-header p {
-        color: #6b7280;
-        margin: 0;
-    }
-
-    .invite-info {
-        background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-        border: 1px solid #86efac;
-        border-radius: 12px;
-        padding: 16px;
-        margin-bottom: 24px;
-        text-align: center;
-    }
-
-    .invite-badge {
-        display: inline-block;
-        background: #10b981;
-        color: white;
-        padding: 4px 12px;
-        border-radius: 20px;
-        font-size: 12px;
-        font-weight: 600;
-        margin-bottom: 8px;
-    }
-
-    .invite-info p {
-        margin: 4px 0;
-        color: #166534;
-    }
-
-    .invite-email, .invite-role {
-        font-size: 14px;
-    }
-
-    .form-group {
-        margin-bottom: 20px;
-    }
-
-    .form-row {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 16px;
-    }
-
-    @@media (max-width: 500px) {
-        .form-row {
-            grid-template-columns: 1fr;
-        }
-    }
-
-    .form-group label {
-        display: block;
-        font-weight: 600;
-        color: #374151;
-        margin-bottom: 6px;
-        font-size: 14px;
-    }
-
-    .form-input {
-        width: 100%;
-        padding: 12px 16px;
-        border: 2px solid #e5e7eb;
-        border-radius: 10px;
-        font-size: 16px;
-        transition: all 0.2s;
-        box-sizing: border-box;
-    }
-
-    .form-input:focus {
-        outline: none;
-        border-color: #10b981;
-        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
-    }
-
-    .form-input:disabled {
-        background: #f3f4f6;
-        color: #6b7280;
-    }
-
-    .validation-message {
-        color: #dc2626;
-        font-size: 12px;
-        margin-top: 4px;
-    }
-
-    .error-message {
-        background: #fef2f2;
-        border: 1px solid #fecaca;
-        color: #dc2626;
-        padding: 12px;
-        border-radius: 8px;
-        margin-bottom: 16px;
-        font-size: 14px;
-    }
-
-    .btn-submit {
-        width: 100%;
-        padding: 14px 24px;
-        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-        color: white;
-        border: none;
-        border-radius: 10px;
-        font-size: 16px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all 0.2s;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-    }
-
-    .btn-submit:hover:not(:disabled) {
-        transform: translateY(-2px);
-        box-shadow: 0 10px 20px rgba(16, 185, 129, 0.3);
-    }
-
-    .btn-submit:disabled {
-        opacity: 0.7;
-        cursor: not-allowed;
-    }
-
-    .spinner {
-        width: 20px;
-        height: 20px;
-        border: 2px solid rgba(255,255,255,0.3);
-        border-top-color: white;
-        border-radius: 50%;
-        animation: spin 0.8s linear infinite;
-    }
-
-    @@keyframes spin {
-        to { transform: rotate(360deg); }
-    }
-
-    .form-footer {
-        text-align: center;
-        margin-top: 24px;
-        color: #6b7280;
-        font-size: 14px;
-    }
-
-    .form-footer a {
-        color: #10b981;
-        font-weight: 600;
-        text-decoration: none;
-    }
-
-    .error-state, .success-state {
-        text-align: center;
-        padding: 20px;
-    }
-
-    .error-icon, .success-icon {
-        font-size: 64px;
-        margin-bottom: 16px;
-    }
-
-    .error-state h2, .success-state h2 {
-        color: #1f2937;
-        margin: 0 0 12px 0;
-    }
-
-    .error-state p, .success-state p {
-        color: #6b7280;
-        margin: 0 0 20px 0;
-    }
-
-    .btn-link, .btn-primary {
-        display: inline-block;
-        padding: 12px 24px;
-        border-radius: 8px;
-        text-decoration: none;
-        font-weight: 600;
-        transition: all 0.2s;
-    }
-
-    .btn-link {
-        background: #f3f4f6;
-        color: #374151;
-    }
-
-    .btn-primary {
-        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-        color: white;
-    }
-</style>
 
 @code {
     private EmployeeInvitation? invitation;
     private string? tenantName;
     private string? errorMessage;
     private string? registerError;
-    private bool isSubmitting = false;
-    private bool isRegistered = false;
+    private bool isSubmitting;
+    private bool isRegistered;
 
     [SupplyParameterFromQuery]
     private string? Token { get; set; }
@@ -370,10 +170,12 @@
     private string? ReturnUrl { get; set; }
 
     [SupplyParameterFromForm]
-    private InputModel Input { get; set; } = new();
+    private InputModel Input { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
     {
+        Input ??= new();
+
         if (string.IsNullOrEmpty(Token))
         {
             errorMessage = "Brak tokenu zaproszenia w linku.";
@@ -381,10 +183,9 @@
         }
 
         var tokenTrimmed = Token.Trim();
-        
+
         await using var db = await DbFactory.CreateDbContextAsync();
-        
-        // Find invitation without tenant filter
+
         invitation = await db.EmployeeInvitations
             .IgnoreQueryFilters()
             .AsNoTracking()
@@ -410,19 +211,22 @@
             return;
         }
 
-        // Get tenant name
         var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == invitation.TenantId);
         tenantName = tenant?.Name ?? "Nieznana wypożyczalnia";
 
-        // Pre-fill form
+        // Adres e-mail wymuszamy z zaproszenia; imię i nazwisko wypełniamy tylko wtedy,
+        // gdy użytkownik nie przesłał własnej wartości w formularzu POST.
         Input.Email = invitation.Email;
-        Input.FullName = invitation.FullName ?? "";
+        if (string.IsNullOrWhiteSpace(Input.FullName))
+        {
+            Input.FullName = invitation.FullName ?? "";
+        }
     }
 
     public async Task RegisterUser()
     {
         if (invitation == null) return;
-        
+
         isSubmitting = true;
         registerError = null;
 
@@ -431,17 +235,13 @@
             await using var db = await DbFactory.CreateDbContextAsync();
             db.SetTenant(invitation.TenantId);
 
-            // Check if user already exists
             var existingUser = await UserManager.FindByEmailAsync(Input.Email);
             ApplicationUser user;
-            bool userCreated = false;
 
             if (existingUser != null)
             {
-                // User exists - just add to tenant and role
                 user = existingUser;
-                
-                // Update tenant if needed
+
                 if (user.TenantId != invitation.TenantId)
                 {
                     user.TenantId = invitation.TenantId;
@@ -450,7 +250,6 @@
             }
             else
             {
-                // Create new user
                 user = new ApplicationUser
                 {
                     UserName = Input.Email,
@@ -467,16 +266,13 @@
                     registerError = string.Join(", ", result.Errors.Select(e => e.Description));
                     return;
                 }
-                userCreated = true;
             }
 
-            // Ensure Employee role exists
             if (!await RoleManager.RoleExistsAsync(RoleNames.Employee))
             {
                 await RoleManager.CreateAsync(new IdentityRole<Guid> { Name = RoleNames.Employee, NormalizedName = RoleNames.Employee.ToUpperInvariant() });
             }
 
-            // Add Employee and Client roles
             if (!await UserManager.IsInRoleAsync(user, RoleNames.Employee))
             {
                 await UserManager.AddToRoleAsync(user, RoleNames.Employee);
@@ -486,7 +282,6 @@
                 await UserManager.AddToRoleAsync(user, RoleNames.Client);
             }
 
-            // Create Employee record
             var employee = new Employee
             {
                 Id = Guid.NewGuid(),
@@ -502,7 +297,6 @@
             };
             db.Employees.Add(employee);
 
-            // Add TenantUser record
             var existingTenantUser = await db.TenantUsers.FirstOrDefaultAsync(tu => tu.TenantId == invitation.TenantId && tu.UserId == user.Id);
             if (existingTenantUser == null)
             {
@@ -516,7 +310,6 @@
                 });
             }
 
-            // Mark invitation as used
             var invitationToUpdate = await db.EmployeeInvitations.IgnoreQueryFilters().FirstAsync(i => i.Id == invitation.Id);
             invitationToUpdate.IsUsed = true;
             invitationToUpdate.UsedAtUtc = DateTime.UtcNow;
@@ -528,11 +321,7 @@
 
             isRegistered = true;
 
-            // Auto sign in
             await SignInManager.SignInAsync(user, isPersistent: false);
-
-            // Redirect after delay
-            await Task.Delay(2000);
             NavigationManager.NavigateTo("/dashboard", true);
         }
         catch (Exception ex)

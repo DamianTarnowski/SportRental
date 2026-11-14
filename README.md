@@ -4,16 +4,16 @@
 
 ### *Enterprise-Grade Multi-Tenant Sport Equipment Rental Platform*
 
-**Engineered with \.NET 10 • Blazor • Azure • Stripe**
+**Engineered with .NET 11 • Blazor Web App (InteractiveAuto + SSR) • Azure • Stripe**
 
 ---
 
-[![\.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
-[![Blazor](https://img.shields.io/badge/Blazor-Server%20%2B%20WASM-512BD4?style=for-the-badge&logo=blazor&logoColor=white)](https://learn.microsoft.com/aspnet/core/blazor/)
+[![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![Blazor](https://img.shields.io/badge/Blazor-Web%20App%20(Auto%20%2B%20SSR)-512BD4?style=for-the-badge&logo=blazor&logoColor=white)](https://learn.microsoft.com/aspnet/core/blazor/)
 [![Azure](https://img.shields.io/badge/Azure-Key%20Vault%20%2B%20Blob-0078D4?style=for-the-badge&logo=microsoft-azure&logoColor=white)](https://azure.microsoft.com/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14%2B-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17%2B-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 
-[![Tests](https://img.shields.io/badge/tests-315%2B%20automated-00C853?style=for-the-badge&logo=checkmarx&logoColor=white)](#-testing--quality)
+[![Tests](https://img.shields.io/badge/tests-810%2B%20automated-00C853?style=for-the-badge&logo=checkmarx&logoColor=white)](#-testing--quality)
 [![License](https://img.shields.io/badge/license-Proprietary-red?style=for-the-badge&logo=bookstack&logoColor=white)](#-license)
 [![Status](https://img.shields.io/badge/status-production%20ready-00C853?style=for-the-badge&logo=statuspage&logoColor=white)](#-project-status)
 
@@ -23,7 +23,7 @@
 
 ## 🚀 **Quick Overview**
 
-> **SportRental** is a **production-ready, enterprise-grade** multi-tenant platform for sport equipment rental businesses. Built with cutting-edge \.NET 10 technologies, it features complete **Stripe payment integration**, **Azure cloud services**, **automated PDF contracts**, and a stunning **Blazor UI**.
+> **SportRental** is a **production-ready, enterprise-grade** multi-tenant platform for sport equipment rental businesses. Built on **.NET 11** and a unified **Blazor Web App** (`InteractiveAuto` + Static SSR + `InteractiveServer`), it features complete **Stripe payment integration**, **Azure cloud services**, **automated PDF contracts**, **Ziarno AI assistant**, and WCAG AA accessible **RentSpot UI**.
 
 ### **🎯 Perfect For:**
 - 🏂 Ski & Snowboard Rental Shops
@@ -41,48 +41,45 @@
 <td width="50%">
 
 ### 🏢 **Multi-Tenant Architecture**
-- ✅ Complete tenant isolation
-- ✅ Per-tenant databases & storage
-- ✅ Custom branding per tenant
+- ✅ Complete fail-closed tenant isolation (`ApplicationDbContext`)
+- ✅ Per-tenant branding, settings & AI write modes
+- ✅ Isolated ephemeral Demo sandboxes (`/Account/Demo`)
 - ✅ Scalable to 1000+ tenants
 
 ### 💳 **Payment Integration**
-- ✅ **Stripe** sandbox & production
-- ✅ Payment intents with deposits
-- ✅ Webhook handling
-- ✅ Automatic refunds
-- ✅ Multi-currency support
+- ✅ **Stripe** Checkout Sessions & PaymentIntents
+- ✅ Deposits, damage settlement & automatic refunds
+- ✅ External Stripe calls strictly outside DB locks (`40001` retry)
+- ✅ Signed webhook verification
 
 ### 📄 **Document Generation**
-- ✅ Professional PDF contracts
-- ✅ Barcode (Code 128) integration (QR deprecated)
-- ✅ Company branding
-- ✅ Digital signatures ready
+- ✅ Professional PDF contracts & VAT invoices (QuestPDF)
+- ✅ Barcode (Code 128) integration (QR disabled in UI)
+- ✅ Company branding & custom contract templates
+- ✅ Secure time-limited contract download links
 
 </td>
 <td width="50%">
 
-### 🎨 **Modern UI/UX**
-- ✅ Blazor Server admin panel
-- ✅ Blazor WASM client app
-- ✅ MudBlazor & TailwindCSS
-- ✅ **📱 Mobile-First Dual UI** - osobne widoki mobile/desktop
-- ✅ **🌙 Dark Mode** - przełącznik motywu
+### 🎨 **Modern UI/UX (RentSpot Design System v2)**
+- ✅ Unified **Blazor Web App** (`InteractiveServer` Admin + `InteractiveAuto` Marketplace + Static SSR)
+- ✅ MudBlazor `8.15` & TailwindCSS (Coral `#C83645` + Deep Navy `#1B2350`, WCAG AA)
+- ✅ **📱 Mobile-First Dual UI** - dedykowane widoki mobile/desktop bez przepełnienia poziomego
+- ✅ **🌙 Dark Mode** - pełna spójność Light & Dark w panelu partnera i marketplace
 - ✅ **🗺️ Mapa Leaflet** - interaktywna mapa wypożyczalni
-- ✅ Real-time updates with SignalR
+- ✅ Real-time updates with SignalR (tenant-isolated groups)
+- ✅ **🤖 Ziarno AI Assistant** - czat tekstowy, asystent katalogu i głos realtime (`Suggest` / `AutoExecute`)
 
 ### 🔒 **Enterprise Security**
-- ✅ **Azure Key Vault** integration
-- ✅ JWT authentication
-- ✅ Role-based authorization
+- ✅ **Azure Key Vault** integration (`DefaultAzureCredential`)
+- ✅ Cookie + JWT authentication & role-based authorization
+- ✅ Rate limiting (`api`, `auth`, `session`, `ai` policies)
 - ✅ **ZERO secrets in code**
-- ✅ HTTPS enforcement
 
 ### 📧 **Communication**
-- ✅ Email notifications (SMTP)
-- ✅ Rental confirmations
-- ✅ Payment receipts
-- ✅ HTML templates
+- ✅ Email notifications (MailKit SMTP) & SMS (SMSAPI.pl / SerwerSMS)
+- ✅ Automated return & pickup reminders (`RentalReminderService`)
+- ✅ Strict Demo sandbox suppression (never sends real SMS/email in Demo)
 
 </td>
 </tr>
@@ -96,39 +93,42 @@
 
 ```mermaid
 flowchart TB
-    subgraph Client["🌐 Frontend Layer"]
-        WASM["🎨 Blazor WASM<br/>Public Client"]
-        Admin["⚙️ Blazor Server<br/>Admin Panel + API"]
+    subgraph Host["🌐 Unified Blazor Web App Host (SportRental.Admin)"]
+        SSR["📄 Static SSR<br/>Landing, Legal & Identity"]
+        Auto["🎨 InteractiveAuto<br/>SportRental.Client Marketplace"]
+        Admin["⚙️ InteractiveServer<br/>Partner Admin Panel + REST API + SignalR"]
     end
     
     subgraph Data["💾 Data Layer"]
-        PostgreSQL[("🐘 PostgreSQL<br/>Main Database")]
-        Blob["☁️ Azure Blob<br/>File Storage"]
+        PostgreSQL[("🐘 PostgreSQL 17+<br/>Fail-Closed Multi-Tenant DB")]
+        Blob["☁️ Azure Blob / AppData<br/>File Storage + SkiaSharp"]
     end
     
-    subgraph External["🌍 External Services"]
-        Stripe["💳 Stripe<br/>Payments"]
+    subgraph External["🌍 External & AI Services"]
+        Ziarno["🤖 Ziarno AI + Kombajn<br/>Chat, Voice & Quality Gate"]
+        Stripe["💳 Stripe<br/>Checkout & Deposits"]
         KeyVault["🔑 Azure Key Vault<br/>Secrets"]
-        SMTP["📧 SMTP<br/>Email"]
-        SMSAPI["📱 SMSAPI<br/>SMS Notifications"]
+        SMTP["📧 MailKit SMTP + SMSAPI<br/>Notifications"]
     end
     
-    WASM -->|REST + X-Tenant-Id| Admin
+    SSR --> Admin
+    Auto -->|In-process / REST + X-Tenant-Id| Admin
     Admin --> PostgreSQL
     Admin --> Blob
+    Admin --> Ziarno
     Admin --> Stripe
     Admin --> KeyVault
     Admin --> SMTP
-    Admin --> SMSAPI
     
-    style WASM fill:#512BD4,stroke:#fff,stroke-width:2px,color:#fff
-    style Admin fill:#512BD4,stroke:#fff,stroke-width:2px,color:#fff
+    style Auto fill:#C83645,stroke:#fff,stroke-width:2px,color:#fff
+    style Admin fill:#1B2350,stroke:#fff,stroke-width:2px,color:#fff
+    style SSR fill:#2F3C7E,stroke:#fff,stroke-width:2px,color:#fff
     style PostgreSQL fill:#316192,stroke:#fff,stroke-width:2px,color:#fff
     style Stripe fill:#635BFF,stroke:#fff,stroke-width:2px,color:#fff
     style KeyVault fill:#FF6F00,stroke:#fff,stroke-width:2px,color:#fff
 ```
 
-> **📝 Uwaga:** Aktualnie API dla klienta WASM jest hostowane w projekcie **SportRental.Admin** (Blazor Server). Projekt **SportRental.Api** jest wyłączony - przygotowany na przyszłość gdy będzie potrzeba osobnego serwera API. Projekt **SportRental.MediaStorage** również nie jest używany - pliki są przechowywane bezpośrednio w Azure Blob Storage.
+> **📝 Uwaga architektoniczna:** Cała platforma działa jako zunifikowany host **Blazor Web App** w projekcie **SportRental.Admin** (Static SSR + `InteractiveServer` dla panelu partnera + `InteractiveAuto` dla marketplace **SportRental.Client** + wbudowane REST API i SignalR). Wycofane mikroserwisy (`MediaStorage`, `Backend`) zostały usunięte z rozwiązania — pliki trafiają bezpośrednio do Azure Blob Storage (lub lokalnego magazynu `App_Data` w trybie dev/test) z generowaniem wariantów obrazów w SkiaSharp.
 
 </div>
 
@@ -138,13 +138,13 @@ flowchart TB
 
 | Module | Description | Tech Stack | Status |
 |--------|-------------|------------|--------|
-| **🎨 SportRental.Admin** | Blazor Server admin panel + API dla klienta WASM | Blazor Server, MudBlazor, **📱 Dual UI** | ✅ Production |
-| **📡 SportRental.Api** | empty placeholder folder (no code); former standalone API preserved in _DEPRECATED_SportRental.Api, excluded from the build | — | ⏸️ Disabled |
-| **💻 SportRental.Client** | Blazor WebAssembly public client | Blazor WASM, TailwindCSS, **📱 Mobile-First** | ✅ Production |
-| **📸 SportRental.MediaStorage** | Media microservice (obecnie wyłączone - Azure Blob) | Minimal APIs, SQLite | ⏸️ Disabled |
-| **🔧 SportRental.Infrastructure** | EF Core, domain models, migrations | Entity Framework Core 9.0.9 | ✅ Production |
-| **📦 SportRental.Shared** | Shared DTOs, components, HTTP clients | Razor Class Library | ✅ Production |
-| **🧪 *.Tests** | Automated tests | xUnit, bUnit, Moq | ✅ Passing |
+| **🎨 SportRental.Admin** | Unified Blazor Web App host (Static SSR + InteractiveServer Admin + InteractiveAuto Client + REST API) | .NET 11, Blazor Web App, MudBlazor 8.15, Ziarno, Kombajn | ✅ Production |
+| **📡 SportRental.Api** | Empty placeholder folder (no code); former standalone API preserved in `_DEPRECATED_SportRental.Api`, excluded from build | — | ⏸️ Disabled |
+| **💻 SportRental.Client** | Public marketplace pages & components (`InteractiveAuto`) | Blazor Auto (Server + WASM), MudBlazor 8.15, TailwindCSS | ✅ Production |
+| **📸 Media Storage** | Bezpośredni zapis do Azure Blob Storage / lokalnego magazynu `App_Data` + warianty SkiaSharp | Azure.Storage.Blobs 12.25, SkiaSharp 2.88.9 | ✅ Production |
+| **🔧 SportRental.Infrastructure** | EF Core `ApplicationDbContext` (fail-closed tenancy), domain models, migrations | EF Core 10.0.15 + Npgsql 10.0.2 | ✅ Production |
+| **📦 SportRental.Shared** | Shared DTOs, contracts, legal metadata, reusable Razor components | Razor Class Library | ✅ Production |
+| **🧪 *.Tests + tests/e2e** | Automated tests & strict Kombajn quality gate | xUnit, bUnit, Testcontainers.PostgreSql, Playwright + axe-core | ✅ Passing |
 
 ---
 
@@ -153,22 +153,21 @@ flowchart TB
 <div align="center">
 
 ### **Backend**
-![.NET](https://img.shields.io/badge/.NET%2010-512BD4?style=flat-square&logo=dotnet&logoColor=white)
+![.NET](https://img.shields.io/badge/.NET%2011-512BD4?style=flat-square&logo=dotnet&logoColor=white)
 ![C#](https://img.shields.io/badge/C%23-239120?style=flat-square&logo=c-sharp&logoColor=white)
-![Entity Framework](https://img.shields.io/badge/EF%20Core%209.0.9-512BD4?style=flat-square&logo=.net&logoColor=white)
+![Entity Framework](https://img.shields.io/badge/EF%20Core%2010.0.15-512BD4?style=flat-square&logo=.net&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat-square&logo=postgresql&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-07405E?style=flat-square&logo=sqlite&logoColor=white)
 
 ### **Frontend**
-![Blazor](https://img.shields.io/badge/Blazor-512BD4?style=flat-square&logo=blazor&logoColor=white)
-![MudBlazor](https://img.shields.io/badge/MudBlazor-594AE2?style=flat-square&logo=blazor&logoColor=white)
+![Blazor](https://img.shields.io/badge/Blazor%20Web%20App-512BD4?style=flat-square&logo=blazor&logoColor=white)
+![MudBlazor](https://img.shields.io/badge/MudBlazor%208.15-594AE2?style=flat-square&logo=blazor&logoColor=white)
 ![TailwindCSS](https://img.shields.io/badge/Tailwind-38B2AC?style=flat-square&logo=tailwind-css&logoColor=white)
 ![SignalR](https://img.shields.io/badge/SignalR-512BD4?style=flat-square&logo=.net&logoColor=white)
 
 ### **Cloud & DevOps**
 ![Azure](https://img.shields.io/badge/Azure-0078D4?style=flat-square&logo=microsoft-azure&logoColor=white)
 
-> 📝 **Uwagi dev:** na etapie lokalnym budujemy/uruchamiamy ręcznie (na laptopie) bez CI/CD w chmurze, żeby nie generować kosztów GitHub Actions. Pipeline’y CI/CD warto włączyć dopiero po przygotowaniu stałego środowiska serwerowego/budżetu na buildy.
+> 📝 **Uwagi dev:** budowanie, weryfikacja bramką Kombajn oraz publikacja wykonywane są poza GitHub Actions (`az webapp deploy` / Visual Studio Publish na Linux App Service `linux-x64`).
 
 ### **Integrations**
 ![Stripe](https://img.shields.io/badge/Stripe-635BFF?style=flat-square&logo=stripe&logoColor=white)
@@ -183,73 +182,64 @@ flowchart TB
 
 ### **Prerequisites**
 
-- ✅ [\.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- ✅ [PostgreSQL 14+](https://www.postgresql.org/download/)
-- ✅ [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) (for Key Vault)
-- ✅ [Node.js 18+](https://nodejs.org/) (for TailwindCSS)
+- ✅ [.NET 11 SDK](https://dotnet.microsoft.com/download)
+- ✅ [PostgreSQL 17+](https://www.postgresql.org/download/)
+- ✅ [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) (for Key Vault in cloud environments)
+- ✅ [Node.js 18+](https://nodejs.org/) (for TailwindCSS / Playwright E2E)
 
 ### **⚡ 5-Minute Setup**
 
-   ```bash
+```bash
 # 1️⃣ Clone the repository
 git clone https://github.com/DamianTarnowski/SportRental.git
 cd SportRental
 
-# 2️⃣ Restore dependencies
-dotnet restore
+# 2️⃣ Restore dependencies (verifies pinned Ziarno SHA-256 packages & NuGet lockfiles)
+dotnet restore SportRentalHybrid.sln
 
-# 3️⃣ Setup database
-cd SportRental.Admin
-dotnet ef database update
-cd ..
+# 3️⃣ Setup database (or configure user-secrets ConnectionStrings:DefaultConnection)
+dotnet ef database update --project SportRental.Infrastructure --startup-project SportRental.Admin
 
-# 4️⃣ Configure Azure Key Vault (recommended)
+# 4️⃣ Configure Azure Key Vault (recommended for cloud environments)
 az login
 # Add your secrets to Key Vault (see SECURITY.md)
 
-# 5️⃣ Run the services
-# Opcja A: Visual Studio - użyj profilu "Admin + Client" (uruchamia oba projekty)
-# Opcja B: Ręcznie w terminalu:
+# 5️⃣ Run the unified Blazor Web App host (serves Marketplace + Partner Admin + REST API)
 dotnet run --project SportRental.Admin --urls "http://localhost:5001"
-dotnet run --project SportRental.Client --urls "http://localhost:5014"
-
-# UWAGA: SportRental.Api i SportRental.MediaStorage są obecnie WYŁĄCZONE
-# API jest hostowane w SportRental.Admin, pliki w Azure Blob Storage
 ```
 
-**🎉 Done!** Open https://localhost:7142 for the admin panel.
+**🎉 Done!** Open `http://localhost:5001` for the public marketplace and `http://localhost:5001/dashboard` (or `/Account/Demo`) for the partner admin panel.
 
-📖 **Detailed setup guide:** [docs/QUICKSTART.md](docs/QUICKSTART.md)
+📖 **Detailed setup guide:** [doc/DEVELOPER_GUIDE.md](doc/DEVELOPER_GUIDE.md)
 
 ---
 
 ## 🧪 **Testing & Quality**
 
-### **315+ Automated Tests • Admin 303 · Client 6 · MediaStorage 6**
+### **810+ Automated Tests (`SportRental.Admin.Tests` + `SportRental.Client.Tests` + Playwright E2E)**
 
-   ```bash
-# Run all tests
-dotnet test
+```bash
+# Run all .NET tests
+dotnet test SportRentalHybrid.sln
 
 # Results:
-# ✅ SportRental.Admin.Tests:        303 tests
-# ✅ SportRental.Client.Tests:         6 tests
-# ✅ SportRental.MediaStorage.Tests:   6 tests
+# ✅ SportRental.Admin.Tests:        697+ tests (unit, bUnit, real PostgreSQL 17, Ziarno, Kombajn)
+# ✅ SportRental.Client.Tests:        117 tests (bUnit & UI contract tests)
+# ✅ tests/e2e (Playwright + axe-core): Desktop + Mobile E2E & WCAG AA accessibility suites
 ```
 
 ### **Test Coverage**
 
-- ✅ **Unit Tests** - Business logic, services, validators
-- ✅ **Integration Tests** - API endpoints, database operations
-- ✅ **Component Tests** - Blazor components (bUnit)
-- ✅ **E2E Tests** - Full user flows with WebApplicationFactory
+- ✅ **Unit & Domain Guard Tests** - Rental lifecycle, payment calculations, tenant isolation, timezones
+- ✅ **Integration Tests** - Real PostgreSQL 17 (`Testcontainers` / `SR_TEST_DB`), API endpoints, `40001` concurrency retries
+- ✅ **Component Tests** - Blazor components & dialogs (bUnit)
+- ✅ **E2E & Accessibility Tests** - Full user flows, Dark Mode, Mobile (`iPhone 14`), `axe-core` WCAG AA (`0` violations)
 
 ### **Code Quality**
 
 - ✅ `.editorconfig` with consistent formatting
-- ✅ Roslyn analyzers enabled
-- ✅ Warnings as errors in Release builds
-- ✅ XML documentation on public APIs
+- ✅ Roslyn & Blazor analyzers enabled (`0 Warning(s), 0 Error(s)` in Release builds)
+- ✅ NuGet lockfiles (`packages.lock.json`) & SHA-256 verification for local feed packages
 - ✅ Nullable reference types enforced
 
 ---
@@ -283,7 +273,7 @@ dotnet test
 
 ### 🧪 **Testing**
 - 🧪 [**Testing Guide**](doc/TESTING_GUIDE.md) - Complete testing docs
-- 🚀 [**Quick Start**](docs/QUICKSTART.md) - 5-minute setup
+- 🤖 [**Agent Reference**](AGENTS.md) - Single source of truth for stack & conventions
 
 </td>
 </tr>
@@ -293,39 +283,25 @@ dotnet test
 
 ## 🗺️ **Roadmap**
 
-### **✅ Completed (2025)**
-- ✅ Multi-tenant architecture
-- ✅ Blazor Server admin panel + API
-- ✅ Blazor WASM client
-- ✅ Stripe payment integration (Checkout Sessions)
-- ✅ Azure Key Vault integration
-- ✅ Azure Blob Storage (zdjęcia produktów)
-- ✅ PDF contract generation (QuestPDF)
-- ✅ Email notifications (SMTP)
-- ✅ SMS notifications (SMSAPI.pl)
-- ✅ **Wynajem godzinowy** - obsługa HourlyPrice, RentalType, HoursRented
-- ✅ Reservation holds (tymczasowe rezerwacje w koszyku)
-- ✅ Customer session management
-- ✅ Visual Studio multi-project launch (Admin + Client)
-- ✅ **📱 Mobile-First Responsive UI** - dual UI strategy (mobile/desktop)
-- ✅ **🌙 Dark Mode** - przełącznik motywu w Admin
-- ✅ **🗺️ Mapa wypożyczalni** - Leaflet integration
-- ✅ **📍 Lokalizacja** - City/Voivodeship filtering
+### **✅ Completed (2025–2026)**
+- ✅ Multi-tenant architecture with fail-closed `ApplicationDbContext` guards
+- ✅ Migration to **.NET 11** + unified **Blazor Web App** (`InteractiveAuto` + Static SSR + `InteractiveServer`)
+- ✅ **Ziarno AI** assistant (chat, product copilot, realtime voice, `Suggest`/`AutoExecute` modes + audit trail)
+- ✅ **Kombajn** observability, error store & strict quality gate (`kombajn.toml`)
+- ✅ **RentSpot Design System v2** (Coral `#C83645` + Deep Navy `#1B2350`, WCAG AA Light & Dark modes)
+- ✅ Stripe payment integration (Checkout Sessions + PaymentIntents outside Serializable DB locks + `40001` retry)
+- ✅ Rate limiting (`api`, `auth`, `session`, `ai` policies) & authenticated SignalR tenant verification
+- ✅ Azure Key Vault + Azure Blob Storage + SkiaSharp image variants + Code 128 barcodes
+- ✅ PDF contract & VAT invoice generation (QuestPDF)
+- ✅ Email (MailKit SMTP) & SMS (SMSAPI.pl / SerwerSMS) notifications with Demo sandbox protection
+- ✅ Hourly & daily rentals, reservation holds, customer session management, Leaflet map
 
 ### **🚧 In Progress / Planned**
-- ℹ️ CI/CD and containerization are intentionally out of scope — build and deploy are done locally (VS Publish / az webapp deploy)
-- 🚧 Application Insights monitoring
+- ℹ️ CI/CD and containerization are intentionally out of scope — build and deploy are done outside GitHub Actions (`az webapp deploy` / Visual Studio Publish)
+- 🚧 Application Insights dashboards & alerting
 - 🚧 CloudFlare CDN integration
-- 🚧 Reaktywacja SportRental.Api jako osobny serwer (gdy potrzeba skalowania)
-- 🚧 Reaktywacja SportRental.MediaStorage (gdy zmiana hostingu z Azure)
-
-### **📅 Planned (2025-2026)**
-- 📅 Rate limiting & throttling
-- 📅 Production Stripe activation
-- 📅 Performance optimization
-- 📅 MAUI mobile app
-- 📅 Analytics dashboards
-- 📅 Multi-language support
+- 🚧 Production Stripe live-keys rollout per partner tenant
+- 📅 Multi-language storefront support (PL / EN / DE)
 
 ---
 
@@ -335,7 +311,7 @@ dotnet test
 
 This project uses **Azure Key Vault** for all sensitive data:
 - 🔑 Database connection strings
-- 🔑 API keys (Stripe, SMTP)
+- 🔑 API keys (Stripe, SMTP, SMS, AI)
 - 🔑 JWT signing keys
 - 🔑 Azure storage credentials
 
@@ -347,12 +323,13 @@ This project uses **Azure Key Vault** for all sensitive data:
 
 | Component | Status | Details |
 |-----------|--------|---------|
-| 🎨 **Admin Panel** | ✅ **Production Ready** | Complete UI, all features working |
-| 📡 **REST API** | ✅ **Production Ready** | Hosted in-process by SportRental.Admin (MapSportRentalApi/MapControllers); standalone SportRental.Api is disabled/empty |
-| 💻 **Client App** | ✅ **Production Ready** | Responsive UI, checkout flow |
-| 📸 **Media Storage** | ⏸️ **Optional/Idle** | Files go directly to Azure Blob; MediaStorage microservice not used in production |
-| 💳 **Payments** | ✅ **Sandbox Ready** | Stripe test mode integrated |
-| 🧪 **Tests** | ✅ **315+ Automated** | Admin 303 · Client 6 · MediaStorage 6, high coverage |
+| 🎨 **Admin Panel** | ✅ **Production Ready** | Unified Blazor Web App (`InteractiveServer`), WCAG AA Light & Dark |
+| 📡 **REST API & SignalR** | ✅ **Production Ready** | Hosted in-process by `SportRental.Admin` (`MapSportRentalApi` / `MapControllers` + JWT/Cookie auth) |
+| 💻 **Client Marketplace** | ✅ **Production Ready** | `SportRental.Client` rendered via `InteractiveAuto` + Static SSR |
+| 📸 **File Storage** | ✅ **Production Ready** | Direct Azure Blob Storage (`App_Data` fallback in dev/test) + SkiaSharp image variants |
+| 🤖 **AI & Observability** | ✅ **Production Ready** | Ziarno AI (`gpt-6.1-sol-eu` / `gpt-6-luna-eu`) + Kombajn telemetry & quality gate |
+| 💳 **Payments** | ✅ **Sandbox Ready** | Stripe Checkout & PaymentIntents integrated |
+| 🧪 **Tests** | ✅ **810+ Automated** | Admin 697+ · Client 117 · Kombajn Gate & Playwright E2E + axe-core WCAG AA |
 | 📚 **Documentation** | ✅ **Complete** | Comprehensive guides & API docs |
 
 ---
@@ -393,7 +370,7 @@ For commercial licensing, custom development, or technical support:
 
 ---
 
-**Copyright © 2025 Damian Tarnowski. All Rights Reserved.**
+**Copyright © 2025–2026 Damian Tarnowski. All Rights Reserved.**
 
 ---
 
@@ -418,7 +395,7 @@ Please see [SECURITY.md](SECURITY.md) for security vulnerability reporting.
 
 <div align="center">
 
-**🏂 Built with ❤️ using \.NET 10 & Blazor**
+**🏂 Built with ❤️ using .NET 11 & Blazor Web App**
 
 [![.NET](https://img.shields.io/badge/.NET-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![Blazor](https://img.shields.io/badge/Blazor-512BD4?style=for-the-badge&logo=blazor&logoColor=white)](https://blazor.net/)
@@ -429,4 +406,3 @@ Please see [SECURITY.md](SECURITY.md) for security vulnerability reporting.
 **⭐ If you're interested in licensing SportRental, please get in touch!**
 
 </div>
-

@@ -8,42 +8,44 @@
 <PageTitle>Wybierz wypożyczalnię</PageTitle>
 <ClientMudProviders />
 
-<div class="min-h-screen flex items-center justify-center p-4" style="background:linear-gradient(135deg,#1B2350 0%,#2F3C7E 100%);">
-    <div class="max-w-4xl w-full">
-        <div class="text-center mb-8">
-            <h1 class="text-4xl font-bold mb-2 inline-flex items-center gap-3" style="color:#FFFFFF">
-                <svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true">
-                    <circle cx="50" cy="50" r="48" fill="#F96167" />
+<div class="min-h-[calc(100vh-7rem)] bg-gray-50">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <div class="rounded-2xl shadow-sm text-center p-8" style="background:linear-gradient(135deg,#1B2350 0%,#242E66 100%);">
+            <h1 class="inline-flex items-center justify-center gap-3 mb-2" style="font-size:clamp(1.6rem,3vw,2.25rem);font-weight:800;color:#FFFFFF;line-height:1.2;">
+                <svg viewBox="0 0 100 100" width="40" height="40" aria-hidden="true">
+                    <circle cx="50" cy="50" r="48" fill="#C83645" />
                     <text x="50" y="72" font-family="Inter, system-ui, sans-serif" font-size="64" font-weight="900" text-anchor="middle" fill="#FFFFFF">R</text>
                 </svg>
-                <span>RentSpot<span style="color:#F96167">.</span></span>
+                <span>Wybierz wypożyczalnię</span>
             </h1>
-            <p class="text-xl" style="color:#D3D8EC">Wybierz wypożyczalnię</p>
+            <p class="text-lg max-w-2xl mx-auto" style="color:#D3D8EC;">
+                Przeglądaj aktywne wypożyczalnie partnerskie RentSpot i przejdź bezpośrednio do ich katalogu sprzętu.
+            </p>
         </div>
 
         @if (isLoading)
         {
-            <div class="bg-white rounded-lg shadow-xl p-8 text-center">
-                <div class="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto mb-4" style="border-bottom-color:#F96167;"></div>
+            <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 text-center">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto mb-4" style="border-bottom-color:#C83645;"></div>
                 <p class="text-gray-600">Ładowanie wypożyczalni...</p>
             </div>
         }
         else if (!string.IsNullOrWhiteSpace(loadError))
         {
-            <div class="bg-white rounded-lg shadow-xl p-8 text-center">
-                <div class="text-6xl mb-4"><Icon Name="map" Size="48" /></div>
-                <h2 class="text-2xl font-bold text-gray-800 mb-2">Nie udało się pobrać wypożyczalni</h2>
+            <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 text-center">
+                <div class="mb-4 text-gray-700" style="display:flex;justify-content:center;"><Icon Name="map" Size="48" /></div>
+                <h2 class="mb-2" style="font-size:1.375rem;font-weight:700;color:#0F172A;">Nie udało się pobrać wypożyczalni</h2>
                 <p class="text-gray-600">@loadError</p>
-                <button class="mt-4 text-white font-semibold py-2 px-4 rounded" style="background:#F96167" @onclick="LoadTenantsAsync">
+                <button class="mt-4 text-white font-semibold py-2 px-6 rounded-lg transition hover:opacity-90" style="background:#C83645;" @onclick="LoadTenantsAsync">
                     Spróbuj ponownie
                 </button>
             </div>
         }
         else if (tenants.Count == 0)
         {
-            <div class="bg-white rounded-lg shadow-xl p-8 text-center">
-                <div class="text-6xl mb-4"><Icon Name="map" Size="48" /></div>
-                <h2 class="text-2xl font-bold text-gray-800 mb-2">Brak dostępnych wypożyczalni</h2>
+            <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 text-center">
+                <div class="mb-4 text-gray-700" style="display:flex;justify-content:center;"><Icon Name="map" Size="48" /></div>
+                <h2 class="mb-2" style="font-size:1.375rem;font-weight:700;color:#0F172A;">Brak dostępnych wypożyczalni</h2>
                 <p class="text-gray-600">W tej chwili żadna wypożyczalnia nie publikuje oferty.</p>
             </div>
         }
@@ -52,7 +54,7 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 @foreach (var tenant in tenants)
                 {
-                    <div class="bg-white rounded-lg shadow-xl overflow-hidden transform transition hover:scale-105 cursor-pointer"
+                    <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden transform transition hover:scale-105 cursor-pointer"
                          @onclick="@(() => SelectTenantAsync(tenant))">
                         <div class="h-32 flex items-center justify-center"
                              style="@GetTenantGradient(tenant)">
@@ -62,13 +64,13 @@
                             }
                             else
                             {
-                                <div class="text-white text-5xl"><Icon Name="home" Size="48" /></div>
+                                <div class="text-white" style="display:flex;justify-content:center;"><Icon Name="home" Size="48" /></div>
                             }
                         </div>
                         
                         <div class="p-6">
-                            <h3 class="text-xl font-bold text-gray-800 mb-2">@tenant.Name</h3>
-                            <button class="w-full hover:opacity-90 text-white font-semibold py-2 px-4 rounded transition inline-flex items-center justify-center gap-1" style="background:#F96167;">
+                            <h3 class="mb-3" style="font-size:1.25rem;font-weight:700;color:#0F172A;">@tenant.Name</h3>
+                            <button class="w-full hover:opacity-90 text-white font-semibold py-2 px-4 rounded-lg transition inline-flex items-center justify-center gap-1" style="background:#C83645;">
                                 Wybierz <Icon Name="chevron-right" Size="20" />
                             </button>
                         </div>

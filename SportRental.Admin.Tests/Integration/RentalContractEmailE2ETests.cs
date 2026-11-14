@@ -299,7 +299,7 @@ public class RentalContractEmailE2ETests : IAsyncLifetime
             _output.WriteLine($"   🔐 Authenticating...");
             await imapClient.AuthenticateAsync(GmailEmail, GmailAppPassword.Replace(" ", ""));
             
-            var inbox = imapClient.Inbox;
+            var inbox = imapClient.Inbox!;
             await inbox.OpenAsync(FolderAccess.ReadOnly);
             _output.WriteLine($"   📬 Inbox opened: {inbox.Count} messages");
 
@@ -326,7 +326,7 @@ public class RentalContractEmailE2ETests : IAsyncLifetime
                     // Extract PDF attachment
                     foreach (var attachment in receivedEmail.Attachments)
                     {
-                        if (attachment is MimePart part && part.FileName?.EndsWith(".pdf") == true)
+                        if (attachment is MimePart { Content: not null } part && part.FileName?.EndsWith(".pdf") == true)
                         {
                             using var ms = new MemoryStream();
                             await part.Content.DecodeToAsync(ms);

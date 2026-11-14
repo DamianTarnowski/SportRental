@@ -187,7 +187,6 @@
                 @foreach (var product in filteredProducts)
                 {
                     var imageUrl = product.GetImageUrl(400);
-                    var categoryIcon = GetCategoryIcon(product.Category);
                     
                     <article class="product-mobile-card">
                         <div class="product-mobile-card-image">
@@ -473,7 +472,6 @@ else
             @foreach (var product in filteredProducts)
             {
                 var imageUrl = product.GetImageUrl(400);
-                var categoryIcon = GetCategoryIcon(product.Category);
                 
                 <article class="product-card">
                     <!-- Image section -->
@@ -822,7 +820,13 @@ else
         {
             // Setup mobile detection
             _dotNetRef = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
+            try
+            {
+                await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
+            }
+            catch
+            {
+            }
             
             await LoadUserLocationFromStorage();
         }

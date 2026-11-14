@@ -2,7 +2,9 @@ using System.Net;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Domain;
 using Xunit;
@@ -48,6 +50,8 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         var partnerLoginHtml = await partnerLoginResp.Content.ReadAsStringAsync();
         partnerLoginHtml.Should().Contain("Panel partnera");
         partnerLoginHtml.Should().NotContain("\"type\":\"server\"");
+        partnerLoginHtml.Should().NotContain("Identity cookie or Client JWT cookie");
+        partnerLoginHtml.Should().NotContain("SmartDefaultAuth");
 
         // Statyczne podstrony prawne pobierają dane operatora przez ServerClientHttpHandler bez wyjścia na gniazdo TCP
         var termsResp = await client.GetAsync("/terms");
@@ -239,6 +243,71 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         var resp = await client.GetAsync(legacyUrl);
         resp.StatusCode.Should().Be(HttpStatusCode.Redirect);
         resp.Headers.Location?.OriginalString.Should().Be(expectedLocation);
+    }
+
+    [Fact]
+    public async Task DemoEndpoint_SeedsPastTimestamps_AndConsistentRentalGuards()
+    {
+        await pg.ResetDataAsync();
+
+        await using var factory = new UnifiedWebAppFactory(pg.ConnectionString);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
+
+        var demoResp = await client.GetAsync("/Account/Demo");
+        demoResp.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var location = demoResp.Headers.Location?.IsAbsoluteUri == true
+            ? demoResp.Headers.Location.PathAndQuery
+            : demoResp.Headers.Location?.OriginalString;
+        location.Should().Be("/dashboard");
+
+        var setCookieHeaders = demoResp.Headers.TryGetValues("Set-Cookie", out var rawCookies)
+            ? rawCookies.Select(c => c.Split(';', 2)[0]).ToList()
+            : [];
+        setCookieHeaders.Should().NotBeEmpty("demo sign-in must issue an authentication cookie");
+
+        var nowUtc = DateTime.UtcNow;
+        await using var db = pg.CreateDbContext();
+        var demoTenant = await db.Tenants.SingleAsync(t => t.IsDemo);
+        demoTenant.PrimaryColorHex.Should().Be("#C83645");
+
+        var rentals = await db.Rentals
+            .AsNoTracking()
+            .Where(r => r.TenantId == demoTenant.Id)
+            .ToListAsync();
+
+        rentals.Should().HaveCount(20);
+        rentals.Should().OnlyContain(r => r.CreatedAtUtc <= nowUtc,
+            "seeded demo reservations must never have CreatedAtUtc in the future");
+        rentals.Should().OnlyContain(r => !r.PaidAtUtc.HasValue || r.PaidAtUtc.Value <= nowUtc,
+            "seeded demo payments must never have PaidAtUtc in the future");
+
+        var confirmed = rentals.Where(r => r.Status == RentalStatus.Confirmed).ToList();
+        confirmed.Should().HaveCount(5);
+        confirmed.Should().OnlyContain(r => RentalGuards.CanIssue(r),
+            "confirmed demo rentals must be paid and have a real contract PDF so EquipmentHandling can issue them");
+
+        var pending = rentals.Where(r => r.Status == RentalStatus.Pending).ToList();
+        pending.Should().HaveCount(3);
+        pending.Should().OnlyContain(r => !RentalGuards.IsRentalPaid(r) && !RentalGuards.CanIssue(r));
+
+        // End-to-end verification of P1-1: /api/contracts/{id} redirects to a real generated PDF (not a dead link or 500)
+        using var contractReq = new HttpRequestMessage(HttpMethod.Get, $"/api/contracts/{confirmed[0].Id}");
+        contractReq.Headers.Add("Cookie", string.Join("; ", setCookieHeaders));
+        var contractRedirectResp = await client.SendAsync(contractReq);
+        contractRedirectResp.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var pdfUrl = contractRedirectResp.Headers.Location?.OriginalString;
+        pdfUrl.Should().NotBeNullOrWhiteSpace();
+        pdfUrl.Should().StartWith("/files/");
+
+        var pdfFileResp = await client.GetAsync(pdfUrl);
+        pdfFileResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var pdfBytes = await pdfFileResp.Content.ReadAsByteArrayAsync();
+        pdfBytes.Length.Should().BeGreaterThan(500);
+        System.Text.Encoding.ASCII.GetString(pdfBytes, 0, 5).Should().Be("%PDF-");
     }
 
     private sealed class UnifiedWebAppFactory(string connectionString) : WebApplicationFactory<Program>

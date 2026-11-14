@@ -16,6 +16,9 @@
 }
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     private bool _isOwnerOrAdmin;
 
     private string OwnerPanelUrl =>
@@ -29,13 +32,25 @@
 
     private async void OnAuthStateChanged(Task<AuthenticationState> task)
     {
-        await UpdateAsync();
+        var state = await task;
+        _isOwnerOrAdmin = state.User.Identity?.IsAuthenticated == true &&
+            (state.User.IsInRole("Owner") || state.User.IsInRole("SuperAdmin"));
         await InvokeAsync(StateHasChanged);
     }
 
     private async Task UpdateAsync()
     {
-        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        AuthenticationState state;
+        if (AuthStateTask != null)
+        {
+            state = await AuthStateTask;
+        }
+        else
+        {
+#pragma warning disable BL0013
+            state = await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
+        }
         _isOwnerOrAdmin = state.User.Identity?.IsAuthenticated == true &&
             (state.User.IsInRole("Owner") || state.User.IsInRole("SuperAdmin"));
     }

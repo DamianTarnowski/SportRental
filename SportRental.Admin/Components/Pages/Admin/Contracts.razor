@@ -15,9 +15,7 @@
 <PageTitle>Umowy — RentSpot</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-3">
-    @* Header *@
-    <MudPaper Class="pa-4 mb-3 rs-contracts-banner" Elevation="0"
-              Style="background: #1B2350; color: #E8EBF5; border-radius: 16px;">
+    <MudPaper Class="pa-4 mb-3 rs-page-banner rs-contracts-banner" Elevation="0">
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
             <MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Large" />
             <div>
@@ -29,13 +27,16 @@
         </MudStack>
     </MudPaper>
 
-    @* Filtry *@
     <MudPaper Elevation="0" Outlined="true" Class="pa-3 mb-3" Style="border-radius: 14px;">
         <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mud-align-center">
-            <MudDateRangePicker @bind-DateRange="_dateRange" Label="Zakres dat"
-                                Variant="Variant.Outlined" Margin="Margin.Dense"
-                                Style="max-width: 320px;" />
-            <MudTextField @bind-Value="_search" Placeholder="Klient / # umowy"
+            <MudDatePicker @bind-Date="_dateFrom" Label="Data od" DateFormat="dd.MM.yyyy"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           Style="max-width: 180px;" />
+            <MudDatePicker @bind-Date="_dateTo" Label="Data do" DateFormat="dd.MM.yyyy"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           Style="max-width: 180px;" />
+            <MudTextField @bind-Value="_search" Label="Klient / # umowy"
+                          Placeholder="Klient / # umowy"
                           Variant="Variant.Outlined" Margin="Margin.Dense"
                           Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                           Style="max-width: 280px;" />
@@ -46,7 +47,6 @@
         </MudStack>
     </MudPaper>
 
-    @* Tabela *@
     <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 16px;">
         @if (_loading)
         {
@@ -86,17 +86,17 @@
                     <MudTd Style="text-align: right;">
                         <MudTooltip Text="Otwórz / pobierz PDF">
                             <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Color="Color.Primary"
-                                           OnClick="() => OpenPdf(row)" aria-label="Otwórz / pobierz PDF"
+                                           OnClick="() => OpenPdf(row)" title="Otwórz / pobierz PDF" aria-label="Otwórz / pobierz PDF"
                                            Size="Size.Small" />
                         </MudTooltip>
                         <MudTooltip Text="Wyślij e-mailem">
                             <MudIconButton Icon="@Icons.Material.Filled.Email" Color="Color.Info"
-                                           OnClick="() => EmailContract(row)" aria-label="Wyślij e-mailem"
+                                           OnClick="() => EmailContract(row)" title="Wyślij e-mailem" aria-label="Wyślij e-mailem"
                                            Size="Size.Small" />
                         </MudTooltip>
                         <MudTooltip Text="Drukuj">
                             <MudIconButton Icon="@Icons.Material.Filled.Print" Color="Color.Default"
-                                           OnClick="() => PrintPdf(row)" aria-label="Drukuj"
+                                           OnClick="() => PrintPdf(row)" title="Drukuj" aria-label="Drukuj"
                                            Size="Size.Small" />
                         </MudTooltip>
                     </MudTd>
@@ -109,7 +109,8 @@
 @code {
     private bool _loading = true;
     private string _search = string.Empty;
-    private DateRange? _dateRange = new DateRange(DateTime.Today.AddMonths(-3), DateTime.Today);
+    private DateTime? _dateFrom = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(DateTime.UtcNow).Date.AddMonths(-3);
+    private DateTime? _dateTo = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(DateTime.UtcNow).Date;
     private List<ContractRow> _rows = new();
     private string _companyName = "RentSpot";
 
@@ -174,10 +175,10 @@
         get
         {
             IEnumerable<ContractRow> q = _rows;
-            if (_dateRange?.Start.HasValue == true)
-                q = q.Where(r => r.CreatedAtLocal.Date >= _dateRange.Start!.Value.Date);
-            if (_dateRange?.End.HasValue == true)
-                q = q.Where(r => r.CreatedAtLocal.Date <= _dateRange.End!.Value.Date);
+            if (_dateFrom.HasValue)
+                q = q.Where(r => r.CreatedAtLocal.Date >= _dateFrom.Value.Date);
+            if (_dateTo.HasValue)
+                q = q.Where(r => r.CreatedAtLocal.Date <= _dateTo.Value.Date);
             if (!string.IsNullOrWhiteSpace(_search))
             {
                 var s = _search.Trim();
@@ -188,15 +189,21 @@
         }
     }
 
-    // Feedback #7: otwieramy PDF przez endpoint /api/contracts/{id} (SAS-redirect na blob),
-    // a NIE przez row.ContractUrl — to relatywna referencja blob, którą przeglądarka doklejała
-    // do /admin/contracts i router Blazora zwracał 404 "Nie można znaleźć tej strony".
-    private async Task OpenPdf(ContractRow row) =>
-        await JS.InvokeVoidAsync("open", $"/api/contracts/{row.RentalId}", "_blank");
+    private async Task OpenPdf(ContractRow row) => await OpenInNewTabAsync($"/api/contracts/{row.RentalId}");
 
-    private async Task PrintPdf(ContractRow row) =>
-        // Otwórz w nowej karcie i user wciska Ctrl+P. CDP-driven print byłby przesadą.
-        await JS.InvokeVoidAsync("open", $"/api/contracts/{row.RentalId}", "_blank");
+    private async Task PrintPdf(ContractRow row) => await OpenInNewTabAsync($"/api/contracts/{row.RentalId}");
+
+    private async Task OpenInNewTabAsync(string url)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("open", url, "_blank");
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException)
+        {
+            _ = ex;
+        }
+    }
 
     private async Task EmailContract(ContractRow row)
     {
@@ -207,9 +214,6 @@
         }
         try
         {
-            // Link dla klienta idzie przez publiczny /c/{chroniony-token} (SAS-redirect),
-            // bo /api/contracts/{id} wymaga cookie admina, którego klient nie ma.
-            // Musi być absolutny (BaseUri), bo trafia do maila.
             var contractLink = $"{Nav.BaseUri.TrimEnd('/')}{ContractLinks.CreatePath(row.RentalId)}";
             var subject = $"Umowa wynajmu UM/{row.CreatedAtLocal.Year}/{row.SequenceShort}";
             var encodedCompanyName = System.Net.WebUtility.HtmlEncode(_companyName);

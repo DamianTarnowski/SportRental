@@ -5,31 +5,41 @@
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
 
-<MudContainer Class="mt-4">
-    <MudText Typo="Typo.h4" Class="mb-4">Raporty</MudText>
-    
-    <MudGrid Spacing="3">
-        <MudItem xs="12" md="6" lg="3">
-            <MudDateRangePicker @bind-DateRange="dateRange" Label="Zakres dat" />
-        </MudItem>
-        <MudItem xs="12" md="6" lg="3">
-            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="LoadReports">
+<PageTitle>Raporty i analityka — RentSpot</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
+        <MudStack Row="true" Class="mud-align-center" Spacing="3">
+            <MudIcon Icon="@Icons.Material.Filled.BarChart" Size="Size.Large" />
+            <div>
+                <MudText Typo="Typo.h4" Style="font-weight: 700;">Raporty i analityka</MudText>
+                <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
+                    Przychody, obłożenie sprzętu, najlepsi klienci i skuteczność rezerwacji
+                </MudText>
+            </div>
+        </MudStack>
+    </MudPaper>
+
+    <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4" Style="border-radius: 12px;">
+        <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+            <MudDateRangePicker @bind-DateRange="dateRange" Label="Zakres dat" Variant="Variant.Outlined" Style="max-width: 340px;" />
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Assessment" OnClick="LoadReports">
                 Wygeneruj raporty
             </MudButton>
-        </MudItem>
-    </MudGrid>
+        </MudStack>
+    </MudPaper>
 
     @if (isLoading)
     {
-        <MudProgressLinear Indeterminate="true" Class="mt-4" />
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" />
     }
     else if (reportData != null)
     {
-        <MudGrid Spacing="3" Class="mt-4">
+        <MudGrid Spacing="3">
             <!-- Statystyki ogólne -->
             <MudItem xs="12">
-                <MudPaper Class="p-4">
-                    <MudText Typo="Typo.h6" Class="mb-3">Statystyki ogólne (@dateRange?.Start?.ToString("yyyy-MM-dd") - @dateRange?.End?.ToString("yyyy-MM-dd"))</MudText>
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
+                    <MudText Typo="Typo.h6" Class="mb-3">Statystyki ogólne (@dateRange?.Start?.ToString("dd.MM.yyyy") – @dateRange?.End?.ToString("dd.MM.yyyy"))</MudText>
                     <MudGrid>
                         <MudItem xs="6" md="3">
                             <MudStack Class="mud-align-center">
@@ -61,7 +71,7 @@
 
             <!-- Wykres wynajmów w czasie -->
             <MudItem xs="12" md="6">
-                <MudPaper Class="p-4">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Wynajmy w czasie</MudText>
                     <MudChart ChartType="MudBlazor.ChartType.Line" 
                               XAxisLabels="@rentalsOverTimeLabels" 
@@ -72,7 +82,7 @@
 
             <!-- Wykres przychodów w czasie -->
             <MudItem xs="12" md="6">
-                <MudPaper Class="p-4">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Przychody w czasie</MudText>
                     <MudChart ChartType="MudBlazor.ChartType.Line" 
                               XAxisLabels="@revenueOverTimeLabels" 
@@ -83,9 +93,9 @@
 
             <!-- Top produkty -->
             <MudItem xs="12" md="6">
-                <MudPaper Class="p-4">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Najpopularniejsze produkty</MudText>
-                    <MudTable Items="reportData.TopProducts" Dense="true">
+                    <MudTable Items="reportData.TopProducts" Dense="true" Elevation="0">
                         <HeaderContent>
                             <MudTh>Produkt</MudTh>
                             <MudTh>Wynajmy</MudTh>
@@ -102,9 +112,9 @@
 
             <!-- Top klienci -->
             <MudItem xs="12" md="6">
-                <MudPaper Class="p-4">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Najlepsi klienci</MudText>
-                    <MudTable Items="reportData.TopCustomers" Dense="true">
+                    <MudTable Items="reportData.TopCustomers" Dense="true" Elevation="0">
                         <HeaderContent>
                             <MudTh>Klient</MudTh>
                             <MudTh>Wynajmy</MudTh>
@@ -121,7 +131,7 @@
 
             <!-- Statusy wynajmów -->
             <MudItem xs="12" md="6">
-                <MudPaper Class="p-4">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Statusy wynajmów</MudText>
                     <MudChart ChartType="MudBlazor.ChartType.Pie"
                               ChartSeries="@statusData"
@@ -131,7 +141,7 @@
 
             <!-- KPI tile: Avg rental duration + Avg rating -->
             <MudItem xs="12" md="6">
-                <MudPaper Class="pa-4" Elevation="2" Style="border-radius: 16px;">
+                <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Średnie wskaźniki</MudText>
                     <MudGrid>
                         <MudItem xs="6">
@@ -154,19 +164,19 @@
 
             <!-- Conversion & Cancellation -->
             <MudItem xs="12" md="6">
-                <MudPaper Class="pa-4" Elevation="2" Style="border-radius: 16px;">
-                    <MudText Typo="Typo.h6" Class="mb-3">Efektywność lejka</MudText>
+                <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
+                    <MudText Typo="Typo.h6" Class="mb-3">Efektywność realizacji</MudText>
                     <MudStack Spacing="3">
                         <div>
                             <MudStack Row="true" Justify="Justify.SpaceBetween">
-                                <MudText Typo="Typo.body2"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success" Class="mr-1" />Conversion rate (Completed)</MudText>
+                                <MudText Typo="Typo.body2"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success" Class="mr-1" />Zrealizowane (zakończone)</MudText>
                                 <MudText Typo="Typo.body1" Style="font-weight: 700;">@reportData.ConversionRate.ToString("0.0")%</MudText>
                             </MudStack>
                             <MudProgressLinear Value="@reportData.ConversionRate" Color="Color.Success" Size="Size.Small" Class="mt-1" />
                         </div>
                         <div>
                             <MudStack Row="true" Justify="Justify.SpaceBetween">
-                                <MudText Typo="Typo.body2"><MudIcon Icon="@Icons.Material.Filled.Cancel" Size="Size.Small" Color="Color.Error" Class="mr-1" />Cancellation rate</MudText>
+                                <MudText Typo="Typo.body2"><MudIcon Icon="@Icons.Material.Filled.Cancel" Size="Size.Small" Color="Color.Error" Class="mr-1" />Anulowane</MudText>
                                 <MudText Typo="Typo.body1" Style="font-weight: 700;">@reportData.CancellationRate.ToString("0.0")%</MudText>
                             </MudStack>
                             <MudProgressLinear Value="@reportData.CancellationRate" Color="Color.Error" Size="Size.Small" Class="mt-1" />
@@ -177,7 +187,7 @@
 
             <!-- Top kategoria + Peak day -->
             <MudItem xs="12" md="6">
-                <MudPaper Class="pa-4" Elevation="2" Style="border-radius: 16px;">
+                <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Najlepsze segmenty</MudText>
                     <MudGrid>
                         <MudItem xs="12" sm="6">
@@ -200,7 +210,7 @@
 
             <!-- Klienci nowi vs powracający + martwe sprzęty -->
             <MudItem xs="12" md="6">
-                <MudPaper Class="pa-4" Elevation="2" Style="border-radius: 16px;">
+                <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Klienci i sprzęt</MudText>
                     <MudGrid>
                         <MudItem xs="4">
@@ -227,9 +237,9 @@
 
             <!-- Wykorzystanie produktów -->
             <MudItem xs="12" md="6">
-                <MudPaper Class="p-4">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Wykorzystanie produktów (%)</MudText>
-                    <MudTable Items="reportData.ProductUtilization" Dense="true">
+                    <MudTable Items="reportData.ProductUtilization" Dense="true" Elevation="0">
                         <HeaderContent>
                             <MudTh>Produkt</MudTh>
                             <MudTh>Dni wypożyczone</MudTh>
@@ -364,9 +374,12 @@
                 .Take(10)
                 .ToListAsync();
 
-            var utilizationProductNames = await Db.Products
-                .Where(p => productUtilization.Select(pu => pu.ProductId).Contains(p.Id))
-                .ToDictionaryAsync(p => p.Id, p => p.Name);
+            var utilizationProductIds = productUtilization.Select(pu => pu.ProductId).ToList();
+            var utilizationProductNames = utilizationProductIds.Count > 0
+                ? await Db.Products
+                    .Where(p => utilizationProductIds.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id, p => p.Name)
+                : new Dictionary<Guid, string>();
 
             var productUtilizationReport = productUtilization.Select(pu => new ProductUtilizationReport
             {
@@ -439,14 +452,13 @@
             var cancellationRate = totalRentals > 0 ? (double)cancelledCount / totalRentals * 100 : 0;
 
             // Sprzęty bez wynajmu w okresie (produkty z 0 rentalitemami)
-            var rentedProductIds = allItemsInPeriod.Select(_ => (Guid?)null).ToList(); // need product ids
             var rentedIdsSet = (await Db.RentalItems
                 .Where(ri => Db.Rentals.Any(r => r.Id == ri.RentalId && r.CreatedAtUtc >= startDate && r.CreatedAtUtc <= endDate))
                 .Select(ri => ri.ProductId)
                 .Distinct()
                 .ToListAsync()).ToHashSet();
             var totalActiveProducts = await Db.Products.Where(p => p.IsActive).CountAsync();
-            var idleProductsCount = totalActiveProducts - rentedIdsSet.Count;
+            var idleProductsCount = Math.Max(0, totalActiveProducts - rentedIdsSet.Count);
 
             // Średnia ocena z RentalReview w okresie
             var reviewsInPeriod = await Db.Set<RentalReview>()
@@ -477,13 +489,18 @@
             };
 
             // Nowi vs powracający klienci w okresie
-            var customerFirstRentalDates = await Db.Rentals
-                .Where(r => allRentals.Select(ar => ar.CustomerId).Contains(r.CustomerId))
-                .GroupBy(r => r.CustomerId)
-                .Select(g => new { CustomerId = g.Key, FirstRental = g.Min(r => r.CreatedAtUtc) })
-                .ToListAsync();
-            var newCustomers = customerFirstRentalDates.Count(c => c.FirstRental >= startDate);
-            var returningCustomers = uniqueCustomers - newCustomers;
+            var rentalCustomerIds = allRentals.Select(ar => ar.CustomerId).Distinct().ToList();
+            var newCustomers = 0;
+            if (rentalCustomerIds.Count > 0)
+            {
+                var customerFirstRentalDates = await Db.Rentals
+                    .Where(r => rentalCustomerIds.Contains(r.CustomerId))
+                    .GroupBy(r => r.CustomerId)
+                    .Select(g => new { CustomerId = g.Key, FirstRental = g.Min(r => r.CreatedAtUtc) })
+                    .ToListAsync();
+                newCustomers = customerFirstRentalDates.Count(c => c.FirstRental >= startDate);
+            }
+            var returningCustomers = Math.Max(0, uniqueCustomers - newCustomers);
 
             reportData = new ReportData
             {

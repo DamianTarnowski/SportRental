@@ -12,7 +12,7 @@ using System.Security.Claims;
 
 namespace SportRental.Admin.Tests.Services;
 
-public class DatabaseAuditLoggerTests
+public class DatabaseAuditLoggerTests : IDisposable
 {
     private readonly Mock<IDbContextFactory<ApplicationDbContext>> _contextFactoryMock;
     private readonly Mock<ITenantProvider> _tenantProviderMock;
@@ -291,7 +291,7 @@ public class DatabaseAuditLoggerTests
     {
         var store = new Mock<IUserStore<ApplicationUser>>();
         return new Mock<UserManager<ApplicationUser>>(
-            store.Object, null, null, null, null, null, null, null, null);
+            store.Object, null!, null!, null!, null!, null!, null!, null!, null!);
     }
 
     protected virtual void Dispose(bool disposing)

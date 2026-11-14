@@ -11,21 +11,26 @@
 @inject IDialogService DialogService
 @inject ILogger<DiscountCodes> Logger
 
-<PageTitle>Kody rabatowe · RentSpot</PageTitle>
+<PageTitle>Kody rabatowe — RentSpot</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
-    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-2">
-        <div>
-            <MudText Typo="Typo.h4">Kody rabatowe</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                % zniżki albo kwotowa od totalu, z limitem użyć i okresem ważności.
-            </MudText>
-        </div>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                   StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog">
-            Nowy kod
-        </MudButton>
-    </MudStack>
+    <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+            <MudStack Row="true" Class="mud-align-center" Spacing="3">
+                <MudIcon Icon="@Icons.Material.Filled.LocalOffer" Size="Size.Large" />
+                <div>
+                    <MudText Typo="Typo.h4" Style="font-weight: 700;">Kody rabatowe</MudText>
+                    <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
+                        Zniżki procentowe i kwotowe z limitem użyć oraz okresem ważności
+                    </MudText>
+                </div>
+            </MudStack>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog" Class="rounded-lg px-5">
+                Nowy kod
+            </MudButton>
+        </MudStack>
+    </MudPaper>
 
     @if (_loading)
     {
@@ -75,8 +80,8 @@
                         }
                     </MudTd>
                     <MudTd>
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => OpenEditDialog(c)" />
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => Delete(c)" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edytuj kod" aria-label="Edytuj kod" OnClick="() => OpenEditDialog(c)" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" title="Usuń kod" aria-label="Usuń kod" OnClick="() => Delete(c)" />
                     </MudTd>
                 </RowTemplate>
             </MudTable>
@@ -137,7 +142,23 @@
 
     private async Task OpenEditDialog(DiscountCode code)
     {
-        var p = new DialogParameters { ["Code"] = code, ["IsNew"] = false };
+        var clone = new DiscountCode
+        {
+            Id = code.Id,
+            TenantId = code.TenantId,
+            Code = code.Code,
+            Description = code.Description,
+            Type = code.Type,
+            Value = code.Value,
+            ValidFrom = code.ValidFrom,
+            ValidTo = code.ValidTo,
+            MaxUses = code.MaxUses,
+            UsedCount = code.UsedCount,
+            MinOrderAmount = code.MinOrderAmount,
+            IsActive = code.IsActive,
+            CreatedAtUtc = code.CreatedAtUtc
+        };
+        var p = new DialogParameters { ["Code"] = clone, ["IsNew"] = false };
         var dlg = await DialogService.ShowAsync<DiscountCodeDialog>("Edycja kodu", p);
         if ((await dlg.Result) is { Canceled: false }) await ReloadAsync();
     }

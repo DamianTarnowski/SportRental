@@ -11,8 +11,33 @@
 
 <PageTitle>Potwierdzenie adresu e-mail — RentSpot</PageTitle>
 
-<h1>Potwierdzenie adresu e-mail</h1>
-<StatusMessage Message="@statusMessage" />
+<div class="auth-page">
+    <div class="auth-card">
+        <div class="auth-brand-accent"></div>
+
+        <div class="auth-logo">
+            <div class="auth-logo-icon">
+                <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z"/>
+                </svg>
+            </div>
+            <h1 class="auth-title">Potwierdzenie adresu e-mail</h1>
+            <p class="auth-subtitle">Weryfikacja adresu powiązanego z kontem RentSpot</p>
+        </div>
+
+        <StatusMessage Message="@statusMessage" />
+
+        <div class="auth-links">
+            <a href="Account/Login" class="auth-link auth-link-primary" style="justify-content: center;">
+                Przejdź do logowania
+            </a>
+        </div>
+
+        <div class="auth-footer">
+            &copy; @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.
+        </div>
+    </div>
+</div>
 
 @code {
     private string? statusMessage;

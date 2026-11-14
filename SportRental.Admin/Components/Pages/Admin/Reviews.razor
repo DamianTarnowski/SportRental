@@ -11,11 +11,11 @@
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
-@inject AuthenticationStateProvider AuthStateProvider
 @inject UserManager<ApplicationUser> UserManager
 
+<PageTitle>Opinie klientów — RentSpot</PageTitle>
+
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
-    @* Page banner — Maciej DS v2 navy flat *@
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
             <MudIcon Icon="@Icons.Material.Filled.RateReview" Size="Size.Large" />
@@ -35,7 +35,6 @@
         </MudStack>
     </MudPaper>
 
-    @* Average rating header (Maciej) — tylko gdy są opinie *@
     @if (_reviews.Count > 0)
     {
         <MudGrid Class="mb-3" Spacing="2">
@@ -78,7 +77,6 @@
     }
     else if (_reviews.Count == 0)
     {
-        @* Empty state — onboarding hint (Maciej: „Po zwrocie automat prosi o opinię") *@
         <MudPaper Class="pa-6 text-center" Elevation="0" Outlined="true" Style="border-radius: 16px;">
             <MudIcon Icon="@Icons.Material.Filled.RateReview" Size="Size.Large" Color="Color.Default" Class="mb-3" Style="opacity: 0.4;" />
             <MudText Typo="Typo.h6" Style="font-weight: 600;">Jeszcze żadnych opinii</MudText>
@@ -105,7 +103,7 @@
         <MudStack Spacing="2">
             @foreach (var r in Filtered)
             {
-                <MudPaper Class="pa-3" Elevation="1" Style="@(r.IsHidden ? "opacity: 0.6;" : "")">
+                <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="@($"border-radius: 12px;{(r.IsHidden ? " opacity: 0.65;" : "")}")">
                     <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Start" Class="mb-2" Wrap="Wrap.Wrap">
                         <MudStack Spacing="0">
                             <MudText Typo="Typo.subtitle1" Class="fw-bold">@r.CustomerName</MudText>
@@ -120,10 +118,14 @@
                             }
                             <MudIconButton Icon="@(r.IsHidden ? Icons.Material.Filled.Visibility : Icons.Material.Filled.VisibilityOff)"
                                            Size="Size.Small"
+                                           title="@(r.IsHidden ? "Pokaż opinię" : "Ukryj opinię")"
+                                           aria-label="@(r.IsHidden ? "Pokaż opinię" : "Ukryj opinię")"
                                            Color="@(r.IsHidden ? Color.Success : Color.Warning)"
                                            OnClick="@(() => ToggleHiddenAsync(r))" />
                             <MudIconButton Icon="@Icons.Material.Filled.Delete"
                                            Size="Size.Small"
+                                           title="Usuń opinię"
+                                           aria-label="Usuń opinię"
                                            Color="Color.Error"
                                            OnClick="@(() => DeleteAsync(r))" />
                         </MudStack>
@@ -141,10 +143,9 @@
                         <MudText Typo="Typo.body2">@r.Comment</MudText>
                     }
 
-                    @* Odpowiedź właściciela (Maciej) *@
                     @if (!string.IsNullOrWhiteSpace(r.OwnerReply))
                     {
-                        <MudPaper Class="pa-2 mt-2" Elevation="0" Style="border-radius: 8px; background: var(--surface-brand-tint, #FEF2F2); border-left: 3px solid var(--coral-500, #F96167);">
+                        <MudPaper Class="pa-3 mt-2" Elevation="0" Style="border-radius: 8px; background: rgba(249, 97, 103, 0.08); border-left: 3px solid var(--coral-500, #F96167);">
                             <MudText Typo="Typo.caption" Style="font-weight: 600;">
                                 Odpowiedź właściciela · @r.OwnerReplyAtUtc?.ToPolishTime().ToString("dd.MM.yyyy HH:mm")
                             </MudText>
@@ -174,6 +175,9 @@
 </MudContainer>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     private List<ReviewRow> _reviews = new();
     private bool _isLoading = true;
     private bool _showHidden = true;
@@ -190,11 +194,12 @@
 
     protected override async Task OnInitializedAsync()
     {
-        // Blazor Server circuit nie ma HttpContext z X-Tenant-Id ani wygodnie dostępnego JWT,
-        // więc tenant bierzemy bezpośrednio z ApplicationUser zalogowanego admina.
-        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
-        var appUser = await UserManager.GetUserAsync(authState.User);
-        _tenantId = appUser?.TenantId;
+        if (AuthStateTask is not null)
+        {
+            var authState = await AuthStateTask;
+            var appUser = await UserManager.GetUserAsync(authState.User);
+            _tenantId = appUser?.TenantId;
+        }
         await LoadAsync();
     }
 

@@ -1,13 +1,22 @@
 @page "/auth"
-
 @using Microsoft.AspNetCore.Authorization
-
 @attribute [Authorize]
 
-<PageTitle>Auth</PageTitle>
+<PageTitle>Autoryzacja — RentSpot</PageTitle>
 
-<h1>You are authenticated</h1>
-
-<AuthorizeView>
-    Hello @context.User.Identity?.Name!
-</AuthorizeView>
+<MudContainer MaxWidth="MaxWidth.Small" Class="mt-6">
+    <MudPaper Elevation="0" Outlined="true" Class="pa-6" Style="border-radius: 12px;">
+        <MudStack Spacing="2" AlignItems="AlignItems.Center" Class="text-center">
+            <MudIcon Icon="@Icons.Material.Filled.VerifiedUser" Color="Color.Success" Size="Size.Large" />
+            <MudText Typo="Typo.h5" Style="font-weight: 700;">Jesteś zalogowany</MudText>
+            <AuthorizeView>
+                <MudText Typo="Typo.body1" Color="Color.Secondary">
+                    Zalogowano jako <strong>@context.User.Identity?.Name</strong>
+                </MudText>
+            </AuthorizeView>
+            <MudButton Href="/dashboard" Variant="Variant.Filled" Color="Color.Primary" Class="mt-2">
+                Przejdź do panelu
+            </MudButton>
+        </MudStack>
+    </MudPaper>
+</MudContainer>

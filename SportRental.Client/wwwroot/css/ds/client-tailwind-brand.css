@@ -16,11 +16,11 @@
 /* ---- solid fills ---- */
 .bg-blue-600, .bg-blue-500, .bg-blue-700,
 .bg-indigo-600, .bg-indigo-500, .bg-indigo-700,
-.bg-purple-600, .bg-purple-500, .bg-purple-700 { background-color: #F96167 !important; }
+.bg-purple-600, .bg-purple-500, .bg-purple-700 { background-color: #C83645 !important; }
 
 .hover\:bg-blue-700:hover, .hover\:bg-blue-800:hover,
 .hover\:bg-indigo-700:hover, .hover\:bg-indigo-800:hover,
-.hover\:bg-purple-700:hover, .hover\:bg-purple-800:hover { background-color: #E0454C !important; }
+.hover\:bg-purple-700:hover, .hover\:bg-purple-800:hover { background-color: #BC3138 !important; }
 
 /* ---- light tints (icon tiles, info boxes, hover surfaces) ---- */
 .bg-blue-50, .bg-blue-100, .bg-indigo-50, .bg-indigo-100,
@@ -28,18 +28,18 @@
 
 /* ---- focus states (rings + borders) ---- */
 .focus\:ring-blue-500:focus, .focus\:ring-indigo-500:focus, .focus\:ring-purple-500:focus {
-    --tw-ring-color: rgba(249, 97, 103, .45) !important;
-    box-shadow: 0 0 0 3px rgba(249, 97, 103, .28) !important;
+    --tw-ring-color: rgba(200, 54, 69, .45) !important;
+    box-shadow: 0 0 0 3px rgba(200, 54, 69, .24) !important;
 }
 .focus\:border-blue-500:focus, .focus\:border-indigo-500:focus, .focus\:border-purple-500:focus {
-    border-color: #F96167 !important;
+    border-color: #C83645 !important;
 }
 
 /* ---- gradient stops that leak blue/purple (auth buttons, hero utilities) ---- */
 .from-blue-600, .from-indigo-600, .from-purple-600,
-.from-blue-500, .from-indigo-500, .from-purple-500 { --tw-gradient-from: #F96167 var(--tw-gradient-from-position) !important; }
+.from-blue-500, .from-indigo-500, .from-purple-500 { --tw-gradient-from: #C83645 var(--tw-gradient-from-position) !important; }
 .to-blue-600, .to-indigo-600, .to-purple-600,
-.to-blue-500, .to-indigo-500, .to-purple-500 { --tw-gradient-to: #E0454C var(--tw-gradient-to-position) !important; }
+.to-blue-500, .to-indigo-500, .to-purple-500 { --tw-gradient-to: #BC3138 var(--tw-gradient-to-position) !important; }
 
 /* ---- REGRESSION FIX: empty-state <Icon> svg is display:block (Tailwind preflight),
    so in text-align:center containers it hugged the left edge. Center it. ---- */

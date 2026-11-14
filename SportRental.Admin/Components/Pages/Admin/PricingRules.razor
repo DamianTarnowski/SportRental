@@ -11,23 +11,27 @@
 @inject IDialogService DialogService
 @inject ILogger<PricingRules> Logger
 
-<PageTitle>Ceny sezonowe · RentSpot</PageTitle>
+<PageTitle>Ceny sezonowe — RentSpot</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
-    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-2">
-        <div>
-            <MudText Typo="Typo.h4" Class="mb-1">Ceny sezonowe</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                Reguły zmieniają cenę bazową produktu w wybranych okresach (sezon wysoki, ferie, święta).
-                Wygrywa najwyższy priorytet z aktywnych reguł na dany dzień.
-            </MudText>
-        </div>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                   StartIcon="@Icons.Material.Filled.Add"
-                   OnClick="OpenAddDialog">
-            Nowa reguła
-        </MudButton>
-    </MudStack>
+    <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+            <MudStack Row="true" Class="mud-align-center" Spacing="3">
+                <MudIcon Icon="@Icons.Material.Filled.Sell" Size="Size.Large" />
+                <div>
+                    <MudText Typo="Typo.h4" Style="font-weight: 700;">Ceny sezonowe</MudText>
+                    <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
+                        Reguły modyfikujące cenę bazową produktu w wybranych okresach (wygrywa najwyższy priorytet)
+                    </MudText>
+                </div>
+            </MudStack>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="OpenAddDialog" Class="rounded-lg px-5">
+                Nowa reguła
+            </MudButton>
+        </MudStack>
+    </MudPaper>
 
     @if (_loading)
     {
@@ -71,8 +75,8 @@
                         }
                     </MudTd>
                     <MudTd>
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => OpenEditDialog(r)" />
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => Delete(r)" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edytuj regułę" aria-label="Edytuj regułę" OnClick="() => OpenEditDialog(r)" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" title="Usuń regułę" aria-label="Usuń regułę" OnClick="() => Delete(r)" />
                     </MudTd>
                 </RowTemplate>
             </MudTable>
@@ -147,9 +151,23 @@
 
     private async Task OpenEditDialog(PriceRule rule)
     {
+        var clone = new PriceRule
+        {
+            Id = rule.Id,
+            TenantId = rule.TenantId,
+            ProductId = rule.ProductId,
+            Name = rule.Name,
+            FromDate = rule.FromDate,
+            ToDate = rule.ToDate,
+            Type = rule.Type,
+            Value = rule.Value,
+            Priority = rule.Priority,
+            IsActive = rule.IsActive,
+            CreatedAtUtc = rule.CreatedAtUtc
+        };
         var parameters = new DialogParameters
         {
-            ["Rule"] = rule,
+            ["Rule"] = clone,
             ["Products"] = _products,
             ["IsNew"] = false
         };

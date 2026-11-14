@@ -7,6 +7,9 @@
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
+
+<PageTitle>Klienci — RentSpot</PageTitle>
+
 @if (_isMobile)
 {
     @* ==================== MOBILE UI ==================== *@
@@ -16,7 +19,7 @@
             <div class="d-flex align-center justify-space-between">
                 <MudText Typo="Typo.h6" Style="font-weight: 700;">Klienci</MudText>
                 <MudIconButton Icon="@Icons.Material.Filled.PersonAdd"
-                               Title="Dodaj klienta"
+                               title="Dodaj klienta"
                                aria-label="Dodaj klienta"
                                Color="Color.Inherit"
                                OnClick="OpenCreateDialog" />
@@ -31,7 +34,7 @@
                       AdornmentIcon="@Icons.Material.Filled.Search" 
                       Clearable="true"
                       Variant="Variant.Outlined"
-                      Dense="true"
+                      Margin="Margin.Dense"
                       Class="mb-2" />
 
         @if (!filtered.Any())
@@ -44,7 +47,7 @@
             <MudStack Spacing="1">
                 @foreach (var customer in filtered)
                 {
-                    <MudCard Elevation="2" Style="border-radius: 10px;">
+                    <MudCard Elevation="0" Outlined="true" Style="border-radius: 10px;">
                         <MudCardContent Class="pa-2">
                             <div class="d-flex align-center gap-2">
                                 <MudAvatar Color="Color.Primary" Size="Size.Medium">
@@ -104,17 +107,17 @@ else
                     </div>
                 </MudStack>
                 <MudButton Variant="Variant.Filled" 
-                           Color="Color.Surface" 
+                           Color="Color.Primary" 
                            StartIcon="@Icons.Material.Filled.PersonAdd"
                            OnClick="OpenCreateDialog"
                            Size="Size.Large"
-                           Class="rounded-pill px-6">
+                           Class="rounded-lg px-6">
                     Nowy klient
                 </MudButton>
             </MudStack>
         </MudPaper>
         
-        <MudCard Elevation="4" Class="mb-4" Style="border-radius: 16px;">
+        <MudCard Elevation="0" Outlined="true" Class="mb-4" Style="border-radius: 12px;">
             <MudCardContent Class="pa-4">
                 <MudGrid Class="mud-align-end" Spacing="3">
                     <MudItem xs="12" md="8">
@@ -133,18 +136,24 @@ else
                             <MudTooltip Text="Odśwież listę klientów">
                                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
                                                Color="Color.Primary" 
-                                               OnClick="() => InvokeAsync(StateHasChanged)"
+                                               title="Odśwież listę klientów"
+                                               aria-label="Odśwież listę klientów"
+                                               OnClick="RefreshCustomers"
                                                Size="Size.Large" />
                             </MudTooltip>
                             <MudTooltip Text="Eksportuj do CSV">
                                 <MudIconButton Icon="@Icons.Material.Filled.FileDownload" 
                                                Color="Color.Success" 
+                                               title="Eksportuj do CSV"
+                                               aria-label="Eksportuj do CSV"
                                                OnClick="ExportToCSV"
                                                Size="Size.Large" />
                             </MudTooltip>
                             <MudTooltip Text="Statystyki klientów">
                                 <MudIconButton Icon="@Icons.Material.Filled.Analytics" 
                                                Color="Color.Info" 
+                                               title="Statystyki klientów"
+                                               aria-label="Statystyki klientów"
                                                OnClick="ShowStatistics"
                                                Size="Size.Large" />
                             </MudTooltip>
@@ -156,7 +165,7 @@ else
 
         @if (!filtered.Any())
         {
-            <MudCard Elevation="2" Class="text-center pa-8" Style="border-radius: 16px;">
+            <MudCard Elevation="0" Outlined="true" Class="text-center pa-8" Style="border-radius: 12px;">
                 <MudCardContent>
                     <MudIcon Icon="@Icons.Material.Filled.SearchOff" Size="Size.Large" Color="Color.Default" Class="mb-3" />
                     <MudText Typo="Typo.h6" Color="Color.Default">Brak klientów do wyświetlenia</MudText>
@@ -170,7 +179,7 @@ else
                 @foreach (var customer in filtered)
                 {
                     <MudItem xs="12" sm="6" md="4" lg="3">
-                        <MudCard Elevation="6" Class="customer-card h-100" Style="border-radius: 16px; transition: all 0.3s ease;">
+                        <MudCard Elevation="0" Outlined="true" Class="customer-card h-100" Style="border-radius: 12px;">
                             <MudCardContent Class="pa-5">
                                 <MudStack Spacing="3">
                                     <div Class="d-flex align-center">
@@ -290,7 +299,6 @@ else
     private void OnBreakpointChanged(Breakpoint breakpoint)
     {
         _isMobile = breakpoint < Breakpoint.Md;
-        StateHasChanged();
     }
 
     // ==================== DATA ====================
@@ -351,7 +359,7 @@ else
             options);
 
         var result = await dialog.Result;
-        if (!result.Canceled && result.Data is Customer updatedCustomer)
+        if (result is { Canceled: false, Data: Customer updatedCustomer })
         {
             await SaveCustomerAsync(updatedCustomer, isNew);
         }
@@ -373,6 +381,7 @@ else
         DocumentNumber = source.DocumentNumber,
         Address = source.Address,
         Notes = source.Notes,
+        Tags = source.Tags,
         CreatedAtUtc = source.CreatedAtUtc
     };
 
@@ -384,6 +393,7 @@ else
         model.Address = model.Address?.Trim();
         model.DocumentNumber = model.DocumentNumber?.Trim();
         model.Notes = model.Notes?.Trim();
+        model.Tags = model.Tags?.Trim();
 
         await using var Db = await DbFactory.CreateDbContextAsync();
         Db.SetTenant(CurrentTenantId());
@@ -425,6 +435,7 @@ else
             existing.DocumentNumber = model.DocumentNumber;
             existing.Address = model.Address;
             existing.Notes = model.Notes;
+            existing.Tags = model.Tags;
             Db.Customers.Update(existing);
             Snackbar.Add("Klient został zaktualizowany", Severity.Success);
         }
@@ -569,7 +580,6 @@ else
         sharedCustomerIds = marketplaceCustomerIds
             .Concat(crossTenantCustomerIds)
             .ToHashSet();
-        StateHasChanged();
     }
 
     private string? NormalizePhone(string? phoneNumber)

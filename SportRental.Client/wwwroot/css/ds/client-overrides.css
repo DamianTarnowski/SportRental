@@ -182,7 +182,7 @@
     text-decoration: none !important;
 }
 .sr-category-icon {
-    color: var(--coral-500, #F96167) !important;
+    color: #C83645 !important;
     margin-bottom: 0.75rem;
     display: block;
 }
@@ -196,10 +196,10 @@
     position: absolute !important;
     top: 1.5rem !important;
     right: 1.5rem !important;
-    color: var(--coral-500, #F96167) !important;
+    color: #C83645 !important;
     font-size: 1.5rem !important;
     font-weight: 700 !important;
-    opacity: 0.6 !important;
+    opacity: 1 !important;
     background: none !important;
 }
 .sr-category-card:hover .sr-category-arrow { opacity: 1 !important; transform: translateX(4px) !important; }

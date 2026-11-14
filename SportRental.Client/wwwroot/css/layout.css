@@ -46,12 +46,12 @@
     width: 44px;
     height: 44px;
     border-radius: 12px;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 1.5rem;
-    box-shadow: 0 4px 15px rgba(249, 97, 103, 0.4);
+    box-shadow: 0 4px 15px rgba(200, 54, 69, 0.35);
 }
 
 .sr-logo-text {
@@ -63,10 +63,7 @@
 }
 
 .sr-logo-text span {
-    background: linear-gradient(135deg, #FA8186 0%, #F96167 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    color: #FA8186;
 }
 
 /* Header Nav */
@@ -150,21 +147,21 @@
     height: 20px;
     padding: 0 6px;
     border-radius: 10px;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: #fff;
     font-size: 0.7rem;
     font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4);
+    box-shadow: 0 2px 8px rgba(200, 54, 69, 0.4);
 }
 
 /* Login Button */
 .sr-header-login {
     padding: 0.5rem 1.25rem;
     border-radius: 10px;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: #fff;
     font-family: 'Outfit', sans-serif;
     font-size: 0.9rem;
@@ -174,12 +171,13 @@
     align-items: center;
     gap: 0.5rem;
     transition: all 0.3s ease;
-    box-shadow: 0 4px 15px rgba(249, 97, 103, 0.3);
+    box-shadow: 0 4px 15px rgba(200, 54, 69, 0.3);
 }
 
 .sr-header-login:hover {
+    background: #BC3138;
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(249, 97, 103, 0.4);
+    box-shadow: 0 6px 20px rgba(200, 54, 69, 0.4);
 }
 
 /* Mobile: keep the header from overflowing (login button was clipped off-screen <=480px) */
@@ -258,7 +256,7 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.1em;
-    color: rgba(255, 255, 255, 0.4);
+    color: rgba(255, 255, 255, 0.6);
     padding: 0 1rem;
     margin-bottom: 0.75rem;
 }
@@ -271,7 +269,7 @@
     padding: 0.875rem 1rem;
     border-radius: 12px;
     text-decoration: none;
-    color: rgba(255, 255, 255, 0.7);
+    color: rgba(255, 255, 255, 0.75);
     font-family: 'Outfit', sans-serif;
     font-size: 0.95rem;
     font-weight: 500;
@@ -289,7 +287,7 @@
     transform: translateY(-50%);
     width: 3px;
     height: 0;
-    background: linear-gradient(180deg, #F96167 0%, #E0454C 100%);
+    background: #FA8186;
     border-radius: 0 3px 3px 0;
     transition: height 0.3s ease;
 }
@@ -336,7 +334,7 @@
     height: 24px;
     padding: 0 8px;
     border-radius: 12px;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: #fff;
     font-size: 0.75rem;
     font-weight: 700;
@@ -371,7 +369,7 @@
 
 .sr-sidebar-user-email {
     font-size: 0.8rem;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(255, 255, 255, 0.65);
 }
 
 /* Logout Button */
@@ -383,8 +381,8 @@
     padding: 0.875rem 1rem;
     border-radius: 12px;
     background: transparent;
-    border: 1px solid rgba(239, 68, 68, 0.3);
-    color: #ef4444;
+    border: 1px solid rgba(248, 113, 113, 0.35);
+    color: #fca5a5;
     font-family: 'Outfit', sans-serif;
     font-size: 0.95rem;
     font-weight: 500;
@@ -393,8 +391,8 @@
 }
 
 .sr-sidebar-logout:hover {
-    background: rgba(239, 68, 68, 0.1);
-    border-color: rgba(239, 68, 68, 0.5);
+    background: rgba(239, 68, 68, 0.15);
+    border-color: rgba(248, 113, 113, 0.55);
 }
 
 /* ============================================
@@ -489,26 +487,26 @@
     gap: 0.6rem;
     flex-wrap: wrap;
     padding: 0.6rem 1.5rem;
-    background: linear-gradient(90deg, rgba(249, 97, 103, 0.16) 0%, rgba(27, 35, 80, 0.06) 100%);
-    border-bottom: 1px solid rgba(249, 97, 103, 0.35);
+    background: linear-gradient(90deg, rgba(200, 54, 69, 0.12) 0%, rgba(27, 35, 80, 0.06) 100%);
+    border-bottom: 1px solid rgba(200, 54, 69, 0.3);
     color: #1B2350;
     font-family: 'Outfit', sans-serif;
     font-size: 0.9rem;
 }
 
 .sr-owner-banner-text {
-    opacity: 0.85;
+    opacity: 0.9;
 }
 
 .sr-owner-banner-link {
     font-weight: 600;
-    color: #E0454C;
+    color: #C83645;
     text-decoration: none;
     white-space: nowrap;
 }
 
 .sr-owner-banner-link:hover {
-    color: #BC3138;
+    color: #8F2429;
     text-decoration: underline;
 }
 
@@ -558,7 +556,7 @@
     width: 50px;
     height: 50px;
     border-radius: 14px;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     color: #fff;
     border: none;
     display: flex;
@@ -566,7 +564,7 @@
     justify-content: center;
     cursor: pointer;
     z-index: 50;
-    box-shadow: 0 4px 20px rgba(249, 97, 103, 0.4);
+    box-shadow: 0 4px 20px rgba(200, 54, 69, 0.4);
     transition: all 0.3s ease;
     opacity: 0;
     visibility: hidden;
@@ -580,8 +578,9 @@
 }
 
 .sr-back-to-top:hover {
+    background: #BC3138;
     transform: translateY(-4px);
-    box-shadow: 0 8px 30px rgba(249, 97, 103, 0.5);
+    box-shadow: 0 8px 30px rgba(200, 54, 69, 0.5);
 }
 
 /* ============================================
@@ -616,7 +615,7 @@
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #F96167 0%, #E0454C 100%);
+    background: #C83645;
     display: flex;
     align-items: center;
     justify-content: center;
