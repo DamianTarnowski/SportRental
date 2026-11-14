@@ -3,6 +3,7 @@ using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Infrastructure.Tenancy;
 using SportRental.Admin.Hubs;
+using SportRental.Admin.Services.Guards;
 using Microsoft.EntityFrameworkCore;
 
 #pragma warning disable CS0618 // Intentionally retained behind Sms:LegacyReplyConfirmationEnabled.
@@ -176,7 +177,9 @@ namespace SportRental.Admin.Services.Sms
                 throw new InvalidOperationException("Rental not found");
 
             rental.IsSmsConfirmed = true;
-            if (rental.Status == RentalStatus.Pending)
+            // Potwierdzenie klienta nie zastępuje płatności: status „Oczekuje wydania"
+            // (Confirmed) dostaje dopiero wynajem w pełni opłacony.
+            if (rental.Status == RentalStatus.Pending && RentalGuards.IsRentalPaid(rental))
             {
                 rental.Status = RentalStatus.Confirmed;
             }
@@ -244,7 +247,7 @@ namespace SportRental.Admin.Services.Sms
                 pendingConfirmation.ConfirmedAt = DateTime.UtcNow;
                 
                 rental.IsSmsConfirmed = true;
-                if (rental.Status == RentalStatus.Pending)
+                if (rental.Status == RentalStatus.Pending && RentalGuards.IsRentalPaid(rental))
                 {
                     rental.Status = RentalStatus.Confirmed;
                 }

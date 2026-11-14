@@ -75,7 +75,7 @@ internal static class RentalPresentation
     public static string StatusText(string? status) => (status ?? string.Empty).Trim().ToLowerInvariant() switch
     {
         "draft" => "Szkic",
-        "pending" => "Oczekujące",
+        "pending" => "Oczekuje na płatność",
         "confirmed" => "Potwierdzone",
         "active" => "Aktywne",
         "completed" => "Zakończone",

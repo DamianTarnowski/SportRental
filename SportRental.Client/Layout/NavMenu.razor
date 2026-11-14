@@ -9,6 +9,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IApiService Api
 @inject AuthService AuthService
+@inject IConfiguration Configuration
 @implements IDisposable
 
 <nav aria-label="@AriaLabel">
@@ -91,6 +92,15 @@
             <div class="sr-sidebar-user-email">@(_customer?.Email ?? _authenticatedEmail)</div>
         </div>
 
+        @if (_isOwnerOrAdmin)
+        {
+            @* Link poza bazą /_client/ — Blazor traktuje go jako zewnętrzny i robi pełny load. *@
+            <a href="@OwnerPanelUrl" rel="external" class="sr-sidebar-link sr-sidebar-owner-link">
+                <span class="sr-sidebar-link-icon"><Icon Name="briefcase" /></span>
+                <span>Panel właściciela</span>
+            </a>
+        }
+
         <NavLink href="profile" class="sr-sidebar-link" ActiveClass="active" @onclick="HandleNavigation">
             <span class="sr-sidebar-link-icon"><Icon Name="settings" /></span>
             <span>Moje dane</span>
@@ -118,8 +128,15 @@
     private Cart _cart = new();
     private CustomerDto? _customer;
     private bool _isAuthenticated;
+    private bool _isOwnerOrAdmin;
     private string? _authenticatedEmail;
     private bool _isLoggingOut;
+
+    private string ApiBaseUrl =>
+        (Configuration["Api:BaseUrl"] ?? new Uri(Navigation.BaseUri).GetLeftPart(UriPartial.Authority))
+        .TrimEnd('/');
+
+    private string OwnerPanelUrl => $"{ApiBaseUrl}/dashboard";
 
     protected override async Task OnInitializedAsync()
     {
@@ -146,6 +163,7 @@
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
         _isAuthenticated = user.Identity?.IsAuthenticated == true;
+        _isOwnerOrAdmin = _isAuthenticated && (user.IsInRole("Owner") || user.IsInRole("SuperAdmin"));
         _authenticatedEmail = user.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
                            ?? user.FindFirst("email")?.Value;
 

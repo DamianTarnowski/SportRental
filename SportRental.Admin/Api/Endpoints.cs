@@ -1055,7 +1055,9 @@ namespace SportRental.Admin.Api
                         CustomerId = req.CustomerId,
                         StartDateUtc = req.StartDateUtc,
                         EndDateUtc = req.EndDateUtc,
-                        Status = RentalStatus.Confirmed,
+                        // Pending = „Oczekuje płatności"; endpoint nie księguje wpłaty,
+                        // więc Confirmed („Oczekuje wydania") nadaje dopiero opłacenie.
+                        Status = RentalStatus.Pending,
                         Source = RentalSource.InStore, // Wypożyczenie fizyczne przez panel Admin
                         RentalType = (SportRental.Infrastructure.Domain.RentalType)(int)req.RentalType,
                         HoursRented = req.HoursRented,

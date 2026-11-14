@@ -481,6 +481,43 @@
     min-height: calc(100vh - 72px);
 }
 
+/* Pasek powrotu do panelu właściciela — widoczny tylko dla Owner/SuperAdmin
+   przeglądających aplikację klienta (tryb podglądu). */
+.sr-owner-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    padding: 0.6rem 1.5rem;
+    background: linear-gradient(90deg, rgba(249, 97, 103, 0.16) 0%, rgba(27, 35, 80, 0.06) 100%);
+    border-bottom: 1px solid rgba(249, 97, 103, 0.35);
+    color: #1B2350;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.9rem;
+}
+
+.sr-owner-banner-text {
+    opacity: 0.85;
+}
+
+.sr-owner-banner-link {
+    font-weight: 600;
+    color: #E0454C;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.sr-owner-banner-link:hover {
+    color: #BC3138;
+    text-decoration: underline;
+}
+
+.sr-sidebar-owner-link {
+    background: rgba(249, 97, 103, 0.12);
+    border: 1px solid rgba(249, 97, 103, 0.35);
+    margin-bottom: 0.35rem;
+}
+
 /* ============================================
    TENANT SELECTOR (styled for dark header)
    ============================================ */

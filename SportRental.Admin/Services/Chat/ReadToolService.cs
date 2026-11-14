@@ -256,13 +256,13 @@ public sealed class ReadToolService
             .GroupBy(_ => 1)
             .Select(g => new
             {
-                toIssueToday = g.Count(r => (r.Status == RentalStatus.Confirmed || r.Status == RentalStatus.Active)
+                toIssueToday = g.Count(r => (r.Status == RentalStatus.Pending || r.Status == RentalStatus.Confirmed || r.Status == RentalStatus.Active)
                                           && r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc
                                           && r.IssuedAtUtc == null),
                 toReturnToday = g.Count(r => (r.Status == RentalStatus.Active || r.Status == RentalStatus.Confirmed)
                                           && r.EndDateUtc >= todayStartUtc && r.EndDateUtc < tomorrowStartUtc),
                 drafts = g.Count(r => r.Status == RentalStatus.Draft),
-                pendingSmsConfirmation = g.Count(r => r.Status == RentalStatus.Confirmed
+                pendingSmsConfirmation = g.Count(r => (r.Status == RentalStatus.Pending || r.Status == RentalStatus.Confirmed)
                                                    && r.IsSmsConfirmationSent && !r.IsSmsConfirmed),
                 overdue = g.Count(r => r.EndDateUtc < nowUtc
                                     && r.Status != RentalStatus.Completed

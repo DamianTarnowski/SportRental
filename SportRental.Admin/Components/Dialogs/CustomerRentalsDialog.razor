@@ -241,8 +241,8 @@
     private static string StatusText(RentalStatus status) => status switch
     {
         RentalStatus.Draft => "Szkic",
-        RentalStatus.Pending => "Oczekuje",
-        RentalStatus.Confirmed => "Potwierdz.",
+        RentalStatus.Pending => "Do zapłaty",
+        RentalStatus.Confirmed => "Do wydania",
         RentalStatus.Active => "Aktywne",
         RentalStatus.Completed => "Zakończ.",
         RentalStatus.Cancelled => "Anulowane",
