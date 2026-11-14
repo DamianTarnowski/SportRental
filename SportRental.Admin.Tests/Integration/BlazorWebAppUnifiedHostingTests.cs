@@ -262,12 +262,24 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         var location = demoResp.Headers.Location?.IsAbsoluteUri == true
             ? demoResp.Headers.Location.PathAndQuery
             : demoResp.Headers.Location?.OriginalString;
-        location.Should().Be("/dashboard");
+        location.Should().Be("/");
 
         var setCookieHeaders = demoResp.Headers.TryGetValues("Set-Cookie", out var rawCookies)
-            ? rawCookies.Select(c => c.Split(';', 2)[0]).ToList()
+            ? rawCookies
+                .Select(c => c.Split(';', 2)[0])
+                .Where(kv => !kv.EndsWith('='))
+                .ToList()
             : [];
         setCookieHeaders.Should().NotBeEmpty("demo sign-in must issue an authentication cookie");
+
+        using var rootReq = new HttpRequestMessage(HttpMethod.Get, "/");
+        rootReq.Headers.Add("Cookie", string.Join("; ", setCookieHeaders));
+        var rootResp = await client.SendAsync(rootReq);
+        rootResp.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var rootLocation = rootResp.Headers.Location?.IsAbsoluteUri == true
+            ? rootResp.Headers.Location.PathAndQuery
+            : rootResp.Headers.Location?.OriginalString;
+        rootLocation.Should().Be("/dashboard");
 
         var nowUtc = DateTime.UtcNow;
         await using var db = pg.CreateDbContext();
