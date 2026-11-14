@@ -13,7 +13,7 @@
 @inject SportRental.Admin.Services.QrCode.IBarcodeGenerator BarcodeGenerator
 @inject IJSRuntime JS
 @inject SportRental.Admin.Services.Ai.IProductAiAssistant ProductAi
-@inject HttpClient Http
+@inject IHttpClientFactory HttpClientFactory
 @if (_isMobile)
 {
     @* ==================== MOBILE UI ==================== *@
@@ -1182,12 +1182,24 @@ else
         {
             try
             {
-                var url = model.ImageUrl;
-                if (url.StartsWith("/"))
+                var url = model.ImageUrl.Trim();
+                if (url.StartsWith("/", StringComparison.Ordinal))
                 {
-                    url = new Uri(new Uri(Navigation.BaseUri), url).ToString();
+                    bytes = await FileStorage.ReadAsync(url.TrimStart('/'));
                 }
-                bytes = await Http.GetByteArrayAsync(url);
+                else if (Uri.TryCreate(url, UriKind.Absolute, out var externalUri) &&
+                         externalUri.Scheme == Uri.UriSchemeHttps &&
+                         externalUri.Host.EndsWith(".blob.core.windows.net", StringComparison.OrdinalIgnoreCase))
+                {
+                    using var client = HttpClientFactory.CreateClient();
+                    bytes = await client.GetByteArrayAsync(externalUri);
+                }
+                else
+                {
+                    Snackbar.Add("Nieobsługiwany adres zdjęcia produktu.", Severity.Warning);
+                    return;
+                }
+
                 contentType = url.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png"
                             : url.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) ? "image/webp"
                             : "image/jpeg";

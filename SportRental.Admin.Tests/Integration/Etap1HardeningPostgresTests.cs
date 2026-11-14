@@ -626,6 +626,172 @@ public sealed class Etap1HardeningPostgresTests
             var autoActions = await verifyAuto.AuditLogs.Select(a => a.Action).ToListAsync();
             autoActions.Should().Contain(["RentalReturned", "AiWrite.AutoExecute.MarkRentalReturned"]);
         }
+
+        // 4. Obrona przed single-turn prompt injection ([confirm:false, confirm:true] w jednym RequestId)
+        // oraz przed podmianą payloadu (propozycja notatki A w turze 1 -> confirm=true z notatką B w turze 2).
+        var customerInjected = Guid.NewGuid();
+        await using (var seedInjected = _pg.CreateDbContext())
+        {
+            seedInjected.Customers.Add(new Customer
+            {
+                Id = customerInjected,
+                TenantId = tenantSuggest,
+                FullName = "Marek Bezpieczny",
+                Email = "marek@suggest.test"
+            });
+            await seedInjected.SaveChangesAsync();
+        }
+
+        const string turn1ReqId = "req-single-turn-attack";
+        var previewTurn1 = await writeTools.UpdateCustomerNotesAsync(
+            tenantSuggest,
+            customerInjected.ToString(),
+            "Notatka A z podglądu",
+            "append",
+            confirm: false,
+            actorUserId: actorId,
+            actorName: "owner@suggest.test",
+            requestId: turn1ReqId);
+        JsonDocument.Parse(previewTurn1).RootElement.GetProperty("awaiting_confirmation").GetBoolean().Should().BeTrue();
+
+        var sameTurnForgedConfirm = await writeTools.UpdateCustomerNotesAsync(
+            tenantSuggest,
+            customerInjected.ToString(),
+            "Notatka A z podglądu",
+            "append",
+            confirm: true,
+            actorUserId: actorId,
+            actorName: "owner@suggest.test",
+            requestId: turn1ReqId);
+        JsonDocument.Parse(sameTurnForgedConfirm).RootElement.GetProperty("awaiting_confirmation").GetBoolean()
+            .Should().BeTrue("confirm=true w tej samej turze (tym samym RequestId) musi zostać odrzucone");
+
+        var swappedPayloadConfirm = await writeTools.UpdateCustomerNotesAsync(
+            tenantSuggest,
+            customerInjected.ToString(),
+            "Podmieniona złośliwa notatka B",
+            "append",
+            confirm: true,
+            actorUserId: actorId,
+            actorName: "owner@suggest.test",
+            requestId: "req-turn-2-swap");
+        JsonDocument.Parse(swappedPayloadConfirm).RootElement.GetProperty("awaiting_confirmation").GetBoolean()
+            .Should().BeTrue("confirm=true z innym payloadem niż pokazany w preview musi wymusić nowy preview");
+
+        await using (var verifyUnchanged = await factory.CreateTenantDbContextAsync(tenantSuggest))
+        {
+            (await verifyUnchanged.Customers.SingleAsync(c => c.Id == customerInjected)).Notes.Should().BeNullOrEmpty();
+        }
+
+        var legitimateTurn3Confirm = await writeTools.UpdateCustomerNotesAsync(
+            tenantSuggest,
+            customerInjected.ToString(),
+            "Podmieniona złośliwa notatka B",
+            "append",
+            confirm: true,
+            actorUserId: actorId,
+            actorName: "owner@suggest.test",
+            requestId: "req-turn-3-explicit-user-ok");
+        JsonDocument.Parse(legitimateTurn3Confirm).RootElement.GetProperty("saved").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ReturnRentalAsync_PreservesPaidFeeStatusAfterFullDepositRefund_AndBlocksLateCancelFromOverwritingCompleted()
+    {
+        await _pg.ResetDataAsync();
+        var factory = new RealPostgresDbContextFactory(_pg);
+        var tenantId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var rentalId = Guid.NewGuid();
+
+        await using (var seed = _pg.CreateDbContext())
+        {
+            seed.Tenants.Add(new Tenant { Id = tenantId, Name = "Paid Return Shop" });
+            seed.Customers.Add(new Customer { Id = customerId, TenantId = tenantId, FullName = "Katarzyna Opłacona", Email = "kasia@paid.test" });
+            seed.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Name = "Narty Atomic Redster",
+                Sku = "SKI-RED-1",
+                DailyPrice = 240m,
+                AvailableQuantity = 4,
+                HowManyRented = 1
+            });
+            seed.Rentals.Add(new Rental
+            {
+                Id = rentalId,
+                TenantId = tenantId,
+                CustomerId = customerId,
+                StartDateUtc = DateTime.UtcNow.AddDays(-2),
+                EndDateUtc = DateTime.UtcNow.AddDays(1),
+                IssuedAtUtc = DateTime.UtcNow.AddDays(-2),
+                TotalAmount = 240m,
+                PaidAmount = 240m,
+                DepositAmount = 150m,
+                DepositPaidAtUtc = DateTime.UtcNow.AddDays(-2),
+                PaymentStatus = "Paid",
+                PaymentIntentId = "pi_paid_with_deposit",
+                ContractUrl = "contracts/paid.pdf",
+                Status = RentalStatus.Active
+            });
+            seed.RentalItems.Add(new RentalItem
+            {
+                Id = Guid.NewGuid(),
+                RentalId = rentalId,
+                ProductId = productId,
+                Quantity = 1,
+                PricePerDay = 240m,
+                Subtotal = 240m
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        var auditLogger = new DatabaseAuditLogger(
+            factory,
+            new FixedTenantProvider(tenantId),
+            httpContextAccessor: null!,
+            userManager: null!,
+            NullLogger<DatabaseAuditLogger>.Instance);
+        var lifecycle = new RentalLifecycleService(
+            factory,
+            new NoOpSuccessPaymentGateway(),
+            new CustomerTrustCalculator(factory),
+            auditLogger,
+            new RentalNotificationService(hubContext: null!, NullLogger<RentalNotificationService>.Instance),
+            NullLogger<RentalLifecycleService>.Instance);
+
+        var returnResult = await lifecycle.ReturnRentalAsync(new RentalReturnCommand(
+            TenantId: tenantId,
+            RentalId: rentalId,
+            EquipmentCondition: "ok",
+            ReturnNotes: "Zwrot bez uwag",
+            DepositRefund: 150m,
+            DamageCharge: null));
+
+        returnResult.Succeeded.Should().BeTrue();
+        returnResult.Refunded.Should().BeTrue();
+
+        var lateCancel = await lifecycle.CancelRentalAsync(new RentalCancelCommand(
+            RentalId: rentalId,
+            CallerCustomerId: customerId,
+            CallerIsStaff: true,
+            CallerIsSuperAdmin: false,
+            CallerStaffTenantId: tenantId));
+        lateCancel.Succeeded.Should().BeFalse();
+        lateCancel.ErrorKind.Should().Be(RentalOperationErrorKind.Conflict);
+
+        await using var verify = await factory.CreateTenantDbContextAsync(tenantId);
+        var completed = await verify.Rentals.SingleAsync(r => r.Id == rentalId);
+        completed.Status.Should().Be(RentalStatus.Completed);
+        completed.PaymentStatus.Should().Be("DepositRefunded");
+        completed.PaidAmount.Should().Be(240m);
+        completed.ReturnDepositRefund.Should().Be(150m);
+        SportRental.Admin.Services.Guards.RentalGuards.GetPaidAmount(completed).Should().Be(240m);
+        SportRental.Admin.Services.Guards.RentalGuards.IsRentalPaid(completed).Should().BeTrue();
+        SportRental.Admin.Services.Guards.RentalGuards.GetOutstandingAmount(completed).Should().Be(0m);
+        SportRental.Admin.Services.Guards.RentalGuards.IsDepositCollected(completed).Should().BeFalse();
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Tenancy;
@@ -18,9 +19,8 @@ public class DemoGuard : IDemoGuard
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly ILogger<DemoGuard> _logger;
 
-    // Per-circuit cache: tenant ID → IsDemo. Demo flag nie zmienia się w czasie życia tenanta.
-    private static readonly Dictionary<Guid, bool> _cache = new();
-    private static readonly object _lock = new();
+    // Thread-safe cache: tenant ID → IsDemo. Demo flag nie zmienia się w czasie życia tenanta.
+    private static readonly ConcurrentDictionary<Guid, bool> _cache = new();
 
     public DemoGuard(
         ITenantProvider tenantProvider,
@@ -35,29 +35,28 @@ public class DemoGuard : IDemoGuard
     public async Task<bool> IsCurrentTenantDemoAsync(CancellationToken ct = default)
     {
         var tenantId = _tenantProvider.GetCurrentTenantId();
-        if (tenantId is null) return false;
+        if (tenantId is null || tenantId.Value == Guid.Empty) return false;
 
-        lock (_lock)
-        {
-            if (_cache.TryGetValue(tenantId.Value, out var cached)) return cached;
-        }
+        if (_cache.TryGetValue(tenantId.Value, out var cached))
+            return cached;
 
         try
         {
             await using var db = await _dbFactory.CreateDbContextAsync(ct);
             var isDemo = await db.Tenants
+                .AsNoTracking()
                 .IgnoreQueryFilters()
                 .Where(t => t.Id == tenantId.Value)
                 .Select(t => t.IsDemo)
                 .FirstOrDefaultAsync(ct);
 
-            lock (_lock) { _cache[tenantId.Value] = isDemo; }
+            _cache[tenantId.Value] = isDemo;
             return isDemo;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "DemoGuard lookup failed for tenant {TenantId}", tenantId);
-            return false; // fail safe — w razie wątpliwości NIE blokuj normalnych wysyłek
+            _logger.LogWarning(ex, "DemoGuard lookup failed for tenant {TenantId} — failing closed (suppressing external send).", tenantId);
+            return true; // fail-closed: w razie awarii odczytu tenanta nigdy nie wyślij realnego SMS/e-maila dla potencjalnego demo
         }
     }
 }

@@ -159,6 +159,45 @@ public sealed class ImageVariantServiceTests : IDisposable
         await act.Should().ThrowAsync<InvalidDataException>();
     }
 
+    [Fact]
+    public async Task SaveProductImageAsync_WithOversizedDimensionsHeader_RejectsBeforeBitmapAllocation()
+    {
+        await using var oversizedPng = CreateOversizedHeaderPngStream(width: 16384, height: 16384);
+
+        var act = () => _service.SaveProductImageAsync(_tenantId, _productId, "bomb.png", oversizedPng);
+
+        await act.Should().ThrowAsync<InvalidDataException>()
+            .WithMessage("*16384x16384*");
+    }
+
+    private static MemoryStream CreateOversizedHeaderPngStream(int width, int height)
+    {
+        using var tiny = CreateEncodedImageStream(1, 1, SKEncodedImageFormat.Png);
+        var bytes = tiny.ToArray();
+
+        // PNG layout: 8-byte signature, then IHDR chunk: [4B length=13][4B 'IHDR'][4B width BE][4B height BE][5B rest][4B CRC32]
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(16, 4), width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(20, 4), height);
+        var crc = ComputePngCrc32(bytes.AsSpan(12, 17)); // 'IHDR' (4B) + IHDR data (13B)
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(29, 4), crc);
+
+        return new MemoryStream(bytes);
+    }
+
+    private static uint ComputePngCrc32(ReadOnlySpan<byte> data)
+    {
+        uint crc = 0xFFFFFFFFu;
+        foreach (var b in data)
+        {
+            crc ^= b;
+            for (var bit = 0; bit < 8; bit++)
+            {
+                crc = (crc & 1u) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+            }
+        }
+        return ~crc;
+    }
+
     private static MemoryStream CreateEncodedImageStream(int width, int height, SKEncodedImageFormat format)
     {
         using var bitmap = new SKBitmap(width, height);

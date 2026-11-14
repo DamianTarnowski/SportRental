@@ -643,7 +643,7 @@ namespace SportRental.Admin.Api
                 DeleteAccessTokenCookie(httpContext);
                 await signInManager.SignOutAsync();
                 return Results.Ok();
-            });
+            }).RequireRateLimiting("session");
 
             // Kończy logowanie zewnętrzne rozpoczęte z WASM. Identity obsługuje handshake
             // Google, a ten endpoint wystawia równoległą, HttpOnly sesję JWT dla /api/*.
@@ -702,7 +702,7 @@ namespace SportRental.Admin.Api
                     CustomerId = Guid.TryParse(customerIdStr, out var cid) ? cid : (Guid?)null,
                     Roles = roles
                 });
-            });
+            }).RequireRateLimiting("session");
         }
 
         internal static async Task<IResult> GetAuthProvidersResultAsync(SignInManager<ApplicationUser> signInManager)

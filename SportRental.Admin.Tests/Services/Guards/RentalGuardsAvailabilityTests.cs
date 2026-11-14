@@ -88,6 +88,56 @@ public sealed class RentalGuardsAvailabilityTests
         conflict.Should().BeNull();
     }
 
+    [Fact]
+    public async Task ReservationConflict_CountsActiveHolds_AndIgnoresExpiredHolds()
+    {
+        await using var fixture = await AvailabilityFixture.CreateAsync(availableQuantity: 5);
+        fixture.Db.ReservationHolds.AddRange(
+            new ReservationHold
+            {
+                Id = Guid.NewGuid(),
+                TenantId = fixture.TenantId,
+                ProductId = fixture.ProductId,
+                Quantity = 3,
+                StartDateUtc = RequestedStartUtc,
+                EndDateUtc = RequestedEndUtc,
+                ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10),
+                SessionId = "active-hold"
+            },
+            new ReservationHold
+            {
+                Id = Guid.NewGuid(),
+                TenantId = fixture.TenantId,
+                ProductId = fixture.ProductId,
+                Quantity = 4,
+                StartDateUtc = RequestedStartUtc,
+                EndDateUtc = RequestedEndUtc,
+                ExpiresAtUtc = DateTime.UtcNow.AddMinutes(-2),
+                SessionId = "expired-hold"
+            });
+        await fixture.Db.SaveChangesAsync();
+
+        var allowed = await RentalGuards.GetReservationConflictAsync(
+            fixture.Db,
+            fixture.TenantId,
+            fixture.ProductId,
+            requestedQuantity: 2,
+            RequestedStartUtc,
+            RequestedEndUtc);
+        allowed.Should().BeNull();
+
+        var blocked = await RentalGuards.GetReservationConflictAsync(
+            fixture.Db,
+            fixture.TenantId,
+            fixture.ProductId,
+            requestedQuantity: 3,
+            RequestedStartUtc,
+            RequestedEndUtc);
+        blocked.Should().NotBeNull();
+        blocked.Should().Contain("Dostępne: 2");
+        blocked.Should().Contain("wybrano: 3");
+    }
+
     private sealed class AvailabilityFixture : IAsyncDisposable
     {
         private readonly Guid _customerId = Guid.NewGuid();

@@ -1741,9 +1741,7 @@ else
                 return;
             }
 
-            await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(CurrentTenantId());
-            
+            var tenantId = CurrentTenantId();
             var sLocal = startDate.Value.Date;
             var eLocal = endDate.Value.Date;
             if (startTime.HasValue) sLocal = sLocal.Add(startTime.Value);
@@ -1753,7 +1751,7 @@ else
             editModel.TotalAmount = effectiveTotal;
 
             // Blokady (Maciej): nie zarezerwujesz egzemplarza, który jest zajęty.
-            // Sprawdzaj overlap dla każdego produktu w nowym/edytowanym wynajmie.
+            // Sprawdzaj overlap dla każdego produktu w nowym/edytowanym wynajmie w transakcji Serializable (z 40001 retry).
             var requestedProducts = editItems
                 .GroupBy(item => item.ProductId)
                 .Select(group => new
@@ -1763,84 +1761,120 @@ else
                 })
                 .ToList();
 
-            foreach (var item in requestedProducts)
-            {
-                var conflict = await RentalGuards.GetReservationConflictAsync(
-                    Db,
-                    CurrentTenantId(),
-                    item.ProductId,
-                    item.Quantity,
-                    editModel.StartDateUtc,
-                    editModel.EndDateUtc,
-                    editModel.Id == Guid.Empty ? null : editModel.Id);
-                if (conflict != null)
+            var requestedProductIds = requestedProducts.Select(p => p.ProductId).ToArray();
+            var saveAttempt = await PostgresSerializationRetry.ExecuteConditionalAsync<(string? Conflict, string? Error, Guid SavedId)>(
+                DbFactory,
+                async (txDb, isPostgres, innerCt) =>
                 {
-                    Snackbar.Add($"Termin zajęty: {conflict}", MudBlazor.Severity.Warning);
-                    return;
-                }
+                    if (isPostgres && requestedProductIds.Length > 0)
+                    {
+                        _ = await txDb.Products
+                            .FromSqlInterpolated($"SELECT * FROM \"Products\" WHERE \"TenantId\" = {tenantId} AND \"Id\" = ANY({requestedProductIds}) FOR UPDATE")
+                            .Select(p => p.Id)
+                            .ToListAsync(innerCt);
+                    }
+
+                    foreach (var item in requestedProducts)
+                    {
+                        var conflict = await RentalGuards.GetReservationConflictAsync(
+                            txDb,
+                            tenantId,
+                            item.ProductId,
+                            item.Quantity,
+                            editModel.StartDateUtc,
+                            editModel.EndDateUtc,
+                            editModel.Id == Guid.Empty ? null : editModel.Id,
+                            innerCt);
+                        if (conflict != null)
+                        {
+                            return ((conflict, null, Guid.Empty), false);
+                        }
+                    }
+
+                    Guid targetRentalId;
+                    if (editModel.Id == Guid.Empty)
+                    {
+                        targetRentalId = Guid.NewGuid();
+                        var newRental = new Rental
+                        {
+                            Id = targetRentalId,
+                            TenantId = tenantId,
+                            CustomerId = editModel.CustomerId,
+                            StartDateUtc = editModel.StartDateUtc,
+                            EndDateUtc = editModel.EndDateUtc,
+                            CreatedAtUtc = DateTime.UtcNow,
+                            TotalAmount = editModel.TotalAmount,
+                            PaidAmount = editModel.PaidAmount,
+                            DepositAmount = editModel.DepositAmount,
+                            DepositPaidAtUtc = editModel.DepositPaidAtUtc,
+                            PaymentStatus = editModel.PaymentStatus,
+                            RentalType = editModel.RentalType,
+                            HoursRented = editModel.HoursRented,
+                            Status = RentalGuards.IsRentalPaid(editModel)
+                                ? RentalStatus.Confirmed
+                                : RentalStatus.Pending
+                        };
+                        await txDb.Rentals.AddAsync(newRental, innerCt);
+                    }
+                    else
+                    {
+                        var trackedRental = await txDb.Rentals
+                            .SingleOrDefaultAsync(rental => rental.Id == editModel.Id, innerCt);
+                        if (trackedRental is null)
+                        {
+                            return ((null, "Nie znaleziono wynajmu albo nie masz już do niego dostępu.", Guid.Empty), false);
+                        }
+                        if (trackedRental.MarketplaceOrderId.HasValue)
+                        {
+                            return ((null, "Nie można edytować danych finansowych opłaconej rezerwacji marketplace w zwykłym formularzu.", Guid.Empty), false);
+                        }
+
+                        trackedRental.CustomerId = editModel.CustomerId;
+                        trackedRental.StartDateUtc = editModel.StartDateUtc;
+                        trackedRental.EndDateUtc = editModel.EndDateUtc;
+                        trackedRental.TotalAmount = editModel.TotalAmount;
+                        trackedRental.RentalType = editModel.RentalType;
+                        trackedRental.HoursRented = editModel.HoursRented;
+                        targetRentalId = trackedRental.Id;
+
+                        var existing = txDb.RentalItems.Where(i => i.RentalId == targetRentalId);
+                        txDb.RentalItems.RemoveRange(existing);
+                    }
+
+                    foreach (var item in editItems)
+                    {
+                        var newItem = new RentalItem
+                        {
+                            Id = Guid.NewGuid(),
+                            RentalId = targetRentalId,
+                            ProductId = item.ProductId,
+                            Quantity = item.Quantity,
+                            PricePerDay = item.PricePerDay,
+                            Subtotal = item.Subtotal
+                        };
+                        await txDb.RentalItems.AddAsync(newItem, innerCt);
+                    }
+
+                    await txDb.SaveChangesAsync(innerCt);
+                    return ((null, null, targetRentalId), true);
+                },
+                tenantId: tenantId);
+
+            if (saveAttempt.Conflict is not null)
+            {
+                Snackbar.Add($"Termin zajęty: {saveAttempt.Conflict}", MudBlazor.Severity.Warning);
+                return;
             }
 
-            Rental rentalToSave;
-            if (editModel.Id == Guid.Empty)
+            if (saveAttempt.Error is not null)
             {
-                editModel.Id = Guid.NewGuid();
-                editModel.CreatedAtUtc = DateTime.UtcNow;
-                editModel.TenantId = CurrentTenantId();
-                // Pending = „Oczekuje płatności"; Confirmed = „Oczekuje wydania" dopiero
-                // po zaksięgowaniu pełnej opłaty (statusy odzwierciedlają etap procesu).
-                editModel.Status = RentalGuards.IsRentalPaid(editModel)
-                    ? RentalStatus.Confirmed
-                    : RentalStatus.Pending;
-                await Db.Rentals.AddAsync(editModel);
-                rentalToSave = editModel;
-            }
-            else
-            {
-                var trackedRental = await Db.Rentals
-                    .SingleOrDefaultAsync(rental => rental.Id == editModel.Id);
-                if (trackedRental is null)
-                {
-                    Snackbar.Add("Nie znaleziono wynajmu albo nie masz już do niego dostępu.", MudBlazor.Severity.Error);
-                    return;
-                }
-                if (trackedRental.MarketplaceOrderId.HasValue)
-                {
-                    Snackbar.Add(
-                        "Nie można edytować danych finansowych opłaconej rezerwacji marketplace w zwykłym formularzu.",
-                        MudBlazor.Severity.Error);
-                    return;
-                }
-
-                // Aktualizujemy wyłącznie pola dostępne w formularzu. Pozostałe dane,
-                // zwłaszcza powiązanie marketplace, płatność i snapshot regulaminu,
-                // muszą pozostać nienaruszone.
-                trackedRental.CustomerId = editModel.CustomerId;
-                trackedRental.StartDateUtc = editModel.StartDateUtc;
-                trackedRental.EndDateUtc = editModel.EndDateUtc;
-                trackedRental.TotalAmount = editModel.TotalAmount;
-                trackedRental.RentalType = editModel.RentalType;
-                trackedRental.HoursRented = editModel.HoursRented;
-                rentalToSave = trackedRental;
-
-                var existing = Db.RentalItems.Where(i => i.RentalId == rentalToSave.Id);
-                Db.RentalItems.RemoveRange(existing);
+                Snackbar.Add(saveAttempt.Error, MudBlazor.Severity.Error);
+                return;
             }
 
-            foreach (var item in editItems)
-            {
-                var newItem = new RentalItem
-                {
-                    Id = Guid.NewGuid(),
-                    RentalId = rentalToSave.Id,
-                    ProductId = item.ProductId,
-                    Quantity = item.Quantity,
-                    PricePerDay = item.PricePerDay,
-                    Subtotal = item.Subtotal
-                };
-                await Db.RentalItems.AddAsync(newItem);
-            }
-
-            await Db.SaveChangesAsync();
+            await using var Db = await DbFactory.CreateDbContextAsync();
+            Db.SetTenant(tenantId);
+            var rentalToSave = await Db.Rentals.SingleAsync(r => r.Id == saveAttempt.SavedId);
             
             var customer = await Db.Customers.FindAsync(rentalToSave.CustomerId);
             var productIds = editItems.Select(i => i.ProductId).ToList();
@@ -2413,6 +2447,26 @@ else
             if (tracked == null)
             {
                 Snackbar.Add("Wynajem nie istnieje", MudBlazor.Severity.Error);
+                return;
+            }
+
+            if (tracked.Status == RentalStatus.Cancelled)
+            {
+                Snackbar.Add("Anulowanego wynajmu nie można oznaczyć jako zakończony.", MudBlazor.Severity.Warning);
+                return;
+            }
+
+            if (tracked.Status == RentalStatus.Completed)
+            {
+                Snackbar.Add("Wynajem jest już zakończony.", MudBlazor.Severity.Info);
+                return;
+            }
+
+            if (!tracked.IssuedAtUtc.HasValue)
+            {
+                Snackbar.Add(
+                    "Nie można zakończyć wynajmu, który nie został wydany klientowi — użyj anulowania lub najpierw wydaj i przyjmij zwrot sprzętu.",
+                    MudBlazor.Severity.Warning);
                 return;
             }
 

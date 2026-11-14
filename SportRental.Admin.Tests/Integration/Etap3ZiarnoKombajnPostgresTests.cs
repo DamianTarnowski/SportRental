@@ -270,16 +270,149 @@ public sealed class Etap3ZiarnoKombajnPostgresTests(PostgresFixture pg)
         rtResp.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
 
-    private static string MintOwnerToken(Guid userId, Guid tenantId)
+    [Fact]
+    public async Task ChatAndRealtimeEndpoints_EnforceStaffRoles_AndBlockDemoTenantFromExternalAiCalls()
+    {
+        await pg.ResetDataAsync();
+
+        var normalTenantId = Guid.NewGuid();
+        var demoTenantId = Guid.NewGuid();
+        await using (var seedDb = pg.CreateDbContext())
+        {
+            seedDb.Tenants.AddRange(
+                new Tenant { Id = normalTenantId, Name = "Normalna Wypożyczalnia", IsDemo = false },
+                new Tenant { Id = demoTenantId, Name = "Piaskownica Demo", IsDemo = true });
+            await seedDb.SaveChangesAsync();
+        }
+
+        await using var factory = new Etap3PostgresWebAppFactory(pg.ConnectionString);
+
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://127.0.0.1"),
+            AllowAutoRedirect = false
+        });
+
+        // 1. Zwykły klient marketplace (rola Client) NIE może wywołać asystenta administracyjnego (/api/chat/send -> 403 Forbidden)
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            MintRoleToken(Guid.NewGuid(), normalTenantId, RoleNames.Client, "client@etap4.test"));
+
+        var clientChatResp = await client.PostAsync(
+            "/api/chat/send",
+            new StringContent("{\"message\":\"Pokaż przychód wypożyczalni\"}", Encoding.UTF8, "application/json"));
+        clientChatResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var clientRtResp = await client.PostAsync(
+            "/api/realtime/session",
+            new StringContent("{}", Encoding.UTF8, "application/json"));
+        clientRtResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 2. Owner tenanta demonstracyjnego (IsDemo = true) dostaje blokadę piaskownicy bez wywołania zewnętrznego LLM
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            MintRoleToken(Guid.NewGuid(), demoTenantId, RoleNames.Owner, "demo-owner@etap4.test"));
+
+        var demoChatResp = await client.PostAsync(
+            "/api/chat/send",
+            new StringContent("{\"message\":\"Jak działa ta strona?\"}", Encoding.UTF8, "application/json"));
+        demoChatResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var demoChatBody = await demoChatResp.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(demoChatBody);
+        doc.RootElement.GetProperty("error").GetString().Should().Be("demo_sandbox_disabled");
+    }
+
+    [Fact]
+    public async Task ReviewRequestService_SkipsDemoTenants_AndSendsOnlyForRealTenants()
+    {
+        await pg.ResetDataAsync();
+
+        var realTenantId = Guid.NewGuid();
+        var demoTenantId = Guid.NewGuid();
+        var realCustomerId = Guid.NewGuid();
+        var demoCustomerId = Guid.NewGuid();
+        var realRentalId = Guid.NewGuid();
+        var demoRentalId = Guid.NewGuid();
+        var returnedAt = DateTime.UtcNow.AddHours(-30);
+
+        await using (var seedDb = pg.CreateDbContext())
+        {
+            seedDb.Tenants.AddRange(
+                new Tenant { Id = realTenantId, Name = "Prawdziwa Wypożyczalnia", IsDemo = false },
+                new Tenant { Id = demoTenantId, Name = "Demo Wypożyczalnia", IsDemo = true });
+            seedDb.Customers.AddRange(
+                new Customer { Id = realCustomerId, TenantId = realTenantId, FullName = "Jan Prawdziwy", Email = "jan.real@example.test" },
+                new Customer { Id = demoCustomerId, TenantId = demoTenantId, FullName = "Jan Demo", Email = "jan.demo@example.test" });
+            seedDb.Rentals.AddRange(
+                new Rental
+                {
+                    Id = realRentalId,
+                    TenantId = realTenantId,
+                    CustomerId = realCustomerId,
+                    StartDateUtc = returnedAt.AddDays(-2),
+                    EndDateUtc = returnedAt,
+                    IssuedAtUtc = returnedAt.AddDays(-2),
+                    ReturnedAtUtc = returnedAt,
+                    Status = RentalStatus.Completed
+                },
+                new Rental
+                {
+                    Id = demoRentalId,
+                    TenantId = demoTenantId,
+                    CustomerId = demoCustomerId,
+                    StartDateUtc = returnedAt.AddDays(-2),
+                    EndDateUtc = returnedAt,
+                    IssuedAtUtc = returnedAt.AddDays(-2),
+                    ReturnedAtUtc = returnedAt,
+                    Status = RentalStatus.Completed
+                });
+            await seedDb.SaveChangesAsync();
+        }
+
+        await using var factory = new Etap3PostgresWebAppFactory(pg.ConnectionString);
+        var protectorProvider = factory.Services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
+        var surveyTokenService = factory.Services.GetRequiredService<SportRental.Admin.Services.IReviewSurveyTokenService>();
+        var service = new SportRental.Admin.Services.Email.ReviewRequestService(
+            factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SportRental.Admin.Services.Email.ReviewRequestService>.Instance);
+
+        var recordingSender = new RecordingEmailSender();
+        await using (var processDb = pg.CreateDbContext())
+        {
+            processDb.EnableSystemCrossTenantAccess();
+            await service.ProcessAsync(
+                processDb,
+                recordingSender,
+                protectorProvider,
+                surveyTokenService,
+                "https://admin.rentspot.test",
+                "https://rentspot.test");
+        }
+
+        recordingSender.SentRecipients.Should().ContainSingle()
+            .Which.Should().Be("jan.real@example.test");
+        recordingSender.SentRecipients.Should().NotContain("jan.demo@example.test");
+
+        await using (var verifyDb = pg.CreateDbContext())
+        {
+            (await verifyDb.Rentals.IgnoreQueryFilters().SingleAsync(r => r.Id == realRentalId)).ReviewRequestCount.Should().Be(1);
+            (await verifyDb.Rentals.IgnoreQueryFilters().SingleAsync(r => r.Id == demoRentalId)).ReviewRequestCount.Should().Be(0);
+        }
+    }
+
+    private static string MintOwnerToken(Guid userId, Guid tenantId) =>
+        MintRoleToken(userId, tenantId, RoleNames.Owner, "owner@etap3.test");
+
+    private static string MintRoleToken(Guid userId, Guid tenantId, string role, string email)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestSigningKey));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
         var claims = new[]
         {
             new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
-            new Claim(ClaimTypes.Email, "owner@etap3.test"),
-            new Claim(ClaimTypes.Name, "owner@etap3.test"),
-            new Claim(ClaimTypes.Role, RoleNames.Owner),
+            new Claim(ClaimTypes.Email, email),
+            new Claim(ClaimTypes.Name, email),
+            new Claim(ClaimTypes.Role, role),
             new Claim("tenant-id", tenantId.ToString())
         };
 
@@ -291,6 +424,29 @@ public sealed class Etap3ZiarnoKombajnPostgresTests(PostgresFixture pg)
             signingCredentials: creds);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    private sealed class RecordingEmailSender : SportRental.Admin.Services.Email.IEmailSender
+    {
+        public List<string> SentRecipients { get; } = new();
+
+        public Task SendEmailAsync(string email, string subject, string htmlMessage)
+        {
+            SentRecipients.Add(email);
+            return Task.CompletedTask;
+        }
+
+        public Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath = null) =>
+            SendEmailAsync(email, subject, htmlMessage);
+
+        public Task SendRentalContractAsync(string email, string customerName, byte[] contractPdf) =>
+            SendEmailAsync(email, "contract", string.Empty);
+
+        public Task SendReminderAsync(string email, string customerName, string reminderText) =>
+            SendEmailAsync(email, "reminder", reminderText);
+
+        public Task SendReturnThankYouAsync(string email, string customerName, string? reviewUrl, string? optOutUrl, string? companyName) =>
+            SendEmailAsync(email, "thank-you", string.Empty);
     }
 
     private sealed class Etap3PostgresWebAppFactory(string connectionString) : WebApplicationFactory<Program>

@@ -41,9 +41,7 @@ public static class SportRentalZiarnoConfiguration
         services.TryAddSingleton(configuration);
         services
             .AddZiarno(configuration.GetSection("Ziarno"))
-            .AddOpenAI()
-            .AddGoogle()
-            .AddAnthropic();
+            .AddOpenAI();
 
         services.PostConfigure<ZiarnoOptions>(options => Configure(options, configuration));
         services.AddSingleton<ZiarnoAiAvailability>();
@@ -72,15 +70,15 @@ public static class SportRentalZiarnoConfiguration
 
         var solPricing = new ModelPricing
         {
-            InputPerMillion = 2.40m,
-            CachedInputPerMillion = 0.12m,
-            CacheWriteInputPerMillion = 3.00m,
-            OutputPerMillion = 12.00m,
+            InputPerMillion = 0.50m,
+            CachedInputPerMillion = 0.05m,
+            CacheWriteInputPerMillion = 0.625m,
+            OutputPerMillion = 2.00m,
             LongContextThresholdTokens = 272_000,
-            LongContextInputPerMillion = 4.80m,
-            LongContextCachedInputPerMillion = 0.24m,
-            LongContextCacheWriteInputPerMillion = 6.00m,
-            LongContextOutputPerMillion = 18.00m,
+            LongContextInputPerMillion = 1.00m,
+            LongContextCachedInputPerMillion = 0.10m,
+            LongContextCacheWriteInputPerMillion = 1.25m,
+            LongContextOutputPerMillion = 4.00m,
         };
 
         var lunaPricing = new ModelPricing

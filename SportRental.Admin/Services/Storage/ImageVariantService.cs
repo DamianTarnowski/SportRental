@@ -9,6 +9,8 @@ public sealed class ImageVariantService
     private readonly ILogger<ImageVariantService> _logger;
 
     private static readonly int[] ImageWidths = [400, 800, 1280];
+    private const int MaxImageDimension = 8192;
+    private const long MaxImagePixels = 40_000_000L;
 
     public ImageVariantService(IFileStorage storage, IConfiguration config, ILogger<ImageVariantService> logger)
     {
@@ -38,6 +40,15 @@ public sealed class ImageVariantService
         using var skData = SKData.CreateCopy(rawBytes);
         using var codec = SKCodec.Create(skData)
             ?? throw new InvalidDataException("Unsupported or corrupted image format.");
+        var codecInfo = codec.Info;
+        if (codecInfo.Width <= 0 || codecInfo.Height <= 0 ||
+            codecInfo.Width > MaxImageDimension || codecInfo.Height > MaxImageDimension ||
+            (long)codecInfo.Width * codecInfo.Height > MaxImagePixels)
+        {
+            throw new InvalidDataException(
+                $"Image dimensions {codecInfo.Width}x{codecInfo.Height} exceed safe processing bounds.");
+        }
+
         using var decoded = SKBitmap.Decode(codec)
             ?? throw new InvalidDataException("Failed to decode image bitmap.");
         using var image = ApplyExifOrientation(decoded, codec.EncodedOrigin, out var ownsOriented);

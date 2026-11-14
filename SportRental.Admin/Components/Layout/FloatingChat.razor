@@ -14,9 +14,10 @@
 @inject FeedbackService Feedback
 @inject ChatPersistenceService ChatPersistence
 @inject ChatSettingsService SettingsService
+@inject SportRental.Admin.Services.Demo.IDemoGuard DemoGuard
 @inject IJSRuntime JS
 
-<AuthorizeView>
+<AuthorizeView Roles="Owner,Employee,SuperAdmin">
     <Authorized>
         <div class="floating-chat-container">
             @if (_isOpen)
@@ -254,6 +255,13 @@
     {
         if (_voiceStatus == "disconnected" || _voiceStatus == "error")
         {
+            if (await DemoGuard.IsCurrentTenantDemoAsync())
+            {
+                ChatService.AddAssistantMessage("🧪 Tryb demo: połączenia głosowe z zewnętrznym modelem AI są wyłączone w piaskownicy demonstracyjnej.");
+                StateHasChanged();
+                return;
+            }
+
             _voiceStatus = "connecting";
             _voiceDotNetRef ??= DotNetObjectReference.Create(this);
             try
@@ -261,10 +269,10 @@
                 var currentPage = new Uri(Nav.Uri).PathAndQuery;
                 await JS.InvokeVoidAsync("realtimeVoice.connect", _voiceDotNetRef, currentPage);
             }
-            catch (Exception ex)
+            catch
             {
                 _voiceStatus = "error";
-                ChatService.AddAssistantMessage($"⚠️ Nie udało się włączyć głosu: {ex.Message}");
+                ChatService.AddAssistantMessage("⚠️ Nie udało się włączyć trybu głosowego.");
             }
         }
         else
@@ -359,6 +367,12 @@
 
         try
         {
+            if (await DemoGuard.IsCurrentTenantDemoAsync())
+            {
+                ChatService.AddAssistantMessage("🧪 Tryb demo: połączenia z zewnętrznym modelem AI są wyłączone w piaskownicy demonstracyjnej.");
+                return;
+            }
+
             var currentPage = new Uri(Nav.Uri).PathAndQuery;
 
             // Lazy init konwersacji — jedna na 30 minut idle.
@@ -393,7 +407,8 @@
                 UserId = _userId,
                 UserEmail = _currentUserEmail,
                 UserRole = _userRole,
-                CurrentPage = currentPage
+                CurrentPage = currentPage,
+                RequestId = Guid.NewGuid().ToString("N")
             };
 
             var result = await OpenAi.ChatAsync(
@@ -411,9 +426,9 @@
                 : null;
             await ChatPersistence.SaveMessageAsync(_conversationId, _tenantId, "assistant", result.Content, currentPage, toolCallsJson);
         }
-        catch (Exception ex)
+        catch
         {
-            ChatService.AddAssistantMessage($"⚠️ Wyjątek: {ex.Message}");
+            ChatService.AddAssistantMessage("⚠️ Wystąpił nieoczekiwany błąd podczas komunikacji z asystentem.");
         }
         finally
         {

@@ -20,7 +20,7 @@ public class DemoAwareEmailSender : IEmailSender
     private async Task<bool> IsDemoAsync()
     {
         try { return await _guard.IsCurrentTenantDemoAsync(); }
-        catch { return false; }
+        catch { return true; }
     }
 
     public async Task SendEmailAsync(string email, string subject, string htmlMessage)

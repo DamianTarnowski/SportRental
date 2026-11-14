@@ -3,6 +3,8 @@ using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
@@ -26,15 +28,18 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
     private readonly IJSRuntime _jsRuntime;
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly IServiceProvider _serviceProvider;
+    private readonly IHttpClientFactory _httpClientFactory;
 
     public ServerClientHttpHandler(
         IJSRuntime jsRuntime,
         IHttpContextAccessor httpContextAccessor,
-        IServiceProvider serviceProvider)
+        IServiceProvider serviceProvider,
+        IHttpClientFactory httpClientFactory)
     {
         _jsRuntime = jsRuntime;
         _httpContextAccessor = httpContextAccessor;
         _serviceProvider = serviceProvider;
+        _httpClientFactory = httpClientFactory;
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(
@@ -42,6 +47,13 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
         CancellationToken cancellationToken)
     {
         var httpContext = _httpContextAccessor.HttpContext;
+        if (IsExternalHttpsUri(request.RequestUri, httpContext))
+        {
+            using var outboundClient = _httpClientFactory.CreateClient();
+            using var cloned = await CloneOutboundRequestAsync(request, cancellationToken);
+            return await outboundClient.SendAsync(cloned, cancellationToken);
+        }
+
         var isStaticSsrOrPrerender = httpContext is not null && !httpContext.WebSockets.IsWebSocketRequest;
 
         if (!isStaticSsrOrPrerender)
@@ -52,6 +64,43 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
         }
 
         return await DispatchInProcessSsrReadAsync(request, httpContext, cancellationToken);
+    }
+
+    private static bool IsExternalHttpsUri(Uri? uri, HttpContext? httpContext)
+    {
+        if (uri is null || !uri.IsAbsoluteUri || uri.Scheme != Uri.UriSchemeHttps)
+            return false;
+
+        if (string.Equals(uri.Host, "rentspot.local", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var activeHost = httpContext?.Request.Host.Host;
+        if (!string.IsNullOrWhiteSpace(activeHost) &&
+            string.Equals(uri.Host, activeHost, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static async Task<HttpRequestMessage> CloneOutboundRequestAsync(
+        HttpRequestMessage source,
+        CancellationToken ct)
+    {
+        var clone = new HttpRequestMessage(source.Method, source.RequestUri);
+        foreach (var header in source.Headers)
+            clone.Headers.TryAddWithoutValidation(header.Key, header.Value);
+
+        if (source.Content is not null)
+        {
+            var payload = await source.Content.ReadAsByteArrayAsync(ct);
+            clone.Content = new ByteArrayContent(payload);
+            foreach (var header in source.Content.Headers)
+                clone.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+
+        return clone;
     }
 
     private async Task<HttpResponseMessage?> TrySendViaBrowserFetchAsync(
@@ -158,7 +207,11 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
         }
         else if (string.Equals(path, "/api/auth/me", StringComparison.OrdinalIgnoreCase))
         {
-            var user = activeHttpContext?.User;
+            if (activeHttpContext is null)
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+            var jwtAuth = await activeHttpContext.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
+            var user = jwtAuth.Succeeded ? jwtAuth.Principal : null;
             if (user?.Identity?.IsAuthenticated != true)
                 return new HttpResponseMessage(HttpStatusCode.Unauthorized);
 

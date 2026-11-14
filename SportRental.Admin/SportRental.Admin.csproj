@@ -38,11 +38,7 @@
     <PackageReference Include="Stripe.net" />
     <PackageReference Include="Swashbuckle.AspNetCore" />
     <PackageReference Include="Ziarno" />
-    <PackageReference Include="Ziarno.Anthropic" />
-    <PackageReference Include="Ziarno.Google" />
     <PackageReference Include="Ziarno.OpenAI" />
-    <PackageReference Include="Ziarno.Realtime.AspNetCore" />
-    <PackageReference Include="Ziarno.Usage.PostgreSql" />
   </ItemGroup>
 
   <ItemGroup>

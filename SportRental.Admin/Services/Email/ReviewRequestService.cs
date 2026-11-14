@@ -80,7 +80,7 @@ namespace SportRental.Admin.Services.Email
             }
         }
 
-        private async Task ProcessAsync(
+        internal async Task ProcessAsync(
             ApplicationDbContext db,
             IEmailSender emailSender,
             IDataProtectionProvider protectorProvider,
@@ -91,9 +91,18 @@ namespace SportRental.Admin.Services.Email
             var now = DateTime.UtcNow;
             var earliest = now - Offsets.Last() - TimeSpan.FromDays(1);
 
+            // Demo tenanty pomijamy w całości (analogicznie do RentalReminderService), aby nigdy nie wysłać
+            // realnych e-maili do syntetycznych rekordów piaskownicy demonstracyjnej.
+            var demoTenantIds = (await db.Tenants.AsNoTracking()
+                .IgnoreQueryFilters()
+                .Where(t => t.IsDemo)
+                .Select(t => t.Id)
+                .ToListAsync())
+                .ToHashSet();
+
             // Kandydaci: zakończone wynajmy w ostatnich ~8 dniach, klient z e-mailem i bez opt-out,
             // jeszcze nie wysłano 3 próśb, jeszcze nie ma opinii.
-            var rentals = await db.Rentals.IgnoreQueryFilters()
+            var rentals = (await db.Rentals.IgnoreQueryFilters()
                 .Include(r => r.Customer)
                 .Where(r => r.Status == RentalStatus.Completed
                          && r.ReturnedAtUtc != null
@@ -102,7 +111,9 @@ namespace SportRental.Admin.Services.Email
                          && r.Customer != null
                          && r.Customer.Email != null
                          && !r.Customer.ReviewEmailsOptOut)
-                .ToListAsync();
+                .ToListAsync())
+                .Where(r => !demoTenantIds.Contains(r.TenantId))
+                .ToList();
 
             if (rentals.Count == 0) return;
 

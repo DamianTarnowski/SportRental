@@ -224,7 +224,7 @@ public sealed class OpenAiChatService
                 {
                     Content = "Przepraszam, asystent jest chwilowo niedostępny. Spróbuj za moment.",
                     ToolCallsExecuted = toolCallsExecuted,
-                    Error = ex.Message
+                    Error = "chat_provider_error"
                 };
             }
 
@@ -275,7 +275,7 @@ public sealed class OpenAiChatService
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Tool call {Name} failed", tc.FunctionName);
-                    toolResult = JsonSerializer.Serialize(new { error = ex.Message });
+                    toolResult = JsonSerializer.Serialize(new { error = "tool_execution_failed" });
                 }
 
                 toolCallsExecuted.Add(new ExecutedToolCall(tc.FunctionName, tc.ArgumentsJson, toolResult));
@@ -283,6 +283,49 @@ public sealed class OpenAiChatService
             }
 
             messages.Add(new AiChatMessage(ChatRole.Tool, resultContents));
+        }
+
+        // Po 3 rundach narzędzi wykonujemy jedną finalną syntezę odpowiedzi z ToolMode.None,
+        // aby nigdy nie porzucić wykonanych już operacji zapisu/odczytu z ostatniej rundy.
+        try
+        {
+            var synthesisOptions = new ChatOptions
+            {
+                Temperature = null,
+                ToolMode = ChatToolMode.None,
+                Tools = null
+            };
+            var synthesisResponse = await chat.GetResponseAsync(messages, synthesisOptions, ct);
+            var synthesisDecision = EvaluateResponseTurn(synthesisResponse);
+            if (synthesisDecision.Kind == ChatTurnDecisionKind.FinalAnswer &&
+                !string.IsNullOrWhiteSpace(synthesisDecision.Text))
+            {
+                return new ChatCompletionResult
+                {
+                    Content = synthesisDecision.Text,
+                    ToolCallsExecuted = toolCallsExecuted
+                };
+            }
+
+            if (synthesisDecision.Kind == ChatTurnDecisionKind.StopWithError)
+            {
+                return new ChatCompletionResult
+                {
+                    Content = synthesisDecision.Text,
+                    ToolCallsExecuted = toolCallsExecuted,
+                    Error = synthesisDecision.Error
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Ziarno final synthesis failed for task {Task}", taskName);
+            return new ChatCompletionResult
+            {
+                Content = "Przepraszam, asystent jest chwilowo niedostępny. Spróbuj za moment.",
+                ToolCallsExecuted = toolCallsExecuted,
+                Error = "chat_provider_error"
+            };
         }
 
         return new ChatCompletionResult
