@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 using SportRental.Infrastructure.Data;
 using Testcontainers.PostgreSql;
 using Xunit;
@@ -7,38 +8,83 @@ using Xunit;
 namespace SportRental.Admin.Tests.Integration.Infrastructure;
 
 /// <summary>
-/// Spawnuje Docker Postgres dla testów integracyjnych. Uruchamiany raz na kolekcję,
-/// kontener kasowany po wszystkich testach. Każdy test dostaje świeży DbContext;
-/// schemat tworzony przez EF Core EnsureCreated (nie migrations — szybciej, bez
-/// powiązań z konkretnymi migracjami).
+/// Udostępnia izolowaną bazę PostgreSQL dla testów integracyjnych.
+/// Gdy zmienna `SR_TEST_DB` jest ustawiona (np. na R620), tworzy tymczasową bazę
+/// bezpośrednio na lokalnym klastrze PostgreSQL (bez Dockera) i usuwa ją po zakończeniu kolekcji.
+/// Gdy `SR_TEST_DB` nie jest ustawiona, fallbackuje do Testcontainers.PostgreSql.
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    // W Testcontainers 4.10 globalny `TestcontainersSettings.Logger` został wycofany.
-    // Logger podajemy per-builder przez .WithLogger(NullLogger.Instance) — zapobiega to
-    // ObjectDisposedException przy recyklingu Console writer-a przez xUnit między testami.
+    private PostgreSqlContainer? _container;
+    private string? _adminConnectionString;
+    private string? _ephemeralDatabaseName;
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder()
-        .WithLogger(NullLogger.Instance)
-        .WithImage("postgres:16-alpine")
-        .WithDatabase("sr_tests")
-        .WithUsername("sr_test")
-        .WithPassword("sr_test_pass")
-        .WithCleanUp(true)
-        .Build();
-
-    public string ConnectionString => _container.GetConnectionString();
+    public string ConnectionString { get; private set; } = string.Empty;
 
     public async Task InitializeAsync()
     {
-        await _container.StartAsync();
+        var envConn = Environment.GetEnvironmentVariable("SR_TEST_DB");
+        if (!string.IsNullOrWhiteSpace(envConn))
+        {
+            var adminBuilder = new NpgsqlConnectionStringBuilder(envConn);
+            _adminConnectionString = adminBuilder.ConnectionString;
+            _ephemeralDatabaseName = $"sr_pg_fx_{Guid.NewGuid():N}";
 
-        // Sprawdzenie schematu raz na kolekcję — kolejne testy reset robią same.
+            await using (var adminConn = new NpgsqlConnection(_adminConnectionString))
+            {
+                await adminConn.OpenAsync();
+                await using var createCmd = adminConn.CreateCommand();
+                createCmd.CommandText = $"CREATE DATABASE \"{_ephemeralDatabaseName}\";";
+                await createCmd.ExecuteNonQueryAsync();
+            }
+
+            var testDbBuilder = new NpgsqlConnectionStringBuilder(envConn)
+            {
+                Database = _ephemeralDatabaseName
+            };
+            ConnectionString = testDbBuilder.ConnectionString;
+        }
+        else
+        {
+            _container = new PostgreSqlBuilder()
+                .WithLogger(NullLogger.Instance)
+                .WithImage("postgres:16-alpine")
+                .WithDatabase("sr_tests")
+                .WithUsername("sr_test")
+                .WithPassword("sr_test_pass")
+                .WithCleanUp(true)
+                .Build();
+
+            await _container.StartAsync();
+            ConnectionString = _container.GetConnectionString();
+        }
+
         await using var ctx = CreateDbContext();
         await ctx.Database.EnsureCreatedAsync();
     }
 
-    public Task DisposeAsync() => _container.DisposeAsync().AsTask();
+    public async Task DisposeAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(_ephemeralDatabaseName) && !string.IsNullOrWhiteSpace(_adminConnectionString))
+        {
+            await using (var targetConn = new NpgsqlConnection(ConnectionString))
+            {
+                NpgsqlConnection.ClearPool(targetConn);
+            }
+
+            await using var adminConn = new NpgsqlConnection(_adminConnectionString);
+            await adminConn.OpenAsync();
+            await using var dropCmd = adminConn.CreateCommand();
+            dropCmd.CommandText = $"DROP DATABASE IF EXISTS \"{_ephemeralDatabaseName}\" WITH (FORCE);";
+            await dropCmd.ExecuteNonQueryAsync();
+            return;
+        }
+
+        if (_container is not null)
+        {
+            await _container.DisposeAsync();
+        }
+    }
 
     public ApplicationDbContext CreateDbContext()
     {
@@ -49,29 +95,46 @@ public sealed class PostgresFixture : IAsyncLifetime
     }
 
     /// <summary>
-    /// Czyści wszystkie tabele danych domenowych zachowując schemat. Wywołać na początku
-    /// każdego testu (lub w IClassFixture w setupie).
+    /// Czyści wszystkie tabele danych domenowych zachowując schemat.
     /// </summary>
     public async Task ResetDataAsync()
     {
         await using var ctx = CreateDbContext();
-        // Lista w kolejności respektującej FK (od dzieci do rodziców).
         var tables = new[]
         {
             "\"RentalItemReviews\"",
             "\"RentalReviews\"",
             "\"CustomerReviews\"",
             "\"RentalConfirmations\"",
+            "\"RentalReminderDeliveries\"",
             "\"RentalItems\"",
             "\"Rentals\"",
+            "\"GuestOrderAccessTokens\"",
+            "\"MarketplaceOrders\"",
             "\"ReservationHolds\"",
             "\"CheckoutSessions\"",
             "\"SmsConfirmations\"",
             "\"AuditLogs\"",
             "\"ErrorLogs\"",
+            "\"UserFeedbacks\"",
+            "\"ChatMessages\"",
+            "\"ChatConversations\"",
+            "\"ChatSettings\"",
+            "\"PriceRules\"",
+            "\"Invoices\"",
+            "\"InvoiceCounters\"",
+            "\"DiscountRedemptions\"",
+            "\"DiscountCodes\"",
+            "\"VoucherRedemptions\"",
+            "\"Vouchers\"",
+            "\"GoogleCalendarEvents\"",
+            "\"GoogleCalendarConfigs\"",
+            "\"BusinessHoursExceptions\"",
+            "\"BusinessHoursDays\"",
+            "\"BusinessHoursSchedules\"",
             "\"EmployeeInvitations\"",
-            "\"Employees\"",
             "\"EmployeePermissions\"",
+            "\"Employees\"",
             "\"TenantInvitations\"",
             "\"TenantUsers\"",
             "\"RefreshTokens\"",
@@ -92,15 +155,19 @@ public sealed class PostgresFixture : IAsyncLifetime
 
         foreach (var t in tables)
         {
-            try { await ctx.Database.ExecuteSqlRawAsync($"TRUNCATE {t} CASCADE"); }
-            catch { /* tabela może nie istnieć jeśli model się różni — pomijamy */ }
+            try
+            {
+#pragma warning disable EF1002 // Stała lista nazw tabel testowych bez wejścia zewnętrznego
+                await ctx.Database.ExecuteSqlRawAsync($"TRUNCATE {t} CASCADE");
+#pragma warning restore EF1002
+            }
+            catch
+            {
+                // Tabela może nie istnieć jeśli model się różni — pomijamy.
+            }
         }
     }
 }
 
-/// <summary>
-/// Pozwala xUnit udostępnić ten sam kontener Postgres wszystkim testom oznaczonym
-/// `[Collection("postgres")]`.
-/// </summary>
 [CollectionDefinition("postgres")]
 public sealed class PostgresCollection : ICollectionFixture<PostgresFixture> { }

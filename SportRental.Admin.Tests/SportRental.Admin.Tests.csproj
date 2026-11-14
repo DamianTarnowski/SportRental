@@ -47,7 +47,6 @@
   <ItemGroup>
     <ProjectReference Include="..\SportRental.Admin\SportRental.Admin.csproj" />
     <ProjectReference Include="..\SportRental.Shared\SportRental.Shared.csproj" />
-    <ProjectReference Include="..\SportRental.Backend\SportRental.Backend.csproj" />
   </ItemGroup>
 
 </Project>
