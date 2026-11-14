@@ -100,3 +100,30 @@ dotnet test SportRental.MediaStorage.Tests # 6 tests
 ## Where to look next
 `README.md` (overview) · `doc/ARCHITECTURE.md` · `doc/DEVELOPER_GUIDE.md` · `doc/API_DOCUMENTATION.md` ·
 `doc/TESTING_GUIDE.md` · `CASE_STUDY.md` · `doc/setup/*` (Key Vault, Blob, SMTP, Stripe).
+
+<!-- kombajn:begin agent-docs Kombajn agent-docs 1, szablon 9ff9ee3eee48 (zarządza kombajn sync; zmiany ręczne zostaną nadpisane) -->
+## Kombajn: testy E2E i bramka
+
+Apkę sportrental testuje Kombajn: bramka na R620 ze ścisłym werdyktem. Ta sekcja i skill `.claude/skills/kombajn/SKILL.md`
+pochodzą z `kombajn sync --agent-docs`; pełny przewodnik: repo Kombajnu, `docs/podlaczenie-apki.md`.
+
+- Testy importują `test`, `expect`, `expectRefusal`, `act`, `interactive`, `settle` z kopii fixture'a (sync jeszcze jej nie zakłada: `kombajn sync --app <repo apki> --fixture e2e/kombajn-fixture.mjs`),
+  nie z `@playwright/test`. Zamiast `waitForTimeout`: `interactive`, `act` albo `settle`; pracę apki po renderze zgłasza
+  `KombajnBusy`.
+- Porażką bramki są: skip w trakcie testu, retry, `flaky`, `test.fail()`, zero testów, brak artefaktu.
+  - W konfiguracji Playwrighta `retries: 0`.
+  - Katalog wymaganych przypadków zmieniasz w tym samym commicie co testy.
+  - Testu, którego przebieg nie ma uruchamiać, nie pomijasz w kodzie: wykluczasz go przy wyborze (`testIgnore`, `grep`)
+    i deklarujesz z powodem w `kombajn.toml` (`[[suites.<n>.exclude]]`).
+- Oczekiwaną odmowę biznesową deklarujesz przez `expectRefusal('<kod>')`. `app_error` w raporcie to błąd apki: naprawiasz
+  apkę, nie wyciszasz błędu w teście.
+- Dane:
+  - tylko syntetyczny seed, nigdy produkcja;
+  - adresy tylko od bramki (`KOMBAJN_BASE_URL`);
+  - baza tylko rolą `_ro` (`KOMBAJN_ORACLE_*`), poczta przez `KOMBAJN_MAIL_URL`.
+- Bramkę uruchamiasz na R620: `kombajn provenance record`, potem `kombajn gate`.
+  - Kody wyjścia: 0 pass, 1 fail, 3 `unverified` (to nie jest zielono), 2 błąd konfiguracji.
+  - Strażnika dysków nie obchodzisz.
+- Wyroczni (asercji, katalogu, wykluczeń) nie osłabiasz bez zgody właściciela apki. Kopii fixture'a, tej sekcji i skilla
+  nie edytujesz ręcznie: zmienia je tylko `kombajn sync`.
+<!-- kombajn:end agent-docs -->

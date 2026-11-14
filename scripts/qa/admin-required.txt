@@ -1,0 +1,683 @@
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.RentalStatus_Progression_ShouldFollowValidTransitions
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_DefaultConstructor_ShouldInitializeWithDefaults
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_WithAllProperties_ShouldMaintainValues
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersCorrectEmoji_ForEachLevel(level: Restricted, expectedEmoji: "🔴")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_OnlyOpenLifecycleStatusesReserveInventory(existingStatus: Active, expectedStatusCode: Conflict)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BlazorWebAppUnifiedHostingTests.InteractiveAutoPages_PrerenderRealPostgresData_AndEmitAutoComponentMarkers
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.SaveAsync_WithInvalidPath_RejectsIt(relativePath: "nested/../../outside.txt")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidQuantity_WithVariousInputs_ShouldReturnCorrectResult(quantity: 0, expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.LegacyBundledClientRoute_RedirectsToUnifiedRootAndPreservesQuery(requestUrl: "/_client/", expectedLocation: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.CompanyInfoTests.CompanyInfo_GpsCoordinates_ShouldAcceptValidCoordinates(lat: 52.229700000000001, lon: 21.0122)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetAvailableQuantity_ShouldAcceptValidQuantities(quantity: 5)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_ReflectsCompleteRentalLifecycle(status: Active, expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap3ZiarnoKombajnPostgresTests.Health_ReturnsKombajnPayloadWithPostgresCheck_AndQaEndpointsReturn404OutsideQaMode
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.AddToCartAsync_SecondProductInTenantInheritsCompleteCanonicalTerms
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.CreateDocumentModel_LightBrandColors_UsesReadableTextAndInkFallbacks
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPrice_WithVariousInputs_ShouldReturnCorrectResult(price: 999.9900000000000090949470177, expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_WithConfirmationLink_ShouldPreserveUrl
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_ShouldNormalizePhoneNumber(input: "123-456-789", expected: "123456789")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Infrastructure.PostgresFixtureSmokeTests.Reset_ClearsRowsBetweenTests
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsDeliveryReportTests.SmsDeliveryReport_ShouldHaveAllProperties
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.SaveAsync_WithInvalidPath_RejectsIt(relativePath: "nested//file.txt")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_HappyPath_ReturnsCreated
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_WithSmallImage_SkipsBiggerVariants
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ReviewSurveyTokenServiceTests.Validate_TokenFromOtherProvider_Fails
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.DatabaseAuditLoggerTests.LogErrorAsync_WithException_ShouldLogErrorAndNotThrow
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.CompanyInfoTests.CompanyInfo_SetProperties_ShouldUpdateCorrectly
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.RentalCancellationRefundTests.DeleteMarketplaceRentals_UpdatesParentAfterEachPartialRefund
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendReminderAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "test@test.com", customerName: "Jan Kowalski", reminderText: "")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CustomerTrustCalculatorTests.NewCustomer_NoReviews_RemainsUnverified
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetImageUrl_ShouldAcceptValidUrls(imageUrl: "/uploads/bike_red.png")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.RentalConfirmationServiceTests.ExplicitTenantMethods_WorkWithoutAmbientTenantContext
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersCorrectLabel_ForEachTrustLevel(level: Watch, expectedLabel: "Wymaga uwagi")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.ZiarnoAiIntegrationUnitTests.ChatToolDefinitions_Exposes18UniqueValidFunctionDeclarations
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_WithEmptyOrNullMessage_ShouldStillWork(message: "   ")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidSku_WithVariousInputs_ShouldReturnCorrectResult(sku: "", expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.ExistsAsync_WhenFileExists_ReturnsTrue
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.Resolve_WithoutExplicitClientUrl_UsesUnifiedRootHost(adminBaseUrl: "https://admin.example.test", expected: "https://admin.example.test")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.RentalConfirmationServiceTests.ProcessConfirmation_WithExpiredToken_DoesNotConfirmRental
+SportRental.Admin.Tests › SportRental.Admin.Tests.RentalLogicTests.DaysCalculation_RoundsUpAndMin1
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.Product_AvailabilityCheck_WithDifferentScenarios_ShouldReturnCorrectResult(totalQuantity: 10, reservedQuantity: 10, requestedQuantity: 1, expectedCanFulfill: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Routing.ClientRouteRedirectsTests.BuildUnifiedClientLocation_MapsLegacyClientPrefixToUnifiedRoutesSafely(rest: null, query: "", expected: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.SmsConfirmationServiceTests.ValidateConfirmationCodeAsync_WithValidCode_ShouldReturnTrueAndMarkConfirmed
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.GetMyRentals_AnonymousRequest_Returns401
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalItemTests.RentalItem_SetQuantityAndPrice_ShouldCalculateCorrectSubtotal(quantity: 1, pricePerDay: 50, expectedSubtotal: 50)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.CustomerIdentityService_DoesNotLinkLegacyCustomerByEmail
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.CompanyInfoTests.CompanyInfo_GpsCoordinates_ShouldHandleNullValues
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.ExternalLoginProvisioning_WithCurrentLegalVersions_StoresAcceptance
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidEmail_WithVariousInputs_ShouldReturnCorrectResult(email: "", expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalItemTests.RentalItem_WithZeroOrNegativeQuantity_ShouldAllowValue(quantity: -1)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.RentalsAvailabilitySourceTests.Save_GroupsDuplicateProductRowsBeforeCheckingRequestedQuantity
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_ShouldNormalizePhoneNumber(input: "(123) 456 789", expected: "123456789")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.FormatRegulationsSource_MapsPersistedSourceValuesToPolishLabels(source: "TenantCustom", expected: "regulamin wypożyczalni")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.FormatRegulationsSource_MapsPersistedSourceValuesToPolishLabels(source: "tenant-custom", expected: "regulamin wypożyczalni")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.MultiTenancyTests.IgnoreQueryFilters_ReturnsAllTenantsRows
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_AfterPhysicalReturn_IsAlwaysFalse(status: Completed)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderDeliveryTests.FinalReminder_RetriesOnlyFailedChannelBeforeMarkingStageComplete
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.UpdateHoldExpirationsAsync_PersistsStripeExtensionAndKeepsExistingHold
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Tenancy.BlazorTenantProviderTests.GetCurrentTenantId_ForAnonymousHttpRequest_DoesNotQueryBlazorAuthenticationState
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryDefaultsTests.ProductCategoryDefaults_SpecificMappings_ShouldBeCorrect(key: 2, expectedValue: "Narty")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetAvailableQuantity_ShouldAcceptValidQuantities(quantity: 0)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_WithPngFile_PreservesPngFormat
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_WithLargeImage_CreatesAllVariantsOnDisk
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForMinutes_UsesPolishPlural(minutes: 2, expected: "za 2 minuty")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_OnlyOpenLifecycleStatusesReserveInventory(existingStatus: Cancelled, expectedStatusCode: Created)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_AfterPhysicalReturn_IsAlwaysFalse(status: Confirmed)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.LegacyBundledClientRoute_RedirectsToUnifiedRootAndPreservesQuery(requestUrl: "/_client", expectedLocation: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetNotes_ShouldAcceptLongNotes
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.LegacyBundledClientRoute_RedirectsToUnifiedRootAndPreservesQuery(requestUrl: "/_client/products?search=narty&page=2", expectedLocation: "/products?search=narty&page=2")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Time.PolishTimeZoneTests.FromUtc_InJanuary_AddsOneHour_CET
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.CrossTenantRead_Rentals_HidesOtherTenantData
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Time.PolishTimeZoneTests.FromUtc_WhenKindLocal_NormalizesToUtcFirst
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.SmsConfirmationServiceTests.ValidateConfirmationCodeAsync_WithTooManyAttempts_ShouldReturnFalse
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "test@test.com", subject: "", message: "message")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetSku_ShouldAcceptValidSkus(sku: "TENT_4P_BLUE")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.CompanyInfoTests.CompanyInfo_GpsCoordinates_ShouldAcceptValidCoordinates(lat: 50.064700000000002, lon: 19.945)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap1HardeningPostgresTests.PostgresSerializationRetry_ResolvesConcurrentSerializableHolds_WithoutOverbooking_OnRealPostgres
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.PublicAuthInputValidatorTests.ValidateRegister_RejectsInvalidIdentityFields(email: "klient@example.test", password: "same-male-litery-123", fullName: "Jan Kowalski")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_ShouldNormalizePhoneNumber(input: "+48123456789", expected: "123456789")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetEmail_ShouldAcceptValidEmails(email: "test@example.com")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.GenerateRentalContractAsync_DifferentDurations_ShouldCalculateCorrectly(days: 30, expectedTotal: 1500)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ReviewSurveyTokenServiceTests.Validate_TamperedToken_Fails
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CustomerTrustCalculatorTests.CrossTenantReviews_AllAggregated
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.ExternalLoginProvisioning_WithoutLegalAcknowledgement_DoesNotCreateAccount
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForMinutes_UsesPolishPlural(minutes: 5, expected: "za 5 minut")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.QuestPdfContractGeneratorTests.GenerateAndSaveRentalContractAsync_WithNullCustomer_ShouldThrowArgumentNullException
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.GetAuthState_RepeatedAnonymousChecks_DoNotConsumeCredentialLimit
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_IsAvailable_ShouldReturnCorrectStatus
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.AnonymousRefresh_ReturnsUnauthorizedWithoutLoginRedirect
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetName_ShouldAcceptValidNames(name: "Namiot 4-osobowy Coleman")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendReminderAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "test@test.com", customerName: null, reminderText: "reminder")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetPhoneNumber_ShouldAcceptValidPhoneNumbers(phoneNumber: "123-456-789")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForHours_UsesPolishPlural(totalMinutes: 720, expected: "za 12 godzin")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidSku_WithVariousInputs_ShouldReturnCorrectResult(sku: "SKU_123", expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeePermissionsTests.EmployeePermissions_SetKierownikPermissions_ShouldUpdateCorrectly
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.RentalCancellationRefundTests.DeletePaidRental_WhenRefundFails_ReturnsBadGatewayAndLeavesRentalUnchanged
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetTotalAmount_ShouldAcceptValidAmounts(amount: 50)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.CompanyInfoTests.CompanyInfo_EmailTemplates_ShouldSetCorrectly
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.GenerateRentalContractAsync_DifferentDurations_ShouldCalculateCorrectly(days: 7, expectedTotal: 350)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.ZiarnoAiIntegrationUnitTests.EvaluateResponseTurn_MalformedToolArguments_FlagsMalformedWithoutEmptyJsonFallback_D254
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.RentalConfirmationServiceTests.SendConfirmationLink_WhenSmsFailsAndEmailSucceeds_TracksOnlyEmail
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_HourlyRental_RejectsHoursThatDoNotMatchWindow
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.PostAdminCustomerReviews_AnonymousRequest_Returns401
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.SmsConfirmationServiceTests.MarkRentalAsConfirmedAsync_WithNonPendingRental_ShouldOnlyUpdateSmsConfirmed
+SportRental.Admin.Tests › SportRental.Admin.Tests.Payments.MarketplaceOrderAccountingTests.ApplyRefund_AccumulatesPartialRefundsAndCapsAtCollectedDeposit
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidSku_WithVariousInputs_ShouldReturnCorrectResult(sku: null, expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryTests.ProductCategory_SortOrder_ShouldAcceptVariousValues(sortOrder: 10)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderServiceSimpleTests.Service_ShouldImplementIDisposable
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendThanksMessageAsync_WithVariousPhoneFormats_ShouldWork(phoneNumber: "123456789")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendThanksMessageAsync_WithCustomMessage_ShouldUseCustomMessage
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.PostReviews_CompletedRental_ReturnsCreated
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveLocal_RejectsExternalOrAmbiguousPaths(input: "/%5Cevil.example")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetStatus_ShouldAcceptAllValidStatuses(status: Cancelled)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Routing.ClientRouteRedirectsTests.BuildUnifiedClientLocation_MapsLegacyClientPrefixToUnifiedRoutesSafely(rest: "", query: "?tenantId=abc", expected: "/home?tenantId=abc")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap1HardeningPostgresTests.VoucherService_BlocksCrossTenantValidationAndRedemption_OnRealPostgres
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.CalculateRentalCost_WithValidInputs_ShouldReturnCorrectAmount(quantity: 2, dailyPrice: 50, days: 1, expectedTotal: 100)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalItemTests.RentalItem_WithZeroOrNegativePrice_ShouldAllowValue(price: -5.5)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetCategory_ShouldAcceptValidCategories(category: "Akcesoria")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.TryResolveSecurityBaseUrl_ProductionRejectsMissingOrUnsafeUrl(clientBaseUrl: "https://user:password@client.example.test")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidEmail_WithVariousInputs_ShouldReturnCorrectResult(email: "@domain.com", expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.ValidateAvailabilityAsync_ReturnsFalseWhenStockInsufficient
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.RentalConfirmationServiceTests.SendConfirmationLink_SmsExplainsActionAndContainsLink
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BlazorWebAppUnifiedHostingTests.LegacyClientUrls_RedirectCleanlyToUnifiedRoutes_AndRejectOpenRedirect(legacyUrl: "/_client/", expectedLocation: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.ExpiredInvitation_ShouldBeDetectable
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.IdentityRedirectManagerTests.RedirectTo_NeverLeavesConfiguredOrigin(input: "//evil.example", expected: "/")
+SportRental.Admin.Tests › SportRental.Admin.Tests.DbContextTests.UniqueSkuPerTenant_AllowsSameSkuAcrossTenants
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetName_ShouldAcceptValidNames(name: "Kask rowerowy Specialized")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.DatabaseAuditLoggerTests.LogAsync_WithInvalidUser_ShouldLogWithoutUserGuid
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Checkout_WithoutCurrentLegalVersions_IsRejected
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CustomerTrustCalculatorTests.LowAverageBelow5_ForcesRestricted
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.RentalsApiTests.GetProducts_ShouldReturnOk
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.EmployeesPageTests.EmployeesPage_DoesNotShowSoftDeletedEmployees
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForHours_UsesPolishPlural(totalMinutes: 1440, expected: "za 24 godziny")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSettingsTests.SectionName_ShouldBe_smsApi
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveClient_RequiresClientPathBoundary(input: "/_client-evil", expected: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_ShouldNormalizePhoneNumber(input: "48123456789", expected: "123456789")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_CanBeCancelled_FromAnyStatus
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_Concurrent_OneConflicts
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendRentalContractAsync_WithNullOrEmptyPdf_ShouldThrowArgumentException
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.GetEmailLogoUrl_AllowsOnlyAbsoluteHttpResources(input: "javascript:alert(1)", expected: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ReviewSurveyTokenServiceTests.Validate_ExpiredToken_Fails
+SportRental.Admin.Tests › SportRental.Admin.Tests.DbContextTests.GlobalFilter_HidesOtherTenantData
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.MultiTenancyTests.QueryFilter_OnCustomers_HidesOtherTenantRows
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryTests.ProductCategory_SortOrder_ShouldAcceptVariousValues(sortOrder: 0)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.RentalConfirmationServiceTests.SendConfirmationLink_WhenRetried_DoesNotSendEitherChannelTwice
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.Product_AvailabilityCheck_WithDifferentScenarios_ShouldReturnCorrectResult(totalQuantity: 10, reservedQuantity: 8, requestedQuantity: 1, expectedCanFulfill: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendThanksMessageAsync_WithEmptyCustomMessage_ShouldUseDefault(customMessage: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetPhoneNumber_ShouldAcceptValidPhoneNumbers(phoneNumber: "+48123456789")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.MultiTenancyTests.QueryFilter_OnProducts_HidesOtherTenantRows
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetPhoneNumber_ShouldAcceptValidPhoneNumbers(phoneNumber: "+1234567890")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveClient_RequiresClientPathBoundary(input: "/home?view=map", expected: "/home?view=map")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalItemTests.RentalItem_WithZeroOrNegativeQuantity_ShouldAllowValue(quantity: 0)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BlazorWebAppUnifiedHostingTests.ProtectedClientPages_ChallengeAnonymousRequestsToCustomerLogin_WhileAdminChallengesToPartnerLogin(clientProtectedPath: "/profile", expectedCustomerLoginLocation: "/login?returnUrl=profile")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.RentalConfirmationServiceTests.SendConfirmationLink_WhenBothChannelsFail_DoesNotReportOrPersistSuccess
+SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.CreateEmployeeFromInvitation_ShouldWorkCorrectly
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Holds_CompletedRentalDoesNotReserveInventory
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPhoneNumber_WithVariousInputs_ShouldReturnCorrectResult(phone: "abc", expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetFullName_ShouldAcceptValidNames(fullName: "Anna Maria Nowak-Kowalska")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_WithAllProperties_ShouldMaintainValues
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.ProductDetails_InlineRasterImageIsNotPrefixedWithRequestHost
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsDeliveryReportTests.SmsDeliveryStatus_ShouldHaveCorrectValues
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendRentalContractAsync_DeliversPdfAttachmentToLoopbackSmtpServer
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_WithEmptyOrNullMessage_ShouldStillWork(message: "")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.FillTemplate_ReplacesEveryVariableAdvertisedByDefaultTemplate
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.ProductFacets_ReturnsCompactMarketplaceFiltersAndStats
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PublicCatalog_NormalizedFiltersMatchLegacyMojibakeRows
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryTests.ProductCategory_NavigationProperties_CanBeSet
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.Product_AvailabilityCheck_WithDifferentScenarios_ShouldReturnCorrectResult(totalQuantity: 5, reservedQuantity: 3, requestedQuantity: 2, expectedCanFulfill: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Tenancy.BlazorTenantProviderTests.GetCurrentTenantId_WithHttpHeader_ReturnsHeaderTenantWithoutQueryingBlazorState
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.CompanyInfoTests.CompanyInfo_DefaultConstructor_ShouldSetDefaultValues
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendReminderAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "test@test.com", customerName: "", reminderText: "reminder")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveLocal_AllowsWellFormedLocalPaths(input: "dashboard", expected: "/dashboard")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveLocal_RejectsExternalOrAmbiguousPaths(input: "/ok\r\nLocation: https://evil.example")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.ContactApiTests.Contact_ValidMessage_SendsEncodedEmailToTenantAddress
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.GetEmailLogoUrl_AllowsOnlyAbsoluteHttpResources(input: "http://localhost/images/logo.png", expected: "http://localhost/images/logo.png")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.FormatRegulationsSource_MapsPersistedSourceValuesToPolishLabels(source: "platform-default", expected: "standard RentSpot")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPhoneNumber_WithVariousInputs_ShouldReturnCorrectResult(phone: "12345", expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Routing.ClientRouteRedirectsTests.BuildUnifiedClientLocation_MapsLegacyClientPrefixToUnifiedRoutesSafely(rest: "products", query: "", expected: "/products")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.GenerateRentalContractAsync_DifferentDurations_ShouldCalculateCorrectly(days: 1, expectedTotal: 50)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForHours_UsesPolishPlural(totalMinutes: 60, expected: "za 1 godzinę")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_WithDemoTenantProduct_ReturnsBadRequest
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidEmail_WithVariousInputs_ShouldReturnCorrectResult(email: "user.name+tag@example.co.uk", expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPrice_WithVariousInputs_ShouldReturnCorrectResult(price: -1, expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendReminderAsync_WithInvalidParameters_ShouldThrowArgumentException(email: null, customerName: "Jan Kowalski", reminderText: "reminder")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.SaveAsync_CreatesNestedDirectories
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_DailyRental_CountsSameLocalTimeAcrossAutumnDstAsOneDay
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeePermissionsTests.EmployeePermissions_NavigationProperties_CanBeSet
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.OwnerOnlyEndpoint_NonOwner_Returns403(pathTemplate: "/api/tenants/{id}/logo")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_DefaultConstructor_ShouldInitializeWithDefaults
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_Role_ShouldAcceptAllValidRoles(role: Pracownik)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.ContactApiTests.Contact_WhenSmtpIsDisabled_ReturnsServiceUnavailableWithoutFalseSuccess
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeePermissionsTests.EmployeePermissions_Timestamps_ShouldUpdateCorrectly
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeePermissionsTests.EmployeePermissions_SetPracownikPermissions_ShouldUpdateCorrectly
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.SmsConfirmationServiceTests.GenerateConfirmationCodeAsync_WithoutTenant_ShouldThrowException
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.ConfirmationEndpointsTests.ConfirmationPage_UsesWarsawDaylightSavingTime(utcValue: "2026-07-10T08:00:00Z", expectedLocal: "10.07.2026 10:00")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForHours_UsesPolishPlural(totalMinutes: 300, expected: "za 5 godzin")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsAvailabilityTests.ReservationConflict_AllowsQuantityWithinRemainingStock
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.RentalsAvailabilitySourceTests.EditAvailability_ExcludesCurrentRentalFromReservedMap
+SportRental.Admin.Tests › SportRental.Admin.Tests.Payments.MarketplaceOrderAccountingTests.RentalTransitions_ReflectPartialAndFinalOrderState
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryDefaultsTests.ProductCategoryDefaults_SpecificMappings_ShouldBeCorrect(key: 0, expectedValue: "Deskorolka")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.SmsConfirmationServiceTests.ValidateConfirmationCodeAsync_WithExpiredCode_ShouldReturnFalse
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersCorrectLabel_ForEachTrustLevel(level: Restricted, expectedLabel: "Ograniczone")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveLocal_RejectsExternalOrAmbiguousPaths(input: "/%2Fevil.example")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidEmail_WithVariousInputs_ShouldReturnCorrectResult(email: "user@", expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.EmployeesPageTests.EmployeesPage_DoesNotShowOtherTenantEmployees
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.Resolve_ExplicitClientUrl_RemainsAuthoritative
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Holds.ExpiredHoldsCleanerTests.CleanExpiredHolds_RemovesOnlyExpiredHolds
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.EmployeesApiTests.GetEmployees_ShouldReturnOkWithEmptyList
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractAccessLinkServiceTests.TryResolveRentalId_RejectsTamperedToken
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.CalculateRentalDays_WithValidDates_ShouldReturnCorrectDayCount(startDateStr: "2024-01-01", endDateStr: "2024-01-03", expectedDays: 2)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidEmailFormat_ShouldThrowArgumentException(invalidEmail: "test@")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.TenantOwner_CannotRefreshOrDeleteOtherTenantHold
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.ProductDetails_NonRasterDataUriIsNotExposed
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.PostReviews_RentalNotCompleted_ReturnsBadRequest(status: Draft)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.StartupRepair_PreservesOwnerWithExplicitTenantMembership
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidEmail_WithVariousInputs_ShouldReturnCorrectResult(email: "test@example.com", expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_WithMetricsDisabled_HidesNumbers
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryTests.ProductCategory_SoftDelete_ShouldWork
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.EmployeesPageTests.EmployeesPage_DisplaysSeededEmployees
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.PostReviews_AnonymousRequest_Returns401
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsPaymentTests.RefundedStatuses_HaveNoCurrentPayment(status: "DepositRefunded")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetCategory_ShouldAcceptValidCategories(category: "Rowery")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidSku_WithVariousInputs_ShouldReturnCorrectResult(sku: "TENT-4P-BLUE", expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidEmailFormat_ShouldThrowArgumentException(invalidEmail: "@test.com")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.Constructor_WithDisabledSettings_ShouldNotCreateClient
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_RequiredFields_ShouldNotBeNull
+SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.TenantFilter_ShouldFilterInvitationsByTenant
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.QuestPdfContractGeneratorTests.GenerateAndSaveRentalContractAsync_WithValidData_ShouldReturnContractUrl
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BlazorWebAppUnifiedHostingTests.LegacyClientUrls_RedirectCleanlyToUnifiedRoutes_AndRejectOpenRedirect(legacyUrl: "/_client//evil.example", expectedLocation: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_DailyRental_AppliesSeasonalRulePerDayAndHighestPriority
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.CalculateRentalDays_WithValidDates_ShouldReturnCorrectDayCount(startDateStr: "2024-01-01", endDateStr: "2024-01-08", expectedDays: 7)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.ExtractLogoStoragePath_AcceptsOnlyTenantLogoPaths(input: "https://example.test/images/tenants/22222222-2222-"···, expected: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.UpdateDatesAsync_ReleasesPreviousHoldAndCreatesNewOne
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryTests.ProductCategory_OptionalFields_CanBeNull
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.DatabaseAuditLoggerTests.LogErrorAsync_WithoutException_ShouldCreateErrorLogWithoutStackTrace
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetDailyPrice_ShouldAcceptValidPrices(price: 0)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.RentalConfirmationServiceTests.SendConfirmationLink_ForMarketplaceRental_IncludesSharedOrderNumberInSmsAndEmail
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidEmail_WithVariousInputs_ShouldReturnCorrectResult(email: null, expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.ValidInvitation_ShouldNotBeExpired
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendThanksMessageAsync_WithCustomMessage_ShouldUseCustomMessage
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractAccessLinkServiceTests.CreatePath_ProducesOpaqueTokenThatResolvesToRental
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Delete_AsDifferentCustomer_ReturnsNotFoundAndDoesNotCancelRental
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryDefaultsTests.ProductCategoryDefaults_AllValuesNotEmpty_ShouldBeTrue
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.RentalsVisualSourceTests.EquipmentPicker_HasDedicatedHighContrastDarkThemeSurface
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveLocal_AllowsWellFormedLocalPaths(input: "~/dashboard", expected: "/dashboard")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryDefaultsTests.ProductCategoryDefaults_AllKeysSequential_ShouldBeTrue
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.CreateDocumentModel_UsesOnlyAcceptedRegulationsSnapshot
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendThanksMessageAsync_WithoutCustomMessage_ShouldUseDefaultMessage
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryTests.ProductCategory_SortOrder_ShouldAcceptVariousValues(sortOrder: 1)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.RentalsAvailabilitySourceTests.QuickSkuAndScanner_DoNotAddMoreThanCurrentlyAvailable
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.MyRentalDtoTests.PublicContractUrl_DefaultsToNull(contractUrl: "   ")
+SportRental.Admin.Tests › SportRental.Admin.Tests.DbContextTests.CustomersAndRentals_AreFilteredByTenant
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_WithAllProperties_ShouldMaintainValues
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.ZiarnoAiIntegrationUnitTests.ProductAiAssistant_CapsImagesToSixAndUsesJsonFormatWithoutTemperature
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_ReflectsCompleteRentalLifecycle(status: Pending, expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetDailyPrice_ShouldAcceptValidPrices(price: 999.9900000000000090949470177)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Products_Get_Pagination_Works
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_ReflectsCompleteRentalLifecycle(status: Completed, expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.CreateDocumentModel_HourlyRental_UsesHoursAndHourlyRate
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.Product_AvailabilityCheck_ShouldCalculateCorrectAvailableQuantity
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.ConfirmationLink_GetThenPost_ConfirmsRentalAndStoresProof
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Contracts_Get_WithoutAuthentication_ReturnsUnauthorized
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_ReflectsCompleteRentalLifecycle(status: Cancelled, expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "test@test.com", subject: "subject", message: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_AfterPhysicalReturn_IsAlwaysFalse(status: Active)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.MultiTenancyTests.NoTenantSet_SeesEverything_UseWithCare
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsPaymentTests.LegacyDepositPaid_UsesDepositWhenPaidAmountWasNotStored
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.ExtractLogoStoragePath_AcceptsOnlyTenantLogoPaths(input: "https://example.test/unrelated/logo.png", expected: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.CompanyInfoTests.CompanyInfo_NavigationProperties_CanBeSet
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.FormatRegulationsSource_MapsPersistedSourceValuesToPolishLabels(source: "PlatformDefault", expected: "standard RentSpot")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.LegacyPublicTextNormalizerTests.Normalize_RepairsWindows1250DecodedUtf8(legacyValue: "FloriaĹ„ska", expected: "Floriańska")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalItemTests.RentalItem_WithAllProperties_ShouldMaintainValues
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsPaymentTests.RefundedStatuses_HaveNoCurrentPayment(status: "Refunded")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersCorrectLabel_ForEachTrustLevel(level: Good, expectedLabel: "Bez szkód")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderDeliveryTests.PrimaryReminder_UsesConfiguredEmailText
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPrice_WithVariousInputs_ShouldReturnCorrectResult(price: -25.5, expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_OnlyOpenLifecycleStatusesReserveInventory(existingStatus: Pending, expectedStatusCode: Conflict)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.SaveAsync_WithBytes_CreatesFileAndReturnsUrl
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.RentalsApiTests.PostRentals_WithoutAuth_ShouldReturnUnauthorized
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.GenerateRentalContract_CorruptedRasterWithValidHeader_FallsBackSafely
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetFullName_ShouldAcceptValidNames(fullName: "José María García")
+SportRental.Admin.Tests › SportRental.Admin.Tests.RentalLogicTests.AvailabilityValidation_DetectsOverlaps
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.RentalConfirmationServiceTests.ProcessConfirmation_WithValidToken_StoresProofAndConfirmsRental
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.GetCustomerTrust_AnonymousRequest_Returns401
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.LegacyPublicTextNormalizerTests.Normalize_RepairsWindows1250DecodedUtf8(legacyValue: "ul. KrupĂłwki", expected: "ul. Krupówki")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForHours_UsesPolishPlural(totalMinutes: 240, expected: "za 4 godziny")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Holds.ExpiredHoldsCleanerTests.CleanExpiredHolds_HandlesEdgeCaseExactlyExpired
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveLocal_RejectsExternalOrAmbiguousPaths(input: "\\\\evil.example")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Checkout_LegacyFlatShapeIsRejectedBeforeValidatingCart
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.PostReviews_RentalNotCompleted_ReturnsBadRequest(status: Active)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.TenantAdmin_CannotChangeGlobalMarketplaceCustomerIdentity
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendThanksMessageAsync_WithVariousPhoneFormats_ShouldWork(phoneNumber: "+48 123 456 789")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.LegacyPublicTextNormalizerTests.Normalize_LeavesLegalForeignTextWithMarkerCharacterUnchanged
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.LegacyPublicTextNormalizerTests.GetFilterCandidates_MatchesCanonicalAndLegacyRows(input: "Łódź", canonical: "łódź", legacy: "ĺ‚ăłdĺş")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_WatchLevel_UsesWarningColor
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_StartInPast_ReturnsBadRequest
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetTotalAmount_ShouldAcceptValidAmounts(amount: 1500.5)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Holds.ExpiredHoldsCleanerTests.ReservationHold_ShouldHaveRequiredProperties
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.MyRentalDtoTests.PublicContractUrl_DefaultsToNull(contractUrl: "")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.FillTemplate_DoesNotInterpretTemplateTokensInjectedInCustomerData
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_ZeroReviews_HidesMetricsBlock
+SportRental.Admin.Tests › SportRental.Admin.Tests.Routing.ClientRouteRedirectsTests.BuildUnifiedClientLocation_MapsLegacyClientPrefixToUnifiedRoutesSafely(rest: "https://evil.example", query: "", expected: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetContractUrl_ShouldAcceptValidUrls(contractUrl: "https://example.com/contracts/contract123.pdf")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.RefreshHoldsIfNeededAsync_UsesRefreshEndpointAndKeepsHoldSession
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.QuestPdfContractGeneratorTests.SendRentalContractByEmailAsync_WithCustomerWithoutEmail_ShouldThrowInvalidOperationException
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveClient_RequiresClientPathBoundary(input: "//evil.example", expected: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.OwnerOnlyEndpoint_NonOwner_Returns403(pathTemplate: "/api/products/{id}/image")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_CalculateRentalCost_ShouldReturnCorrectAmount(dailyPrice: 100, days: 1, expectedTotal: 100)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ReviewSurveyTokenServiceTests.Validate_EmptyToken_Fails
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetStatus_ShouldAcceptAllValidStatuses(status: Draft)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.RentalCancellationRefundTests.DeletePaidRental_WhenRefundSucceeds_RefundsDepositBeforeCancellingRental
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.GenerateRentalContractAsync_WithTemplate_ShouldUseCustomTemplate
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.ContactApiTests.Contact_TenantWithoutEmail_ReturnsUnprocessableEntityWithoutSending
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForMinutes_UsesPolishPlural(minutes: 22, expected: "za 22 minuty")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.ZiarnoAiIntegrationUnitTests.InvalidEndpointScheme_DisablesAvailabilityFailClosed
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderSmsTimezoneTests.BuildReminderSmsText_UsesWarsawTime_NotServerLocal
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.RentalsApiTests.PostRentals_WithValidData_ShouldReturnCreated
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_DefaultConstructor_ShouldInitializeWithDefaults
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_WithMetricsEnabled_ShowsRentalCountAndAverage
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.UnifiedLoginRoutes_ServeCustomerLoginAtRootAndPartnerLoginUnderAccount
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_MarketplaceRejectsDuplicateTenantGroups
+SportRental.Admin.Tests › SportRental.Admin.Tests.Payments.CheckoutIdempotencyKeyTests.Create_ChangesForDifferentCustomerOrHolds
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.GenerateRentalContractAsync_DifferentDurations_ShouldCalculateCorrectly(days: 14, expectedTotal: 700)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_OnlyOpenLifecycleStatusesReserveInventory(existingStatus: Confirmed, expectedStatusCode: Conflict)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_CalculateRentalCost_ShouldReturnCorrectAmount(dailyPrice: 25.5, days: 3, expectedTotal: 76.5)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Time.PolishTimeZoneTests.FromUtc_WhenKindUnspecified_TreatsAsUtc
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.TryResolveSecurityBaseUrl_ProductionUsesConfiguredHttpsClientUrl
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetCategory_ShouldAcceptValidCategories(category: "Obuwie")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.EmployeesPageTests.EmployeesPage_RequiresOwnerOrSuperAdminRole
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.CreateDocumentModel_VariableDailyPrice_UsesAverageDerivedFromSubtotal
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersCorrectLabel_ForEachTrustLevel(level: Unverified, expectedLabel: "Zweryfikowany")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_CalculateRentalCost_ShouldReturnCorrectAmount(dailyPrice: 50, days: 7, expectedTotal: 350)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Routing.ClientRouteRedirectsTests.BuildUnifiedClientLocation_MapsLegacyClientPrefixToUnifiedRoutesSafely(rest: "my-rentals/22222222-2222-2222-2222-222222222222", query: "", expected: "/my-rentals/22222222-2222-2222-2222-222222222222")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.ConfirmationEndpointsTests.ConfirmationPage_UsesWarsawDaylightSavingTime(utcValue: "2026-01-10T08:00:00Z", expectedLocal: "10.01.2026 09:00")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_AfterPhysicalReturn_IsAlwaysFalse(status: Draft)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveLocal_AllowsWellFormedLocalPaths(input: "/home", expected: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BlazorWebAppUnifiedHostingTests.ProtectedClientPages_ChallengeAnonymousRequestsToCustomerLogin_WhileAdminChallengesToPartnerLogin(clientProtectedPath: "/my-rentals", expectedCustomerLoginLocation: "/login?returnUrl=my-rentals")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_WhenNonPositive_ReturnsLadaChwila(minutes: 0)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidQuantity_WithVariousInputs_ShouldReturnCorrectResult(quantity: -1, expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPhoneNumber_WithVariousInputs_ShouldReturnCorrectResult(phone: "123456789", expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForMinutes_UsesPolishPlural(minutes: 15, expected: "za 15 minut")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_AfterPhysicalReturn_IsAlwaysFalse(status: Cancelled)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.PostReviews_RentalNotCompleted_ReturnsBadRequest(status: Cancelled)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetNotes_ShouldAcceptLongNotes
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.CompanyInfoTests.CompanyInfo_OptionalFields_CanBeNull
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendThanksMessageAsync_WithVariousPhoneFormats_ShouldWork(phoneNumber: "+48123456789")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Holds_Refresh_CompletedRentalDoesNotReserveInventory
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsPaymentTests.DepositPaid_IsPartialAndBlocksIssueUntilBalanceIsPaid
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.LegalInfo_IsPublicAndReturnsCurrentDocumentVersions
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.RentalConfirmationPostgresTests.LinkConfirmation_PersistsProofAndRentalStatus_InPostgres
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderServiceTests.ExecuteAsync_ShouldSendRemindersForRentalsEndingWithin24Hours
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_HourlyRental_UsesHourlyPriceQuantityAndHours
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryTests.ProductCategory_SetProperties_ShouldUpdateCorrectly
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.BrandingValidationSourceTests.BrandingSave_ValidatesBothColorsBeforePersisting(fileName: "Owner.razor")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.DatabaseAuditLoggerTests.LogAsync_WithException_ShouldLogErrorAndNotThrow
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.EmployeesPageTests.EmployeesPage_DisplaysPendingInvitations
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.SmsConfirmationServiceTests.GenerateConfirmationCodeAsync_WithNonexistentRental_ShouldThrowException
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_SetProperties_ShouldUpdateCorrectly
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_WhenDisabled_ShouldLogInformation
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_OptionalFields_CanBeNull
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_WhenNonPositive_ReturnsLadaChwila(minutes: -1)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.SanitizePdfText_RemovesUnsupportedBoxDrawingAndEmoji
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidEmail_WithVariousInputs_ShouldReturnCorrectResult(email: "user@domain.org", expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Routing.ClientRouteRedirectsTests.BuildUnifiedClientLocation_MapsLegacyClientPrefixToUnifiedRoutesSafely(rest: "checkout/cancel", query: "?session_id=cs_test", expected: "/checkout/cancel?session_id=cs_test")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.MultiTenancyTests.QueryFilter_OnRentals_HidesOtherTenantRows
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalItemTests.RentalItem_SetQuantityAndPrice_ShouldCalculateCorrectSubtotal(quantity: 5, pricePerDay: 10, expectedSubtotal: 50)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.SendRentalConfirmationEmailAsync_CustomerWithoutEmail_ShouldNotThrow
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.TryResolveSecurityBaseUrl_ProductionUsesConfiguredUnifiedAdminRoot
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryDefaultsTests.ProductCategoryDefaults_ShouldContainExpectedCategories
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.SaveAsync_WithInvalidPath_RejectsIt(relativePath: "../outside.txt")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BlazorWebAppUnifiedHostingTests.LegacyClientUrls_RedirectCleanlyToUnifiedRoutes_AndRejectOpenRedirect(legacyUrl: "/_client", expectedLocation: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.ExtractLogoStoragePath_AcceptsOnlyTenantLogoPaths(input: "https://cdn.example.test/images/images/tenants/111"···, expected: "images/tenants/11111111-1111-1111-1111-11111111111"···)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.CompanyInfoTests.CompanyInfo_SmsTemplates_ShouldSetCorrectly
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Holds_WhenPickupFallsOnClosedDay_ReturnsBusinessHoursReason
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetImageAlt_ShouldAcceptText
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForMinutes_UsesPolishPlural(minutes: 1, expected: "za 1 minutę")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Tenancy.BlazorTenantProviderTests.GetCurrentTenantId_WithoutHttpContext_UsesBlazorAuthenticationState
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.EmployeeOnly_CannotCreateClientApplicationSession
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_GoodLevel_UsesSuccessColor
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalItemTests.RentalItem_SetQuantityAndPrice_ShouldCalculateCorrectSubtotal(quantity: 2, pricePerDay: 25.5, expectedSubtotal: 51)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.LegacyPublicTextNormalizerTests.GetFilterCandidates_MatchesCanonicalAndLegacyRows(input: "KrakĂłw", canonical: "kraków", legacy: "krakăłw")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.LegacyPublicTextNormalizerTests.Normalize_LeavesCorrectPolishTextUnchanged
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_ReflectsCompleteRentalLifecycle(status: Draft, expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendRentalContractAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "test@test.com", customerName: "")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GuestOrderAccess_DoesNotDowngradeLinkedIdentityAccountToGuestSession
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidQuantity_WithVariousInputs_ShouldReturnCorrectResult(quantity: 5, expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_OnlyOpenLifecycleStatusesReserveInventory(existingStatus: Draft, expectedStatusCode: Conflict)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap3ZiarnoKombajnPostgresTests.KombajnAiUsageBridge_RecordsGpt6UsageInLedgerWithZeroViolations_AndMapsAllTokenSources
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.PublicAuthInputValidatorTests.ValidateGuestSession_RejectsInvalidPhoneFormat(phoneNumber: "abc")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.AddToCartAsync_WithDates_SetsDatesSecuresHoldAndStoresImage
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderServiceSimpleTests.StopAsync_ShouldReturnCompletedTask
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.PostRentals_AnonymousRequest_Returns401
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Holds.ExpiredHoldsCleanerTests.CleanExpiredHolds_WhenNoExpiredHolds_DoesNothing
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPhoneNumber_WithVariousInputs_ShouldReturnCorrectResult(phone: "48123456789", expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.ExternalLoginProvisioning_WithExistingEmail_DoesNotAutoLinkAccount
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderSmsTimezoneTests.BuildReminderSmsText_InWinter_UsesCET
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendConfirmationRequestAsync_ShouldContainRentalIdAndCustomerName
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_ShouldNormalizePhoneNumber(input: "123456789", expected: "123456789")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_OnlyOpenLifecycleStatusesReserveInventory(existingStatus: Completed, expectedStatusCode: Created)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_OutputHasNoMojibakeBytes
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_WithZeroQuantity_ReturnsBadRequest
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetContractUrl_ShouldAcceptValidUrls(contractUrl: "contract.pdf")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidEmailFormat_ShouldThrowArgumentException(invalidEmail: "invalid-email")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveLocal_RejectsExternalOrAmbiguousPaths(input: "//evil.example")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.SmsConfirmationServiceTests.GenerateConfirmationCodeAsync_WithExistingConfirmation_ShouldReplaceOld
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.SaveAsync_OverwritesExistingFile
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveClient_RequiresClientPathBoundary(input: "/_client/products?category=Narty", expected: "/products?category=Narty")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.PublicEndpoint_AnonymousRequest_Returns200
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.ZiarnoAiIntegrationUnitTests.ChatWithoutConfiguration_ReturnsUnavailableResult
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.RentalReminderActionTests.AfterSending_RendersVisibleFilledBellOnAccessibleGreenSurface
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.ResendEmailConfirmation_DoesNotRevealWhetherAccountExists
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.LegacyPublicTextNormalizerTests.Normalize_RepairsWindows1250DecodedUtf8(legacyValue: "MarszaĹ‚kowska", expected: "Marszałkowska")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalItemTests.RentalItem_WithZeroOrNegativePrice_ShouldAllowValue(price: 0)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPhoneNumber_WithVariousInputs_ShouldReturnCorrectResult(phone: null, expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractAccessLinkServiceTests.TryResolveRentalId_RejectsInvalidInput(token: "")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSettingsTests.DefaultValues_ShouldBeCorrect
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendRentalContractAsync_WithInvalidParameters_ShouldThrowArgumentException(email: null, customerName: "Jan Kowalski")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForHours_UsesPolishPlural(totalMinutes: 1320, expected: "za 22 godziny")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Tenancy.BlazorTenantProviderTests.GetCurrentTenantId_ForAuthenticatedRequest_PrefersSignedClaimOverHeader
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendReminderAsync_DeliversReminderToLoopbackSmtpServer
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.ParseContractTerms_ExtractsLegacyConditionsAndDropsTextGraphics
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.PostReviews_RentalNotCompleted_ReturnsBadRequest(status: Pending)
+SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.AllEmployeeRoles_ShouldBeSupported(role: Kierownik)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.PostReviews_RentalNotCompleted_ReturnsBadRequest(status: Confirmed)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.GenerateRentalContractAsync_WithMultipleItems_ShouldIncludeAllProducts
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.AuthProviders_WhenGoogleIsNotConfigured_ReturnsFalse
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.QuestPdfContractGeneratorTests.SendRentalContractByEmailAsync_WithEmailSenderFailure_ShouldPropagateException
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.ZiarnoAiIntegrationUnitTests.EvaluateResponseTurn_ContentFilterFinishReason_DiscardsToolCalls_D260
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetImageUrl_ShouldAcceptValidUrls(imageUrl: "https://example.com/images/product1.jpg")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.RentalConfirmationServiceTests.ProcessConfirmation_UnpaidRental_RecordsProofButStaysAwaitingPayment
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsAvailabilityTests.ReservationConflict_DoesNotCountCompletedOrPhysicallyReturnedRentals
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPrice_WithVariousInputs_ShouldReturnCorrectResult(price: 25.5, expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.ExistsAsync_WhenFileNotExists_ReturnsFalse
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.GenerateRentalContractAsync_WithCompanyInfo_ShouldGenerateValidPdf
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.QuestPdfContractGeneratorTests.Constructor_WithValidParameters_ShouldInitialize
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.IdentityRedirectManagerTests.RedirectTo_NeverLeavesConfiguredOrigin(input: "https://app.example.test/dashboard?tab=1", expected: "/dashboard?tab=1")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.Resolve_WithoutAnyPublicBaseUrl_ReturnsEmpty
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveClient_RequiresClientPathBoundary(input: "/dashboard", expected: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.PublicAuthInputValidatorTests.ValidateRegister_AcceptsNormalizedValidInput
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.ValidateAvailabilityAsync_ReturnsFalseWhenApiThrows
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.ReadAsync_ReturnsFileContent
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.GenerateRentalContractAsync_WithNotes_ShouldIncludeNotes
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderDeliveryTests.FinalWindow_DoesNotSendMissedPrimaryReminderAlongsideFinal
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Infrastructure.PostgresFixtureSmokeTests.Fixture_CanInsertAndQueryTenant
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.GenerateRentalContractAsync_WithoutCompanyInfo_ShouldUseDefaults
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.StartupRepair_DemotesGlobalClientPromotedWithoutOwnerMembership
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendConfirmationRequestAsync_ShouldGenerateProperMessage
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.SmsConfirmationServiceTests.ValidateConfirmationCodeAsync_WithInvalidCode_ShouldReturnFalse
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_PhysicallyReturnedRentalDoesNotReserveInventoryBeforeStatusSync
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.SaveAsync_WithLargeFile_Works
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_DefaultConstructor_ShouldSetDefaultValues
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_MaintainsAspectRatio
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendReminderAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "", customerName: "Jan Kowalski", reminderText: "reminder")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPhoneNumber_WithVariousInputs_ShouldReturnCorrectResult(phone: "123-456-789", expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_ShouldNormalizePhoneNumber(input: "+48 123 456 789", expected: "123456789")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CustomerTrustCalculatorTests.TenPerfectReviews_PromotesToGood
+SportRental.Admin.Tests › SportRental.Admin.Tests.DbContextTests.ContractTemplate_FilteredByTenant
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersCorrectEmoji_ForEachLevel(level: Good, expectedEmoji: "🟢")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsAvailabilityTests.ReservationConflict_ExcludesEditedRentalFromReservedQuantity
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_WhenDisabled_ShouldLogToConsole
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForHours_UsesPolishPlural(totalMinutes: 180, expected: "za 3 godziny")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Contracts_Get_HidesRentalOwnedByAnotherTenant
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveClient_RequiresClientPathBoundary(input: "/products", expected: "/products")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.UpdateQuantityAsync_ReleasesPreviousHoldAndCreatesReplacementWithNewQuantity
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetSku_ShouldAcceptValidSkus(sku: "HELMET-RED-L")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderServiceSimpleTests.StartAsync_ShouldReturnCompletedTask
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.RentalsApiTests.DeleteRental_ShouldReturnOk
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.QuestPdfContractGeneratorTests.GenerateAndSaveRentalContractAsync_WithEmptyRentalItems_ShouldThrowArgumentException
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.SendRentalConfirmationEmailAsync_ShouldSendEmailWithPdfAttachment
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "test@test.com", subject: null, message: "message")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Time.PolishTimeZoneTests.FromUtc_InApril_AddsTwoHours_CEST
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryTests.ProductCategory_DefaultConstructor_ShouldSetDefaultValues
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ReviewSurveyTokenServiceTests.Validate_GarbageToken_Fails
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveLocal_AllowsWellFormedLocalPaths(input: "/products?category=Narty", expected: "/products?category=Narty")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.EmployeesPageTests.EmployeesPage_DoesNotShowExpiredInvitations
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_DailyRental_RejectsPeriodLongerThanOneYear
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderServiceTests.ExecuteAsync_WithNoCustomerEmail_ShouldNotSendEmail
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidParameters_ShouldThrowArgumentException(email: null, subject: "subject", message: "message")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_WithInvalidBytes_FailsClosed
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.TryResolveSecurityBaseUrl_ProductionRejectsMissingOrUnsafeUrl(clientBaseUrl: "http://client.example.test")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetAvailableQuantity_ShouldAcceptValidQuantities(quantity: 100)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.GetEmailLogoUrl_AllowsOnlyAbsoluteHttpResources(input: "/images/tenants/logo.png", expected: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.RentalsApiTests.PostRentals_WithMultipleItems_ShouldReturnCreated
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.PublicAuthInputValidatorTests.ValidateRegister_RejectsInvalidIdentityFields(email: "klient@example.test", password: "za-krotkie", fullName: "Jan Kowalski")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_Role_ShouldAcceptAllValidRoles(role: Manager)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidQuantity_WithVariousInputs_ShouldReturnCorrectResult(quantity: 1, expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.EmployeesApiTests.PutEmployee_WithValidData_ShouldReturnOk
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.GenerateAndSaveRentalContractAsync_ShouldSaveToStorage
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetStatus_ShouldAcceptAllValidStatuses(status: Active)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsAvailabilityTests.ReservationConflict_ReportsAvailableAndRequestedQuantitiesWhenStockIsExceeded
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.PublicAuthInputValidatorTests.ValidateGuestSession_RejectsOversizedAndControlCharacterFields
+SportRental.Admin.Tests › SportRental.Admin.Tests.Payments.MarketplaceOrderAccountingTests.FinalCompletion_MarksAnUnrefundedDepositAsRetained
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_Conflict_WhenInsufficientAvailability
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveClient_RequiresClientPathBoundary(input: "/_CLIENT?view=map", expected: "/home?view=map")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_ReflectsCompleteRentalLifecycle(status: Confirmed, expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GuestOrderAccess_UsesCheckoutEmailSnapshotAfterCustomerEmailWasChanged
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.EmployeesApiTests.PostEmployee_WithInvalidEmail_ShouldReturnBadRequest
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_AfterPhysicalReturn_IsAlwaysFalse(status: Pending)
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.CalculateRentalDays_WithValidDates_ShouldReturnCorrectDayCount(startDateStr: "2024-01-01", endDateStr: "2024-01-02", expectedDays: 1)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CustomerTrustCalculatorTests.ThreeIncidents_PromotesToRestricted
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersCorrectEmoji_ForEachLevel(level: Watch, expectedEmoji: "🟡")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_DoesNotReturnLegacyPluralForTwoHours
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_WhenNonPositive_ReturnsLadaChwila(minutes: -120)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BlazorWebAppUnifiedHostingTests.LegacyClientUrls_RedirectCleanlyToUnifiedRoutes_AndRejectOpenRedirect(legacyUrl: "/_client/products?category=Narty", expectedLocation: "/products?category=Narty")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap1HardeningPostgresTests.WebHost_SignalRHubAuth_RegisterAntiEnumeration_AndGoogleCalendarOAuthState_OnRealPostgres
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.ZiarnoAiIntegrationUnitTests.MissingConfiguration_DisablesAvailabilityWithoutThrowing
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_WithWebpFile_PreservesWebpFormat
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.DatabaseAuditLoggerTests.LogErrorAsync_WithValidTenant_ShouldCreateErrorLog
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_MarketplaceGroupRejectsProductFromDifferentTenant
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsPaymentTests.RetainedDeposit_CoversDamageBeforeCreatingOutstandingBalance
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.DatabaseAuditLoggerTests.LogAsync_WithoutTenant_ShouldNotCreateAuditLog
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetDailyPrice_ShouldAcceptValidPrices(price: 25.5)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.ProductImageUpload_PersistsExactGeneratedVariantManifest
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetName_ShouldAcceptValidNames(name: "Rower górski Trek")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendRentalContractAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "test@test.com", customerName: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.DatabaseAuditLoggerTests.LogAsync_WithValidTenant_ShouldCreateAuditLog
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetEmail_ShouldAcceptValidEmails(email: "firstname.lastname@company.org")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_MarketplaceGroups_UseSeparateTermsTypesAndDeposits
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.ReadAsync_WhenFileNotExists_ThrowsException
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.BrandingValidationSourceTests.LogoUpload_ReportsInvalidTypeSizeAndStorageFailure(fileName: "Owner.razor")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Payments.CheckoutFinalizationServiceTests.PersistRentalsAsync_CreatesOneOrderAndIndependentRentalPerTenant
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderDeliveryTests.OverdueDay1_SendsConfiguredChannelsOnceAndRecordsEachDelivery
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderServiceSimpleTests.Constructor_WithValidParameters_ShouldInitialize
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendThanksMessageAsync_WithEmptyCustomMessage_ShouldUseDefault(customMessage: "")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetDailyPrice_ShouldAcceptValidPrices(price: 100)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GuestOrderAccess_RedeemCreatesSessionAndConsumesTokenOnce
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.IdentityRedirectManagerTests.RedirectTo_NeverLeavesConfiguredOrigin(input: "Account/Login", expected: "/Account/Login")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GuestOrderAccess_RequestIsEnumerationSafeAndStoresOnlyTokenHash
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetTotalAmount_ShouldAcceptValidAmounts(amount: 999.9900000000000090949470177)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetStatus_ShouldAcceptAllValidStatuses(status: Completed)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidQuantity_WithVariousInputs_ShouldReturnCorrectResult(quantity: 100, expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.RentalReminderActionTests.BeforeSending_RendersVisibleOutlinedBell
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.RegisterThenLogin_UsesPersistedCustomerIdClaimDespiteDuplicateEmailCustomer
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap1HardeningPostgresTests.RequireTenant_FailsClosed_OnNullOrEmptyTenant_AndIsolatesTenantQueries
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.LegacyBundledClientRoute_RedirectsToUnifiedRootAndPreservesQuery(requestUrl: "/_client/checkout/cancel?session_id=cs_test", expectedLocation: "/checkout/cancel?session_id=cs_test")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.MyRentalDtoTests.PublicContractUrl_DefaultsToNull(contractUrl: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeePermissionsTests.EmployeePermissions_DefaultConstructor_ShouldSetDefaultValues
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_BadRequest_OnInvalidDatesAndDuplicates
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GetProducts_TenantIdFilterUsesStableIdentifier
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetCategory_ShouldAcceptValidCategories(category: "Sprzęt turystyczny")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.EmployeesApiTests.PostEmployee_WithValidData_ShouldReturnCreated
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetStatus_ShouldAcceptAllValidStatuses(status: Confirmed)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Checkout_MarketplaceRejectsRegulationsHashDifferentFromQuotedVersion
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GuestSession_WithExistingCustomerEmail_CreatesIsolatedCustomer
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "test@test.com", subject: "subject", message: "")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Register_WithoutCurrentLegalVersions_IsRejected
+SportRental.Admin.Tests › SportRental.Admin.Tests.DbContextTests.DeletingRental_CascadesToItems
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.LegacyBundledClientRoute_RedirectsToUnifiedRootAndPreservesQuery(requestUrl: "/_client/my-rentals/22222222-2222-2222-2222-222222"···, expectedLocation: "/my-rentals/22222222-2222-2222-2222-222222222222")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryTests.ProductCategory_SortOrder_ShouldAcceptVariousValues(sortOrder: -1)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_DeliversMimeMessageToLoopbackSmtpServer
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.TryResolveSecurityBaseUrl_DevelopmentUsesUnifiedLoopbackFallback
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.LegacySmsReplyEndpoints_AreNotMappedByDefault
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetContractUrl_ShouldAcceptValidUrls(contractUrl: "/files/contracts/rental_456.pdf")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalItemTests.RentalItem_DefaultConstructor_ShouldInitializeWithDefaults
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RestrictedLevel_UsesErrorColor
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GetTenants_ReturnsNormalizedColorsAndNeverLeaksUnsafeCssValue
+SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.AllEmployeeRoles_ShouldBeSupported(role: Manager)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Time.PolishTimeZoneTests.Instance_IsInitializedOnce
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_WhenEnabledButNoToken_ShouldLogToConsole
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidSku_WithVariousInputs_ShouldReturnCorrectResult(sku: "BIKE001", expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap3ZiarnoKombajnPostgresTests.KombajnErrorStore_PersistsHandledExceptionToPostgresWithPiiMasking
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.PublicAuthInputValidatorTests.ValidateRegister_RejectsInvalidIdentityFields(email: "klient@example.test", password: "BezpieczneHaslo123", fullName: "X")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.ResolveTermsContent_TermsOnlyTemplate_PreservesCustomizedTerms
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.Constructor_WithValidConfiguration_ShouldInitialize
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.GetEmailLogoUrl_AllowsOnlyAbsoluteHttpResources(input: "data:image/png;base64,AAAA", expected: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.CalculateRentalDays_WithValidDates_ShouldReturnCorrectDayCount(startDateStr: "2024-01-01", endDateStr: "2024-01-31", expectedDays: 30)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.IdentityRedirectManagerTests.RedirectTo_NeverLeavesConfiguredOrigin(input: "https://evil.example/path", expected: "/")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.ContactApiTests.Contact_DemoTenant_AcceptsButDoesNotInvokeEmailSender
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalItemTests.RentalItem_WithZeroOrNegativeQuantity_ShouldAllowValue(quantity: -10)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Payments.CheckoutIdempotencyKeyTests.Create_IsStableRegardlessOfHoldOrder
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.CalculateRentalCost_WithValidInputs_ShouldReturnCorrectAmount(quantity: 1, dailyPrice: 50, days: 7, expectedTotal: 350)
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.CalculateRentalCost_WithValidInputs_ShouldReturnCorrectAmount(quantity: 3, dailyPrice: 25.5, days: 5, expectedTotal: 382.5)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeePermissionsTests.EmployeePermissions_MultipleRentalPermissions_ShouldWork
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetFullName_ShouldAcceptValidNames(fullName: "Jan Kowalski")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetEmail_ShouldAcceptValidEmails(email: "user.name+tag@example.co.uk")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.CreateDocumentModel_DailyRentalAcrossAutumnDst_UsesOneDay
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.SaveAsync_HandlesPathWithBackslashes
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.DatabaseAuditLoggerTests.LogUserActionAsync_ShouldCreateAuditLogWithCorrectParameters
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_SingleReview_UsesSingularForm
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.CompanyInfoTests.CompanyInfo_GpsCoordinates_ShouldAcceptValidCoordinates(lat: 54.351999999999997, lon: 18.646599999999999)
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.Product_AvailabilityCheck_WithDifferentScenarios_ShouldReturnCorrectResult(totalQuantity: 5, reservedQuantity: 3, requestedQuantity: 3, expectedCanFulfill: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidEmailFormat_ShouldThrowArgumentException(invalidEmail: "test.com")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.TryResolveSecurityBaseUrl_ProductionRejectsMissingOrUnsafeUrl(clientBaseUrl: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetTotalAmount_ShouldAcceptValidAmounts(amount: 0)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CustomerTrustCalculatorTests.SingleIncident_KeepsCustomerWatch_NotRestricted
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PublicCatalog_StaffTenantClaimDoesNotHideMarketplaceProducts
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsPaymentTests.PaidAmountEqualToTotal_IsFullyPaid
+SportRental.Admin.Tests › SportRental.Admin.Tests.DependencyLifetimeTests.IdentityEmailAdapter_IsScopedWithTenantAwareSender
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.CustomersPost_AnonymousCaller_IsRejected
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.PublicAuthInputValidatorTests.ValidateRegister_RejectsInvalidIdentityFields(email: "nie-email", password: "BezpieczneHaslo123", fullName: "Jan Kowalski")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.Constructor_WithValidSettings_ShouldNotThrow
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveLocal_RejectsExternalOrAmbiguousPaths(input: "https://evil.example")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Holds_StartInPast_ReturnsBadRequestBeforeCreatingReservation
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.GetEmailLogoUrl_AllowsOnlyAbsoluteHttpResources(input: "https://cdn.example.test/images/tenants/logo.png", expected: "https://cdn.example.test/images/tenants/logo.png")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BlazorWebAppUnifiedHostingTests.ProtectedClientPages_ChallengeAnonymousRequestsToCustomerLogin_WhileAdminChallengesToPartnerLogin(clientProtectedPath: "/account", expectedCustomerLoginLocation: "/login?returnUrl=account")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ReviewSurveyTokenServiceTests.Generate_ProducesDifferentTokensForSameRental
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap1HardeningPostgresTests.WriteToolService_EnforcesPerTenantSuggestVsAutoExecute_BlocksForgedConfirm_AndAuditsToPostgres
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.LegacyPublicTextNormalizerTests.GetFilterCandidates_MatchesCanonicalAndLegacyRows(input: "Kraków", canonical: "kraków", legacy: "krakăłw")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Routing.ClientRouteRedirectsTests.BuildUnifiedClientLocation_MapsLegacyClientPrefixToUnifiedRoutesSafely(rest: "/evil.example", query: "", expected: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveClient_RequiresClientPathBoundary(input: "/admin/rentals", expected: "/home")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.ExtractLogoStoragePath_AcceptsOnlyTenantLogoPaths(input: "/images/tenants/11111111-1111-1111-1111-1111111111"···, expected: "images/tenants/11111111-1111-1111-1111-11111111111"···)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.ClientRole_CannotCreateRentalDirectlyWithoutCheckout
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.Resolve_WithoutExplicitClientUrl_UsesUnifiedRootHost(adminBaseUrl: "https://admin.example.test/", expected: "https://admin.example.test")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_Role_ShouldAcceptAllValidRoles(role: Kierownik)
+SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.MarkInvitationAsUsed_ShouldUpdateCorrectly
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetImageUrl_ShouldAcceptValidUrls(imageUrl: "product.jpg")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.QuestPdfContractGeneratorTests.SendRentalContractByEmailAsync_WithValidData_ShouldCallEmailSender
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendThanksMessageAsync_WithoutCustomMessage_ShouldUseDefaultMessage
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_ReturnsCorrectBasePath
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.ZiarnoAiIntegrationUnitTests.ValidConfiguration_RegistersZiarnoRoutesWithCurrentGpt6ModelsAndNullTemperature
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap3ZiarnoKombajnPostgresTests.UnconfiguredAiHost_ResolvesAllZiarnoServices_AndRealtimeSessionFailsClosedWith503
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Holds.ExpiredHoldsCleanerTests.CleanExpiredHolds_WhenAllExpired_RemovesAll
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeePermissionsTests.EmployeePermissions_SetManagerPermissions_ShouldUpdateCorrectly
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.CalculateRentalCost_WithValidInputs_ShouldReturnCorrectAmount(quantity: 1, dailyPrice: 50, days: 1, expectedTotal: 50)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.EmployeesPageTests.EmployeesPage_WithoutTenantClaim_RendersEmptyState
+SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.CreateEmployeeInvitation_ShouldSaveToDatabase
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.ResolveTermsContent_LegacyFullDocumentWithoutTermsSection_UsesStandardTerms
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PublicProducts_ExposeOnlyPersistedImageVariantManifest
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_StatusProgression_ShouldFollowBusinessLogic
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.StaffIdentitySession_CanOpenAndRefreshClientApplication(role: "Owner")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersCorrectEmoji_ForEachLevel(level: Unverified, expectedEmoji: "✅")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ReviewSurveyTokenServiceTests.Generate_AndValidate_HappyPath_Returns_True
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.ClientIdentitySession_CanRefreshClientApplication
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.FullIntegrationFlow_CreateRentalAndSendEmail
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidEmail_WithVariousInputs_ShouldReturnCorrectResult(email: "invalid-email", expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPrice_WithVariousInputs_ShouldReturnCorrectResult(price: 0, expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileStorageTests.SaveAsync_WithStream_CreatesFileAndReturnsUrl
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.ContactApiTests.Contact_InvalidPayload_ReturnsValidationProblemWithoutSending
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.QuestPdfContractGeneratorTests.GenerateAndSaveRentalContractAsync_WithNullRental_ShouldThrowArgumentNullException
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.SmsConfirmationServiceTests.GenerateConfirmationCodeAsync_WithValidRental_ShouldCreateConfirmation
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderServiceTests.ExecuteAsync_WithEmailSenderException_ShouldContinueProcessing
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_WithInactiveProduct_ReturnsBadRequest
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.BearerOnlyRefresh_ReturnsUnauthorizedWithoutLoginRedirect
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.PublicAuthInputValidatorTests.ValidateGuestSession_RejectsInvalidPhoneFormat(phoneNumber: "+4812345678901234")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.DatabaseAuditLoggerTests.LogAsync_WithUserGuid_ShouldSetUserGuidCorrectly
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CustomerTrustCalculatorTests.ManualOverride_TrumpsAutomaticCalculation
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.GetAdminReviews_AnonymousRequest_Returns401
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendReminderAsync_WithCustomMessage_ShouldUseCustomMessage
+SportRental.Admin.Tests › SportRental.Admin.Tests.Routing.ClientRouteRedirectsTests.BuildUnifiedClientLocation_MapsLegacyClientPrefixToUnifiedRoutesSafely(rest: "products/11111111-1111-1111-1111-111111111111", query: "?tenantId=abc&page=2", expected: "/products/11111111-1111-1111-1111-111111111111?ten"···)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendReminderAsync_WithoutCustomMessage_ShouldUseDefaultMessage
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryDefaultsTests.ProductCategoryDefaults_SpecificMappings_ShouldBeCorrect(key: 11, expectedValue: "Inne")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.BrandingValidationSourceTests.BrandingSave_ValidatesBothColorsBeforePersisting(fileName: "CompanySettings.razor")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetAvailableQuantity_ShouldAcceptValidQuantities(quantity: 1)
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.StaffIdentitySession_CanOpenAndRefreshClientApplication(role: "SuperAdmin")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendReminderAsync_WithoutCustomMessage_ShouldUseDefaultMessage
+SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.FindInvitationByToken_ShouldReturnCorrectInvitation
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendThanksMessageAsync_WithEmptyCustomMessage_ShouldUseDefault(customMessage: "   ")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_VariantUrlsAreValid
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.WhereInventoryBlocking_FiltersAvailabilityWithoutRemovingHistory
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPhoneNumber_WithVariousInputs_ShouldReturnCorrectResult(phone: "+48 123 456 789", expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidSku_WithVariousInputs_ShouldReturnCorrectResult(sku: "   ", expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.PublicAuthInputValidatorTests.ValidateGuestSession_RejectsInvalidPhoneFormat(phoneNumber: "+48 CALL-NOW")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Time.PolishTimeZoneTests.FromUtc_AtDstTransition_Spring2026_HandlesGap
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetDates_ShouldMaintainUtcKind
+SportRental.Admin.Tests › SportRental.Admin.Tests.BusinessLogic.RentalCalculationTests.Rental_CalculateTotalFromItems_ShouldSumAllSubtotals
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Contracts_Get_RedirectsAuthenticatedTenantToPrivateUrl
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BlazorWebAppUnifiedHostingTests.StaticSsrPages_RenderPureServerHtmlWithoutSignalRCircuitOnLandingAndPartnerAuth
+SportRental.Admin.Tests › SportRental.Admin.Tests.Payments.CheckoutFinalizationServiceTests.PersistRentalsAsync_CompletedRentalKeepsHistoryButDoesNotReserveStock
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPrice_WithVariousInputs_ShouldReturnCorrectResult(price: 0.0100000000000000002081668171, expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendRentalContractAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "", customerName: "Jan Kowalski")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.GenerateRentalContractAsync_WithSvgLogo_ShouldUseSafeTextFallback
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPhoneNumber_WithVariousInputs_ShouldReturnCorrectResult(phone: "+48123456789", expected: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ReviewSurveyTokenServiceTests.Validate_TokenForDifferentRental_Fails
+SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPhoneNumber_WithVariousInputs_ShouldReturnCorrectResult(phone: "", expected: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetSku_ShouldAcceptValidSkus(sku: "BIKE001")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_WithEmptyOrNullMessage_ShouldStillWork(message: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Api.ContactApiTests.TenantLocations_IncludesContactOnlyTenant_ReportsProductCount_AndExcludesDemo
+SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.AllEmployeeRoles_ShouldBeSupported(role: Pracownik)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.SmsConfirmationServiceTests.MarkRentalAsConfirmedAsync_WithValidRental_ShouldUpdateRental
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.TryResolveSecurityBaseUrl_ProductionRejectsMissingOrUnsafeUrl(clientBaseUrl: "https://client.example.test/?next=evil")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_DailyRental_UsesWarsawCalendarDateForSeasonalRule
+SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetAddress_ShouldAcceptLongAddress
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.MyRentalDtoTests.PublicContractUrl_ShouldUseServerGeneratedValue
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForHours_UsesPolishPlural(totalMinutes: 120, expected: "za 2 godziny")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendReminderAsync_WithCustomMessage_ShouldUseCustomMessage
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BlazorWebAppUnifiedHostingTests.ProtectedClientPages_ChallengeAnonymousRequestsToCustomerLogin_WhileAdminChallengesToPartnerLogin(clientProtectedPath: "/my-rentals/22222222-2222-2222-2222-222222222222", expectedCustomerLoginLocation: "/login?returnUrl=my-rentals%2F22222222-2222-2222-2"···)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractAccessLinkServiceTests.TryResolveRentalId_RejectsInvalidInput(token: "not-a-valid-token")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendReminderAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "test@test.com", customerName: "Jan Kowalski", reminderText: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.TenantRentalTerms_AreSharedInsideShopButIndependentBetweenShops
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.BrandingValidationSourceTests.LogoUpload_ReportsInvalidTypeSizeAndStorageFailure(fileName: "CompanySettings.razor")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.ProductCategoryDefaultsTests.ProductCategoryDefaults_SpecificMappings_ShouldBeCorrect(key: 10, expectedValue: "Rowery")
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GetProducts_ReturnsEmptyByDefault
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "", subject: "subject", message: "message")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap1HardeningPostgresTests.RentalLifecycleService_IssueReturnAndCancel_MaintainsStockAuditAndExecutesRefundOutsideDbLock

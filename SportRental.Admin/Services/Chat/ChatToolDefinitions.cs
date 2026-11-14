@@ -1,26 +1,30 @@
-using OpenAI.Chat;
+using System.Text.Json;
+using Microsoft.Extensions.AI;
 
 namespace SportRental.Admin.Services.Chat;
 
+public sealed record ChatToolSpec(string Name, string Description, JsonElement ParametersSchema)
+{
+    public AIFunctionDeclaration ToAiFunctionDeclaration() =>
+        AIFunctionFactory.CreateDeclaration(Name, Description, ParametersSchema);
+}
+
 /// <summary>
-/// Statyczne definicje tools dla floating chat:
-///  - Phase1Tools: write tools (report_bug, submit_feedback)
-///  - Phase2Tools: read tools (get_today_rentals, get_product_status, get_customer_trust, count_active_rentals)
-///  - All: oba zestawy razem — używane przez UI w produkcji.
+/// Statyczne definicje narzędzi dla asystenta AI (czat tekstowy przez <c>Ziarno</c> / MEAI oraz tryb głosowy Realtime):
+///  - <see cref="Phase1Tools"/>: narzędzia zgłoszeń (report_bug, submit_feedback)
+///  - <see cref="Phase2Tools"/>: narzędzia odczytu i zapisu z potwierdzeniem właściciela
+///  - <see cref="All"/>: pojedyncze źródło prawdy (18 narzędzi) dla czatu i sesji WebRTC.
 /// </summary>
 public static class ChatToolDefinitions
 {
-    public static IReadOnlyList<ChatTool> All => Phase1Tools.Concat(Phase2Tools).ToArray();
-
-    public static IReadOnlyList<ChatTool> Phase1Tools { get; } = new[]
-    {
-        ChatTool.CreateFunctionTool(
-            functionName: "report_bug",
-            functionDescription:
-                "Zapisuje zgłoszenie błędu od użytkownika do systemu. Używaj gdy użytkownik mówi że coś nie działa, " +
-                "widzi błąd, wyjątek, dziwne zachowanie. Zbierz szczegóły zanim wywołasz: co próbował zrobić, " +
-                "co się stało, jaki komunikat zobaczył. Po zapisie potwierdź że zgłoszenie trafiło do zespołu.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+    public static IReadOnlyList<ChatToolSpec> Phase1Tools { get; } =
+    [
+        Create(
+            "report_bug",
+            "Zapisuje zgłoszenie błędu od użytkownika do systemu. Używaj gdy użytkownik mówi że coś nie działa, " +
+            "widzi błąd, wyjątek, dziwne zachowanie. Zbierz szczegóły zanim wywołasz: co próbował zrobić, " +
+            "co się stało, jaki komunikat zobaczył. Po zapisie potwierdź że zgłoszenie trafiło do zespołu.",
+            """
             {
               "type": "object",
               "properties": {
@@ -36,14 +40,13 @@ public static class ChatToolDefinitions
               },
               "required": ["message"]
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "submit_feedback",
-            functionDescription:
-                "Zapisuje ogólny feedback użytkownika — pochwałę, sugestię, pomysł, pytanie. NIE używaj dla błędów " +
-                "(do tego użyj report_bug). Po zapisie podziękuj i potwierdź że zespół to zobaczy.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "submit_feedback",
+            "Zapisuje ogólny feedback użytkownika — pochwałę, sugestię, pomysł, pytanie. NIE używaj dla błędów " +
+            "(do tego użyj report_bug). Po zapisie podziękuj i potwierdź że zespół to zobaczy.",
+            """
             {
               "type": "object",
               "properties": {
@@ -59,34 +62,32 @@ public static class ChatToolDefinitions
               },
               "required": ["message"]
             }
-            """)))
-    };
+            """)
+    ];
 
-    public static IReadOnlyList<ChatTool> Phase2Tools { get; } = new[]
-    {
-        ChatTool.CreateFunctionTool(
-            functionName: "get_today_rentals",
-            functionDescription:
-                "Zwraca listę wynajmów na dziś — czyli aktywnych rezerwacji których czas trwa, " +
-                "kończy się dziś, lub zaczyna się dziś. Używaj gdy użytkownik pyta " +
-                "'co mam dziś do wydania?', 'kto przychodzi po sprzęt?', 'jakie wynajmy są w toku?'. " +
-                "Zwraca max 20 wynajmów posortowanych po dacie końca.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+    public static IReadOnlyList<ChatToolSpec> Phase2Tools { get; } =
+    [
+        Create(
+            "get_today_rentals",
+            "Zwraca listę wynajmów na dziś — czyli aktywnych rezerwacji których czas trwa, " +
+            "kończy się dziś, lub zaczyna się dziś. Używaj gdy użytkownik pyta " +
+            "'co mam dziś do wydania?', 'kto przychodzi po sprzęt?', 'jakie wynajmy są w toku?'. " +
+            "Zwraca max 20 wynajmów posortowanych po dacie końca.",
+            """
             {
               "type": "object",
               "properties": {},
               "required": []
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "get_product_status",
-            functionDescription:
-                "Sprawdza dostępność i szczegóły produktu (sprzętu) w katalogu. Akceptuje SKU " +
-                "(dokładny kod kreskowy/QR sprzętu) ALBO fragment nazwy produktu. Zwraca max 5 dopasowań " +
-                "z liczbą dostępnych sztuk, ceną, kategorią. Używaj gdy user pyta 'czy jest rower X?', " +
-                "'ile mam sztuk SKU ROW-001?', 'pokaż mi narty'.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "get_product_status",
+            "Sprawdza dostępność i szczegóły produktu (sprzętu) w katalogu. Akceptuje SKU " +
+            "(dokładny kod kreskowy sprzętu) ALBO fragment nazwy produktu. Zwraca max 5 dopasowań " +
+            "z liczbą dostępnych sztuk, ceną, kategorią. Używaj gdy user pyta 'czy jest rower X?', " +
+            "'ile mam sztuk SKU ROW-001?', 'pokaż mi narty'.",
+            """
             {
               "type": "object",
               "properties": {
@@ -97,16 +98,15 @@ public static class ChatToolDefinitions
               },
               "required": ["sku_or_name"]
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "get_customer_trust",
-            functionDescription:
-                "Pobiera poziom zaufania klienta (Verified / NoIssues / Watch / Restricted) " +
-                "obliczany z ocen ze wszystkich wypożyczalni. Akceptuje email, telefon lub fragment imienia/nazwiska. " +
-                "Zwraca max 3 dopasowania ze statystykami (liczba wynajmów, średnia ocen, incydenty). " +
-                "Używaj gdy user pyta 'jaki ma trust ten klient?', 'czy klient X ma jakieś flagi?'.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "get_customer_trust",
+            "Pobiera poziom zaufania klienta (Verified / NoIssues / Watch / Restricted) " +
+            "obliczany z ocen ze wszystkich wypożyczalni. Akceptuje email, telefon lub fragment imienia/nazwiska. " +
+            "Zwraca max 3 dopasowania ze statystykami (liczba wynajmów, średnia ocen, incydenty). " +
+            "Używaj gdy user pyta 'jaki ma trust ten klient?', 'czy klient X ma jakieś flagi?'.",
+            """
             {
               "type": "object",
               "properties": {
@@ -117,32 +117,30 @@ public static class ChatToolDefinitions
               },
               "required": ["query"]
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "count_active_rentals",
-            functionDescription:
-                "Zwraca szybkie statystyki wynajmów dla mojego tenanta: ile aktywnych, " +
-                "ile draft, ile zakończonych dziś, ile zaczyna się dziś, ile w tym tygodniu. " +
-                "Używaj gdy user pyta 'ile mam wynajmów?', 'jaki ruch w tym tygodniu?', 'jaki status?'.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "count_active_rentals",
+            "Zwraca szybkie statystyki wynajmów dla mojego tenanta: ile aktywnych, " +
+            "ile draft, ile zakończonych dziś, ile zaczyna się dziś, ile w tym tygodniu. " +
+            "Używaj gdy user pyta 'ile mam wynajmów?', 'jaki ruch w tym tygodniu?', 'jaki status?'.",
+            """
             {
               "type": "object",
               "properties": {},
               "required": []
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "search_rentals",
-            functionDescription:
-                "Wyszukuje wynajmy po wielu kryteriach. Wszystkie parametry opcjonalne — możesz zawęzić " +
-                "po kliencie (nazwisko / email / telefon), statusie (Active, Confirmed, Completed, " +
-                "Cancelled, Draft), oknie czasowym (days_ahead = StartDate w ciągu N dni od teraz, " +
-                "days_behind = EndDate nie starszy niż N dni). Zwraca max 15 wynajmów posortowanych " +
-                "od najnowszego StartDate. Używaj gdy user pyta 'pokaż mi wynajmy klienta X', " +
-                "'co miałem w zeszłym tygodniu?', 'pokaż mi szkice wynajmów'.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "search_rentals",
+            "Wyszukuje wynajmy po wielu kryteriach. Wszystkie parametry opcjonalne — możesz zawęzić " +
+            "po kliencie (nazwisko / email / telefon), statusie (Active, Confirmed, Completed, " +
+            "Cancelled, Draft), oknie czasowym (days_ahead = StartDate w ciągu N dni od teraz, " +
+            "days_behind = EndDate nie starszy niż N dni). Zwraca max 15 wynajmów posortowanych " +
+            "od najnowszego StartDate. Używaj gdy user pyta 'pokaż mi wynajmy klienta X', " +
+            "'co miałem w zeszłym tygodniu?', 'pokaż mi szkice wynajmów'.",
+            """
             {
               "type": "object",
               "properties": {
@@ -153,44 +151,41 @@ public static class ChatToolDefinitions
               },
               "required": []
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "get_overdue_rentals",
-            functionDescription:
-                "Zwraca wynajmy zaległe — sprzęt który powinien być już zwrócony (EndDate w przeszłości) " +
-                "ale klient go jeszcze nie oddał, ani wynajem nie został anulowany. KRYTYCZNE — " +
-                "to potencjalnie utracone $ albo zguby. Pokazuje klienta, telefon, ile dni po terminie. " +
-                "Używaj gdy user pyta 'kto nie oddał?', 'jakie mam zaległości?', 'kogo wezwać?'.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "get_overdue_rentals",
+            "Zwraca wynajmy zaległe — sprzęt który powinien być już zwrócony (EndDate w przeszłości) " +
+            "ale klient go jeszcze nie oddał, ani wynajem nie został anulowany. KRYTYCZNE — " +
+            "to potencjalnie utracone przychody albo zguby. Pokazuje klienta, telefon, ile dni po terminie. " +
+            "Używaj gdy user pyta 'kto nie oddał?', 'jakie mam zaległości?', 'kogo wezwać?'.",
+            """
             {
               "type": "object",
               "properties": {},
               "required": []
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "get_pending_actions",
-            functionDescription:
-                "Co użytkownik ma do zrobienia DZIŚ. Zwraca: ile wynajmów do wydania dziś, do zwrotu dziś, " +
-                "ile szkiców (draft) do dokończenia, ile niepotwierdzonych SMS-ów u klientów, ile zaległych. " +
-                "Używaj gdy user pyta 'co robić?', 'co mam dziś?', 'jakie zadania na teraz?'.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "get_pending_actions",
+            "Co użytkownik ma do zrobienia DZIŚ. Zwraca: ile wynajmów do wydania dziś, do zwrotu dziś, " +
+            "ile szkiców (draft) do dokończenia, ile niepotwierdzonych SMS-ów u klientów, ile zaległych. " +
+            "Używaj gdy user pyta 'co robić?', 'co mam dziś?', 'jakie zadania na teraz?'.",
+            """
             {
               "type": "object",
               "properties": {},
               "required": []
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "get_revenue_summary",
-            functionDescription:
-                "Przychody z wynajmów za podany okres. Zwraca liczbę wynajmów, łączną kwotę, ile " +
-                "zakończonych, ile w toku, średnią wartość. Używaj gdy user pyta 'ile zarobiłem?', " +
-                "'jaki przychód w tym miesiącu?', 'przychód za ostatni tydzień'.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "get_revenue_summary",
+            "Przychody z wynajmów za podany okres. Zwraca liczbę wynajmów, łączną kwotę, ile " +
+            "zakończonych, ile w toku, średnią wartość. Używaj gdy user pyta 'ile zarobiłem?', " +
+            "'jaki przychód w tym miesiącu?', 'przychód za ostatni tydzień'.",
+            """
             {
               "type": "object",
               "properties": {
@@ -202,16 +197,15 @@ public static class ChatToolDefinitions
               },
               "required": []
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "get_customer_history",
-            functionDescription:
-                "Pełna historia klienta — wszystkie wynajmy + trust level + dane kontaktowe. " +
-                "Akceptuje email, telefon lub fragment imienia. Zwraca dane klienta + max 15 ostatnich " +
-                "wynajmów. Używaj gdy user pyta 'historia klienta X', 'co kiedyś brał Y?', " +
-                "'pokaż wynajmy Damiana'.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "get_customer_history",
+            "Pełna historia klienta — wszystkie wynajmy + trust level + dane kontaktowe. " +
+            "Akceptuje email, telefon lub fragment imienia. Zwraca dane klienta + max 15 ostatnich " +
+            "wynajmów. Używaj gdy user pyta 'historia klienta X', 'co kiedyś brał Y?', " +
+            "'pokaż wynajmy Damiana'.",
+            """
             {
               "type": "object",
               "properties": {
@@ -219,15 +213,14 @@ public static class ChatToolDefinitions
               },
               "required": ["query"]
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "find_rental_by_sku",
-            functionDescription:
-                "Znajdź aktywny wynajem powiązany z konkretnym sprzętem po jego SKU/kodzie kreskowym. " +
-                "Idealne gdy user mówi 'kto ma teraz ROW-001?' albo zeskanował kod sprzętu i chce wiedzieć " +
-                "z kim to jest. Zwraca produkt + wszystkie aktywne wynajmy które go zawierają.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "find_rental_by_sku",
+            "Znajdź aktywny wynajem powiązany z konkretnym sprzętem po jego SKU/kodzie kreskowym. " +
+            "Idealne gdy user mówi 'kto ma teraz ROW-001?' albo zeskanował kod sprzętu i chce wiedzieć " +
+            "z kim to jest. Zwraca produkt + wszystkie aktywne wynajmy które go zawierają.",
+            """
             {
               "type": "object",
               "properties": {
@@ -235,13 +228,12 @@ public static class ChatToolDefinitions
               },
               "required": ["sku"]
             }
-            """))),
+            """),
 
-        // Faza 5b — additional read tools
-        ChatTool.CreateFunctionTool(
-            functionName: "get_top_customers",
-            functionDescription: "Najlepsi klienci po liczbie wynajmów lub łącznej wartości. by: rentals|revenue.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "get_top_customers",
+            "Najlepsi klienci po liczbie wynajmów lub łącznej wartości. by: rentals|revenue.",
+            """
             {
               "type": "object",
               "properties": {
@@ -250,25 +242,24 @@ public static class ChatToolDefinitions
               },
               "required": []
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "get_employee_list",
-            functionDescription: "Lista pracowników wypożyczalni + oczekujące zaproszenia.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "get_employee_list",
+            "Lista pracowników wypożyczalni + oczekujące zaproszenia.",
+            """
             {
               "type": "object",
               "properties": {},
               "required": []
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "forecast_demand",
-            functionDescription:
-                "Forecast: porównuje liczbę wynajmów z ostatniego okna N dni vs poprzednie N dni " +
-                "i szacuje trend. Opcjonalnie filter po nazwie produktu/SKU.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "forecast_demand",
+            "Forecast: porównuje liczbę wynajmów z ostatniego okna N dni vs poprzednie N dni " +
+            "i szacuje trend. Opcjonalnie filter po nazwie produktu/SKU.",
+            """
             {
               "type": "object",
               "properties": {
@@ -277,16 +268,14 @@ public static class ChatToolDefinitions
               },
               "required": []
             }
-            """))),
+            """),
 
-        // Faza 5c — write tools z dwustopniowym confirmation
-        ChatTool.CreateFunctionTool(
-            functionName: "update_customer_notes",
-            functionDescription:
-                "Dopisuje notatkę do profilu klienta. ZAWSZE wywołuj NAJPIERW z confirm=false — " +
-                "dostaniesz preview do pokazania userowi. Wywołaj ponownie z confirm=true DOPIERO po " +
-                "explicit zgodzie ('tak', 'ok', 'zapisz'). Mode: append (dopisz na końcu) lub replace.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "update_customer_notes",
+            "Dopisuje notatkę do profilu klienta. ZAWSZE wywołuj NAJPIERW z confirm=false — " +
+            "dostaniesz preview do pokazania userowi. Wywołaj ponownie z confirm=true DOPIERO po " +
+            "explicit zgodzie ('tak', 'ok', 'zapisz'). Mode: append (dopisz na końcu) lub replace.",
+            """
             {
               "type": "object",
               "properties": {
@@ -297,15 +286,14 @@ public static class ChatToolDefinitions
               },
               "required": ["customer_id_or_email", "notes"]
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "mark_rental_returned",
-            functionDescription:
-                "Oznacz wynajem jako zwrócony (Status → Completed, ReturnedAtUtc → teraz). " +
-                "ZAWSZE NAJPIERW z confirm=false dla preview. Tylko po explicit zgodzie usera " +
-                "ponów z confirm=true. condition: ok / damaged / lost.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "mark_rental_returned",
+            "Oznacz wynajem jako zwrócony (Status → Completed, ReturnedAtUtc → teraz). " +
+            "ZAWSZE NAJPIERW z confirm=false dla preview. Tylko po explicit zgodzie usera " +
+            "ponów z confirm=true. condition: ok / damaged / lost.",
+            """
             {
               "type": "object",
               "properties": {
@@ -316,15 +304,14 @@ public static class ChatToolDefinitions
               },
               "required": ["rental_id"]
             }
-            """))),
+            """),
 
-        ChatTool.CreateFunctionTool(
-            functionName: "send_reminder_sms",
-            functionDescription:
-                "Wyślij SMS-em przypomnienie do klienta z konkretnego wynajmu. ZAWSZE NAJPIERW preview " +
-                "(confirm=false) — pokaż user numer i treść. Po explicit zgodzie z confirm=true wyślij. " +
-                "Default treść: 'Cześć [imię], przypominamy o zwrocie sprzętu do [data]'.",
-            functionParameters: BinaryData.FromBytes(System.Text.Encoding.UTF8.GetBytes("""
+        Create(
+            "send_reminder_sms",
+            "Wyślij SMS-em przypomnienie do klienta z konkretnego wynajmu. ZAWSZE NAJPIERW preview " +
+            "(confirm=false) — pokaż user numer i treść. Po explicit zgodzie z confirm=true wyślij. " +
+            "Default treść: 'Cześć [imię], przypominamy o zwrocie sprzętu do [data]'.",
+            """
             {
               "type": "object",
               "properties": {
@@ -334,6 +321,18 @@ public static class ChatToolDefinitions
               },
               "required": ["rental_id"]
             }
-            """)))
-    };
+            """)
+    ];
+
+    public static IReadOnlyList<ChatToolSpec> All { get; } =
+        Phase1Tools.Concat(Phase2Tools).ToArray();
+
+    public static IReadOnlyList<AITool> AllDeclarations { get; } =
+        All.Select(static t => (AITool)t.ToAiFunctionDeclaration()).ToArray();
+
+    private static ChatToolSpec Create(string name, string description, string schemaJson)
+    {
+        using var doc = JsonDocument.Parse(schemaJson);
+        return new ChatToolSpec(name, description, doc.RootElement.Clone());
+    }
 }

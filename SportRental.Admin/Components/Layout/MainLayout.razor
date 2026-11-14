@@ -3,7 +3,7 @@
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject SportRental.Admin.Services.UI.ThemeService Theme
-@inject SportRental.Admin.Services.Ai.AzureOpenAiClientProvider OpenAiClient
+@inject SportRental.Admin.Services.Ai.ZiarnoAiAvailability AiAvailability
 
 <InteractiveThemeProvider />
 
@@ -15,7 +15,7 @@
     </MudMainContent>
 </MudLayout>
 
-@if (OpenAiClient.IsConfigured)
+@if (AiAvailability.IsConfigured)
 {
     <FloatingChat />
 }

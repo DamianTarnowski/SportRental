@@ -1,0 +1,30 @@
+# Szablon bazy PostgreSQL SportRental dla bramki Kombajnu.
+
+[template]
+project = "sportrental"
+
+[template.seed_config]
+schemat = "migracje EF Core ApplicationDbContext oraz rejestr błędów kombajn_error_occurrences"
+seed = "syntetyczne dane tworzone deterministycznie w ramach poszczególnych przypadków testowych"
+
+[template.role]
+connection_limit = 100
+
+[template.fill]
+commands = [
+  ["/usr/bin/dotnet", "SportRental.dll", "--kombajn-migrate"],
+]
+cwd = "."
+connection_env = "ConnectionStrings__DefaultConnection"
+key_files = [".kombajn-publish.sha256"]
+timeout_seconds = 600
+
+[template.fill.env]
+ASPNETCORE_ENVIRONMENT = "Testing"
+DataProtection__KeysDirectory = "/tmp/sportrental-template-dpkeys"
+Storage__RootPath = "/tmp/sportrental-template-files"
+BackgroundServices__Enabled = "false"
+Email__Smtp__Enabled = "false"
+Sms__Provider = "Console"
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+DOTNET_NOLOGO = "1"

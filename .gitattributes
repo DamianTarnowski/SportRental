@@ -44,6 +44,7 @@
 *.webp binary
 
 # Archives
+*.nupkg binary
 *.zip binary
 *.tar binary
 *.gz binary

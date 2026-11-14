@@ -34,6 +34,11 @@ using Azure.Security.KeyVault.Secrets;
 using Azure.Extensions.AspNetCore.Configuration.Secrets;
 using Blazored.LocalStorage;
 using System.Security.Claims;
+using Kombajn.AI;
+using Kombajn.AspNetCore;
+using Kombajn.Blazor;
+using Kombajn.EntityFrameworkCore;
+using SportRental.Admin.Services.Ai;
 
 // QuestPDF license - Community is free for revenue < $1M USD
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
@@ -71,11 +76,24 @@ if (builder.Environment.IsEnvironment("Testing"))
     builder.Configuration["BackgroundServices:Enabled"] = "false";
 }
 
-// Add services to the container.
+// Add Kombajn core + Razor Components + Kombajn Blazor & AI + EF error store.
+builder.AddKombajn(options =>
+{
+    options.ServiceName = "sportrental";
+    options.HealthDataSource = sp => sp.GetRequiredService<SportRentalNpgsqlDataSourceHolder>().DataSource;
+    options.Qa.DatabaseSource = sp => sp.GetRequiredService<SportRentalNpgsqlDataSourceHolder>().DataSource;
+    options.Qa.ScreenAssemblies.Add(typeof(SportRental.Client._Imports).Assembly);
+    options.AdditionalActivitySources.Add("Ziarno");
+});
+
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents()
     .AddInteractiveWebAssemblyComponents()
     .AddAuthenticationStateSerialization(options => options.SerializeAllClaims = true);
+
+builder.AddKombajnBlazor();
+builder.AddKombajnAi();
+builder.Services.AddKombajnErrorStore<ApplicationDbContext>();
 
 // Configure SignalR for large file uploads
 builder.Services.Configure<Microsoft.AspNetCore.SignalR.HubOptions>(options =>
@@ -176,9 +194,12 @@ builder.Services.AddRateLimiter(options =>
 // Bez tego każdy deploy/restart unieważnia wszystkie aktywne sesje (HTTP 400 na login).
 // Na Azure App Service /home/data/* jest shared między instancjami i przeżywa redeploy.
 {
-    var keysPath = builder.Environment.IsDevelopment()
-        ? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "dpkeys")
-        : "/home/data/dpkeys";
+    var keysPath = builder.Configuration["DataProtection:KeysDirectory"]
+        ?? (builder.Environment.IsEnvironment("Testing")
+            ? Path.Combine(Path.GetTempPath(), "sportrental-dpkeys")
+            : builder.Environment.IsDevelopment()
+                ? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "dpkeys")
+                : "/home/data/dpkeys");
     try
     {
         Directory.CreateDirectory(keysPath);
@@ -257,7 +278,8 @@ builder.Services.AddScoped<SportRental.Admin.Services.ICustomerTrustCalculator, 
 //   dotnet user-secrets set "OpenAI:TextDeployment" "gpt-6.1-sol-eu"
 // Integracja jest opcjonalna: brak konfiguracji wyłącza elementy AI, ale nie może
 // przerwać obwodu Blazor na stronach niezwiązanych z asystentem.
-builder.Services.AddSingleton<SportRental.Admin.Services.Ai.AzureOpenAiClientProvider>();
+builder.Services.AddSportRentalZiarno(builder.Configuration);
+builder.Services.AddSingleton<Ziarno.ILlmUsageSink, KombajnAiUsageBridge>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.FloatingChatService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.FeedbackService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.ReadToolService>();
@@ -342,7 +364,7 @@ builder.Services.AddSingleton(new RegistrationFeatureFlags
 
 // Background jobs can be disabled for local smoke tests against a shared database.
 // Production behavior stays enabled by default.
-if (builder.Configuration.GetValue("BackgroundServices:Enabled", true))
+if (builder.Configuration.GetValue("BackgroundServices:Enabled", true) && !KombajnQa.IsActive(builder))
 {
     builder.Services.AddHostedService<SportRental.Admin.Services.Demo.DemoTenantCleanupService>();
     builder.Services.AddHostedService<SportRental.Admin.Services.Email.RentalReminderService>();
@@ -478,6 +500,25 @@ builder.Services.AddAuthentication()
         };
     });
 
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .PostConfigure<IConfiguration>((options, cfg) =>
+    {
+        var configuredKey = cfg["Jwt:SigningKey"];
+        if (!string.IsNullOrWhiteSpace(configuredKey))
+        {
+            options.TokenValidationParameters.IssuerSigningKey =
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuredKey));
+        }
+
+        var configuredIssuer = cfg["Jwt:Issuer"];
+        if (!string.IsNullOrWhiteSpace(configuredIssuer))
+            options.TokenValidationParameters.ValidIssuer = configuredIssuer;
+
+        var configuredAudience = cfg["Jwt:Audience"];
+        if (!string.IsNullOrWhiteSpace(configuredAudience))
+            options.TokenValidationParameters.ValidAudience = configuredAudience;
+    });
+
 // W testach (WebApplicationFactory<Program> bez Configuration provider) DefaultConnection jest
 // pusty — ApiTests overriduje DbContextOptions na InMemory później. Daj fake-string żeby
 // AddDbContextFactory<>().UseNpgsql(...) nie crashował na DI registration; runtime test będzie
@@ -489,11 +530,30 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 // Zwykła fabryka (bez poolingu): ApplicationDbContext przechowuje mutable tenant context.
 // Pooling mógłby przenieść `_tenantId` pomiędzy żądaniami, bo własne pola kontekstu nie
 // są częścią automatycznego resetu stanu EF.
-builder.Services.AddDbContextFactory<ApplicationDbContext>((sp, options) =>
+builder.Services.AddSingleton<SportRentalNpgsqlDataSourceHolder>(sp =>
 {
     var cfg = sp.GetRequiredService<IConfiguration>();
-    var resolvedCs = cfg.GetConnectionString("DefaultConnection") ?? connectionString;
-    options.UseNpgsql(resolvedCs, npg => npg.MigrationsAssembly("SportRental.Infrastructure"));
+    var cs = cfg.GetConnectionString("DefaultConnection");
+    if (string.IsNullOrWhiteSpace(cs) || cs.Contains("__test_placeholder__", StringComparison.Ordinal))
+    {
+        return new SportRentalNpgsqlDataSourceHolder(null);
+    }
+
+    return new SportRentalNpgsqlDataSourceHolder(Npgsql.NpgsqlDataSource.Create(cs));
+});
+builder.Services.AddDbContextFactory<ApplicationDbContext>((sp, options) =>
+{
+    var holder = sp.GetRequiredService<SportRentalNpgsqlDataSourceHolder>();
+    if (holder.DataSource is not null)
+    {
+        options.UseNpgsql(holder.DataSource, npg => npg.MigrationsAssembly("SportRental.Infrastructure"));
+    }
+    else
+    {
+        var cfg = sp.GetRequiredService<IConfiguration>();
+        var resolvedCs = cfg.GetConnectionString("DefaultConnection") ?? connectionString;
+        options.UseNpgsql(resolvedCs, npg => npg.MigrationsAssembly("SportRental.Infrastructure"));
+    }
 });
 // Scoped DbContext dla Identity (pobiera z factory)
 builder.Services.AddScoped<ApplicationDbContext>(sp => 
@@ -583,6 +643,17 @@ builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompress
 
 var app = builder.Build();
 
+if (args.Contains("--kombajn-migrate", StringComparer.Ordinal))
+{
+    using var migrateScope = app.Services.CreateScope();
+    var migrateDb = migrateScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await migrateDb.Database.MigrateAsync();
+    return;
+}
+
+// Kombajn zaraz po Build(), przed innymi middleware — licznik SQL i przypisanie przypadku obejmują całe żądanie.
+app.UseKombajn();
+
 // Włącz response compression przed innymi middleware
 app.UseResponseCompression();
 
@@ -623,15 +694,18 @@ if (app.Environment.IsDevelopment())
 else
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
-    app.UseHsts();
+    if (!app.Environment.IsEnvironment("Testing"))
+    {
+        // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
+        app.UseHsts();
+    }
 }
 
-// Ujednolicone odpowiedzi ProblemDetails takĹĽe w dev
+// Ujednolicone odpowiedzi ProblemDetails także w dev
 app.UseExceptionHandler();
 
-// HTTPS redirect tylko w produkcji - w dev klient WASM łączy się po HTTP
-if (!app.Environment.IsDevelopment())
+// HTTPS redirect tylko w produkcji - w dev i bramce testowej klient łączy się po HTTP
+if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
 {
     app.UseHttpsRedirection();
 }
@@ -648,7 +722,7 @@ app.Use(async (context, next) =>
     // używa getUserMedia() przez bibliotekę html5-qrcode. Wcześniejsze `camera=()`
     // blokowało skaner na wszystkich urządzeniach (bug zgłoszony przez inwestora).
     // Latarka (torch) jest konfigurowana przez `camera` permission — nie ma osobnego tokena.
-    headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()";
+    headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()";
     await next();
 });
 
@@ -676,8 +750,19 @@ app.MapStaticAssets();
 
 // Serwowanie plikĂłw z App_Data (wewnÄ™trzny blob) pod /files
 var filesRequestPath = builder.Configuration["Storage:RequestPath"] ?? "/files";
-var filesRoot = builder.Configuration["Storage:RootPath"] ?? Path.Combine(AppContext.BaseDirectory, "App_Data");
-Directory.CreateDirectory(filesRoot);
+var filesRoot = builder.Configuration["Storage:RootPath"]
+    ?? (app.Environment.IsEnvironment("Testing")
+        ? Path.Combine(Path.GetTempPath(), "sportrental-appdata")
+        : Path.Combine(AppContext.BaseDirectory, "App_Data"));
+try
+{
+    Directory.CreateDirectory(filesRoot);
+}
+catch (Exception) when (string.IsNullOrWhiteSpace(builder.Configuration["Storage:RootPath"]))
+{
+    filesRoot = Path.Combine(Path.GetTempPath(), "sportrental-appdata");
+    Directory.CreateDirectory(filesRoot);
+}
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(filesRoot),
@@ -688,9 +773,9 @@ app.MapRazorComponents<App>()
     .AddInteractiveWebAssemblyRenderMode()
     .AddAdditionalAssemblies(typeof(SportRental.Client._Imports).Assembly);
 
-// Health endpoints
-app.MapHealthChecks("/health");
+// Health endpoints (/health jest obsługiwane przez Kombajn; /health/ready zostaje dla sond gotowości ASP.NET Core)
 app.MapHealthChecks("/health/ready");
+app.MapFallback("/kombajn/{**path}", () => Results.NotFound()).AllowAnonymous();
 
 // Add additional endpoints required by the Identity /Account Razor components.
 app.MapAdditionalIdentityEndpoints();
@@ -951,4 +1036,13 @@ public partial class Program { }
 public sealed class RegistrationFeatureFlags
 {
     public bool AllowOwnerSelfRegistration { get; init; }
+}
+
+internal sealed class SportRentalNpgsqlDataSourceHolder(Npgsql.NpgsqlDataSource? dataSource) : IDisposable, IAsyncDisposable
+{
+    public Npgsql.NpgsqlDataSource? DataSource { get; } = dataSource;
+
+    public void Dispose() => DataSource?.Dispose();
+
+    public ValueTask DisposeAsync() => DataSource?.DisposeAsync() ?? ValueTask.CompletedTask;
 }

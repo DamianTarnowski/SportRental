@@ -1,5 +1,9 @@
 <MudThemeProvider Theme="ClientMudTheme.Default" />
 <span data-sr-interactive="@(IsInteractiveSafe() ? "true" : "false")" data-sr-renderer="@GetRendererNameSafe()" hidden></span>
+@if (GetRendererNameSafe() == "WebAssembly")
+{
+    <Kombajn.Blazor.WebAssembly.KombajnWasmReady />
+}
 @if (ShouldRenderProviders())
 {
     <MudPopoverProvider />

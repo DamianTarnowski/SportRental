@@ -1,0 +1,105 @@
+# Manifest Kombajnu dla SportRental (RentSpot): `kombajn gate --manifest kombajn.toml --publish <publikacja>`.
+
+[app]
+name = "sportrental"
+qa_protocol = 1
+fixture_protocol = 2
+capabilities = ["health", "traceparent", "clock", "errors", "screens"]
+time_zone = "Europe/Warsaw"
+
+[cleanup]
+required = true
+proof = "cleanup.json"
+
+[build]
+command = ["/usr/bin/dotnet", "publish", "SportRental.Admin/SportRental.Admin.csproj", "-c", "Release", "-r", "linux-x64",
+           "--self-contained", "false", "-o", "{publish}", "-m:4", "-nodeReuse:false", "-p:UseSharedCompilation=false",
+           "-nologo", "-v", "q"]
+timeout_seconds = 1800
+
+[build.env]
+MSBUILDDISABLENODEREUSE = "1"
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+DOTNET_NOLOGO = "1"
+
+[build.tests]
+command = ["/bin/bash", "scripts/qa/build-tests.sh", "{tests}"]
+timeout_seconds = 1800
+
+[database]
+template = "scripts/qa/baza.toml"
+connection_env = "ConnectionStrings__DefaultConnection"
+connection_options = "Maximum Pool Size=40"
+
+[instance]
+command = ["/usr/bin/dotnet", "SportRental.dll"]
+cwd = "."
+ready_path = "/health"
+start_timeout_seconds = 300
+port = "assign"
+memory_max = "4G"
+
+[instance.env]
+DOTNET_PROCESSOR_COUNT = "2"
+ASPNETCORE_ENVIRONMENT = "Testing"
+ASPNETCORE_URLS = "{instance_url}"
+AllowedHosts = "*"
+DataProtection__KeysDirectory = "{instance_dir}/dpkeys"
+Storage__RootPath = "{instance_dir}/files"
+BackgroundServices__Enabled = "false"
+Email__Smtp__Enabled = "false"
+Sms__Provider = "Console"
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+DOTNET_NOLOGO = "1"
+
+[suites.client]
+adapter = "trx"
+results = "client/client.trx"
+required_cases = "scripts/qa/client-required.txt"
+command = ["/usr/bin/dotnet", "test", "{tests_dir}/client/SportRental.Client.Tests.dll",
+           "--logger", "trx;LogFileName=client.trx", "--results-directory", "{output_dir}"]
+timeout_seconds = 900
+
+[suites.client.env]
+DOTNET_CLI_HOME = "{home}"
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+DOTNET_NOLOGO = "1"
+
+[suites.admin]
+adapter = "trx"
+database = "write"
+results = "admin/admin.trx"
+required_cases = "scripts/qa/admin-required.txt"
+command = ["/usr/bin/dotnet", "test", "{tests_dir}/admin/SportRental.Admin.Tests.dll",
+           "--filter", "Category!=RequiresLiveServices&Category!=RequiresLiveDb",
+           "--logger", "trx;LogFileName=admin.trx", "--results-directory", "{output_dir}"]
+timeout_seconds = 1800
+
+[[suites.admin.exclude]]
+pattern = "SportRental.Admin.Tests › SportRental.Admin.Tests.Services.AzureBlobStorage*"
+reason = "Wymaga zewnętrznego konta Azure Blob Storage poza izolowaną piaskownicą bramki (Category=RequiresLiveServices)"
+
+[[suites.admin.exclude]]
+pattern = "SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderIntegrationTests*"
+reason = "Wysyła rzeczywisty SMS przez zewnętrzne API SMSAPI.pl (Category=RequiresLiveServices)"
+
+[[suites.admin.exclude]]
+pattern = "SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.RentalContractEmail*"
+reason = "Wymaga zewnętrznego serwera Gmail SMTP i konta pocztowego (Category=RequiresLiveServices)"
+
+[[suites.admin.exclude]]
+pattern = "SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AdminRentalIntegrationTests*"
+reason = "Historyczny zestaw pod ręcznie przygotowaną bazę developerską; zastąpiony przez izolowane testy na klonie PostgreSQL (Category=RequiresLiveDb)"
+
+[[suites.admin.exclude]]
+pattern = "SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CrossAppRentalIntegrationTests*"
+reason = "Historyczny zestaw pod ręcznie przygotowaną bazę developerską; zastąpiony przez izolowane testy na klonie PostgreSQL (Category=RequiresLiveDb)"
+
+[[suites.admin.exclude]]
+pattern = "SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.EmailSmsIntegrationTests*"
+reason = "Historyczny zestaw pod ręcznie przygotowaną bazę developerską (Category=RequiresLiveDb)"
+
+[suites.admin.env]
+DOTNET_CLI_HOME = "{home}"
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+DOTNET_NOLOGO = "1"

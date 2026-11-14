@@ -4,6 +4,7 @@
 @inject SportRental.Admin.Services.UI.ThemeService Theme
 @inject IJSRuntime JS
 
+<Kombajn.Blazor.KombajnReady />
 <MudThemeProvider @ref="_mudThemeProvider" @bind-IsDarkMode="_isDarkMode" Theme="@Theme.CurrentTheme" />
 <div role="region" aria-label="Menu, komunikaty i okna dialogowe">
     <MudPopoverProvider />

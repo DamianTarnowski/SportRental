@@ -1,0 +1,114 @@
+SportRental.Client.Tests › SportRental.Client.Tests.PolishRentalTimeTests.ToUtc_TreatsDatetimeLocalFieldsAsWarsawTime_RegardlessOfKind(kind: Local)
+SportRental.Client.Tests › SportRental.Client.Tests.Services.TenantServiceTests.GetAvailableTenants_OnHttpFailure_PropagatesFailureToCallingPage
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ContactMessageRequestTests.Validation_AcceptsCompleteMessage
+SportRental.Client.Tests › SportRental.Client.Tests.PolishRentalTimeTests.EarliestStartLocal_RoundsUpToMinuteAfterLeadTime
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Home_CategoryCardsUseExactCategoryFiltersAndContainsNoDeadRoutes
+SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_RejectsValuesThatCouldEscapeCssColorContext(input: "#123456;url(x)")
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_AppliesSearchCategoryAndTenantIdFromRouteParameters
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiBaseUrlResolverTests.Resolve_UnifiedOrBundledHost_UsesSameOriginWhenUnconfigured(hostAddress: "http://localhost:5001/", configuredBaseUrl: "  ", expected: "http://localhost:5001")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.NormalizeRelativeReturnUrl_AllowsOnlyLocalClientRoutes(input: "https://example.test", expected: "home")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ProductCatalogSourceTests.ProductImages_ExposeKnownFallbackBeforeUsingPlaceholder
+SportRental.Client.Tests › SportRental.Client.Tests.Services.TenantServiceTests.GetSelectedTenantId_NoTenantSelected_ReturnsNull
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.MyRentals_MobileViewKeepsTheSameFunctionalRentalData
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.ReviewAction_IsAvailableOnlyForCompletedRentalWithoutReview
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiBaseUrlResolverTests.Resolve_UnifiedOrBundledHost_UsesSameOriginWhenUnconfigured(hostAddress: "https://app.example.com/", configuredBaseUrl: "", expected: "https://app.example.com")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiBaseUrlResolverTests.Resolve_StandaloneClient_UsesConfiguredApiUrl
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.ImageHelpers_ProduceOnlySupportedVariantsForGeneratedImage
+SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_RejectsValuesThatCouldEscapeCssColorContext(input: "red")
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.MyRentals_GroupsMarketplaceRentalsAndShowsAggregateDepositRefund
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiServiceRentalTests.CancelRentalAsync_PropagatesSafeApiError
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiAuthenticationStateProviderTests.GetAuthenticationState_TransientServerFailure_KeepsLastConfirmedIdentityInMemory
+SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_RejectsValuesThatCouldEscapeCssColorContext(input: "#12GG56")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ClientSubpathRoutingTests.ClientNavigationLiterals_DoNotEscapeConfiguredBasePath
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_LoadsMarketplaceFilterOptionsFromCompactFacetsEndpoint
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.GetImageUrl_MapsRequestsToGeneratedVariantWidths(requestedWidth: 600, expectedStem: "w800")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiAuthenticationStateProviderTests.GetAuthenticationState_WhenJwtExpired_RefreshesIdentitySessionAndRetriesMe
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.MyRentals_ShowsHourlyTenantPickupPaymentAndItems
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.PickupDisplay_PrefersFullAddressThenCityAndAlwaysReturnsContext(city: " Kraków ", pickupAddress: "ul. Górska 1", expected: "ul. Górska 1")
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ContactMessageRequestTests.Validation_RejectsEmptyTenantAndMalformedFields
+SportRental.Client.Tests › SportRental.Client.Tests.Services.AuthServiceLegalAcceptanceTests.RegisterAsync_SendsCurrentLegalDocumentVersions
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.SelectTenantBrandingSourceTests.TenantGradient_InterpolatesOnlyNormalizedColors
+SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.NormalizeRelativeReturnUrl_AllowsOnlyLocalClientRoutes(input: "my-rentals", expected: "my-rentals")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiAuthenticationStateProviderTests.GetAuthenticationState_ConcurrentCalls_SendsSingleRequest
+SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.NormalizeRelativeReturnUrl_AllowsOnlyLocalClientRoutes(input: "../admin", expected: "home")
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.SelectTenant_PersistsAndNavigatesWithStableTenantId
+SportRental.Client.Tests › SportRental.Client.Tests.Services.CheckoutFinalizationRetrierTests.FinalizeAsync_DoesNotRetryPermanentOrRefundedFailure
+SportRental.Client.Tests › SportRental.Client.Tests.PolishRentalTimeTests.ToUtc_UsesWinterOffset
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_DoesNotSilentlyRestrictMarketplaceToSavedTenant
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiServiceGuestAccessTests.RequestGuestOrderAccessAsync_PostsEmailAndOrderNumber
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.ImageHelpers_DoNotRewriteArbitraryStoredFileNames
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_MobileMakesExplicitTenantVisibleAndKeepsTenantSwitcherAvailable
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MapLocationTests.ClearLocation_RemovesPersistedJavaScriptLocation
+SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_AcceptsOnlyFullSixDigitHexAndCanonicalizesIt(input: "  #F96167  ", expected: "#F96167")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.TenantServiceTests.SetSelectedTenant_PersistsBothIdAndName
+SportRental.Client.Tests › SportRental.Client.Tests.Components.CustomErrorBoundaryTests.ErrorView_ShowsExceptionDetailsOnlyWhenExplicitlyEnabled
+SportRental.Client.Tests › SportRental.Client.Tests.PolishRentalTimeTests.TryToUtc_RejectsNonexistentSpringDstHour
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.PickupDisplay_PrefersFullAddressThenCityAndAlwaysReturnsContext(city: " ", pickupAddress: " ", expected: "Adres odbioru do potwierdzenia")
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_AlwaysShowsPickupContextAndUsesSeparateCardActions
+SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.ToBundledClientPath_PreservesSafeRequestedRouteOnUnifiedRoot
+SportRental.Client.Tests › SportRental.Client.Tests.Services.CheckoutFinalizationRetrierTests.FinalizeAsync_RetriesMissingResponsesUpToLimit
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_AddToCartUsesDaytimeWindow
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiServiceContactTests.SendContactMessageAsync_PropagatesSafeApiErrorAndStatus
+SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.NormalizeRelativeReturnUrl_AllowsOnlyLocalClientRoutes(input: "foo\\bar", expected: "home")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.RelativeClientRoute_ResolvesInsideUnifiedBasePath
+SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_RejectsValuesThatCouldEscapeCssColorContext(input: "#12345678")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ClientSubpathRoutingTests.Breadcrumbs_RecognizesRouteAndKeepsLinksInsideBundledClientBasePath
+SportRental.Client.Tests › SportRental.Client.Tests.Services.TenantServiceTests.GetSelectedTenantId_ReturnsValueFromStorage
+SportRental.Client.Tests › SportRental.Client.Tests.PolishRentalTimeTests.ToUtc_TreatsDatetimeLocalFieldsAsWarsawTime_RegardlessOfKind(kind: Unspecified)
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiServiceGuestAccessTests.RedeemGuestOrderAccessAsync_ReturnsRecoveredGuestSession
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiBaseUrlResolverTests.Resolve_UnifiedOrBundledHost_UsesSameOriginWhenUnconfigured(hostAddress: "https://app.example.com", configuredBaseUrl: null, expected: "https://app.example.com")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ProductCatalogSourceTests.ProductCatalog_AvoidsNestedInteractiveCardsAndLowContrastCoralActions
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiBaseUrlResolverTests.Resolve_UnifiedOrBundledHost_UsesSameOriginWhenUnconfigured(hostAddress: "http://127.0.0.1:5501/_client/", configuredBaseUrl: "https://stale.example", expected: "http://127.0.0.1:5501")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.NormalizeRelativeReturnUrl_AllowsOnlyLocalClientRoutes(input: "//example.test", expected: "home")
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.ProductDetails_ShowsPickupAddressAndResilientImagesOnBothLayouts
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.GetImageUrl_MapsRequestsToGeneratedVariantWidths(requestedWidth: 300, expectedStem: "w400")
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductFilterRequestTests.ToQueryString_UsesTenantIdInsteadOfTenantDisplayName
+SportRental.Client.Tests › SportRental.Client.Tests.Services.CheckoutFinalizationRetrierTests.FinalizeAsync_RetriesTransientResponseAndReturnsSuccess
+SportRental.Client.Tests › SportRental.Client.Tests.PolishRentalTimeTests.ToUtc_AmbiguousAutumnHour_UsesLaterStandardTimeOccurrence
+SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeOrDefault_UsesValidatedFallbackForUnsafeStoredValue
+SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_AcceptsOnlyFullSixDigitHexAndCanonicalizesIt(input: "#FFFFFF", expected: "#FFFFFF")
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.GetImageUrl_MapsRequestsToGeneratedVariantWidths(requestedWidth: 1200, expectedStem: "w1280")
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.InlineRasterDataUri_IsNeverRewrittenEvenWithStaleManifest
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.RentalDetails_ShowsCancellationOnlyWhenDtoAllowsIt
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MapLocationTests.SelectLocation_FocusesMarkerAndOpensItsPopup
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.GetImageUrl_WithoutStoredImage_UsesBuiltInEmptyState
+SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_RejectsValuesThatCouldEscapeCssColorContext(input: "#FFF")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiServiceRentalTests.CancelRentalAsync_ReturnsTrueAfterSuccessfulDelete
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.GetImageUrl_MapsRequestsToGeneratedVariantWidths(requestedWidth: 400, expectedStem: "w400")
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.MyRentals_SubtractsDepositRetainedForDamageFromOutstandingCharge
+SportRental.Client.Tests › SportRental.Client.Tests.Components.ProductDetailsDialogTests.AddButton_DelegatesProductToCatalogCallback
+SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_AcceptsOnlyFullSixDigitHexAndCanonicalizesIt(input: "#000000", expected: "#000000")
+SportRental.Client.Tests › SportRental.Client.Tests.PolishRentalTimeTests.IsStartSafelyInFuture_RequiresFullLeadTime
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiServiceLegalTests.GetLegalInfoAsync_ReadsPublicOperatorDataAndVersions
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.CartTenantGroupingTests.Cart_GroupsItemsByTenantAndExplainsSeparatePickupsOnDesktopAndMobile
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_ShowsPickupContextAndReportsHoldFailureWithoutFalseSuccess
+SportRental.Client.Tests › SportRental.Client.Tests.PolishRentalTimeTests.ToUtc_TreatsDatetimeLocalFieldsAsWarsawTime_RegardlessOfKind(kind: Utc)
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.CheckoutPresentationTests.Checkout_UsesQuotedItemSubtotalAndExplicitPolishCurrencyFormatting
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.FilterQuery_PricesUseInvariantDecimalSeparator
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ReviewsPaginationTests.LoadMore_RemainsAvailableUntilAllReviewsAreLoaded
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiServiceContactTests.SendContactMessageAsync_PostsRequestToContactEndpoint
+SportRental.Client.Tests › SportRental.Client.Tests.Components.ProductDetailsDialogTests.Dialog_UsesPickupAddressWhenCityIsMissing
+SportRental.Client.Tests › SportRental.Client.Tests.Services.TenantServiceTests.ClearSelectedTenant_RemovesBothKeys
+SportRental.Client.Tests › SportRental.Client.Tests.Components.CustomErrorBoundaryTests.ErrorView_HidesExceptionDetailsByDefault
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MapLocationTests.CatalogMap_ShowsOnlyLocationsWithPublishedProducts
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.MyRentals_ShowsLoadFailureInsteadOfFalseEmptyState
+SportRental.Client.Tests › SportRental.Client.Tests.Components.ProductDetailsDialogTests.Dialog_ShowsPickupFallbackAndKnownImageFallbackSource
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.CheckoutPresentationTests.Checkout_BlocksPaymentAndShowsValidationMessagesForInvalidCustomerData
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.RentalDetails_UsesDtoRentalTypeContactAndCanCancelFlag
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiAuthenticationStateProviderTests.GetAuthenticationState_WithoutLocalSessionMarker_StillChecksServer
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.ProductDetails_AddingSecondProductKeepsExistingTenantTerms
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiAuthenticationStateProviderTests.GetAuthenticationState_AuthenticatedResponse_AddsTenantAndCustomerClaims
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.PickupDisplay_PrefersFullAddressThenCityAndAlwaysReturnsContext(city: null, pickupAddress: " ul. Górska 1 ", expected: "ul. Górska 1")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiServiceHoldTests.CreateHoldAsync_DoesNotExposeRawHtmlError
+SportRental.Client.Tests › SportRental.Client.Tests.Services.TenantServiceTests.GetSelectedTenantName_ReturnsValueFromStorage
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.GetImageUrl_MapsRequestsToGeneratedVariantWidths(requestedWidth: 1600, expectedStem: "w1280")
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.ImageHelpers_SelectOnlyVariantsDeclaredByManifest
+SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.NormalizeRelativeReturnUrl_AllowsOnlyLocalClientRoutes(input: "/products", expected: "home")
+SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_RejectsValuesThatCouldEscapeCssColorContext(input: "#123456);color:red")
+SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.NormalizeRelativeReturnUrl_AllowsOnlyLocalClientRoutes(input: "products?search=narty", expected: "products?search=narty")
+SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_AcceptsOnlyFullSixDigitHexAndCanonicalizesIt(input: "#2f3c7e", expected: "#2F3C7E")
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.LegacyGeneratedName_WithoutManifest_UsesOnlyStoredUrl
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.RentalDetails_ShowsDailyDurationAndDailyItemPrice
+SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiServiceHoldTests.CreateHoldAsync_ExposesSafeBusinessErrorForClientFeedback
+SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_RejectsValuesThatCouldEscapeCssColorContext(input: "#123456; background:url(https://example.test/x)")
+SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.GetImageUrl_MapsRequestsToGeneratedVariantWidths(requestedWidth: 800, expectedStem: "w800")

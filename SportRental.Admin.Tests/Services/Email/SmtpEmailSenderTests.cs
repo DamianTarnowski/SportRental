@@ -1,37 +1,21 @@
-using SportRental.Admin.Services.Email;
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
-using Moq;
+using Microsoft.Extensions.Logging.Abstractions;
+using SportRental.Admin.Services.Email;
 
 namespace SportRental.Admin.Tests.Services.Email;
 
-public class SmtpEmailSenderTests
+public sealed class SmtpEmailSenderTests
 {
-    private readonly Mock<IConfiguration> _configurationMock;
-    private readonly Mock<ILogger<SmtpEmailSender>> _loggerMock;
-    private readonly SmtpEmailSender _emailSender;
-
-    public SmtpEmailSenderTests()
-    {
-        _configurationMock = new Mock<IConfiguration>();
-        _loggerMock = new Mock<ILogger<SmtpEmailSender>>();
-        
-        // Setup mock configuration
-        _configurationMock.Setup(c => c["Email:Host"]).Returns("smtp.test.com");
-        _configurationMock.Setup(c => c["Email:Port"]).Returns("587");
-        _configurationMock.Setup(c => c["Email:Username"]).Returns("test@test.com");
-        _configurationMock.Setup(c => c["Email:Password"]).Returns("testpass");
-        _configurationMock.Setup(c => c["Email:FromName"]).Returns("Sport Rental System");
-        
-        _emailSender = new SmtpEmailSender(_configurationMock.Object, _loggerMock.Object);
-    }
-
     [Fact]
     public void Constructor_WithValidConfiguration_ShouldInitialize()
     {
-        // Act & Assert
-        _emailSender.Should().NotBeNull();
+        var sender = CreateSender(12345);
+        sender.Should().NotBeNull();
     }
 
     [Theory]
@@ -42,28 +26,11 @@ public class SmtpEmailSenderTests
     [InlineData("test@test.com", "subject", "")]
     [InlineData("test@test.com", "subject", null)]
     public async Task SendEmailAsync_WithInvalidParameters_ShouldThrowArgumentException(
-        string email, string subject, string message)
+        string? email, string? subject, string? message)
     {
-        // Act & Assert
-        await _emailSender.Invoking(x => x.SendEmailAsync(email, subject, message))
+        var sender = CreateSender(12345);
+        await sender.Invoking(x => x.SendEmailAsync(email!, subject!, message!))
             .Should().ThrowAsync<ArgumentException>();
-    }
-
-    [Fact]
-    public async Task SendEmailAsync_WithValidParameters_ShouldAttemptConnection()
-    {
-        // Arrange
-        var email = "recipient@test.com";
-        var subject = "Test Subject";
-        var message = "Test Message";
-
-        // Act & Assert - Since we can't actually send emails in tests, 
-        // we verify that the method attempts to connect (and fails as expected)
-        var exception = await _emailSender.Invoking(x => x.SendEmailAsync(email, subject, message))
-            .Should().ThrowAsync<Exception>();
-        
-        // Expected connection failure in test environment
-        exception.Which.Should().BeOfType<System.Net.Sockets.SocketException>();
     }
 
     [Theory]
@@ -73,25 +40,36 @@ public class SmtpEmailSenderTests
     [InlineData("test.com")]
     public async Task SendEmailAsync_WithInvalidEmailFormat_ShouldThrowArgumentException(string invalidEmail)
     {
-        // Act & Assert
-        await _emailSender.Invoking(x => x.SendEmailAsync(invalidEmail, "subject", "message"))
+        var sender = CreateSender(12345);
+        await sender.Invoking(x => x.SendEmailAsync(invalidEmail, "subject", "message"))
             .Should().ThrowAsync<ArgumentException>();
     }
 
     [Fact]
-    public async Task SendRentalContractAsync_WithValidParameters_ShouldAttemptConnection()
+    public async Task SendEmailAsync_DeliversMimeMessageToLoopbackSmtpServer()
     {
-        // Arrange
-        var email = "customer@test.com";
-        var customerName = "Jan Kowalski";
-        var contractPdf = new byte[] { 1, 2, 3, 4, 5 }; // Mock PDF data
+        await using var smtp = new LoopbackSmtpServer();
+        var sender = CreateSender(smtp.Port);
 
-        // Act & Assert
-        var exception = await _emailSender.Invoking(x => x.SendRentalContractAsync(email, customerName, contractPdf))
-            .Should().ThrowAsync<Exception>();
-            
-        // Expected connection failure in test environment
-        exception.Which.Should().BeOfType<System.Net.Sockets.SocketException>();
+        await sender.SendEmailAsync("recipient@test.local", "Test Subject", "<p>Wiadomość testowa</p>");
+
+        smtp.ReceivedPayloads.Should().ContainSingle();
+        smtp.ReceivedPayloads.Single().Should().Contain("Subject: Test Subject")
+            .And.Contain("recipient@test.local");
+    }
+
+    [Fact]
+    public async Task SendRentalContractAsync_DeliversPdfAttachmentToLoopbackSmtpServer()
+    {
+        await using var smtp = new LoopbackSmtpServer();
+        var sender = CreateSender(smtp.Port);
+        var contractPdf = "%PDF-1.4 synthetic contract"u8.ToArray();
+
+        await sender.SendRentalContractAsync("customer@test.local", "Jan Kowalski", contractPdf);
+
+        smtp.ReceivedPayloads.Should().ContainSingle();
+        smtp.ReceivedPayloads.Single().Should().Contain("customer@test.local")
+            .And.Contain("application/pdf");
     }
 
     [Theory]
@@ -100,45 +78,37 @@ public class SmtpEmailSenderTests
     [InlineData("test@test.com", "")]
     [InlineData("test@test.com", null)]
     public async Task SendRentalContractAsync_WithInvalidParameters_ShouldThrowArgumentException(
-        string email, string customerName)
+        string? email, string? customerName)
     {
-        // Arrange
+        var sender = CreateSender(12345);
         var contractPdf = new byte[] { 1, 2, 3 };
 
-        // Act & Assert
-        await _emailSender.Invoking(x => x.SendRentalContractAsync(email, customerName, contractPdf))
+        await sender.Invoking(x => x.SendRentalContractAsync(email!, customerName!, contractPdf))
             .Should().ThrowAsync<ArgumentException>();
     }
 
     [Fact]
     public async Task SendRentalContractAsync_WithNullOrEmptyPdf_ShouldThrowArgumentException()
     {
-        // Arrange
-        var email = "test@test.com";
-        var customerName = "Jan Kowalski";
+        var sender = CreateSender(12345);
 
-        // Act & Assert
-        await _emailSender.Invoking(x => x.SendRentalContractAsync(email, customerName, null!))
+        await sender.Invoking(x => x.SendRentalContractAsync("test@test.com", "Jan Kowalski", null!))
             .Should().ThrowAsync<ArgumentException>();
 
-        await _emailSender.Invoking(x => x.SendRentalContractAsync(email, customerName, Array.Empty<byte>()))
+        await sender.Invoking(x => x.SendRentalContractAsync("test@test.com", "Jan Kowalski", Array.Empty<byte>()))
             .Should().ThrowAsync<ArgumentException>();
     }
 
     [Fact]
-    public async Task SendReminderAsync_WithValidParameters_ShouldAttemptConnection()
+    public async Task SendReminderAsync_DeliversReminderToLoopbackSmtpServer()
     {
-        // Arrange
-        var email = "customer@test.com";
-        var customerName = "Jan Kowalski";
-        var reminderText = "Przypomnienie o zwrocie sprzętu";
+        await using var smtp = new LoopbackSmtpServer();
+        var sender = CreateSender(smtp.Port);
 
-        // Act & Assert
-        var exception = await _emailSender.Invoking(x => x.SendReminderAsync(email, customerName, reminderText))
-            .Should().ThrowAsync<Exception>();
-            
-        // Expected connection failure in test environment
-        exception.Which.Should().BeOfType<System.Net.Sockets.SocketException>();
+        await sender.SendReminderAsync("customer@test.local", "Jan Kowalski", "Przypomnienie o zwrocie sprzętu");
+
+        smtp.ReceivedPayloads.Should().ContainSingle();
+        smtp.ReceivedPayloads.Single().Should().Contain("customer@test.local");
     }
 
     [Theory]
@@ -149,10 +119,135 @@ public class SmtpEmailSenderTests
     [InlineData("test@test.com", "Jan Kowalski", "")]
     [InlineData("test@test.com", "Jan Kowalski", null)]
     public async Task SendReminderAsync_WithInvalidParameters_ShouldThrowArgumentException(
-        string email, string customerName, string reminderText)
+        string? email, string? customerName, string? reminderText)
     {
-        // Act & Assert
-        await _emailSender.Invoking(x => x.SendReminderAsync(email, customerName, reminderText))
+        var sender = CreateSender(12345);
+        await sender.Invoking(x => x.SendReminderAsync(email!, customerName!, reminderText!))
             .Should().ThrowAsync<ArgumentException>();
+    }
+
+    private static SmtpEmailSender CreateSender(int port)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Email:Smtp:Host"] = "127.0.0.1",
+                ["Email:Smtp:Port"] = port.ToString(),
+                ["Email:Smtp:UseSsl"] = "false",
+                ["Email:Smtp:SenderEmail"] = "noreply@sportrental.test",
+                ["Email:Smtp:SenderName"] = "Sport Rental System"
+            })
+            .Build();
+
+        return new SmtpEmailSender(config, NullLogger<SmtpEmailSender>.Instance);
+    }
+
+    private sealed class LoopbackSmtpServer : IAsyncDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Task _acceptLoop;
+
+        public int Port { get; }
+        public ConcurrentQueue<string> ReceivedPayloads { get; } = new();
+
+        public LoopbackSmtpServer()
+        {
+            _listener = new TcpListener(IPAddress.Loopback, 0);
+            _listener.Start();
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            _acceptLoop = Task.Run(AcceptLoopAsync);
+        }
+
+        private async Task AcceptLoopAsync()
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                TcpClient client;
+                try
+                {
+                    client = await _listener.AcceptTcpClientAsync(_cts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
+
+                using (client)
+                await using (var stream = client.GetStream())
+                using (var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true))
+                await using (var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true) { NewLine = "\r\n", AutoFlush = true })
+                {
+                    await writer.WriteLineAsync("220 127.0.0.1 ESMTP SportRentalLoopback");
+                    var inData = false;
+                    var dataBuilder = new StringBuilder();
+
+                    while (await reader.ReadLineAsync() is { } line)
+                    {
+                        if (inData)
+                        {
+                            if (line == ".")
+                            {
+                                inData = false;
+                                ReceivedPayloads.Enqueue(dataBuilder.ToString());
+                                dataBuilder.Clear();
+                                await writer.WriteLineAsync("250 2.0.0 OK");
+                            }
+                            else
+                            {
+                                dataBuilder.AppendLine(line);
+                            }
+                            continue;
+                        }
+
+                        if (line.StartsWith("EHLO", StringComparison.OrdinalIgnoreCase) ||
+                            line.StartsWith("HELO", StringComparison.OrdinalIgnoreCase))
+                        {
+                            await writer.WriteLineAsync("250 127.0.0.1");
+                        }
+                        else if (line.StartsWith("MAIL FROM", StringComparison.OrdinalIgnoreCase) ||
+                                 line.StartsWith("RCPT TO", StringComparison.OrdinalIgnoreCase) ||
+                                 line.StartsWith("RSET", StringComparison.OrdinalIgnoreCase) ||
+                                 line.StartsWith("NOOP", StringComparison.OrdinalIgnoreCase))
+                        {
+                            await writer.WriteLineAsync("250 OK");
+                        }
+                        else if (line.StartsWith("DATA", StringComparison.OrdinalIgnoreCase))
+                        {
+                            inData = true;
+                            await writer.WriteLineAsync("354 End data with <CR><LF>.<CR><LF>");
+                        }
+                        else if (line.StartsWith("QUIT", StringComparison.OrdinalIgnoreCase))
+                        {
+                            await writer.WriteLineAsync("221 Bye");
+                            break;
+                        }
+                        else
+                        {
+                            await writer.WriteLineAsync("250 OK");
+                        }
+                    }
+                }
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _cts.CancelAsync();
+            _listener.Stop();
+            try
+            {
+                await _acceptLoop;
+            }
+            catch
+            {
+                // Ignore shutdown races
+            }
+            _cts.Dispose();
+        }
     }
 }

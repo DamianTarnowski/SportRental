@@ -1,4 +1,5 @@
 using Blazored.LocalStorage;
+using Kombajn.Blazor.WebAssembly;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using MudBlazor.Services;
@@ -12,11 +13,14 @@ var apiBaseUrl = ApiBaseUrlResolver.Resolve(
     builder.Configuration["Api:BaseUrl"]);
 builder.Configuration["Api:BaseUrl"] = apiBaseUrl;
 
+builder.Services.AddKombajnWasm(o => o.ReportErrors = true);
+
 // SEC-009: wszystkie fetch-e przez HttpClient wysyłają credentials (HttpOnly cookie z JWT).
 builder.Services.AddTransient<BrowserCredentialsHandler>();
 builder.Services.AddHttpClient("SportRentalApi")
     .ConfigureHttpClient(client => client.BaseAddress = new Uri(apiBaseUrl.EndsWith('/') ? apiBaseUrl : $"{apiBaseUrl}/"))
-    .AddHttpMessageHandler<BrowserCredentialsHandler>();
+    .AddHttpMessageHandler<BrowserCredentialsHandler>()
+    .AddKombajnWasmTracking();
 
 builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().CreateClient("SportRentalApi"));
 
