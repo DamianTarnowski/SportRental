@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
+  <rect width="800" height="520" fill="#1B2350"/>
+  <path d="M290 120 H410 L425 275 L525 315 Q555 328 555 358 V375 H275 V140 Q275 120 290 120 Z" fill="#FFFFFF" stroke="#C83645" stroke-width="10" stroke-linejoin="round"/>
+  <line x1="305" y1="175" x2="395" y2="175" stroke="#C83645" stroke-width="10" stroke-linecap="round"/>
+  <line x1="305" y1="220" x2="405" y2="220" stroke="#C83645" stroke-width="10" stroke-linecap="round"/>
+  <text x="400" y="455" text-anchor="middle" fill="#E8EBF5" font-family="system-ui,sans-serif" font-size="24" font-weight="700" letter-spacing="2">BUTY SPORTOWE · RENTSPOT</text>
+</svg>

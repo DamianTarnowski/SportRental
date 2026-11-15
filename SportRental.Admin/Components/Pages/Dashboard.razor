@@ -636,7 +636,7 @@
 
     private double? NowPctOfDay()
     {
-        var n = DateTime.Now;
+        var n = PolishTimeZone.Now;
         if (n.Hour < TimelineStartHour || n.Hour > TimelineEndHour) return null;
         return EventPct(n);
     }
@@ -654,22 +654,27 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await using var db = await DbFactory.CreateDbContextAsync();
         var tid = TenantProvider.GetCurrentTenantId();
-        db.SetTenant(tid);
-        if (tid.HasValue)
+        if (!tid.HasValue || tid.Value == Guid.Empty)
         {
-            var t = await AppCache.GetTenantNameAsync(tid.Value);
-            if (!string.IsNullOrWhiteSpace(t)) tenantName = t;
-            metrics = await MetricsService.GetAsync(tid.Value);
-            timelineEvents = await MetricsService.GetTodayTimelineAsync(tid.Value);
+            return;
         }
 
-        var utcToday = DateTime.UtcNow.Date;
-        var next7 = utcToday.AddDays(7);
+        await using var db = await DbFactory.CreateTenantDbContextAsync(tid.Value);
+        var t = await AppCache.GetTenantNameAsync(tid.Value);
+        if (!string.IsNullOrWhiteSpace(t)) tenantName = t;
+        metrics = await MetricsService.GetAsync(tid.Value);
+        timelineEvents = await MetricsService.GetTodayTimelineAsync(tid.Value);
+
+        var localToday = PolishTimeZone.Today;
+        var todayStartUtc = PolishRentalTime.ToUtcLenient(localToday);
+        var next7Utc = PolishRentalTime.ToUtcLenient(localToday.AddDays(7));
         var data = await db.Rentals.AsNoTracking()
             .OrderBy(r => r.EndDateUtc)
-            .Where(r => r.EndDateUtc >= utcToday && r.EndDateUtc <= next7)
+            .Where(r => r.Status != RentalStatus.Cancelled &&
+                        r.Status != RentalStatus.Draft &&
+                        r.EndDateUtc >= todayStartUtc &&
+                        r.EndDateUtc <= next7Utc)
             .Select(r => new
             {
                 r.Id,
@@ -711,14 +716,27 @@
             };
         }).ToList();
 
-        var labels = new List<string>();
-        var values = new List<double>();
+        var weekStartLocal = localToday.AddDays(-6);
+        var weekStartUtc = PolishRentalTime.ToUtcLenient(weekStartLocal);
+        var weekEndUtc = PolishRentalTime.ToUtcLenient(localToday.AddDays(1));
+        var recentStartDates = await db.Rentals.AsNoTracking()
+            .Where(r => r.Status != RentalStatus.Cancelled &&
+                        r.Status != RentalStatus.Draft &&
+                        r.StartDateUtc >= weekStartUtc &&
+                        r.StartDateUtc < weekEndUtc)
+            .Select(r => r.StartDateUtc)
+            .ToListAsync();
+        var countsByLocalDay = recentStartDates
+            .GroupBy(dt => dt.ToPolishTime().Date)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var labels = new List<string>(7);
+        var values = new List<double>(7);
         for (int i = 6; i >= 0; i--)
         {
-            var day = utcToday.AddDays(-i);
-            var count = await db.Rentals.AsNoTracking().CountAsync(r => r.StartDateUtc >= day && r.StartDateUtc < day.AddDays(1));
-            labels.Add(day.ToPolishTime().ToString("MM-dd"));
-            values.Add(count);
+            var localDay = localToday.AddDays(-i);
+            labels.Add(localDay.ToString("MM-dd"));
+            values.Add(countsByLocalDay.GetValueOrDefault(localDay, 0));
         }
         weekLabels = labels.ToArray();
         weekData = new List<MudBlazor.ChartSeries>

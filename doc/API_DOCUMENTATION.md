@@ -1,250 +1,113 @@
-# SportRental API Documentation
+# Dokumentacja HTTP & REST API — SportRental (RentSpot)
 
-> **Ostatnia aktualizacja:** Grudzień 2025
+Wszystkie endpointy REST API są hostowane wewnątrz zunifikowanego procesu **`SportRental.Admin`** (`.NET 11` Minimal APIs, podzielone domenowo w katalogu `SportRental.Admin/Api/`). Nie istnieje oddzielny serwer `SportRental.Api` ani `MediaStorage`.
 
-## ⚠️ Aktualna architektura
+---
 
-**WAŻNE:** API jest obecnie hostowane w projekcie **SportRental.Admin** (Blazor Server).
-Projekt **SportRental.Api** jest wyłączony - przygotowany na przyszłość.
+## Informacje podstawowe
 
-## Podstawowe informacje
-- **Base URL (dev):** `http://localhost:5001` (SportRental.Admin)
-- **Base URL (prod):** `https://sradmin.azurewebsites.net`
-- **Wersja:** v1 (minimal API)
-- **Naglowek tenant:** wszystkie zapytania, poza `GET /`, `OPTIONS` i `swagger`, wymagaja `X-Tenant-Id: <guid>`.
-- **Format danych:** JSON UTF-8 (camelCase).
-- **Uwierzytelnianie:** Cookie-based auth dla klienta WASM. Rejestracja/logowanie przez `/api/auth/register` i `/api/auth/login`.
-- **Płatności:** Integracja Stripe (Checkout Sessions + Webhooks).
-- **Email:** Powiadomienia o wynajmie z załącznikami PDF (kontrakty).
-- **SMS:** Powiadomienia przez SMSAPI.pl.
-- **Media storage:** Azure Blob Storage - pliki przechowywane bezpośrednio w Azure.
-- **Sekrety:** Wszystkie dane wrażliwe (connection strings, API keys) przechowywane w Azure Key Vault - zero hardcoded secrets w kodzie!
+- **Adres bazowy (lokalnie):** `http://localhost:5001`
+- **Adres bazowy (produkcja):** `https://<TWOJA_DOMENA_LUB_APP_SERVICE>`
+- **Swagger / OpenAPI (tylko `Development`):** `http://localhost:5001/swagger`
+- **Format danych:** `application/json; charset=utf-8` (`camelCase`), błędy walidacji i wyjątków zwracane zgodnie ze standardem RFC 9110 **`ProblemDetails`**.
+- **Uwierzytelnianie:**
+  - **Ciasteczka ASP.NET Core Identity** (dla zalogowanych użytkowników przeglądarkowych — dla ścieżek `/api/*` brak autoryzacji zwraca bezpośrednio `401 Unauthorized` / `403 Forbidden` zamiast przekierowania HTML do `/Account/Login`).
+  - **Tokeny Bearer JWT** (`Authorization: Bearer <token>` z `/api/auth/login` lub `/api/auth/register` dla sesji klienckich).
+- **Kontekst wypożyczalni (`X-Tenant-Id`):** Endpointy operujące w kontekście pojedynczej wypożyczalni wymagają nagłówka `X-Tenant-Id: <guid>`. Endpointy przekrojowe marketplace'u (`/api/marketplace/*`, `/api/tenants/locations`, `/sitemap.xml`, `/robots.txt`, `/health`) działają międzytenantowo.
 
-## Wspolne naglowki
-| Naglowek | Wymagany | Opis |
-| --- | --- | --- |
-| `X-Tenant-Id` | Tak | Guid identyfikujacy wypozyczalnie. Determinuje dane filtrowane w bazie. |
-| `X-Request-Id` | Nie | Opcjonalny identyfikator klienta/klienta WASM do korelacji logow. |
-| `Authorization` | Nie | Pole do przyszlej integracji (JWT/bearer). |
+---
 
-## Modele
-- `ProductDto`: `id`, `name`, `sku`, `category`, `imageUrl`, `fullImageUrl`, `description`, `dailyPrice`, `hourlyPrice`, `isAvailable`, `availableQuantity`, `city`, `voivodeship`.
-- `CreateHoldRequest`: `productId`, `quantity`, `startDateUtc`, `endDateUtc`, `ttlMinutes?`, `customerId?`, `sessionId?`.
-- `CreateHoldResponse`: `id`, `expiresAtUtc`.
-- `CreateRentalRequest`: `customerId`, `startDateUtc`, `endDateUtc`, `items[] { productId, quantity }`, `paymentIntentId`, `notes?`, `idempotencyKey?`.
-- `RentalResponse`: `id`, `totalAmount`, `depositAmount`, `paymentStatus`, `contractUrl`, `status`.
-- `PaymentQuoteRequest`: `startDateUtc`, `endDateUtc`, `items[] { productId, quantity }`.
-- `PaymentQuoteResponse`: `totalAmount`, `depositAmount`, `currency`, `rentalDays`.
-- `PaymentIntentDto`: `id`, `amount`, `depositAmount`, `currency`, `status`, `createdAtUtc`, `expiresAtUtc`.
-- `MyRentalDto`: `id`, `title`, `startDateUtc`, `endDateUtc`, `quantity`, `totalAmount`, `depositAmount`, `paymentStatus`, `status`, `canCancel`.
+## Limity zapytań (Rate Limiting)
 
-## Endpointy
-### GET /
-- **Opis:** prosty endpoint diagnostyczny.
-- **Naglowki:** brak wymaganych.
-- **Odpowiedz:** `200 OK` z tekstem `"SportRental API"`.
+Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z uwzględnieniem zaufanego `X-Forwarded-For` za proxy Azure App Service):
 
-### GET /api/products
-- **Opis:** lista produktow dostepnych dla danego tenanta.
-- **Naglowki:** `X-Tenant-Id` (wymagany).
-- **Parametry:** brak (filtrowanie/paginacja planowana).
-- **Odpowiedz 200:** tablica `ProductDto`.
-```http
-GET /api/products HTTP/1.1
-Host: localhost:5001
-X-Tenant-Id: 00000000-0000-0000-0000-000000000000
-```
-```json
-[
-  {
-    "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-    "name": "Narty Rossignol React",
-    "sku": "SKI-ROSS-001",
-    "category": "Narty",
-    "imageUrl": "https://cdn.local/files/images/products/.../w800.jpg",
-    "fullImageUrl": "https://cdn.local/files/images/products/.../w800.jpg",
-    "description": "All-mountain, dlugosc 168 cm",
-    "dailyPrice": 120.0,
-    "hourlyPrice": 25.0,
-    "isAvailable": true,
-    "availableQuantity": 6,
-    "city": "Zakopane",
-    "voivodeship": "małopolskie"
-  }
-]
-```
+| Polityka | Limit | Zastosowanie |
+|---|---|---|
+| `api` | `120` żądań / 1 min (kolejka: 10) | Ogólne endpointy katalogowe i operacyjne `/api/*` |
+| `auth` | `5` żądań / 1 min (kolejka: 0) | Logowanie, rejestracja i wrażliwe operacje uwierzytelniania (`429 Too Many Requests` przy przekroczeniu) |
+| `session` | `30` żądań / 1 min | Odświeżanie sesji i weryfikacja dostępu gościa |
+| `ai` | Osobny limit per IP/użytkownik | Czat AI (`/api/ai/*`) oraz sesje głosowe Realtime |
 
-### GET /api/products/{id}
-- **Opis:** szczegoly produktu.
-- **Statusy:** `200 OK`, `404 Not Found` (gdy brak w danym tenancie).
+---
 
-### POST /api/products/{id}/image
-- **Opis:** upload zdjecia produktu do Azure Blob Storage (multipart).
-- **Naglowki:** `X-Tenant-Id`, `Content-Type: multipart/form-data`.
-- **Body:** pole `file` (obowiazkowe). Obslugiwane rozszerzenia: `.jpg`, `.jpeg`, `.png`, `.webp`.
-- **Odpowiedz 200:** `{ "imageUrl": "...", "basePath": "images/products/..." }`.
-- **Bledy:** `400` (brak pliku/niepoprawne rozszerzenie), `404` (produkt nie istnieje).
+## Moduły endpointów (`SportRental.Admin/Api/`)
 
-### GET /api/tenants/locations
-- **Opis:** lista lokalizacji wypożyczalni z koordynatami GPS (dla mapy).
-- **Naglowki:** brak wymaganych.
-- **Odpowiedz 200:** tablica obiektów lokalizacji.
-```json
-[
-  {
-    "tenantId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-    "tenantName": "Ski Rental Zakopane",
-    "lat": 49.2992,
-    "lon": 19.9496,
-    "address": "ul. Krupówki 10",
-    "city": "Zakopane",
-    "voivodeship": "małopolskie",
-    "phoneNumber": "+48 123 456 789",
-    "email": "kontakt@skirental.pl",
-    "openingHours": "8:00-20:00",
-    "logoUrl": "https://blob.../logo.png"
-  }
-]
-```
+### 1. Katalog, lokalizacje i opinie (`Endpoints.Catalog.cs`)
 
-### POST /api/tenants/{id}/logo
-- **Opis:** upload logotypu firmy. Nie wymaga `X-Tenant-Id` (identyfikacja po id tenanta).
-- **Zasady:** analogiczne do zdjec produktow, dopuszcza rowniez `.svg`.
+| Metoda | Ścieżka | Nagłówek `X-Tenant-Id` | Opis |
+|---|---|---|---|
+| `GET` | `/api/products` | Wymagany (lub query/agregat) | Lista aktywnych produktów z wyliczoną dostępnością w 2 zapytaniach SQL, stawkami dobowymi/godzinowymi, lokalizacją i wariantami zdjęć. |
+| `GET` | `/api/products/{id:guid}` | Wymagany | Szczegóły pojedynczego produktu wraz ze specyfikacją i stanem magazynowym. |
+| `GET` | `/api/tenants/locations` | Niewymagany | Lista wypożyczalni z koordynatami GPS (`lat`, `lon`), miastem, województwem, godzinami otwarcia i logo dla widoku `/map`. |
+| `GET` | `/api/reviews` | Opcjonalny | Publiczne opinie klientów oraz zagregowane oceny wypożyczalni/sprzętu. |
+| `POST` | `/api/reviews` | Wymagany | Dodanie opinii po zakończonym wypożyczeniu (weryfikacja tokenu/klienta). |
 
-### POST /api/customers
-- **Opis:** tworzy nowego klienta dla bie��cego tenanta (wykorzystywane m.in. przez rejestracj� w kliencie WASM).
-- **Nag��wki:** X-Tenant-Id.
-- **Body:** CreateCustomerRequest (imi� i nazwisko, email, telefon oraz opcjonalne dane dodatkowe).
-- **Odpowied� 201:** CustomerDto z pe�nymi danymi klienta.
-- **B��dy:** 400 Bad Request (brak wymaganych p�l), 409 Conflict (docelowo ograniczenie duplikat�w).
+### 2. Uwierzytelnianie klienta i profil (`Endpoints.CustomerAuth.cs`)
 
-### POST /api/holds
-- **Opis:** tworzy tymczasowy hold na produkt.
-- **Naglowki:** `X-Tenant-Id`.
-- **Body:** `CreateHoldRequest`.
-- **Odpowiedz 200:** `CreateHoldResponse` (guid holda + data wygasniecia).
-- **Bledy:** `400` (walidacja), `401` (brak naglowka), `409` (zarezerwowane - TODO w przyszlosci).
+| Metoda | Ścieżka | Polityka | Opis |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | `auth` | Rejestracja konta klienta bez ujawniania istnienia adresu e-mail (ochrona przed enumeracją kont). |
+| `POST` | `/api/auth/login` | `auth` | Logowanie klienta i wystawienie tokenu JWT / sesji. |
+| `POST` | `/api/guest-access` | `auth` | Bezpieczny wgląd w rezerwację gościa na podstawie numeru zamówienia/wypożyczenia i weryfikacji kontaktowej. |
+| `GET` | `/api/customers/{id:guid}` | `api` | Pobranie profilu klienta w obrębie bieżącego tenanta. |
+| `PUT` | `/api/customers/{id:guid}` | `api` | Aktualizacja danych kontaktowych i adresowych klienta. |
 
-Przyklad zadania:
+### 3. Blokady koszyka (Holds) i wypożyczenia (`Endpoints.RentalsAndHolds.cs`)
+
+| Metoda | Ścieżka | Opis |
+|---|---|---|
+| `POST` | `/api/holds` | Utworzenie tymczasowej blokady rezerwacyjnej (`ReservationHold` z TTL) chroniącej dostępność sprzętu w koszyku; odporne na konflikty współbieżności PostgreSQL (`40001`). |
+| `POST` | `/api/holds/{id:guid}/refresh` | Przedłużenie ważności aktywnej blokady koszyka (z predykatem `TenantId` wykorzystującym indeksy złożone). |
+| `DELETE` | `/api/holds/{id:guid}` | Zwolnienie blokady koszyka. |
+| `GET` | `/api/my-rentals` | Historia i aktywne wypożyczenia zalogowanego klienta (bez skorelowanych podzapytań N+1, z informacją o płatnościach, kaucji i możliwości anulowania). |
+| `GET` | `/api/my-rentals/{id:guid}` | Szczegóły pojedynczego wypożyczenia klienta wraz z bezpiecznym linkiem do umowy PDF. |
+| `POST` | `/api/rentals` | Utworzenie wypożyczenia powiązanego ze zweryfikowaną płatnością. |
+| `DELETE` | `/api/rentals/{id:guid}` | Anulowanie wypożyczenia zgodnie z regułami `RentalGuards` i `RentalLifecycleService`. |
+
+### 4. Wycena koszyka, Stripe Checkout i SMS (`Endpoints.CheckoutAndSms.cs`, `ConfirmationEndpoints.cs`)
+
+| Metoda | Ścieżka | Opis |
+|---|---|---|
+| `POST` | `/api/payments/quote` | Kalkulacja kwoty najmu (z uwzględnieniem reguł cenowych `PricingRule`, kodów rabatowych `DiscountCode` i voucherów) oraz zwrotnej kaucji. |
+| `POST` | `/api/checkout/sessions` | Utworzenie wielotenantowej sesji **Stripe Checkout** (`MarketplaceOrder` + `CheckoutSession`); wywołanie Stripe odbywa się poza transakcją DB. |
+| `POST` | `/api/stripe/webhook` | Odbiór podpisanych zdarzeń Stripe (`Stripe-Signature` weryfikowany kluczem `Stripe:WebhookSecret`), finalizacja `MarketplaceOrder`, generowanie umów PDF i wysyłka powiadomień. |
+| `POST` | `/api/sms/incoming` | Webhook przychodzących odpowiedzi SMS (SMSAPI / SerwerSMS). |
+| `GET/POST` | `/confirm/{token}` | Strona potwierdzenia warunków najmu i regulaminu przez klienta z linku SMS/e-mail (w stylistyce RentSpot DS v2, ze znacznikami czasu w `Europe/Warsaw`). |
+
+### 5. Media, prywatne pliki PDF i kody kreskowe (`Endpoints.Media.cs`, `Program.cs`)
+
+| Metoda | Ścieżka | Opis |
+|---|---|---|
+| `POST` | `/api/products/{id:guid}/image` | Przesłanie zdjęcia produktu (`JPEG`/`PNG`/`WebP`, do 8 MB) i wygenerowanie responsywnych wariantów `w400`, `w800`, `w1280` przez `SkiaSharp` do Azure Blob Storage lub `AppDataFileStorage`. |
+| `POST` | `/api/tenants/{id:guid}/logo` | Przesłanie logotypu wypożyczalni (wymaga uprawnień właściciela danego tenanta lub `SuperAdmin`). |
+| `GET` | `/files/images/{**path}` | Statyczne serwowanie publicznych zdjęć produktów z nagłówkiem `Cache-Control: public, max-age=604800` (ścieżki `/files/_private/*` oraz `/files/contracts/*` są zablokowane i zwracają `404`). |
+| `GET` | `/api/private-files/{token}` | Pobranie prywatnego dokumentu PDF (umowy najmu / faktury) na podstawie krótkotrwałego, podpisanego tokenu `ITimeLimitedDataProtector`. Zwraca `200 application/pdf` z `Cache-Control: private, no-store` lub `403 Forbidden` dla wygasłego/zmodyfikowanego tokenu. |
+
+### 6. Integracje zewnętrzne, AI i SEO (`Endpoints.Integrations.cs`, `AiChatEndpoints.cs`, `Program.cs`)
+
+| Metoda | Ścieżka | Opis |
+|---|---|---|
+| `GET` | `/api/google-calendar/connect` | Rozpoczęcie przepływu OAuth2 Google Calendar z podpisanym kryptograficznie parametrem `state`. |
+| `GET` | `/api/google-calendar/callback` | Obsługa powrotu OAuth2 i zapis zaszyfrowanego `RefreshToken` (`enc:v1:...`). |
+| `POST` | `/api/ai/chat` | Konwersacyjny asystent `Ziarno` (`gpt-6.1-sol-eu`) z obsługą narzędzi odczytu i per-tenant trybu zapisu (`AiWriteMode.Suggest` / `AutoExecute`). |
+| `GET` | `/robots.txt` | Statyczne reguły indeksacji dla robotów wyszukiwarek (blokujące `/admin/`, `/Account/`, `/api/`, `/files/_private/`) ze wskazaniem mapy witryny. |
+| `GET` | `/sitemap.xml` | Dynamiczna mapa XML publicznych stron i aktywnych produktów (z automatycznym wykluczeniem wypożyczalni demonstracyjnych `IsDemo == true`). |
+| `GET` | `/health` | Sprawdzenie stanu aplikacji i połączenia z bazą PostgreSQL. |
+
+---
+
+## Format błędów (`ProblemDetails`)
+
+Wszystkie nieobsłużone wyjątki oraz błędy walidacji dla ścieżek `/api/*` zwracają ustrukturyzowany obiekt JSON (nigdy stronę HTML `/Error` ani ślad stosu w środowisku produkcyjnym):
+
 ```json
 {
-  "productId": "ad5c2fb5-5b8f-4cb5-bbda-38d6443c9f9e",
-  "quantity": 2,
-  "startDateUtc": "2025-09-30T08:00:00Z",
-  "endDateUtc": "2025-10-02T18:00:00Z",
-  "ttlMinutes": 20,
-  "sessionId": "frontend-session-id"
-}
-```
-
-### DELETE /api/holds/{id}
-- **Opis:** usuwa hold (np. po rezygnacji klienta).
-- **Statusy:** `204 No Content`, `404 Not Found`.
-
-### POST /api/payments/quote
-- **Opis:** oblicza kwot� ca�kowit� oraz depozyt dla przekazanych pozycji (kalkulacja cen po stronie Admin, przed utworzeniem sesji Stripe).
-- **Nag��wki:** `X-Tenant-Id`.
-- **Body:** `PaymentQuoteRequest`.
-- **Odpowied� 200:** `PaymentQuoteResponse` (zawiera `totalAmount`, `depositAmount`, `currency`, `rentalDays`).
-- **B��dy:** `400 Bad Request` (brak pozycji, niepoprawne daty, brak produktu).
-
-### POST /api/payments/intents
-- **Opis:** tworzy prawdziw� p�atno�� Stripe (`StripePaymentGateway`) — Stripe Checkout Session + PaymentIntent. Status pozostaje `Pending`/`RequiresPaymentMethod` do momentu zap�aty przez klienta; finalizacja nast�puje przez webhook Stripe.
-- **Nag��wki:** `X-Tenant-Id`.
-- **Body:** `CreatePaymentIntentRequest` (te same dane, co do wyliczenia kwoty).
-- **Odpowied� 200:** `PaymentIntentDto` (kwota, depozyt, daty wa�no�ci, status Stripe, URL/`clientSecret` do sfinalizowania p�atno�ci).
-- **B��dy:** `400 Bad Request` (niepoprawne dane, kwota = 0).
-
-### GET /api/payments/intents/{id}
-- **Opis:** zwraca szczeg�y `PaymentIntent` Stripe dla bie��cego tenanta.
-- **Statusy:** `200 OK`, `404 Not Found` (brak lub wygas�a intencja).
-### GET /api/my-rentals
-- **Opis:** lista wynajm�w (dla UI klienta). Zwracane elementy zawieraj� m.in. `depositAmount` oraz `paymentStatus` do prezentacji p�atno�ci.
-- **Parametry opcjonalne:** `status` (Pending/Confirmed/Completed/Cancelled), `from`, `to` (ISO 8601, UTC), `customerId` (Guid klienta).
-- **Odpowiedz:** tablica `MyRentalDto` posortowana malejaco po `CreatedAtUtc`.
-
-### POST /api/rentals
-- **Opis:** tworzy nowy wynajem i weryfikuje p�atno�� Stripe (`paymentIntentId` z wcze�niejszego kroku) — wynajem potwierdzany po zaksi�gowaniu p�atno�ci (webhook / finalizacja Stripe).
-- **Naglowki:** `X-Tenant-Id`.
-- **Body:** `CreateRentalRequest` (co najmniej jedna pozycja, wymagany `paymentIntentId`).
-- **Odpowiedz 200:** `RentalResponse` (status `Confirmed`, `totalAmount`, `depositAmount`, `paymentStatus`, opcjonalny `ContractUrl`).
-- **Bledy:** `400 Bad Request` (walidacja dat, brak pozycji, brak/niepoprawny `paymentIntentId`), `409 Conflict` (TODO: kolizje dostepnosci), `404` (brak produktu/klienta).
-### DELETE /api/rentals/{id}
-- **Opis:** oznacza wynajem jako anulowany (status `Cancelled`).
-- **Statusy:** `204 No Content`, `404 Not Found`.
-### GET /api/customers/{id}
-- **Opis:** zwraca dane konkretnego klienta w obr�bie bie��cego tenanta.
-- **Statusy:** 200 OK, 404 Not Found.
-
-### GET /api/customers/by-email
-- **Opis:** wyszukuje klienta po adresie e-mail (case-insensitive) dla tenanta z nag��wka X-Tenant-Id.
-- **Parametry:** email (query, wymagany).
-  - Wykorzystywany przez klienta WASM do logowania/uzupe�niania danych (weryfikacja telefonu po stronie klienta).
-- **Statusy:** 200 OK, 404 Not Found, 400 Bad Request (brak parametru).
-
-### PUT /api/customers/{id}
-- **Opis:** aktualizuje dane istniej�cego klienta.
-- **Nag��wki:** X-Tenant-Id.
-- **Body:** CreateCustomerRequest (pe�ne dane jak przy tworzeniu).
-  - Zwraca zaktualizowany obiekt klienta wykorzystywany do od�wie�enia sesji w aplikacji klienckiej.
-- **Statusy:** 200 OK, 400 Bad Request, 404 Not Found.
-## Format bledow
-API korzysta z `ProblemDetails`:
-```json
-{
-  "type": "https://tools.ietf.org/html/rfc7231#section-6.5.1",
-  "title": "Bad Request",
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "One or more validation errors occurred.",
   "status": 400,
   "errors": {
-    "items[0].quantity": ["Quantity must be at least 1"]
+    "items": ["Koszyk musi zawierać co najmniej jedną pozycję."]
   },
-  "traceId": "00-8a5f2f0c4f3f0844bb3dad..."
+  "traceId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 }
 ```
-
-## Swagger
-- Dev UI: `http://localhost:5001/swagger` (hostowane w SportRental.Admin).
-- Dokument opisuje wymagany naglowek `X-Tenant-Id`; w UI nalezy dodac go recznie (Authorize -> ApiKey).
-
-## MediaStorage API (⏸️ WYŁĄCZONY)
-
-> **UWAGA:** Projekt `SportRental.MediaStorage` jest obecnie wyłączony.
-> Pliki (zdjęcia produktów) są przechowywane bezpośrednio w **Azure Blob Storage**.
-> Ta sekcja jest zachowana dla przyszłego użycia gdy zmiana hostingu (np. self-hosted bez Azure).
-
-Magazyn plikow dziala pod domyslnym adresem `https://localhost:7002`.
-
-| Metoda | Endpoint | Opis | Uwagi |
-| --- | --- | --- | --- |
-| `POST` | `/api/files` | Upload pliku | multipart form-data, pola `tenantId`, `path?`, `file`, naglowek `X-Api-Key` (jezeli skonfigurowano). |
-| `GET` | `/api/files/{id}` | Metadane pliku | Zwraca `DownloadUrl`, hash SHA256. |
-| `DELETE` | `/api/files/{id}` | Usuniecie pliku | Wymaga `X-Api-Key`. |
-| `GET` | `/files/{**relativePath}` | Pobranie pliku | Zwraca strumien + MIME. |
-| `HEAD` | `/files/{**relativePath}` | Sprawdzenie dostepnosci | `200`, `404` lub `400`. |
-
-## Rate limiting i headery odpowiedzi
-- Brak limitow (planowane w roadmapie: `AspNetCore.RateLimiting` na poziomie API publicznego).
-- Odpowiedzi ustawiaja naglowek `Cache-Control: no-store` (domyslnie). CDN dla plikow obslugiwany jest poza API.
-
-## Dalsze prace (skrot)
-- Autoryzacja klientow (JWT) oraz refresh tokeny.
-- Rozszerzenie filtrow i paginacji produktow.
-- Statusy holdow i potwierdzenie kaucji.
-- Webhooki powiadamiajace o zmianach statusu wynajmu.
-- Integracja z produkcyjna bramka platnicza (Stripe/PayU) i webhookami.
-
-Po szczegoly planu zajrzyj do `ROADMAP.md`.
-
-
-
-
-
-
-
-
-
-
-
-
-
-

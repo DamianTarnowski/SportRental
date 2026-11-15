@@ -155,6 +155,9 @@
     [Parameter]
     public Rental? Rental { get; set; }
 
+    [Parameter]
+    public Func<Task>? OnCompletedAsync { get; set; }
+
     private string? _returnNotes;
     private decimal _depositRefund;
     private decimal _damageCharge;
@@ -222,6 +225,10 @@
             if (result.AlreadyProcessed)
             {
                 Snackbar.Add("Ten zwrot został już wcześniej zapisany.", Severity.Info);
+                if (OnCompletedAsync is not null)
+                {
+                    await OnCompletedAsync();
+                }
                 MudDialog?.Close(DialogResult.Ok(true));
                 return;
             }
@@ -240,6 +247,11 @@
                     tracked.LastReviewRequestSentAtUtc = now;
                     await db.SaveChangesAsync();
                 }
+            }
+
+            if (OnCompletedAsync is not null)
+            {
+                await OnCompletedAsync();
             }
 
             MudDialog?.Close(DialogResult.Ok(true));

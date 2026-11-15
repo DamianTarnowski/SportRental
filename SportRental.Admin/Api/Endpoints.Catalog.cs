@@ -201,14 +201,20 @@ namespace SportRental.Admin.Api
                 }
 
                 // Get total count before pagination
-                var totalCount = await query.CountAsync();
-                var availableCount = await query.CountAsync(product => product.IsAvailable);
-                var averagePrice = totalCount > 0
-                    ? await query.AverageAsync(product => product.DailyPrice)
-                    : 0m;
-                var minimumPrice = totalCount > 0
-                    ? await query.MinAsync(product => product.DailyPrice)
-                    : 0m;
+                var summary = await query
+                    .GroupBy(_ => 1)
+                    .Select(g => new
+                    {
+                        TotalCount = g.Count(),
+                        AvailableCount = g.Count(product => product.IsAvailable),
+                        AveragePrice = g.Average(product => (decimal?)product.DailyPrice) ?? 0m,
+                        MinimumPrice = g.Min(product => (decimal?)product.DailyPrice) ?? 0m
+                    })
+                    .FirstOrDefaultAsync();
+                var totalCount = summary?.TotalCount ?? 0;
+                var availableCount = summary?.AvailableCount ?? 0;
+                var averagePrice = summary?.AveragePrice ?? 0m;
+                var minimumPrice = summary?.MinimumPrice ?? 0m;
 
                 // Apply sorting
                 IOrderedQueryable<dynamic>? orderedQuery = sort?.ToLower() switch
@@ -433,7 +439,7 @@ namespace SportRental.Admin.Api
         {
             {
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
-                db.SetTenant(null); // Globalny dostęp
+                db.EnableSystemCrossTenantAccess();
 
                 // Pobierz tenant IDs które mają aktywne produkty
                 var tenantIdsWithProducts = await db.Products

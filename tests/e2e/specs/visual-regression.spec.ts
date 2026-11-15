@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { test, expect } from '../kombajn-fixture.mjs';
 import { signInAsDemo, waitForBlazorReady, setDarkMode } from '../helpers/demo';
 
 /**

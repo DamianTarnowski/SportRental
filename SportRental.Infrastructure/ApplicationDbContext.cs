@@ -135,6 +135,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.HasIndex(p => new { p.TenantId, p.Category });
             entity.HasIndex(p => new { p.TenantId, p.Type });
             entity.HasIndex(p => new { p.TenantId, p.CategoryId });
+            entity.HasIndex(p => new { p.TenantId, p.IsActive, p.DailyPrice });
             entity.HasQueryFilter(p => TenantId == null || p.TenantId == TenantId);
         });
 
@@ -184,6 +185,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.HasIndex(r => new { r.TenantId, r.CreatedAtUtc });
             entity.HasIndex(r => new { r.TenantId, r.StartDateUtc, r.EndDateUtc });
             entity.HasIndex(r => new { r.TenantId, r.CustomerId, r.StartDateUtc });
+            entity.HasIndex(r => new { r.TenantId, r.Status, r.EndDateUtc });
+            entity.HasIndex(r => new { r.TenantId, r.PaymentStatus });
             entity.HasIndex(r => new { r.TenantId, r.IdempotencyKey }).IsUnique();
             entity.HasIndex(r => r.MarketplaceOrderId);
             entity.HasIndex(r => new { r.MarketplaceOrderId, r.TenantId }).IsUnique();
@@ -624,6 +627,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.ToTable("InvoiceCounters");
             entity.HasKey(c => c.Id);
             entity.HasIndex(c => new { c.TenantId, c.Year }).IsUnique();
+            entity.HasQueryFilter(c => TenantId == null || c.TenantId == TenantId);
         });
 
         // Faza 9a — kody rabatowe
@@ -690,9 +694,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.ToTable("GoogleCalendarConfigs");
             entity.HasKey(c => c.Id);
             entity.HasIndex(c => c.TenantId).IsUnique();
-            entity.Property(c => c.RefreshToken).HasMaxLength(512).IsRequired();
+            entity.Property(c => c.RefreshToken).HasMaxLength(2048).IsRequired();
             entity.Property(c => c.CalendarId).HasMaxLength(256).IsRequired();
             entity.Property(c => c.ConnectedEmail).HasMaxLength(256);
+            entity.HasQueryFilter(c => TenantId == null || c.TenantId == TenantId);
         });
 
         modelBuilder.Entity<GoogleCalendarEvent>(entity =>
@@ -701,6 +706,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.HasKey(e => e.Id);
             entity.HasIndex(e => new { e.TenantId, e.RentalId }).IsUnique();
             entity.Property(e => e.EventId).HasMaxLength(256).IsRequired();
+            entity.HasQueryFilter(e => TenantId == null || e.TenantId == TenantId);
         });
     }
 }

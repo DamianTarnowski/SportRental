@@ -261,7 +261,7 @@ namespace SportRental.Admin.Services.Sms
                 pendingConfirmation.IsConfirmed = false;
                 pendingConfirmation.ConfirmedAt = DateTime.UtcNow;
                 
-                rental.Notes = (rental.Notes ?? "") + $"\n[SMS] Klient odrzucil warunki umowy: {DateTime.Now:dd.MM.yyyy HH:mm}";
+                rental.Notes = (rental.Notes ?? "") + $"\n[SMS] Klient odrzucil warunki umowy: {SportRental.Admin.Services.Time.PolishTimeZone.Now:dd.MM.yyyy HH:mm}";
 
                 responseMessage = $"Umowa {pendingConfirmation.RentalId.ToString()[..8].ToUpper()} nie zostala potwierdzona. Skontaktuj sie z nami w razie pytan. - SportRental";
                 _logger.LogInformation("Rental {RentalId} rejected via SMS", rental.Id);

@@ -338,10 +338,16 @@ else
     private async Task OpenCustomerDialog(Customer? existing = null)
     {
         var isNew = existing is null || existing.Id == Guid.Empty;
-        var parameters = new DialogParameters
+        var parameters = new DialogParameters<CustomerEditDialog>
         {
-            ["Customer"] = isNew ? CreateEmptyCustomer() : CloneCustomer(existing!),
-            ["IsNew"] = isNew
+            { x => x.Customer, isNew ? CreateEmptyCustomer() : CloneCustomer(existing!) },
+            { x => x.IsNew, isNew },
+            { x => x.OnSaveAsync, async updatedCustomer =>
+                {
+                    await SaveCustomerAsync(updatedCustomer, isNew);
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
         };
 
         var options = new DialogOptions
@@ -353,16 +359,10 @@ else
             BackdropClick = false
         };
 
-        var dialog = await DialogService.ShowAsync<CustomerEditDialog>(
+        await DialogService.ShowAsync<CustomerEditDialog>(
             isNew ? "Nowy klient" : "Edytuj klienta",
             parameters,
             options);
-
-        var result = await dialog.Result;
-        if (result is { Canceled: false, Data: Customer updatedCustomer })
-        {
-            await SaveCustomerAsync(updatedCustomer, isNew);
-        }
     }
 
     private Customer CreateEmptyCustomer() => new()

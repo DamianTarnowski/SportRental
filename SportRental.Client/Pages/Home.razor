@@ -2,6 +2,11 @@
 @layout HomeLayout
 
 <PageTitle>RentSpot — wypożyczalnia sprzętu sportowego</PageTitle>
+<HeadContent>
+    <meta name="description" content="Zarezerwuj narty, snowboard, rowery, kajaki i deski SUP online w sprawdzonych wypożyczalniach w całej Polsce." />
+    <meta property="og:title" content="RentSpot — wypożyczalnia sprzętu sportowego" />
+    <meta property="og:description" content="Porównaj oferty lokalnych wypożyczalni sprzętu sportowego, sprawdź dostępność w wybranym terminie i zarezerwuj online." />
+</HeadContent>
 
 @* DS v2: flat navy hero (no aurora, no floating emoji), SVG icons only, no emoji *@
 
@@ -268,6 +273,6 @@
     </div>
 
     <div class="sr-footer-bottom">
-        <p>© @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.</p>
+        <p>© @SportRental.Shared.Time.PolishRentalTime.NowLocal.Year RentSpot. Wszelkie prawa zastrzeżone.</p>
     </div>
 </footer>

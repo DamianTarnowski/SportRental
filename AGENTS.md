@@ -123,7 +123,7 @@ dotnet test SportRental.Admin.Tests                                  # Admin/API
 Apkę sportrental testuje Kombajn: bramka na R620 ze ścisłym werdyktem. Ta sekcja i skill `.claude/skills/kombajn/SKILL.md`
 pochodzą z `kombajn sync --agent-docs`; pełny przewodnik: repo Kombajnu, `docs/podlaczenie-apki.md`.
 
-- Testy importują `test`, `expect`, `expectRefusal`, `act`, `interactive`, `settle` z kopii fixture'a (sync jeszcze jej nie zakłada: `kombajn sync --app <repo apki> --fixture e2e/kombajn-fixture.mjs`),
+- Testy importują `test`, `expect`, `expectRefusal`, `act`, `interactive`, `settle` z kopii fixture'a `tests/e2e/kombajn-fixture.mjs`,
   nie z `@playwright/test`. Zamiast `waitForTimeout`: `interactive`, `act` albo `settle`; pracę apki po renderze zgłasza
   `KombajnBusy`.
 - Porażką bramki są: skip w trakcie testu, retry, `flaky`, `test.fail()`, zero testów, brak artefaktu.

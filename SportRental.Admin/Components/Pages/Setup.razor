@@ -1,6 +1,6 @@
 @page "/setup"
 @rendermode InteractiveServer
-@attribute [Authorize]
+@attribute [Authorize(Roles = "SuperAdmin")]
 
 @using Microsoft.AspNetCore.Identity
 @using SportRental.Shared.Identity
@@ -61,8 +61,8 @@
     protected override async Task OnInitializedAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(null);
-        hasOwners = await db.TenantUsers.AnyAsync(tu => tu.Role == "Owner");
+        db.EnableSystemCrossTenantAccess();
+        hasOwners = await db.TenantUsers.IgnoreQueryFilters().AnyAsync(tu => tu.Role == "Owner");
     }
 
     private async Task MakeMeOwner()
@@ -78,6 +78,12 @@
             }
 
             var authState = await AuthStateTask;
+            if (!authState.User.IsInRole(RoleNames.SuperAdmin))
+            {
+                Snackbar.Add("Brak uprawnień SuperAdmin.", MudBlazor.Severity.Error);
+                return;
+            }
+
             var user = await UserManager.GetUserAsync(authState.User);
             if (user == null)
             {
@@ -86,7 +92,13 @@
             }
 
             await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(null);
+            db.EnableSystemCrossTenantAccess();
+            if (await db.TenantUsers.IgnoreQueryFilters().AnyAsync(tu => tu.Role == "Owner"))
+            {
+                hasOwners = true;
+                Snackbar.Add("Właściciel został już wcześniej skonfigurowany.", MudBlazor.Severity.Info);
+                return;
+            }
             var tenant = await db.Tenants.FirstOrDefaultAsync();
             if (tenant == null)
             {

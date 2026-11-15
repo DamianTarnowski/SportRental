@@ -439,7 +439,7 @@ namespace SportRental.Admin.Api
                 if (existing != null)
                     return Results.Ok(new { id = existing.Id, number = existing.Number, status = existing.Status.ToString() });
 
-                var inv = await invoices.CreateForRentalAsync(id);
+                var inv = await invoices.CreateForRentalAsync(id, rental.TenantId);
                 return Results.Created($"/api/invoices/{inv.Id}", new { id = inv.Id, number = inv.Number, status = inv.Status.ToString() });
             });
 
@@ -458,7 +458,7 @@ namespace SportRental.Admin.Api
                 if (inv == null) return Results.NotFound();
                 if (!callerIsSuperAdmin && inv.TenantId != callerTenant) return Results.NotFound();
 
-                var pdf = await invoices.GeneratePdfAsync(id);
+                var pdf = await invoices.GeneratePdfAsync(id, inv.TenantId);
                 return Results.File(pdf, "application/pdf", fileDownloadName: $"{inv.Number.Replace('/', '_')}.pdf");
             });
 
@@ -512,7 +512,7 @@ namespace SportRental.Admin.Api
                 if (!callerIsSuperAdmin && id != callerTenant) return Results.NotFound();
 
                 await using var db = await dbFactory.CreateDbContextAsync();
-                db.SetTenant(Guid.Empty);
+                db.EnableSystemCrossTenantAccess();
                 var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == id);
                 if (tenant == null) return Results.NotFound();
                 if (!request.HasFormContentType) return Results.BadRequest("Brak form-data");
@@ -617,7 +617,9 @@ namespace SportRental.Admin.Api
                     query = query.Where(r => r.StartDateUtc <= to.Value);
                 }
 
+                var nowUtc = DateTime.UtcNow;
                 var list = await query
+                    .AsNoTracking()
                     .OrderByDescending(r => r.StartDateUtc)
                     .Select(r => new SharedModels.MyRentalDto
                     {
@@ -628,34 +630,7 @@ namespace SportRental.Admin.Api
                             ? r.MarketplaceOrder.OrderNumber
                             : null,
                         OrderSequence = r.OrderSequence,
-                        OrderRentalCount = r.MarketplaceOrderId == null
-                            ? 1
-                            : db.Rentals.IgnoreQueryFilters().Count(other =>
-                                other.MarketplaceOrderId == r.MarketplaceOrderId),
-                        TenantName = db.Tenants.IgnoreQueryFilters()
-                            .Where(t => t.Id == r.TenantId)
-                            .Select(t => t.Name)
-                            .FirstOrDefault() ?? string.Empty,
-                        PickupAddress = db.CompanyInfos.IgnoreQueryFilters()
-                            .Where(ci => ci.TenantId == r.TenantId)
-                            .Select(ci => ci.Address)
-                            .FirstOrDefault(),
-                        PickupCity = db.CompanyInfos.IgnoreQueryFilters()
-                            .Where(ci => ci.TenantId == r.TenantId)
-                            .Select(ci => ci.City)
-                            .FirstOrDefault(),
-                        TenantPhoneNumber = db.CompanyInfos.IgnoreQueryFilters()
-                            .Where(ci => ci.TenantId == r.TenantId)
-                            .Select(ci => ci.PhoneNumber)
-                            .FirstOrDefault(),
-                        TenantEmail = db.CompanyInfos.IgnoreQueryFilters()
-                            .Where(ci => ci.TenantId == r.TenantId)
-                            .Select(ci => ci.Email)
-                            .FirstOrDefault(),
-                        OpeningHours = db.CompanyInfos.IgnoreQueryFilters()
-                            .Where(ci => ci.TenantId == r.TenantId)
-                            .Select(ci => ci.OpeningHours)
-                            .FirstOrDefault(),
+                        OrderRentalCount = 1,
                         Title = r.Items.Count == 0
                             ? "Wynajem"
                             : (r.Items.Select(i => i.Product!.Name).FirstOrDefault() ?? "Wynajem") + (r.Items.Count > 1 ? $" (+{r.Items.Count - 1})" : string.Empty),
@@ -670,7 +645,7 @@ namespace SportRental.Admin.Api
                         PaymentStatus = r.PaymentStatus,
                         Status = r.Status.ToString(),
                         CanCancel = (r.Status == RentalStatus.Pending || r.Status == RentalStatus.Confirmed) &&
-                                    r.StartDateUtc > DateTime.UtcNow &&
+                                    r.StartDateUtc > nowUtc &&
                                     r.PaidAmount <= 0m &&
                                     r.PaymentStatus != "Paid" &&
                                     r.PaymentStatus != "paid" &&
@@ -685,14 +660,12 @@ namespace SportRental.Admin.Api
                                       r.PaymentStatus != "depositpaid") ||
                                      r.PaymentIntentId != null),
                         ContractUrl = r.ContractUrl,
-                        HasReview = db.RentalReviews.IgnoreQueryFilters().Any(rv => rv.RentalId == r.Id),
                         RentalType = (SharedModels.RentalTypeDto)(int)r.RentalType,
                         HoursRented = r.HoursRented,
                         PaymentMethod = r.PaymentMethod,
                         PaidAtUtc = r.PaidAtUtc,
                         DamageCharge = r.DamageCharge,
                         IsSmsConfirmed = r.IsSmsConfirmed,
-                        // Nowe pola do śledzenia wydania/zwrotu
                         IssuedAtUtc = r.IssuedAtUtc,
                         ReturnedAtUtc = r.ReturnedAtUtc,
                         IssueNotes = r.IssueNotes,
@@ -711,11 +684,63 @@ namespace SportRental.Admin.Api
                     })
                     .ToListAsync();
 
-                foreach (var rental in list)
+                if (list.Count > 0)
                 {
-                    rental.PublicContractUrl = string.IsNullOrWhiteSpace(rental.ContractUrl)
-                        ? null
-                        : contractLinks.CreatePath(rental.Id);
+                    var tenantIds = list.Select(r => r.TenantId).Distinct().ToList();
+                    var rentalIds = list.Select(r => r.Id).ToList();
+                    var orderIds = list
+                        .Where(r => r.MarketplaceOrderId.HasValue)
+                        .Select(r => r.MarketplaceOrderId!.Value)
+                        .Distinct()
+                        .ToList();
+
+                    var tenantNames = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
+                        .Where(t => tenantIds.Contains(t.Id))
+                        .ToDictionaryAsync(t => t.Id, t => t.Name);
+
+                    var companyInfos = await db.CompanyInfos.IgnoreQueryFilters().AsNoTracking()
+                        .Where(ci => tenantIds.Contains(ci.TenantId))
+                        .GroupBy(ci => ci.TenantId)
+                        .Select(g => g.First())
+                        .ToDictionaryAsync(ci => ci.TenantId);
+
+                    var reviewedIds = (await db.RentalReviews.IgnoreQueryFilters().AsNoTracking()
+                            .Where(rv => rentalIds.Contains(rv.RentalId))
+                            .Select(rv => rv.RentalId)
+                            .Distinct()
+                            .ToListAsync())
+                        .ToHashSet();
+
+                    var orderCounts = orderIds.Count == 0
+                        ? new Dictionary<Guid, int>()
+                        : await db.Rentals.IgnoreQueryFilters().AsNoTracking()
+                            .Where(r => r.MarketplaceOrderId != null && orderIds.Contains(r.MarketplaceOrderId.Value))
+                            .GroupBy(r => r.MarketplaceOrderId!.Value)
+                            .ToDictionaryAsync(g => g.Key, g => g.Count());
+
+                    foreach (var rental in list)
+                    {
+                        rental.TenantName = tenantNames.GetValueOrDefault(rental.TenantId) ?? string.Empty;
+                        if (companyInfos.TryGetValue(rental.TenantId, out var ci))
+                        {
+                            rental.PickupAddress = ci.Address;
+                            rental.PickupCity = ci.City;
+                            rental.TenantPhoneNumber = ci.PhoneNumber;
+                            rental.TenantEmail = ci.Email;
+                            rental.OpeningHours = ci.OpeningHours;
+                        }
+
+                        rental.HasReview = reviewedIds.Contains(rental.Id);
+                        if (rental.MarketplaceOrderId.HasValue &&
+                            orderCounts.TryGetValue(rental.MarketplaceOrderId.Value, out var orderCount))
+                        {
+                            rental.OrderRentalCount = orderCount;
+                        }
+
+                        rental.PublicContractUrl = string.IsNullOrWhiteSpace(rental.ContractUrl)
+                            ? null
+                            : contractLinks.CreatePath(rental.Id);
+                    }
                 }
 
                 return Results.Ok(list);
@@ -874,11 +899,14 @@ namespace SportRental.Admin.Api
                         var reservedQty = await txDb.RentalItems.IgnoreQueryFilters()
                             .Where(ri => ri.ProductId == hold.ProductId)
                             .Join(txDb.Rentals.IgnoreQueryFilters().WhereInventoryBlocking(), ri => ri.RentalId, r => r.Id, (ri, r) => new { ri, r })
-                            .Where(x => x.r.EndDateUtc > hold.StartDateUtc &&
+                            .Where(x => x.r.TenantId == hold.TenantId &&
+                                        x.r.EndDateUtc > hold.StartDateUtc &&
                                         x.r.StartDateUtc < hold.EndDateUtc)
                             .SumAsync(x => (int?)x.ri.Quantity, innerCt) ?? 0;
                         var otherHoldsQty = await txDb.ReservationHolds.IgnoreQueryFilters()
-                            .Where(h => h.Id != hold.Id && h.ProductId == hold.ProductId &&
+                            .Where(h => h.Id != hold.Id &&
+                                        h.TenantId == hold.TenantId &&
+                                        h.ProductId == hold.ProductId &&
                                         h.ExpiresAtUtc > nowUtc &&
                                         h.EndDateUtc > hold.StartDateUtc &&
                                         h.StartDateUtc < hold.EndDateUtc)

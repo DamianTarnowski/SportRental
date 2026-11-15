@@ -9,7 +9,7 @@ namespace SportRental.Admin.Tests.Integration.Infrastructure;
 
 /// <summary>
 /// Udostępnia izolowaną bazę PostgreSQL dla testów integracyjnych.
-/// Gdy zmienna `SR_TEST_DB` jest ustawiona (np. na R620), tworzy tymczasową bazę
+/// Gdy zmienna `SR_TEST_DB` jest ustawiona, tworzy tymczasową bazę
 /// bezpośrednio na lokalnym klastrze PostgreSQL (bez Dockera) i usuwa ją po zakończeniu kolekcji.
 /// Gdy `SR_TEST_DB` nie jest ustawiona, fallbackuje do Testcontainers.PostgreSql.
 /// </summary>

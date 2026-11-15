@@ -216,9 +216,9 @@ else
                         var dayItems = grouped.TryGetValue(d.Date, out var lst) ? lst : new List<ItemVm>();
                         var intensity = maxCount > 0 ? (double)dayItems.Count / maxCount : 0;
                         var bgOpacity = (intensity * 0.65).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-                        var isToday = d.Date == DateTime.Today;
+                        var isToday = d.Date == PolishTimeZone.Today;
                         <div class="rs-month-cell @(isToday ? "rs-month-cell-today" : "")"
-                             style="@(dayItems.Any() ? $"background: rgba(249,97,103,{bgOpacity});" : "")"
+                             style="@(dayItems.Any() ? $"background: rgba(200,54,69,{bgOpacity});" : "")"
                              @onclick="@(() => OnDayClick(d))">
                             <div class="rs-month-cell-num">@d.Day</div>
                             @if (dayItems.Any())
@@ -335,7 +335,7 @@ else
     }
     .rs-month-cell:hover {
         transform: translateY(-1px);
-        border-color: #F96167;
+        border-color: #C83645;
     }
     .rs-month-cell-empty {
         background: transparent;
@@ -361,8 +361,8 @@ else
         padding: 1px 4px;
         text-align: center;
     }
-    .rs-month-cell-today { border-color: #F96167; border-width: 2px; box-shadow: 0 0 0 3px rgba(249,97,103,0.12); }
-    .rs-month-cell-today .rs-month-cell-num { color: #F96167; }
+    .rs-month-cell-today { border-color: #C83645; border-width: 2px; box-shadow: 0 0 0 3px rgba(200,54,69,0.14); }
+    .rs-month-cell-today .rs-month-cell-num { color: #C83645; }
     @@media (max-width: 700px) {
         .rs-month-cell { min-height: 56px; padding: 0.25rem; }
         .rs-month-cell-num { font-size: 0.85rem; }
@@ -398,7 +398,7 @@ else
     }
 
     // ==================== DATA ====================
-    private MudBlazor.DateRange range = new(DateTime.Today, DateTime.Today.AddDays(7));
+    private MudBlazor.DateRange range = new(PolishTimeZone.Today, PolishTimeZone.Today.AddDays(7));
     private Dictionary<DateTime, List<ItemVm>> grouped = new();
     private ViewMode _view = ViewMode.Week;
 
@@ -407,7 +407,7 @@ else
     private async Task SetView(ViewMode mode)
     {
         _view = mode;
-        var today = DateTime.Today;
+        var today = PolishTimeZone.Today;
         range = mode switch
         {
             ViewMode.Day => new MudBlazor.DateRange(today, today),
@@ -496,17 +496,23 @@ else
     
     private async Task SetToday()
     {
-        range = new MudBlazor.DateRange(DateTime.Today, DateTime.Today.AddDays(7));
+        var today = PolishTimeZone.Today;
+        range = new MudBlazor.DateRange(today, today.AddDays(7));
         await Load();
     }
 
     private async Task Load()
     {
-        await using var Db = await DbFactory.CreateDbContextAsync();
         var tid = _cachedTenantId;
-        Db.SetTenant(tid);
+        if (tid == Guid.Empty)
+        {
+            grouped = new();
+            return;
+        }
 
-        var startLocal = (range.Start ?? DateTime.Today).Date;
+        await using var Db = await DbFactory.CreateTenantDbContextAsync(tid);
+
+        var startLocal = (range.Start ?? PolishTimeZone.Today).Date;
         var endLocal = (range.End ?? startLocal.AddDays(7)).Date.AddDays(1).AddTicks(-1);
         var start = PolishTimeZone.ToUtc(startLocal);
         var end = PolishTimeZone.ToUtc(endLocal);
@@ -554,7 +560,7 @@ else
     
     private string GetHeaderStyle(DateTime date)
     {
-        var today = DateTime.Today;
+        var today = PolishTimeZone.Today;
         if (date.Date == today)
             return "background: #047857; border-radius: 10px 10px 0 0;";
         if (date.Date > today)
@@ -564,7 +570,7 @@ else
     
     private string GetDayName(DateTime date)
     {
-        var today = DateTime.Today;
+        var today = PolishTimeZone.Today;
         if (date.Date == today) return "Dzisiaj";
         if (date.Date == today.AddDays(1)) return "Jutro";
         if (date.Date == today.AddDays(-1)) return "Wczoraj";

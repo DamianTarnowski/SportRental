@@ -1,7 +1,7 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../kombajn-fixture.mjs';
 import * as fs from 'fs';
 import * as path from 'path';
-import { signInAsDemo, waitForBlazorReady } from '../helpers/demo.js';
+import { newTrackedContext, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
 /**
  * Performance suite — Web Vitals (FCP/LCP), TTI, Blazor boot, bundle size, cache warm-up,

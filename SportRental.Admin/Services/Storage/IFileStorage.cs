@@ -19,4 +19,83 @@ namespace SportRental.Admin.Services.Storage
         /// </summary>
         Task<string> GetPrivateReadUrlAsync(string storageReference, TimeSpan ttl, CancellationToken ct = default);
     }
+
+    public enum PrivateFileReadStatus
+    {
+        Ok = 0,
+        Forbidden = 1,
+        NotFound = 2
+    }
+
+    public readonly record struct PrivateFileReadResult(
+        PrivateFileReadStatus Status,
+        byte[]? Content = null,
+        string ContentType = "application/octet-stream");
+
+    public interface ILocalPrivateFileStorage
+    {
+        Task<PrivateFileReadResult> ReadPrivateByTokenAsync(string token, CancellationToken ct = default);
+    }
+
+    internal static class LocalStorageSecurity
+    {
+        public const string PrivateFolderName = "_private";
+        public const string ProtectorPurpose = "SportRental.PrivateFileStorage.v1";
+
+        public static string NormalizeRelativePath(string relativePath, bool allowPrivatePrefix = false)
+        {
+            if (string.IsNullOrWhiteSpace(relativePath))
+                throw new ArgumentException("Path cannot be empty", nameof(relativePath));
+
+            var normalized = relativePath.Replace('\\', '/').TrimStart('/');
+            var segments = normalized.Split('/');
+            if (segments.Length == 0)
+                throw new ArgumentException("Path cannot be empty", nameof(relativePath));
+
+            for (var i = 0; i < segments.Length; i++)
+            {
+                var segment = segments[i];
+                if (segment.Length == 0 || segment is "." or "..")
+                    throw new ArgumentException("Path contains invalid segments", nameof(relativePath));
+
+                if (!allowPrivatePrefix && i == 0 && segment.Equals(PrivateFolderName, StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("Reserved private storage prefix is not allowed", nameof(relativePath));
+            }
+
+            return normalized;
+        }
+
+        public static string ResolveSafeFullPath(string rootPath, string normalizedRelativePath)
+        {
+            var root = Path.GetFullPath(rootPath);
+            var platformPath = normalizedRelativePath.Replace('/', Path.DirectorySeparatorChar);
+            var fullPath = Path.GetFullPath(Path.Combine(root, platformPath));
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            var rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+            if (!fullPath.StartsWith(rootPrefix, comparison))
+                throw new ArgumentException("Path escapes the storage root", nameof(normalizedRelativePath));
+
+            return fullPath;
+        }
+
+        public static string GetContentType(string fileName)
+        {
+            var ext = Path.GetExtension(fileName).ToLowerInvariant();
+            return ext switch
+            {
+                ".pdf" => "application/pdf",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".gif" => "image/gif",
+                ".svg" => "image/svg+xml",
+                ".txt" => "text/plain; charset=utf-8",
+                ".json" => "application/json",
+                _ => "application/octet-stream"
+            };
+        }
+    }
 }

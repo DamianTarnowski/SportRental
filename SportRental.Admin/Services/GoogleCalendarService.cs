@@ -1,34 +1,26 @@
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Infrastructure.Tenancy;
 
 namespace SportRental.Admin.Services;
 
 /// <summary>
-/// Faza 9c — sync wynajmów do Google Calendar partnera.
-/// Flow OAuth: admin idzie na /admin/google-calendar/connect → redirect do Google →
-/// callback /signin-google-calendar zapisuje refresh_token w GoogleCalendarConfig.
-/// Sync: SyncRentalAsync wywołane po Create/Update/Return (background) — creates event.
-///
-/// Wykorzystuje istniejący Google OAuth client (GoogleOAuth--ClientId/Secret w Key Vault).
-/// Scope dodatkowy: https://www.googleapis.com/auth/calendar.events
+/// Synchronizacja wynajmów do Google Calendar partnera.
+/// RefreshToken w spoczynku jest szyfrowany per-tenant przez ASP.NET Core DataProtection
+/// (z kompatybilnością wsteczną dla niezaszyfrowanych rekordów historycznych).
 /// </summary>
 public interface IGoogleCalendarService
 {
-    /// <summary>Wymienia OAuth authorization code na refresh_token i zapisuje per tenant.</summary>
     Task ConnectTenantAsync(Guid tenantId, string authorizationCode, string redirectUri, CancellationToken ct = default);
-
     Task<GoogleCalendarConfig?> GetConfigAsync(Guid tenantId, CancellationToken ct = default);
-
-    /// <summary>Disconnect — usuwa config + revoke token (best-effort).</summary>
     Task DisconnectTenantAsync(Guid tenantId, CancellationToken ct = default);
-
-    /// <summary>Create / update event w kalendarzu partnera dla danego rentala. Idempotent przez GoogleCalendarEvent map.</summary>
     Task SyncRentalAsync(Guid rentalId, CancellationToken ct = default);
-
     string BuildAuthorizationUrl(string redirectUri, Guid tenantId, string? protectedState = null);
 }
 
@@ -37,22 +29,27 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
     private const string CalendarScope = "https://www.googleapis.com/auth/calendar.events";
     private const string TokenUrl = "https://oauth2.googleapis.com/token";
     private const string RevokeUrl = "https://oauth2.googleapis.com/revoke";
+    private const string EncryptedPrefix = "enc:v1:";
+    private const string ProtectorPurposePrefix = "SportRental.GoogleCalendar.RefreshToken.v1:";
 
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly IHttpClientFactory _httpFactory;
     private readonly IConfiguration _config;
     private readonly ILogger<GoogleCalendarService> _logger;
+    private readonly IDataProtectionProvider _dataProtection;
 
     public GoogleCalendarService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
         IHttpClientFactory httpFactory,
         IConfiguration config,
-        ILogger<GoogleCalendarService> logger)
+        ILogger<GoogleCalendarService> logger,
+        IDataProtectionProvider? dataProtection = null)
     {
         _dbFactory = dbFactory;
         _httpFactory = httpFactory;
         _config = config;
         _logger = logger;
+        _dataProtection = dataProtection ?? DataProtectionProvider.Create("SportRental.GoogleCalendar");
     }
 
     private (string clientId, string clientSecret) GetClientCreds()
@@ -82,6 +79,9 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
 
     public async Task ConnectTenantAsync(Guid tenantId, string authorizationCode, string redirectUri, CancellationToken ct = default)
     {
+        if (tenantId == Guid.Empty)
+            throw new ArgumentException("Wymagany niepusty identyfikator tenanta.", nameof(tenantId));
+
         var (clientId, clientSecret) = GetClientCreds();
         var http = _httpFactory.CreateClient();
         var form = new FormUrlEncodedContent(new Dictionary<string, string>
@@ -103,17 +103,16 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
         if (string.IsNullOrWhiteSpace(token.RefreshToken))
             throw new InvalidOperationException("Brak refresh_token w odpowiedzi — prawdopodobnie konto już zatwierdziło scope (potrzebny prompt=consent).");
 
-        // Pobierz email konta dla wyświetlenia w UI
         var email = await FetchUserEmail(http, token.AccessToken ?? string.Empty, ct);
+        var encryptedToken = ProtectRefreshToken(tenantId, token.RefreshToken);
 
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
         var existing = await db.GoogleCalendarConfigs.FirstOrDefaultAsync(c => c.TenantId == tenantId, ct);
         if (existing != null)
         {
-            existing.RefreshToken = token.RefreshToken;
+            existing.RefreshToken = encryptedToken;
             existing.ConnectedEmail = email;
             existing.IsActive = true;
-            existing.CalendarId = existing.CalendarId; // zachowaj
         }
         else
         {
@@ -121,7 +120,7 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
             {
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
-                RefreshToken = token.RefreshToken,
+                RefreshToken = encryptedToken,
                 ConnectedEmail = email,
                 CalendarId = "primary",
                 IsActive = true,
@@ -135,25 +134,44 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
 
     public async Task<GoogleCalendarConfig?> GetConfigAsync(Guid tenantId, CancellationToken ct = default)
     {
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        return await db.GoogleCalendarConfigs.AsNoTracking().FirstOrDefaultAsync(c => c.TenantId == tenantId, ct);
+        if (tenantId == Guid.Empty)
+            return null;
+
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
+        var cfg = await db.GoogleCalendarConfigs
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.TenantId == tenantId, ct);
+        if (cfg != null)
+        {
+            // Nie zwracamy surowego ani zaszyfrowanego sekretu do warstwy UI
+            cfg.RefreshToken = string.Empty;
+        }
+        return cfg;
     }
 
     public async Task DisconnectTenantAsync(Guid tenantId, CancellationToken ct = default)
     {
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        if (tenantId == Guid.Empty)
+            return;
+
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
         var cfg = await db.GoogleCalendarConfigs.FirstOrDefaultAsync(c => c.TenantId == tenantId, ct);
         if (cfg == null) return;
 
-        // Best-effort revoke token
         try
         {
-            var http = _httpFactory.CreateClient();
-            await http.PostAsync(RevokeUrl + "?token=" + Uri.EscapeDataString(cfg.RefreshToken), null, ct);
+            var rawRefreshToken = UnprotectRefreshToken(tenantId, cfg.RefreshToken);
+            if (!string.IsNullOrWhiteSpace(rawRefreshToken))
+            {
+                var http = _httpFactory.CreateClient();
+                await http.PostAsync(RevokeUrl + "?token=" + Uri.EscapeDataString(rawRefreshToken), null, ct);
+            }
         }
-        catch (Exception ex) { _logger.LogWarning(ex, "Revoke token failed (continuing)"); }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Revoke token failed (continuing)");
+        }
 
-        // Usuń mapping eventów (events w Google zostaną — nie kasujemy historii)
         db.GoogleCalendarConfigs.Remove(cfg);
         await db.SaveChangesAsync(ct);
         _logger.LogInformation("Google Calendar disconnected for tenant {TenantId}", tenantId);
@@ -169,10 +187,29 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
             .FirstOrDefaultAsync(r => r.Id == rentalId, ct);
         if (rental == null) return;
 
+        db.RequireTenant(rental.TenantId);
+
         var cfg = await db.GoogleCalendarConfigs.FirstOrDefaultAsync(c => c.TenantId == rental.TenantId, ct);
         if (cfg == null || !cfg.IsActive) return;
 
-        var accessToken = await GetAccessTokenAsync(cfg.RefreshToken, ct);
+        string rawRefreshToken;
+        try
+        {
+            rawRefreshToken = UnprotectRefreshToken(rental.TenantId, cfg.RefreshToken);
+        }
+        catch (CryptographicException ex)
+        {
+            _logger.LogWarning(ex, "Nie udało się odszyfrować refresh_token dla tenanta {TenantId}", rental.TenantId);
+            return;
+        }
+
+        // Automatyczna migracja w locie dla historycznego rekordu plaintext
+        if (!cfg.RefreshToken.StartsWith(EncryptedPrefix, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(rawRefreshToken))
+        {
+            cfg.RefreshToken = ProtectRefreshToken(rental.TenantId, rawRefreshToken);
+        }
+
+        var accessToken = await GetAccessTokenAsync(rawRefreshToken, ct);
         if (accessToken == null)
         {
             _logger.LogWarning("Nie udało się pobrać access_token dla tenant {TenantId}", rental.TenantId);
@@ -191,19 +228,13 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
             description = BuildDescription(rental),
             start = new { dateTime = rental.StartDateUtc.ToString("yyyy-MM-ddTHH:mm:ssZ") },
             end = new { dateTime = rental.EndDateUtc.ToString("yyyy-MM-ddTHH:mm:ssZ") },
-            colorId = "9" // Blueberry — neutral; mogłoby być per status
+            colorId = "9"
         };
 
         var url = $"https://www.googleapis.com/calendar/v3/calendars/{Uri.EscapeDataString(cfg.CalendarId)}/events";
-        HttpResponseMessage resp;
-        if (existing == null)
-        {
-            resp = await http.PostAsJsonAsync(url, eventBody, ct);
-        }
-        else
-        {
-            resp = await http.PutAsJsonAsync($"{url}/{existing.EventId}", eventBody, ct);
-        }
+        HttpResponseMessage resp = existing == null
+            ? await http.PostAsJsonAsync(url, eventBody, ct)
+            : await http.PutAsJsonAsync($"{url}/{existing.EventId}", eventBody, ct);
 
         if (!resp.IsSuccessStatusCode)
         {
@@ -231,11 +262,30 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
         {
             existing.UpdatedAtUtc = DateTime.UtcNow;
         }
+
         cfg.LastSyncAtUtc = DateTime.UtcNow;
         cfg.SyncedCount++;
         await db.SaveChangesAsync(ct);
 
         _logger.LogInformation("Google Calendar event {EventId} synced for rental {RentalId}", eventId, rentalId);
+    }
+
+    internal string ProtectRefreshToken(Guid tenantId, string rawRefreshToken)
+    {
+        var protector = _dataProtection.CreateProtector($"{ProtectorPurposePrefix}{tenantId:N}");
+        return EncryptedPrefix + protector.Protect(rawRefreshToken);
+    }
+
+    internal string UnprotectRefreshToken(Guid tenantId, string storedRefreshToken)
+    {
+        if (string.IsNullOrWhiteSpace(storedRefreshToken))
+            return string.Empty;
+
+        if (!storedRefreshToken.StartsWith(EncryptedPrefix, StringComparison.Ordinal))
+            return storedRefreshToken;
+
+        var protector = _dataProtection.CreateProtector($"{ProtectorPurposePrefix}{tenantId:N}");
+        return protector.Unprotect(storedRefreshToken[EncryptedPrefix.Length..]);
     }
 
     private static string BuildDescription(Rental rental)
@@ -292,7 +342,10 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
             using var doc = JsonDocument.Parse(json);
             return doc.RootElement.TryGetProperty("email", out var e) ? e.GetString() : null;
         }
-        catch { return null; }
+        catch
+        {
+            return null;
+        }
     }
 
     private sealed class TokenResponse

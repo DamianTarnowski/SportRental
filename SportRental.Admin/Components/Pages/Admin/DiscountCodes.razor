@@ -107,9 +107,9 @@
                 return;
             }
 
-            await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(tenantId.Value);
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId.Value);
             _codes = await db.DiscountCodes
+                .AsNoTracking()
                 .OrderByDescending(c => c.IsActive)
                 .ThenByDescending(c => c.CreatedAtUtc)
                 .ToListAsync();
@@ -131,8 +131,8 @@
                 IsActive = true,
                 Type = DiscountType.Percentage,
                 Value = 10m,
-                ValidFrom = DateOnly.FromDateTime(DateTime.Today),
-                ValidTo = DateOnly.FromDateTime(DateTime.Today.AddMonths(3))
+                ValidFrom = DateOnly.FromDateTime(PolishTimeZone.Today),
+                ValidTo = DateOnly.FromDateTime(PolishTimeZone.Today.AddMonths(3))
             },
             ["IsNew"] = true
         };

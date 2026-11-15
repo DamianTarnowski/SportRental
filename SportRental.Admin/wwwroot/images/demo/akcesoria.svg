@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
+  <rect width="800" height="520" fill="#1B2350"/>
+  <rect x="300" y="135" width="200" height="235" rx="36" fill="#FFFFFF" stroke="#C83645" stroke-width="10"/>
+  <rect x="335" y="220" width="130" height="105" rx="18" fill="#1B2350"/>
+  <path d="M355 135 V105 A45 45 0 0 1 445 105 V135" fill="none" stroke="#C83645" stroke-width="12"/>
+  <text x="400" y="455" text-anchor="middle" fill="#E8EBF5" font-family="system-ui,sans-serif" font-size="24" font-weight="700" letter-spacing="2">AKCESORIA · RENTSPOT</text>
+</svg>

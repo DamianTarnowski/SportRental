@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Nightly E2E mega suite — pull repo + run all specs + mail report
-# Wywoływany przez cron na R620: 03:00 codziennie
+# Nightly E2E mega suite — pull repo + run all specs + optional mail report
+# Wywoływany przez cron na serwerze testowym: 03:00 codziennie
 # Logi i raport idą do ~/sportrental-e2e-runs/
 set -e
 
@@ -44,9 +44,9 @@ fi
 # Status file for monitoring (status.aidamian.uk style)
 echo "{\"timestamp\":\"$TS\",\"commit\":\"$COMMIT\",\"exit_code\":$EXIT_CODE,\"duration_seconds\":$DURATION,\"summary\":\"$SUMMARY\"}" > "$LOG_DIR/latest-status.json"
 
-# Email alert tylko na fail
-if [ $EXIT_CODE -ne 0 ]; then
-    MAIL_TO="hdtdtr@gmail.com"
+# Email alert tylko na fail (gdy ustawiono E2E_ALERT_EMAIL)
+if [ $EXIT_CODE -ne 0 ] && [ -n "${E2E_ALERT_EMAIL:-}" ]; then
+    MAIL_TO="$E2E_ALERT_EMAIL"
     SUBJECT="[SportRental E2E] FAIL — $PASSED $FAILED at $TS (commit $COMMIT)"
     BODY="E2E suite zakończony niepowodzeniem.
 

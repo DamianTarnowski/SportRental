@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
+  <rect width="800" height="520" fill="#183254"/>
+  <ellipse cx="385" cy="255" rx="220" ry="58" fill="#FFFFFF" stroke="#C83645" stroke-width="12"/>
+  <line x1="260" y1="255" x2="500" y2="255" stroke="#1B2350" stroke-width="10" stroke-dasharray="18 12"/>
+  <line x1="470" y1="130" x2="570" y2="370" stroke="#C83645" stroke-width="10" stroke-linecap="round"/>
+  <ellipse cx="580" cy="385" rx="18" ry="30" transform="rotate(-22 580 385)" fill="#C83645"/>
+  <text x="400" y="455" text-anchor="middle" fill="#E8EBF5" font-family="system-ui,sans-serif" font-size="24" font-weight="700" letter-spacing="2">DESKI SUP · RENTSPOT</text>
+</svg>

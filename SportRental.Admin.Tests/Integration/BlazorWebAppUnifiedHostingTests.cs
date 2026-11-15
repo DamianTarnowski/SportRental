@@ -313,13 +313,18 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         contractRedirectResp.StatusCode.Should().Be(HttpStatusCode.Redirect);
         var pdfUrl = contractRedirectResp.Headers.Location?.OriginalString;
         pdfUrl.Should().NotBeNullOrWhiteSpace();
-        pdfUrl.Should().StartWith("/files/");
+        pdfUrl.Should().StartWith("/api/private-files/");
 
         var pdfFileResp = await client.GetAsync(pdfUrl);
         pdfFileResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        pdfFileResp.Headers.CacheControl?.NoStore.Should().BeTrue();
         var pdfBytes = await pdfFileResp.Content.ReadAsByteArrayAsync();
         pdfBytes.Length.Should().BeGreaterThan(500);
         System.Text.Encoding.ASCII.GetString(pdfBytes, 0, 5).Should().Be("%PDF-");
+
+        // Bezpośredni anonimowy odczyt spod publicznego /files/contracts/* musi być zablokowany (404)
+        var rawPublicProbe = await client.GetAsync($"/files/{confirmed[0].ContractUrl}");
+        rawPublicProbe.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     private sealed class UnifiedWebAppFactory(string connectionString) : WebApplicationFactory<Program>

@@ -9,7 +9,7 @@ namespace SportRental.Admin.Data;
 
 /// <summary>
 /// Ręczne zasianie danych demo na potrzeby prezentacji UI (produkty, klienci, wynajmy).
-/// Uruchamiane z linii poleceń: dotnet run --project SportRental.Admin -- --seed-demo --seed-email=hdtdtr@gmail.com
+/// Uruchamiane z linii poleceń: dotnet run --project SportRental.Admin -- --seed-demo --seed-email=owner@example.com
 /// Nie jest wykonywane automatycznie przy starcie aplikacji.
 /// </summary>
 public class DemoDataSeeder

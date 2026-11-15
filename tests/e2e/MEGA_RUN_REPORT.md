@@ -1,11 +1,11 @@
-# MEGA E2E Suite — R620 Run Report
+# MEGA E2E Suite — Linux Test Runner Report
 
-Wygenerowane: 2026-06-26 wieczorem. Środowisko: **Dell PowerEdge R620** (Ubuntu 24.04, 192GB RAM, 40 threads).
+Wygenerowane: 2026-06-26 wieczorem. Środowisko: dedykowany serwer testowy Linux (Ubuntu 24.04).
 
 ## Stack
 
-- Playwright 1.61, 3 silniki: Chromium 1228 / Firefox 1532 / WebKit 2311
-- Cel: `https://srental2.azurewebsites.net` (Azure App Service Linux, demo tenants 8h TTL)
+- Playwright, 3 silniki: Chromium / Firefox / WebKit
+- Cel: Azure App Service Linux (demo tenants 8h TTL)
 - 12 spec plików, 5 projects (desktop, mobile, desktop-chromium/firefox/webkit dla cross-browser)
 - 189 testów total w pełnym run (z mobile skip-byo-stalowych)
 
@@ -63,7 +63,7 @@ Per page average ~3-5 violations:
 - button-name: niektóre MudIconButton bez Title/aria-label (Customers FAB naprawione, inne TODO)
 - region landmark: brak `<main>` semantic wrapper na niektórych pages
 
-Raport JSON: `tests/e2e/test-results/a11y-deep-report.json` na R620.
+Raport JSON: `tests/e2e/test-results/a11y-deep-report.json`.
 
 ## Cross-browser findings
 
@@ -106,22 +106,20 @@ Z mega-run audit:
 
 Wszystkie 5 zidentyfikowanych bugów naprawione w trakcie sesji.
 
-## Co działa na R620 a NIE na laptopie
+## Co działa na serwerze testowym Linux
 
-1. **3 browsers headless** — Chromium + Firefox + WebKit. Laptop ma tylko Chromium.
-2. **40 threads** — workers=4 daje 4x parallel; laptop singel worker bo per-tenant demo.
-3. **24/7 capability** — gotowy do cron'a nightly bez Twojej obecności.
-4. **6.3 min na 189 testów** vs laptop 7.6 min na 84 testy — szybszy mimo większego zakresu.
+1. **3 browsers headless** — Chromium + Firefox + WebKit.
+2. **Równoległe wykonanie** — `workers=4` dla izolowanych sesji per-tenant demo.
+3. **24/7 capability** — gotowy do uruchomień cyklicznych.
+4. **Szybkie przebiegi** — 6.3 min dla pełnej macierzy przeglądarek.
 
 ## Komendy
 
 ```bash
-# SSH na R620
-ssh -i ~/.ssh/r620_ed25519 hdtdtr@192.168.18.102
-cd ~/source/repos/SportRental/tests/e2e
+cd tests/e2e
 
 # Pełen mega-run
-npx playwright test --workers=4 --reporter=line
+E2E_BASE_URL=http://127.0.0.1:5001 npx playwright test --workers=4 --reporter=line
 
 # Tylko jeden category
 npx playwright test specs/performance.spec.ts --project=desktop

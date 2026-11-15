@@ -89,7 +89,7 @@ public class DemoTenantSeeder
             Role = RoleNames.Owner
         });
 
-        // 4. PRODUKTY — 48 sztuk z ładnymi zdjęciami z Unsplash CDN
+        // 4. PRODUKTY — 48 sztuk z lokalnymi ilustracjami SVG kategorii (0 zewnętrznych żądań CDN)
         var products = BuildProducts(tenant.Id);
         db.Products.AddRange(products);
 
@@ -155,10 +155,18 @@ public class DemoTenantSeeder
 
     private static Product[] BuildProducts(Guid tenantId)
     {
-        // Unsplash CDN — dobrze dobrane zdjęcia sportowe, hotlinkowalne, free.
-        // Format: photo-<id>?w=800&q=80&auto=format&fit=crop
-        const string U = "https://images.unsplash.com/photo-";
-        const string Q = "?w=800&q=80&auto=format&fit=crop";
+        static string ResolveCategoryImageUrl(string category) =>
+            category.Trim().ToLowerInvariant() switch
+            {
+                "rowery" => "/images/demo/rowery.svg",
+                "kajaki" => "/images/demo/kajaki.svg",
+                "sup" => "/images/demo/sup.svg",
+                "narty" => "/images/demo/narty.svg",
+                "snowboard" => "/images/demo/snowboard.svg",
+                "buty" => "/images/demo/buty.svg",
+                "kaski" => "/images/demo/kaski.svg",
+                _ => "/images/demo/akcesoria.svg"
+            };
 
         var templates = new (string Name, string Sku, string Cat, decimal Price, int Qty, string Producer, string Model, string Desc, string PhotoId)[]
         {
@@ -239,7 +247,7 @@ public class DemoTenantSeeder
             Producer = t.Producer,
             Model = t.Model,
             Description = t.Desc,
-            ImageUrl = $"{U}{t.PhotoId}{Q}",
+            ImageUrl = ResolveCategoryImageUrl(t.Cat),
             Available = true,
             IsActive = true,
             CreatedAtUtc = DateTime.UtcNow.AddDays(-Random.Shared.Next(7, 180))

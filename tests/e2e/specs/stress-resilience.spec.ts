@@ -1,5 +1,6 @@
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { signInAsDemo, waitForBlazorReady } from '../helpers/demo';
+import type { BrowserContext, Page } from '@playwright/test';
+import { test, expect } from '../kombajn-fixture.mjs';
+import { newTrackedContext, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
 /**
  * Stress + resilience tests — concurrent users, SignalR reconnect, edge cases.

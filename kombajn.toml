@@ -50,6 +50,8 @@ Storage__RootPath = "{instance_dir}/files"
 BackgroundServices__Enabled = "false"
 Email__Smtp__Enabled = "false"
 Sms__Provider = "Console"
+Kombajn__OfflineMapTiles = "true"
+Kombajn__Blazor__ReadyMarker = "true"
 DOTNET_CLI_TELEMETRY_OPTOUT = "1"
 DOTNET_NOLOGO = "1"
 
@@ -104,3 +106,41 @@ reason = "Historyczny zestaw pod ręcznie przygotowaną bazę developerską (Cat
 DOTNET_CLI_HOME = "{home}"
 DOTNET_CLI_TELEMETRY_OPTOUT = "1"
 DOTNET_NOLOGO = "1"
+
+[suites.e2e]
+adapter = "playwright"
+results = "playwright/results.json"
+required_cases = "scripts/qa/e2e-required.txt"
+artifacts = ["playwright/html/index.html"]
+command = ["{node_modules}/.bin/playwright", "test", "--config", "playwright.config.ts", "--project", "chromium"]
+cwd = "tests/e2e"
+timeout_seconds = 1800
+node_packages = ["@playwright/test@1.61.1", "@axe-core/playwright@4.12.1"]
+browsers = ["chromium"]
+
+[[suites.e2e.exclude]]
+pattern = "* › visual-regression.spec.ts › *"
+reason = "Porównania pikselowe migawek uruchamiane ręcznie poza deterministyczną bramką (testIgnore w projekcie chromium)"
+
+[[suites.e2e.exclude]]
+pattern = "* › cross-browser.spec.ts › *"
+reason = "Macierz wielosilnikowa Firefox/WebKit uruchamiana w dedykowanych projektach desktop-* (testIgnore w projekcie chromium)"
+
+[[suites.e2e.exclude]]
+pattern = "* › mobile-audit-adhoc.spec.ts › *"
+reason = "Pomocniczy generator zrzutów mobilnych bez asercji; właściwy zestaw mobilny to mobile-viewport.spec.ts (testIgnore w projekcie chromium)"
+
+[[suites.e2e.exclude]]
+pattern = "* › stress-resilience.spec.ts › *"
+reason = "Testy obciążeniowe i rozłączeń sieciowych uruchamiane osobno poza bramką deterministyczną (testIgnore w projekcie chromium)"
+
+[[suites.e2e.exclude]]
+pattern = "* › performance.spec.ts › *"
+reason = "Pomiary informacyjne Web Vitals zależne od obciążenia hosta uruchamiane osobno (testIgnore w projekcie chromium)"
+
+[[suites.e2e.exclude]]
+pattern = "* › a11y-deep.spec.ts › *"
+reason = "Rozszerzony raport diagnostyczny WCAG AAA; bramka egzekwuje ścisły WCAG 2.1 AA w a11y.spec.ts (testIgnore w projekcie chromium)"
+
+[suites.e2e.env]
+E2E_OUTPUT = "{output_dir}"

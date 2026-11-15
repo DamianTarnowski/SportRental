@@ -1,8 +1,10 @@
-import { test, expect, devices } from '@playwright/test';
-import { signInAsDemo, waitForBlazorReady } from '../helpers/demo';
+import { devices } from '@playwright/test';
+import { test, expect, act } from '../kombajn-fixture.mjs';
+import { e2eShotPath, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
-// Force iPhone 14 viewport for all tests in this file
-test.use({ ...devices['iPhone 14'] });
+// Emulacja iPhone 14 na silniku projektu (bez wymuszania WebKit przy browsers = ["chromium"])
+const { defaultBrowserType: _ignoredBrowserType, ...iPhone14Viewport } = devices['iPhone 14'];
+test.use(iPhone14Viewport);
 
 test.describe('Mobile viewport — iPhone 14', () => {
   test.setTimeout(60_000);
@@ -24,31 +26,23 @@ test.describe('Mobile viewport — iPhone 14', () => {
 
       await signInAsDemo(page);
 
-      await page.goto(path, { waitUntil: 'networkidle' });
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
       await waitForBlazorReady(page);
-      // Daj chwilę na late layout shifts (MudBlazor renderuje components po circuit ready)
-      await page.waitForTimeout(800);
 
       const viewportWidth = viewport?.width ?? 390;
-      const scrollWidth = await page.evaluate(
-        () => document.documentElement.scrollWidth,
-      );
-      const clientWidth = await page.evaluate(
-        () => document.documentElement.clientWidth,
-      );
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
 
-      // Topbar must be visible
       await expect(page.locator('.rs-appbar')).toBeVisible();
 
-      // No horizontal overflow (2px tolerance for sub-pixel rounding)
       expect(
         scrollWidth,
         `Horizontal overflow on ${path}: scrollWidth=${scrollWidth} viewport=${viewportWidth} client=${clientWidth}`,
       ).toBeLessThanOrEqual(viewportWidth + 2);
 
       await page.screenshot({
-        path: `test-results/mobile-${key}.png`,
-        fullPage: true,
+        path: e2eShotPath(`mobile-${key}.png`),
+        fullPage: false,
       });
     });
   }
@@ -58,11 +52,9 @@ test.describe('Mobile viewport — iPhone 14', () => {
 
     await signInAsDemo(page);
 
-    await page.goto('/admin/customers', { waitUntil: 'networkidle' });
+    await page.goto('/admin/customers', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    await page.waitForTimeout(800);
 
-    // Próbujemy klikać przycisk "Dodaj klienta" / "Nowy klient" w wielu wariantach
     const addCandidates = [
       page.getByRole('button', { name: /dodaj klienta/i }),
       page.getByRole('button', { name: /nowy klient/i }),
@@ -74,35 +66,27 @@ test.describe('Mobile viewport — iPhone 14', () => {
 
     let clicked = false;
     for (const cand of addCandidates) {
-      try {
-        const first = cand.first();
-        if (await first.isVisible({ timeout: 1500 }).catch(() => false)) {
-          await first.click({ timeout: 3000 });
-          clicked = true;
-          break;
-        }
-      } catch {
-        // try next
+      const first = cand.first();
+      if (await first.isVisible({ timeout: 1_500 }).catch(() => false)) {
+        await act(page, () => first.click({ timeout: 3_000 }));
+        clicked = true;
+        break;
       }
     }
 
     if (!clicked) {
-      // Awaryjnie — FAB lub przycisk + (plus icon)
       const fab = page.locator('.mud-fab, button:has-text("+")').first();
-      if (await fab.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await fab.click();
+      if (await fab.isVisible({ timeout: 2_000 }).catch(() => false)) {
+        await act(page, () => fab.click());
         clicked = true;
       }
     }
 
     expect(clicked, 'Nie udało się znaleźć przycisku dodawania klienta').toBeTruthy();
 
-    // Czekamy aż dialog MudBlazor się pokaże
     const dialog = page.locator('.mud-dialog, [role="dialog"]').first();
     await expect(dialog).toBeVisible({ timeout: 10_000 });
-    await page.waitForTimeout(500);
 
-    // Sprawdź typowe pola formularza (z fallbackiem labels w PL)
     const expectedFields = [
       /imię|imie|name/i,
       /email|e-mail/i,
@@ -112,20 +96,14 @@ test.describe('Mobile viewport — iPhone 14', () => {
       /notatki|notes/i,
     ];
 
-    const dialogScrollWidth = await dialog.evaluate(
-      (el) => (el as HTMLElement).scrollWidth,
-    );
-    const dialogClientWidth = await dialog.evaluate(
-      (el) => (el as HTMLElement).clientWidth,
-    );
+    const dialogScrollWidth = await dialog.evaluate((el) => (el as HTMLElement).scrollWidth);
+    const dialogClientWidth = await dialog.evaluate((el) => (el as HTMLElement).clientWidth);
 
-    // Dialog content shouldn't overflow horizontally
     expect(
       dialogScrollWidth,
       `Dialog horizontal overflow: scroll=${dialogScrollWidth} client=${dialogClientWidth}`,
     ).toBeLessThanOrEqual(dialogClientWidth + 2);
 
-    // Verify at least 3 of expected fields are present (some forms may have different labels)
     let fieldsFound = 0;
     for (const pattern of expectedFields) {
       const byLabel = dialog.getByLabel(pattern).first();
@@ -148,8 +126,8 @@ test.describe('Mobile viewport — iPhone 14', () => {
     ).toBeGreaterThanOrEqual(3);
 
     await page.screenshot({
-      path: 'test-results/customer-dialog-mobile.png',
-      fullPage: true,
+      path: e2eShotPath('customer-dialog-mobile.png'),
+      fullPage: false,
     });
   });
 });

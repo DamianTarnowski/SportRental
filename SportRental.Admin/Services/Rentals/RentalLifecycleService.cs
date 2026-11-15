@@ -629,6 +629,199 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
         return txResult;
     }
 
+    public async Task<RentalOperationResult> RefundPaymentAsync(RentalRefundPaymentCommand command, CancellationToken ct = default)
+    {
+        if (command.TenantId == Guid.Empty)
+            throw new UnauthorizedAccessException("Wymagany aktywny kontekst wypożyczalni (TenantId).");
+
+        Rental? preflight;
+        await using (var preDb = await _dbFactory.CreateTenantDbContextAsync(command.TenantId, ct))
+        {
+            preflight = await preDb.Rentals
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == command.RentalId, ct);
+        }
+
+        if (preflight is null)
+        {
+            return RentalOperationResult.Fail(RentalOperationErrorKind.NotFound, "Nie znaleziono wypożyczenia.");
+        }
+
+        if (string.Equals(preflight.PaymentStatus?.Trim(), "Refunded", StringComparison.OrdinalIgnoreCase))
+        {
+            return RentalOperationResult.Ok(
+                preflight.Status,
+                DateTime.UtcNow,
+                alreadyProcessed: true,
+                snapshot: preflight);
+        }
+
+        var paidAmount = RentalGuards.GetPaidAmount(preflight);
+        var depositCollected = RentalGuards.IsDepositCollected(preflight);
+
+        if (paidAmount <= 0m && !depositCollected)
+        {
+            return RentalOperationResult.Fail(
+                RentalOperationErrorKind.Conflict,
+                "Wypożyczenie nie posiada opłaconej kwoty ani pobranej kaucji do zwrotu.",
+                preflight.Status);
+        }
+
+        var refundingRentalFee = paidAmount > 0m;
+        var hasPaymentIntent = !string.IsNullOrWhiteSpace(preflight.PaymentIntentId);
+        var isOnlineRentalFee = refundingRentalFee &&
+                                hasPaymentIntent &&
+                                !preflight.MarketplaceOrderId.HasValue &&
+                                IsOnlinePaymentMethod(preflight.PaymentMethod);
+        var isOnlineStandaloneDeposit = !refundingRentalFee &&
+                                        depositCollected &&
+                                        hasPaymentIntent;
+
+        var gatewayRefundAmount = isOnlineRentalFee
+            ? paidAmount
+            : isOnlineStandaloneDeposit
+                ? preflight.DepositAmount
+                : 0m;
+
+        var gatewayRefunded = false;
+        if (gatewayRefundAmount > 0m)
+        {
+            var idempotencyKey = isOnlineRentalFee
+                ? $"admin-refund-payment:{preflight.Id:N}:{gatewayRefundAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}"
+                : $"admin-refund-deposit:{preflight.Id:N}:{gatewayRefundAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}";
+
+            try
+            {
+                gatewayRefunded = await _paymentGateway.RefundPaymentAsync(
+                    preflight.TenantId,
+                    preflight.PaymentIntentId!,
+                    gatewayRefundAmount,
+                    "requested_by_customer",
+                    idempotencyKey);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Zwrot płatności Stripe nie powiódł się dla wynajmu {RentalId}", preflight.Id);
+                gatewayRefunded = false;
+            }
+
+            if (!gatewayRefunded)
+            {
+                return RentalOperationResult.Fail(
+                    RentalOperationErrorKind.PaymentGatewayFailure,
+                    "Nie udało się wykonać zwrotu w bramce płatniczej Stripe. Status płatności nie został zmieniony.",
+                    preflight.Status);
+            }
+        }
+
+        var persistenceCt = gatewayRefunded ? CancellationToken.None : ct;
+        var now = DateTime.UtcNow;
+        decimal persistedRefundAmount = 0m;
+
+        var txResult = await PostgresSerializationRetry.ExecuteConditionalAsync(
+            _dbFactory,
+            async (db, isPostgres, innerCt) =>
+            {
+                persistedRefundAmount = 0m;
+
+                var rental = isPostgres
+                    ? await db.Rentals
+                        .FromSqlInterpolated($"SELECT * FROM \"Rentals\" WHERE \"Id\" = {command.RentalId} AND \"TenantId\" = {command.TenantId} FOR UPDATE")
+                        .FirstOrDefaultAsync(innerCt)
+                    : await db.Rentals
+                        .FirstOrDefaultAsync(r => r.Id == command.RentalId && r.TenantId == command.TenantId, innerCt);
+
+                if (rental is null)
+                {
+                    return (RentalOperationResult.Fail(RentalOperationErrorKind.NotFound, "Nie znaleziono wypożyczenia."), false);
+                }
+
+                if (string.Equals(rental.PaymentStatus?.Trim(), "Refunded", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (RentalOperationResult.Ok(
+                        rental.Status,
+                        now,
+                        alreadyProcessed: true,
+                        refunded: gatewayRefunded,
+                        snapshot: rental), false);
+                }
+
+                var currentPaid = RentalGuards.GetPaidAmount(rental);
+                var currentDepositCollected = RentalGuards.IsDepositCollected(rental);
+                if (currentPaid <= 0m && !currentDepositCollected)
+                {
+                    return (RentalOperationResult.Fail(
+                        RentalOperationErrorKind.Conflict,
+                        "Płatność została już wcześniej rozliczona lub zwrócona.",
+                        rental.Status), false);
+                }
+
+                MarketplaceOrder? marketplaceOrder = null;
+                if (rental.MarketplaceOrderId.HasValue)
+                {
+                    marketplaceOrder = isPostgres
+                        ? await db.MarketplaceOrders
+                            .FromSqlInterpolated($"SELECT * FROM \"MarketplaceOrders\" WHERE \"Id\" = {rental.MarketplaceOrderId.Value} FOR UPDATE")
+                            .FirstOrDefaultAsync(innerCt)
+                        : await db.MarketplaceOrders
+                            .FirstOrDefaultAsync(o => o.Id == rental.MarketplaceOrderId.Value, innerCt);
+                }
+
+                if (currentPaid > 0m)
+                {
+                    persistedRefundAmount = currentPaid;
+                    rental.PaidAmount = 0m;
+                    rental.PaidAtUtc = null;
+                    rental.PaymentStatus = currentDepositCollected ? "DepositPaid" : "Refunded";
+                }
+                else
+                {
+                    persistedRefundAmount = rental.DepositAmount;
+                    rental.DepositPaidAtUtc = null;
+                    rental.ReturnDepositRefund = rental.DepositAmount;
+                    rental.PaymentStatus = "DepositRefunded";
+
+                    if (marketplaceOrder is not null)
+                    {
+                        MarketplaceOrderAccounting.ApplyRefund(marketplaceOrder, rental.DepositAmount, now);
+                    }
+                }
+
+                await db.SaveChangesAsync(innerCt);
+                return (RentalOperationResult.Ok(
+                    rental.Status,
+                    now,
+                    alreadyProcessed: false,
+                    refunded: gatewayRefunded,
+                    snapshot: rental), true);
+            },
+            tenantId: command.TenantId,
+            cancellationToken: persistenceCt);
+
+        if (txResult.Succeeded && !txResult.AlreadyProcessed && txResult.RentalSnapshot is not null)
+        {
+            await _auditLogger.LogTenantActionAsync(
+                command.TenantId,
+                "PaymentRefunded",
+                nameof(Rental),
+                command.RentalId,
+                $"Zwrócono płatność {persistedRefundAmount:0.00} zł dla wypożyczenia {command.RentalId} (stripe={gatewayRefunded})",
+                command.ActorUserId,
+                command.ActorName,
+                cancellationToken: CancellationToken.None);
+        }
+
+        return txResult;
+    }
+
+    private static bool IsOnlinePaymentMethod(string? method)
+    {
+        if (string.IsNullOrWhiteSpace(method))
+            return true;
+
+        return method.Trim().ToLowerInvariant() is "stripe" or "online";
+    }
+
     private static async Task AdjustStockRentedCountAsync(
         ApplicationDbContext db,
         bool isPostgres,

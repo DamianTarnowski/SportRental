@@ -77,7 +77,7 @@ public static class ConfirmationEndpoints
                 </div>
                 <div style=""margin:16px 0"">
                     <label style=""display:flex;align-items:flex-start;gap:10px;cursor:pointer"">
-                        <input type=""checkbox"" id=""acceptRegulations"" style=""margin-top:3px;width:18px;height:18px;accent-color:#2563eb"" onchange=""toggleButton()"">
+                        <input type=""checkbox"" id=""acceptRegulations"" style=""margin-top:3px;width:18px;height:18px;accent-color:#C83645"" onchange=""toggleButton()"">
                         <span style=""font-size:14px;color:#374151"">Zapoznałem/am się z regulaminem wypożyczalni i <strong>akceptuję jego warunki</strong></span>
                     </label>
                 </div>";
@@ -96,18 +96,18 @@ public static class ConfirmationEndpoints
     <title>Potwierdzenie wynajmu — {encodedCompanyName}</title>
     <style>
         * {{ margin:0; padding:0; box-sizing:border-box; }}
-        body {{ font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#f3f4f6; color:#1f2937; }}
+        body {{ font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#F8FAFC; color:#1B2350; }}
         .container {{ max-width:600px; margin:0 auto; padding:20px; }}
         .card {{ background:white; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.1); padding:32px; margin-bottom:16px; }}
         .logo {{ text-align:center; margin-bottom:24px; }}
-        .logo h1 {{ font-size:24px; color:#2563eb; }}
+        .logo h1 {{ font-size:24px; color:#1B2350; font-weight:700; }}
         .logo p {{ color:#6b7280; font-size:14px; margin-top:4px; }}
         .info-row {{ display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid #f3f4f6; }}
         .info-label {{ color:#6b7280; font-size:14px; }}
         .info-value {{ font-weight:600; font-size:14px; text-align:right; overflow-wrap:anywhere; }}
         .total-row {{ display:flex; justify-content:space-between; padding:12px 0; margin-top:8px; }}
         .total-label {{ font-size:16px; font-weight:700; }}
-        .total-value {{ font-size:18px; font-weight:700; color:#2563eb; }}
+        .total-value {{ font-size:18px; font-weight:700; color:#C83645; }}
         table {{ width:100%; table-layout:fixed; border-collapse:collapse; margin:16px 0; }}
         th {{ padding:10px 12px; background:#f9fafb; text-align:left; font-size:13px; color:#6b7280; font-weight:600; border-bottom:2px solid #e5e7eb; }}
         th:first-child {{ width:38%; }}
@@ -117,8 +117,8 @@ public static class ConfirmationEndpoints
         td {{ padding:10px 12px; border-bottom:1px solid #e5e7eb; overflow-wrap:anywhere; }}
         td.number {{ text-align:right; }}
         td.quantity {{ text-align:center; }}
-        .btn {{ display:block; width:100%; padding:16px; background:#2563eb; color:white; border:none; border-radius:8px; font-size:16px; font-weight:600; cursor:pointer; text-align:center; }}
-        .btn:hover {{ background:#1d4ed8; }}
+        .btn {{ display:block; width:100%; padding:16px; background:#C83645; color:white; border:none; border-radius:10px; font-size:16px; font-weight:600; cursor:pointer; text-align:center; }}
+        .btn:hover {{ background:#A82936; }}
         .btn:disabled {{ background:#9ca3af; cursor:not-allowed; }}
         .footer {{ text-align:center; padding:16px; color:#4b5563; font-size:12px; }}
         @media (max-width:480px) {{
@@ -137,8 +137,8 @@ public static class ConfirmationEndpoints
                 <p>Potwierdzenie wynajmu sprzętu</p>
             </div>
 
-            <div style=""background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:16px;margin-bottom:24px"">
-                <p style=""font-size:15px;color:#1e40af"">
+            <div style=""background:#F1F5F9;border-left:4px solid #C83645;border-radius:8px;padding:16px;margin-bottom:24px"">
+                <p style=""font-size:15px;color:#1B2350"">
                     Cześć <strong>{System.Net.WebUtility.HtmlEncode(data.CustomerName)}</strong>! 
                     Prosimy o potwierdzenie warunków wynajmu.
                 </p>
@@ -191,7 +191,7 @@ public static class ConfirmationEndpoints
         <footer class=""footer"">
             {(data.CompanyPhone != null ? $"📞 {System.Net.WebUtility.HtmlEncode(data.CompanyPhone)}" : "")}
             {(data.CompanyEmail != null ? $" · ✉️ {System.Net.WebUtility.HtmlEncode(data.CompanyEmail)}" : "")}
-            <br>© {DateTime.Now.Year} {encodedCompanyName}
+            <br>© {PolishTimeZone.Now.Year} {encodedCompanyName}
         </footer>
     </div>
 

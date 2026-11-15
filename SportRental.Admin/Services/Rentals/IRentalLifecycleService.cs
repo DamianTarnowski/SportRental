@@ -42,6 +42,12 @@ public sealed record RentalCancelCommand(
     Guid? ActorUserId = null,
     string? ActorName = null);
 
+public sealed record RentalRefundPaymentCommand(
+    Guid TenantId,
+    Guid RentalId,
+    Guid? ActorUserId = null,
+    string? ActorName = null);
+
 public sealed record RentalOperationResult(
     bool Succeeded,
     RentalOperationErrorKind ErrorKind = RentalOperationErrorKind.None,
@@ -72,4 +78,5 @@ public interface IRentalLifecycleService
     Task<RentalOperationResult> IssueRentalAsync(RentalIssueCommand command, CancellationToken ct = default);
     Task<RentalOperationResult> ReturnRentalAsync(RentalReturnCommand command, CancellationToken ct = default);
     Task<RentalOperationResult> CancelRentalAsync(RentalCancelCommand command, CancellationToken ct = default);
+    Task<RentalOperationResult> RefundPaymentAsync(RentalRefundPaymentCommand command, CancellationToken ct = default);
 }

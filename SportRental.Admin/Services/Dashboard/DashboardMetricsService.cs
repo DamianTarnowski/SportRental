@@ -1,7 +1,9 @@
-using SportRental.Shared.Time;
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Time;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Infrastructure.Tenancy;
+using SportRental.Shared.Time;
 
 namespace SportRental.Admin.Services.Dashboard;
 
@@ -30,11 +32,21 @@ public record TimelineEvent(
     string Summary,
     Guid RentalId);
 
-/// Centralne metryki Dashboardu i Wydań — żeby liczniki zawsze się zgadzały
-/// (Maciej: „pulpit pokazuje 0 a tam 12 — jak się uda poprawić, mega").
-/// Używają tych samych warunków co odpowiednie listy w EquipmentHandling.razor.
+/// <summary>
+/// Centralne metryki Dashboardu i Wydań spójne z <c>RentalGuards</c> oraz polską strefą czasową (<c>Europe/Warsaw</c>).
+/// Zamiast otwierania 14 równoległych połączeń Npgsql wykonuje jedno zagregowane zapytanie warunkowe na <c>Rentals</c>
+/// oraz jedno zliczenie aktywnych produktów na wspólnym kontekście z <c>RequireTenant</c>.
+/// </summary>
 public class DashboardMetricsService
 {
+    private static readonly string[] PaidStatuses =
+    [
+        "Paid", "paid",
+        "Succeeded", "succeeded",
+        "DepositPaid", "depositpaid",
+        "DepositRefunded", "depositrefunded"
+    ];
+
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
 
     public DashboardMetricsService(IDbContextFactory<ApplicationDbContext> dbFactory)
@@ -44,183 +56,215 @@ public class DashboardMetricsService
 
     public async Task<DashboardMetrics> GetAsync(Guid tenantId, CancellationToken ct = default)
     {
-        var now = DateTime.UtcNow;
-        var today = now.Date;
-        var tomorrow = today.AddDays(1);
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
 
-        // PERF: każdy count używa własnego DbContext → możemy puścić równolegle.
-        // Jeden kontekst nie obsłuży concurrent queries, więc per-task scope.
-        async Task<int> CountRentals(Func<IQueryable<Rental>, IQueryable<Rental>> filter)
+        var nowUtc = DateTime.UtcNow;
+        var todayLocal = PolishTimeZone.Today;
+        var todayStartUtc = PolishTimeZone.ToUtc(todayLocal);
+        var tomorrowStartUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(1));
+        var monthStartLocal = new DateTime(todayLocal.Year, todayLocal.Month, 1);
+        var monthStartUtc = PolishTimeZone.ToUtc(monthStartLocal);
+        var nextMonthStartUtc = PolishTimeZone.ToUtc(monthStartLocal.AddMonths(1));
+
+        var availableProducts = await db.Products
+            .AsNoTracking()
+            .CountAsync(p => p.IsActive && p.AvailableQuantity > 0 && !p.IsDeleted, ct);
+
+        var agg = await db.Rentals
+            .AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                PendingIssues = g.Count(r =>
+                    (r.Status == RentalStatus.Confirmed || r.Status == RentalStatus.Pending)
+                    && r.IssuedAtUtc == null),
+
+                PendingReturns = g.Count(r =>
+                    r.Status == RentalStatus.Active
+                    && r.IssuedAtUtc != null
+                    && r.ReturnedAtUtc == null),
+
+                ActiveRentals = g.Count(r =>
+                    r.Status == RentalStatus.Active
+                    && r.StartDateUtc <= nowUtc
+                    && r.EndDateUtc >= nowUtc),
+
+                TodayRevenue = g
+                    .Where(r => r.StartDateUtc >= todayStartUtc
+                                && r.StartDateUtc < tomorrowStartUtc
+                                && r.Status != RentalStatus.Cancelled
+                                && r.Status != RentalStatus.Draft)
+                    .Sum(r => (decimal?)r.TotalAmount) ?? 0m,
+
+                TodayPickups = g.Count(r =>
+                    r.StartDateUtc >= todayStartUtc
+                    && r.StartDateUtc < tomorrowStartUtc
+                    && r.IssuedAtUtc == null
+                    && r.Status != RentalStatus.Cancelled
+                    && r.Status != RentalStatus.Draft),
+
+                TodayReturns = g.Count(r =>
+                    r.EndDateUtc >= todayStartUtc
+                    && r.EndDateUtc < tomorrowStartUtc
+                    && r.ReturnedAtUtc == null
+                    && r.Status != RentalStatus.Cancelled
+                    && r.Status != RentalStatus.Draft),
+
+                UnsignedContracts = g.Count(r =>
+                    (r.Status == RentalStatus.Confirmed
+                     || r.Status == RentalStatus.Pending
+                     || r.Status == RentalStatus.Active)
+                    && (r.ContractUrl == null || r.ContractUrl == "")),
+
+                OverdueReturns = g.Count(r =>
+                    r.Status == RentalStatus.Active
+                    && r.EndDateUtc < nowUtc
+                    && r.ReturnedAtUtc == null),
+
+                UnpaidRentals = g.Count(r =>
+                    (r.Status == RentalStatus.Pending
+                     || r.Status == RentalStatus.Confirmed
+                     || r.Status == RentalStatus.Active)
+                    && !PaidStatuses.Contains(r.PaymentStatus)
+                    && !(r.TotalAmount > 0m && r.PaidAmount >= r.TotalAmount)),
+
+                DueTodayAmount = g
+                    .Where(r => r.StartDateUtc >= todayStartUtc
+                                && r.StartDateUtc < tomorrowStartUtc
+                                && r.Status != RentalStatus.Cancelled
+                                && r.Status != RentalStatus.Draft
+                                && !PaidStatuses.Contains(r.PaymentStatus)
+                                && !(r.TotalAmount > 0m && r.PaidAmount >= r.TotalAmount))
+                    .Sum(r => (decimal?)(r.TotalAmount > r.PaidAmount ? r.TotalAmount - r.PaidAmount : 0m)) ?? 0m,
+
+                OverdueAmount = g
+                    .Where(r => r.Status != RentalStatus.Cancelled
+                                && r.Status != RentalStatus.Completed
+                                && r.Status != RentalStatus.Draft
+                                && r.StartDateUtc < nowUtc
+                                && !PaidStatuses.Contains(r.PaymentStatus)
+                                && !(r.TotalAmount > 0m && r.PaidAmount >= r.TotalAmount))
+                    .Sum(r => (decimal?)(r.TotalAmount > r.PaidAmount ? r.TotalAmount - r.PaidAmount : 0m)) ?? 0m,
+
+                PaidTodayAmount = g
+                    .Where(r => r.PaidAtUtc != null
+                                && r.PaidAtUtc >= todayStartUtc
+                                && r.PaidAtUtc < tomorrowStartUtc
+                                && r.Status != RentalStatus.Cancelled
+                                && r.PaymentStatus != "Refunded"
+                                && r.PaymentStatus != "refunded")
+                    .Sum(r => (decimal?)(r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount)) ?? 0m,
+
+                MonthRevenue = g
+                    .Where(r => r.PaidAtUtc != null
+                                && r.PaidAtUtc >= monthStartUtc
+                                && r.PaidAtUtc < nextMonthStartUtc
+                                && r.Status != RentalStatus.Cancelled
+                                && r.PaymentStatus != "Refunded"
+                                && r.PaymentStatus != "refunded")
+                    .Sum(r => (decimal?)(r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount)) ?? 0m
+            })
+            .FirstOrDefaultAsync(ct);
+
+        if (agg == null)
         {
-            await using var db = await _dbFactory.CreateDbContextAsync(ct);
-            db.SetTenant(tenantId);
-            return await filter(db.Rentals.AsNoTracking()).CountAsync(ct);
+            return new DashboardMetrics(
+                0, 0, 0, availableProducts,
+                0m, 0, 0, 0,
+                0, 0,
+                0m, 0m, 0m, 0m);
         }
-
-        async Task<int> CountProducts(Func<IQueryable<Product>, IQueryable<Product>> filter)
-        {
-            await using var db = await _dbFactory.CreateDbContextAsync(ct);
-            db.SetTenant(tenantId);
-            return await filter(db.Products.AsNoTracking()).CountAsync(ct);
-        }
-
-        async Task<decimal> SumRevenue()
-        {
-            await using var db = await _dbFactory.CreateDbContextAsync(ct);
-            db.SetTenant(tenantId);
-            return await db.Rentals.AsNoTracking()
-                .Where(r => r.StartDateUtc >= today && r.StartDateUtc < tomorrow
-                    && r.Status != RentalStatus.Cancelled)
-                .SumAsync(r => (decimal?)r.TotalAmount, ct) ?? 0m;
-        }
-
-        async Task<decimal> SumByFilter(Func<IQueryable<Rental>, IQueryable<Rental>> filter)
-        {
-            await using var db = await _dbFactory.CreateDbContextAsync(ct);
-            db.SetTenant(tenantId);
-            return await filter(db.Rentals.AsNoTracking())
-                .SumAsync(r => (decimal?)r.TotalAmount, ct) ?? 0m;
-        }
-
-        var firstOfMonth = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        // Whitelist statusów uznawanych za "opłacone" (zsynchronizowane z RentalGuards.IsRentalPaid).
-        var paidStatuses = new List<string> { "DepositPaid", "succeeded", "paid", "Paid" };
-
-        // 10 równoległych query — typowy czas spada z ~10×50ms = 500ms do ~50-100ms
-        var pendingIssuesT = CountRentals(q => q.Where(r =>
-            (r.Status == RentalStatus.Confirmed || r.Status == RentalStatus.Pending)
-            && r.IssuedAtUtc == null));
-
-        var pendingReturnsT = CountRentals(q => q.Where(r =>
-            r.Status == RentalStatus.Active
-            && r.IssuedAtUtc != null
-            && r.ReturnedAtUtc == null));
-
-        var activeRentalsT = CountRentals(q => q.Where(r =>
-            r.Status == RentalStatus.Active
-            && r.StartDateUtc <= now
-            && r.EndDateUtc >= now));
-
-        var availableProductsT = CountProducts(q => q.Where(p =>
-            p.IsActive && p.AvailableQuantity > 0 && !p.IsDeleted));
-
-        var todayRevenueT = SumRevenue();
-
-        var todayPickupsT = CountRentals(q => q.Where(r =>
-            r.StartDateUtc >= today && r.StartDateUtc < tomorrow
-            && r.IssuedAtUtc == null
-            && r.Status != RentalStatus.Cancelled));
-
-        var todayReturnsT = CountRentals(q => q.Where(r =>
-            r.EndDateUtc >= today && r.EndDateUtc < tomorrow
-            && r.ReturnedAtUtc == null
-            && r.Status != RentalStatus.Cancelled));
-
-        var unsignedContractsT = CountRentals(q => q.Where(r =>
-            (r.Status == RentalStatus.Confirmed || r.Status == RentalStatus.Pending
-                || r.Status == RentalStatus.Active)
-            && (r.ContractUrl == null || r.ContractUrl == "")));
-
-        var overdueReturnsT = CountRentals(q => q.Where(r =>
-            r.Status == RentalStatus.Active
-            && r.EndDateUtc < now
-            && r.ReturnedAtUtc == null));
-
-        var unpaidRentalsT = CountRentals(q => q.Where(r =>
-            (r.Status == RentalStatus.Pending || r.Status == RentalStatus.Confirmed
-                || r.Status == RentalStatus.Active)
-            && (r.PaymentStatus == "" || r.PaymentStatus == "pending"
-                || r.PaymentStatus == "requires_payment_method"
-                || r.PaymentStatus == "failed")));
-
-        // NXRE r2 punkt 2: 4 nowe metryki płatności dla kafelków na dashboardzie.
-        // Każda jako osobny await żeby utrzymać czystość WhenAll.
-        var dueTodayT = SumByFilter(q => q.Where(r =>
-            r.StartDateUtc >= today && r.StartDateUtc < tomorrow
-            && r.Status != RentalStatus.Cancelled
-            && !paidStatuses.Contains(r.PaymentStatus)));
-
-        var overdueAmountT = SumByFilter(q => q.Where(r =>
-            r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Completed
-            && r.StartDateUtc < now
-            && !paidStatuses.Contains(r.PaymentStatus)));
-
-        var paidTodayT = SumByFilter(q => q.Where(r =>
-            r.PaidAtUtc != null && r.PaidAtUtc >= today && r.PaidAtUtc < tomorrow));
-
-        var monthRevenueT = SumByFilter(q => q.Where(r =>
-            r.PaidAtUtc != null && r.PaidAtUtc >= firstOfMonth));
-
-        await Task.WhenAll(
-            pendingIssuesT, pendingReturnsT, activeRentalsT, availableProductsT,
-            todayPickupsT, todayReturnsT, unsignedContractsT, overdueReturnsT, unpaidRentalsT);
-        var todayRevenue = await todayRevenueT;
-        await Task.WhenAll(dueTodayT, overdueAmountT, paidTodayT, monthRevenueT);
 
         return new DashboardMetrics(
-            pendingIssuesT.Result, pendingReturnsT.Result, activeRentalsT.Result, availableProductsT.Result,
-            todayRevenue, todayPickupsT.Result, todayReturnsT.Result, unsignedContractsT.Result,
-            overdueReturnsT.Result, unpaidRentalsT.Result,
-            dueTodayT.Result, overdueAmountT.Result, paidTodayT.Result, monthRevenueT.Result);
+            agg.PendingIssues,
+            agg.PendingReturns,
+            agg.ActiveRentals,
+            availableProducts,
+            agg.TodayRevenue,
+            agg.TodayPickups,
+            agg.TodayReturns,
+            agg.UnsignedContracts,
+            agg.OverdueReturns,
+            agg.UnpaidRentals,
+            agg.DueTodayAmount,
+            agg.OverdueAmount,
+            agg.PaidTodayAmount,
+            agg.MonthRevenue);
     }
 
-    /// Oś dnia (Maciej: „9:00 wydanie, 11:00 zwrot, 16:00 odbiór").
-    /// Zwraca eventy z dzisiejszego dnia + spóźnione zwroty.
     public async Task<List<TimelineEvent>> GetTodayTimelineAsync(Guid tenantId, CancellationToken ct = default)
     {
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
 
-        var now = DateTime.UtcNow;
-        var today = now.Date;
-        var tomorrow = today.AddDays(1);
+        var nowUtc = DateTime.UtcNow;
+        var todayLocal = PolishTimeZone.Today;
+        var todayStartUtc = PolishTimeZone.ToUtc(todayLocal);
+        var tomorrowStartUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(1));
 
-        // Wydania dziś (nie wydane jeszcze)
         var pickups = await db.Rentals.AsNoTracking()
-            .Include(r => r.Customer)
-            .Include(r => r.Items)
-            .Where(r => r.StartDateUtc >= today && r.StartDateUtc < tomorrow
+            .Where(r => r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc
                 && r.IssuedAtUtc == null
-                && r.Status != RentalStatus.Cancelled)
+                && r.Status != RentalStatus.Cancelled
+                && r.Status != RentalStatus.Draft)
+            .OrderBy(r => r.StartDateUtc)
             .Take(50)
+            .Select(r => new
+            {
+                r.Id,
+                r.StartDateUtc,
+                CustomerName = r.Customer != null ? r.Customer.FullName : "—",
+                ItemQty = r.Items.Sum(i => (int?)i.Quantity) ?? 0
+            })
             .ToListAsync(ct);
 
-        // Zwroty dziś (nie zwrócone jeszcze)
         var returns = await db.Rentals.AsNoTracking()
-            .Include(r => r.Customer)
-            .Include(r => r.Items)
-            .Where(r => r.EndDateUtc >= today && r.EndDateUtc < tomorrow
+            .Where(r => r.EndDateUtc >= todayStartUtc && r.EndDateUtc < tomorrowStartUtc
                 && r.ReturnedAtUtc == null
-                && r.Status != RentalStatus.Cancelled)
+                && r.Status != RentalStatus.Cancelled
+                && r.Status != RentalStatus.Draft)
+            .OrderBy(r => r.EndDateUtc)
             .Take(50)
+            .Select(r => new
+            {
+                r.Id,
+                r.EndDateUtc,
+                CustomerName = r.Customer != null ? r.Customer.FullName : "—",
+                ItemQty = r.Items.Sum(i => (int?)i.Quantity) ?? 0
+            })
             .ToListAsync(ct);
 
-        // Spóźnione zwroty (overdue z poprzednich dni)
         var overdue = await db.Rentals.AsNoTracking()
-            .Include(r => r.Customer)
-            .Include(r => r.Items)
             .Where(r => r.Status == RentalStatus.Active
-                && r.EndDateUtc < today
+                && r.EndDateUtc < todayStartUtc
                 && r.ReturnedAtUtc == null)
             .OrderByDescending(r => r.EndDateUtc)
             .Take(20)
+            .Select(r => new
+            {
+                r.Id,
+                r.EndDateUtc,
+                CustomerName = r.Customer != null ? r.Customer.FullName : "—"
+            })
             .ToListAsync(ct);
 
-        var events = new List<TimelineEvent>();
+        var events = new List<TimelineEvent>(pickups.Count + returns.Count + overdue.Count);
         events.AddRange(pickups.Select(r => new TimelineEvent(
-            r.StartDateUtc.ToPolishTime(), TimelineEventType.Pickup,
-            r.Customer?.FullName ?? "—",
-            $"Wydanie · {r.Items.Sum(i => i.Quantity)} szt.",
+            r.StartDateUtc.ToPolishTime(),
+            TimelineEventType.Pickup,
+            r.CustomerName,
+            $"Wydanie · {r.ItemQty} szt.",
             r.Id)));
         events.AddRange(returns.Select(r => new TimelineEvent(
-            r.EndDateUtc.ToPolishTime(), TimelineEventType.Return,
-            r.Customer?.FullName ?? "—",
-            $"Zwrot · {r.Items.Sum(i => i.Quantity)} szt.",
+            r.EndDateUtc.ToPolishTime(),
+            TimelineEventType.Return,
+            r.CustomerName,
+            $"Zwrot · {r.ItemQty} szt.",
             r.Id)));
         events.AddRange(overdue.Select(r => new TimelineEvent(
-            r.EndDateUtc.ToPolishTime(), TimelineEventType.Overdue,
-            r.Customer?.FullName ?? "—",
-            $"Spóźniony zwrot · {(int)(DateTime.UtcNow - r.EndDateUtc).TotalDays + 1} dni",
+            r.EndDateUtc.ToPolishTime(),
+            TimelineEventType.Overdue,
+            r.CustomerName,
+            $"Spóźniony zwrot · {Math.Max(1, (int)(nowUtc - r.EndDateUtc).TotalDays + 1)} dni",
             r.Id)));
 
         return events.OrderBy(e => e.LocalTime).ToList();

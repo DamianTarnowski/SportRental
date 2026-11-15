@@ -1252,11 +1252,11 @@ else
         color: #FFE4E6 !important;
         background: rgba(224, 72, 80, 0.2) !important;
     }
-    .rs-status-chip.mud-chip-color-success {
+    .rs-status-chip.mud-chip-color-success:not(.mud-chip-filled) {
         color: #126B43 !important;
     }
-    [data-theme="dark"] .rs-status-chip.mud-chip-color-success,
-    .mud-theme-dark .rs-status-chip.mud-chip-color-success {
+    [data-theme="dark"] .rs-status-chip.mud-chip-color-success:not(.mud-chip-filled),
+    .mud-theme-dark .rs-status-chip.mud-chip-color-success:not(.mud-chip-filled) {
         color: #6EE7B7 !important;
     }
 </style>
@@ -1397,8 +1397,8 @@ else
             Status = RentalStatus.Draft
         };
         editItems = new();
-        startDate = DateTime.Today;
-        endDate = DateTime.Today.AddDays(1);
+        startDate = PolishTimeZone.Today;
+        endDate = PolishTimeZone.Today.AddDays(1);
         startTime = TimeSpan.FromHours(9);
         endTime = TimeSpan.FromHours(10);
         RecalculateHoursFromTime();
@@ -1475,7 +1475,7 @@ else
             Snackbar.Add($"Dostępnych jest {available} szt. Dodano maksymalną dostępną ilość.", Severity.Warning);
             qty = available;
         }
-        var days = Math.Max(1, (int)Math.Ceiling(((endDate ?? DateTime.Today.AddDays(1)) - (startDate ?? DateTime.Today)).TotalDays));
+        var days = Math.Max(1, (int)Math.Ceiling(((endDate ?? PolishTimeZone.Today.AddDays(1)) - (startDate ?? PolishTimeZone.Today)).TotalDays));
         var subtotal = product.DailyPrice * qty * days;
         editItems.Add(new RentalItem
         {
@@ -1514,7 +1514,7 @@ else
     {
         if (selectedProduct is null) return;
         var qty = Math.Max(1, selectedQty);
-        var days = Math.Max(1, (int)Math.Ceiling(((endDate ?? DateTime.Today.AddDays(1)) - (startDate ?? DateTime.Today)).TotalDays));
+        var days = Math.Max(1, (int)Math.Ceiling(((endDate ?? PolishTimeZone.Today.AddDays(1)) - (startDate ?? PolishTimeZone.Today)).TotalDays));
         var available = GetAvail(selectedProduct.Id);
         if (qty > available)
         {
@@ -1567,8 +1567,9 @@ else
             // Try short ID format (SR + first 8 chars of GUID)
             if (product == null && skuOrCode.StartsWith("SR", StringComparison.OrdinalIgnoreCase) && skuOrCode.Length == 10)
             {
-                var shortId = skuOrCode[2..].ToLower();
-                product = await db.Products.FirstOrDefaultAsync(p => p.Id.ToString().Replace("-", "").StartsWith(shortId));
+                var shortId = skuOrCode[2..];
+                product = products.FirstOrDefault(p =>
+                    p.Id.ToString("N").StartsWith(shortId, StringComparison.OrdinalIgnoreCase));
             }
         }
         
@@ -1588,7 +1589,7 @@ else
             }
             else
             {
-                var days = Math.Max(1, (int)Math.Ceiling(((endDate ?? DateTime.Today.AddDays(1)) - (startDate ?? DateTime.Today)).TotalDays));
+                var days = Math.Max(1, (int)Math.Ceiling(((endDate ?? PolishTimeZone.Today.AddDays(1)) - (startDate ?? PolishTimeZone.Today)).TotalDays));
                 editItems.Add(new RentalItem
                 {
                     Id = Guid.NewGuid(),
@@ -1615,8 +1616,8 @@ else
 
     private void Recalculate()
     {
-        var start = startDate ?? DateTime.Today;
-        var end = endDate ?? DateTime.Today.AddDays(1);
+        var start = startDate ?? PolishTimeZone.Today;
+        var end = endDate ?? PolishTimeZone.Today.AddDays(1);
         var days = Math.Max(1, (int)Math.Ceiling((end - start).TotalDays));
         var hours = editModel.HoursRented ?? 1;
         
@@ -1719,8 +1720,8 @@ else
         {
             await using var Db = await DbFactory.CreateDbContextAsync();
             Db.SetTenant(CurrentTenantId());
-            var sUtc = (startDate ?? DateTime.Today).Date;
-            var eUtc = (endDate ?? DateTime.Today.AddDays(1)).Date;
+            var sUtc = (startDate ?? PolishTimeZone.Today).Date;
+            var eUtc = (endDate ?? PolishTimeZone.Today.AddDays(1)).Date;
             sUtc = PolishTimeZone.ToUtc(sUtc);
             eUtc = PolishTimeZone.ToUtc(eUtc);
 
@@ -2324,14 +2325,15 @@ else
     {
         var parameters = new DialogParameters<MarkAsPaidDialog>
         {
-            { x => x.Rental, rental }
+            { x => x.Rental, rental },
+            { x => x.OnConfirmAsync, method => ApplyMarkAsPaidAsync(rental, method) }
         };
-        var dialog = await DialogService.ShowAsync<MarkAsPaidDialog>("Płatność", parameters,
+        await DialogService.ShowAsync<MarkAsPaidDialog>("Płatność", parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
-        var result = await dialog.Result;
-        if (result is null || result.Canceled) return;
-        if (result.Data is not string method) return;
+    }
 
+    private async Task ApplyMarkAsPaidAsync(Rental rental, string method)
+    {
         try
         {
             await using var Db = await DbFactory.CreateDbContextAsync();
@@ -2362,7 +2364,7 @@ else
             // Refresh list żeby chip "do zapłaty"→"opłacono" się odświeżył
             rentals = await Db.Rentals.Include(r => r.Items).Include(r => r.MarketplaceOrder).AsNoTracking()
                 .OrderByDescending(r => r.CreatedAtUtc).Take(200).ToListAsync();
-            StateHasChanged();
+            await InvokeAsync(StateHasChanged);
         }
         catch (Exception ex)
         {
@@ -2646,7 +2648,7 @@ else
         // konwersji — efekt: rental kończył się 2h za późno (Polska UTC+2 latem), a
         // RentalReminderService wysyłał SMS "kończy się o {godzina}" 2h za wcześnie niż
         // klient się spodziewał. Maciej zgłosił "Mamy 11:47 a przychodzi SMS że kończy się 10:00".
-        var newEndDate = DateTime.Now.AddDays(7);
+        var newEndDate = PolishTimeZone.Now.AddDays(7);
         endDate = newEndDate;
         editModel.EndDateUtc = PolishTimeZone.ToUtc(newEndDate);
 
@@ -2677,10 +2679,16 @@ else
     private async Task OpenNewCustomerFromRental()
     {
         var newCustomer = new Customer { Id = Guid.Empty, TenantId = CurrentTenantId() };
-        var parameters = new DialogParameters
+        var parameters = new DialogParameters<CustomerEditDialog>
         {
-            ["Customer"] = newCustomer,
-            ["IsNew"] = true
+            { x => x.Customer, newCustomer },
+            { x => x.IsNew, true },
+            { x => x.OnSaveAsync, async created =>
+                {
+                    await SaveCustomerFromRentalAsync(created, isNew: true);
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
         };
         var options = new DialogOptions
         {
@@ -2689,12 +2697,7 @@ else
             CloseOnEscapeKey = true,
             BackdropClick = false
         };
-        var dialog = await DialogService.ShowAsync<CustomerEditDialog>("Nowy klient", parameters, options);
-        var result = await dialog.Result;
-        if (result is { Canceled: false, Data: Customer created })
-        {
-            await SaveCustomerFromRentalAsync(created, isNew: true);
-        }
+        await DialogService.ShowAsync<CustomerEditDialog>("Nowy klient", parameters, options);
     }
 
     private async Task OpenEditCustomerFromRental()
@@ -2715,10 +2718,16 @@ else
             Tags = existing.Tags,
             CreatedAtUtc = existing.CreatedAtUtc
         };
-        var parameters = new DialogParameters
+        var parameters = new DialogParameters<CustomerEditDialog>
         {
-            ["Customer"] = clone,
-            ["IsNew"] = false
+            { x => x.Customer, clone },
+            { x => x.IsNew, false },
+            { x => x.OnSaveAsync, async updated =>
+                {
+                    await SaveCustomerFromRentalAsync(updated, isNew: false);
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
         };
         var options = new DialogOptions
         {
@@ -2727,12 +2736,7 @@ else
             CloseOnEscapeKey = true,
             BackdropClick = false
         };
-        var dialog = await DialogService.ShowAsync<CustomerEditDialog>("Edytuj klienta", parameters, options);
-        var result = await dialog.Result;
-        if (result is { Canceled: false, Data: Customer updated })
-        {
-            await SaveCustomerFromRentalAsync(updated, isNew: false);
-        }
+        await DialogService.ShowAsync<CustomerEditDialog>("Edytuj klienta", parameters, options);
     }
 
     private async Task SaveCustomerFromRentalAsync(Customer model, bool isNew)
@@ -2844,7 +2848,7 @@ else
             }
             else
             {
-                invoice = await InvoiceService.CreateForRentalAsync(rental.Id);
+                invoice = await InvoiceService.CreateForRentalAsync(rental.Id, CurrentTenantId());
                 Snackbar.Add($"Wystawiono fakturę {invoice.Number} ({invoice.GrossAmount:N2} zł brutto).", MudBlazor.Severity.Success);
             }
 

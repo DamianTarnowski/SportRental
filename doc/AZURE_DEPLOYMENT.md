@@ -1,207 +1,124 @@
-# Instrukcja publikowania aplikacji SportRentalHybrid na Azure
+# Wdrożenie na Microsoft Azure — SportRental (RentSpot)
 
-> **Ostatnia aktualizacja:** Styczeń 2026
+Instrukcja publikacji zunifikowanej aplikacji **SportRental** (`.NET 11` Blazor Web App) na **Azure App Service (Linux)**.
 
-## Przegląd architektury
-
-Projekt składa się z dwóch **aktywnych** aplikacji:
-1. **SportRental.Admin** - Blazor Server (panel administracyjny + **API dla klienta WASM**) → Azure App Service (`sradmin`)
-2. **SportRental.Client** - Blazor WASM (aplikacja kliencka) → Azure App Service (`srclient-blazor`)
-
-### Aktualne URL-e produkcyjne
-| Aplikacja | URL |
-|-----------|-----|
-| Admin Panel | https://sradmin.azurewebsites.net |
-| Client WASM | https://srclient-blazor.azurewebsites.net |
-
-### ⚠️ Wyłączone projekty
-- **SportRental.Api** - wyłączony, API hostowane w Admin
-- **SportRental.MediaStorage** - wyłączony, pliki w Azure Blob Storage
+> [!IMPORTANT]
+> Repo jest publiczne — w tym dokumencie używamy wyłącznie zastępczych nazw zasobów (`<APP_SERVICE_NAME>`, `<RESOURCE_GROUP>`, `<KEY_VAULT_NAME>`, `<POSTGRES_HOST>`). Konkretne nazwy zasobów produkcyjnych znajdują się wyłącznie w prywatnych notatkach utrzymaniowych.
 
 ---
 
-## 1. Publikacja Admin Panel (Blazor Server) na Azure App Service
+## Architektura wdrożeniowa (jeden proces Linux App Service)
 
-### Wymagania wstępne
-- Azure CLI zainstalowane i zalogowane (`az login`)
-- Istniejący App Service: `sradmin` w resource group `DefaultResourceGroup-PLC`
+Od czasu migracji na `.NET 11` i natywny **Blazor Web App** (`Static SSR` + `InteractiveAuto` + `InteractiveServer`), cała platforma wdrażana jest jako **pojedyncza aplikacja `SportRental.Admin` (`SportRental.dll`)** na **Azure App Service (Linux)**:
 
-### Kroki publikacji
+- **Jedna domena / jeden App Service:** obsługuje strony publiczne, marketplace klienta (`SportRental.Client` przez `InteractiveAuto`), panel administracyjny (`/dashboard`, `/admin/*`), SignalR (`/hubs/rentals`) oraz REST API (`/api/*`) — bez konieczności utrzymywania osobnego Azure Static Web Apps ani konfiguracji cross-origin CORS.
+- **Azure Key Vault + Managed Identity:** wszystkie sekrety produkcyjne pobierane są przy starcie przez `DefaultAzureCredential` (rola RBAC `Key Vault Secrets User`).
+- **Azure Database for PostgreSQL (Flexible Server):** automatyczne wykonanie migracji EF Core przy starcie aplikacji.
+- **Azure Blob Storage:** przechowywanie zdjęć produktów (warianty `w400`/`w800`/`w1280`), logotypów oraz dokumentów PDF.
+- **Trwałe klucze DataProtection:** zapisywane w `/home/data` na wolumenie App Service Linux, dzięki czemu sesje uwierzytelniania, tokeny OAuth (`enc:v1:...`) i podpisane linki PDF przetrwają restarty instancji.
+- **Reverse Proxy (`ForwardedHeadersMiddleware`):** aplikacja ufa nagłówkom `X-Forwarded-For` i `X-Forwarded-Proto` z sieci link-local Azure App Service (`169.254.0.0/16`) oraz sieci prywatnych.
 
-#### Krok 1: Build projektu
-```powershell
-dotnet build SportRental.Admin --no-restore
-```
-
-#### Krok 2: Publikacja do folderu
-```powershell
-dotnet publish SportRental.Admin -c Release -o ./publish/admin
-```
-
-#### Krok 3: Utworzenie archiwum ZIP
-```powershell
-Compress-Archive -Path "./publish/admin/*" -DestinationPath "./publish/admin.zip" -Force
-```
-
-#### Krok 4: Deploy na Azure App Service
-```powershell
-az webapp deployment source config-zip --resource-group DefaultResourceGroup-PLC --name sradmin --src ./publish/admin.zip
-```
-
-#### Krok 5: Restart aplikacji (opcjonalnie, dla pewności)
-```powershell
-az webapp restart --resource-group DefaultResourceGroup-PLC --name sradmin
-```
-
-### Pełna komenda jednolinijkowa
-```powershell
-dotnet publish SportRental.Admin -c Release -o ./publish/admin; Compress-Archive -Path "./publish/admin/*" -DestinationPath "./publish/admin.zip" -Force; az webapp deployment source config-zip --resource-group DefaultResourceGroup-PLC --name sradmin --src ./publish/admin.zip
-```
-
-### URL po deploy
-- **Produkcja:** https://sradmin.azurewebsites.net
+> [!WARNING]
+> Starszy hosting Windows App Service oraz osobny hosting klienta na Azure Static Web Apps są **wycofane (deprecated)** — nie należy do nich publikować. Nie używamy również GitHub Actions; źródłem prawdy do wdrożenia jest lokalna gałąź `main` po zielonej weryfikacji bramki jakości.
 
 ---
 
-## 2. Publikacja Client (Blazor WASM) na Azure Static Web Apps
+## Wymagana konfiguracja Azure App Service (Linux)
 
-### Wymagania wstępne
-- Azure Static Web Apps CLI: `npm install -g @azure/static-web-apps-cli`
-- Istniejąca Static Web App: `srclient-wasm`
-- Deployment token (zapisany w `secrets/azure-secrets.json`)
+### 1. Zmienne aplikacyjne (`App Settings`)
+W panelu Azure App Service → *Environment variables* ustaw wyłącznie wskaźniki konfiguracyjne (bez sekretów!):
 
-### Kroki publikacji
-
-#### Krok 1: Build projektu
-```powershell
-dotnet build SportRental.Client --no-restore
+```bash
+az webapp config appsettings set \
+  --resource-group "<RESOURCE_GROUP>" \
+  --name "<APP_SERVICE_NAME>" \
+  --settings \
+    "ASPNETCORE_ENVIRONMENT=Production" \
+    "KeyVault__Url=https://<KEY_VAULT_NAME>.vault.azure.net/" \
+    "Storage__Provider=AzureBlob" \
+    "DataProtection__KeysDirectory=/home/data/dpkeys" \
+    "WEBSITES_ENABLE_APP_SERVICE_STORAGE=true"
 ```
 
-#### Krok 2: Publikacja do folderu
-```powershell
-dotnet publish SportRental.Client -c Release -o ./publish/client
+Włącz również obsługę **WebSockets** (wymagane dla obwodów Blazor `InteractiveServer` / `InteractiveAuto` oraz huba SignalR `/hubs/rentals`) oraz `HTTPS Only`:
+
+```bash
+az webapp config set \
+  --resource-group "<RESOURCE_GROUP>" \
+  --name "<APP_SERVICE_NAME>" \
+  --web-sockets-enabled true \
+  --always-on true
+
+az webapp update \
+  --resource-group "<RESOURCE_GROUP>" \
+  --name "<APP_SERVICE_NAME>" \
+  --https-only true
 ```
 
-#### Krok 3: Deploy na Azure Static Web Apps
-```powershell
-swa deploy ./publish/client/wwwroot --deployment-token <TOKEN> --env production
+### 2. Uprawnienia Managed Identity do Azure Key Vault
+```bash
+az webapp identity assign \
+  --resource-group "<RESOURCE_GROUP>" \
+  --name "<APP_SERVICE_NAME>"
+
+PRINCIPAL_ID=$(az webapp identity show \
+  --resource-group "<RESOURCE_GROUP>" \
+  --name "<APP_SERVICE_NAME>" \
+  --query principalId -o tsv)
+
+az role assignment create \
+  --role "Key Vault Secrets User" \
+  --assignee "$PRINCIPAL_ID" \
+  --scope "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/<RESOURCE_GROUP>/providers/Microsoft.KeyVault/vaults/<KEY_VAULT_NAME>"
 ```
 
-### Pobranie deployment token (jeśli nie masz)
-```powershell
-az staticwebapp secrets list --name srclient-wasm --resource-group DefaultResourceGroup-PLC --query "properties.apiKey" -o tsv
-```
-
-### Pełna komenda jednolinijkowa
-```powershell
-dotnet publish SportRental.Client -c Release -o ./publish/client; swa deploy ./publish/client/wwwroot --deployment-token <TOKEN> --env production
-```
-
-### URL po deploy
-- **Produkcja:** https://nice-tree-0359d8403.3.azurestaticapps.net
+### 3. Wymagane sekrety w Azure Key Vault
+- `ConnectionStrings--DefaultConnection` — połączenie do Azure Database for PostgreSQL (`SSL Mode=Require`).
+- `Storage--AzureBlob--ConnectionString` — konto Azure Blob Storage.
+- `Jwt--SigningKey` — losowy klucz podpisu JWT (min. 256 bitów).
+- `Stripe--SecretKey`, `Stripe--PublishableKey`, `Stripe--WebhookSecret` — klucze bramki płatniczej Stripe.
+- `Email--Smtp--Host`, `Email--Smtp--Port`, `Email--Smtp--Username`, `Email--Smtp--Password`, `Email--Smtp--Enabled`.
+- `Sms--SmsApi--ApiToken` (gdy `Sms:Provider=SmsApi`).
+- Klucze dostawcy modeli AI (`Ziarno`) oraz opcjonalnie `GoogleCalendar--ClientId` / `GoogleCalendar--ClientSecret`.
 
 ---
 
-## 3. Publikacja obu aplikacji naraz
+## Procedura publikacji (`linux-x64`, `--self-contained false`)
+
+Publikację wykonujemy z czystego stanu lokalnej gałęzi `main` po przejściu pełnej bramki `kombajn gate`:
 
 ```powershell
-# Admin
-dotnet publish SportRental.Admin -c Release -o ./publish/admin
-Compress-Archive -Path "./publish/admin/*" -DestinationPath "./publish/admin.zip" -Force
-az webapp deployment source config-zip --resource-group DefaultResourceGroup-PLC --name sradmin --src ./publish/admin.zip
+# 1. Publikacja zunifikowanego hosta (zawiera skompilowane zasoby SportRental.Client WebAssembly)
+Remove-Item "./publish/linux" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item "./publish/app.zip" -Force -ErrorAction SilentlyContinue
 
-# Client
-dotnet publish SportRental.Client -c Release -o ./publish/client
-swa deploy ./publish/client/wwwroot --deployment-token <TOKEN> --env production
+dotnet publish SportRental.Admin/SportRental.Admin.csproj `
+  -c Release `
+  --runtime linux-x64 `
+  --self-contained false `
+  -o ./publish/linux
+
+# 2. Spakowanie paczki wdrożeniowej
+Compress-Archive -Path "./publish/linux/*" -DestinationPath "./publish/app.zip" -Force
+
+# 3. Wdrożenie na Azure App Service (Linux) z wyczyszczeniem poprzednich plików
+az webapp deploy `
+  --resource-group "<RESOURCE_GROUP>" `
+  --name "<APP_SERVICE_NAME>" `
+  --src-path ./publish/app.zip `
+  --type zip `
+  --clean true
 ```
 
 ---
 
-## 4. Konfiguracja Azure (już wykonana)
+## Weryfikacja po wdrożeniu (Smoke Check)
 
-### App Service (sradmin)
-| Parametr | Wartość |
-|----------|---------|
-| Plan | `sportrental-free` (F1 Free) |
-| Region | Poland Central |
-| Runtime | .NET 10 |
-
-### Connection String w Azure Portal
-- **Name:** `DefaultConnection`
-- **Value:** Zobacz `secrets/azure-secrets.json`
-- **Type:** `Custom`
-
-### Static Web App (srclient-wasm)
-| Parametr | Wartość |
-|----------|---------|
-| Plan | Free |
-| Region | West Europe (CDN) |
-
-### Plik konfiguracyjny SWA
-`SportRental.Client/wwwroot/staticwebapp.config.json`:
-```json
-{
-  "navigationFallback": {
-    "rewrite": "/index.html",
-    "exclude": ["/css/*", "/js/*", "/_framework/*", "/images/*", "/*.json"]
-  }
-}
-```
-
-### CORS (w sradmin)
-Skonfigurowany dla Static Web App:
-- `https://nice-tree-0359d8403.3.azurestaticapps.net`
-
----
-
-## 5. Troubleshooting
-
-### Problem: Aplikacja nie startuje po deploy
-```powershell
-# Sprawdź logi
-az webapp log tail --resource-group DefaultResourceGroup-PLC --name sradmin
-
-# Restart
-az webapp restart --resource-group DefaultResourceGroup-PLC --name sradmin
-```
-
-### Problem: 500 Internal Server Error
-- Sprawdź czy connection string jest ustawiony w Azure Portal
-- Sprawdź czy Key Vault ma właściwe uprawnienia (Managed Identity)
-
-### Problem: CORS błędy na kliencie
-```powershell
-az webapp cors add --resource-group DefaultResourceGroup-PLC --name sradmin --allowed-origins "https://nice-tree-0359d8403.3.azurestaticapps.net"
-```
-
-### Problem: Static Web App zwraca 404
-- Upewnij się że `staticwebapp.config.json` jest w `wwwroot`
-- Sprawdź czy publikujesz z `./publish/client/wwwroot` (nie `./publish/client`)
-
----
-
-## 6. Zasoby Azure
-
-| Zasób | Nazwa | Resource Group |
-|-------|-------|----------------|
-| App Service (Admin) | `sradmin` | `DefaultResourceGroup-PLC` |
-| App Service Plan | `sportrental-free` | `DefaultResourceGroup-PLC` |
-| Static Web App (Client) | `srclient-wasm` | `DefaultResourceGroup-PLC` |
-| PostgreSQL | `eduedu.postgres.database.azure.com` | - |
-| Database | `sr` | - |
-| Key Vault | `vault2127` | `DefaultResourceGroup-PLC` |
-
----
-
-## 7. Sekrety
-
-Wszystkie sekrety są w folderze `secrets/` (gitignored):
-- `secrets/azure-secrets.json` - pełna konfiguracja
-- `secrets/README.md` - opis
-
-**NIE COMMITUJ SEKRETÓW DO GITA!**
-
-
-
-
-
+1. `GET https://<TWOJA_DOMENA>/health` → status `200 Healthy`.
+2. `GET https://<TWOJA_DOMENA>/home` oraz `/products` → poprawne ładowanie arkuszy DS v2, obrazów i przełączenie komponentów `InteractiveAuto` bez błędów w konsoli przeglądarki.
+3. `GET https://<TWOJA_DOMENA>/robots.txt` oraz `/sitemap.xml` → poprawne odpowiedzi `200 OK`.
+4. Logowanie partnera pod `/Account/Login` → dostęp do `/dashboard` i nawiązanie połączenia WebSocket SignalR.
+5. Podgląd strumienia logów w razie diagnostyki:
+   ```bash
+   az webapp log tail --resource-group "<RESOURCE_GROUP>" --name "<APP_SERVICE_NAME>"
+   ```

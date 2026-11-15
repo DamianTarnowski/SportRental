@@ -1,9 +1,14 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 <!DOCTYPE html>
 <html lang="pl">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="RentSpot — ogólnopolska platforma rezerwacji sprzętu sportowego online: rowery, narty, snowboard, kajaki i deski SUP." />
+    <meta property="og:site_name" content="RentSpot" />
+    <meta property="og:locale" content="pl_PL" />
+    <meta property="og:type" content="website" />
     <title>RentSpot</title>
     <base href="/" />
     <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
@@ -11,7 +16,7 @@
     <link rel="stylesheet" href="@Assets["SportRental.styles.css"]" />
     <link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css" />
     <!-- RentSpot Design System v2 — Coral Energy. Tokens (kolory, type, spacing, fonts) ładujemy
-         przed legacy CSS żeby custom properties --rs-* były dostępne wszędzie. fonts.css ma @font-face
+         przed legacy CSS żeby custom properties --rs-* były dostępne wszędzie. fonts.css ma @@font-face
          z self-hosted Outfit Variable + IBM Plex Mono + Material Icons Round. -->
     <link rel="stylesheet" href="@Assets["css/ds/styles.css"]" />
     <link rel="stylesheet" href="@Assets["css/tailwind.css"]" />
@@ -26,16 +31,13 @@
     <link rel="stylesheet" href="@Assets["css/ds/overrides.css"]" />
     <link rel="stylesheet" href="@Assets["css/ds/client-overrides.css"]" />
     <link rel="stylesheet" href="@Assets["css/ds/client-tailwind-brand.css"]" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/croppie/2.6.5/croppie.min.css" />
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <link rel="stylesheet" href="@Assets["lib/croppie/croppie.min.css"]" />
+    <link rel="stylesheet" href="@Assets["lib/leaflet/leaflet.css"]" />
     <ImportMap />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="alternate icon" type="image/png" href="favicon.png" />
-    <script src="/js/browser-fetch.js"></script>
-    <script src="/js/barcode-scanner.js"></script>
-    @* Synchroniczne ustawienie data-theme przed Blazor boot żeby uniknąć
-       Flash Of Unstyled Content (FOUC). InteractiveThemeProvider potem dogania state. *@
     <script>
+        window.__rsOfflineTiles = @((Configuration.GetValue<bool>("Kombajn:OfflineMapTiles") || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KOMBAJN_RUN_ID"))) ? "true" : "false");
         (function () {
             try {
                 var dark = localStorage.getItem('rs-theme-dark') === '1';
@@ -46,6 +48,8 @@
             } catch (e) { /* prywatność / starsze przeglądarki */ }
         })();
     </script>
+    <script src="/js/browser-fetch.js"></script>
+    <script src="@Assets["js/barcode-scanner.js"]"></script>
     <HeadOutlet />
 </head>
 
@@ -55,15 +59,15 @@
     </div>
     <script src="_framework/blazor.web.js"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/croppie/2.6.5/croppie.min.js"></script>
-    <script src="/js/image-cropper.js"></script>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="/js/leaflet-interop.js"></script>
-    <script src="/js/leaflet-map.js"></script>
-    <script src="/js/mobile-detection.js"></script>
-    <script src="/js/home-layout.js"></script>
-    <script src="/js/fileUpload.js"></script>
-    <script src="/js/realtime-voice.js"></script>
+    <script src="@Assets["lib/croppie/croppie.min.js"]"></script>
+    <script src="@Assets["js/image-cropper.js"]"></script>
+    <script src="@Assets["lib/leaflet/leaflet.js"]"></script>
+    <script src="@Assets["js/leaflet-interop.js"]"></script>
+    <script src="@Assets["js/leaflet-map.js"]"></script>
+    <script src="@Assets["js/mobile-detection.js"]"></script>
+    <script src="@Assets["js/home-layout.js"]"></script>
+    <script src="@Assets["js/fileUpload.js"]"></script>
+    <script src="@Assets["js/realtime-voice.js"]"></script>
 </body>
 
 </html>
