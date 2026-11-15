@@ -1,8 +1,10 @@
 @page "/admin/super"
+@page "/admin/superadmin"
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "SuperAdmin")]
 
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject NavigationManager Navigation
@@ -17,7 +19,7 @@
             <MudStack Row="true" Class="mud-align-center" Spacing="3">
                 <MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" />
                 <div>
-                    <MudText Typo="Typo.h4" Style="font-weight: 700;">Panel SuperAdministratora</MudText>
+                    <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Panel SuperAdministratora</MudText>
                     <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Zarządzaj wypożyczalniami i zaproszeniami</MudText>
                 </div>
             </MudStack>
@@ -204,6 +206,7 @@
                     <MudGrid Spacing="3">
                         @foreach (var tenant in tenants)
                         {
+                            var isActiveTenant = _currentTenantId == tenant.Id;
                             <MudItem xs="12" md="6" lg="4">
                                 <MudCard Elevation="0" Outlined="true" Style="border-radius: 14px;">
                                     <MudCardContent>
@@ -211,18 +214,24 @@
                                             <MudStack Row="true" Class="mud-align-center" Spacing="2">
                                                 @if (!string.IsNullOrEmpty(tenant.LogoUrl))
                                                 {
-                                                    <MudAvatar Size="Size.Large">
-                                                        <MudImage Src="@tenant.LogoUrl" />
+                                                    <MudAvatar Size="Size.Large" aria-hidden="true">
+                                                        <MudImage Src="@tenant.LogoUrl" Alt="@($"Logo {tenant.Name}")" />
                                                     </MudAvatar>
                                                 }
                                                 else
                                                 {
-                                                    <MudAvatar Size="Size.Large" Color="Color.Primary">
+                                                    <MudAvatar Size="Size.Large" Color="Color.Primary" aria-hidden="true">
                                                         <MudIcon Icon="@Icons.Material.Filled.Store" />
                                                     </MudAvatar>
                                                 }
-                                                <div>
-                                                    <MudText Typo="Typo.h6" Style="font-weight: 600;">@tenant.Name</MudText>
+                                                <div class="flex-1">
+                                                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                                                        <MudText Typo="Typo.h6" Style="font-weight: 600;">@tenant.Name</MudText>
+                                                        @if (isActiveTenant)
+                                                        {
+                                                            <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">Aktywna</MudChip>
+                                                        }
+                                                    </MudStack>
                                                     <MudText Typo="Typo.caption" Color="Color.Secondary">
                                                         ID: @tenant.Id.ToString()[..8]...
                                                     </MudText>
@@ -253,12 +262,17 @@
                                         </MudStack>
                                     </MudCardContent>
                                     <MudCardActions>
-                                        <MudButton Variant="Variant.Text"
-                                                   Color="Color.Primary"
-                                                   StartIcon="@Icons.Material.Filled.ManageAccounts"
-                                                   OnClick="() => ManageTenant(tenant)">
-                                            Zarządzaj
-                                        </MudButton>
+                                        <form action="/Account/SuperAdminSwitchTenant" method="post" style="display:inline;">
+                                            <AntiforgeryToken />
+                                            <input type="hidden" name="tenantId" value="@tenant.Id" />
+                                            <input type="hidden" name="returnUrl" value="/dashboard" />
+                                            <MudButton ButtonType="ButtonType.Submit"
+                                                       Variant="@(isActiveTenant ? Variant.Outlined : Variant.Text)"
+                                                       Color="Color.Primary"
+                                                       StartIcon="@Icons.Material.Filled.ManageAccounts">
+                                                @(isActiveTenant ? "Otwórz pulpit" : "Zarządzaj")
+                                            </MudButton>
+                                        </form>
                                     </MudCardActions>
                                 </MudCard>
                             </MudItem>
@@ -315,6 +329,7 @@
     private List<Tenant>? tenants;
     private List<UserWithRoles>? users;
     private Dictionary<Guid, TenantStats> tenantStats = new();
+    private Guid? _currentTenantId;
 
     private string newInviteEmail = "";
     private string newInviteTenantName = "";
@@ -324,6 +339,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _currentTenantId = TenantProvider.GetCurrentTenantId();
         await LoadAll();
     }
 
@@ -335,6 +351,7 @@
     private async Task LoadInvitations()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
+        db.EnableSystemCrossTenantAccess();
         invitations = await db.TenantInvitations
             .AsNoTracking()
             .OrderByDescending(i => i.CreatedAtUtc)
@@ -345,6 +362,7 @@
     private async Task LoadTenants()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
+        db.EnableSystemCrossTenantAccess();
         tenants = await db.Tenants.AsNoTracking().OrderByDescending(t => t.CreatedAtUtc).ToListAsync();
 
         var productCounts = await db.Products.IgnoreQueryFilters()
@@ -375,6 +393,7 @@
     private async Task LoadUsers()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
+        db.EnableSystemCrossTenantAccess();
         var allUsers = await db.Users.AsNoTracking().ToListAsync();
         var userRoles = await db.UserRoles.AsNoTracking().ToListAsync();
         var roles = await db.Roles.AsNoTracking().ToListAsync();
@@ -404,6 +423,7 @@
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
+            db.EnableSystemCrossTenantAccess();
 
             var normalizedEmail = newInviteEmail.Trim().ToLowerInvariant();
             var existing = await db.TenantInvitations
@@ -465,7 +485,7 @@
         .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
         .header {{ background: #1B2350; color: white; padding: 28px; border-radius: 12px 12px 0 0; text-align: center; }}
         .content {{ background: #f8fafc; padding: 28px; border-radius: 0 0 12px 12px; border: 1px solid #e2e8f0; border-top: none; }}
-        .button {{ display: inline-block; background: #E04850; color: white; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; margin: 20px 0; }}
+        .button {{ display: inline-block; background: #C83645; color: white; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; margin: 20px 0; }}
         .footer {{ text-align: center; color: #6b7280; font-size: 12px; margin-top: 20px; }}
     </style>
 </head>
@@ -555,6 +575,7 @@
         if (confirm != true) return;
 
         await using var db = await DbFactory.CreateDbContextAsync();
+        db.EnableSystemCrossTenantAccess();
         var toDelete = await db.TenantInvitations.FindAsync(invitation.Id);
         if (toDelete != null)
         {
@@ -563,11 +584,6 @@
             await LoadInvitations();
             Snackbar.Add("Zaproszenie usunięte", Severity.Success);
         }
-    }
-
-    private void ManageTenant(Tenant tenant)
-    {
-        Snackbar.Add($"Zarządzanie wypożyczalnią: {tenant.Name} - funkcja w przygotowaniu", Severity.Info);
     }
 
     private static string GenerateToken()

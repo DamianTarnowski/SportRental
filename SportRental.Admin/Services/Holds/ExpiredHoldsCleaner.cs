@@ -18,32 +18,68 @@ namespace SportRental.Admin.Services.Holds
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            while (!stoppingToken.IsCancellationRequested)
+            try
             {
-                try
+                while (!stoppingToken.IsCancellationRequested)
                 {
-                    using var scope = _scopeFactory.CreateScope();
-                    var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
-                    await using var db = await dbFactory.CreateDbContextAsync(stoppingToken);
-                    db.EnableSystemCrossTenantAccess();
-                    var now = DateTime.UtcNow;
-                    var expired = await db.ReservationHolds
-                        .Where(h => h.ExpiresAtUtc <= now)
-                        .ToListAsync(stoppingToken);
-                    if (expired.Count > 0)
+                    try
                     {
-                        db.ReservationHolds.RemoveRange(expired);
-                        await db.SaveChangesAsync(stoppingToken);
-                        _logger.LogInformation("ExpiredHoldsCleaner: removed {Count} holds", expired.Count);
+                        await CleanExpiredHoldsOnceAsync(stoppingToken);
                     }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "ExpiredHoldsCleaner error");
-                }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "ExpiredHoldsCleaner error");
+                    }
 
-                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+                    await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+                }
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // Normalne zamknięcie hosta
+            }
+        }
+
+        internal async Task<int> CleanExpiredHoldsOnceAsync(CancellationToken ct)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            db.EnableSystemCrossTenantAccess();
+            var now = DateTime.UtcNow;
+
+            int deletedCount;
+            if (db.Database.IsRelational())
+            {
+                deletedCount = await db.ReservationHolds
+                    .IgnoreQueryFilters()
+                    .Where(h => h.ExpiresAtUtc <= now)
+                    .ExecuteDeleteAsync(ct);
+            }
+            else
+            {
+                var expired = await db.ReservationHolds
+                    .IgnoreQueryFilters()
+                    .Where(h => h.ExpiresAtUtc <= now)
+                    .ToListAsync(ct);
+                deletedCount = expired.Count;
+                if (deletedCount > 0)
+                {
+                    db.ReservationHolds.RemoveRange(expired);
+                    await db.SaveChangesAsync(ct);
+                }
+            }
+
+            if (deletedCount > 0)
+            {
+                _logger.LogInformation("ExpiredHoldsCleaner: removed {Count} holds", deletedCount);
+            }
+
+            return deletedCount;
         }
     }
 }

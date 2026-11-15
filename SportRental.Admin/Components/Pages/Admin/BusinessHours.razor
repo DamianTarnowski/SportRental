@@ -9,12 +9,12 @@
 
 <PageTitle>Godziny pracy — RentSpot</PageTitle>
 
-<MudContainer MaxWidth="MaxWidth.Medium" Class="mt-4">
+<MudContainer MaxWidth="MaxWidth.Medium" Class="mt-4 mb-8">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
             <MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Large" />
             <div>
-                <MudText Typo="Typo.h4" Style="font-weight: 700;">Godziny pracy wypożyczalni</MudText>
+                <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Godziny pracy wypożyczalni</MudText>
                 <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
                     Klient nie wybierze rezerwacji poza godzinami otwarcia (domyślnie 8:00–20:00 codziennie)
                 </MudText>
@@ -28,7 +28,6 @@
     }
     else
     {
-        @* Presety (Maciej): lato, zima, 7 dni — jednoklik wypełnia wszystkie dni *@
         <MudStack Row="true" Spacing="1" Class="mb-3" Wrap="Wrap.Wrap">
             <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mr-2 align-self-center">Gotowiec:</MudText>
             <MudButton Variant="Variant.Outlined" Size="Size.Small"
@@ -53,11 +52,11 @@
             </MudButton>
         </MudStack>
 
-        <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
+        <MudPaper Class="pa-4 mb-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
             <MudTable Items="@_days" Hover="true" Dense="true" Bordered="false" Elevation="0">
                 <HeaderContent>
                     <MudTh>Dzień tygodnia</MudTh>
-                    <MudTh Style="width: 100px">Zamknięte</MudTh>
+                    <MudTh Style="width: 120px">Zamknięte</MudTh>
                     <MudTh>Od</MudTh>
                     <MudTh>Do</MudTh>
                 </HeaderContent>
@@ -66,6 +65,9 @@
                     <MudTd DataLabel="Zamknięte">
                         <MudCheckBox T="bool" Value="row.IsClosed"
                                      ValueChanged="@(v => OnClosedChanged(row, v))"
+                                     Label="@(row.IsClosed ? "Tak" : "Nie")"
+                                     aria-label="@($"Zamknięte w dzień: {DayLabel(row.DayOfWeek)}")"
+                                     Dense="true"
                                      Color="Color.Primary" />
                     </MudTd>
                     <MudTd DataLabel="Od">
@@ -73,7 +75,8 @@
                         {
                             <MudTimePicker Time="@TimeSpanFrom(row.OpenFrom)"
                                            TimeChanged="@(t => row.OpenFrom = TimeOnlyFrom(t))"
-                                           AmPm="false" Editable="true" />
+                                           Label="@($"Godzina otwarcia ({DayLabel(row.DayOfWeek)})")"
+                                           AmPm="false" Editable="true" Margin="Margin.Dense" />
                         }
                         else
                         {
@@ -85,7 +88,8 @@
                         {
                             <MudTimePicker Time="@TimeSpanFrom(row.OpenTo)"
                                            TimeChanged="@(t => row.OpenTo = TimeOnlyFrom(t))"
-                                           AmPm="false" Editable="true" />
+                                           Label="@($"Godzina zamknięcia ({DayLabel(row.DayOfWeek)})")"
+                                           AmPm="false" Editable="true" Margin="Margin.Dense" />
                         }
                         else
                         {
@@ -97,13 +101,125 @@
 
             <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mt-4">
                 <MudText Typo="Typo.caption" Color="Color.Secondary">
-                    Strefa czasowa: Europe/Warsaw. Wyjątki na konkretne daty (święta) — wkrótce.
+                    Strefa czasowa: Europe/Warsaw.
                 </MudText>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.Save"
                            OnClick="SaveAsync" Disabled="@_saving">
-                    @(_saving ? "Zapisywanie…" : "Zapisz")
+                    @(_saving ? "Zapisywanie…" : "Zapisz harmonogram")
                 </MudButton>
+            </MudStack>
+        </MudPaper>
+
+        <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;" data-testid="business-hours-exceptions-card">
+            <MudStack Spacing="3">
+                <div>
+                    <MudText Typo="Typo.h6" HtmlTag="h2" Style="font-weight: 700;">Wyjątki i dni świąteczne</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Zdefiniuj dni wolne, święta lub niestandardowe godziny pracy dla konkretnej daty. Wyjątki są automatycznie egzekwowane przy rezerwacji i widoczne dla klientów na wizytówce wypożyczalni.
+                    </MudText>
+                </div>
+
+                <MudGrid Spacing="2" Class="mud-align-center">
+                    <MudItem xs="12" sm="4">
+                        <MudDatePicker @bind-Date="_newExceptionDate"
+                                       Label="Data wyjątku"
+                                       DateFormat="dd.MM.yyyy"
+                                       Variant="Variant.Outlined"
+                                       Margin="Margin.Dense"
+                                       Editable="true" />
+                    </MudItem>
+                    <MudItem xs="12" sm="4">
+                        <MudCheckBox T="bool"
+                                     @bind-Value="_newExceptionClosed"
+                                     Label="Zamknięte cały dzień"
+                                     Color="Color.Primary" />
+                    </MudItem>
+                    <MudItem xs="12" sm="4">
+                        <MudTextField @bind-Value="_newExceptionReason"
+                                      Label="Powód (opcjonalnie)"
+                                      Placeholder="np. Święto Państwowe, Inwentaryzacja"
+                                      Immediate="true"
+                                      MaxLength="200"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" />
+                    </MudItem>
+                    @if (!_newExceptionClosed)
+                    {
+                        <MudItem xs="6" sm="4">
+                            <MudTimePicker @bind-Time="_newExceptionOpen"
+                                           Label="Otwarte od"
+                                           AmPm="false"
+                                           Editable="true"
+                                           Variant="Variant.Outlined"
+                                           Margin="Margin.Dense" />
+                        </MudItem>
+                        <MudItem xs="6" sm="4">
+                            <MudTimePicker @bind-Time="_newExceptionClose"
+                                           Label="Otwarte do"
+                                           AmPm="false"
+                                           Editable="true"
+                                           Variant="Variant.Outlined"
+                                           Margin="Margin.Dense" />
+                        </MudItem>
+                    }
+                    <MudItem xs="12" Class="d-flex justify-end">
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.EventBusy"
+                                   OnClick="AddOrUpdateExceptionAsync"
+                                   Disabled="@_savingException"
+                                   data-testid="add-business-hours-exception">
+                            @(_savingException ? "Zapisywanie…" : "Zapisz wyjątek")
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+
+                @if (_exceptions.Count == 0)
+                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">
+                        Brak zdefiniowanych wyjątków kalendarzowych. Obowiązuje standardowy harmonogram tygodniowy.
+                    </MudAlert>
+                }
+                else
+                {
+                    <MudTable Items="@_exceptions" Hover="true" Dense="true" Elevation="0">
+                        <HeaderContent>
+                            <MudTh>Data</MudTh>
+                            <MudTh>Tryb pracy</MudTh>
+                            <MudTh>Powód</MudTh>
+                            <MudTh Style="width: 80px; text-align: right;">Akcje</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="ex">
+                            <MudTd DataLabel="Data" Style="font-weight: 600;">@ex.Date.ToString("dd.MM.yyyy")</MudTd>
+                            <MudTd DataLabel="Tryb pracy">
+                                @if (ex.IsClosed)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Filled">Zamknięte</MudChip>
+                                }
+                                else if (ex.CustomOpen.HasValue && ex.CustomClose.HasValue)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Filled">
+                                        @($"{ex.CustomOpen.Value:HH\\:mm}–{ex.CustomClose.Value:HH\\:mm}")
+                                    </MudChip>
+                                }
+                                else
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">Otwarte cały dzień</MudChip>
+                                }
+                            </MudTd>
+                            <MudTd DataLabel="Powód">@(string.IsNullOrWhiteSpace(ex.Reason) ? "—" : ex.Reason)</MudTd>
+                            <MudTd DataLabel="Akcje" Style="text-align: right;">
+                                <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
+                                               Color="Color.Error"
+                                               Size="Size.Small"
+                                               title="Usuń wyjątek"
+                                               aria-label="@($"Usuń wyjątek z dnia {ex.Date:dd.MM.yyyy}")"
+                                               OnClick="@(() => DeleteExceptionAsync(ex))" />
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
             </MudStack>
         </MudPaper>
     }
@@ -112,7 +228,15 @@
 @code {
     private bool _loading = true;
     private bool _saving;
+    private bool _savingException;
     private List<DayRow> _days = new();
+    private List<BusinessHoursException> _exceptions = new();
+
+    private DateTime? _newExceptionDate = PolishTimeZone.Today.AddDays(1);
+    private bool _newExceptionClosed = true;
+    private TimeSpan? _newExceptionOpen = new TimeSpan(10, 0, 0);
+    private TimeSpan? _newExceptionClose = new TimeSpan(16, 0, 0);
+    private string? _newExceptionReason;
 
     private static readonly DayOfWeek[] WeekOrder = new[]
     {
@@ -133,7 +257,7 @@
         try
         {
             var tenantId = TenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (tenantId == null || tenantId.Value == Guid.Empty)
             {
                 Snackbar.Add("Brak kontekstu tenanta. Wybierz wypożyczalnię.", Severity.Warning);
                 _loading = false;
@@ -152,6 +276,8 @@
                     OpenTo = d?.OpenTo ?? new TimeOnly(20, 0)
                 };
             }).ToList();
+
+            _exceptions = await HoursService.ListExceptionsAsync(tenantId.Value);
         }
         catch (Exception ex)
         {
@@ -192,18 +318,17 @@
                 d.OpenTo = new TimeOnly(toHour, 0);
             }
         }
-        Snackbar.Add("Gotowiec zastosowany — kliknij Zapisz aby utrwalić.", Severity.Info);
+        Snackbar.Add("Gotowiec zastosowany — kliknij Zapisz harmonogram, aby utrwalić.", Severity.Info);
     }
 
     private async Task SaveAsync()
     {
         var tenantId = TenantProvider.GetCurrentTenantId();
-        if (tenantId == null) return;
+        if (tenantId == null || tenantId.Value == Guid.Empty) return;
 
         _saving = true;
         try
         {
-            // Walidacja: from < to dla otwartych
             foreach (var d in _days.Where(x => !x.IsClosed))
             {
                 if (!d.OpenFrom.HasValue || !d.OpenTo.HasValue || d.OpenFrom >= d.OpenTo)
@@ -214,7 +339,7 @@
                 }
             }
 
-            var days = _days.Select(d => new SportRental.Infrastructure.Domain.BusinessHoursDay
+            var days = _days.Select(d => new BusinessHoursDay
             {
                 DayOfWeek = d.DayOfWeek,
                 IsClosed = d.IsClosed,
@@ -233,6 +358,73 @@
         finally
         {
             _saving = false;
+        }
+    }
+
+    private async Task AddOrUpdateExceptionAsync()
+    {
+        var tenantId = TenantProvider.GetCurrentTenantId();
+        if (tenantId == null || tenantId.Value == Guid.Empty) return;
+
+        if (!_newExceptionDate.HasValue)
+        {
+            Snackbar.Add("Wybierz datę wyjątku.", Severity.Warning);
+            return;
+        }
+
+        if (!_newExceptionClosed)
+        {
+            if (!_newExceptionOpen.HasValue || !_newExceptionClose.HasValue || _newExceptionOpen.Value >= _newExceptionClose.Value)
+            {
+                Snackbar.Add("Dla zmienionych godzin otwarcia podaj zakres Od < Do.", Severity.Warning);
+                return;
+            }
+        }
+
+        _savingException = true;
+        try
+        {
+            var entry = new BusinessHoursException
+            {
+                TenantId = tenantId.Value,
+                Date = DateOnly.FromDateTime(_newExceptionDate.Value),
+                IsClosed = _newExceptionClosed,
+                CustomOpen = _newExceptionClosed ? null : TimeOnlyFrom(_newExceptionOpen),
+                CustomClose = _newExceptionClosed ? null : TimeOnlyFrom(_newExceptionClose),
+                Reason = _newExceptionReason
+            };
+
+            await HoursService.UpsertExceptionAsync(entry);
+            _exceptions = await HoursService.ListExceptionsAsync(tenantId.Value);
+            _newExceptionReason = null;
+            Snackbar.Add($"Zapisano wyjątek na dzień {entry.Date:dd.MM.yyyy}.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to save business hours exception");
+            Snackbar.Add($"Błąd zapisu wyjątku: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _savingException = false;
+        }
+    }
+
+    private async Task DeleteExceptionAsync(BusinessHoursException exRow)
+    {
+        var tenantId = TenantProvider.GetCurrentTenantId();
+        if (tenantId == null || tenantId.Value == Guid.Empty) return;
+
+        try
+        {
+            await HoursService.DeleteExceptionAsync(tenantId.Value, exRow.Id);
+            _exceptions = await HoursService.ListExceptionsAsync(tenantId.Value);
+            Snackbar.Add($"Usunięto wyjątek z dnia {exRow.Date:dd.MM.yyyy}.", Severity.Info);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to delete business hours exception {ExceptionId}", exRow.Id);
+            Snackbar.Add($"Błąd usuwania wyjątku: {ex.Message}", Severity.Error);
         }
     }
 

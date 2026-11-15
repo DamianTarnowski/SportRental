@@ -150,7 +150,7 @@
                                                 @loc.City@((!string.IsNullOrEmpty(loc.City) && !string.IsNullOrEmpty(loc.Voivodeship)) ? ", " : "")@loc.Voivodeship
                                              </MudText>
                                          }
-                                         <MudText Typo="Typo.caption" Style="color:#8f2429; font-weight:700;">
+                                         <MudText Typo="Typo.caption" Class="map-product-count">
                                              @FormatProductCount(loc.ProductCount) w katalogu
                                          </MudText>
                                          <MudStack Row="true" Spacing="1" Class="mt-1">
@@ -179,7 +179,7 @@
         @* Map *@
         <MudItem xs="12" md="8" lg="9">
              <MudPaper Elevation="0" Outlined="true" Style="border-radius: 12px; overflow: hidden; position: relative;">
-                 <div id="rental-map" style="height: 650px; width: 100%;"></div>
+                 <div id="rental-map" class="rental-map-canvas"></div>
 
                  @if (!string.IsNullOrWhiteSpace(_mapLoadError))
                  {
@@ -192,18 +192,18 @@
                          </MudAlert>
                      </div>
                  }
-                
+
                 @* Map legend *@
-                <div style="position: absolute; bottom: 20px; left: 20px; background: white; color: #1E293B; padding: 12px 16px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: 1000;">
-                    <MudText Typo="Typo.caption" Style="font-weight: 600; margin-bottom: 8px; color: #1E293B;">Legenda</MudText>
+                <div class="map-legend">
+                    <MudText Typo="Typo.caption" Class="map-legend-title">Legenda</MudText>
                     <MudStack Spacing="1">
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <div style="width: 20px; height: 20px; background:#C83645; border-radius: 50%; font-size: 10px; display: flex; align-items: center; justify-content: center;"></div>
-                            <MudText Typo="Typo.caption" Style="color: #334155;">Wypożyczalnia</MudText>
+                            <MudText Typo="Typo.caption" Class="map-legend-item">Wypożyczalnia</MudText>
                         </div>
                         <div style="display: flex; align-items: center; gap: 8px;">
-                            <div style="width: 16px; height: 16px; background: #1B2350; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);"></div>
-                            <MudText Typo="Typo.caption" Style="color: #334155;">Twoja lokalizacja</MudText>
+                            <div class="map-legend-user-pin"></div>
+                            <MudText Typo="Typo.caption" Class="map-legend-item">Twoja lokalizacja</MudText>
                         </div>
                     </MudStack>
                 </div>

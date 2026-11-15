@@ -17,7 +17,9 @@ namespace SportRental.Admin.Services.Email
     {
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<ReviewRequestService> _logger;
+        private readonly SemaphoreSlim _runLock = new(1, 1);
         private Timer? _timer;
+        private volatile bool _stopping;
 
         public ReviewRequestService(IServiceScopeFactory scopeFactory, ILogger<ReviewRequestService> logger)
         {
@@ -42,22 +44,38 @@ namespace SportRental.Admin.Services.Email
 
         public Task StartAsync(CancellationToken cancellationToken)
         {
+            _stopping = false;
             _logger.LogInformation("Serwis próśb o opinie został uruchomiony");
-            _timer = new Timer(Tick, null, TimeSpan.FromMinutes(2), TickInterval);
+            _timer = new Timer(OnTimerTick, null, TimeSpan.FromMinutes(2), TickInterval);
             return Task.CompletedTask;
         }
 
         public Task StopAsync(CancellationToken cancellationToken)
         {
+            _stopping = true;
             _logger.LogInformation("Serwis próśb o opinie został zatrzymany");
             _timer?.Change(Timeout.Infinite, 0);
             return Task.CompletedTask;
         }
 
-        private async void Tick(object? state)
+        private void OnTimerTick(object? state)
         {
+            if (_stopping) return;
+            _ = RunTickSafeAsync();
+        }
+
+        private async Task RunTickSafeAsync()
+        {
+            if (!_runLock.Wait(0))
+            {
+                _logger.LogDebug("Pominięto nakładający się przebieg serwisu próśb o opinie");
+                return;
+            }
+
             try
             {
+                if (_stopping) return;
+
                 using var scope = _scopeFactory.CreateScope();
                 var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
                 var emailSender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
@@ -65,8 +83,6 @@ namespace SportRental.Admin.Services.Email
                 var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
                 var surveyTokenService = scope.ServiceProvider.GetRequiredService<IReviewSurveyTokenService>();
 
-                // Admin URL — dla survey linku; ClientApp URL — dla opt-out. Produkcyjny
-                // fallback wskazuje na WASM bundlowany w Admin pod /_client.
                 var adminBaseUrl = config["Admin:PublicBaseUrl"]?.TrimEnd('/') ?? string.Empty;
                 var clientBaseUrl = ClientAppUrlResolver.Resolve(config, adminBaseUrl);
 
@@ -77,6 +93,10 @@ namespace SportRental.Admin.Services.Email
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Błąd w serwisie próśb o opinie");
+            }
+            finally
+            {
+                _runLock.Release();
             }
         }
 
@@ -185,7 +205,7 @@ namespace SportRental.Admin.Services.Email
         {
             var ctaBlock = string.IsNullOrEmpty(surveyUrl)
                 ? string.Empty
-                : $"<p><a href=\"{surveyUrl}\" style=\"display:inline-block;padding:10px 18px;background:#2e7d32;color:#fff;text-decoration:none;border-radius:6px;\">Wystaw opinię</a></p>";
+                : $"<p><a href=\"{surveyUrl}\" style=\"display:inline-block;padding:10px 18px;background:#C83645;color:#fff;text-decoration:none;border-radius:6px;font-weight:600;\">Wystaw opinię</a></p>";
 
             var optOutBlock = string.IsNullOrEmpty(optOutUrl)
                 ? string.Empty
@@ -195,10 +215,15 @@ namespace SportRental.Admin.Services.Email
                 <p>Dzień dobry,</p>
                 <p>dziękujemy za skorzystanie z naszego wypożyczenia. Twoja opinia pomaga nam i innym klientom.</p>
                 {ctaBlock}
-                <p>Pozdrawiamy,<br/>Zespół SportRental</p>
+                <p>Pozdrawiamy,<br/>Zespół RentSpot</p>
                 {optOutBlock}";
         }
 
-        public void Dispose() => _timer?.Dispose();
+        public void Dispose()
+        {
+            _stopping = true;
+            _timer?.Dispose();
+            _runLock.Dispose();
+        }
     }
 }

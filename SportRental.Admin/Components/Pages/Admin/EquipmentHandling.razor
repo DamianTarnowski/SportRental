@@ -55,7 +55,7 @@
                             <MudCard Elevation="0" Outlined="true" Style="border-radius: 10px; border-left: 3px solid #D97706;">
                                 <MudCardContent Class="pa-2">
                                     <div class="d-flex align-center gap-2">
-                                        <MudAvatar Color="Color.Warning" Size="Size.Medium">
+                                        <MudAvatar Color="Color.Warning" Size="Size.Medium" aria-hidden="true">
                                             <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />
                                         </MudAvatar>
                                         <div class="flex-1 overflow-hidden">
@@ -110,7 +110,7 @@
                             <MudCard Elevation="0" Outlined="true" Style="@($"border-radius: 10px; border-left: 3px solid {(isOverdue ? "#DC2626" : "#059669")};")">
                                 <MudCardContent Class="pa-2">
                                     <div class="d-flex align-center gap-2">
-                                        <MudAvatar Color="@(isOverdue ? Color.Error : Color.Success)" Size="Size.Medium">
+                                        <MudAvatar Color="@(isOverdue ? Color.Error : Color.Success)" Size="Size.Medium" aria-hidden="true">
                                             <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />
                                         </MudAvatar>
                                         <div class="flex-1 overflow-hidden">
@@ -162,7 +162,7 @@
                             <MudCard Elevation="0" Outlined="true" Style="border-radius: 8px;">
                                 <MudCardContent Class="pa-2">
                                     <div class="d-flex align-center gap-2">
-                                        <MudAvatar Color="@GetStatusColor(rental.Status)" Size="Size.Small">
+                                        <MudAvatar Color="@GetStatusColor(rental.Status)" Size="Size.Small" aria-hidden="true">
                                             <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />
                                         </MudAvatar>
                                         <div class="flex-1">
@@ -231,7 +231,7 @@ else
                                         <MudItem xs="12" md="6">
                                             <MudStack Spacing="1">
                                                 <MudStack Row="true" Class="mud-align-center" Spacing="2">
-                                                    <MudAvatar Color="@prio.Color" Size="Size.Medium">
+                                                    <MudAvatar Color="@prio.Color" Size="Size.Medium" aria-hidden="true">
                                                         <MudIcon Icon="@Icons.Material.Filled.Person" />
                                                     </MudAvatar>
                                                     <div>
@@ -345,7 +345,7 @@ else
                                         <MudItem xs="12" md="5">
                                             <MudStack Spacing="1">
                                                 <MudStack Row="true" Class="mud-align-center" Spacing="2">
-                                                    <MudAvatar Color="@prio.Color" Size="Size.Medium">
+                                                    <MudAvatar Color="@prio.Color" Size="Size.Medium" aria-hidden="true">
                                                         <MudIcon Icon="@Icons.Material.Filled.Person" />
                                                     </MudAvatar>
                                                     <div>

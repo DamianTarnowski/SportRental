@@ -5,8 +5,8 @@ using SportRental.Infrastructure.Domain;
 namespace SportRental.Admin.Services;
 
 /// <summary>
-/// Faza 8a — godziny pracy wypożyczalni. Blokuje rezerwacje poza godzinami
-/// chyba że admin override.
+/// Faza 8a — godziny pracy wypożyczalni oraz wyjątki świąteczne/kalendarzowe.
+/// Blokuje rezerwacje poza godzinami otwarcia chyba że admin użyje jawnego override.
 /// </summary>
 public interface IBusinessHoursService
 {
@@ -15,6 +15,9 @@ public interface IBusinessHoursService
         Guid tenantId, DateTime startUtc, DateTime endUtc, CancellationToken ct = default);
     Task<BusinessHoursSchedule> GetOrCreateScheduleAsync(Guid tenantId, CancellationToken ct = default);
     Task SaveScheduleAsync(Guid tenantId, IEnumerable<BusinessHoursDay> days, CancellationToken ct = default);
+    Task<List<BusinessHoursException>> ListExceptionsAsync(Guid tenantId, CancellationToken ct = default);
+    Task<BusinessHoursException> UpsertExceptionAsync(BusinessHoursException exception, CancellationToken ct = default);
+    Task DeleteExceptionAsync(Guid tenantId, Guid exceptionId, CancellationToken ct = default);
 }
 
 public sealed record BusinessHoursValidationResult(bool IsValid, string? Reason);
@@ -24,7 +27,7 @@ public sealed class BusinessHoursService : IBusinessHoursService
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly ILogger<BusinessHoursService> _logger;
 
-    /// <summary>Strefa lokalna wypożyczalni — Europe/Warsaw. W przyszłości można dodać per-tenant.</summary>
+    /// <summary>Strefa lokalna wypożyczalni — Europe/Warsaw.</summary>
     private static readonly TimeZoneInfo LocalTz = ResolveWarsaw();
 
     public BusinessHoursService(
@@ -42,9 +45,9 @@ public sealed class BusinessHoursService : IBusinessHoursService
         var time = TimeOnly.FromDateTime(local);
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
-        // 1) exception dla tej konkretnej daty wygrywa
+        // 1) wyjątek dla konkretnej daty wygrywa nad harmonogramem tygodniowym
         var ex = await db.BusinessHoursExceptions
             .AsNoTracking()
             .FirstOrDefaultAsync(e => e.Date == date, ct);
@@ -53,18 +56,16 @@ public sealed class BusinessHoursService : IBusinessHoursService
             if (ex.IsClosed) return false;
             if (ex.CustomOpen.HasValue && ex.CustomClose.HasValue)
                 return time >= ex.CustomOpen.Value && time < ex.CustomClose.Value;
-            // exception bez customOpen = traktuj jak otwarte cały dzień
             return true;
         }
 
-        // 2) standardowy schedule per dzień tygodnia
+        // 2) standardowy harmonogram per dzień tygodnia
         var dow = local.DayOfWeek;
         var schedule = await db.BusinessHoursSchedules
             .AsNoTracking()
             .Include(s => s.Days)
             .FirstOrDefaultAsync(s => s.TenantId == tenantId, ct);
 
-        // Default fallback gdy brak własnego schedule — 8:00-20:00 codziennie
         if (schedule == null || schedule.Days.Count == 0)
         {
             return time >= new TimeOnly(8, 0) && time < new TimeOnly(20, 0);
@@ -100,7 +101,7 @@ public sealed class BusinessHoursService : IBusinessHoursService
     public async Task<BusinessHoursSchedule> GetOrCreateScheduleAsync(Guid tenantId, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         var schedule = await db.BusinessHoursSchedules
             .Include(s => s.Days)
@@ -108,7 +109,6 @@ public sealed class BusinessHoursService : IBusinessHoursService
 
         if (schedule != null) return schedule;
 
-        // Stwórz default 8:00–20:00 wszystkie dni
         schedule = new BusinessHoursSchedule
         {
             Id = Guid.NewGuid(),
@@ -134,7 +134,7 @@ public sealed class BusinessHoursService : IBusinessHoursService
     public async Task SaveScheduleAsync(Guid tenantId, IEnumerable<BusinessHoursDay> days, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         var schedule = await db.BusinessHoursSchedules
             .Include(s => s.Days)
@@ -151,7 +151,6 @@ public sealed class BusinessHoursService : IBusinessHoursService
             db.BusinessHoursSchedules.Add(schedule);
         }
 
-        // Replace days completely (cascade delete usuwa stare przy SaveChanges)
         db.BusinessHoursDays.RemoveRange(schedule.Days);
         schedule.Days = days.Select(d => new BusinessHoursDay
         {
@@ -168,9 +167,85 @@ public sealed class BusinessHoursService : IBusinessHoursService
         _logger.LogInformation("Saved business hours for tenant {TenantId}: {DayCount} days", tenantId, schedule.Days.Count);
     }
 
+    public async Task<List<BusinessHoursException>> ListExceptionsAsync(Guid tenantId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        db.RequireTenant(tenantId);
+
+        return await db.BusinessHoursExceptions
+            .AsNoTracking()
+            .Where(e => e.TenantId == tenantId)
+            .OrderBy(e => e.Date)
+            .ToListAsync(ct);
+    }
+
+    public async Task<BusinessHoursException> UpsertExceptionAsync(BusinessHoursException exception, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        if (!exception.IsClosed)
+        {
+            if (!exception.CustomOpen.HasValue || !exception.CustomClose.HasValue || exception.CustomOpen.Value >= exception.CustomClose.Value)
+            {
+                throw new ArgumentException("Dla dnia ze zmienionymi godzinami podaj zakres Od < Do.");
+            }
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        db.RequireTenant(exception.TenantId);
+
+        var trimmedReason = string.IsNullOrWhiteSpace(exception.Reason)
+            ? null
+            : exception.Reason.Trim()[..Math.Min(exception.Reason.Trim().Length, 200)];
+
+        var existing = await db.BusinessHoursExceptions
+            .FirstOrDefaultAsync(e => e.TenantId == exception.TenantId && e.Date == exception.Date, ct);
+
+        if (existing is null)
+        {
+            existing = new BusinessHoursException
+            {
+                Id = exception.Id == Guid.Empty ? Guid.NewGuid() : exception.Id,
+                TenantId = exception.TenantId,
+                Date = exception.Date,
+                IsClosed = exception.IsClosed,
+                CustomOpen = exception.IsClosed ? null : exception.CustomOpen,
+                CustomClose = exception.IsClosed ? null : exception.CustomClose,
+                Reason = trimmedReason
+            };
+            db.BusinessHoursExceptions.Add(existing);
+        }
+        else
+        {
+            existing.IsClosed = exception.IsClosed;
+            existing.CustomOpen = exception.IsClosed ? null : exception.CustomOpen;
+            existing.CustomClose = exception.IsClosed ? null : exception.CustomClose;
+            existing.Reason = trimmedReason;
+            db.BusinessHoursExceptions.Update(existing);
+        }
+
+        await db.SaveChangesAsync(ct);
+        _logger.LogInformation("Upserted business hours exception {Date} (closed={IsClosed}) for tenant {TenantId}",
+            existing.Date, existing.IsClosed, existing.TenantId);
+        return existing;
+    }
+
+    public async Task DeleteExceptionAsync(Guid tenantId, Guid exceptionId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        db.RequireTenant(tenantId);
+
+        var existing = await db.BusinessHoursExceptions
+            .FirstOrDefaultAsync(e => e.TenantId == tenantId && e.Id == exceptionId, ct);
+        if (existing is null)
+            return;
+
+        db.BusinessHoursExceptions.Remove(existing);
+        await db.SaveChangesAsync(ct);
+        _logger.LogInformation("Deleted business hours exception {ExceptionId} for tenant {TenantId}", exceptionId, tenantId);
+    }
+
     private static TimeZoneInfo ResolveWarsaw()
     {
-        // .NET 8+ obsługuje IANA na Windows i Linux. Bezpieczne fallback.
         try { return TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw"); }
         catch
         {

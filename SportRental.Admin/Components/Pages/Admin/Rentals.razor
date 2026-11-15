@@ -568,6 +568,14 @@ else
                                                                aria-label="Wygeneruj umowę"
                                                                Size="Size.Medium" />
                                             </MudTooltip>
+                                            <MudTooltip Text="Wystaw fakturę VAT">
+                                                <MudIconButton Icon="@Icons.Material.Filled.ReceiptLong"
+                                                               Color="Color.Default"
+                                                               Variant="Variant.Outlined"
+                                                               OnClick="() => IssueInvoice(rental)"
+                                                               aria-label="Wystaw fakturę VAT"
+                                                               Size="Size.Medium" />
+                                            </MudTooltip>
                                             <MudTooltip Text="Wyślij email z umową">
                                                 <MudIconButton Icon="@Icons.Material.Filled.Email"
                                                                Color="Color.Default"
@@ -620,7 +628,7 @@ else
 <MudDialog @bind-Visible="dialogOpen" Options="@rentalDialogOptions">
     <TitleContent>
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
-            <MudAvatar Color="Color.Primary" Size="Size.Large">
+            <MudAvatar Color="Color.Primary" Size="Size.Large" aria-hidden="true">
                 <MudIcon Icon="@Icons.Material.Filled.ShoppingCart" />
             </MudAvatar>
             <div>
@@ -654,7 +662,7 @@ else
                                          Style="flex: 1;">
                             <ItemTemplate>
                                 <MudStack Row="true" Spacing="2" Class="mud-align-center pa-1">
-                                    <MudAvatar Color="Color.Primary" Size="Size.Small">
+                                    <MudAvatar Color="Color.Primary" Size="Size.Small" aria-hidden="true">
                                         <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />
                                     </MudAvatar>
                                     <div>
@@ -829,13 +837,13 @@ else
                                     <MudStack Row="true" Spacing="2" Class="mud-align-center pa-1">
                                         @if (!string.IsNullOrWhiteSpace(context.ImageUrl))
                                         {
-                                            <MudAvatar Size="Size.Medium" Style="border-radius: 8px;">
+                                            <MudAvatar Size="Size.Medium" Style="border-radius: 8px;" aria-hidden="true">
                                                 <MudImage Src="@context.ImageUrl" Alt="@context.Name" />
                                             </MudAvatar>
                                         }
                                         else
                                         {
-                                            <MudAvatar Color="Color.Default" Size="Size.Medium">
+                                            <MudAvatar Color="Color.Default" Size="Size.Medium" aria-hidden="true">
                                                 <MudIcon Icon="@Icons.Material.Filled.SportsTennis" />
                                             </MudAvatar>
                                         }
@@ -963,7 +971,7 @@ else
                             <RowTemplate>
                                 <MudTd>
                                     <MudStack Row="true" Spacing="2" Class="mud-align-center">
-                                        <MudAvatar Size="Size.Small" Color="Color.Default">
+                                        <MudAvatar Size="Size.Small" Color="Color.Default" aria-hidden="true">
                                             <MudIcon Icon="@Icons.Material.Filled.SportsTennis" Size="Size.Small" />
                                         </MudAvatar>
                                         <MudText>@(products.FirstOrDefault(p => p.Id == context.ProductId)?.Name ?? "—")</MudText>
@@ -2611,25 +2619,84 @@ else
 
     private async Task Delete(Rental rental)
     {
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty)
+        {
+            Snackbar.Add("Brak aktywnego kontekstu wypożyczalni.", MudBlazor.Severity.Warning);
+            return;
+        }
+
+        if (rental.Status == RentalStatus.Active && !rental.ReturnedAtUtc.HasValue)
+        {
+            Snackbar.Add("Nie można usunąć aktywnego wynajmu z wydanym sprzętem. Najpierw przyjmij zwrot lub anuluj rezerwację.", MudBlazor.Severity.Warning);
+            return;
+        }
+
+        var confirm = await DialogService.ShowMessageBox(
+            "Usuń wynajem",
+            $"Czy na pewno chcesz trwale usunąć wynajem {GetRentalTitle(rental)}? Operacja jest nieodwracalna.",
+            yesText: "Usuń",
+            cancelText: "Anuluj",
+            options: new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.ExtraSmall });
+        if (confirm is not true)
+            return;
+
         try
         {
             await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(CurrentTenantId());
-            
-            var items = await Db.RentalItems.Where(i => i.RentalId == rental.Id).ToListAsync();
-            Db.RentalItems.RemoveRange(items);
-            
-            var tracked = await Db.Rentals.FindAsync(rental.Id);
+            Db.RequireTenant(tenantId);
+
+            var tracked = await Db.Rentals.FirstOrDefaultAsync(r => r.Id == rental.Id);
             if (tracked == null)
             {
                 Snackbar.Add("Wynajem nie istnieje lub został już usunięty", MudBlazor.Severity.Warning);
                 return;
             }
+
+            if (tracked.Status == RentalStatus.Active && !tracked.ReturnedAtUtc.HasValue)
+            {
+                Snackbar.Add("Nie można usunąć aktywnego wynajmu z wydanym sprzętem.", MudBlazor.Severity.Warning);
+                return;
+            }
+
+            if (await Db.Invoices.AnyAsync(i => i.RentalId == rental.Id))
+            {
+                Snackbar.Add("Nie można usunąć wynajmu z wystawioną fakturą VAT.", MudBlazor.Severity.Error);
+                return;
+            }
+
+            if (tracked.MarketplaceOrderId.HasValue && IsPaid(tracked))
+            {
+                Snackbar.Add("Nie można usunąć opłaconego zamówienia marketplace — użyj anulowania ze zwrotem płatności.", MudBlazor.Severity.Error);
+                return;
+            }
+
+            var itemIds = await Db.RentalItems.Where(i => i.RentalId == rental.Id).Select(i => i.Id).ToListAsync();
+            if (itemIds.Count > 0)
+            {
+                var itemReviews = await Db.RentalItemReviews.IgnoreQueryFilters()
+                    .Where(rir => itemIds.Contains(rir.RentalItemId))
+                    .ToListAsync();
+                if (itemReviews.Count > 0) Db.RentalItemReviews.RemoveRange(itemReviews);
+            }
+
+            Db.RentalReviews.RemoveRange(await Db.RentalReviews.Where(rr => rr.RentalId == rental.Id).ToListAsync());
+            Db.CustomerReviews.RemoveRange(await Db.CustomerReviews.Where(cr => cr.RentalId == rental.Id).ToListAsync());
+            Db.RentalReminderDeliveries.RemoveRange(await Db.RentalReminderDeliveries.Where(d => d.RentalId == rental.Id).ToListAsync());
+            Db.RentalConfirmations.RemoveRange(await Db.RentalConfirmations.Where(c => c.RentalId == rental.Id).ToListAsync());
+            Db.SmsConfirmations.RemoveRange(await Db.SmsConfirmations.Where(s => s.RentalId == rental.Id).ToListAsync());
+            Db.GoogleCalendarEvents.RemoveRange(await Db.GoogleCalendarEvents.Where(e => e.RentalId == rental.Id).ToListAsync());
+            Db.DiscountRedemptions.RemoveRange(await Db.DiscountRedemptions.Where(d => d.RentalId == rental.Id).ToListAsync());
+            Db.VoucherRedemptions.RemoveRange(await Db.VoucherRedemptions.Where(v => v.RentalId == rental.Id).ToListAsync());
+
+            var items = await Db.RentalItems.Where(i => i.RentalId == rental.Id).ToListAsync();
+            Db.RentalItems.RemoveRange(items);
+
             Db.Rentals.Remove(tracked);
             await Db.SaveChangesAsync();
-            
-            Snackbar.Add($"Wynajem został usunięty", MudBlazor.Severity.Success);
-            
+
+            Snackbar.Add("Wynajem został usunięty", MudBlazor.Severity.Success);
+
             rentals.RemoveAll(r => r.Id == rental.Id);
             StateHasChanged();
         }
@@ -2702,8 +2769,27 @@ else
 
     private async Task OpenEditCustomerFromRental()
     {
+        var tenantId = CurrentTenantId();
         var existing = customers.FirstOrDefault(c => c.Id == editModel.CustomerId);
         if (existing == null) return;
+
+        if (existing.TenantId == Guid.Empty || existing.TenantId != tenantId)
+        {
+            Snackbar.Add("To wspólne konto klienta marketplace — nie można zmieniać jego tożsamości z poziomu wypożyczalni.", MudBlazor.Severity.Info);
+            return;
+        }
+
+        await using (var checkDb = await DbFactory.CreateDbContextAsync())
+        {
+            checkDb.RequireTenant(tenantId);
+            var isShared = await checkDb.MarketplaceOrders.AnyAsync(o => o.CustomerId == existing.Id)
+                || await checkDb.Rentals.IgnoreQueryFilters().AnyAsync(r => r.CustomerId == existing.Id && r.TenantId != tenantId);
+            if (isShared)
+            {
+                Snackbar.Add("To wspólne konto klienta marketplace — nie można zmieniać jego tożsamości z poziomu wypożyczalni.", MudBlazor.Severity.Info);
+                return;
+            }
+        }
 
         var clone = new Customer
         {
@@ -2741,6 +2827,13 @@ else
 
     private async Task SaveCustomerFromRentalAsync(Customer model, bool isNew)
     {
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty)
+        {
+            Snackbar.Add("Brak aktywnego kontekstu wypożyczalni.", MudBlazor.Severity.Warning);
+            return;
+        }
+
         model.FullName = model.FullName?.Trim() ?? string.Empty;
         model.Email = model.Email?.Trim();
         model.PhoneNumber = NormalizePhone(model.PhoneNumber);
@@ -2752,22 +2845,29 @@ else
         try
         {
             await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(CurrentTenantId());
+            Db.RequireTenant(tenantId);
 
             if (isNew)
             {
                 model.Id = Guid.NewGuid();
                 model.CreatedAtUtc = DateTime.UtcNow;
-                model.TenantId = CurrentTenantId();
+                model.TenantId = tenantId;
                 await Db.Customers.AddAsync(model);
                 Snackbar.Add($"Klient {model.FullName} dodany", MudBlazor.Severity.Success);
             }
             else
             {
-                var tracked = await Db.Customers.FindAsync(model.Id);
+                var tracked = await Db.Customers.FirstOrDefaultAsync(c => c.Id == model.Id);
                 if (tracked == null)
                 {
                     Snackbar.Add("Nie znaleziono klienta", MudBlazor.Severity.Warning);
+                    return;
+                }
+                if (tracked.TenantId != tenantId
+                    || await Db.MarketplaceOrders.AnyAsync(o => o.CustomerId == tracked.Id)
+                    || await Db.Rentals.IgnoreQueryFilters().AnyAsync(r => r.CustomerId == tracked.Id && r.TenantId != tenantId))
+                {
+                    Snackbar.Add("Nie można edytować wspólnego konta klienta marketplace.", MudBlazor.Severity.Error);
                     return;
                 }
                 tracked.FullName = model.FullName;

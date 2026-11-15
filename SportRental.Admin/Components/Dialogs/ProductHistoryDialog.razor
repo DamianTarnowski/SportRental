@@ -61,15 +61,15 @@
                             <MudTh>Status</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="row">
-                            <MudTd>@row.CustomerName</MudTd>
-                            <MudTd>
+                            <MudTd DataLabel="Klient">@row.CustomerName</MudTd>
+                            <MudTd DataLabel="Okres">
                                 <MudText Typo="Typo.caption">
                                     @row.Start.ToString("dd.MM") - @row.End.ToString("dd.MM.yyyy")
                                 </MudText>
                             </MudTd>
-                            <MudTd>×@row.Quantity</MudTd>
-                            <MudTd>@row.Subtotal.Pln()</MudTd>
-                            <MudTd><MudChip T="string" Size="Size.Small" Color="@StatusColor(row.Status)">@StatusText(row.Status)</MudChip></MudTd>
+                            <MudTd DataLabel="Ilość">×@row.Quantity</MudTd>
+                            <MudTd DataLabel="Kwota">@row.Subtotal.Pln()</MudTd>
+                            <MudTd DataLabel="Status"><MudChip T="string" Size="Size.Small" Color="@StatusColor(row.Status)">@StatusText(row.Status)</MudChip></MudTd>
                         </RowTemplate>
                     </MudTable>
                 }
@@ -104,18 +104,34 @@
                 .Take(20)
                 .ToListAsync();
 
-            var allItems = await db.RentalItems.AsNoTracking()
-                .Where(ri => ri.ProductId == ProductId)
-                .Include(ri => ri.Rental)
-                .ToListAsync();
+            var rentalCount = await db.RentalItems.AsNoTracking()
+                .Where(ri => ri.ProductId == ProductId
+                          && ri.Rental != null
+                          && ri.Rental.Status != RentalStatus.Cancelled
+                          && ri.Rental.Status != RentalStatus.Draft)
+                .Select(ri => ri.RentalId)
+                .Distinct()
+                .CountAsync();
+
+            var totalRevenue = await db.RentalItems.AsNoTracking()
+                .Where(ri => ri.ProductId == ProductId
+                          && ri.Rental != null
+                          && ri.Rental.Status != RentalStatus.Cancelled
+                          && ri.Rental.Status != RentalStatus.Draft)
+                .SumAsync(ri => (decimal?)ri.Subtotal) ?? 0m;
+
+            var lastRentalAt = await db.RentalItems.AsNoTracking()
+                .Where(ri => ri.ProductId == ProductId
+                          && ri.Rental != null
+                          && ri.Rental.Status != RentalStatus.Cancelled
+                          && ri.Rental.Status != RentalStatus.Draft)
+                .MaxAsync(ri => (DateTime?)ri.Rental!.StartDateUtc);
 
             _history = new HistoryVm
             {
-                RentalCount = allItems.Select(ri => ri.RentalId).Distinct().Count(),
-                TotalRevenue = allItems
-                    .Where(ri => ri.Rental != null && ri.Rental.Status != RentalStatus.Cancelled)
-                    .Sum(ri => ri.Subtotal),
-                LastRentalAt = allItems.Max(ri => (DateTime?)ri.Rental!.StartDateUtc),
+                RentalCount = rentalCount,
+                TotalRevenue = totalRevenue,
+                LastRentalAt = lastRentalAt,
                 RecentRentals = items.Select(ri => new RentalRow
                 {
                     CustomerName = ri.Rental?.Customer?.FullName ?? "—",

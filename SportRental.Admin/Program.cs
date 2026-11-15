@@ -405,7 +405,16 @@ var authBuilder = builder.Services.AddAuthentication(options =>
             if (ctx.Request.Cookies.ContainsKey(".AspNetCore.Identity.Application"))
                 return IdentityConstants.ApplicationScheme;
 
+            var authHeader = ctx.Request.Headers.Authorization.ToString();
+            if (!string.IsNullOrWhiteSpace(authHeader) &&
+                authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                return JwtBearerDefaults.AuthenticationScheme;
+
             if (ctx.Request.Cookies.ContainsKey(SportRental.Admin.Api.Endpoints.AccessTokenCookieName))
+                return JwtBearerDefaults.AuthenticationScheme;
+
+            if (ctx.Request.Path.StartsWithSegments("/hubs/rentals") &&
+                !string.IsNullOrWhiteSpace(ctx.Request.Query["access_token"]))
                 return JwtBearerDefaults.AuthenticationScheme;
 
             return IdentityConstants.ApplicationScheme;

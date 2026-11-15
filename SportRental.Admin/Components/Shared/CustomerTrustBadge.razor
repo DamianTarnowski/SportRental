@@ -11,7 +11,7 @@
         @Emoji @Label
         @if (ShowMetrics && Customer.TrustCompletedRentalsCount > 0)
         {
-            <span class="ml-1" style="opacity: 0.85; font-size: 0.85em;">
+            <span class="ml-1" style="font-size: 0.85em;">
                 · @Customer.TrustCompletedRentalsCount @(Customer.TrustCompletedRentalsCount == 1 ? "ocena" : "ocen") · @Customer.TrustAverageScore.ToString("F1")/10
             </span>
         }

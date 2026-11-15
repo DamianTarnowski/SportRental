@@ -60,6 +60,8 @@ test.describe('Accessibility scans (axe-core WCAG 2.1 AA)', () => {
     { url: '/admin/payments', name: 'Payments' },
     { url: '/admin/contracts', name: 'Contracts' },
     { url: '/admin/products', name: 'Products' },
+    { url: '/admin/customers', name: 'Customers' },
+    { url: '/admin/business-hours', name: 'BusinessHours' },
   ];
 
   for (const p of authPages) {

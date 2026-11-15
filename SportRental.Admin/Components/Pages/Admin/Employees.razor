@@ -70,7 +70,7 @@
                     <MudCard Elevation="0" Outlined="true" Style="border-radius: 10px;">
                         <MudCardContent Class="pa-2">
                             <div class="d-flex align-center gap-2">
-                                <MudAvatar Size="Size.Medium" Color="Color.Primary">
+                                <MudAvatar Size="Size.Medium" Color="Color.Primary" aria-label="@emp.FullName">
                                     @GetInitials(emp.FullName)
                                 </MudAvatar>
                                 <div class="flex-1">
@@ -191,7 +191,7 @@ else
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd>
-                                <MudAvatar Size="Size.Medium" Color="Color.Primary">
+                                <MudAvatar Size="Size.Medium" Color="Color.Primary" aria-label="@context.FullName">
                                     @GetInitials(context.FullName)
                                 </MudAvatar>
                             </MudTd>

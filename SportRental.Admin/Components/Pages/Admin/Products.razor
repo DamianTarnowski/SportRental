@@ -82,13 +82,13 @@
                             <div class="d-flex align-center gap-2">
                                 @if (!string.IsNullOrEmpty(product.ImageUrl))
                                 {
-                                    <MudAvatar Size="Size.Medium" Style="border-radius: 8px;">
+                                    <MudAvatar Size="Size.Medium" Style="border-radius: 8px;" aria-hidden="true">
                                         <MudImage Src="@product.ImageUrl" Alt="@product.Name" />
                                     </MudAvatar>
                                 }
                                 else
                                 {
-                                    <MudAvatar Size="Size.Medium" Color="Color.Primary">
+                                    <MudAvatar Size="Size.Medium" Color="Color.Primary" aria-hidden="true">
                                         <MudIcon Icon="@GetProductIcon(product.Category)" Size="Size.Small" />
                                     </MudAvatar>
                                 }
@@ -402,13 +402,13 @@ else
                                                          Color="Color.Primary" />
                                             @if (!string.IsNullOrEmpty(product.ImageUrl))
                                             {
-                                                <MudAvatar Size="Size.Large">
+                                                <MudAvatar Size="Size.Large" aria-hidden="true">
                                                     <img src="@product.ImageUrl" alt="@product.Name" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;" />
                                                 </MudAvatar>
                                             }
                                             else
                                             {
-                                                <MudAvatar Size="Size.Large" Color="Color.Primary">
+                                                <MudAvatar Size="Size.Large" Color="Color.Primary" aria-hidden="true">
                                                     <MudIcon Icon="@GetProductIcon(product.Category)" />
                                                 </MudAvatar>
                                             }
@@ -465,7 +465,7 @@ else
 <MudDialog @bind-Visible="dialogOpen" Options="@productDialogOptions">
     <TitleContent>
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
-            <MudAvatar Color="Color.Primary" Size="Size.Large">
+            <MudAvatar Color="Color.Primary" Size="Size.Large" aria-hidden="true">
                 <MudIcon Icon="@Icons.Material.Filled.Inventory2" />
             </MudAvatar>
             <div>
@@ -1092,11 +1092,19 @@ else
         }
     }
 
+    [Inject] private SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider { get; set; } = default!;
     private Guid _cachedTenantId = Guid.Empty;
-    
+
     private async Task<Guid> GetTenantIdAsync()
     {
         if (_cachedTenantId != Guid.Empty) return _cachedTenantId;
+
+        var providerTenantId = TenantProvider.GetCurrentTenantId();
+        if (providerTenantId.HasValue && providerTenantId.Value != Guid.Empty)
+        {
+            _cachedTenantId = providerTenantId.Value;
+            return providerTenantId.Value;
+        }
 
         AuthenticationState authState;
         if (AuthStateTask != null)
@@ -1355,18 +1363,20 @@ else
     {
         var parameters = new DialogParameters<SportRental.Admin.Components.Dialogs.BulkPriceDialog>
         {
-            { x => x.ProductIds, _selectedIds.ToList() }
+            { x => x.ProductIds, _selectedIds.ToList() },
+            { x => x.OnCompletedAsync, async () =>
+                {
+                    _selectedIds.Clear();
+                    await using var db = await DbFactory.CreateDbContextAsync();
+                    db.RequireTenant(CurrentTenantId());
+                    products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
         };
-        var dlg = await DialogService.ShowAsync<SportRental.Admin.Components.Dialogs.BulkPriceDialog>(
+        await DialogService.ShowAsync<SportRental.Admin.Components.Dialogs.BulkPriceDialog>(
             "Zmień cenę dla zaznaczonych", parameters,
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
-        if ((await dlg.Result) is { Canceled: false })
-        {
-            _selectedIds.Clear();
-            await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(CurrentTenantId());
-            products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
-        }
     }
 
     private async Task OpenHistoryDialog(Product product)

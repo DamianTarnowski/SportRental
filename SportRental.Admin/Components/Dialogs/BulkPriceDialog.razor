@@ -19,7 +19,7 @@
             </MudRadioGroup>
             <MudNumericField @bind-Value="_value" Label="@LabelForMode()" Variant="Variant.Outlined"
                              Min="@(_mode == PriceMode.PercentChange ? -90m : decimal.MinValue)"
-                             Step="@(_mode == PriceMode.SetExact ? 1m : (_mode == PriceMode.PercentChange ? 5m : 5m))"
+                             Step="@(_mode == PriceMode.SetExact ? 1m : 5m)"
                              Adornment="Adornment.End"
                              AdornmentText="@(_mode == PriceMode.PercentChange ? "%" : "zł")" />
             <MudCheckBox T="bool" @bind-Value="_alsoHourly" Label="Zaktualizuj też cenę godzinową (jeśli ustawiona)" />
@@ -36,6 +36,7 @@
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter, EditorRequired] public List<Guid> ProductIds { get; set; } = new();
+    [Parameter] public Func<Task>? OnCompletedAsync { get; set; }
 
     private enum PriceMode { SetExact, PercentChange, AbsoluteChange }
     private PriceMode _mode = PriceMode.PercentChange;
@@ -74,6 +75,10 @@
             await db.SaveChangesAsync();
 
             Snackbar.Add($"Zaktualizowano ceny dla {products.Count} produktów.", Severity.Success);
+            if (OnCompletedAsync is not null)
+            {
+                await OnCompletedAsync();
+            }
             MudDialog.Close(DialogResult.Ok(true));
         }
         catch (Exception ex)

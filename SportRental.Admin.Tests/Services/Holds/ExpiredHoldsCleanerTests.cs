@@ -1,8 +1,8 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Moq;
+using Microsoft.Extensions.Logging.Abstractions;
+using SportRental.Admin.Services.Holds;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 
@@ -10,16 +10,23 @@ namespace SportRental.Admin.Tests.Services.Holds;
 
 public class ExpiredHoldsCleanerTests : IDisposable
 {
+    private readonly ServiceProvider _serviceProvider;
     private readonly ApplicationDbContext _db;
+    private readonly ExpiredHoldsCleaner _cleaner;
     private readonly Guid _tenantId = Guid.NewGuid();
 
     public ExpiredHoldsCleanerTests()
     {
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .Options;
-        _db = new ApplicationDbContext(options);
+        var dbName = Guid.NewGuid().ToString();
+        var services = new ServiceCollection();
+        services.AddDbContextFactory<ApplicationDbContext>(opts => opts.UseInMemoryDatabase(dbName));
+        _serviceProvider = services.BuildServiceProvider();
+
+        _db = _serviceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>().CreateDbContext();
         _db.SetTenant(_tenantId);
+        _cleaner = new ExpiredHoldsCleaner(
+            _serviceProvider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<ExpiredHoldsCleaner>.Instance);
     }
 
     [Fact]
@@ -37,7 +44,7 @@ public class ExpiredHoldsCleanerTests : IDisposable
             Quantity = 1,
             StartDateUtc = now.AddDays(-1),
             EndDateUtc = now.AddDays(1),
-            ExpiresAtUtc = now.AddMinutes(-30), // Expired
+            ExpiresAtUtc = now.AddMinutes(-30),
             CreatedAtUtc = now.AddHours(-1)
         };
 
@@ -49,7 +56,7 @@ public class ExpiredHoldsCleanerTests : IDisposable
             Quantity = 2,
             StartDateUtc = now.AddDays(-1),
             EndDateUtc = now.AddDays(1),
-            ExpiresAtUtc = now.AddMinutes(-10), // Expired
+            ExpiresAtUtc = now.AddMinutes(-10),
             CreatedAtUtc = now.AddHours(-1)
         };
 
@@ -61,23 +68,19 @@ public class ExpiredHoldsCleanerTests : IDisposable
             Quantity = 1,
             StartDateUtc = now.AddDays(-1),
             EndDateUtc = now.AddDays(1),
-            ExpiresAtUtc = now.AddMinutes(30), // Still active
+            ExpiresAtUtc = now.AddMinutes(30),
             CreatedAtUtc = now.AddHours(-1)
         };
 
         await _db.ReservationHolds.AddRangeAsync(expiredHold1, expiredHold2, activeHold);
         await _db.SaveChangesAsync();
 
-        // Act - simulate cleaner logic
-        var expired = await _db.ReservationHolds
-            .Where(h => h.ExpiresAtUtc <= now)
-            .ToListAsync();
-
-        _db.ReservationHolds.RemoveRange(expired);
-        await _db.SaveChangesAsync();
+        // Act
+        var deleted = await _cleaner.CleanExpiredHoldsOnceAsync(CancellationToken.None);
 
         // Assert
-        var remaining = await _db.ReservationHolds.ToListAsync();
+        deleted.Should().Be(2);
+        var remaining = await _db.ReservationHolds.AsNoTracking().ToListAsync();
         remaining.Should().HaveCount(1);
         remaining[0].Id.Should().Be(activeHold.Id);
     }
@@ -117,13 +120,11 @@ public class ExpiredHoldsCleanerTests : IDisposable
         await _db.SaveChangesAsync();
 
         // Act
-        var expired = await _db.ReservationHolds
-            .Where(h => h.ExpiresAtUtc <= now)
-            .ToListAsync();
+        var deleted = await _cleaner.CleanExpiredHoldsOnceAsync(CancellationToken.None);
 
         // Assert
-        expired.Should().BeEmpty();
-        var remaining = await _db.ReservationHolds.ToListAsync();
+        deleted.Should().Be(0);
+        var remaining = await _db.ReservationHolds.AsNoTracking().ToListAsync();
         remaining.Should().HaveCount(2);
     }
 
@@ -144,23 +145,18 @@ public class ExpiredHoldsCleanerTests : IDisposable
                 Quantity = 1,
                 StartDateUtc = now.AddDays(-2),
                 EndDateUtc = now.AddDays(-1),
-                ExpiresAtUtc = now.AddHours(-i - 1), // All expired
+                ExpiresAtUtc = now.AddHours(-i - 1),
                 CreatedAtUtc = now.AddHours(-2)
             });
         }
         await _db.SaveChangesAsync();
 
         // Act
-        var expired = await _db.ReservationHolds
-            .Where(h => h.ExpiresAtUtc <= now)
-            .ToListAsync();
-
-        _db.ReservationHolds.RemoveRange(expired);
-        await _db.SaveChangesAsync();
+        var deleted = await _cleaner.CleanExpiredHoldsOnceAsync(CancellationToken.None);
 
         // Assert
-        expired.Should().HaveCount(5);
-        var remaining = await _db.ReservationHolds.ToListAsync();
+        deleted.Should().Be(5);
+        var remaining = await _db.ReservationHolds.AsNoTracking().ToListAsync();
         remaining.Should().BeEmpty();
     }
 
@@ -210,7 +206,7 @@ public class ExpiredHoldsCleanerTests : IDisposable
             Quantity = 1,
             StartDateUtc = now,
             EndDateUtc = now.AddDays(1),
-            ExpiresAtUtc = now, // Exactly at current time
+            ExpiresAtUtc = now,
             CreatedAtUtc = now.AddMinutes(-15)
         };
 
@@ -218,17 +214,15 @@ public class ExpiredHoldsCleanerTests : IDisposable
         await _db.SaveChangesAsync();
 
         // Act
-        var expired = await _db.ReservationHolds
-            .Where(h => h.ExpiresAtUtc <= now)
-            .ToListAsync();
+        var deleted = await _cleaner.CleanExpiredHoldsOnceAsync(CancellationToken.None);
 
-        // Assert - exactly expired should be removed
-        expired.Should().HaveCount(1);
+        // Assert
+        deleted.Should().Be(1);
     }
 
     public void Dispose()
     {
         _db.Dispose();
+        _serviceProvider.Dispose();
     }
 }
-

@@ -485,10 +485,18 @@ namespace SportRental.Admin.Api
                 var maxMb = config.GetValue<int?>("Storage:MaxUploadMB") ?? 5;
                 if (file.Length > maxMb * 1024L * 1024L) return Results.BadRequest($"Plik jest zbyt duży. Maks: {maxMb} MB");
                 await using var s = file.OpenReadStream();
-                var (basePath, defaultUrl, variants) = await images.SaveProductImageAsync(product.TenantId, product.Id, file.FileName, s);
-                product.ImageBasePath = basePath;
-                product.ImageUrl = defaultUrl;
-                product.ImageVariantWidths = variants.Keys.OrderBy(width => width).ToArray();
+                (string basePath, string defaultUrl, Dictionary<int, string> variants) saved;
+                try
+                {
+                    saved = await images.SaveProductImageAsync(product.TenantId, product.Id, file.FileName, s);
+                }
+                catch (InvalidDataException ex)
+                {
+                    return Results.BadRequest(new { error = ex.Message });
+                }
+                product.ImageBasePath = saved.basePath;
+                product.ImageUrl = saved.defaultUrl;
+                product.ImageVariantWidths = saved.variants.Keys.OrderBy(width => width).ToArray();
                 product.HasOriginalImage = true;
                 db.Products.Update(product);
                 await db.SaveChangesAsync();
@@ -496,14 +504,14 @@ namespace SportRental.Admin.Api
                 {
                     imageUrl = product.ImageUrl,
                     basePath = product.ImageBasePath,
-                    variants,
+                    variants = saved.variants,
                     imageVariantWidths = product.ImageVariantWidths,
                     hasOriginalImage = product.HasOriginalImage
                 });
             });
 
             // Upload logo tenanta
-            api.MapPost("/tenants/{id:guid}/logo", [Authorize(Roles = "Owner,SuperAdmin")] async (Guid id, HttpRequest request, IDbContextFactory<ApplicationDbContext> dbFactory, IFileStorage storage, IConfiguration config, ClaimsPrincipal user) =>
+            api.MapPost("/tenants/{id:guid}/logo", [Authorize(Roles = "Owner,SuperAdmin")] async (Guid id, HttpRequest request, IDbContextFactory<ApplicationDbContext> dbFactory, ImageVariantService images, SportRental.Admin.Services.Cache.IAppCache appCache, IConfiguration config, ClaimsPrincipal user) =>
             {
                 // SEC: ownership check — Owner może zmieniać logo TYLKO swojego tenanta.
                 // Bez tego Owner z tenanta A mógł nadpisać logo tenanta B podając jego id.
@@ -524,12 +532,20 @@ namespace SportRental.Admin.Api
                 if (!allowed.Contains(ext)) return Results.BadRequest("Nieobsługiwane rozszerzenie pliku");
                 var maxMb = config.GetValue<int?>("Storage:MaxUploadMB") ?? 5;
                 if (file.Length > maxMb * 1024L * 1024L) return Results.BadRequest($"Plik jest zbyt duży. Maks: {maxMb} MB");
-                var rel = $"images/tenants/{id}/{id}{ext}";
                 await using var s = file.OpenReadStream();
-                var url = await storage.SaveAsync(rel, s);
+                string url;
+                try
+                {
+                    url = await images.SaveTenantLogoAsync(id, file.FileName, s);
+                }
+                catch (InvalidDataException ex)
+                {
+                    return Results.BadRequest(new { error = ex.Message });
+                }
                 tenant.LogoUrl = url;
                 db.Tenants.Update(tenant);
                 await db.SaveChangesAsync();
+                appCache.InvalidateTenant(id);
                 return Results.Ok(new { logoUrl = url });
             });
 

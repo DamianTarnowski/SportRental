@@ -158,13 +158,13 @@
                         <div>
                             <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Data rozpoczęcia</MudText>
                             <MudText Typo="Typo.body1">
-                                @PolishRentalTime.FromUtc(_rental.StartDateUtc).ToString("dddd, dd MMMM yyyy, HH:mm")
+                                @PolishRentalTime.FromUtc(_rental.StartDateUtc).ToString("dddd, dd MMMM yyyy, HH:mm", System.Globalization.CultureInfo.GetCultureInfo("pl-PL"))
                             </MudText>
                         </div>
                         <div>
                             <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Data zakończenia</MudText>
                             <MudText Typo="Typo.body1">
-                                @PolishRentalTime.FromUtc(_rental.EndDateUtc).ToString("dddd, dd MMMM yyyy, HH:mm")
+                                @PolishRentalTime.FromUtc(_rental.EndDateUtc).ToString("dddd, dd MMMM yyyy, HH:mm", System.Globalization.CultureInfo.GetCultureInfo("pl-PL"))
                             </MudText>
                         </div>
                         <div>

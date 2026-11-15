@@ -10,7 +10,7 @@
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider AuthStateProvider
 @inject UserManager<ApplicationUser> UserManager
-@inject SportRental.Admin.Services.Storage.IFileStorage FileStorage
+@inject SportRental.Admin.Services.Storage.ImageVariantService ImageVariantService
 @inject ILogger<CompanySettings> Logger
 
 <PageTitle>Ustawienia firmy — RentSpot</PageTitle>
@@ -664,12 +664,15 @@ else
             {
                 try
                 {
-                    var ext = Path.GetExtension(selectedLogoFile.Name).ToLowerInvariant();
-                    var rel = $"images/tenants/{_tenantId}/{_tenantId}{ext}";
                     await using var stream = selectedLogoFile.OpenReadStream(MaxLogoBytes);
-                    var url = await FileStorage.SaveAsync(rel, stream);
+                    var url = await ImageVariantService.SaveTenantLogoAsync(_tenantId, selectedLogoFile.Name, stream);
                     tenant.LogoUrl = url;
                     Snackbar.Add("Logo zapisane!", Severity.Success);
+                }
+                catch (InvalidDataException ex)
+                {
+                    Snackbar.Add(ex.Message, Severity.Warning);
+                    return;
                 }
                 catch (Exception ex)
                 {

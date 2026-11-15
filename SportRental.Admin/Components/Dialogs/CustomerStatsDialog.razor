@@ -1,0 +1,189 @@
+@using SportRental.Infrastructure.Tenancy
+
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject ITenantProvider TenantProvider
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3" data-testid="customer-stats-dialog">
+            @if (_loading)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+            }
+            else if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Warning">@_error</MudAlert>
+            }
+            else if (_stats is not null)
+            {
+                <MudGrid Spacing="2">
+                    <MudItem xs="6" sm="3">
+                        <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="border-radius: 12px;">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Wszyscy klienci</MudText>
+                            <MudText Typo="Typo.h5" Style="font-weight: 700;">@_stats.TotalCustomers</MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="6" sm="3">
+                        <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="border-radius: 12px;">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Nowi (ostatnie 30 dni)</MudText>
+                            <MudText Typo="Typo.h5" Style="font-weight: 700; color: var(--coral-600, #C83645);">@_stats.NewLast30Days</MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="6" sm="3">
+                        <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="border-radius: 12px;">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Powracający (≥2 wynajmy)</MudText>
+                            <MudText Typo="Typo.h5" Style="font-weight: 700;">@_stats.RepeatCustomers (@_stats.RepeatRatePercent.ToString("0.#")%)</MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="6" sm="3">
+                        <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="border-radius: 12px;">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Średni przychód / klienta</MudText>
+                            <MudText Typo="Typo.h6" Style="font-weight: 700; color: var(--mud-palette-success);">@_stats.AvgRevenuePerActiveCustomer.Pln()</MudText>
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
+
+                @if (_stats.TagCounts.Count > 0)
+                {
+                    <div>
+                        <MudText Typo="Typo.subtitle2" Class="mb-2" Style="font-weight: 600;">Segmenty (tagi)</MudText>
+                        <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                            @foreach (var tag in _stats.TagCounts)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">
+                                    @tag.Tag · @tag.Count
+                                </MudChip>
+                            }
+                        </MudStack>
+                    </div>
+                }
+
+                <MudDivider />
+
+                <MudText Typo="Typo.subtitle2" Style="font-weight: 600;">Top 5 klientów wg wartości wynajmów</MudText>
+                @if (_stats.TopCustomers.Count == 0)
+                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">
+                        Brak zrealizowanych lub aktywnych wynajmów do wyliczenia rankingu.
+                    </MudAlert>
+                }
+                else
+                {
+                    <MudTable Items="_stats.TopCustomers" Hover="true" Dense="true" Elevation="0">
+                        <HeaderContent>
+                            <MudTh>Klient</MudTh>
+                            <MudTh>Wynajmy</MudTh>
+                            <MudTh>Ostatni wynajem</MudTh>
+                            <MudTh Style="text-align: right;">Wartość łącznie</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="row">
+                            <MudTd DataLabel="Klient" Style="font-weight: 600;">@row.FullName</MudTd>
+                            <MudTd DataLabel="Wynajmy">@row.RentalCount</MudTd>
+                            <MudTd DataLabel="Ostatni wynajem">@(row.LastRentalLocal?.ToString("dd.MM.yyyy") ?? "—")</MudTd>
+                            <MudTd DataLabel="Wartość łącznie" Style="text-align: right; font-weight: 600;">@row.TotalRevenue.Pln()</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Close">Zamknij</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private bool _loading = true;
+    private string? _error;
+    private StatsVm? _stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var tenantId = TenantProvider.GetCurrentTenantId();
+            if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
+            {
+                _error = "Brak aktywnego kontekstu wypożyczalni.";
+                return;
+            }
+
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId.Value);
+            var cutoffUtc = PolishTimeZone.ToUtc(PolishTimeZone.Today.AddDays(-30));
+
+            var customers = await db.Customers.AsNoTracking()
+                .Select(c => new { c.Id, c.FullName, c.CreatedAtUtc, c.Tags, c.TenantId })
+                .ToListAsync();
+
+            var rentalAgg = await db.Rentals.AsNoTracking()
+                .Where(r => r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Draft)
+                .GroupBy(r => r.CustomerId)
+                .Select(g => new
+                {
+                    CustomerId = g.Key,
+                    Count = g.Count(),
+                    TotalRevenue = g.Sum(r => r.TotalAmount),
+                    LastStartUtc = g.Max(r => (DateTime?)r.StartDateUtc)
+                })
+                .ToListAsync();
+
+            var activeCustomerCount = rentalAgg.Count;
+            var repeatCustomers = rentalAgg.Count(x => x.Count >= 2);
+            var totalRevenue = rentalAgg.Sum(x => x.TotalRevenue);
+
+            var nameLookup = customers.ToDictionary(c => c.Id, c => c.FullName);
+            var topCustomers = rentalAgg
+                .OrderByDescending(x => x.TotalRevenue)
+                .ThenByDescending(x => x.Count)
+                .Take(5)
+                .Select(x => new TopCustomerRow(
+                    nameLookup.GetValueOrDefault(x.CustomerId, "Klient"),
+                    x.Count,
+                    x.TotalRevenue,
+                    x.LastStartUtc.HasValue ? PolishTimeZone.FromUtc(x.LastStartUtc.Value) : null))
+                .ToList();
+
+            var tagCounts = customers
+                .Where(c => !string.IsNullOrWhiteSpace(c.Tags))
+                .SelectMany(c => c.Tags!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                .GroupBy(t => t, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new TagRow(g.First(), g.Count()))
+                .OrderByDescending(x => x.Count)
+                .ThenBy(x => x.Tag)
+                .Take(10)
+                .ToList();
+
+            _stats = new StatsVm(
+                TotalCustomers: customers.Count,
+                NewLast30Days: customers.Count(c => c.TenantId == tenantId.Value && c.CreatedAtUtc >= cutoffUtc),
+                RepeatCustomers: repeatCustomers,
+                RepeatRatePercent: activeCustomerCount > 0 ? Math.Round(repeatCustomers * 100.0 / activeCustomerCount, 1) : 0.0,
+                AvgRevenuePerActiveCustomer: activeCustomerCount > 0 ? Math.Round(totalRevenue / activeCustomerCount, 2) : 0m,
+                TopCustomers: topCustomers,
+                TagCounts: tagCounts);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Nie udało się pobrać statystyk klientów: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Close() => MudDialog.Close(DialogResult.Ok(true));
+
+    private sealed record TopCustomerRow(string FullName, int RentalCount, decimal TotalRevenue, DateTime? LastRentalLocal);
+    private sealed record TagRow(string Tag, int Count);
+    private sealed record StatsVm(
+        int TotalCustomers,
+        int NewLast30Days,
+        int RepeatCustomers,
+        double RepeatRatePercent,
+        decimal AvgRevenuePerActiveCustomer,
+        List<TopCustomerRow> TopCustomers,
+        List<TagRow> TagCounts);
+}

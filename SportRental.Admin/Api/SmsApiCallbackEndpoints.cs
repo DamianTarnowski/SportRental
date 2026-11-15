@@ -9,10 +9,13 @@ namespace SportRental.Admin.Api
     /// </summary>
     public static class SmsApiCallbackEndpoints
     {
+        private const int MaxLogFieldLength = 128;
+
         public static IEndpointRouteBuilder MapSmsApiCallbacks(this IEndpointRouteBuilder app)
         {
             var sms = app.MapGroup("/api/sms")
-                .AllowAnonymous(); // SMSAPI wywołuje ten endpoint bez autoryzacji
+                .AllowAnonymous() // SMSAPI wywołuje ten endpoint bez autoryzacji
+                .RequireRateLimiting("api");
 
             // Callback dla raportów doręczeń SMS
             // SMSAPI wysyła POST z danymi w formie query string lub form data
@@ -25,13 +28,13 @@ namespace SportRental.Admin.Api
                 // SMSAPI może wysłać dane jako query string lub form-data
                 if (context.Request.HasFormContentType)
                 {
-                    var form = await context.Request.ReadFormAsync();
-                    report.MsgId = form["MsgId"].FirstOrDefault();
-                    report.Status = form["status"].FirstOrDefault();
-                    report.To = form["to"].FirstOrDefault();
-                    report.DoneDate = form["donedate"].FirstOrDefault();
-                    report.Idx = form["idx"].FirstOrDefault();
-                    report.Username = form["username"].FirstOrDefault();
+                    var form = await context.Request.ReadFormAsync(context.RequestAborted);
+                    report.MsgId = SanitizeForLog(form["MsgId"].FirstOrDefault());
+                    report.Status = SanitizeForLog(form["status"].FirstOrDefault());
+                    report.To = SanitizeForLog(form["to"].FirstOrDefault());
+                    report.DoneDate = SanitizeForLog(form["donedate"].FirstOrDefault());
+                    report.Idx = SanitizeForLog(form["idx"].FirstOrDefault());
+                    report.Username = SanitizeForLog(form["username"].FirstOrDefault());
                     if (int.TryParse(form["parts"].FirstOrDefault(), out var parts))
                         report.Parts = parts;
                 }
@@ -39,25 +42,19 @@ namespace SportRental.Admin.Api
                 {
                     // Query string fallback
                     var query = context.Request.Query;
-                    report.MsgId = query["MsgId"].FirstOrDefault();
-                    report.Status = query["status"].FirstOrDefault();
-                    report.To = query["to"].FirstOrDefault();
-                    report.DoneDate = query["donedate"].FirstOrDefault();
-                    report.Idx = query["idx"].FirstOrDefault();
-                    report.Username = query["username"].FirstOrDefault();
+                    report.MsgId = SanitizeForLog(query["MsgId"].FirstOrDefault());
+                    report.Status = SanitizeForLog(query["status"].FirstOrDefault());
+                    report.To = SanitizeForLog(query["to"].FirstOrDefault());
+                    report.DoneDate = SanitizeForLog(query["donedate"].FirstOrDefault());
+                    report.Idx = SanitizeForLog(query["idx"].FirstOrDefault());
+                    report.Username = SanitizeForLog(query["username"].FirstOrDefault());
                     if (int.TryParse(query["parts"].FirstOrDefault(), out var parts))
                         report.Parts = parts;
                 }
 
-                // Logowanie raportu doręczenia
                 logger.LogInformation(
                     "SMS Delivery Report received - MsgId: {MsgId}, Status: {Status}, To: {To}, DoneDate: {DoneDate}",
                     report.MsgId, report.Status, report.To, report.DoneDate);
-
-                // Tutaj można dodać dodatkową logikę, np.:
-                // - Zapisanie statusu do bazy danych
-                // - Aktualizacja SmsConfirmation
-                // - Wysłanie notyfikacji
 
                 // SMSAPI oczekuje odpowiedzi 200 OK
                 return Results.Ok();
@@ -71,6 +68,22 @@ namespace SportRental.Admin.Api
 
             return app;
         }
+
+        private static string? SanitizeForLog(string? raw)
+        {
+            if (string.IsNullOrEmpty(raw))
+                return raw;
+
+            Span<char> buffer = stackalloc char[Math.Min(raw.Length, MaxLogFieldLength)];
+            var count = 0;
+            foreach (var ch in raw)
+            {
+                if (count >= buffer.Length)
+                    break;
+                buffer[count++] = char.IsControl(ch) ? ' ' : ch;
+            }
+
+            return new string(buffer[..count]).Trim();
+        }
     }
 }
-

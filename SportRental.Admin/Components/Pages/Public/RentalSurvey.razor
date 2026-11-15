@@ -181,6 +181,7 @@
         }
 
         await using var db = await DbFactory.CreateDbContextAsync();
+        db.EnableSystemCrossTenantAccess();
 
         var rental = await db.Rentals.IgnoreQueryFilters()
             .Include(r => r.Items).ThenInclude(i => i.Product)
@@ -215,7 +216,7 @@
             .FirstOrDefaultAsync(rr => rr.RentalId == RentalId);
         if (existing is not null)
         {
-            _existingReviewDate = existing.CreatedAtUtc;
+            _existingReviewDate = PolishTimeZone.FromUtc(existing.CreatedAtUtc);
             _existingReviewAverage = (existing.QualityScore + existing.PriceScore + existing.ServiceScore) / 3.0;
             _state = PageState.AlreadySubmitted;
             return;
@@ -237,6 +238,7 @@
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
+        db.EnableSystemCrossTenantAccess();
 
             var alreadyExists = await db.RentalReviews.IgnoreQueryFilters()
                 .AnyAsync(rr => rr.RentalId == RentalId);
