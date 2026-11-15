@@ -6,10 +6,19 @@ chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Products (/admin/products)
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Customers (/admin/customers)
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: BusinessHours (/admin/business-hours)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Employees (/admin/employees)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: DiscountCodes (/admin/discount-codes)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Vouchers (/admin/vouchers)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: PricingRules (/admin/pricing)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: GoogleCalendar (/admin/google-calendar)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: BarcodeScanner (/admin/barcode-scanner)
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Login (unauthenticated)
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Public Home (/home)
 chromium › admin-operations.spec.ts › admin-operations › business-hours-holiday-exception-crud
 chromium › admin-operations.spec.ts › admin-operations › customers-stats-dialog-and-csv-export
+chromium › admin-operations.spec.ts › admin-operations › discount-codes-create-edit-and-confirm-delete
+chromium › admin-operations.spec.ts › admin-operations › vouchers-generate-and-confirm-cancel
+chromium › admin-operations.spec.ts › admin-operations › pricing-rules-create-and-confirm-delete
 chromium › dark-mode.spec.ts › dark-mode › theme-toggle-persists
 chromium › dark-mode.spec.ts › dark-mode › dark-on-all-key-pages
 chromium › dark-mode.spec.ts › dark-mode › dark-mode-no-white-bleed

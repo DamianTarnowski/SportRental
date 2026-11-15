@@ -576,74 +576,69 @@ else
         await DialogService.ShowAsync<CustomerStatsDialog>("Statystyki bazy klientów", options);
     }
 
-    private async Task Delete(Customer c)
+    private Task Delete(Customer c)
     {
         var tenantId = CurrentTenantId();
-        if (tenantId == Guid.Empty) return;
+        if (tenantId == Guid.Empty) return Task.CompletedTask;
 
         if (!CanManageCustomer(c))
         {
             Snackbar.Add("Nie można usunąć wspólnego konta klienta marketplace.", Severity.Error);
-            return;
+            return Task.CompletedTask;
         }
 
-        var confirm = await DialogService.ShowMessageBox(
-            "Usuń klienta",
-            $"Czy na pewno chcesz usunąć klienta \"{c.FullName}\" wraz z jego danymi?",
-            yesText: "Usuń",
-            cancelText: "Anuluj",
-            options: new DialogOptions
+        return DialogService.ShowConfirmDialogAsync(
+            title: "Usuń klienta",
+            message: $"Czy na pewno chcesz usunąć klienta \"{c.FullName}\" wraz z jego danymi?",
+            onConfirmAsync: async () =>
             {
-                CloseOnEscapeKey = true,
-                MaxWidth = MaxWidth.ExtraSmall
-            });
+                await using var Db = await DbFactory.CreateDbContextAsync();
+                Db.RequireTenant(tenantId);
 
-        if (confirm is not true)
-            return;
+                var existing = await Db.Customers.FirstOrDefaultAsync(x => x.Id == c.Id);
+                if (existing is null)
+                {
+                    Snackbar.Add("Klient nie istnieje lub został już usunięty", Severity.Warning);
+                    return;
+                }
+                if (existing.TenantId != tenantId)
+                {
+                    Snackbar.Add("Nie można usunąć wspólnego konta klienta marketplace.", Severity.Error);
+                    return;
+                }
+                var isSharedIdentity = await Db.MarketplaceOrders
+                    .AnyAsync(order => order.CustomerId == existing.Id) ||
+                    await Db.Rentals.IgnoreQueryFilters()
+                        .AnyAsync(rental => rental.CustomerId == existing.Id && rental.TenantId != tenantId);
+                if (isSharedIdentity)
+                {
+                    Snackbar.Add("Nie można usunąć wspólnej tożsamości klienta używanej w marketplace lub innej wypożyczalni.", Severity.Error);
+                    return;
+                }
 
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.RequireTenant(tenantId);
+                var hasRentals = await Db.Rentals.AnyAsync(r => r.CustomerId == c.Id);
+                if (hasRentals)
+                {
+                    Snackbar.Add("Nie można usunąć klienta, który ma wypożyczenia. Usuń najpierw jego wypożyczenia.", Severity.Error);
+                    return;
+                }
 
-        var existing = await Db.Customers.FirstOrDefaultAsync(x => x.Id == c.Id);
-        if (existing is null)
-        {
-            Snackbar.Add("Klient nie istnieje lub został już usunięty", Severity.Warning);
-            return;
-        }
-        if (existing.TenantId != tenantId)
-        {
-            Snackbar.Add("Nie można usunąć wspólnego konta klienta marketplace.", Severity.Error);
-            return;
-        }
-        var isSharedIdentity = await Db.MarketplaceOrders
-            .AnyAsync(order => order.CustomerId == existing.Id) ||
-            await Db.Rentals.IgnoreQueryFilters()
-                .AnyAsync(rental => rental.CustomerId == existing.Id && rental.TenantId != tenantId);
-        if (isSharedIdentity)
-        {
-            Snackbar.Add("Nie można usunąć wspólnej tożsamości klienta używanej w marketplace lub innej wypożyczalni.", Severity.Error);
-            return;
-        }
-
-        var hasRentals = await Db.Rentals.AnyAsync(r => r.CustomerId == c.Id);
-        if (hasRentals)
-        {
-            Snackbar.Add("Nie można usunąć klienta, który ma wypożyczenia. Usuń najpierw jego wypożyczenia.", Severity.Error);
-            return;
-        }
-
-        try
-        {
-            Db.Customers.Remove(existing);
-            await Db.SaveChangesAsync();
-            customers.RemoveAll(x => x.Id == c.Id);
-            Snackbar.Add("Klient został usunięty", Severity.Success);
-            StateHasChanged();
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"Błąd usuwania klienta: {ex.Message}", Severity.Error);
-        }
+                try
+                {
+                    Db.Customers.Remove(existing);
+                    await Db.SaveChangesAsync();
+                    customers.RemoveAll(x => x.Id == c.Id);
+                    Snackbar.Add("Klient został usunięty", Severity.Success);
+                    await InvokeAsync(StateHasChanged);
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add($"Błąd usuwania klienta: {ex.Message}", Severity.Error);
+                }
+            },
+            confirmText: "Usuń",
+            cancelText: "Anuluj",
+            confirmColor: Color.Error);
     }
 
     private async Task RefreshCustomers()

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Time;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 
@@ -6,14 +7,14 @@ namespace SportRental.Admin.Services;
 
 /// <summary>
 /// Faza 8b — ceny sezonowe. Wybiera najwyższy priorytet AKTYWNY PriceRule per dzień,
-/// fallback na Product.DailyPrice gdy brak rule. Liczy totalna kwotę per rental.
+/// fallback na Product.DailyPrice gdy brak rule. Liczy łączną kwotę w strefie Europe/Warsaw.
 /// </summary>
 public interface IPriceCalculator
 {
     /// <summary>Cena dzienna produktu w konkretnym dniu (po zastosowaniu rule sezonowych).</summary>
     Task<decimal> CalculateDailyPriceAsync(Guid productId, DateOnly day, CancellationToken ct = default);
 
-    /// <summary>Suma dni × cena (z uwzględnieniem zmiennych cen w okresie).</summary>
+    /// <summary>Suma dni × cena (z uwzględnieniem zmiennych cen w okresie, strefa Europe/Warsaw).</summary>
     Task<decimal> CalculateRentalTotalAsync(Guid productId, int quantity, DateTime startUtc, DateTime endUtc, CancellationToken ct = default);
 }
 
@@ -46,15 +47,7 @@ public sealed class PriceCalculator : IPriceCalculator
             .ThenByDescending(r => r.CreatedAtUtc)
             .FirstOrDefaultAsync(ct);
 
-        if (rule == null) return product.DailyPrice;
-
-        return rule.Type switch
-        {
-            PriceRuleType.Multiplier => Math.Round(product.DailyPrice * rule.Value, 2),
-            PriceRuleType.FixedAdd => Math.Round(product.DailyPrice + rule.Value, 2),
-            PriceRuleType.FixedReplace => Math.Round(rule.Value, 2),
-            _ => product.DailyPrice
-        };
+        return ApplyRule(product.DailyPrice, rule);
     }
 
     public async Task<decimal> CalculateRentalTotalAsync(Guid productId, int quantity, DateTime startUtc, DateTime endUtc, CancellationToken ct = default)
@@ -62,19 +55,53 @@ public sealed class PriceCalculator : IPriceCalculator
         if (startUtc >= endUtc) return 0m;
         if (quantity <= 0) return 0m;
 
-        // Iterujemy dzień po dniu od startUtc (data lokalna Warsaw) do endUtc.
-        // Min 1 dzień (jeśli okres < 24h ale > 0).
-        var start = startUtc.Date;
-        var end = endUtc.Date;
-        if (end == start) end = end.AddDays(1); // minimum 1 dzień rozliczeniowy
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var product = await db.Products
+            .IgnoreQueryFilters()
+            .Where(p => p.Id == productId)
+            .Select(p => new { p.DailyPrice })
+            .FirstOrDefaultAsync(ct);
+        if (product == null) return 0m;
+
+        var startLocal = PolishTimeZone.FromUtc(startUtc);
+        var endLocal = PolishTimeZone.FromUtc(endUtc);
+        var rentalDays = Math.Max(1, (int)Math.Ceiling((endLocal - startLocal).TotalDays));
+        var firstDay = DateOnly.FromDateTime(startLocal);
+        var lastDay = firstDay.AddDays(rentalDays - 1);
+
+        var rules = await db.PriceRules
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(r => r.ProductId == productId && r.IsActive
+                       && r.FromDate <= lastDay && r.ToDate >= firstDay)
+            .ToListAsync(ct);
 
         decimal total = 0m;
-        for (var d = start; d < end; d = d.AddDays(1))
+        for (var offset = 0; offset < rentalDays; offset++)
         {
-            var dayPrice = await CalculateDailyPriceAsync(productId, DateOnly.FromDateTime(d), ct);
-            total += dayPrice;
+            var day = firstDay.AddDays(offset);
+            var dayRule = rules
+                .Where(r => r.FromDate <= day && r.ToDate >= day)
+                .OrderByDescending(r => r.Priority)
+                .ThenByDescending(r => r.CreatedAtUtc)
+                .FirstOrDefault();
+            total += ApplyRule(product.DailyPrice, dayRule);
         }
 
-        return Math.Round(total * quantity, 2);
+        return Math.Round(total * quantity, 2, MidpointRounding.AwayFromZero);
+    }
+
+    private static decimal ApplyRule(decimal basePrice, PriceRule? rule)
+    {
+        if (rule == null) return basePrice;
+
+        var resolved = rule.Type switch
+        {
+            PriceRuleType.Multiplier => basePrice * rule.Value,
+            PriceRuleType.FixedAdd => basePrice + rule.Value,
+            PriceRuleType.FixedReplace => rule.Value,
+            _ => basePrice
+        };
+        return Math.Max(0m, Math.Round(resolved, 2, MidpointRounding.AwayFromZero));
     }
 }

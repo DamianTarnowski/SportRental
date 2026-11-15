@@ -225,37 +225,77 @@
 
     public async Task RegisterUser()
     {
-        if (invitation == null) return;
+        if (invitation == null || invitation.TenantId == Guid.Empty) return;
 
         isSubmitting = true;
         registerError = null;
+        var shouldRedirect = false;
 
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(invitation.TenantId);
+            db.RequireTenant(invitation.TenantId);
 
-            var existingUser = await UserManager.FindByEmailAsync(Input.Email);
+            var invitationToUpdate = await db.EmployeeInvitations
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(i => i.Id == invitation.Id && !i.IsUsed && i.ExpiresAtUtc > DateTime.UtcNow);
+            if (invitationToUpdate == null)
+            {
+                registerError = "To zaproszenie wygasło lub zostało już wykorzystane.";
+                return;
+            }
+
+            var inviteEmail = invitationToUpdate.Email.Trim();
+            Input.Email = inviteEmail;
+
+            var existingUser = await UserManager.FindByEmailAsync(inviteEmail);
             ApplicationUser user;
 
             if (existingUser != null)
             {
+                if (await UserManager.IsInRoleAsync(existingUser, RoleNames.SuperAdmin)
+                    || await UserManager.IsInRoleAsync(existingUser, RoleNames.Owner)
+                    || (existingUser.TenantId.HasValue && existingUser.TenantId.Value != Guid.Empty && existingUser.TenantId.Value != invitationToUpdate.TenantId)
+                    || await db.TenantUsers.IgnoreQueryFilters()
+                        .AnyAsync(tu => tu.UserId == existingUser.Id && tu.TenantId != invitationToUpdate.TenantId))
+                {
+                    registerError = "To konto jest już powiązane z inną wypożyczalnią lub rolą nadrzędną.";
+                    return;
+                }
+
+                var passwordCheck = await SignInManager.CheckPasswordSignInAsync(
+                    existingUser,
+                    Input.Password,
+                    lockoutOnFailure: true);
+                if (!passwordCheck.Succeeded)
+                {
+                    registerError = passwordCheck.IsLockedOut
+                        ? "Konto jest tymczasowo zablokowane po zbyt wielu nieudanych próbach."
+                        : "Konto o tym adresie e-mail już istnieje. Podaj aktualne hasło tego konta, aby przyjąć zaproszenie.";
+                    return;
+                }
+
                 user = existingUser;
 
-                if (user.TenantId != invitation.TenantId)
+                if (user.TenantId != invitationToUpdate.TenantId)
                 {
-                    user.TenantId = invitation.TenantId;
-                    await UserManager.UpdateAsync(user);
+                    user.TenantId = invitationToUpdate.TenantId;
+                    var updateResult = await UserManager.UpdateAsync(user);
+                    if (!updateResult.Succeeded)
+                    {
+                        registerError = string.Join(", ", updateResult.Errors.Select(e => e.Description));
+                        return;
+                    }
                 }
             }
             else
             {
                 user = new ApplicationUser
                 {
-                    UserName = Input.Email,
-                    Email = Input.Email,
+                    UserName = inviteEmail,
+                    Email = inviteEmail,
                     EmailConfirmed = true,
-                    TenantId = invitation.TenantId,
+                    TenantId = invitationToUpdate.TenantId,
                     PhoneNumber = Input.PhoneNumber
                 };
 
@@ -272,6 +312,10 @@
             {
                 await RoleManager.CreateAsync(new IdentityRole<Guid> { Name = RoleNames.Employee, NormalizedName = RoleNames.Employee.ToUpperInvariant() });
             }
+            if (!await RoleManager.RoleExistsAsync(RoleNames.Client))
+            {
+                await RoleManager.CreateAsync(new IdentityRole<Guid> { Name = RoleNames.Client, NormalizedName = RoleNames.Client.ToUpperInvariant() });
+            }
 
             if (!await UserManager.IsInRoleAsync(user, RoleNames.Employee))
             {
@@ -285,44 +329,47 @@
             var employee = new Employee
             {
                 Id = Guid.NewGuid(),
-                TenantId = invitation.TenantId,
+                TenantId = invitationToUpdate.TenantId,
                 FullName = Input.FullName,
-                Email = Input.Email,
+                Email = inviteEmail,
                 Telephone = Input.PhoneNumber ?? "",
                 City = Input.City ?? "",
                 Position = "Pracownik",
-                Role = invitation.Role,
+                Role = invitationToUpdate.Role,
                 UserId = user.Id,
                 CreatedAtUtc = DateTime.UtcNow
             };
             db.Employees.Add(employee);
 
-            var existingTenantUser = await db.TenantUsers.FirstOrDefaultAsync(tu => tu.TenantId == invitation.TenantId && tu.UserId == user.Id);
+            var existingTenantUser = await db.TenantUsers.FirstOrDefaultAsync(tu => tu.TenantId == invitationToUpdate.TenantId && tu.UserId == user.Id);
             if (existingTenantUser == null)
             {
                 db.TenantUsers.Add(new TenantUser
                 {
                     Id = Guid.NewGuid(),
-                    TenantId = invitation.TenantId,
+                    TenantId = invitationToUpdate.TenantId,
                     UserId = user.Id,
                     DisplayName = Input.FullName,
                     Role = RoleNames.Employee
                 });
             }
 
-            var invitationToUpdate = await db.EmployeeInvitations.IgnoreQueryFilters().FirstAsync(i => i.Id == invitation.Id);
             invitationToUpdate.IsUsed = true;
             invitationToUpdate.UsedAtUtc = DateTime.UtcNow;
             invitationToUpdate.CreatedEmployeeId = employee.Id;
 
             await db.SaveChangesAsync();
 
-            Logger.LogInformation("New employee registered: {Email}, Tenant: {TenantId}, Role: {Role}", Input.Email, invitation.TenantId, invitation.Role);
+            Logger.LogInformation("New employee registered: {Email}, Tenant: {TenantId}, Role: {Role}", inviteEmail, invitationToUpdate.TenantId, invitationToUpdate.Role);
 
             isRegistered = true;
 
             await SignInManager.SignInAsync(user, isPersistent: false);
-            NavigationManager.NavigateTo("/dashboard", true);
+            shouldRedirect = true;
+        }
+        catch (NavigationException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -332,6 +379,11 @@
         finally
         {
             isSubmitting = false;
+        }
+
+        if (shouldRedirect)
+        {
+            NavigationManager.NavigateTo("/dashboard", true);
         }
     }
 

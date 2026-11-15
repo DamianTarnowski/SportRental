@@ -1,0 +1,61 @@
+@using MudBlazor
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body1" Class="py-2">@Message</MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text"
+                   OnClick="Cancel"
+                   Disabled="@_processing"
+                   data-testid="confirm-dialog-cancel">
+            @CancelText
+        </MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="@ConfirmColor"
+                   OnClick="ConfirmAsync"
+                   Disabled="@_processing"
+                   data-testid="confirm-dialog-accept">
+            @if (_processing)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+            }
+            @ConfirmText
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string Message { get; set; } = string.Empty;
+    [Parameter] public string ConfirmText { get; set; } = "Potwierdź";
+    [Parameter] public string CancelText { get; set; } = "Anuluj";
+    [Parameter] public Color ConfirmColor { get; set; } = Color.Error;
+    [Parameter] public Func<Task>? OnConfirmAsync { get; set; }
+
+    private bool _processing;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task ConfirmAsync()
+    {
+        if (_processing)
+            return;
+
+        _processing = true;
+        try
+        {
+            if (OnConfirmAsync is not null)
+            {
+                await OnConfirmAsync();
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        finally
+        {
+            _processing = false;
+        }
+    }
+}

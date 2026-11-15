@@ -148,13 +148,18 @@
     [Parameter] public Product? Product { get; set; }
     [Parameter] public string QrData { get; set; } = "";
     [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public Func<QrAction, Task>? OnActionSelectedAsync { get; set; }
     
     private void Cancel() => MudDialog.Cancel();
     
-    private void ScanAgain() => MudDialog.Close(DialogResult.Ok(QrAction.ScanAgain));
+    private Task ScanAgain() => SelectAction(QrAction.ScanAgain);
     
-    private void SelectAction(QrAction action)
+    private async Task SelectAction(QrAction action)
     {
+        if (OnActionSelectedAsync is not null)
+        {
+            await OnActionSelectedAsync(action);
+        }
         MudDialog.Close(DialogResult.Ok(action));
     }
 }

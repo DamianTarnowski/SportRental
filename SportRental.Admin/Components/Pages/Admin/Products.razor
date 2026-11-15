@@ -887,15 +887,21 @@ else
         }
         
         await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(tenantId);
+        Db.RequireTenant(tenantId);
         products = await Db.Products.AsNoTracking().OrderByDescending(p => p.CreatedAtUtc).Take(500).ToListAsync();
         await LoadCurrentlyRentedProducts();
     }
 
     private async Task LoadCurrentlyRentedProducts()
     {
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty)
+        {
+            currentlyRentedProductIds = new HashSet<Guid>();
+            return;
+        }
         await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(CurrentTenantId());
+        Db.RequireTenant(tenantId);
         
         var now = DateTime.UtcNow;
         currentlyRentedProductIds = await Db.RentalItems
@@ -969,6 +975,13 @@ else
     {
         try
         {
+            var currentTenantId = CurrentTenantId();
+            if (currentTenantId == Guid.Empty)
+            {
+                Snackbar.Add("Brak kontekstu wypożyczalni.", Severity.Warning);
+                return;
+            }
+
             // Maciej: zdjęcie obowiązkowe. Bez zdjęcia nie da się dodać produktu.
             if (string.IsNullOrWhiteSpace(model.ImageUrl) && string.IsNullOrWhiteSpace(_croppedBase64Image))
             {
@@ -977,12 +990,12 @@ else
             }
 
             await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(CurrentTenantId());
+            Db.RequireTenant(currentTenantId);
             if (model.Id == Guid.Empty)
             {
                 model.Id = Guid.NewGuid();
                 model.CreatedAtUtc = DateTime.UtcNow;
-                model.TenantId = CurrentTenantId();
+                model.TenantId = currentTenantId;
                 await Db.Products.AddAsync(model);
             }
             else
@@ -1080,7 +1093,7 @@ else
             else
             {
                 await using var DbReload = await DbFactory.CreateDbContextAsync();
-                DbReload.SetTenant(tenantId);
+                DbReload.RequireTenant(tenantId);
                 products = await DbReload.Products.AsNoTracking().OrderByDescending(p => p.CreatedAtUtc).Take(500).ToListAsync();
             }
             dialogOpen = false;
@@ -1148,49 +1161,58 @@ else
         _ => Icons.Material.Filled.SportsTennis
     };
 
-    private async Task Delete(Product p)
+    private Task Delete(Product p)
     {
-        var result = await DialogService.ShowMessageBox(
-            "Potwierdzenie usunięcia",
-            $"Czy na pewno chcesz usunąć produkt '{p.Name}'?",
-            yesText: "Usuń", cancelText: "Anuluj");
-        
-        if (result != true) return;
-        
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(CurrentTenantId());
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty) return Task.CompletedTask;
 
-        var hasRentalItems = await Db.RentalItems.AnyAsync(ri => ri.ProductId == p.Id);
-        if (hasRentalItems)
-        {
-            Snackbar.Add("Nie można usunąć produktu, który występuje w wypożyczeniach. Możesz go dezaktywować.", Severity.Error);
-            return;
-        }
-
-        try
-        {
-            var existing = await Db.Products.FirstOrDefaultAsync(x => x.Id == p.Id);
-            if (existing is null)
+        return DialogService.ShowConfirmDialogAsync(
+            title: "Potwierdzenie usunięcia",
+            message: $"Czy na pewno chcesz usunąć produkt '{p.Name}'?",
+            onConfirmAsync: async () =>
             {
-                Snackbar.Add("Produkt nie istnieje lub został już usunięty", Severity.Warning);
-                return;
-            }
-            Db.Products.Remove(existing);
-            await Db.SaveChangesAsync();
-            products.RemoveAll(x => x.Id == p.Id);
-            Snackbar.Add($"Produkt '{p.Name}' usunięty", Severity.Success);
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"Błąd usuwania produktu: {ex.Message}", Severity.Error);
-        }
+                await using var Db = await DbFactory.CreateDbContextAsync();
+                Db.RequireTenant(tenantId);
+
+                var hasRentalItems = await Db.RentalItems.AnyAsync(ri => ri.ProductId == p.Id);
+                if (hasRentalItems)
+                {
+                    Snackbar.Add("Nie można usunąć produktu, który występuje w wypożyczeniach. Możesz go dezaktywować.", Severity.Error);
+                    return;
+                }
+
+                try
+                {
+                    var existing = await Db.Products.FirstOrDefaultAsync(x => x.Id == p.Id);
+                    if (existing is null)
+                    {
+                        Snackbar.Add("Produkt nie istnieje lub został już usunięty", Severity.Warning);
+                        return;
+                    }
+                    Db.Products.Remove(existing);
+                    await Db.SaveChangesAsync();
+                    products.RemoveAll(x => x.Id == p.Id);
+                    Snackbar.Add($"Produkt '{p.Name}' usunięty", Severity.Success);
+                    await InvokeAsync(StateHasChanged);
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add($"Błąd usuwania produktu: {ex.Message}", Severity.Error);
+                }
+            },
+            confirmText: "Usuń",
+            cancelText: "Anuluj",
+            confirmColor: Color.Error);
     }
 
     private async Task ToggleActive(Product p)
     {
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty) return;
+
         var newState = !p.IsActive;
         await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(CurrentTenantId());
+        Db.RequireTenant(tenantId);
         await Db.Products.Where(x => x.Id == p.Id)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.IsActive, newState)
@@ -1311,42 +1333,52 @@ else
         else _selectedIds.Remove(id);
     }
 
-    private async Task BulkDeleteAsync()
+    private Task BulkDeleteAsync()
     {
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty) return Task.CompletedTask;
+
         var ids = _selectedIds.ToList();
-        var bulkResult = await DialogService.ShowMessageBox(
-            "Usunąć wybrane produkty?",
-            $"Usuniesz {ids.Count} produktów. Operacja nieodwracalna. Produkty z historią wynajmów zostaną pominięte (dezaktywuj zamiast usunąć).",
-            yesText: "Usuń", cancelText: "Anuluj");
-        if (bulkResult != true) return;
+        return DialogService.ShowConfirmDialogAsync(
+            title: "Usunąć wybrane produkty?",
+            message: $"Usuniesz {ids.Count} produktów. Operacja nieodwracalna. Produkty z historią wynajmów zostaną pominięte (dezaktywuj zamiast usunąć).",
+            onConfirmAsync: async () =>
+            {
+                await using var db = await DbFactory.CreateDbContextAsync();
+                db.RequireTenant(tenantId);
 
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(CurrentTenantId());
+                int deleted = 0, skipped = 0;
+                foreach (var id in ids)
+                {
+                    var p = await db.Products.FirstOrDefaultAsync(x => x.Id == id);
+                    if (p == null) { skipped++; continue; }
 
-        int deleted = 0, skipped = 0;
-        foreach (var id in ids)
-        {
-            var p = await db.Products.FirstOrDefaultAsync(x => x.Id == id);
-            if (p == null) { skipped++; continue; }
+                    var hasRentals = await db.RentalItems.AnyAsync(ri => ri.ProductId == id);
+                    if (hasRentals) { skipped++; continue; }
 
-            var hasRentals = await db.RentalItems.AnyAsync(ri => ri.ProductId == id);
-            if (hasRentals) { skipped++; continue; }
+                    db.Products.Remove(p);
+                    deleted++;
+                }
+                await db.SaveChangesAsync();
 
-            db.Products.Remove(p);
-            deleted++;
-        }
-        await db.SaveChangesAsync();
-
-        Snackbar.Add($"Usunięto {deleted} produktów" + (skipped > 0 ? $", pominięto {skipped} (są w wynajmach)" : ""), Severity.Success);
-        _selectedIds.Clear();
-        products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
+                Snackbar.Add($"Usunięto {deleted} produktów" + (skipped > 0 ? $", pominięto {skipped} (są w wynajmach)" : ""), Severity.Success);
+                _selectedIds.Clear();
+                products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
+                await InvokeAsync(StateHasChanged);
+            },
+            confirmText: "Usuń",
+            cancelText: "Anuluj",
+            confirmColor: Color.Error);
     }
 
     private async Task BulkToggleActiveAsync(bool active)
     {
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty) return;
+
         var ids = _selectedIds.ToList();
         await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(CurrentTenantId());
+        db.RequireTenant(tenantId);
         var toUpdate = await db.Products.Where(p => ids.Contains(p.Id)).ToListAsync();
         foreach (var p in toUpdate)
         {

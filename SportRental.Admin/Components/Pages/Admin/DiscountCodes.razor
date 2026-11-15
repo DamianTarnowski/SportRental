@@ -19,14 +19,15 @@
             <MudStack Row="true" Class="mud-align-center" Spacing="3">
                 <MudIcon Icon="@Icons.Material.Filled.LocalOffer" Size="Size.Large" />
                 <div>
-                    <MudText Typo="Typo.h4" Style="font-weight: 700;">Kody rabatowe</MudText>
+                    <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Kody rabatowe</MudText>
                     <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
                         Zniżki procentowe i kwotowe z limitem użyć oraz okresem ważności
                     </MudText>
                 </div>
             </MudStack>
             <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                       StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog" Class="rounded-lg px-5">
+                       StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog" Class="rounded-lg px-5"
+                       data-testid="discount-add-btn">
                 Nowy kod
             </MudButton>
         </MudStack>
@@ -45,7 +46,7 @@
     else
     {
         <MudPaper Elevation="0" Outlined="true" Class="mt-3" Style="border-radius: 16px;">
-            <MudTable Items="@_codes" Hover="true" Dense="true" Elevation="0">
+            <MudTable Items="@_codes" Hover="true" Dense="true" Elevation="0" data-testid="discount-codes-table">
                 <HeaderContent>
                     <MudTh>Kod</MudTh>
                     <MudTh>Wartość</MudTh>
@@ -53,23 +54,23 @@
                     <MudTh>Użycia</MudTh>
                     <MudTh>Min. kwota</MudTh>
                     <MudTh>Status</MudTh>
-                    <MudTh></MudTh>
+                    <MudTh>Akcje</MudTh>
                 </HeaderContent>
                 <RowTemplate Context="c">
-                    <MudTd>
+                    <MudTd DataLabel="Kod">
                         <MudText Style="font-family: 'IBM Plex Mono', monospace; font-weight: 600;">@c.Code</MudText>
                         @if (!string.IsNullOrWhiteSpace(c.Description))
                         {
                             <MudText Typo="Typo.caption" Color="Color.Secondary">@c.Description</MudText>
                         }
                     </MudTd>
-                    <MudTd>@FormatValue(c)</MudTd>
-                    <MudTd>@FormatPeriod(c)</MudTd>
-                    <MudTd>
+                    <MudTd DataLabel="Wartość">@FormatValue(c)</MudTd>
+                    <MudTd DataLabel="Okres">@FormatPeriod(c)</MudTd>
+                    <MudTd DataLabel="Użycia">
                         @c.UsedCount @(c.MaxUses.HasValue ? $"/ {c.MaxUses.Value}" : "/ ∞")
                     </MudTd>
-                    <MudTd>@(c.MinOrderAmount.HasValue ? $"{c.MinOrderAmount.Value:N2} zł" : "—")</MudTd>
-                    <MudTd>
+                    <MudTd DataLabel="Min. kwota">@(c.MinOrderAmount.HasValue ? $"{c.MinOrderAmount.Value:N2} zł" : "—")</MudTd>
+                    <MudTd DataLabel="Status">
                         @if (c.IsActive)
                         {
                             <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">aktywny</MudChip>
@@ -79,9 +80,11 @@
                             <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Filled">wyłączony</MudChip>
                         }
                     </MudTd>
-                    <MudTd>
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edytuj kod" aria-label="Edytuj kod" OnClick="() => OpenEditDialog(c)" />
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" title="Usuń kod" aria-label="Usuń kod" OnClick="() => Delete(c)" />
+                    <MudTd DataLabel="Akcje">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edytuj kod" aria-label="Edytuj kod"
+                                       data-testid="@($"discount-edit-{c.Code}")" OnClick="() => OpenEditDialog(c)" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" title="Usuń kod" aria-label="Usuń kod"
+                                       data-testid="@($"discount-delete-{c.Code}")" OnClick="() => Delete(c)" />
                     </MudTd>
                 </RowTemplate>
             </MudTable>
@@ -101,7 +104,7 @@
         try
         {
             var tenantId = TenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (tenantId == null || tenantId.Value == Guid.Empty)
             {
                 Snackbar.Add("Brak kontekstu tenanta.", Severity.Warning);
                 return;
@@ -134,10 +137,14 @@
                 ValidFrom = DateOnly.FromDateTime(PolishTimeZone.Today),
                 ValidTo = DateOnly.FromDateTime(PolishTimeZone.Today.AddMonths(3))
             },
-            ["IsNew"] = true
+            ["IsNew"] = true,
+            ["OnSavedAsync"] = (Func<Task>)(async () =>
+            {
+                await ReloadAsync();
+                await InvokeAsync(StateHasChanged);
+            })
         };
-        var dlg = await DialogService.ShowAsync<DiscountCodeDialog>("Nowy kod rabatowy", p);
-        if ((await dlg.Result) is { Canceled: false }) await ReloadAsync();
+        await DialogService.ShowAsync<DiscountCodeDialog>("Nowy kod rabatowy", p);
     }
 
     private async Task OpenEditDialog(DiscountCode code)
@@ -158,32 +165,46 @@
             IsActive = code.IsActive,
             CreatedAtUtc = code.CreatedAtUtc
         };
-        var p = new DialogParameters { ["Code"] = clone, ["IsNew"] = false };
-        var dlg = await DialogService.ShowAsync<DiscountCodeDialog>("Edycja kodu", p);
-        if ((await dlg.Result) is { Canceled: false }) await ReloadAsync();
+        var p = new DialogParameters
+        {
+            ["Code"] = clone,
+            ["IsNew"] = false,
+            ["OnSavedAsync"] = (Func<Task>)(async () =>
+            {
+                await ReloadAsync();
+                await InvokeAsync(StateHasChanged);
+            })
+        };
+        await DialogService.ShowAsync<DiscountCodeDialog>("Edycja kodu", p);
     }
 
-    private async Task Delete(DiscountCode code)
+    private Task Delete(DiscountCode code)
     {
-        var ok = await DialogService.ShowMessageBox("Usuń kod",
-            $"Usunąć kod \"{code.Code}\"? Historia użyć zostanie również usunięta.",
-            yesText: "Usuń", cancelText: "Anuluj");
-        if (ok != true) return;
-        try
-        {
-            await using var db = await DbFactory.CreateTenantDbContextAsync(TenantProvider);
-            var tracked = await db.DiscountCodes.FirstOrDefaultAsync(d => d.Id == code.Id);
-            if (tracked is null) return;
-            db.DiscountCodes.Remove(tracked);
-            await db.SaveChangesAsync();
-            Snackbar.Add("Kod usunięty.", Severity.Success);
-            await ReloadAsync();
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Delete failed");
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
-        }
+        return DialogService.ShowConfirmDialogAsync(
+            title: "Usuń kod",
+            message: $"Usunąć kod \"{code.Code}\"? Historia użyć zostanie również usunięta.",
+            onConfirmAsync: async () =>
+            {
+                try
+                {
+                    await using var db = await DbFactory.CreateTenantDbContextAsync(TenantProvider);
+                    var tracked = await db.DiscountCodes.FirstOrDefaultAsync(d => d.Id == code.Id);
+                    if (tracked is null) return;
+                    db.DiscountCodes.Remove(tracked);
+                    await db.SaveChangesAsync();
+                    Snackbar.Add("Kod usunięty.", Severity.Success);
+                    await ReloadAsync();
+                    await InvokeAsync(StateHasChanged);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex, "Delete failed");
+                    Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+                }
+            },
+            confirmText: "Usuń",
+            cancelText: "Anuluj",
+            confirmColor: Color.Error);
     }
 
     private static string FormatValue(DiscountCode c) => c.Type switch

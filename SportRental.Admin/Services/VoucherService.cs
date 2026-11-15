@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Rentals;
+using SportRental.Admin.Services.Time;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 
@@ -14,6 +16,7 @@ public interface IVoucherService
         DateOnly? expires, Guid? createdByUserId, CancellationToken ct = default);
     Task<VoucherValidationResult> ValidateAsync(string code, CancellationToken ct = default, Guid? tenantId = null);
     Task<bool> RedeemAsync(Guid voucherId, Guid rentalId, Guid tenantId, decimal amount, CancellationToken ct = default);
+    Task<bool> CancelAsync(Guid tenantId, Guid voucherId, CancellationToken ct = default);
     Task<IReadOnlyList<Voucher>> ListAsync(Guid tenantId, CancellationToken ct = default);
 }
 
@@ -40,9 +43,8 @@ public sealed class VoucherService : IVoucherService
         if (balance <= 0) throw new ArgumentException("Saldo musi być dodatnie.", nameof(balance));
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
-        // Generuj unique code z retry (kolizja mało prawdopodobna ale możliwa)
         string code;
         for (int attempt = 0; ; attempt++)
         {
@@ -57,10 +59,10 @@ public sealed class VoucherService : IVoucherService
             Id = Guid.NewGuid(),
             TenantId = tenantId,
             Code = code,
-            IssuedToName = toName,
-            IssuedToEmail = toEmail,
-            InitialBalance = balance,
-            RemainingBalance = balance,
+            IssuedToName = string.IsNullOrWhiteSpace(toName) ? null : toName.Trim(),
+            IssuedToEmail = string.IsNullOrWhiteSpace(toEmail) ? null : toEmail.Trim(),
+            InitialBalance = Math.Round(balance, 2, MidpointRounding.AwayFromZero),
+            RemainingBalance = Math.Round(balance, 2, MidpointRounding.AwayFromZero),
             ExpiresAt = expires,
             Status = VoucherStatus.Active,
             CreatedAtUtc = DateTime.UtcNow,
@@ -78,16 +80,18 @@ public sealed class VoucherService : IVoucherService
         if (string.IsNullOrWhiteSpace(code))
             return new VoucherValidationResult(false, null, 0, "Pusty kod.");
 
+        if (tenantId.HasValue && tenantId.Value == Guid.Empty)
+            return new VoucherValidationResult(false, null, 0, "Brak kontekstu wypożyczalni.");
+
         var normalized = code.Trim().ToUpperInvariant();
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        // Vouchery są globally-unique cross-tenant, więc IgnoreQueryFilters tutaj
         var voucher = await db.Vouchers
             .IgnoreQueryFilters()
             .AsNoTracking()
             .FirstOrDefaultAsync(v => v.Code == normalized, ct);
 
-        if (voucher == null || (tenantId.HasValue && tenantId.Value != Guid.Empty && voucher.TenantId != tenantId.Value))
+        if (voucher == null || (tenantId.HasValue && voucher.TenantId != tenantId.Value))
             return new VoucherValidationResult(false, null, 0, "Voucher nieznany.");
 
         if (voucher.Status == VoucherStatus.Cancelled)
@@ -97,7 +101,8 @@ public sealed class VoucherService : IVoucherService
         if (voucher.Status == VoucherStatus.FullyRedeemed)
             return new VoucherValidationResult(false, null, 0, "Voucher w pełni wykorzystany.");
 
-        if (voucher.ExpiresAt.HasValue && DateOnly.FromDateTime(DateTime.UtcNow) > voucher.ExpiresAt.Value)
+        var today = DateOnly.FromDateTime(PolishTimeZone.Today);
+        if (voucher.ExpiresAt.HasValue && today > voucher.ExpiresAt.Value)
             return new VoucherValidationResult(false, voucher.Id, 0,
                 $"Voucher wygasł {voucher.ExpiresAt.Value:dd.MM.yyyy}.");
 
@@ -109,49 +114,105 @@ public sealed class VoucherService : IVoucherService
 
     public async Task<bool> RedeemAsync(Guid voucherId, Guid rentalId, Guid tenantId, decimal amount, CancellationToken ct = default)
     {
-        if (amount <= 0) return false;
+        if (voucherId == Guid.Empty || rentalId == Guid.Empty || tenantId == Guid.Empty || amount <= 0m)
+            return false;
 
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        var voucher = await db.Vouchers
-            .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(v => v.Id == voucherId, ct);
-        if (voucher == null || (tenantId != Guid.Empty && voucher.TenantId != tenantId)) return false;
+        var today = DateOnly.FromDateTime(PolishTimeZone.Today);
+        string? redeemedCode = null;
+        decimal redeemedAmount = 0m;
+        decimal remainingAfter = 0m;
 
-        if (voucher.RemainingBalance < amount)
-            amount = voucher.RemainingBalance; // wykorzystaj ile jest
+        var redeemed = await PostgresSerializationRetry.ExecuteConditionalAsync(
+            _dbFactory,
+            async (db, isPostgres, innerCt) =>
+            {
+                var exists = await db.VoucherRedemptions
+                    .AnyAsync(r => r.VoucherId == voucherId && r.RentalId == rentalId, innerCt);
+                if (exists)
+                    return (true, false);
 
-        // Idempotency
-        var exists = await db.VoucherRedemptions
-            .IgnoreQueryFilters()
-            .AnyAsync(r => r.VoucherId == voucherId && r.RentalId == rentalId, ct);
-        if (exists) return true;
+                var voucher = isPostgres
+                    ? await db.Vouchers
+                        .FromSqlInterpolated($"SELECT * FROM \"Vouchers\" WHERE \"Id\" = {voucherId} AND \"TenantId\" = {tenantId} FOR UPDATE")
+                        .FirstOrDefaultAsync(innerCt)
+                    : await db.Vouchers
+                        .FirstOrDefaultAsync(v => v.Id == voucherId && v.TenantId == tenantId, innerCt);
 
-        db.VoucherRedemptions.Add(new VoucherRedemption
+                if (voucher == null || voucher.TenantId != tenantId)
+                    return (false, false);
+
+                if (voucher.Status != VoucherStatus.Active)
+                    return (false, false);
+
+                if (voucher.ExpiresAt.HasValue && today > voucher.ExpiresAt.Value)
+                    return (false, false);
+
+                if (voucher.RemainingBalance <= 0m)
+                    return (false, false);
+
+                var applied = Math.Min(Math.Round(amount, 2, MidpointRounding.AwayFromZero), voucher.RemainingBalance);
+                if (applied <= 0m)
+                    return (false, false);
+
+                db.VoucherRedemptions.Add(new VoucherRedemption
+                {
+                    Id = Guid.NewGuid(),
+                    VoucherId = voucherId,
+                    RentalId = rentalId,
+                    TenantId = tenantId,
+                    RedeemedAtUtc = DateTime.UtcNow,
+                    Amount = applied
+                });
+
+                voucher.RemainingBalance = Math.Round(voucher.RemainingBalance - applied, 2, MidpointRounding.AwayFromZero);
+                if (voucher.RemainingBalance <= 0.001m)
+                {
+                    voucher.RemainingBalance = 0m;
+                    voucher.Status = VoucherStatus.FullyRedeemed;
+                }
+
+                redeemedCode = voucher.Code;
+                redeemedAmount = applied;
+                remainingAfter = voucher.RemainingBalance;
+
+                await db.SaveChangesAsync(innerCt);
+                return (true, true);
+            },
+            tenantId: tenantId,
+            cancellationToken: ct);
+
+        if (redeemed && redeemedCode is not null)
         {
-            Id = Guid.NewGuid(),
-            VoucherId = voucherId,
-            RentalId = rentalId,
-            TenantId = tenantId,
-            RedeemedAtUtc = DateTime.UtcNow,
-            Amount = amount
-        });
-        voucher.RemainingBalance -= amount;
-        if (voucher.RemainingBalance <= 0.001m)
-        {
-            voucher.RemainingBalance = 0;
-            voucher.Status = VoucherStatus.FullyRedeemed;
+            _logger.LogInformation(
+                "Voucher {Code} redeemed {Amount} for rental {RentalId}, remaining {Balance}",
+                redeemedCode,
+                redeemedAmount,
+                rentalId,
+                remainingAfter);
         }
 
+        return redeemed;
+    }
+
+    public async Task<bool> CancelAsync(Guid tenantId, Guid voucherId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        db.RequireTenant(tenantId);
+
+        var voucher = await db.Vouchers.FirstOrDefaultAsync(v => v.Id == voucherId, ct);
+        if (voucher == null || voucher.Status != VoucherStatus.Active)
+            return false;
+
+        voucher.Status = VoucherStatus.Cancelled;
         await db.SaveChangesAsync(ct);
-        _logger.LogInformation("Voucher {Code} redeemed {Amount} for rental {RentalId}, remaining {Balance}",
-            voucher.Code, amount, rentalId, voucher.RemainingBalance);
+        _logger.LogInformation("Voucher {Code} cancelled by tenant {TenantId}", voucher.Code, tenantId);
         return true;
     }
 
     public async Task<IReadOnlyList<Voucher>> ListAsync(Guid tenantId, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
         return await db.Vouchers
             .AsNoTracking()
             .OrderByDescending(v => v.CreatedAtUtc)

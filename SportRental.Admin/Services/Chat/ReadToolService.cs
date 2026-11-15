@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Time;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 
@@ -29,10 +30,11 @@ public sealed class ReadToolService
     public async Task<string> GetTodayRentalsAsync(Guid tenantId, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         var nowUtc = DateTime.UtcNow;
-        var tomorrowEodUtc = DateTime.UtcNow.Date.AddDays(2); // bezpieczny próg „w ciągu doby"
+        var todayLocal = PolishTimeZone.Today;
+        var tomorrowEodUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(2));
 
         var rentals = await db.Rentals
             .Include(r => r.Customer)
@@ -58,7 +60,7 @@ public sealed class ReadToolService
 
         return JsonSerializer.Serialize(new
         {
-            asOf = DateTime.UtcNow,
+            asOf = nowUtc,
             count = rentals.Count,
             rentals
         });
@@ -70,7 +72,7 @@ public sealed class ReadToolService
     public async Task<string> GetProductStatusAsync(Guid tenantId, string skuOrName, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         if (string.IsNullOrWhiteSpace(skuOrName))
             return JsonSerializer.Serialize(new { error = "skuOrName required" });
@@ -107,7 +109,7 @@ public sealed class ReadToolService
     public async Task<string> GetCustomerTrustAsync(Guid tenantId, string emailOrPhoneOrName, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         if (string.IsNullOrWhiteSpace(emailOrPhoneOrName))
             return JsonSerializer.Serialize(new { error = "query required" });
@@ -152,7 +154,7 @@ public sealed class ReadToolService
         CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         var q = db.Rentals.Include(r => r.Customer).Include(r => r.Items).AsQueryable();
 
@@ -206,7 +208,7 @@ public sealed class ReadToolService
     public async Task<string> GetOverdueRentalsAsync(Guid tenantId, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         var nowUtc = DateTime.UtcNow;
         var raw = await db.Rentals
@@ -228,7 +230,6 @@ public sealed class ReadToolService
             })
             .ToListAsync(ct);
 
-        // daysOverdue liczone w C# — Postgres nie ma DateDiffDay, w EF6+/Npgsql trzeba lokalnie.
         var rentals = raw.Select(r => new
         {
             r.id, r.customer, r.customerEmail, r.customerPhone, r.status, r.endsAt,
@@ -246,11 +247,12 @@ public sealed class ReadToolService
     public async Task<string> GetPendingActionsAsync(Guid tenantId, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         var nowUtc = DateTime.UtcNow;
-        var todayStartUtc = DateTime.UtcNow.Date;
-        var tomorrowStartUtc = todayStartUtc.AddDays(1);
+        var todayLocal = PolishTimeZone.Today;
+        var todayStartUtc = PolishTimeZone.ToUtc(todayLocal);
+        var tomorrowStartUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(1));
 
         var stats = await db.Rentals
             .GroupBy(_ => 1)
@@ -280,16 +282,16 @@ public sealed class ReadToolService
     public async Task<string> GetRevenueSummaryAsync(Guid tenantId, string? period, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
-        var nowUtc = DateTime.UtcNow;
+        var todayLocal = PolishTimeZone.Today;
         var periodLower = (period ?? "month").Trim().ToLowerInvariant();
         var (label, since) = periodLower switch
         {
-            "today" or "dzisiaj" => ("dzisiaj", nowUtc.Date),
-            "week" or "tydzien" or "tydzień" => ("tydzień", nowUtc.Date.AddDays(-7)),
-            "year" or "rok" => ("rok", nowUtc.Date.AddDays(-365)),
-            _ => ("miesiąc", nowUtc.Date.AddDays(-30))
+            "today" or "dzisiaj" => ("dzisiaj", PolishTimeZone.ToUtc(todayLocal)),
+            "week" or "tydzien" or "tydzień" => ("tydzień", PolishTimeZone.ToUtc(todayLocal.AddDays(-7))),
+            "year" or "rok" => ("rok", PolishTimeZone.ToUtc(todayLocal.AddDays(-365))),
+            _ => ("miesiąc", PolishTimeZone.ToUtc(todayLocal.AddDays(-30)))
         };
 
         var revenue = await db.Rentals
@@ -327,7 +329,7 @@ public sealed class ReadToolService
     public async Task<string> GetCustomerHistoryAsync(Guid tenantId, string emailOrPhoneOrName, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         if (string.IsNullOrWhiteSpace(emailOrPhoneOrName))
             return JsonSerializer.Serialize(new { error = "query required" });
@@ -382,7 +384,7 @@ public sealed class ReadToolService
     public async Task<string> GetTopCustomersAsync(Guid tenantId, string? by, int limit, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         var byLower = (by ?? "rentals").Trim().ToLowerInvariant();
         var actualLimit = Math.Clamp(limit <= 0 ? 10 : limit, 1, 50);
@@ -435,7 +437,7 @@ public sealed class ReadToolService
     public async Task<string> GetEmployeeListAsync(Guid tenantId, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         var employees = await db.Employees
             .Where(e => !e.IsDeleted)
@@ -474,17 +476,16 @@ public sealed class ReadToolService
     public async Task<string> ForecastDemandAsync(Guid tenantId, string? productQuery, int days, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         var window = days <= 0 ? 30 : Math.Min(days, 90);
         var now = DateTime.UtcNow;
-        var sinceA = now.AddDays(-window);          // ostatnie N dni
-        var sinceB = now.AddDays(-window * 2);     // poprzednie N dni
+        var sinceA = now.AddDays(-window);
+        var sinceB = now.AddDays(-window * 2);
 
         var baseQuery = db.Rentals
             .Where(r => r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Draft);
 
-        // Filter po produkcie (po nazwie/SKU contains)
         if (!string.IsNullOrWhiteSpace(productQuery))
         {
             var q = productQuery.Trim().ToLowerInvariant();
@@ -518,7 +519,7 @@ public sealed class ReadToolService
     public async Task<string> FindRentalBySkuAsync(Guid tenantId, string sku, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         if (string.IsNullOrWhiteSpace(sku))
             return JsonSerializer.Serialize(new { error = "sku required" });
@@ -563,11 +564,13 @@ public sealed class ReadToolService
     public async Task<string> CountActiveRentalsAsync(Guid tenantId, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
 
         var nowUtc = DateTime.UtcNow;
-        var tomorrowUtc = DateTime.UtcNow.Date.AddDays(1);
-        var weekAheadUtc = DateTime.UtcNow.Date.AddDays(7);
+        var todayLocal = PolishTimeZone.Today;
+        var todayStartUtc = PolishTimeZone.ToUtc(todayLocal);
+        var tomorrowUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(1));
+        var weekAheadUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(7));
 
         var stats = await db.Rentals
             .GroupBy(_ => 1)
@@ -579,7 +582,7 @@ public sealed class ReadToolService
                 cancelled = g.Count(r => r.Status == RentalStatus.Cancelled),
                 endingToday = g.Count(r => r.EndDateUtc >= nowUtc && r.EndDateUtc < tomorrowUtc
                                         && (r.Status == RentalStatus.Active || r.Status == RentalStatus.Confirmed)),
-                startingToday = g.Count(r => r.StartDateUtc >= DateTime.UtcNow.Date && r.StartDateUtc < tomorrowUtc),
+                startingToday = g.Count(r => r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowUtc),
                 upcomingThisWeek = g.Count(r => r.StartDateUtc >= tomorrowUtc && r.StartDateUtc < weekAheadUtc)
             })
             .FirstOrDefaultAsync(ct);

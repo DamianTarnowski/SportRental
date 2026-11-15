@@ -2,10 +2,14 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "Owner,SuperAdmin")]
 @using SportRental.Infrastructure.Domain
+@using SportRental.Infrastructure.Tenancy
+@using SportRental.Shared.Identity
 @using Microsoft.AspNetCore.Components.Authorization
 @using System.Security.Cryptography
 
+@using Microsoft.Extensions.DependencyInjection
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject IServiceProvider ServiceProvider
 @inject AuthenticationStateProvider AuthStateProvider
 @inject MudBlazor.ISnackbar Snackbar
 @inject NavigationManager Navigation
@@ -19,7 +23,7 @@
     <MudContainer MaxWidth="MaxWidth.Large" Class="mt-2 px-2">
         <MudPaper Class="rs-page-banner-sm pa-3 mb-2" Elevation="0">
             <div class="d-flex align-center justify-space-between">
-                <MudText Typo="Typo.h6" Style="font-weight: 700;">Pracownicy</MudText>
+                <MudText Typo="Typo.h6" HtmlTag="h1" Style="font-weight: 700;">Pracownicy</MudText>
                 <MudIconButton Icon="@Icons.Material.Filled.PersonAdd" 
                                Color="Color.Inherit" 
                                title="Zaproś pracownika"
@@ -80,7 +84,7 @@
                                         @emp.Role
                                     </MudChip>
                                 </div>
-                                <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true">
+                                <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true" AriaLabel="Opcje pracownika">
                                     <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => EditEmployee(emp)">Edytuj</MudMenuItem>
                                     <MudMenuItem Icon="@Icons.Material.Filled.Delete" OnClick="() => DeleteEmployee(emp)">Usuń</MudMenuItem>
                                 </MudMenu>
@@ -101,7 +105,7 @@ else
                 <MudStack Row="true" Class="mud-align-center" Spacing="3">
                     <MudIcon Icon="@Icons.Material.Filled.Badge" Size="Size.Large" />
                     <div>
-                        <MudText Typo="Typo.h4" Style="font-weight: 700;">Pracownicy</MudText>
+                        <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Pracownicy</MudText>
                         <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Zarządzaj zespołem wypożyczalni</MudText>
                     </div>
                 </MudStack>
@@ -134,11 +138,11 @@ else
                             <MudTh>Akcje</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd>@context.Email</MudTd>
-                            <MudTd>@(context.FullName ?? "-")</MudTd>
-                            <MudTd><MudChip T="string" Size="Size.Small" Color="@GetRoleColor(context.Role)">@context.Role</MudChip></MudTd>
-                            <MudTd>@context.ExpiresAtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
-                            <MudTd>
+                            <MudTd DataLabel="Email">@context.Email</MudTd>
+                            <MudTd DataLabel="Imię i nazwisko">@(context.FullName ?? "-")</MudTd>
+                            <MudTd DataLabel="Rola"><MudChip T="string" Size="Size.Small" Color="@GetRoleColor(context.Role)">@context.Role</MudChip></MudTd>
+                            <MudTd DataLabel="Wygasa">@context.ExpiresAtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
+                            <MudTd DataLabel="Akcje">
                                 <MudButtonGroup Variant="Variant.Text" Size="Size.Small">
                                     <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" 
                                                    OnClick="() => CopyInviteLink(context)"
@@ -179,7 +183,7 @@ else
                 {
                     <MudTable Items="_employees" Hover="true" Elevation="0">
                         <HeaderContent>
-                            <MudTh></MudTh>
+                            <MudTh>Inicjały</MudTh>
                             <MudTh>Imię i nazwisko</MudTh>
                             <MudTh>Email</MudTh>
                             <MudTh>Telefon</MudTh>
@@ -190,19 +194,19 @@ else
                             <MudTh>Akcje</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd>
+                            <MudTd DataLabel="Inicjały">
                                 <MudAvatar Size="Size.Medium" Color="Color.Primary" aria-label="@context.FullName">
                                     @GetInitials(context.FullName)
                                 </MudAvatar>
                             </MudTd>
-                            <MudTd><strong>@context.FullName</strong></MudTd>
-                            <MudTd>@context.Email</MudTd>
-                            <MudTd>@context.Telephone</MudTd>
-                            <MudTd>@context.City</MudTd>
-                            <MudTd>@context.Position</MudTd>
-                            <MudTd><MudChip T="string" Size="Size.Small" Color="@GetRoleColor(context.Role)">@context.Role</MudChip></MudTd>
-                            <MudTd>@context.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy")</MudTd>
-                            <MudTd>
+                            <MudTd DataLabel="Imię i nazwisko"><strong>@context.FullName</strong></MudTd>
+                            <MudTd DataLabel="Email">@context.Email</MudTd>
+                            <MudTd DataLabel="Telefon">@context.Telephone</MudTd>
+                            <MudTd DataLabel="Miasto">@context.City</MudTd>
+                            <MudTd DataLabel="Stanowisko">@context.Position</MudTd>
+                            <MudTd DataLabel="Rola"><MudChip T="string" Size="Size.Small" Color="@GetRoleColor(context.Role)">@context.Role</MudChip></MudTd>
+                            <MudTd DataLabel="Dołączył">@context.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy")</MudTd>
+                            <MudTd DataLabel="Akcje">
                                 <MudButtonGroup Variant="Variant.Text" Size="Size.Small">
                                     <MudIconButton Icon="@Icons.Material.Filled.Edit" 
                                                    OnClick="() => EditEmployee(context)"
@@ -358,8 +362,10 @@ else
 
     private async Task LoadData()
     {
+        if (_tenantId == Guid.Empty) return;
+
         await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(_tenantId);
+        db.RequireTenant(_tenantId);
 
         _employees = await db.Employees
             .Where(e => e.TenantId == _tenantId && !e.IsDeleted)
@@ -375,6 +381,10 @@ else
 
     private async Task<Guid> GetTenantIdAsync()
     {
+        var providerTenantId = ServiceProvider.GetService<ITenantProvider>()?.GetCurrentTenantId();
+        if (providerTenantId.HasValue && providerTenantId.Value != Guid.Empty)
+            return providerTenantId.Value;
+
 #pragma warning disable BL0013
         var authState = AuthStateTask is not null
             ? await AuthStateTask
@@ -398,15 +408,39 @@ else
 
     private async Task SendInvitation()
     {
-        if (string.IsNullOrWhiteSpace(_inviteModel.Email)) return;
+        if (string.IsNullOrWhiteSpace(_inviteModel.Email) || _tenantId == Guid.Empty) return;
+
+        var normalizedEmail = _inviteModel.Email.Trim();
+        var normalizedUpper = normalizedEmail.ToUpperInvariant();
 
         await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(_tenantId);
+        db.RequireTenant(_tenantId);
+
+        var existingUser = await db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.NormalizedEmail == normalizedUpper);
+        if (existingUser != null)
+        {
+            var hasPrivilegedRole = await db.UserRoles
+                .Join(db.Roles, ur => ur.RoleId, r => r.Id, (ur, r) => new { ur.UserId, r.Name })
+                .AnyAsync(x => x.UserId == existingUser.Id
+                    && (x.Name == RoleNames.SuperAdmin || x.Name == RoleNames.Owner));
+
+            var isPrivilegedOrForeign = hasPrivilegedRole
+                || (existingUser.TenantId.HasValue && existingUser.TenantId.Value != Guid.Empty && existingUser.TenantId.Value != _tenantId)
+                || await db.TenantUsers.IgnoreQueryFilters()
+                    .AnyAsync(tu => tu.UserId == existingUser.Id && tu.TenantId != _tenantId);
+            if (isPrivilegedOrForeign)
+            {
+                Snackbar.Add("Nie można zaprosić tego adresu e-mail — konto jest już powiązane z inną wypożyczalnią.", Severity.Error);
+                return;
+            }
+        }
 
         // Check if email already invited
         var existing = await db.EmployeeInvitations
             .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(i => i.TenantId == _tenantId && i.Email == _inviteModel.Email && !i.IsUsed);
+            .FirstOrDefaultAsync(i => i.TenantId == _tenantId && i.Email == normalizedEmail && !i.IsUsed);
         if (existing != null)
         {
             Snackbar.Add("To zaproszenie już istnieje!", Severity.Warning);
@@ -418,7 +452,7 @@ else
         {
             Id = Guid.NewGuid(),
             TenantId = _tenantId,
-            Email = _inviteModel.Email.Trim(),
+            Email = normalizedEmail,
             FullName = _inviteModel.FullName?.Trim(),
             Role = _inviteModel.Role,
             Token = token,
@@ -517,8 +551,10 @@ else
 
     private async Task SaveEmployee()
     {
+        if (_tenantId == Guid.Empty) return;
+
         await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(_tenantId);
+        db.RequireTenant(_tenantId);
 
         var emp = await db.Employees.FirstAsync(e => e.Id == _editModel.Id);
         emp.FullName = _editModel.FullName;
@@ -538,8 +574,10 @@ else
 
     private async Task DeleteEmployee(Employee emp)
     {
+        if (_tenantId == Guid.Empty) return;
+
         await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(_tenantId);
+        db.RequireTenant(_tenantId);
 
         var toDelete = await db.Employees.FirstAsync(e => e.Id == emp.Id);
         toDelete.IsDeleted = true;

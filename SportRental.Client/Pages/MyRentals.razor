@@ -542,15 +542,15 @@ else
     {
         var parameters = new DialogParameters
         {
-            [nameof(ReviewDialog.RentalId)] = rental.Id
+            [nameof(ReviewDialog.RentalId)] = rental.Id,
+            [nameof(ReviewDialog.OnSubmittedAsync)] = (Func<Task>)(async () =>
+            {
+                await LoadRentalsAsync();
+                await InvokeAsync(StateHasChanged);
+            })
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
-        var dialog = await DialogService.ShowAsync<ReviewDialog>("Oceń wypożyczenie", parameters, options);
-        var result = await dialog.Result;
-        if (result is { Canceled: false })
-        {
-            await LoadRentalsAsync();
-        }
+        await DialogService.ShowAsync<ReviewDialog>("Oceń wypożyczenie", parameters, options);
     }
 
     private sealed record RentalOrderView(

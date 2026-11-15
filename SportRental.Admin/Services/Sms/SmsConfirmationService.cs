@@ -40,11 +40,11 @@ namespace SportRental.Admin.Services.Sms
         public async Task<string> GenerateConfirmationCodeAsync(Guid rentalId, CancellationToken ct = default)
         {
             var tenantId = _tenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (tenantId == null || tenantId == Guid.Empty)
                 throw new InvalidOperationException("No tenant context available");
 
             using var context = _contextFactory.CreateDbContext();
-            context.SetTenant(tenantId);
+            context.RequireTenant(tenantId.Value);
 
             // SEC-011: kryptograficzny RNG zamiast Random.Shared (przewidywalny PRNG).
             // 6-cyfrowy kod (100000-999999), CSPRNG zgodny z ASVS L2 6.3.1.
@@ -95,11 +95,11 @@ namespace SportRental.Admin.Services.Sms
         public async Task<bool> ValidateConfirmationCodeAsync(Guid rentalId, string code, CancellationToken ct = default)
         {
             var tenantId = _tenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (tenantId == null || tenantId == Guid.Empty)
                 return false;
 
             using var context = _contextFactory.CreateDbContext();
-            context.SetTenant(tenantId);
+            context.RequireTenant(tenantId.Value);
 
             // SEC-012: szukamy po RentalId, porównujemy hash w pamięci constant-time
             // (zamiast WHERE Code = @code które ujawnia timing).
@@ -164,11 +164,11 @@ namespace SportRental.Admin.Services.Sms
         public async Task MarkRentalAsConfirmedAsync(Guid rentalId, CancellationToken ct = default)
         {
             var tenantId = _tenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (tenantId == null || tenantId == Guid.Empty)
                 throw new InvalidOperationException("No tenant context available");
 
             using var context = _contextFactory.CreateDbContext();
-            context.SetTenant(tenantId);
+            context.RequireTenant(tenantId.Value);
 
             var rental = await context.Rentals
                 .FirstOrDefaultAsync(r => r.Id == rentalId, ct);
@@ -194,7 +194,10 @@ namespace SportRental.Admin.Services.Sms
         /// </summary>
         public async Task<SmsProcessingResult> ProcessIncomingSmsAsync(string phoneNumber, string message, string? messageId = null, CancellationToken ct = default)
         {
-            _logger.LogInformation("Processing incoming SMS from {PhoneNumber}: {Message}", phoneNumber, message);
+            _logger.LogInformation(
+                "Processing incoming SMS from {PhoneNumber}: {Message}",
+                SanitizeLog(phoneNumber),
+                SanitizeLog(message));
 
             var normalizedPhone = NormalizePhoneNumber(phoneNumber);
             var normalizedMessage = message.Trim().ToUpperInvariant();
@@ -208,9 +211,9 @@ namespace SportRental.Admin.Services.Sms
                 .OrderByDescending(sc => sc.CreatedAt)
                 .FirstOrDefaultAsync(ct);
 
-            if (pendingConfirmation == null)
+            if (pendingConfirmation == null || pendingConfirmation.TenantId == Guid.Empty)
             {
-                _logger.LogInformation("No pending confirmation found for phone {PhoneNumber}", normalizedPhone);
+                _logger.LogInformation("No pending confirmation found for phone {PhoneNumber}", SanitizeLog(normalizedPhone));
                 return new SmsProcessingResult(false, false, null, null);
             }
 
@@ -226,7 +229,7 @@ namespace SportRental.Admin.Services.Sms
             }
 
             // Ustaw tenant dla operacji na rentalu
-            context.SetTenant(pendingConfirmation.TenantId);
+            context.RequireTenant(pendingConfirmation.TenantId);
 
             var rental = await context.Rentals
                 .Include(r => r.Customer)
@@ -325,6 +328,15 @@ namespace SportRental.Admin.Services.Sms
         /// SEC-012: SHA-256(salt || code), gdzie salt to GUID confirmation rekordu.
         /// Zwraca base64. Hash deterministyczny per-rekord (różne SmsConfirmation = różne hash dla tego samego kodu).
         /// </summary>
+        private static string SanitizeLog(string? value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return string.Empty;
+
+            var trimmed = value.Length > 160 ? value[..160] : value;
+            return trimmed.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
+        }
+
         private static string HashCode(Guid salt, string plaintextCode)
         {
             var bytes = System.Text.Encoding.UTF8.GetBytes(salt.ToString("N") + ":" + plaintextCode);

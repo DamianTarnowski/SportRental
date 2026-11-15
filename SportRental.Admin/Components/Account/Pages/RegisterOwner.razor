@@ -233,26 +233,35 @@
 
         isSubmitting = true;
         registerError = null;
+        var shouldRedirect = false;
 
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
 
-            if (RegistrationFlags.AllowOwnerSelfRegistration)
+            var targetEmail = RegistrationFlags.AllowOwnerSelfRegistration
+                ? Input.Email
+                : invitation!.Email;
+            if (string.IsNullOrWhiteSpace(targetEmail))
             {
-                if (string.IsNullOrWhiteSpace(Input.Email))
-                {
-                    registerError = "Email jest wymagany.";
-                    return;
-                }
-                Input.Email = Input.Email.Trim().ToLowerInvariant();
+                registerError = "Email jest wymagany.";
+                return;
+            }
+
+            Input.Email = targetEmail.Trim().ToLowerInvariant();
+            if (await UserManager.FindByEmailAsync(Input.Email) is not null)
+            {
+                registerError = "Konto o podanym adresie e-mail już istnieje. Zaloguj się lub użyj innego adresu.";
+                return;
             }
 
             var tenantId = Guid.NewGuid();
+            db.RequireTenant(tenantId);
+
             var tenant = new Tenant
             {
                 Id = tenantId,
-                Name = Input.TenantName,
+                Name = Input.TenantName.Trim(),
                 CreatedAtUtc = DateTime.UtcNow
             };
             db.Tenants.Add(tenant);
@@ -261,7 +270,7 @@
             {
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
-                Name = Input.TenantName,
+                Name = Input.TenantName.Trim(),
                 Email = Input.Email,
                 PhoneNumber = Input.PhoneNumber,
                 CreatedAtUtc = DateTime.UtcNow,
@@ -284,6 +293,9 @@
 
             if (!result.Succeeded)
             {
+                db.CompanyInfos.Remove(companyInfo);
+                db.Tenants.Remove(tenant);
+                await db.SaveChangesAsync();
                 registerError = string.Join(", ", result.Errors.Select(e => e.Description));
                 return;
             }
@@ -291,21 +303,40 @@
             await UserManager.AddToRoleAsync(user, RoleNames.Owner);
             await UserManager.AddToRoleAsync(user, RoleNames.Client);
 
-            if (!RegistrationFlags.AllowOwnerSelfRegistration)
+            db.TenantUsers.Add(new TenantUser
             {
-                invitation!.IsUsed = true;
-                invitation.UsedAtUtc = DateTime.UtcNow;
-                invitation.CreatedTenantId = tenantId;
-                db.TenantInvitations.Update(invitation);
-                await db.SaveChangesAsync();
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                UserId = user.Id,
+                DisplayName = Input.TenantName.Trim(),
+                Role = RoleNames.Owner
+            });
+
+            if (!RegistrationFlags.AllowOwnerSelfRegistration && invitation is not null)
+            {
+                var trackedInvitation = await db.TenantInvitations
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(i => i.Id == invitation.Id);
+                if (trackedInvitation is not null)
+                {
+                    trackedInvitation.IsUsed = true;
+                    trackedInvitation.UsedAtUtc = DateTime.UtcNow;
+                    trackedInvitation.CreatedTenantId = tenantId;
+                }
             }
+
+            await db.SaveChangesAsync();
 
             Logger.LogInformation("New owner registered: {Email}, Tenant: {TenantName}", Input.Email, Input.TenantName);
 
             isRegistered = true;
 
             await SignInManager.SignInAsync(user, isPersistent: false);
-            NavigationManager.NavigateTo("/dashboard", true);
+            shouldRedirect = true;
+        }
+        catch (NavigationException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -315,6 +346,11 @@
         finally
         {
             isSubmitting = false;
+        }
+
+        if (shouldRedirect)
+        {
+            NavigationManager.NavigateTo("/dashboard", true);
         }
     }
 

@@ -17,14 +17,15 @@
             <MudStack Row="true" Class="mud-align-center" Spacing="3">
                 <MudIcon Icon="@Icons.Material.Filled.CardGiftcard" Size="Size.Large" />
                 <div>
-                    <MudText Typo="Typo.h4" Style="font-weight: 700;">Vouchery</MudText>
+                    <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Vouchery</MudText>
                     <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
                         Karty podarunkowe z saldem do wykorzystania na wynajmy (unikalny kod 16-znakowy)
                     </MudText>
                 </div>
             </MudStack>
             <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                       StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog" Class="rounded-lg px-5">
+                       StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog" Class="rounded-lg px-5"
+                       data-testid="voucher-add-btn">
                 Nowy voucher
             </MudButton>
         </MudStack>
@@ -43,7 +44,7 @@
     else
     {
         <MudPaper Elevation="0" Outlined="true" Class="mt-3" Style="border-radius: 16px;">
-            <MudTable Items="@_vouchers" Hover="true" Dense="true" Elevation="0">
+            <MudTable Items="@_vouchers" Hover="true" Dense="true" Elevation="0" data-testid="vouchers-table">
                 <HeaderContent>
                     <MudTh>Kod</MudTh>
                     <MudTh>Dla kogo</MudTh>
@@ -51,26 +52,28 @@
                     <MudTh>Saldo pozostałe</MudTh>
                     <MudTh>Wygasa</MudTh>
                     <MudTh>Status</MudTh>
+                    <MudTh Style="text-align: right;">Akcje</MudTh>
                 </HeaderContent>
                 <RowTemplate Context="v">
-                    <MudTd>
+                    <MudTd DataLabel="Kod">
                         <MudText Style="font-family: 'IBM Plex Mono', monospace; font-size: 0.85rem;">@v.Code</MudText>
                     </MudTd>
-                    <MudTd>
+                    <MudTd DataLabel="Dla kogo">
                         @(v.IssuedToName ?? "—")
                         @if (!string.IsNullOrWhiteSpace(v.IssuedToEmail))
                         {
                             <MudText Typo="Typo.caption" Color="Color.Secondary">@v.IssuedToEmail</MudText>
                         }
                     </MudTd>
-                    <MudTd>@v.InitialBalance.Pln()</MudTd>
-                    <MudTd>
-                        <MudText Style="@(v.RemainingBalance > 0 ? "font-weight: 600; color: var(--coral-700);" : "color: var(--text-secondary);")">
+                    <MudTd DataLabel="Saldo początkowe">@v.InitialBalance.Pln()</MudTd>
+                    <MudTd DataLabel="Saldo pozostałe">
+                        <MudText Color="@(v.RemainingBalance > 0 ? Color.Primary : Color.Secondary)"
+                                 Style="@(v.RemainingBalance > 0 ? "font-weight: 600;" : "")">
                             @v.RemainingBalance.Pln()
                         </MudText>
                     </MudTd>
-                    <MudTd>@(v.ExpiresAt?.ToString("dd.MM.yyyy") ?? "bezterminowo")</MudTd>
-                    <MudTd>
+                    <MudTd DataLabel="Wygasa">@(v.ExpiresAt?.ToString("dd.MM.yyyy") ?? "bezterminowo")</MudTd>
+                    <MudTd DataLabel="Status">
                         @{
                             (string label, Color color) = v.Status switch
                             {
@@ -82,6 +85,15 @@
                             };
                         }
                         <MudChip T="string" Size="Size.Small" Color="@color" Variant="Variant.Filled">@label</MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Akcje" Style="text-align: right;">
+                        @if (v.Status == VoucherStatus.Active)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.Cancel" Size="Size.Small" Color="Color.Error"
+                                           title="Anuluj voucher" aria-label="Anuluj voucher"
+                                           data-testid="@($"voucher-cancel-{v.Code}")"
+                                           OnClick="() => CancelVoucher(v)" />
+                        }
                     </MudTd>
                 </RowTemplate>
             </MudTable>
@@ -101,7 +113,7 @@
         try
         {
             var tenantId = TenantProvider.GetCurrentTenantId();
-            if (tenantId == null) { Snackbar.Add("Brak tenanta.", Severity.Warning); return; }
+            if (tenantId == null || tenantId.Value == Guid.Empty) { Snackbar.Add("Brak tenanta.", Severity.Warning); return; }
             _vouchers = (await VoucherSvc.ListAsync(tenantId.Value)).ToList();
         }
         catch (Exception ex)
@@ -114,7 +126,41 @@
 
     private async Task OpenAddDialog()
     {
-        var dlg = await DialogService.ShowAsync<VoucherCreateDialog>("Nowy voucher", new DialogParameters());
-        if ((await dlg.Result) is { Canceled: false }) await ReloadAsync();
+        var p = new DialogParameters
+        {
+            ["OnCreatedAsync"] = (Func<Task>)(async () =>
+            {
+                await ReloadAsync();
+                await InvokeAsync(StateHasChanged);
+            })
+        };
+        await DialogService.ShowAsync<VoucherCreateDialog>("Nowy voucher", p);
+    }
+
+    private Task CancelVoucher(Voucher v)
+    {
+        return DialogService.ShowConfirmDialogAsync(
+            title: "Anuluj voucher",
+            message: $"Czy na pewno anulować voucher \"{v.Code}\" (pozostałe saldo {v.RemainingBalance.Pln()})?",
+            onConfirmAsync: async () =>
+            {
+                var tenantId = TenantProvider.GetCurrentTenantId();
+                if (tenantId == null || tenantId.Value == Guid.Empty) return;
+
+                var ok = await VoucherSvc.CancelAsync(tenantId.Value, v.Id);
+                if (ok)
+                {
+                    Snackbar.Add("Voucher anulowany.", Severity.Success);
+                    await ReloadAsync();
+                    await InvokeAsync(StateHasChanged);
+                }
+                else
+                {
+                    Snackbar.Add("Nie udało się anulować vouchera.", Severity.Warning);
+                }
+            },
+            confirmText: "Anuluj voucher",
+            cancelText: "Zamknij",
+            confirmColor: Color.Error);
     }
 }

@@ -19,7 +19,7 @@
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
             <MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Large" />
             <div>
-                <MudText Typo="Typo.h5" Style="font-weight: 700;">Umowy</MudText>
+                <MudText Typo="Typo.h5" HtmlTag="h1" Style="font-weight: 700;">Umowy</MudText>
                 <MudText Typo="Typo.body2" Style="opacity: 0.85;">
                     Lista wygenerowanych umów wynajmu. Możesz podejrzeć, pobrać, wysłać e-mailem lub wydrukować każdą.
                 </MudText>
@@ -71,19 +71,19 @@
                     <MudTh Style="text-align: right;">Akcje</MudTh>
                 </HeaderContent>
                 <RowTemplate Context="row">
-                    <MudTd Style="font-weight: 600;">UM/@row.CreatedAtLocal.Year/@row.SequenceShort</MudTd>
-                    <MudTd>@row.CustomerName</MudTd>
-                    <MudTd>@row.CreatedAtLocal.ToString("dd.MM.yyyy")</MudTd>
-                    <MudTd>
+                    <MudTd DataLabel="Numer" Style="font-weight: 600;">UM/@row.CreatedAtLocal.Year/@row.SequenceShort</MudTd>
+                    <MudTd DataLabel="Klient">@row.CustomerName</MudTd>
+                    <MudTd DataLabel="Data utworzenia">@row.CreatedAtLocal.ToString("dd.MM.yyyy")</MudTd>
+                    <MudTd DataLabel="Wynajem">
                         @row.StartLocal.ToString("dd.MM") – @row.EndLocal.ToString("dd.MM.yyyy")
                     </MudTd>
-                    <MudTd>@row.Amount.Pln()</MudTd>
-                    <MudTd>
+                    <MudTd DataLabel="Kwota">@row.Amount.Pln()</MudTd>
+                    <MudTd DataLabel="Status">
                         <MudChip T="string" Size="Size.Small" Color="@row.StatusColor" Variant="Variant.Filled">
                             @row.StatusText
                         </MudChip>
                     </MudTd>
-                    <MudTd Style="text-align: right;">
+                    <MudTd DataLabel="Akcje" Style="text-align: right;">
                         <MudTooltip Text="Otwórz / pobierz PDF">
                             <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Color="Color.Primary"
                                            OnClick="() => OpenPdf(row)" title="Otwórz / pobierz PDF" aria-label="Otwórz / pobierz PDF"
@@ -125,12 +125,18 @@
     private async Task Load()
     {
         _loading = true;
-        var tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
+        var tenantId = TenantProvider.GetCurrentTenantId();
+        if (tenantId is null || tenantId.Value == Guid.Empty)
+        {
+            _rows = new();
+            _loading = false;
+            return;
+        }
         await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId.Value);
 
         _companyName = await db.CompanyInfos.AsNoTracking()
-            .Where(c => c.TenantId == tenantId)
+            .Where(c => c.TenantId == tenantId.Value)
             .Select(c => c.Name)
             .FirstOrDefaultAsync() ?? "RentSpot";
 

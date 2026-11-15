@@ -31,11 +31,11 @@ public class SearchService
         int max = 8,
         CancellationToken ct = default)
     {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        db.RequireTenant(tenantId);
+
         if (string.IsNullOrWhiteSpace(query) || query.Length < 2)
             return new List<SearchHit>();
-
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
 
         var pattern = $"%{query.Trim()}%";
 

@@ -9,9 +9,11 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3">
-            <MudTextField @bind-Value="Rule.Name" Label="Nazwa (np. Wysoki sezon, Ferie)" Required="true" Variant="Variant.Outlined" />
+            <MudTextField @bind-Value="Rule.Name" Label="Nazwa (np. Wysoki sezon, Ferie)" Required="true" Variant="Variant.Outlined"
+                          data-testid="price-rule-name-input" />
 
-            <MudSelect T="Guid" Value="Rule.ProductId" ValueChanged="@(v => Rule.ProductId = v)" Label="Produkt" Required="true" Variant="Variant.Outlined">
+            <MudSelect T="Guid" Value="Rule.ProductId" ValueChanged="@(v => Rule.ProductId = v)" Label="Produkt" Required="true" Variant="Variant.Outlined"
+                       data-testid="price-rule-product-select">
                 @foreach (var p in Products)
                 {
                     <MudSelectItem T="Guid" Value="@p.Id">@p.Name (bazowa @p.DailyPrice.Pln()/dzień)</MudSelectItem>
@@ -29,7 +31,8 @@
                 <MudSelectItem T="PriceRuleType" Value="@PriceRuleType.FixedReplace">Cena stała (zastępuje bazową)</MudSelectItem>
             </MudSelect>
 
-            <MudNumericField @bind-Value="Rule.Value" Label="@ValueLabel(Rule.Type)" Min="0.01m" Step="0.1m" Format="N2" Variant="Variant.Outlined" />
+            <MudNumericField @bind-Value="Rule.Value" Label="@ValueLabel(Rule.Type)" Min="0.01m" Step="0.1m" Format="N2" Variant="Variant.Outlined"
+                             data-testid="price-rule-value-input" />
 
             <MudStack Row="true" Spacing="2">
                 <MudNumericField @bind-Value="Rule.Priority" Label="Priorytet (wyższy = wygrywa)" Min="0" Step="1" Variant="Variant.Outlined" />
@@ -38,8 +41,8 @@
         </MudStack>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Anuluj</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@_saving">
+        <MudButton OnClick="Cancel" data-testid="price-rule-dialog-cancel">Anuluj</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@_saving" data-testid="price-rule-dialog-save">
             @(_saving ? "Zapisywanie…" : (IsNew ? "Utwórz" : "Zapisz"))
         </MudButton>
     </DialogActions>
@@ -51,6 +54,7 @@
     [Parameter] public PriceRule Rule { get; set; } = default!;
     [Parameter] public List<Product> Products { get; set; } = new();
     [Parameter] public bool IsNew { get; set; }
+    [Parameter] public Func<Task>? OnSavedAsync { get; set; }
 
     private bool _saving;
     private DateTime? _fromDate;
@@ -91,29 +95,54 @@
         Rule.ToDate = DateOnly.FromDateTime(_toDate.Value);
 
         var tenantId = TenantProvider.GetCurrentTenantId();
-        if (tenantId == null) return;
+        if (tenantId == null || tenantId.Value == Guid.Empty) return;
 
         _saving = true;
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(tenantId.Value);
+            db.RequireTenant(tenantId.Value);
+
+            var productOwnedByTenant = await db.Products.AnyAsync(p => p.Id == Rule.ProductId);
+            if (!productOwnedByTenant)
+            {
+                Snackbar.Add("Wybrany produkt nie należy do tej wypożyczalni.", Severity.Warning);
+                return;
+            }
 
             if (IsNew)
             {
                 Rule.Id = Guid.NewGuid();
                 Rule.TenantId = tenantId.Value;
+                Rule.Name = Rule.Name.Trim();
                 Rule.CreatedAtUtc = DateTime.UtcNow;
                 db.PriceRules.Add(Rule);
             }
             else
             {
-                db.PriceRules.Attach(Rule);
-                db.Entry(Rule).State = EntityState.Modified;
+                var tracked = await db.PriceRules.FirstOrDefaultAsync(r => r.Id == Rule.Id);
+                if (tracked is null)
+                {
+                    Snackbar.Add("Nie znaleziono reguły cenowej.", Severity.Warning);
+                    return;
+                }
+
+                tracked.ProductId = Rule.ProductId;
+                tracked.Name = Rule.Name.Trim();
+                tracked.FromDate = Rule.FromDate;
+                tracked.ToDate = Rule.ToDate;
+                tracked.Type = Rule.Type;
+                tracked.Value = Rule.Value;
+                tracked.Priority = Rule.Priority;
+                tracked.IsActive = Rule.IsActive;
             }
 
             await db.SaveChangesAsync();
             Snackbar.Add(IsNew ? "Reguła utworzona." : "Reguła zapisana.", Severity.Success);
+            if (OnSavedAsync is not null)
+            {
+                await OnSavedAsync();
+            }
             MudDialog.Close(DialogResult.Ok(Rule));
         }
         catch (Exception ex)
