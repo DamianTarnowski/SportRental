@@ -33,6 +33,8 @@ public interface IApiService
 
     // Platnosci
     Task<PaymentQuoteResponse> GetPaymentQuoteAsync(PaymentQuoteRequest request);
+    Task<DiscountValidateResponse> ValidateDiscountCodeAsync(DiscountValidateRequest request);
+    Task<VoucherValidateResponse> ValidateVoucherAsync(VoucherValidateRequest request);
     Task<CheckoutSessionResponse> CreateCheckoutSessionAsync(CreateCheckoutSessionRequest request);
     Task<FinalizeSessionResponse?> FinalizeCheckoutSessionAsync(string sessionId);
 

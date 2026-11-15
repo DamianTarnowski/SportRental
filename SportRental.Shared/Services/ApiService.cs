@@ -146,6 +146,32 @@ public class ApiService : IApiService
             ?? throw new InvalidOperationException("Failed to retrieve payment quote");
     }
 
+    public async Task<DiscountValidateResponse> ValidateDiscountCodeAsync(DiscountValidateRequest request)
+    {
+        var response = await _httpClient.PostAsJsonAsync($"{_baseUrl}/api/discount-codes/validate", request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            return new DiscountValidateResponse(false, 0m, ReadSafeError(body) ?? "Nie udało się zweryfikować kodu rabatowego.");
+        }
+
+        return await response.Content.ReadFromJsonAsync<DiscountValidateResponse>(_jsonOptions)
+            ?? new DiscountValidateResponse(false, 0m, "Nieprawidłowa odpowiedź serwera.");
+    }
+
+    public async Task<VoucherValidateResponse> ValidateVoucherAsync(VoucherValidateRequest request)
+    {
+        var response = await _httpClient.PostAsJsonAsync($"{_baseUrl}/api/vouchers/validate", request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            return new VoucherValidateResponse(false, 0m, ReadSafeError(body) ?? "Nie udało się zweryfikować vouchera.");
+        }
+
+        return await response.Content.ReadFromJsonAsync<VoucherValidateResponse>(_jsonOptions)
+            ?? new VoucherValidateResponse(false, 0m, "Nieprawidłowa odpowiedź serwera.");
+    }
+
     public async Task<CheckoutSessionResponse> CreateCheckoutSessionAsync(CreateCheckoutSessionRequest request)
     {
         var response = await _httpClient.PostAsJsonAsync($"{_baseUrl}/api/checkout/create-session", request);

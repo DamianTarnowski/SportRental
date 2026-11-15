@@ -33,7 +33,13 @@ public static class RentalGuards
     /// rekordów; fallback utrzymuje poprawny odczyt danych sprzed migracji.
     public static bool IsRentalPaid(Rental rental)
     {
-        return rental.TotalAmount > 0m && GetPaidAmount(rental) >= rental.TotalAmount;
+        if (rental.Status == RentalStatus.Cancelled)
+            return false;
+
+        if (rental.TotalAmount <= 0m)
+            return true;
+
+        return GetPaidAmount(rental) >= rental.TotalAmount;
     }
 
     public static bool HasAnyPayment(Rental rental) => GetPaidAmount(rental) > 0m;

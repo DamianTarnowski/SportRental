@@ -22,6 +22,7 @@ public sealed class CheckoutFinalizationService
     private readonly IPaymentGateway _paymentGateway;
     private readonly StripeOptions _stripe;
     private readonly ILogger<CheckoutFinalizationService> _logger;
+    private readonly IGoogleCalendarService? _googleCalendar;
 
     public CheckoutFinalizationService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -29,7 +30,8 @@ public sealed class CheckoutFinalizationService
         IRentalConfirmationService confirmations,
         IPaymentGateway paymentGateway,
         IOptions<StripeOptions> stripeOptions,
-        ILogger<CheckoutFinalizationService> logger)
+        ILogger<CheckoutFinalizationService> logger,
+        IGoogleCalendarService? googleCalendar = null)
     {
         _dbFactory = dbFactory;
         _contracts = contracts;
@@ -37,6 +39,7 @@ public sealed class CheckoutFinalizationService
         _paymentGateway = paymentGateway;
         _stripe = stripeOptions.Value;
         _logger = logger;
+        _googleCalendar = googleCalendar;
     }
 
     public async Task<SportRentalShared.FinalizeSessionResponse> FinalizeAsync(
@@ -160,10 +163,11 @@ public sealed class CheckoutFinalizationService
     {
         return PostgresSerializationRetry.ExecuteConditionalAsync(
             _dbFactory,
-            async (db, _, innerCt) =>
+            async (db, isPostgres, innerCt) =>
             {
                 var result = await PersistRentalsCoreAsync(
                     db,
+                    isPostgres,
                     checkoutSessionId,
                     stripeSessionId,
                     paymentIntentId,
@@ -177,6 +181,7 @@ public sealed class CheckoutFinalizationService
 
     private async Task<PersistResult> PersistRentalsCoreAsync(
         ApplicationDbContext db,
+        bool isPostgres,
         Guid checkoutSessionId,
         string stripeSessionId,
         string? paymentIntentId,
@@ -211,7 +216,10 @@ public sealed class CheckoutFinalizationService
             return PersistResult.Failed("Paid amount or currency does not match the checkout.", canAutoRefund: true);
         }
 
-        if (payload.TotalAmount <= 0 || payload.DepositAmount <= 0 ||
+        var hasAnyDiscount = payload.Tenants.Any(t => t.DiscountAmount > 0m);
+        if (payload.TotalAmount < 0 ||
+            (!hasAnyDiscount && payload.TotalAmount <= 0) ||
+            payload.DepositAmount <= 0 ||
             payload.Tenants.Sum(t => t.TotalAmount) != payload.TotalAmount ||
             payload.Tenants.Sum(t => t.DepositAmount) != payload.DepositAmount)
         {
@@ -334,9 +342,23 @@ public sealed class CheckoutFinalizationService
             }
             if (tenantPayload.Items.Count == 0 || tenantPayload.Items.Any(i => i.Quantity <= 0))
                 return PersistResult.Failed("Checkout payload contains invalid items.", existingRentals.Count == 0);
-            if (tenantPayload.TotalAmount <= 0 || tenantPayload.DepositAmount <= 0 ||
-                tenantPayload.Items.Sum(i => i.Subtotal) != tenantPayload.TotalAmount)
+
+            var itemsSubtotal = tenantPayload.Items.Sum(i => i.Subtotal);
+            var hasDiscountCode = !string.IsNullOrWhiteSpace(tenantPayload.DiscountCode);
+            var hasVoucherCode = !string.IsNullOrWhiteSpace(tenantPayload.VoucherCode);
+            if (itemsSubtotal <= 0m ||
+                tenantPayload.DepositAmount <= 0m ||
+                tenantPayload.DiscountAmount < 0m ||
+                tenantPayload.DiscountAmount > itemsSubtotal ||
+                (hasDiscountCode != (tenantPayload.DiscountAmount > 0m)) ||
+                (!hasDiscountCode && tenantPayload.TotalAmount <= 0m) ||
+                itemsSubtotal - tenantPayload.DiscountAmount != tenantPayload.TotalAmount ||
+                tenantPayload.VoucherAmount < 0m ||
+                tenantPayload.VoucherAmount > tenantPayload.TotalAmount ||
+                (hasVoucherCode != (tenantPayload.VoucherAmount > 0m)))
+            {
                 return PersistResult.Failed("Checkout item totals do not match the paid quote.", existingRentals.Count == 0);
+            }
 
             var rental = new Rental
             {
@@ -375,6 +397,90 @@ public sealed class CheckoutFinalizationService
                     : null,
                 CreatedAtUtc = nowUtc
             };
+
+            var today = DateOnly.FromDateTime(SportRental.Admin.Services.Time.PolishTimeZone.Today);
+            if (hasDiscountCode)
+            {
+                var normDiscount = tenantPayload.DiscountCode!.Trim().ToUpperInvariant();
+                var disc = isPostgres
+                    ? await db.DiscountCodes
+                        .FromSqlInterpolated($"SELECT * FROM \"DiscountCodes\" WHERE \"TenantId\" = {tenantPayload.TenantId} AND \"Code\" = {normDiscount} FOR UPDATE")
+                        .IgnoreQueryFilters()
+                        .FirstOrDefaultAsync(ct)
+                    : await db.DiscountCodes
+                        .IgnoreQueryFilters()
+                        .FirstOrDefaultAsync(d => d.TenantId == tenantPayload.TenantId && d.Code == normDiscount, ct);
+
+                if (disc is null ||
+                    !disc.IsActive ||
+                    (disc.ValidFrom.HasValue && today < disc.ValidFrom.Value) ||
+                    (disc.ValidTo.HasValue && today > disc.ValidTo.Value) ||
+                    (disc.MaxUses.HasValue && disc.UsedCount >= disc.MaxUses.Value) ||
+                    (disc.MinOrderAmount.HasValue && itemsSubtotal < disc.MinOrderAmount.Value) ||
+                    PaymentCalculator.ComputeDiscountAmount(disc, itemsSubtotal) != tenantPayload.DiscountAmount)
+                {
+                    return PersistResult.Failed(
+                        "Kod rabatowy wygasł lub przekroczył limit użyć.",
+                        existingRentals.Count == 0);
+                }
+
+                disc.UsedCount++;
+                db.DiscountRedemptions.Add(new DiscountRedemption
+                {
+                    Id = Guid.NewGuid(),
+                    DiscountCodeId = disc.Id,
+                    RentalId = rental.Id,
+                    TenantId = tenantPayload.TenantId,
+                    RedeemedAtUtc = nowUtc,
+                    AppliedAmount = tenantPayload.DiscountAmount
+                });
+            }
+
+            if (hasVoucherCode)
+            {
+                var normVoucher = tenantPayload.VoucherCode!.Trim().ToUpperInvariant();
+                var voucher = isPostgres
+                    ? await db.Vouchers
+                        .FromSqlInterpolated($"SELECT * FROM \"Vouchers\" WHERE \"TenantId\" = {tenantPayload.TenantId} AND \"Code\" = {normVoucher} FOR UPDATE")
+                        .IgnoreQueryFilters()
+                        .FirstOrDefaultAsync(ct)
+                    : await db.Vouchers
+                        .IgnoreQueryFilters()
+                        .FirstOrDefaultAsync(v => v.TenantId == tenantPayload.TenantId && v.Code == normVoucher, ct);
+
+                if (voucher is null ||
+                    voucher.Status != VoucherStatus.Active ||
+                    (voucher.ExpiresAt.HasValue && today > voucher.ExpiresAt.Value) ||
+                    voucher.RemainingBalance < tenantPayload.VoucherAmount)
+                {
+                    return PersistResult.Failed(
+                        "Saldo vouchera zmieniło się lub voucher wygasł w trakcie płatności.",
+                        existingRentals.Count == 0);
+                }
+
+                voucher.RemainingBalance = Math.Round(
+                    voucher.RemainingBalance - tenantPayload.VoucherAmount,
+                    2,
+                    MidpointRounding.AwayFromZero);
+                if (voucher.RemainingBalance <= 0.001m)
+                {
+                    voucher.RemainingBalance = 0m;
+                    voucher.Status = VoucherStatus.FullyRedeemed;
+                }
+
+                db.VoucherRedemptions.Add(new VoucherRedemption
+                {
+                    Id = Guid.NewGuid(),
+                    VoucherId = voucher.Id,
+                    RentalId = rental.Id,
+                    TenantId = tenantPayload.TenantId,
+                    RedeemedAtUtc = nowUtc,
+                    Amount = tenantPayload.VoucherAmount
+                });
+
+                rental.PaidAmount = tenantPayload.VoucherAmount;
+                rental.PaymentMethod = "Voucher+Online";
+            }
 
             foreach (var item in tenantPayload.Items)
             {
@@ -437,7 +543,7 @@ public sealed class CheckoutFinalizationService
             marketplaceOrder.OrderNumber);
     }
 
-    private async Task EnsureRentalArtifactsAsync(Guid rentalId, CancellationToken ct)
+    internal async Task EnsureRentalArtifactsAsync(Guid rentalId, CancellationToken ct)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var rental = await db.Rentals.IgnoreQueryFilters()
@@ -529,6 +635,18 @@ public sealed class CheckoutFinalizationService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Generowanie umowy/emaila nie powiodło się dla wynajmu {RentalId}", rental.Id);
+        }
+
+        if (!isDemoTenant && _googleCalendar is not null)
+        {
+            try
+            {
+                await _googleCalendar.SyncRentalAsync(rental.Id, ct);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Synchronizacja Google Calendar nie powiodła się dla wynajmu {RentalId}", rental.Id);
+            }
         }
 
         if (isDemoTenant || companyInfo?.SmsConfirmationEnabled != true ||

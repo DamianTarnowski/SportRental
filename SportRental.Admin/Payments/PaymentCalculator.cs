@@ -24,6 +24,23 @@ internal static class PaymentCalculator
         return await ComputeFlatAsync(tenantId, req, db, ct, allowMixedTenants);
     }
 
+    internal static decimal ComputeDiscountAmount(DiscountCode disc, decimal orderAmount)
+    {
+        if (orderAmount <= 0m)
+            return 0m;
+
+        return disc.Type switch
+        {
+            DiscountType.Percentage => Math.Min(
+                orderAmount,
+                Math.Round(orderAmount * (disc.Value / 100m), 2, MidpointRounding.AwayFromZero)),
+            DiscountType.FixedAmount => Math.Min(
+                Math.Round(disc.Value, 2, MidpointRounding.AwayFromZero),
+                orderAmount),
+            _ => 0m
+        };
+    }
+
     private static async Task<PaymentComputationResult> ComputeGroupedAsync(
         IReadOnlyList<RentalGroupQuoteRequest> groups,
         ApplicationDbContext db,
@@ -55,7 +72,9 @@ internal static class PaymentCalculator
                 EndDateUtc = group.EndDateUtc,
                 Items = group.Items,
                 RentalType = group.RentalType,
-                HoursRented = group.HoursRented
+                HoursRented = group.HoursRented,
+                DiscountCode = group.DiscountCode,
+                VoucherCode = group.VoucherCode
             };
             results.Add(await ComputeFlatAsync(
                 group.TenantId,
@@ -71,7 +90,11 @@ internal static class PaymentCalculator
             results.Max(result => result.RentalDays),
             results.SelectMany(result => result.ProductPrices).ToDictionary(pair => pair.Key, pair => pair.Value),
             results.SelectMany(result => result.ProductTenants).ToDictionary(pair => pair.Key, pair => pair.Value),
-            results.SelectMany(result => result.Tenants).OrderBy(group => group.TenantId).ToList());
+            results.SelectMany(result => result.Tenants).OrderBy(group => group.TenantId).ToList(),
+            SubtotalBeforeDiscounts: results.Sum(result => result.SubtotalBeforeDiscounts),
+            DiscountAmount: results.Sum(result => result.DiscountAmount),
+            VoucherAmount: results.Sum(result => result.VoucherAmount),
+            AmountDueAtPickup: results.Sum(result => result.AmountDueAtPickup));
     }
 
     private static async Task<PaymentComputationResult> ComputeFlatAsync(
@@ -81,7 +104,6 @@ internal static class PaymentCalculator
         CancellationToken ct,
         bool allowMixedTenants)
     {
-
         if (!PolishRentalTime.IsStartSafelyInFuture(req.StartDateUtc, DateTime.UtcNow))
             throw new InvalidOperationException("Data rozpoczęcia musi być co najmniej 2 minuty w przyszłości.");
         if (req.EndDateUtc <= req.StartDateUtc)
@@ -144,7 +166,7 @@ internal static class PaymentCalculator
         }
 
         // Daily rentals and DateOnly price rules are defined in the shop's local
-        // calendar.  Counting the UTC interval directly overcharges a rental that
+        // calendar. Counting the UTC interval directly overcharges a rental that
         // spans the autumn DST change (09:00 -> 09:00 is 25 elapsed UTC hours, but
         // still one rental day in Europe/Warsaw).
         var startLocal = PolishTimeZone.FromUtc(req.StartDateUtc);
@@ -187,26 +209,56 @@ internal static class PaymentCalculator
                 Math.Round(subtotal, 2, MidpointRounding.AwayFromZero))));
         }
 
-        var total = computedItems.Sum(x => x.Item.Subtotal);
-        if (total <= 0)
+        var subtotalBeforeDiscounts = computedItems.Sum(x => x.Item.Subtotal);
+        if (subtotalBeforeDiscounts <= 0)
             throw new InvalidOperationException("Wartość zamówienia musi być większa od zera.");
 
-        var deposit = Math.Round(total * 0.3m, 2, MidpointRounding.AwayFromZero);
+        // Kaucja zabezpiecza fizyczną wartość sprzętu niezależnie od rabatów promocyjnych na usługę najmu.
+        var deposit = Math.Round(subtotalBeforeDiscounts * 0.3m, 2, MidpointRounding.AwayFromZero);
         var tenantGroups = computedItems
             .GroupBy(x => x.TenantId)
             .OrderBy(g => g.Key)
             .ToList();
+
+        if (tenantGroups.Count > 1 &&
+            (!string.IsNullOrWhiteSpace(req.DiscountCode) || !string.IsNullOrWhiteSpace(req.VoucherCode)))
+        {
+            throw new InvalidOperationException(
+                "Kod rabatowy oraz voucher w zamówieniu wielopunktowym należy przypisać do wybranej wypożyczalni.");
+        }
+
         var tenantBreakdowns = new List<TenantPaymentBreakdown>(tenantGroups.Count);
         decimal allocatedDeposit = 0m;
 
         for (var index = 0; index < tenantGroups.Count; index++)
         {
             var group = tenantGroups[index];
-            var tenantTotal = group.Sum(x => x.Item.Subtotal);
+            var tenantSubtotal = group.Sum(x => x.Item.Subtotal);
             var tenantDeposit = index == tenantGroups.Count - 1
                 ? deposit - allocatedDeposit
-                : Math.Round(deposit * (tenantTotal / total), 2, MidpointRounding.AwayFromZero);
+                : Math.Round(deposit * (tenantSubtotal / subtotalBeforeDiscounts), 2, MidpointRounding.AwayFromZero);
             allocatedDeposit += tenantDeposit;
+
+            var (appliedDiscountCode, discountAmount) = await ResolveDiscountAsync(
+                db,
+                group.Key,
+                req.DiscountCode,
+                tenantSubtotal,
+                ct);
+            var tenantTotal = Math.Max(
+                0m,
+                Math.Round(tenantSubtotal - discountAmount, 2, MidpointRounding.AwayFromZero));
+
+            var (appliedVoucherCode, voucherAmount) = await ResolveVoucherAsync(
+                db,
+                group.Key,
+                req.VoucherCode,
+                tenantTotal,
+                ct);
+            var amountDueAtPickup = Math.Max(
+                0m,
+                Math.Round(tenantTotal - voucherAmount, 2, MidpointRounding.AwayFromZero));
+
             tenantBreakdowns.Add(new TenantPaymentBreakdown(
                 group.Key,
                 req.StartDateUtc,
@@ -216,16 +268,111 @@ internal static class PaymentCalculator
                 rentalDays,
                 tenantTotal,
                 tenantDeposit,
-                group.Select(x => x.Item).ToList()));
+                group.Select(x => x.Item).ToList(),
+                SubtotalBeforeDiscounts: tenantSubtotal,
+                AppliedDiscountCode: appliedDiscountCode,
+                DiscountAmount: discountAmount,
+                AppliedVoucherCode: appliedVoucherCode,
+                VoucherAmount: voucherAmount,
+                AmountDueAtPickup: amountDueAtPickup));
         }
 
+        var totalAfterDiscounts = tenantBreakdowns.Sum(x => x.TotalAmount);
+        var totalDiscountAmount = tenantBreakdowns.Sum(x => x.DiscountAmount);
+        var totalVoucherAmount = tenantBreakdowns.Sum(x => x.VoucherAmount);
+        var totalDueAtPickup = tenantBreakdowns.Sum(x => x.AmountDueAtPickup);
+
         return new PaymentComputationResult(
-            total,
+            totalAfterDiscounts,
             deposit,
             rentalDays,
             products.ToDictionary(p => p.Id, p => p.DailyPrice),
             products.ToDictionary(p => p.Id, p => p.TenantId),
-            tenantBreakdowns);
+            tenantBreakdowns,
+            SubtotalBeforeDiscounts: subtotalBeforeDiscounts,
+            DiscountAmount: totalDiscountAmount,
+            VoucherAmount: totalVoucherAmount,
+            AmountDueAtPickup: totalDueAtPickup);
+    }
+
+    private static async Task<(string? Code, decimal Amount)> ResolveDiscountAsync(
+        ApplicationDbContext db,
+        Guid tenantId,
+        string? rawCode,
+        decimal orderSubtotal,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(rawCode))
+            return (null, 0m);
+
+        var normalized = rawCode.Trim().ToUpperInvariant();
+        var disc = await db.DiscountCodes
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d => d.TenantId == tenantId && d.Code == normalized, ct);
+
+        if (disc is null)
+            throw new InvalidOperationException($"Kod rabatowy „{normalized}” jest nieznany dla tej wypożyczalni.");
+        if (!disc.IsActive)
+            throw new InvalidOperationException($"Kod rabatowy „{normalized}” jest nieaktywny.");
+
+        var today = DateOnly.FromDateTime(PolishTimeZone.Today);
+        if (disc.ValidFrom.HasValue && today < disc.ValidFrom.Value)
+            throw new InvalidOperationException($"Kod rabatowy „{normalized}” będzie aktywny od {disc.ValidFrom.Value:dd.MM.yyyy}.");
+        if (disc.ValidTo.HasValue && today > disc.ValidTo.Value)
+            throw new InvalidOperationException($"Kod rabatowy „{normalized}” wygasł {disc.ValidTo.Value:dd.MM.yyyy}.");
+        if (disc.MaxUses.HasValue && disc.UsedCount >= disc.MaxUses.Value)
+            throw new InvalidOperationException($"Limit użyć kodu rabatowego „{normalized}” został wyczerpany.");
+        if (disc.MinOrderAmount.HasValue && orderSubtotal < disc.MinOrderAmount.Value)
+            throw new InvalidOperationException(
+                $"Minimalna wartość zamówienia dla kodu „{normalized}” wynosi {disc.MinOrderAmount.Value:N2} zł.");
+
+        var amount = ComputeDiscountAmount(disc, orderSubtotal);
+        if (amount <= 0m)
+            throw new InvalidOperationException($"Kod rabatowy „{normalized}” nie obniża kwoty tego zamówienia.");
+
+        return (normalized, amount);
+    }
+
+    private static async Task<(string? Code, decimal Amount)> ResolveVoucherAsync(
+        ApplicationDbContext db,
+        Guid tenantId,
+        string? rawCode,
+        decimal amountAfterDiscount,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(rawCode))
+            return (null, 0m);
+
+        var normalized = rawCode.Trim().ToUpperInvariant();
+        if (amountAfterDiscount <= 0m)
+            throw new InvalidOperationException("Cena wynajmu wynosi już 0,00 zł — voucher nie jest potrzebny.");
+
+        var voucher = await db.Vouchers
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(v => v.TenantId == tenantId && v.Code == normalized, ct);
+
+        if (voucher is null)
+            throw new InvalidOperationException($"Voucher „{normalized}” jest nieznany dla tej wypożyczalni.");
+        if (voucher.Status == VoucherStatus.Cancelled)
+            throw new InvalidOperationException($"Voucher „{normalized}” został anulowany.");
+        if (voucher.Status == VoucherStatus.Expired)
+            throw new InvalidOperationException($"Voucher „{normalized}” wygasł.");
+        if (voucher.Status == VoucherStatus.FullyRedeemed)
+            throw new InvalidOperationException($"Voucher „{normalized}” został już w pełni wykorzystany.");
+
+        var today = DateOnly.FromDateTime(PolishTimeZone.Today);
+        if (voucher.ExpiresAt.HasValue && today > voucher.ExpiresAt.Value)
+            throw new InvalidOperationException($"Voucher „{normalized}” wygasł {voucher.ExpiresAt.Value:dd.MM.yyyy}.");
+        if (voucher.RemainingBalance <= 0m)
+            throw new InvalidOperationException($"Voucher „{normalized}” ma zerowe saldo.");
+
+        var applied = Math.Min(
+            amountAfterDiscount,
+            Math.Round(voucher.RemainingBalance, 2, MidpointRounding.AwayFromZero));
+
+        return (normalized, applied);
     }
 
     private static async Task<List<PriceRule>> LoadApplicableRulesAsync(

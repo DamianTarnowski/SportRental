@@ -12,7 +12,9 @@ public record CreateCheckoutSessionRequest(
     string? HoldSessionId = null,
     string? AcceptedTermsVersion = null,
     string? AcknowledgedPrivacyVersion = null,
-    IReadOnlyList<CheckoutRentalGroupRequest>? RentalGroups = null);
+    IReadOnlyList<CheckoutRentalGroupRequest>? RentalGroups = null,
+    string? DiscountCode = null,
+    string? VoucherCode = null);
 
 public record CheckoutItem(Guid ProductId, int Quantity, Guid? HoldId = null);
 
@@ -28,7 +30,9 @@ public record CheckoutRentalGroupRequest(
     List<CheckoutItem> Items,
     RentalTypeDto RentalType = RentalTypeDto.Daily,
     int? HoursRented = null,
-    string? AcceptedRegulationsHash = null);
+    string? AcceptedRegulationsHash = null,
+    string? DiscountCode = null,
+    string? VoucherCode = null);
 
 public record CheckoutSessionResponse(
     string SessionId,

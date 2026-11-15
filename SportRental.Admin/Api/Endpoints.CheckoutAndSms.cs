@@ -84,15 +84,20 @@ namespace SportRental.Admin.Api
                 if (productTenants.Count != legacyProductIds.Count)
                     throw new InvalidOperationException("Co najmniej jeden produkt nie istnieje.");
 
-                groups = legacyItems
+                var groupedLegacy = legacyItems
                     .GroupBy(item => productTenants[item.ProductId])
+                    .ToList();
+                var isSingleLegacyTenant = groupedLegacy.Count == 1;
+                groups = groupedLegacy
                     .Select(group => new SharedModels.CheckoutRentalGroupRequest(
                         group.Key,
                         request.StartDateUtc,
                         request.EndDateUtc,
                         group.ToList(),
                         request.RentalType,
-                        request.HoursRented))
+                        request.HoursRented,
+                        DiscountCode: isSingleLegacyTenant ? request.DiscountCode : null,
+                        VoucherCode: isSingleLegacyTenant ? request.VoucherCode : null))
                     .ToList();
             }
 
@@ -266,6 +271,8 @@ namespace SportRental.Admin.Api
                                 EndDateUtc = group.EndDateUtc,
                                 RentalType = group.RentalType,
                                 HoursRented = group.HoursRented,
+                                DiscountCode = group.DiscountCode,
+                                VoucherCode = group.VoucherCode,
                                 Items = group.Items.Select(item => new SharedModels.CreateRentalItem
                                 {
                                     ProductId = item.ProductId,
@@ -346,7 +353,9 @@ namespace SportRental.Admin.Api
                     // Ten sam zestaw holdów może mieć dokładnie jedną płatność. Klucz jest
                     // stabilny także przy równoległym dwukliku/retry po utracie odpowiedzi.
                     var idempotencyKey = Payments.CheckoutIdempotencyKey.Create(customerId.Value, holdIds);
-                    var depositAmount = computation.DepositAmount <= 0 ? computation.TotalAmount : computation.DepositAmount;
+                    var depositAmount = computation.DepositAmount;
+                    if (depositAmount <= 0m)
+                        return Results.BadRequest(new { error = "Kwota depozytu musi być większa od zera." });
                     var depositUnitAmount = Math.Max(1, (long)Math.Round(depositAmount * 100, MidpointRounding.AwayFromZero));
 
                     var checkoutPayload = new Payments.CheckoutRentalPayload
@@ -388,6 +397,10 @@ namespace SportRental.Admin.Api
                                     }).ToList(),
                                     TotalAmount = group.TotalAmount,
                                     DepositAmount = group.DepositAmount,
+                                    DiscountCode = group.AppliedDiscountCode,
+                                    DiscountAmount = group.DiscountAmount,
+                                    VoucherCode = group.AppliedVoucherCode,
+                                    VoucherAmount = group.VoucherAmount,
                                     RegulationsTextSnapshot = terms.Content,
                                     RegulationsHash = terms.ContentHash,
                                     RegulationsVersion = terms.Version,
@@ -424,7 +437,17 @@ namespace SportRental.Admin.Api
                         if (checkoutSession.IsProcessed)
                             return Results.Conflict(new { error = "Ta płatność została już rozliczona." });
                         if (!string.Equals(checkoutSession.PayloadJson, payloadJson, StringComparison.Ordinal))
-                            return Results.Conflict(new { error = "Dane koszyka zmieniły się. Odśwież rezerwację produktów." });
+                        {
+                            if (string.IsNullOrWhiteSpace(checkoutSession.StripeSessionId))
+                            {
+                                checkoutSession.PayloadJson = payloadJson;
+                                await db.SaveChangesAsync(ct);
+                            }
+                            else
+                            {
+                                return Results.Conflict(new { error = "Dane koszyka zmieniły się. Odśwież rezerwację produktów." });
+                            }
+                        }
                     }
                     else
                     {

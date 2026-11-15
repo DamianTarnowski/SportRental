@@ -112,6 +112,7 @@ SportRental.Client.Tests › SportRental.Client.Tests.Pages.SelectTenantBranding
 SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.GetImageUrl_MapsRequestsToGeneratedVariantWidths(requestedWidth: 800, expectedStem: "w800")
 SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductFilterRequestTests.ToQueryString_UsesTenantIdInsteadOfTenantDisplayName
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.CheckoutPresentationTests.Checkout_BlocksPaymentAndShowsValidationMessagesForInvalidCustomerData
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.CheckoutPresentationTests.Checkout_AppliesAndRemovesDiscountCodeAndVoucher_UpdatingSummaryAndQuoteRequests
 SportRental.Client.Tests › SportRental.Client.Tests.Components.ProductDetailsDialogTests.CancelButton_ClosesDialogViaMudDialogInstance
 SportRental.Client.Tests › SportRental.Client.Tests.Components.ProductDetailsDialogTests.AddButton_ClosesDialogWithOkResultViaMudDialogInstance
 SportRental.Client.Tests › SportRental.Client.Tests.Components.ReviewScoreSliderTests.Slider_SyncsFromParameterAndInvokesValueChanged

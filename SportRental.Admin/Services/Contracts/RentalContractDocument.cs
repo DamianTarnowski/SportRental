@@ -185,10 +185,29 @@ internal static class RentalContractDocument
                         }
                     });
 
+                    var itemsGrossTotal = model.Items.Sum(item => item.Total);
+                    var contractDiscount = Math.Max(
+                        0m,
+                        Math.Round(itemsGrossTotal - model.TotalAmount, 2, MidpointRounding.AwayFromZero));
+
                     content.Item().PaddingTop(7).AlignRight().Width(250).Border(1).BorderColor(Border)
                         .Background(Surface).Padding(9).Column(summary =>
                         {
-                            summary.Item().Row(row =>
+                            if (contractDiscount > 0m)
+                            {
+                                summary.Item().Row(row =>
+                                {
+                                    row.RelativeItem().Text("Wartość pozycji").FontColor(Muted);
+                                    row.ConstantItem(100).AlignRight().Text($"{itemsGrossTotal.ToString("N2", pl)} zł").SemiBold();
+                                });
+                                summary.Item().PaddingTop(3).Row(row =>
+                                {
+                                    row.RelativeItem().Text("Rabat promocyjny").FontColor("#047857");
+                                    row.ConstantItem(100).AlignRight().Text($"−{contractDiscount.ToString("N2", pl)} zł").SemiBold().FontColor("#047857");
+                                });
+                            }
+
+                            summary.Item().PaddingTop(contractDiscount > 0m ? 3 : 0).Row(row =>
                             {
                                 row.RelativeItem().Text("Wartość wypożyczenia").FontColor(Muted);
                                 row.ConstantItem(100).AlignRight().Text($"{model.TotalAmount.ToString("N2", pl)} zł").SemiBold();

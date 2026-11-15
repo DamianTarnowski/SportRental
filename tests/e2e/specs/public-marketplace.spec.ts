@@ -1,5 +1,5 @@
-import { test, expect } from '../kombajn-fixture.mjs';
-import { e2eShotPath, signInAsDemo } from '../helpers/demo';
+import { test, expect, act, settle } from '../kombajn-fixture.mjs';
+import { e2eShotPath, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
 /**
  * Testy E2E zunifikowanego Blazor Web App:
@@ -116,5 +116,101 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       currentUrl.includes('/Account/Login') ||
       deniedInBody;
     expect(blocked, `Użytkownik bez roli SuperAdmin uzyskał dostęp do /setup (url=${currentUrl})`).toBeTruthy();
+  });
+
+  test('checkout-promo-and-demo-review-isolation: walidacja kodów i voucherów per-tenant oraz brak wycieku opinii demo', async ({
+    page,
+  }) => {
+    // 1. Widoki /cart i /checkout bez pozycji renderują się czysto (brak overflow, brak #blazor-error-ui)
+    for (const route of ['/cart', '/checkout']) {
+      const resp = await page.goto(route, { waitUntil: 'domcontentloaded' });
+      expect(resp?.status(), `Oczekiwano 200 dla ${route}`).toBe(200);
+      await expect(page.locator('main, body').first()).toBeVisible();
+
+      const overflow = await page.evaluate(() => ({
+        scrollW: document.documentElement.scrollWidth,
+        clientW: document.documentElement.clientWidth,
+      }));
+      expect(overflow.scrollW).toBeLessThanOrEqual(overflow.clientW + 2);
+    }
+    await expect(page.locator('body')).toContainText(/Koszyk jest pusty/i, { timeout: 10_000 });
+
+    // 2. Utwórz świeży tenant w sesji Ownera, pobierz jego tenantId przez przeglądarkowy fetch (__Host-sr_access_token wymaga Secure context 127.0.0.1)
+    await signInAsDemo(page);
+    const meJson = await page.evaluate(async () => {
+      const refreshResp = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
+      if (refreshResp.status !== 200) {
+        throw new Error(`Expected /api/auth/refresh 200, got ${refreshResp.status}`);
+      }
+      const meResp = await fetch('/api/auth/me', { credentials: 'include' });
+      if (meResp.status !== 200) {
+        throw new Error(`Expected /api/auth/me 200, got ${meResp.status}`);
+      }
+      return (await meResp.json()) as { tenantId?: string };
+    });
+    const tenantId = meJson.tenantId ?? '';
+    expect(tenantId).toMatch(/^[0-9a-f-]{36}$/i);
+
+    // 3. Dodaj kod rabatowy (domyślnie 10%) i wygeneruj voucher (domyślnie 100 PLN) w panelu Blazor
+    await page.goto('/admin/discount-codes', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    await act(page, () => page.getByTestId('discount-add-btn').click());
+    const discDialog = page.locator('.mud-dialog').first();
+    await expect(discDialog).toBeVisible({ timeout: 10_000 });
+    await discDialog.getByLabel(/Kod \(UPPERCASE\)/i).fill('promo10e2e');
+    await settle(page).catch(() => {});
+    await act(page, () => discDialog.getByTestId('discount-dialog-save').click());
+    await expect(discDialog).toBeHidden({ timeout: 10_000 });
+
+    await page.goto('/admin/vouchers', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    await act(page, () => page.getByTestId('voucher-add-btn').click());
+    const vchDialog = page.locator('.mud-dialog').first();
+    await expect(vchDialog).toBeVisible({ timeout: 10_000 });
+    await vchDialog.getByLabel(/Dla kogo/i).fill('Klient E2E');
+    await settle(page).catch(() => {});
+    await act(page, () => vchDialog.getByTestId('voucher-dialog-generate').click());
+    const createdCodeLocator = vchDialog.getByTestId('voucher-created-code');
+    await expect(createdCodeLocator).toBeVisible({ timeout: 10_000 });
+    const voucherCode = (await createdCodeLocator.innerText()).trim();
+    expect(voucherCode).toMatch(/^VCH-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    await act(page, () => vchDialog.getByTestId('voucher-dialog-ok').click());
+    await expect(vchDialog).toBeHidden({ timeout: 10_000 });
+
+    // 4. Walidacja kodu i vouchera dla własnego tenanta zwraca isValid=true, a dla obcego tenanta isValid=false
+    const foreignTenantId = '00000000-0000-4000-8000-000000000099';
+
+    const ownDiscResp = await page.request.post('/api/discount-codes/validate', {
+      data: { tenantId, code: 'promo10e2e', orderAmount: 250 },
+    });
+    expect(ownDiscResp.status()).toBe(200);
+    expect(await ownDiscResp.json()).toMatchObject({ isValid: true, discountAmount: 25 });
+
+    const foreignDiscResp = await page.request.post('/api/discount-codes/validate', {
+      data: { tenantId: foreignTenantId, code: 'promo10e2e', orderAmount: 250 },
+    });
+    expect(foreignDiscResp.status()).toBe(200);
+    expect(await foreignDiscResp.json()).toMatchObject({ isValid: false });
+
+    const ownVchResp = await page.request.post('/api/vouchers/validate', {
+      data: { code: voucherCode, tenantId },
+    });
+    expect(ownVchResp.status()).toBe(200);
+    expect(await ownVchResp.json()).toMatchObject({ isValid: true, remainingBalance: 100 });
+
+    const foreignVchResp = await page.request.post('/api/vouchers/validate', {
+      data: { code: voucherCode, tenantId: foreignTenantId },
+    });
+    expect(foreignVchResp.status()).toBe(200);
+    expect(await foreignVchResp.json()).toMatchObject({ isValid: false });
+
+    // 5. Publiczne endpointy opinii wykluczają tenanta demo
+    const demoTenantReviews = await page.request.get(`/api/tenants/${tenantId}/reviews`);
+    expect(demoTenantReviews.status()).toBe(200);
+    expect(await demoTenantReviews.json()).toEqual([]);
+
+    const demoSummary = await page.request.get(`/api/tenants/${tenantId}/reviews/summary`);
+    expect(demoSummary.status()).toBe(200);
+    expect(await demoSummary.json()).toMatchObject({ count: 0, averageOverall: 0 });
   });
 });

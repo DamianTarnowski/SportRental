@@ -48,6 +48,7 @@ namespace SportRental.Admin.Api
                 ITenantProvider tenantProvider,
                 IContractGenerator contracts,
                 IRentalConfirmationService confirmations,
+                IGoogleCalendarService googleCalendar,
                 IFileStorage storage,
                 ILoggerFactory loggerFactory,
                 CancellationToken ct) =>
@@ -89,7 +90,19 @@ namespace SportRental.Admin.Api
                         .FirstOrDefaultAsync(r => r.TenantId == tid && r.IdempotencyKey == req.IdempotencyKey, ct);
                     if (existing != null)
                     {
-                        return Results.Created($"/api/rentals/{existing.Id}", new { existing.Id, existing.TotalAmount, existing.ContractUrl });
+                        return Results.Created(
+                            $"/api/rentals/{existing.Id}",
+                            new
+                            {
+                                existing.Id,
+                                existing.TotalAmount,
+                                DiscountAmount = 0m,
+                                VoucherAmount = 0m,
+                                existing.PaidAmount,
+                                existing.ContractUrl,
+                                Status = existing.Status.ToString(),
+                                existing.PaymentStatus
+                            });
                     }
                 }
 
@@ -103,12 +116,15 @@ namespace SportRental.Admin.Api
                     return Results.BadRequest($"Nie znaleziono produktów: {string.Join(", ", missing)}");
                 }
 
-                var days = Math.Max(1, (int)Math.Ceiling((req.EndDateUtc - req.StartDateUtc).TotalDays));
+                var startLocal = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(req.StartDateUtc);
+                var endLocal = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(req.EndDateUtc);
+                var days = Math.Max(1, (int)Math.Ceiling((endLocal - startLocal).TotalDays));
 
                 // Sekcja krytyczna: transakcja Serializable + automatyczny retry 40001
-                var (earlyResult, createdRental, createdItems) = await PostgresSerializationRetry.ExecuteConditionalAsync<(IResult? EarlyResult, Rental? Rental, List<RentalItem>? Items)>(
+                var (earlyResult, createdRental, createdItems, appliedDiscountAmount, appliedVoucherAmount) =
+                    await PostgresSerializationRetry.ExecuteConditionalAsync<(IResult? EarlyResult, Rental? Rental, List<RentalItem>? Items, decimal DiscountAmount, decimal VoucherAmount)>(
                     dbFactory,
-                    async (txDb, _, innerCt) =>
+                    async (txDb, isPostgres, innerCt) =>
                     {
                         if (!string.IsNullOrWhiteSpace(req.IdempotencyKey))
                         {
@@ -119,8 +135,18 @@ namespace SportRental.Admin.Api
                             {
                                 var idempotentResult = Results.Created(
                                     $"/api/rentals/{existingInTx.Id}",
-                                    new { existingInTx.Id, existingInTx.TotalAmount, existingInTx.ContractUrl });
-                                return ((idempotentResult, null, null), false);
+                                    new
+                                    {
+                                        existingInTx.Id,
+                                        existingInTx.TotalAmount,
+                                        DiscountAmount = 0m,
+                                        VoucherAmount = 0m,
+                                        existingInTx.PaidAmount,
+                                        existingInTx.ContractUrl,
+                                        Status = existingInTx.Status.ToString(),
+                                        existingInTx.PaymentStatus
+                                    });
+                                return ((idempotentResult, null, null, 0m, 0m), false);
                             }
                         }
 
@@ -130,9 +156,10 @@ namespace SportRental.Admin.Api
                         if (txProducts.Count != productIds.Count)
                         {
                             var missing = productIds.Where(id => !txProducts.ContainsKey(id));
-                            return ((Results.BadRequest($"Nie znaleziono produktów: {string.Join(", ", missing)}"), null, null), false);
+                            return ((Results.BadRequest($"Nie znaleziono produktów: {string.Join(", ", missing)}"), null, null, 0m, 0m), false);
                         }
 
+                        var nowUtc = DateTime.UtcNow;
                         var rental = new Rental
                         {
                             Id = Guid.NewGuid(),
@@ -140,19 +167,18 @@ namespace SportRental.Admin.Api
                             CustomerId = req.CustomerId,
                             StartDateUtc = req.StartDateUtc,
                             EndDateUtc = req.EndDateUtc,
-                            // Pending = „Oczekuje płatności"; endpoint nie księguje wpłaty,
-                            // więc Confirmed („Oczekuje wydania") nadaje dopiero opłacenie.
+                            // Pending = „Oczekuje płatności"; endpoint nadaje Confirmed dopiero gdy rabat/voucher pokrył całość.
                             Status = RentalStatus.Pending,
                             Source = RentalSource.InStore, // Wypożyczenie fizyczne przez panel Admin
                             RentalType = (SportRental.Infrastructure.Domain.RentalType)(int)req.RentalType,
                             HoursRented = req.HoursRented,
-                            CreatedAtUtc = DateTime.UtcNow,
+                            Notes = string.IsNullOrWhiteSpace(req.Notes) ? null : req.Notes.Trim(),
+                            CreatedAtUtc = nowUtc,
                             IdempotencyKey = string.IsNullOrWhiteSpace(req.IdempotencyKey) ? null : req.IdempotencyKey
                         };
 
                         var items = new List<RentalItem>();
-                        decimal total = 0;
-                        var nowUtc = DateTime.UtcNow;
+                        decimal subtotalBeforeDiscount = 0;
 
                         foreach (var it in req.Items)
                         {
@@ -183,12 +209,15 @@ namespace SportRental.Admin.Api
                                     message = $"Brak dostępności dla produktu {product.Name}. Dostępne: {Math.Max(0, product.AvailableQuantity - overlappingReservedQty)}",
                                     productId = product.Id
                                 });
-                                return ((conflict, null, null), false);
+                                return ((conflict, null, null, 0m, 0m), false);
                             }
 
-                            var subtotal = isHourly
-                                ? price * it.Quantity * req.HoursRented!.Value
-                                : price * it.Quantity * days;
+                            var subtotal = Math.Round(
+                                isHourly
+                                    ? price * it.Quantity * req.HoursRented!.Value
+                                    : price * it.Quantity * days,
+                                2,
+                                MidpointRounding.AwayFromZero);
                             items.Add(new RentalItem
                             {
                                 Id = Guid.NewGuid(),
@@ -199,15 +228,120 @@ namespace SportRental.Admin.Api
                                 PricePerHour = product.HourlyPrice,
                                 Subtotal = subtotal
                             });
-                            total += subtotal;
+                            subtotalBeforeDiscount += subtotal;
                         }
 
-                        rental.TotalAmount = total;
+                        var today = DateOnly.FromDateTime(SportRental.Admin.Services.Time.PolishTimeZone.Today);
+                        decimal discountAmount = 0m;
+                        if (!string.IsNullOrWhiteSpace(req.DiscountCode))
+                        {
+                            var normDiscount = req.DiscountCode.Trim().ToUpperInvariant();
+                            var disc = isPostgres
+                                ? await txDb.DiscountCodes
+                                    .FromSqlInterpolated($"SELECT * FROM \"DiscountCodes\" WHERE \"TenantId\" = {tid} AND \"Code\" = {normDiscount} FOR UPDATE")
+                                    .FirstOrDefaultAsync(innerCt)
+                                : await txDb.DiscountCodes
+                                    .FirstOrDefaultAsync(d => d.TenantId == tid && d.Code == normDiscount, innerCt);
+
+                            if (disc is null || !disc.IsActive)
+                                return ((Results.BadRequest(new { error = "Kod rabatowy jest nieznany lub nieaktywny." }), null, null, 0m, 0m), false);
+                            if (disc.ValidFrom.HasValue && today < disc.ValidFrom.Value)
+                                return ((Results.BadRequest(new { error = $"Kod rabatowy będzie aktywny od {disc.ValidFrom.Value:dd.MM.yyyy}." }), null, null, 0m, 0m), false);
+                            if (disc.ValidTo.HasValue && today > disc.ValidTo.Value)
+                                return ((Results.BadRequest(new { error = $"Kod rabatowy wygasł {disc.ValidTo.Value:dd.MM.yyyy}." }), null, null, 0m, 0m), false);
+                            if (disc.MaxUses.HasValue && disc.UsedCount >= disc.MaxUses.Value)
+                                return ((Results.BadRequest(new { error = "Limit użyć kodu rabatowego został wyczerpany." }), null, null, 0m, 0m), false);
+                            if (disc.MinOrderAmount.HasValue && subtotalBeforeDiscount < disc.MinOrderAmount.Value)
+                                return ((Results.BadRequest(new { error = $"Minimalna wartość zamówienia dla kodu wynosi {disc.MinOrderAmount.Value:N2} zł." }), null, null, 0m, 0m), false);
+
+                            discountAmount = Payments.PaymentCalculator.ComputeDiscountAmount(disc, subtotalBeforeDiscount);
+                            if (discountAmount <= 0m)
+                                return ((Results.BadRequest(new { error = "Kod rabatowy nie obniża wartości tego zamówienia." }), null, null, 0m, 0m), false);
+
+                            disc.UsedCount++;
+                            txDb.DiscountRedemptions.Add(new DiscountRedemption
+                            {
+                                Id = Guid.NewGuid(),
+                                DiscountCodeId = disc.Id,
+                                RentalId = rental.Id,
+                                TenantId = tid,
+                                RedeemedAtUtc = nowUtc,
+                                AppliedAmount = discountAmount
+                            });
+                        }
+
+                        var totalAfterDiscount = Math.Max(
+                            0m,
+                            Math.Round(subtotalBeforeDiscount - discountAmount, 2, MidpointRounding.AwayFromZero));
+
+                        decimal voucherAmount = 0m;
+                        if (!string.IsNullOrWhiteSpace(req.VoucherCode))
+                        {
+                            if (totalAfterDiscount <= 0m)
+                                return ((Results.BadRequest(new { error = "Cena wynajmu wynosi już 0,00 zł — voucher nie jest potrzebny." }), null, null, 0m, 0m), false);
+
+                            var normVoucher = req.VoucherCode.Trim().ToUpperInvariant();
+                            var voucher = isPostgres
+                                ? await txDb.Vouchers
+                                    .FromSqlInterpolated($"SELECT * FROM \"Vouchers\" WHERE \"TenantId\" = {tid} AND \"Code\" = {normVoucher} FOR UPDATE")
+                                    .FirstOrDefaultAsync(innerCt)
+                                : await txDb.Vouchers
+                                    .FirstOrDefaultAsync(v => v.TenantId == tid && v.Code == normVoucher, innerCt);
+
+                            if (voucher is null || voucher.TenantId != tid)
+                                return ((Results.BadRequest(new { error = "Voucher jest nieznany dla tej wypożyczalni." }), null, null, 0m, 0m), false);
+                            if (voucher.Status != VoucherStatus.Active)
+                                return ((Results.BadRequest(new { error = "Voucher jest nieaktywny lub został już wykorzystany." }), null, null, 0m, 0m), false);
+                            if (voucher.ExpiresAt.HasValue && today > voucher.ExpiresAt.Value)
+                                return ((Results.BadRequest(new { error = $"Voucher wygasł {voucher.ExpiresAt.Value:dd.MM.yyyy}." }), null, null, 0m, 0m), false);
+                            if (voucher.RemainingBalance <= 0m)
+                                return ((Results.BadRequest(new { error = "Voucher ma zerowe saldo." }), null, null, 0m, 0m), false);
+
+                            voucherAmount = Math.Min(
+                                totalAfterDiscount,
+                                Math.Round(voucher.RemainingBalance, 2, MidpointRounding.AwayFromZero));
+                            voucher.RemainingBalance = Math.Round(
+                                voucher.RemainingBalance - voucherAmount,
+                                2,
+                                MidpointRounding.AwayFromZero);
+                            if (voucher.RemainingBalance <= 0.001m)
+                            {
+                                voucher.RemainingBalance = 0m;
+                                voucher.Status = VoucherStatus.FullyRedeemed;
+                            }
+
+                            txDb.VoucherRedemptions.Add(new VoucherRedemption
+                            {
+                                Id = Guid.NewGuid(),
+                                VoucherId = voucher.Id,
+                                RentalId = rental.Id,
+                                TenantId = tid,
+                                RedeemedAtUtc = nowUtc,
+                                Amount = voucherAmount
+                            });
+
+                            rental.PaidAmount = voucherAmount;
+                            rental.PaymentMethod = "Voucher";
+                            if (voucherAmount >= totalAfterDiscount)
+                            {
+                                rental.Status = RentalStatus.Confirmed;
+                                rental.PaymentStatus = "VoucherPaid";
+                                rental.PaidAtUtc = nowUtc;
+                            }
+                        }
+                        else if (totalAfterDiscount == 0m && discountAmount > 0m)
+                        {
+                            rental.Status = RentalStatus.Confirmed;
+                            rental.PaymentStatus = "DiscountCovered";
+                            rental.PaidAtUtc = nowUtc;
+                        }
+
+                        rental.TotalAmount = totalAfterDiscount;
                         await txDb.Rentals.AddAsync(rental, innerCt);
                         await txDb.RentalItems.AddRangeAsync(items, innerCt);
                         await txDb.SaveChangesAsync(innerCt);
 
-                        return ((null, rental, items), true);
+                        return ((null, rental, items, discountAmount, voucherAmount), true);
                     },
                     tenantId: tid,
                     cancellationToken: ct);
@@ -287,7 +421,34 @@ namespace SportRental.Admin.Api
                     }
                 }
 
-                return Results.Created($"/api/rentals/{persistedRental.Id}", new { persistedRental.Id, persistedRental.TotalAmount, persistedRental.ContractUrl });
+                if (!isDemoTenant)
+                {
+                    try
+                    {
+                        await googleCalendar.SyncRentalAsync(persistedRental.Id, CancellationToken.None);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(
+                            ex,
+                            "Synchronizacja Google Calendar nie powiodła się dla wynajmu {RentalId}",
+                            persistedRental.Id);
+                    }
+                }
+
+                return Results.Created(
+                    $"/api/rentals/{persistedRental.Id}",
+                    new
+                    {
+                        persistedRental.Id,
+                        persistedRental.TotalAmount,
+                        DiscountAmount = appliedDiscountAmount,
+                        VoucherAmount = appliedVoucherAmount,
+                        persistedRental.PaidAmount,
+                        persistedRental.ContractUrl,
+                        Status = persistedRental.Status.ToString(),
+                        persistedRental.PaymentStatus
+                    });
             });
 
             api.MapGet("/contracts/{id:guid}", [Authorize] async (Guid id, IDbContextFactory<ApplicationDbContext> dbFactory, IFileStorage storage, ClaimsPrincipal user) =>
@@ -320,15 +481,15 @@ namespace SportRental.Admin.Api
                 return Results.Ok(new { isValid = r.IsValid, discountAmount = r.DiscountAmount, reason = r.Reason });
             }).RequireRateLimiting("api");
 
-            // Faza 9b — walidacja vouchera (izolowana per tenant, jeśli podano TenantId)
+            // Faza 9b — walidacja vouchera (fail-closed per tenant)
             api.MapPost("/vouchers/validate", [AllowAnonymous] async (
                 SportRental.Shared.Models.VoucherValidateRequest req,
                 SportRental.Admin.Services.IVoucherService vouchers,
                 CancellationToken ct) =>
             {
-                if (req == null || string.IsNullOrWhiteSpace(req.Code) || (req.TenantId.HasValue && req.TenantId.Value == Guid.Empty))
+                if (req == null || string.IsNullOrWhiteSpace(req.Code) || !req.TenantId.HasValue || req.TenantId.Value == Guid.Empty)
                     return Results.BadRequest(new { error = "Pusty kod lub nieprawidłowy tenant." });
-                var r = await vouchers.ValidateAsync(req.Code, ct, req.TenantId);
+                var r = await vouchers.ValidateAsync(req.Code, ct, req.TenantId.Value);
                 return Results.Ok(new { isValid = r.IsValid, remainingBalance = r.RemainingBalance, reason = r.Reason });
             }).RequireRateLimiting("api");
 
@@ -662,7 +823,9 @@ namespace SportRental.Admin.Api
                         Status = r.Status.ToString(),
                         CanCancel = (r.Status == RentalStatus.Pending || r.Status == RentalStatus.Confirmed) &&
                                     r.StartDateUtc > nowUtc &&
-                                    r.PaidAmount <= 0m &&
+                                    (r.PaidAmount - (db.VoucherRedemptions.IgnoreQueryFilters()
+                                        .Where(vr => vr.RentalId == r.Id)
+                                        .Sum(vr => (decimal?)vr.Amount) ?? 0m)) <= 0m &&
                                     r.PaymentStatus != "Paid" &&
                                     r.PaymentStatus != "paid" &&
                                     r.PaymentStatus != "Succeeded" &&
@@ -734,8 +897,43 @@ namespace SportRental.Admin.Api
                             .GroupBy(r => r.MarketplaceOrderId!.Value)
                             .ToDictionaryAsync(g => g.Key, g => g.Count());
 
+                    var voucherSums = list.Any(r => r.PaidAmount > 0m)
+                        ? await db.VoucherRedemptions.IgnoreQueryFilters().AsNoTracking()
+                            .Where(vr => rentalIds.Contains(vr.RentalId))
+                            .GroupBy(vr => vr.RentalId)
+                            .ToDictionaryAsync(g => g.Key, g => g.Sum(vr => vr.Amount))
+                        : new Dictionary<Guid, decimal>();
+
+                    var unrefundableDepositIds = voucherSums.Count == 0
+                        ? new HashSet<Guid>()
+                        : (await db.Rentals.IgnoreQueryFilters().AsNoTracking()
+                            .Where(r => voucherSums.Keys.Contains(r.Id) &&
+                                        r.DepositAmount > 0m &&
+                                        r.ReturnDepositRefund == null &&
+                                        r.PaymentStatus != "DepositRefunded" &&
+                                        r.PaymentStatus != "depositrefunded" &&
+                                        (r.DepositPaidAtUtc != null || r.PaymentStatus == "DepositPaid" || r.PaymentStatus == "depositpaid") &&
+                                        (r.PaymentIntentId == null || r.PaymentIntentId == string.Empty))
+                            .Select(r => r.Id)
+                            .ToListAsync())
+                          .ToHashSet();
+
                     foreach (var rental in list)
                     {
+                        if (rental.PaidAmount > 0m &&
+                            voucherSums.TryGetValue(rental.Id, out var voucherRedeemed) &&
+                            Math.Max(0m, rental.PaidAmount - voucherRedeemed) <= 0m &&
+                            !unrefundableDepositIds.Contains(rental.Id) &&
+                            (rental.Status == nameof(RentalStatus.Pending) || rental.Status == nameof(RentalStatus.Confirmed)) &&
+                            rental.StartDateUtc > nowUtc &&
+                            rental.PaymentStatus != "Paid" &&
+                            rental.PaymentStatus != "paid" &&
+                            rental.PaymentStatus != "Succeeded" &&
+                            rental.PaymentStatus != "succeeded")
+                        {
+                            rental.CanCancel = true;
+                        }
+
                         rental.TenantName = tenantNames.GetValueOrDefault(rental.TenantId) ?? string.Empty;
                         if (companyInfos.TryGetValue(rental.TenantId, out var ci))
                         {
