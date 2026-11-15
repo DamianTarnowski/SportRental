@@ -25,6 +25,23 @@ public sealed class FeedbackService
         db.EnableSystemCrossTenantAccess();
         if (feedback.Id == Guid.Empty) feedback.Id = Guid.NewGuid();
         if (feedback.CreatedAtUtc == default) feedback.CreatedAtUtc = DateTime.UtcNow;
+        if (feedback.Message.Length > 8000) feedback.Message = feedback.Message[..8000];
+        if (feedback.CurrentPage is { Length: > 512 }) feedback.CurrentPage = feedback.CurrentPage[..512];
+        if (string.IsNullOrWhiteSpace(feedback.ContextJson))
+        {
+            feedback.ContextJson = null;
+        }
+        else
+        {
+            try
+            {
+                using var _ = System.Text.Json.JsonDocument.Parse(feedback.ContextJson);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                feedback.ContextJson = System.Text.Json.JsonSerializer.Serialize(new { raw = feedback.ContextJson.Length > 4000 ? feedback.ContextJson[..4000] : feedback.ContextJson });
+            }
+        }
         db.UserFeedbacks.Add(feedback);
         await db.SaveChangesAsync(ct);
         _logger.LogInformation(

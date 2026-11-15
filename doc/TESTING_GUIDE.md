@@ -12,13 +12,13 @@ Kompletny przewodnik po strategii testów bez mockowania bazy danych, testach ko
 
 ---
 
-## Przegląd zestawów testowych (~870+ przypadków w bramce)
+## Przegląd zestawów testowych (`912` wymaganych przypadków w bramce)
 
 | Zestaw | Lokalizacja | Katalog wymaganych przypadków | Zakres |
 |---|---|---|---|
-| **Client (bUnit + kontrakty)** | `SportRental.Client.Tests` | `scripts/qa/client-required.txt` (`117`) | Komponenty `InteractiveAuto`, suwaki ocen, koszyk, nawigacja, regresja Design Systemu v2, walidatory po stronie klienta. |
-| **Admin / API / Postgres** | `SportRental.Admin.Tests` | `scripts/qa/admin-required.txt` (`706`) | Izolacja `RequireTenant`, współbieżne blokady i `40001`, `RentalLifecycleService` (wydanie, zwrot, zwrot Stripe poza blokadą DB), atomowa numeracja faktur VAT (`ON CONFLICT`), szyfrowanie OAuth, prywatne PDF i podpisane URL-e, `ForwardedHeaders`, `DashboardMetricsService` i `TenantReportsService` (`Europe/Warsaw`), integracja `Ziarno` + `Kombajn`, wysyłka SMTP na serwerze pętli zwrotnej. |
-| **Playwright E2E + WCAG AA** | `tests/e2e` | `scripts/qa/e2e-required.txt` (`48`) | Pełny przepływ od utworzenia wypożyczalni demo (`/Account/Demo`), wydania i zwrotu sprzętu, faktury i raportów, po publiczny marketplace, mapę offline, tryb ciemny, widoki mobilne (`iPhone 14` — `0` poziomego overflow) oraz ścisły audyt dostępności `@axe-core/playwright` (WCAG 2.1 A/AA). |
+| **Client (bUnit + kontrakty)** | `SportRental.Client.Tests` | `scripts/qa/client-required.txt` (`120`) | Komponenty `InteractiveAuto`, suwaki ocen, koszyk, nawigacja, regresja Design Systemu v2, walidatory po stronie klienta. |
+| **Admin / API / Postgres** | `SportRental.Admin.Tests` | `scripts/qa/admin-required.txt` (`730`) | Izolacja `RequireTenant`, współbieżne blokady i `40001`, `RentalLifecycleService` (wydanie, zwrot, usuwanie ze zwrotem sald voucherów/rabatów i Google Calendar, zwrot Stripe poza blokadą DB), atomowa i idempotentna numeracja faktur VAT (`IX_Invoices_TenantId_RentalId` + `ON CONFLICT`), szyfrowanie i ochrona demo OAuth, prywatne PDF i podpisane URL-e, `ForwardedHeaders`, `DashboardMetricsService` i `TenantReportsService` (`Europe/Warsaw`), integracja `Ziarno` + `Kombajn`, wysyłka SMTP na serwerze pętli zwrotnej. |
+| **Playwright E2E + WCAG AA** | `tests/e2e` | `scripts/qa/e2e-required.txt` (`62`) | Pełny przepływ od utworzenia wypożyczalni demo (`/Account/Demo`), wydania i zwrotu sprzętu, faktury, kodów rabatowych, kart podarunkowych, cennika i raportów, po publiczny marketplace, mapę offline, tryb ciemny, widoki mobilne (`iPhone 14` — `0` poziomego overflow) oraz ścisły audyt dostępności `@axe-core/playwright` (WCAG 2.1 A/AA). |
 
 ---
 
@@ -96,7 +96,7 @@ kombajn gate --manifest kombajn.toml --publish "$PUB"
    ```
 2. W drugim terminalu przekieruj webhooki Stripe CLI do lokalnego endpointu:
    ```bash
-   stripe listen --forward-to http://localhost:5001/api/stripe/webhook
+   stripe listen --forward-to http://localhost:5001/api/payments/webhook
    ```
    Skopiuj wyświetlony sekret `whsec_...` do `dotnet user-secrets set "Stripe:WebhookSecret" "whsec_..."` i zrestartuj `SportRental.Admin`.
 3. Otwórz `http://localhost:5001/products`, dodaj sprzęt do koszyka, przejdź do `/checkout` i użyj karty testowej Stripe (`4242 4242 4242 4242`, dowolna przyszła data ważności i dowolny kod CVC). Po opłaceniu webhook zaktualizuje `MarketplaceOrder` oraz `Rental`, wygeneruje prywatną umowę PDF i przekieruje na `/checkout/success`.

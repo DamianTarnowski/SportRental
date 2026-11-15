@@ -90,14 +90,23 @@ namespace SportRental.Admin.Api
                         .FirstOrDefaultAsync(r => r.TenantId == tid && r.IdempotencyKey == req.IdempotencyKey, ct);
                     if (existing != null)
                     {
+                        var existingDiscountAmount = await db.DiscountRedemptions
+                            .AsNoTracking()
+                            .Where(d => d.RentalId == existing.Id && d.TenantId == tid)
+                            .SumAsync(d => (decimal?)d.AppliedAmount, ct) ?? 0m;
+                        var existingVoucherAmount = await db.VoucherRedemptions
+                            .AsNoTracking()
+                            .Where(v => v.RentalId == existing.Id && v.TenantId == tid)
+                            .SumAsync(v => (decimal?)v.Amount, ct) ?? 0m;
+
                         return Results.Created(
                             $"/api/rentals/{existing.Id}",
                             new
                             {
                                 existing.Id,
                                 existing.TotalAmount,
-                                DiscountAmount = 0m,
-                                VoucherAmount = 0m,
+                                DiscountAmount = existingDiscountAmount,
+                                VoucherAmount = existingVoucherAmount,
                                 existing.PaidAmount,
                                 existing.ContractUrl,
                                 Status = existing.Status.ToString(),
@@ -133,20 +142,29 @@ namespace SportRental.Admin.Api
                                 .FirstOrDefaultAsync(r => r.TenantId == tid && r.IdempotencyKey == req.IdempotencyKey, innerCt);
                             if (existingInTx != null)
                             {
+                                var txExistingDiscount = await txDb.DiscountRedemptions
+                                    .AsNoTracking()
+                                    .Where(d => d.RentalId == existingInTx.Id && d.TenantId == tid)
+                                    .SumAsync(d => (decimal?)d.AppliedAmount, innerCt) ?? 0m;
+                                var txExistingVoucher = await txDb.VoucherRedemptions
+                                    .AsNoTracking()
+                                    .Where(v => v.RentalId == existingInTx.Id && v.TenantId == tid)
+                                    .SumAsync(v => (decimal?)v.Amount, innerCt) ?? 0m;
+
                                 var idempotentResult = Results.Created(
                                     $"/api/rentals/{existingInTx.Id}",
                                     new
                                     {
                                         existingInTx.Id,
                                         existingInTx.TotalAmount,
-                                        DiscountAmount = 0m,
-                                        VoucherAmount = 0m,
+                                        DiscountAmount = txExistingDiscount,
+                                        VoucherAmount = txExistingVoucher,
                                         existingInTx.PaidAmount,
                                         existingInTx.ContractUrl,
                                         Status = existingInTx.Status.ToString(),
                                         existingInTx.PaymentStatus
                                     });
-                                return ((idempotentResult, null, null, 0m, 0m), false);
+                                return ((idempotentResult, null, null, txExistingDiscount, txExistingVoucher), false);
                             }
                         }
 
@@ -494,12 +512,14 @@ namespace SportRental.Admin.Api
             }).RequireRateLimiting("api");
 
             // Faza 9c — Google Calendar OAuth flow (admin redirect → Google → callback z podpisanym i wygasającym state)
-            api.MapGet("/google-calendar/connect", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = "Owner,SuperAdmin")] (
+            api.MapGet("/google-calendar/connect", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = "Owner,SuperAdmin")] async (
                 HttpRequest request,
                 ClaimsPrincipal user,
                 IDataProtectionProvider dataProtection,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
                 SportRental.Admin.Services.IGoogleCalendarService gcal,
-                ITenantProvider tenantProvider) =>
+                ITenantProvider tenantProvider,
+                CancellationToken ct) =>
             {
                 var tenantId = tenantProvider.GetCurrentTenantId();
                 if (tenantId == null || tenantId == Guid.Empty)
@@ -508,6 +528,18 @@ namespace SportRental.Admin.Api
                 var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
                 if (string.IsNullOrWhiteSpace(userId))
                     return Results.Unauthorized();
+
+                await using (var db = await dbFactory.CreateDbContextAsync(ct))
+                {
+                    var isDemo = await db.Tenants
+                        .IgnoreQueryFilters()
+                        .AsNoTracking()
+                        .Where(t => t.Id == tenantId.Value)
+                        .Select(t => (bool?)t.IsDemo)
+                        .FirstOrDefaultAsync(ct) ?? true;
+                    if (isDemo)
+                        return Results.Json(new { error = "Integracja Google Calendar jest wyłączona w trybie demo." }, statusCode: StatusCodes.Status403Forbidden);
+                }
 
                 var protector = dataProtection
                     .CreateProtector(GoogleCalendarStateProtectorPurpose)
@@ -521,6 +553,8 @@ namespace SportRental.Admin.Api
                 HttpRequest request,
                 ClaimsPrincipal user,
                 IDataProtectionProvider dataProtection,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                ILoggerFactory loggerFactory,
                 string? code,
                 string? state,
                 string? error,
@@ -528,7 +562,12 @@ namespace SportRental.Admin.Api
                 CancellationToken ct) =>
             {
                 if (!string.IsNullOrWhiteSpace(error))
-                    return Results.Redirect("/admin/google-calendar?error=" + Uri.EscapeDataString(error));
+                {
+                    var safeErrorCode = string.Equals(error, "access_denied", StringComparison.OrdinalIgnoreCase)
+                        ? "oauth_denied"
+                        : "oauth_error";
+                    return Results.Redirect("/admin/google-calendar?error=" + safeErrorCode);
+                }
                 if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(state))
                     return Results.BadRequest(new { error = "Brak code lub state." });
 
@@ -567,6 +606,18 @@ namespace SportRental.Admin.Api
                     return Results.Forbid();
                 }
 
+                await using (var db = await dbFactory.CreateDbContextAsync(ct))
+                {
+                    var isDemo = await db.Tenants
+                        .IgnoreQueryFilters()
+                        .AsNoTracking()
+                        .Where(t => t.Id == tenantId)
+                        .Select(t => (bool?)t.IsDemo)
+                        .FirstOrDefaultAsync(ct) ?? true;
+                    if (isDemo)
+                        return Results.Json(new { error = "Integracja Google Calendar jest wyłączona w trybie demo." }, statusCode: StatusCodes.Status403Forbidden);
+                }
+
                 var redirectUri = $"{request.Scheme}://{request.Host}/api/google-calendar/callback";
                 try
                 {
@@ -575,12 +626,17 @@ namespace SportRental.Admin.Api
                 }
                 catch (Exception ex)
                 {
-                    return Results.Redirect("/admin/google-calendar?error=" + Uri.EscapeDataString(ex.Message));
+                    var logger = loggerFactory.CreateLogger("GoogleCalendarOAuthCallback");
+                    logger.LogWarning(ex, "Wymiana kodu OAuth Google Calendar nie powiodła się dla tenanta {TenantId}", tenantId);
+                    var errorCode = ex.Message.Contains("refresh_token", StringComparison.OrdinalIgnoreCase)
+                        ? "missing_refresh_token"
+                        : "token_exchange_failed";
+                    return Results.Redirect("/admin/google-calendar?error=" + errorCode);
                 }
             });
 
             // Faza 8c — faktury VAT
-            // POST /api/rentals/{id}/invoice — wystawia fakturę dla wynajmu (idempotent przez Number unique)
+            // POST /api/rentals/{id}/invoice — wystawia fakturę dla wynajmu (idempotent przez unikalny (TenantId, RentalId) i transakcję)
             api.MapPost("/rentals/{id:guid}/invoice", [Authorize(Roles = "Owner,SuperAdmin")] async (
                 Guid id,
                 IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -595,7 +651,6 @@ namespace SportRental.Admin.Api
                 if (rental == null) return Results.NotFound();
                 if (!callerIsSuperAdmin && rental.TenantId != callerTenant) return Results.NotFound();
 
-                // Idempotency: jeśli już istnieje invoice dla tego rentala, zwróć go (nie generuj ponownie)
                 var existing = await db.Invoices.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.RentalId == id);
                 if (existing != null)
                     return Results.Ok(new { id = existing.Id, number = existing.Number, status = existing.Status.ToString() });

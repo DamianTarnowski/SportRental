@@ -257,19 +257,42 @@ public sealed class StripePaymentGateway : IPaymentGateway
     }
 
     private static bool VerifyTenantOwnership(PaymentIntent paymentIntent, Guid tenantId)
+        => VerifyTenantOwnership(paymentIntent.Metadata, tenantId);
+
+    internal static bool VerifyTenantOwnership(IReadOnlyDictionary<string, string>? metadata, Guid tenantId)
     {
         if (tenantId == Guid.Empty)
         {
             return true;
         }
 
-        if (paymentIntent.Metadata.TryGetValue("tenant_id", out var storedTenantId))
+        if (metadata is null || metadata.Count == 0)
         {
-            if (Guid.TryParse(storedTenantId, out var parsedTenantId))
+            return false;
+        }
+
+        if (metadata.TryGetValue("tenant_id", out var storedTenantId)
+            && Guid.TryParse(storedTenantId, out var parsedTenantId)
+            && parsedTenantId != Guid.Empty
+            && parsedTenantId == tenantId)
+        {
+            return true;
+        }
+
+        if (metadata.TryGetValue("tenant_ids", out var tenantIdsCsv)
+            && !string.IsNullOrWhiteSpace(tenantIdsCsv))
+        {
+            foreach (var rawSegment in tenantIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                return parsedTenantId == tenantId || parsedTenantId == Guid.Empty;
+                if (Guid.TryParse(rawSegment, out var candidateTenantId)
+                    && candidateTenantId != Guid.Empty
+                    && candidateTenantId == tenantId)
+                {
+                    return true;
+                }
             }
         }
+
         return false;
     }
 }

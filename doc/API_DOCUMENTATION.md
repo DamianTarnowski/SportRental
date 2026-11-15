@@ -12,8 +12,8 @@ Wszystkie endpointy REST API są hostowane wewnątrz zunifikowanego procesu **`S
 - **Format danych:** `application/json; charset=utf-8` (`camelCase`), błędy walidacji i wyjątków zwracane zgodnie ze standardem RFC 9110 **`ProblemDetails`**.
 - **Uwierzytelnianie:**
   - **Ciasteczka ASP.NET Core Identity** (dla zalogowanych użytkowników przeglądarkowych — dla ścieżek `/api/*` brak autoryzacji zwraca bezpośrednio `401 Unauthorized` / `403 Forbidden` zamiast przekierowania HTML do `/Account/Login`).
-  - **Tokeny Bearer JWT** (`Authorization: Bearer <token>` z `/api/auth/login` lub `/api/auth/register` dla sesji klienckich).
-- **Kontekst wypożyczalni (`X-Tenant-Id`):** Endpointy operujące w kontekście pojedynczej wypożyczalni wymagają nagłówka `X-Tenant-Id: <guid>`. Endpointy przekrojowe marketplace'u (`/api/marketplace/*`, `/api/tenants/locations`, `/sitemap.xml`, `/robots.txt`, `/health`) działają międzytenantowo.
+  - **Tokeny Bearer JWT** (`Authorization: Bearer <token>` z `/api/auth/login`, `/api/auth/refresh` lub `/api/auth/guest-session` dla sesji klienckich).
+- **Kontekst wypożyczalni (`X-Tenant-Id`):** Endpointy operujące w kontekście pojedynczej wypożyczalni przyjmują nagłówek `X-Tenant-Id: <guid>` (lub wyprowadzają `tenant-id` z podpisanych oświadczeń JWT/Cookie). Endpointy przekrojowe marketplace'u (`/api/products`, `/api/products/facets`, `/api/tenants`, `/api/tenants/locations`, `/sitemap.xml`, `/robots.txt`, `/health`) działają międzytenantowo (z wykluczeniem wypożyczalni `IsDemo == true`).
 
 ---
 
@@ -26,73 +26,93 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `api` | `120` żądań / 1 min (kolejka: 10) | Ogólne endpointy katalogowe i operacyjne `/api/*` |
 | `auth` | `5` żądań / 1 min (kolejka: 0) | Logowanie, rejestracja i wrażliwe operacje uwierzytelniania (`429 Too Many Requests` przy przekroczeniu) |
 | `session` | `30` żądań / 1 min | Odświeżanie sesji i weryfikacja dostępu gościa |
-| `ai` | Osobny limit per IP/użytkownik | Czat AI (`/api/ai/*`) oraz sesje głosowe Realtime |
+| `ai` | Osobny limit per IP/użytkownik | Czat AI (`/api/chat/*`) oraz sesje głosowe Realtime (`/api/realtime/*`) |
 
 ---
 
 ## Moduły endpointów (`SportRental.Admin/Api/`)
 
-### 1. Katalog, lokalizacje i opinie (`Endpoints.Catalog.cs`)
+### 1. Katalog, lokalizacje i wycena (`Endpoints.Catalog.cs`, `Endpoints.cs`)
 
-| Metoda | Ścieżka | Nagłówek `X-Tenant-Id` | Opis |
+| Metoda | Ścieżka | Uwierzytelnianie | Opis |
 |---|---|---|---|
-| `GET` | `/api/products` | Wymagany (lub query/agregat) | Lista aktywnych produktów z wyliczoną dostępnością w 2 zapytaniach SQL, stawkami dobowymi/godzinowymi, lokalizacją i wariantami zdjęć. |
-| `GET` | `/api/products/{id:guid}` | Wymagany | Szczegóły pojedynczego produktu wraz ze specyfikacją i stanem magazynowym. |
-| `GET` | `/api/tenants/locations` | Niewymagany | Lista wypożyczalni z koordynatami GPS (`lat`, `lon`), miastem, województwem, godzinami otwarcia i logo dla widoku `/map`. |
-| `GET` | `/api/reviews` | Opcjonalny | Publiczne opinie klientów oraz zagregowane oceny wypożyczalni/sprzętu. |
-| `POST` | `/api/reviews` | Wymagany | Dodanie opinii po zakończonym wypożyczeniu (weryfikacja tokenu/klienta). |
+| `GET` | `/api/products` | Publiczny | Lista aktywnych produktów z wyliczoną dostępnością, stawkami dobowymi/godzinowymi, lokalizacją i wariantami zdjęć (z wyłączeniem tenantów `IsDemo`). |
+| `GET` | `/api/products/facets` | Publiczny | Agregaty filtrów katalogowych (kategorie, miasta, województwa, zakresy cen). |
+| `GET` | `/api/products/{id:guid}` | Publiczny | Szczegóły pojedynczego produktu wraz ze specyfikacją i stanem magazynowym. |
+| `GET` | `/api/tenants` | Publiczny | Lista aktywnych wypożyczalni w marketplace. |
+| `GET` | `/api/tenants/locations` | Publiczny | Lista wypożyczalni z koordynatami GPS (`lat`, `lon`), miastem, województwem, godzinami otwarcia i logo dla widoku `/map`. |
+| `GET/POST` | `/api/contact` | Publiczny | Dane kontaktowe wypożyczalni oraz formularz kontaktowy. |
+| `POST` | `/api/payments/quote` | Publiczny | Kalkulacja kwoty najmu (z uwzględnieniem sezonowych reguł `PriceRule`, kodów rabatowych `DiscountCode` i kart podarunkowych `Voucher`) oraz zwrotnej kaucji. |
+| `GET` | `/api/legal/info` | Publiczny | Metadane operatora platformy oraz aktualne wersje regulaminu i polityki prywatności. |
 
-### 2. Uwierzytelnianie klienta i profil (`Endpoints.CustomerAuth.cs`)
+### 2. Uwierzytelnianie klienta, sesje gościa i profil (`Endpoints.Auth.cs`, `Endpoints.CustomersAndReviews.cs`)
 
-| Metoda | Ścieżka | Polityka | Opis |
+| Metoda | Ścieżka | Polityka / Auth | Opis |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | `auth` | Rejestracja konta klienta bez ujawniania istnienia adresu e-mail (ochrona przed enumeracją kont). |
-| `POST` | `/api/auth/login` | `auth` | Logowanie klienta i wystawienie tokenu JWT / sesji. |
-| `POST` | `/api/guest-access` | `auth` | Bezpieczny wgląd w rezerwację gościa na podstawie numeru zamówienia/wypożyczenia i weryfikacji kontaktowej. |
-| `GET` | `/api/customers/{id:guid}` | `api` | Pobranie profilu klienta w obrębie bieżącego tenanta. |
-| `PUT` | `/api/customers/{id:guid}` | `api` | Aktualizacja danych kontaktowych i adresowych klienta. |
+| `GET` | `/api/auth/providers` | `api` (Publiczny) | Lista aktywnych zewnętrznych dostawców logowania OAuth. |
+| `POST` | `/api/auth/register` | `auth` (Publiczny) | Rejestracja konta klienta bez ujawniania istnienia adresu e-mail (ochrona przed enumeracją kont). |
+| `POST` | `/api/auth/resend-confirmation` | `auth` (Publiczny) | Ponowna wysyłka linku potwierdzającego adres e-mail. |
+| `POST` | `/api/auth/login` | `auth` (Publiczny) | Logowanie klienta i wystawienie pary tokenów JWT + `RefreshToken`. |
+| `POST` | `/api/auth/refresh` | `session` (Publiczny) | Rotacja tokenu odświeżania i wystawienie nowego krótkotrwałego JWT. |
+| `POST` | `/api/auth/logout` | Publiczny | Unieważnienie tokenu odświeżania i wylogowanie sesji. |
+| `GET` | `/api/auth/me` | Bearer JWT | Odczyt tożsamości zalogowanego klienta. |
+| `POST` | `/api/auth/guest-session` | `session` (Publiczny) | Utworzenie krótkotrwałej sesji zakupowej gościa na czas finalizacji koszyka. |
+| `POST` | `/api/auth/guest-order-access/request` | `auth` (Publiczny) | Wysłanie jednorazowego tokenu dostępu do zamówienia gościa na zweryfikowany adres e-mail. |
+| `POST` | `/api/auth/guest-order-access/redeem` | `auth` (Publiczny) | Wymiana jednorazowego tokenu na sesję wglądu w zamówienie gościa (`/guest-access`). |
+| `GET` | `/api/auth/client-preview` | `Owner` / `Employee` / `SuperAdmin` | Token podglądu sklepu z perspektywy klienta dla zalogowanego personelu wypożyczalni. |
+| `GET` | `/api/customers/{id:guid}` | JWT / Cookie | Pobranie profilu klienta (weryfikacja własności `customer-id` lub roli administracyjnej tenanta). |
+| `GET` | `/api/customers/by-email` | JWT / Cookie | Pobranie profilu po własnym adresie e-mail (lub przez personel tenanta). |
+| `POST/PUT` | `/api/customers`, `/api/customers/{id:guid}` | JWT / Cookie | Utworzenie lub aktualizacja danych kontaktowych i dokumentowych klienta. |
+| `GET` | `/api/customers/me/trust` | JWT / Cookie | Poziom zaufania (`TrustLevel`) zalogowanego klienta. |
+| `GET/POST` | `/api/reviews`, `/api/reviews/summary`, `/api/tenants/{tenantId:guid}/reviews` | Publiczny / JWT | Publiczne opinie klientów, podsumowania ocen oraz dodawanie opinii po zakończonym wypożyczeniu (`POST /api/reviews` wymaga autoryzacji; wypis z próśb: `POST /api/reviews/opt-out`). |
+| `GET/PUT/DELETE/POST` | `/api/admin/reviews*`, `/api/admin/customer-reviews`, `/api/admin/customers/{id:guid}/trust-summary` | Personel tenanta | Moderacja opinii, wystawianie ocen klientom po zwrocie oraz podsumowanie zaufania w panelu partnera. |
 
-### 3. Blokady koszyka (Holds) i wypożyczenia (`Endpoints.RentalsAndHolds.cs`)
+### 3. Blokady koszyka (Holds), wypożyczenia, faktury i media (`Endpoints.RentalsAndHolds.cs`, `Endpoints.cs`)
+
+| Metoda | Ścieżka | Uwierzytelnianie | Opis |
+|---|---|---|---|
+| `POST` | `/api/holds` | Publiczny | Utworzenie tymczasowej blokady rezerwacyjnej (`ReservationHold` z TTL) chroniącej dostępność sprzętu w koszyku; odporne na konflikty serializacji PostgreSQL (`40001`). |
+| `POST` | `/api/holds/{id:guid}/refresh` | Publiczny | Przedłużenie ważności aktywnej blokady koszyka (z weryfikacją tokenu właściciela blokady i indeksem po `TenantId`). |
+| `DELETE` | `/api/holds/{id:guid}` | Publiczny | Zwolnienie blokady koszyka. |
+| `POST` | `/api/discount-codes/validate` | Publiczny | Walidacja kodu rabatowego (`DiscountCode`) dla podanego tenanta i kwoty koszyka. |
+| `POST` | `/api/vouchers/validate` | Publiczny | Walidacja salda i ważności karty podarunkowej (`Voucher`). |
+| `GET` | `/api/my-rentals` | JWT / Cookie | Historia i aktywne wypożyczenia zalogowanego klienta lub sesji gościa (z informacją o płatnościach, kaucji, umowach PDF i możliwości anulowania). |
+| `POST` | `/api/rentals` | `Owner` / `Employee` / `SuperAdmin` | Utworzenie wypożyczenia stacjonarnego/operatorskiego w transakcji `Serializable` z obsługą klucza idempotentności, rabatów i voucherów. |
+| `DELETE` | `/api/rentals/{id:guid}` | JWT / Cookie | Anulowanie wypożyczenia zgodnie z regułami `RentalGuards` i `RentalLifecycleService` (ze zwrotem sald voucherów i kodów rabatowych). |
+| `POST` | `/api/rentals/{id:guid}/invoice` | `Owner` / `SuperAdmin` | Atomowe wystawienie faktury VAT (`FV/{RRRR}/{NNNN}`) dla wypożyczenia — bezpieczne przy równoległych żądaniach (indeks unikalny `(TenantId, RentalId)` + blokada doradcza transakcji). |
+| `GET` | `/api/invoices/{id:guid}/pdf` | JWT / Cookie | Pobranie wygenerowanego dokumentu PDF faktury VAT (weryfikacja przynależności do tenanta lub klienta). |
+| `GET` | `/api/contracts/{id:guid}` i `/c/{token}` | Auth / Podpisany token | Pobranie umowy najmu PDF przez personel lub z krótkotrwałego linku klienta. |
+| `GET` | `/api/private-files/{token}` | Podpisany token | Pobranie prywatnego dokumentu PDF na podstawie tokenu `ITimeLimitedDataProtector` (`200 application/pdf`, `Cache-Control: private, no-store` lub `403 Forbidden`). |
+| `POST` | `/api/products/{id:guid}/image` | `Owner` / `SuperAdmin` | Przesłanie zdjęcia produktu (`JPEG`/`PNG`/`WebP`) i wygenerowanie responsywnych wariantów `w400`, `w800`, `w1280` przez `SkiaSharp` do Azure Blob Storage lub `AppDataFileStorage`. |
+| `POST` | `/api/tenants/{id:guid}/logo` | `Owner` / `SuperAdmin` | Przesłanie logotypu wypożyczalni z inwalidacją pamięci podręcznej tenanta. |
+
+### 4. Stripe Checkout, płatności i potwierdzenia SMS (`Endpoints.CheckoutAndSms.cs`, `SmsApiCallbackEndpoints.cs`, `ConfirmationEndpoints.cs`)
 
 | Metoda | Ścieżka | Opis |
 |---|---|---|
-| `POST` | `/api/holds` | Utworzenie tymczasowej blokady rezerwacyjnej (`ReservationHold` z TTL) chroniącej dostępność sprzętu w koszyku; odporne na konflikty współbieżności PostgreSQL (`40001`). |
-| `POST` | `/api/holds/{id:guid}/refresh` | Przedłużenie ważności aktywnej blokady koszyka (z predykatem `TenantId` wykorzystującym indeksy złożone). |
-| `DELETE` | `/api/holds/{id:guid}` | Zwolnienie blokady koszyka. |
-| `GET` | `/api/my-rentals` | Historia i aktywne wypożyczenia zalogowanego klienta (bez skorelowanych podzapytań N+1, z informacją o płatnościach, kaucji i możliwości anulowania). |
-| `GET` | `/api/my-rentals/{id:guid}` | Szczegóły pojedynczego wypożyczenia klienta wraz z bezpiecznym linkiem do umowy PDF. |
-| `POST` | `/api/rentals` | Utworzenie wypożyczenia powiązanego ze zweryfikowaną płatnością. |
-| `DELETE` | `/api/rentals/{id:guid}` | Anulowanie wypożyczenia zgodnie z regułami `RentalGuards` i `RentalLifecycleService`. |
-
-### 4. Wycena koszyka, Stripe Checkout i SMS (`Endpoints.CheckoutAndSms.cs`, `ConfirmationEndpoints.cs`)
-
-| Metoda | Ścieżka | Opis |
-|---|---|---|
-| `POST` | `/api/payments/quote` | Kalkulacja kwoty najmu (z uwzględnieniem reguł cenowych `PricingRule`, kodów rabatowych `DiscountCode` i voucherów) oraz zwrotnej kaucji. |
-| `POST` | `/api/checkout/sessions` | Utworzenie wielotenantowej sesji **Stripe Checkout** (`MarketplaceOrder` + `CheckoutSession`); wywołanie Stripe odbywa się poza transakcją DB. |
-| `POST` | `/api/stripe/webhook` | Odbiór podpisanych zdarzeń Stripe (`Stripe-Signature` weryfikowany kluczem `Stripe:WebhookSecret`), finalizacja `MarketplaceOrder`, generowanie umów PDF i wysyłka powiadomień. |
-| `POST` | `/api/sms/incoming` | Webhook przychodzących odpowiedzi SMS (SMSAPI / SerwerSMS). |
+| `POST` | `/api/checkout/create-session` | Utworzenie wielotenantowej sesji **Stripe Checkout** (`MarketplaceOrder` + `CheckoutSession`); zewnętrzne wywołanie Stripe odbywa się poza transakcją `Serializable` DB. |
+| `POST` | `/api/checkout/finalize-session/{sessionId}` | Idempotentna weryfikacja i finalizacja opłaconej sesji po powrocie klienta na `/checkout/success` (równoległa i spójna z webhookiem). |
+| `POST` | `/api/payments/webhook` | Odbiór podpisanych zdarzeń Stripe (`Stripe-Signature` weryfikowany kluczem `Stripe:WebhookSecret`), finalizacja `MarketplaceOrder`, generowanie umów PDF i wysyłka powiadomień. |
+| `GET/POST` | `/api/sms/incoming`, `/api/sms/callback` | Webhooki przychodzących odpowiedzi i raportów doręczeń SMS (SMSAPI.pl / SerwerSMS). |
+| `POST` | `/api/sms/send-confirmation/{rentalId:guid}` | Wysłanie linku potwierdzenia warunków najmu SMS-em przez personel wypożyczalni. |
 | `GET/POST` | `/confirm/{token}` | Strona potwierdzenia warunków najmu i regulaminu przez klienta z linku SMS/e-mail (w stylistyce RentSpot DS v2, ze znacznikami czasu w `Europe/Warsaw`). |
 
-### 5. Media, prywatne pliki PDF i kody kreskowe (`Endpoints.Media.cs`, `Program.cs`)
+### 5. Google Calendar OAuth2, asystent AI (`Ziarno`) i SEO (`Endpoints.RentalsAndHolds.cs`, `ChatEndpoints.cs`, `RealtimeEndpoints.cs`, `Program.cs`)
 
-| Metoda | Ścieżka | Opis |
-|---|---|---|
-| `POST` | `/api/products/{id:guid}/image` | Przesłanie zdjęcia produktu (`JPEG`/`PNG`/`WebP`, do 8 MB) i wygenerowanie responsywnych wariantów `w400`, `w800`, `w1280` przez `SkiaSharp` do Azure Blob Storage lub `AppDataFileStorage`. |
-| `POST` | `/api/tenants/{id:guid}/logo` | Przesłanie logotypu wypożyczalni (wymaga uprawnień właściciela danego tenanta lub `SuperAdmin`). |
-| `GET` | `/files/images/{**path}` | Statyczne serwowanie publicznych zdjęć produktów z nagłówkiem `Cache-Control: public, max-age=604800` (ścieżki `/files/_private/*` oraz `/files/contracts/*` są zablokowane i zwracają `404`). |
-| `GET` | `/api/private-files/{token}` | Pobranie prywatnego dokumentu PDF (umowy najmu / faktury) na podstawie krótkotrwałego, podpisanego tokenu `ITimeLimitedDataProtector`. Zwraca `200 application/pdf` z `Cache-Control: private, no-store` lub `403 Forbidden` dla wygasłego/zmodyfikowanego tokenu. |
-
-### 6. Integracje zewnętrzne, AI i SEO (`Endpoints.Integrations.cs`, `AiChatEndpoints.cs`, `Program.cs`)
-
-| Metoda | Ścieżka | Opis |
-|---|---|---|
-| `GET` | `/api/google-calendar/connect` | Rozpoczęcie przepływu OAuth2 Google Calendar z podpisanym kryptograficznie parametrem `state`. |
-| `GET` | `/api/google-calendar/callback` | Obsługa powrotu OAuth2 i zapis zaszyfrowanego `RefreshToken` (`enc:v1:...`). |
-| `POST` | `/api/ai/chat` | Konwersacyjny asystent `Ziarno` (`gpt-6.1-sol-eu`) z obsługą narzędzi odczytu i per-tenant trybu zapisu (`AiWriteMode.Suggest` / `AutoExecute`). |
-| `GET` | `/robots.txt` | Statyczne reguły indeksacji dla robotów wyszukiwarek (blokujące `/admin/`, `/Account/`, `/api/`, `/files/_private/`) ze wskazaniem mapy witryny. |
-| `GET` | `/sitemap.xml` | Dynamiczna mapa XML publicznych stron i aktywnych produktów (z automatycznym wykluczeniem wypożyczalni demonstracyjnych `IsDemo == true`). |
-| `GET` | `/health` | Sprawdzenie stanu aplikacji i połączenia z bazą PostgreSQL. |
+| Metoda | Ścieżka | Uwierzytelnianie | Opis |
+|---|---|---|---|
+| `GET` | `/api/google-calendar/connect` | `Owner` / `SuperAdmin` | Rozpoczęcie przepływu OAuth2 Google Calendar z podpisanym kryptograficznie parametrem `state` (dla `Tenant.IsDemo` zwraca `403 Forbidden` bez wyjścia do sieci). |
+| `GET` | `/api/google-calendar/callback` | `Owner` / `SuperAdmin` | Obsługa powrotu OAuth2, sanityzacja kodów błędów i zapis zaszyfrowanego `RefreshToken` (`enc:v1:...`). |
+| `POST` | `/api/chat/send` | Personel (`ai` limit) | Konwersacyjny asystent `Ziarno` (`gpt-6.1-sol-eu` / `gpt-6-luna-eu`) z narzędziami odczytu i per-tenant trybem zapisu (`AiWriteMode.Suggest` / `AutoExecute`); zablokowany w piaskownicy `IsDemo`. |
+| `POST` | `/api/chat/clear` | Personel (`ai` limit) | Wyczyszczenie historii rozmowy w bieżącej sesji. |
+| `GET/PUT` | `/api/chat/settings` | Personel / `SuperAdmin` | Odczyt i aktualizacja globalnej konfiguracji modeli asystenta AI. |
+| `GET/PUT` | `/api/chat/tenant-mode` | Personel / `Owner` | Odczyt i zmiana trybu akcji zapisu AI (`Suggest` vs `AutoExecute`) z wpisem w `IAuditLogger`. |
+| `POST` | `/api/chat/feedback` | Personel (`ai` limit) | Bezpośrednie zapisanie zgłoszenia błędu lub sugestii (`UserFeedback`) z walidacją rozmiaru i składni `ContextJson`. |
+| `POST` | `/api/realtime/session` | Personel (`ai` limit) | Wystawienie krótkotrwałego sekretu WebRTC przez `IZiarno.RealtimeBrowser` (dla `IsDemo` zwraca `403 Forbidden`). |
+| `POST` | `/api/realtime/function/{name}` | Personel (`ai` limit) | Wykonanie narzędzia wywołanego przez kanał danych WebRTC z limitem rozmiaru ładunku i blokadą `IsDemo`. |
+| `GET` | `/robots.txt` | Publiczny | Statyczne reguły indeksacji dla robotów wyszukiwarek (blokujące `/admin/`, `/Account/`, `/api/`, `/files/_private/`) ze wskazaniem mapy witryny. |
+| `GET` | `/sitemap.xml` | Publiczny | Dynamiczna mapa XML publicznych stron i aktywnych produktów (z automatycznym wykluczeniem wypożyczalni demonstracyjnych `IsDemo == true`). |
+| `GET` | `/health` | Publiczny | Sprawdzenie stanu aplikacji i połączenia z bazą PostgreSQL. |
 
 ---
 

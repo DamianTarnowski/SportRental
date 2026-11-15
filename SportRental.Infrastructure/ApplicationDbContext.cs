@@ -612,6 +612,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.ToTable("Invoices");
             entity.HasKey(i => i.Id);
             entity.HasIndex(i => new { i.TenantId, i.Number }).IsUnique();
+            entity.HasIndex(i => new { i.TenantId, i.RentalId }).IsUnique();
             entity.HasIndex(i => i.RentalId);
             entity.Property(i => i.Number).HasMaxLength(40).IsRequired();
             entity.Property(i => i.VatRate).HasMaxLength(10).IsRequired();

@@ -30,6 +30,7 @@ public sealed class ChatPersistenceService
             return Guid.Empty;
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        db.RequireTenant(tenantId);
         var thirtyMinutesAgo = DateTime.UtcNow.AddMinutes(-30);
 
         // Najnowsza konwersacja tego usera bez ended_at lub świeża.
@@ -63,6 +64,14 @@ public sealed class ChatPersistenceService
         try
         {
             await using var db = await _dbFactory.CreateDbContextAsync(ct);
+            db.RequireTenant(tenantId);
+            var conv = await db.ChatConversations.FirstOrDefaultAsync(c => c.Id == conversationId, ct);
+            if (conv is null)
+                return;
+
+            var normalizedPage = !string.IsNullOrWhiteSpace(currentPage) && currentPage.Length > 512
+                ? currentPage[..512]
+                : currentPage;
             db.ChatMessages.Add(new ChatMessage
             {
                 Id = Guid.NewGuid(),
@@ -70,15 +79,12 @@ public sealed class ChatPersistenceService
                 TenantId = tenantId,
                 Role = role,
                 Content = content.Length > 16000 ? content[..16000] + "…[trim]" : content,
-                CurrentPage = currentPage,
+                CurrentPage = normalizedPage,
                 ToolCallsJson = toolCallsJson,
                 CreatedAtUtc = DateTime.UtcNow
             });
 
-            // Zwiększ licznik na rozmowie (best-effort, bez transakcji).
-            var conv = await db.ChatConversations.FirstOrDefaultAsync(c => c.Id == conversationId, ct);
-            if (conv != null) { conv.MessageCount++; }
-
+            conv.MessageCount++;
             await db.SaveChangesAsync(ct);
         }
         catch (Exception ex)
@@ -99,6 +105,7 @@ public sealed class ChatPersistenceService
             return string.Empty;
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        db.RequireTenant(tenantId);
         var sevenDaysAgo = DateTime.UtcNow.AddDays(-7);
 
         var messages = await db.ChatMessages

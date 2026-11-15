@@ -33,6 +33,8 @@ public static class ChatEndpoints
         {
             if (string.IsNullOrWhiteSpace(req.Message))
                 return Results.BadRequest(new { error = "Message required" });
+            if (req.Message.Length > 8000)
+                return Results.BadRequest(new { error = "Wiadomość nie może przekraczać 8000 znaków." });
 
             var (tenantId, userId, email, role) = ResolveUser(user);
             if (tenantId == Guid.Empty)
@@ -188,6 +190,21 @@ public static class ChatEndpoints
         {
             if (string.IsNullOrWhiteSpace(req.Message))
                 return Results.BadRequest(new { error = "Message required" });
+            if (req.Message.Length > 8000)
+                return Results.BadRequest(new { error = "Zgłoszenie nie może przekraczać 8000 znaków." });
+            if (!string.IsNullOrWhiteSpace(req.ContextJson))
+            {
+                if (req.ContextJson.Length > 32_768)
+                    return Results.BadRequest(new { error = "ContextJson przekracza dopuszczalny rozmiar." });
+                try
+                {
+                    using var _ = System.Text.Json.JsonDocument.Parse(req.ContextJson);
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    return Results.BadRequest(new { error = "ContextJson musi być poprawnym dokumentem JSON." });
+                }
+            }
 
             var (tenantId, userId, email, role) = ResolveUser(user);
             if (tenantId == Guid.Empty)

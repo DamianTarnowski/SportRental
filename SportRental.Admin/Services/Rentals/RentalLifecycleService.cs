@@ -916,6 +916,201 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
         return txResult;
     }
 
+    public async Task<RentalOperationResult> DeleteRentalAsync(RentalDeleteCommand command, CancellationToken ct = default)
+    {
+        if (command.TenantId == Guid.Empty)
+            throw new UnauthorizedAccessException("Wymagany aktywny kontekst wypożyczalni (TenantId).");
+
+        // Precheck poza transakcją Serializable: jeśli wynajem kwalifikuje się do usunięcia
+        // i ma zsynchronizowane wydarzenie w Google Calendar, usuń je po stronie Google przed usunięciem rekordów DB.
+        if (_googleCalendar is not null)
+        {
+            bool shouldDeleteCalendarEvent = false;
+            await using (var precheckDb = await _dbFactory.CreateTenantDbContextAsync(command.TenantId, ct))
+            {
+                var precheckRental = await precheckDb.Rentals
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(r => r.Id == command.RentalId && r.TenantId == command.TenantId, ct);
+
+                if (precheckRental is not null
+                    && !(precheckRental.Status == RentalStatus.Active && !precheckRental.ReturnedAtUtc.HasValue)
+                    && !(precheckRental.MarketplaceOrderId.HasValue && RentalGuards.IsRentalPaid(precheckRental))
+                    && !await precheckDb.Invoices.AnyAsync(i => i.RentalId == command.RentalId, ct)
+                    && !(precheckRental.Status == RentalStatus.Completed
+                         && await precheckDb.VoucherRedemptions.AnyAsync(vr => vr.RentalId == command.RentalId, ct))
+                    && await precheckDb.GoogleCalendarEvents.AnyAsync(e => e.RentalId == command.RentalId, ct))
+                {
+                    shouldDeleteCalendarEvent = true;
+                }
+            }
+
+            if (shouldDeleteCalendarEvent)
+            {
+                try
+                {
+                    await _googleCalendar.DeleteRentalEventAsync(command.TenantId, command.RentalId, ct);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Usunięcie wydarzenia z Google Calendar nie powiodło się dla usuwanego wynajmu {RentalId}", command.RentalId);
+                }
+            }
+        }
+
+        var now = DateTime.UtcNow;
+        RentalStatus? deletedFromStatus = null;
+
+        var result = await PostgresSerializationRetry.ExecuteConditionalAsync(
+            _dbFactory,
+            async (db, isPostgres, innerCt) =>
+            {
+                var tracked = isPostgres
+                    ? await db.Rentals
+                        .FromSqlInterpolated($"SELECT * FROM \"Rentals\" WHERE \"Id\" = {command.RentalId} AND \"TenantId\" = {command.TenantId} FOR UPDATE")
+                        .FirstOrDefaultAsync(innerCt)
+                    : await db.Rentals
+                        .FirstOrDefaultAsync(r => r.Id == command.RentalId && r.TenantId == command.TenantId, innerCt);
+
+                if (tracked is null)
+                {
+                    return (RentalOperationResult.Fail(RentalOperationErrorKind.NotFound, "Wynajem nie istnieje lub został już usunięty."), false);
+                }
+
+                if (tracked.Status == RentalStatus.Active && !tracked.ReturnedAtUtc.HasValue)
+                {
+                    return (RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, "Nie można usunąć aktywnego wynajmu z wydanym sprzętem.", tracked.Status), false);
+                }
+
+                if (await db.Invoices.AnyAsync(i => i.RentalId == command.RentalId, innerCt))
+                {
+                    return (RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, "Nie można usunąć wynajmu z wystawioną fakturą VAT.", tracked.Status), false);
+                }
+
+                if (tracked.MarketplaceOrderId.HasValue && RentalGuards.IsRentalPaid(tracked))
+                {
+                    return (RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, "Nie można usunąć opłaconego zamówienia marketplace — użyj anulowania ze zwrotem płatności.", tracked.Status), false);
+                }
+
+                var voucherRedemptions = await db.VoucherRedemptions
+                    .IgnoreQueryFilters()
+                    .Where(vr => vr.RentalId == command.RentalId && vr.TenantId == command.TenantId)
+                    .ToListAsync(innerCt);
+
+                if (tracked.Status == RentalStatus.Completed && voucherRedemptions.Count > 0)
+                {
+                    return (RentalOperationResult.Fail(
+                        RentalOperationErrorKind.Conflict,
+                        "Nie można trwale usunąć zakończonego wynajmu rozliczonego voucherem — zachowaj rekord do rozliczeń salda karty podarunkowej.",
+                        tracked.Status), false);
+                }
+
+                var discountRedemptions = await db.DiscountRedemptions
+                    .IgnoreQueryFilters()
+                    .Where(dr => dr.RentalId == command.RentalId && dr.TenantId == command.TenantId)
+                    .ToListAsync(innerCt);
+
+                // Dla niezrealizowanych wynajmów (Pending / Confirmed) przywróć saldo vouchera i licznik użyć kodu rabatowego
+                if (tracked.Status != RentalStatus.Completed)
+                {
+                    var today = DateOnly.FromDateTime(SportRental.Admin.Services.Time.PolishTimeZone.Today);
+                    foreach (var vr in voucherRedemptions)
+                    {
+                        var voucher = isPostgres
+                            ? await db.Vouchers
+                                .FromSqlInterpolated($"SELECT * FROM \"Vouchers\" WHERE \"Id\" = {vr.VoucherId} AND \"TenantId\" = {command.TenantId} FOR UPDATE")
+                                .IgnoreQueryFilters()
+                                .FirstOrDefaultAsync(innerCt)
+                            : await db.Vouchers
+                                .IgnoreQueryFilters()
+                                .FirstOrDefaultAsync(v => v.Id == vr.VoucherId && v.TenantId == command.TenantId, innerCt);
+
+                        if (voucher is not null)
+                        {
+                            voucher.RemainingBalance = Math.Min(
+                                voucher.InitialBalance,
+                                Math.Round(voucher.RemainingBalance + vr.Amount, 2, MidpointRounding.AwayFromZero));
+                            if (voucher.Status == VoucherStatus.FullyRedeemed &&
+                                voucher.RemainingBalance > 0m &&
+                                (!voucher.ExpiresAt.HasValue || today <= voucher.ExpiresAt.Value))
+                            {
+                                voucher.Status = VoucherStatus.Active;
+                            }
+                        }
+                    }
+
+                    foreach (var dr in discountRedemptions)
+                    {
+                        var disc = isPostgres
+                            ? await db.DiscountCodes
+                                .FromSqlInterpolated($"SELECT * FROM \"DiscountCodes\" WHERE \"Id\" = {dr.DiscountCodeId} AND \"TenantId\" = {command.TenantId} FOR UPDATE")
+                                .IgnoreQueryFilters()
+                                .FirstOrDefaultAsync(innerCt)
+                            : await db.DiscountCodes
+                                .IgnoreQueryFilters()
+                                .FirstOrDefaultAsync(d => d.Id == dr.DiscountCodeId && d.TenantId == command.TenantId, innerCt);
+
+                        if (disc is not null && disc.UsedCount > 0)
+                        {
+                            disc.UsedCount--;
+                        }
+                    }
+                }
+
+                var itemIds = await db.RentalItems
+                    .Where(i => i.RentalId == command.RentalId)
+                    .Select(i => i.Id)
+                    .ToListAsync(innerCt);
+                if (itemIds.Count > 0)
+                {
+                    var itemReviews = await db.RentalItemReviews
+                        .IgnoreQueryFilters()
+                        .Where(rir => itemIds.Contains(rir.RentalItemId))
+                        .ToListAsync(innerCt);
+                    if (itemReviews.Count > 0)
+                        db.RentalItemReviews.RemoveRange(itemReviews);
+                }
+
+                db.RentalReviews.RemoveRange(await db.RentalReviews.Where(rr => rr.RentalId == command.RentalId).ToListAsync(innerCt));
+                db.CustomerReviews.RemoveRange(await db.CustomerReviews.Where(cr => cr.RentalId == command.RentalId).ToListAsync(innerCt));
+                db.RentalReminderDeliveries.RemoveRange(await db.RentalReminderDeliveries.Where(d => d.RentalId == command.RentalId).ToListAsync(innerCt));
+                db.RentalConfirmations.RemoveRange(await db.RentalConfirmations.Where(c => c.RentalId == command.RentalId).ToListAsync(innerCt));
+                db.SmsConfirmations.RemoveRange(await db.SmsConfirmations.Where(s => s.RentalId == command.RentalId).ToListAsync(innerCt));
+                db.GoogleCalendarEvents.RemoveRange(await db.GoogleCalendarEvents.Where(e => e.RentalId == command.RentalId).ToListAsync(innerCt));
+
+                if (voucherRedemptions.Count > 0)
+                    db.VoucherRedemptions.RemoveRange(voucherRedemptions);
+                if (discountRedemptions.Count > 0)
+                    db.DiscountRedemptions.RemoveRange(discountRedemptions);
+
+                var items = await db.RentalItems.Where(i => i.RentalId == command.RentalId).ToListAsync(innerCt);
+                if (items.Count > 0)
+                    db.RentalItems.RemoveRange(items);
+
+                deletedFromStatus = tracked.Status;
+                db.Rentals.Remove(tracked);
+                await db.SaveChangesAsync(innerCt);
+
+                return (RentalOperationResult.Ok(deletedFromStatus.Value, now), true);
+            },
+            tenantId: command.TenantId,
+            cancellationToken: ct);
+
+        if (result.Succeeded)
+        {
+            await _auditLogger.LogTenantActionAsync(
+                command.TenantId,
+                "DeleteRental",
+                nameof(Rental),
+                command.RentalId,
+                $"Trwale usunięto wypożyczenie {command.RentalId} (poprzedni status: {deletedFromStatus})",
+                command.ActorUserId,
+                command.ActorName,
+                cancellationToken: CancellationToken.None);
+        }
+
+        return result;
+    }
+
     private static bool IsOnlinePaymentMethod(string? method)
     {
         if (string.IsNullOrWhiteSpace(method))

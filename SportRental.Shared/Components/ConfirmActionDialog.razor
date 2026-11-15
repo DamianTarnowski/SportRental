@@ -27,6 +27,7 @@
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Inject] private ISnackbar? Snackbar { get; set; }
 
     [Parameter] public string Message { get; set; } = string.Empty;
     [Parameter] public string ConfirmText { get; set; } = "Potwierdź";
@@ -52,6 +53,10 @@
             }
 
             MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception ex)
+        {
+            Snackbar?.Add($"Wystąpił błąd podczas wykonywania operacji: {ex.Message}", Severity.Error);
         }
         finally
         {
