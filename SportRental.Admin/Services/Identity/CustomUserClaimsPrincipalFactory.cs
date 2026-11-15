@@ -30,6 +30,13 @@ public class CustomUserClaimsPrincipalFactory : UserClaimsPrincipalFactory<Appli
     {
         var identity = await base.GenerateClaimsAsync(user);
 
+        // Usuń ewentualne historyczne wpisy tenant-id z AspNetUserClaims, aby user.TenantId
+        // (np. po przełączeniu aktywnej wypożyczalni przez SuperAdmina) był zawsze autorytatywny.
+        foreach (var stale in identity.FindAll(AuthClaims.TenantId).ToList())
+        {
+            identity.RemoveClaim(stale);
+        }
+
         if (user.TenantId.HasValue && user.TenantId.Value != Guid.Empty)
         {
             identity.AddClaim(new Claim(AuthClaims.TenantId, user.TenantId.Value.ToString()));
@@ -50,20 +57,14 @@ public class CustomUserClaimsPrincipalFactory : UserClaimsPrincipalFactory<Appli
             !user.TenantId.HasValue ||
             user.TenantId.Value == Guid.Empty)
         {
-            // Globalne konto musi mieć jawnie zapisany claim customer-id. Dopasowanie
-            // po samym e-mailu mogłoby podpiąć konto do profilu anonimowego gościa.
             return null;
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync();
         var email = user.Email.Trim().ToLower();
 
-        var query = db.Customers.IgnoreQueryFilters()
-            .Where(c => c.Email != null && c.Email.ToLower() == email);
-
-        query = query.Where(c => c.TenantId == user.TenantId.Value);
-
-        var customer = await query
+        var customer = await db.Customers.IgnoreQueryFilters()
+            .Where(c => c.Email != null && c.Email.ToLower() == email && c.TenantId == user.TenantId.Value)
             .OrderBy(c => c.CreatedAtUtc)
             .FirstOrDefaultAsync();
 

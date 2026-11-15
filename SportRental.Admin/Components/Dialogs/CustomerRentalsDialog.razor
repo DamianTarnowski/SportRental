@@ -26,7 +26,7 @@
                         @Rentals.Count wynajmów
                     </MudChip>
                     <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">
-                        @Rentals.Sum(r => r.TotalAmount).PlnInt()
+                        @Rentals.Where(r => r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Draft).Sum(r => r.TotalAmount).PlnInt()
                     </MudChip>
                 </MudStack>
             </div>
@@ -91,7 +91,6 @@
                         }
                         else
                         {
-                            @* NXRE r2 audit: rozszerzona tabela — numer UM/YYYY/XXX + sprzęt (items) + kwota + status podpisu *@
                             <MudTable Items="withContracts" Hover="true" Dense="true" Elevation="0">
                                 <HeaderContent>
                                     <MudTh>Numer</MudTh>
@@ -103,12 +102,12 @@
                                     <MudTh>PDF</MudTh>
                                 </HeaderContent>
                                 <RowTemplate Context="r">
-                                    <MudTd Style="font-weight: 600;">UM/@r.CreatedAtUtc.ToPolishTime().Year/@r.Id.ToString()[..6].ToUpper()</MudTd>
-                                    <MudTd>@r.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy")</MudTd>
-                                    <MudTd>@r.StartDateUtc.ToPolishTime().ToString("dd.MM")&ndash;@r.EndDateUtc.ToPolishTime().ToString("dd.MM.yyyy")</MudTd>
-                                    <MudTd>@(r.Items?.Sum(i => i.Quantity) ?? 0) szt.</MudTd>
-                                    <MudTd Style="font-weight: 600;">@r.TotalAmount.Pln()</MudTd>
-                                    <MudTd>
+                                    <MudTd DataLabel="Numer" Style="font-weight: 600;">UM/@r.CreatedAtUtc.ToPolishTime().Year/@r.Id.ToString()[..6].ToUpper()</MudTd>
+                                    <MudTd DataLabel="Data">@r.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy")</MudTd>
+                                    <MudTd DataLabel="Wynajem">@r.StartDateUtc.ToPolishTime().ToString("dd.MM")&ndash;@r.EndDateUtc.ToPolishTime().ToString("dd.MM.yyyy")</MudTd>
+                                    <MudTd DataLabel="Sprzęt">@(r.Items?.Sum(i => i.Quantity) ?? 0) szt.</MudTd>
+                                    <MudTd DataLabel="Kwota" Style="font-weight: 600;">@r.TotalAmount.Pln()</MudTd>
+                                    <MudTd DataLabel="Podpis SMS">
                                         @if (r.IsSmsConfirmed)
                                         {
                                             <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">potwierdzony</MudChip>
@@ -122,7 +121,7 @@
                                             <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined">brak</MudChip>
                                         }
                                     </MudTd>
-                                    <MudTd>
+                                    <MudTd DataLabel="PDF">
                                         <MudButton Href="@($"/api/contracts/{r.Id}")" Target="_blank" Size="Size.Small"
                                                    StartIcon="@Icons.Material.Filled.OpenInNew" Variant="Variant.Text">
                                             Otwórz
@@ -142,16 +141,16 @@
                                 <MudTh>Status</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
-                                <MudTd>#@r.Id.ToString()[..8].ToUpper()</MudTd>
-                                <MudTd>@r.TotalAmount.Pln()</MudTd>
-                                <MudTd>
+                                <MudTd DataLabel="Wynajem">#@r.Id.ToString()[..8].ToUpper()</MudTd>
+                                <MudTd DataLabel="Kwota">@r.TotalAmount.Pln()</MudTd>
+                                <MudTd DataLabel="Status">
                                     @{
                                         var paid = RentalGuards.IsRentalPaid(r);
                                     }
                                     <MudChip T="string" Size="Size.Small"
-                                             Color="@(paid ? Color.Success : Color.Error)"
+                                             Color="@(paid ? Color.Success : (r.Status == RentalStatus.Cancelled ? Color.Default : Color.Error))"
                                              Variant="Variant.Filled">
-                                        @(paid ? "Opłacone" : (string.IsNullOrEmpty(r.PaymentStatus) ? "Brak" : r.PaymentStatus))
+                                        @(paid ? "Opłacone" : LocalizePaymentStatus(r.PaymentStatus, r.Status))
                                     </MudChip>
                                 </MudTd>
                             </RowTemplate>
@@ -160,13 +159,13 @@
                         <MudStack Row="true" Class="mud-space-between">
                             <MudText Typo="Typo.body2">Łącznie opłacone:</MudText>
                             <MudText Typo="Typo.body2" Style="font-weight: 700; color: var(--mud-palette-success);">
-                                @Rentals.Where(r => RentalGuards.IsRentalPaid(r)).Sum(r => r.TotalAmount).Pln()
+                                @Rentals.Where(r => RentalGuards.IsRentalPaid(r) && r.Status != RentalStatus.Cancelled).Sum(r => r.TotalAmount).Pln()
                             </MudText>
                         </MudStack>
                         <MudStack Row="true" Class="mud-space-between">
                             <MudText Typo="Typo.body2">Do zapłaty:</MudText>
                             <MudText Typo="Typo.body2" Style="font-weight: 700; color: var(--mud-palette-error);">
-                                @Rentals.Where(r => !RentalGuards.IsRentalPaid(r) && r.Status != RentalStatus.Cancelled).Sum(r => r.TotalAmount).Pln()
+                                @Rentals.Where(r => !RentalGuards.IsRentalPaid(r) && r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Draft).Sum(r => r.TotalAmount).Pln()
                             </MudText>
                         </MudStack>
                     </MudTabPanel>
@@ -248,6 +247,24 @@
         RentalStatus.Cancelled => "Anulowane",
         _ => status.ToString()
     };
+
+    private static string LocalizePaymentStatus(string? paymentStatus, RentalStatus rentalStatus)
+    {
+        if (rentalStatus == RentalStatus.Cancelled)
+            return "Anulowane";
+
+        return paymentStatus?.Trim().ToLowerInvariant() switch
+        {
+            null or "" => "Do zapłaty",
+            "paid" or "succeeded" => "Opłacone",
+            "pending" or "processing" => "Oczekuje",
+            "unpaid" or "requires_payment_method" or "requires_confirmation" or "requires_action" => "Do zapłaty",
+            "partial" or "partially_paid" => "Częściowo opłacone",
+            "refunded" => "Zwrócone",
+            "failed" or "canceled" or "cancelled" => "Nieudana",
+            _ => paymentStatus!
+        };
+    }
 
     private static Color StatusColor(RentalStatus status) => status switch
     {

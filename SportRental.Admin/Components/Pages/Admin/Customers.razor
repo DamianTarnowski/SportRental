@@ -1,12 +1,14 @@
 @page "/admin/customers"
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
+@using System.Text
 @using SportRental.Admin.Components.Dialogs
 
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <PageTitle>Klienci — RentSpot</PageTitle>
 
@@ -17,21 +19,39 @@
         @* Nagłówek mobilny *@
         <MudPaper Class="rs-page-banner-sm pa-3 mb-2" Elevation="0">
             <div class="d-flex align-center justify-space-between">
-                <MudText Typo="Typo.h6" Style="font-weight: 700;">Klienci</MudText>
-                <MudIconButton Icon="@Icons.Material.Filled.PersonAdd"
-                               title="Dodaj klienta"
-                               aria-label="Dodaj klienta"
-                               Color="Color.Inherit"
-                               OnClick="OpenCreateDialog" />
+                <MudText Typo="Typo.h6" HtmlTag="h1" Style="font-weight: 700;">Klienci</MudText>
+                <div class="d-flex align-center gap-1">
+                    <MudIconButton Icon="@Icons.Material.Filled.FileDownload"
+                                   title="Eksportuj do CSV"
+                                   aria-label="Eksportuj do CSV"
+                                   data-testid="customers-export-csv"
+                                   Color="Color.Inherit"
+                                   Size="Size.Small"
+                                   OnClick="ExportToCSV" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Analytics"
+                                   title="Statystyki klientów"
+                                   aria-label="Statystyki klientów"
+                                   data-testid="customers-open-stats"
+                                   Color="Color.Inherit"
+                                   Size="Size.Small"
+                                   OnClick="ShowStatistics" />
+                    <MudIconButton Icon="@Icons.Material.Filled.PersonAdd"
+                                   title="Dodaj klienta"
+                                   aria-label="Dodaj klienta"
+                                   Color="Color.Inherit"
+                                   Size="Size.Small"
+                                   OnClick="OpenCreateDialog" />
+                </div>
             </div>
         </MudPaper>
-        
+
         @* Wyszukiwarka mobilna *@
         <MudTextField @bind-Value="search"
-                      Placeholder="Szukaj klienta..." 
-                      Immediate="true" 
-                      Adornment="Adornment.Start" 
-                      AdornmentIcon="@Icons.Material.Filled.Search" 
+                      Label="Szukaj klienta"
+                      Placeholder="Szukaj klienta..."
+                      Immediate="true"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
                       Clearable="true"
                       Variant="Variant.Outlined"
                       Margin="Margin.Dense"
@@ -50,7 +70,7 @@
                     <MudCard Elevation="0" Outlined="true" Style="border-radius: 10px;">
                         <MudCardContent Class="pa-2">
                             <div class="d-flex align-center gap-2">
-                                <MudAvatar Color="Color.Primary" Size="Size.Medium">
+                                <MudAvatar Color="Color.Primary" Size="Size.Medium" aria-hidden="true">
                                     <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />
                                 </MudAvatar>
                                 <div class="flex-1 overflow-hidden">
@@ -80,7 +100,7 @@
                                         </MudText>
                                     }
                                 </div>
-                                <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true">
+                                <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true" AriaLabel="Opcje klienta">
                                     <MudMenuItem Icon="@Icons.Material.Filled.Edit" Disabled="@(!CanManageCustomer(customer))" OnClick="async () => await OpenEditDialog(customer)">Edytuj</MudMenuItem>
                                     <MudMenuItem Icon="@Icons.Material.Filled.Assignment" OnClick="async () => await ViewRentals(customer)">Wynajmy</MudMenuItem>
                                     <MudMenuItem Icon="@Icons.Material.Filled.Delete" Disabled="@(!CanManageCustomer(customer))" OnClick="async () => await Delete(customer)">Usuń</MudMenuItem>
@@ -102,12 +122,12 @@ else
                 <MudStack Row="true" Class="mud-align-center" Spacing="3">
                     <MudIcon Icon="@Icons.Material.Filled.Groups" Size="Size.Large" />
                     <div>
-                        <MudText Typo="Typo.h4" Style="font-weight: 700;">Klienci</MudText>
+                        <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Klienci</MudText>
                         <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Zarządzaj bazą klientów wypożyczalni</MudText>
                     </div>
                 </MudStack>
-                <MudButton Variant="Variant.Filled" 
-                           Color="Color.Primary" 
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.PersonAdd"
                            OnClick="OpenCreateDialog"
                            Size="Size.Large"
@@ -116,44 +136,46 @@ else
                 </MudButton>
             </MudStack>
         </MudPaper>
-        
+
         <MudCard Elevation="0" Outlined="true" Class="mb-4" Style="border-radius: 12px;">
             <MudCardContent Class="pa-4">
                 <MudGrid Class="mud-align-end" Spacing="3">
                     <MudItem xs="12" md="8">
-                        <MudTextField 
-                            @bind-Value="search"
-                            Placeholder="Wyszukaj klienta po nazwie, email lub telefonie..." 
-                            Immediate="true" 
-                            Adornment="Adornment.Start" 
-                            AdornmentIcon="@Icons.Material.Filled.Search" 
-                            Clearable="true"
-                            Variant="Variant.Outlined"
-                            Class="rounded-lg" />
+                        <MudTextField @bind-Value="search"
+                                      Label="Wyszukaj klienta"
+                                      Placeholder="Wyszukaj klienta po nazwie, email lub telefonie..."
+                                      Immediate="true"
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Filled.Search"
+                                      Clearable="true"
+                                      Variant="Variant.Outlined"
+                                      Class="rounded-lg" />
                     </MudItem>
                     <MudItem xs="12" md="4">
                         <MudStack Row="true" Spacing="1" Class="mud-justify-end">
                             <MudTooltip Text="Odśwież listę klientów">
-                                <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
-                                               Color="Color.Primary" 
+                                <MudIconButton Icon="@Icons.Material.Filled.Refresh"
+                                               Color="Color.Primary"
                                                title="Odśwież listę klientów"
                                                aria-label="Odśwież listę klientów"
                                                OnClick="RefreshCustomers"
                                                Size="Size.Large" />
                             </MudTooltip>
                             <MudTooltip Text="Eksportuj do CSV">
-                                <MudIconButton Icon="@Icons.Material.Filled.FileDownload" 
-                                               Color="Color.Success" 
+                                <MudIconButton Icon="@Icons.Material.Filled.FileDownload"
+                                               Color="Color.Success"
                                                title="Eksportuj do CSV"
                                                aria-label="Eksportuj do CSV"
+                                               data-testid="customers-export-csv"
                                                OnClick="ExportToCSV"
                                                Size="Size.Large" />
                             </MudTooltip>
                             <MudTooltip Text="Statystyki klientów">
-                                <MudIconButton Icon="@Icons.Material.Filled.Analytics" 
-                                               Color="Color.Info" 
+                                <MudIconButton Icon="@Icons.Material.Filled.Analytics"
+                                               Color="Color.Info"
                                                title="Statystyki klientów"
                                                aria-label="Statystyki klientów"
+                                               data-testid="customers-open-stats"
                                                OnClick="ShowStatistics"
                                                Size="Size.Large" />
                             </MudTooltip>
@@ -183,7 +205,7 @@ else
                             <MudCardContent Class="pa-5">
                                 <MudStack Spacing="3">
                                     <div Class="d-flex align-center">
-                                        <MudAvatar Color="Color.Primary" Size="Size.Large" Class="mr-3">
+                                        <MudAvatar Color="Color.Primary" Size="Size.Large" Class="mr-3" aria-hidden="true">
                                             <MudIcon Icon="@Icons.Material.Filled.Person" />
                                         </MudAvatar>
                                         <div Class="flex-1 customer-card-header-copy">
@@ -254,24 +276,24 @@ else
                                     }
                                 </MudStack>
                             </MudCardContent>
-                            
+
                             <MudCardActions Class="pa-3 pt-0">
                                 <MudStack Spacing="1" Class="w-100">
                                     <MudButtonGroup Variant="Variant.Outlined" Color="Color.Primary" OverrideStyles="false" FullWidth="true">
-                                        <MudButton StartIcon="@Icons.Material.Filled.Edit" 
+                                        <MudButton StartIcon="@Icons.Material.Filled.Edit"
                                                    OnClick="async () => await OpenEditDialog(customer)"
                                                    Disabled="@(!CanManageCustomer(customer))"
                                                    Size="Size.Small">
                                             Edytuj
                                         </MudButton>
-                                        <MudButton StartIcon="@Icons.Material.Filled.Assignment" 
+                                        <MudButton StartIcon="@Icons.Material.Filled.Assignment"
                                                    OnClick="async () => await ViewRentals(customer)"
                                                    Color="Color.Info"
                                                    Size="Size.Small">
                                             Wynajmy
                                         </MudButton>
                                     </MudButtonGroup>
-                                    <MudButton StartIcon="@Icons.Material.Filled.Delete" 
+                                    <MudButton StartIcon="@Icons.Material.Filled.Delete"
                                                OnClick="async () => await Delete(customer)"
                                                Disabled="@(!CanManageCustomer(customer))"
                                                Color="Color.Error"
@@ -293,15 +315,13 @@ else
 <MudBreakpointProvider OnBreakpointChanged="OnBreakpointChanged" />
 
 @code {
-    // ==================== BREAKPOINT ====================
     private bool _isMobile = false;
-    
+
     private void OnBreakpointChanged(Breakpoint breakpoint)
     {
         _isMobile = breakpoint < Breakpoint.Md;
     }
 
-    // ==================== DATA ====================
     private List<Customer> customers = new();
     private HashSet<Guid> sharedCustomerIds = new();
     private IEnumerable<Customer> filtered => string.IsNullOrWhiteSpace(search)
@@ -387,6 +407,13 @@ else
 
     private async Task SaveCustomerAsync(Customer model, bool isNew)
     {
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty)
+        {
+            Snackbar.Add("Brak aktywnej wypożyczalni. Wybierz kontekst wypożyczalni.", Severity.Warning);
+            return;
+        }
+
         model.PhoneNumber = NormalizePhone(model.PhoneNumber);
         model.FullName = model.FullName?.Trim() ?? string.Empty;
         model.Email = model.Email?.Trim();
@@ -396,12 +423,12 @@ else
         model.Tags = model.Tags?.Trim();
 
         await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(CurrentTenantId());
+        Db.RequireTenant(tenantId);
         if (isNew || model.Id == Guid.Empty)
         {
             model.Id = Guid.NewGuid();
             model.CreatedAtUtc = DateTime.UtcNow;
-            model.TenantId = CurrentTenantId();
+            model.TenantId = tenantId;
             await Db.Customers.AddAsync(model);
             Snackbar.Add("Klient został dodany", Severity.Success);
         }
@@ -414,7 +441,7 @@ else
                 return;
             }
 
-            if (existing.TenantId != CurrentTenantId())
+            if (existing.TenantId != tenantId)
             {
                 Snackbar.Add("Nie można edytować wspólnego konta klienta marketplace.", Severity.Error);
                 return;
@@ -422,7 +449,7 @@ else
             var isSharedIdentity = await Db.MarketplaceOrders
                 .AnyAsync(order => order.CustomerId == existing.Id) ||
                 await Db.Rentals.IgnoreQueryFilters()
-                    .AnyAsync(rental => rental.CustomerId == existing.Id && rental.TenantId != CurrentTenantId());
+                    .AnyAsync(rental => rental.CustomerId == existing.Id && rental.TenantId != tenantId);
             if (isSharedIdentity)
             {
                 Snackbar.Add("Nie można edytować wspólnej tożsamości klienta używanej w marketplace lub innej wypożyczalni.", Severity.Error);
@@ -445,8 +472,11 @@ else
 
     private async Task ViewRentals(Customer customer)
     {
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty) return;
+
         await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(CurrentTenantId());
+        Db.RequireTenant(tenantId);
 
         var rentals = await Db.Rentals
             .Where(r => r.CustomerId == customer.Id)
@@ -478,20 +508,79 @@ else
     [Inject] private SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider { get; set; } = default!;
     private Guid CurrentTenantId() => TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
 
-    private Task ExportToCSV()
+    private async Task ExportToCSV()
     {
-        Snackbar.Add("Eksport do CSV - funkcja w przygotowaniu", Severity.Info);
-        return Task.CompletedTask;
+        var rows = filtered.ToList();
+        if (rows.Count == 0)
+        {
+            Snackbar.Add("Brak klientów do wyeksportowania.", Severity.Info);
+            return;
+        }
+
+        var sb = new StringBuilder();
+        sb.Append('\uFEFF'); // UTF-8 BOM dla poprawnego otwarcia polskich znaków w Excelu
+        sb.AppendLine("Imię i nazwisko;E-mail;Telefon;Adres;Tagi;Data utworzenia");
+
+        foreach (var c in rows)
+        {
+            sb.Append(EscapeCsvField(c.FullName)).Append(';')
+              .Append(EscapeCsvField(c.Email)).Append(';')
+              .Append(EscapeCsvField(c.PhoneNumber)).Append(';')
+              .Append(EscapeCsvField(c.Address)).Append(';')
+              .Append(EscapeCsvField(c.Tags)).Append(';')
+              .Append(EscapeCsvField(c.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm")))
+              .AppendLine();
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(sb.ToString());
+        var fileName = $"klienci-{PolishTimeZone.Today:yyyyMMdd}.csv";
+        try
+        {
+            await JS.InvokeVoidAsync("downloadFile", fileName, "text/csv;charset=utf-8", Convert.ToBase64String(bytes));
+            Snackbar.Add($"Wyeksportowano {rows.Count} klientów do pliku {fileName}.", Severity.Success);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException or JSException)
+        {
+            Snackbar.Add($"Nie udało się pobrać pliku CSV: {ex.Message}", Severity.Warning);
+        }
     }
 
-    private Task ShowStatistics()
+    private static string EscapeCsvField(string? value)
     {
-        Snackbar.Add("Statystyki klientów - funkcja w przygotowaniu", Severity.Info);
-        return Task.CompletedTask;
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+
+        var safe = value;
+        if (safe[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+        {
+            safe = "'" + safe;
+        }
+
+        if (safe.Contains(';') || safe.Contains('"') || safe.Contains('\n') || safe.Contains('\r'))
+        {
+            return $"\"{safe.Replace("\"", "\"\"")}\"";
+        }
+
+        return safe;
+    }
+
+    private async Task ShowStatistics()
+    {
+        var options = new DialogOptions
+        {
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true,
+            CloseOnEscapeKey = true
+        };
+
+        await DialogService.ShowAsync<CustomerStatsDialog>("Statystyki bazy klientów", options);
     }
 
     private async Task Delete(Customer c)
     {
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty) return;
+
         if (!CanManageCustomer(c))
         {
             Snackbar.Add("Nie można usunąć wspólnego konta klienta marketplace.", Severity.Error);
@@ -513,7 +602,7 @@ else
             return;
 
         await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(CurrentTenantId());
+        Db.RequireTenant(tenantId);
 
         var existing = await Db.Customers.FirstOrDefaultAsync(x => x.Id == c.Id);
         if (existing is null)
@@ -521,7 +610,7 @@ else
             Snackbar.Add("Klient nie istnieje lub został już usunięty", Severity.Warning);
             return;
         }
-        if (existing.TenantId != CurrentTenantId())
+        if (existing.TenantId != tenantId)
         {
             Snackbar.Add("Nie można usunąć wspólnego konta klienta marketplace.", Severity.Error);
             return;
@@ -529,7 +618,7 @@ else
         var isSharedIdentity = await Db.MarketplaceOrders
             .AnyAsync(order => order.CustomerId == existing.Id) ||
             await Db.Rentals.IgnoreQueryFilters()
-                .AnyAsync(rental => rental.CustomerId == existing.Id && rental.TenantId != CurrentTenantId());
+                .AnyAsync(rental => rental.CustomerId == existing.Id && rental.TenantId != tenantId);
         if (isSharedIdentity)
         {
             Snackbar.Add("Nie można usunąć wspólnej tożsamości klienta używanej w marketplace lub innej wypożyczalni.", Severity.Error);
@@ -559,8 +648,16 @@ else
 
     private async Task RefreshCustomers()
     {
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty)
+        {
+            customers.Clear();
+            sharedCustomerIds.Clear();
+            return;
+        }
+
         await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.SetTenant(CurrentTenantId());
+        Db.RequireTenant(tenantId);
         customers = await Db.Customers.AsNoTracking()
             .OrderByDescending(p => p.CreatedAtUtc)
             .Take(500)
@@ -573,7 +670,7 @@ else
             .ToListAsync();
         var crossTenantCustomerIds = await Db.Rentals.IgnoreQueryFilters().AsNoTracking()
             .Where(rental => visibleCustomerIds.Contains(rental.CustomerId) &&
-                             rental.TenantId != CurrentTenantId())
+                             rental.TenantId != tenantId)
             .Select(rental => rental.CustomerId)
             .Distinct()
             .ToListAsync();

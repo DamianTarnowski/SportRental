@@ -1,17 +1,21 @@
 using System.Security.Claims;
 using System.Text.Json;
-using SportRental.Admin.Components.Account.Pages;
-using SportRental.Admin.Components.Account.Pages.Manage;
-using SportRental.Admin.Data;
-using SportRental.Infrastructure.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
+using SportRental.Admin.Components.Account.Pages;
+using SportRental.Admin.Components.Account.Pages.Manage;
+using SportRental.Admin.Data;
 using SportRental.Admin.Services.Auth;
+using SportRental.Infrastructure;
+using SportRental.Infrastructure.Data;
+using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Identity;
 using SportRental.Shared.Legal;
 
 namespace Microsoft.AspNetCore.Routing
@@ -28,7 +32,6 @@ namespace Microsoft.AspNetCore.Routing
                 : candidate;
         }
 
-        // These endpoints are required by the Identity Razor components defined in the /Components/Account/Pages directory of this project.
         public static IEndpointConventionBuilder MapAdditionalIdentityEndpoints(this IEndpointRouteBuilder endpoints)
         {
             ArgumentNullException.ThrowIfNull(endpoints);
@@ -55,8 +58,6 @@ namespace Microsoft.AspNetCore.Routing
                 return TypedResults.Challenge(properties, [provider]);
             });
 
-            // GET wariant dla Client WASM (brak server-rendered AntiforgeryToken). State CSRF jest
-            // zabezpieczony przez OAuth `state` param ustawiany przez ASP.NET (DataProtection).
             accountGroup.MapGet("/StartExternalLogin", (
                 HttpContext context,
                 [FromServices] SignInManager<ApplicationUser> signInManager,
@@ -100,8 +101,79 @@ namespace Microsoft.AspNetCore.Routing
                 return TypedResults.LocalRedirect(ResolveLogoutReturnUrl(returnUrl));
             });
 
-            // One-click demo sign-in. Idempotentnie tworzy demo tenant + użytkownika
-            // demo@rentspot.eu (Owner) i loguje na cookie, potem redirect na /.
+            // Przełączenie aktywnego kontekstu wypożyczalni przez SuperAdmina (podpisane cookie + AuditLog).
+            accountGroup.MapPost("/SuperAdminSwitchTenant", async (
+                HttpContext context,
+                [FromServices] UserManager<ApplicationUser> userManager,
+                [FromServices] SignInManager<ApplicationUser> signInManager,
+                [FromServices] IDbContextFactory<ApplicationDbContext> dbFactory,
+                [FromForm] Guid tenantId,
+                [FromForm] string? returnUrl,
+                CancellationToken ct) =>
+            {
+                if (tenantId == Guid.Empty)
+                {
+                    return Results.BadRequest(new { error = "Nieprawidłowy identyfikator wypożyczalni." });
+                }
+
+                var user = await userManager.GetUserAsync(context.User);
+                if (user is null)
+                {
+                    return Results.Forbid();
+                }
+
+                if (!await userManager.IsInRoleAsync(user, RoleNames.SuperAdmin))
+                {
+                    return Results.Forbid();
+                }
+
+                await using var db = await dbFactory.CreateDbContextAsync(ct);
+                db.EnableSystemCrossTenantAccess();
+
+                var tenant = await db.Tenants
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.Id == tenantId, ct);
+                if (tenant is null)
+                {
+                    return Results.NotFound(new { error = "Wybrana wypożyczalnia nie istnieje." });
+                }
+
+                user.TenantId = tenantId;
+                var updateResult = await userManager.UpdateAsync(user);
+                if (!updateResult.Succeeded)
+                {
+                    return Results.Problem("Nie udało się zaktualizować aktywnej wypożyczalni konta SuperAdmin.");
+                }
+
+                var existingClaims = await userManager.GetClaimsAsync(user);
+                var staleTenantClaims = existingClaims.Where(c => c.Type == AuthClaims.TenantId).ToList();
+                if (staleTenantClaims.Count > 0)
+                {
+                    await userManager.RemoveClaimsAsync(user, staleTenantClaims);
+                }
+
+                await signInManager.RefreshSignInAsync(user);
+
+                db.AuditLogs.Add(new AuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    Date = DateTime.UtcNow,
+                    UserId = user.Id.ToString(),
+                    UserGuid = user.Id,
+                    Action = "SuperAdminSwitchTenant",
+                    EntityType = "Tenant",
+                    EntityId = tenantId,
+                    Level = "Info",
+                    Message = $"SuperAdmin ({user.Email}) przełączył aktywną wypożyczalnię na: {tenant.Name}"
+                });
+                await db.SaveChangesAsync(ct);
+
+                var targetUrl = SafeReturnUrl.ResolveLocal(returnUrl, "/dashboard");
+                return TypedResults.LocalRedirect(targetUrl);
+            }).RequireAuthorization(policy => policy.RequireRole(RoleNames.SuperAdmin));
+
             accountGroup.MapGet("/Demo", async (
                 [FromServices] SignInManager<ApplicationUser> signInManager,
                 [FromServices] DemoTenantSeeder seeder,
@@ -112,7 +184,6 @@ namespace Microsoft.AspNetCore.Routing
                 try
                 {
                     await signInManager.SignOutAsync();
-                    // Per-session demo: zawsze nowy tenant + user (8h TTL, cleanup w background).
                     var demoUser = await seeder.CreateFreshAsync(ct);
                     await signInManager.SignInAsync(demoUser, isPersistent: false);
                     log.LogInformation("Demo sign-in OK for {Email}", demoUser.Email);
@@ -132,7 +203,6 @@ namespace Microsoft.AspNetCore.Routing
                 [FromServices] SignInManager<ApplicationUser> signInManager,
                 [FromForm] string provider) =>
             {
-                // Clear the existing external cookie to ensure a clean login process
                 await context.SignOutAsync(IdentityConstants.ExternalScheme);
 
                 var redirectUrl = UriHelper.BuildRelative(
@@ -161,7 +231,6 @@ namespace Microsoft.AspNetCore.Routing
                 var userId = await userManager.GetUserIdAsync(user);
                 downloadLogger.LogInformation("User with ID '{UserId}' asked for their personal data.", userId);
 
-                // Only include personal data for download
                 var personalData = new Dictionary<string, string>();
                 var personalDataProps = typeof(ApplicationUser).GetProperties().Where(
                     prop => Attribute.IsDefined(prop, typeof(PersonalDataAttribute)));

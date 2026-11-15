@@ -22,8 +22,7 @@ public sealed class FeedbackService
     public async Task<Guid> SaveAsync(UserFeedback feedback, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        // Nie ustawiamy SetTenant tutaj — feedback ZAWSZE zapisywany z konkretnym TenantId,
-        // ale zapis powinien działać niezależnie od stanu filtrów (insert nie idzie przez query filter).
+        db.EnableSystemCrossTenantAccess();
         if (feedback.Id == Guid.Empty) feedback.Id = Guid.NewGuid();
         if (feedback.CreatedAtUtc == default) feedback.CreatedAtUtc = DateTime.UtcNow;
         db.UserFeedbacks.Add(feedback);
@@ -35,23 +34,34 @@ public sealed class FeedbackService
     }
 
     /// <summary>
-    /// Lista zgłoszeń. Jeśli `tenantId == null` — cross-tenant view dla SuperAdmin.
-    /// Inaczej tylko dla podanego tenanta (Owner widzi swoje).
+    /// Lista zgłoszeń. Fail-closed dla ról niebędących SuperAdminem: brak <paramref name="callerTenantId"/>
+    /// rzuca <see cref="UnauthorizedAccessException"/>.
     /// </summary>
     public async Task<List<UserFeedback>> ListAsync(
-        Guid? tenantId,
+        Guid? callerTenantId,
+        bool isSuperAdmin,
         FeedbackType? type = null,
         bool? isResolved = null,
         int limit = 200,
         CancellationToken ct = default)
     {
+        if (!isSuperAdmin && (!callerTenantId.HasValue || callerTenantId.Value == Guid.Empty))
+        {
+            throw new UnauthorizedAccessException("Brak kontekstu wypożyczalni do odczytu zgłoszeń.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        // Wyłączamy query filter i sami filtrujemy explicite — pozwala SuperAdminowi widzieć wszystko
-        // i jednocześnie kontroluje że Owner widzi tylko swój tenant.
+        db.EnableSystemCrossTenantAccess();
         var query = db.UserFeedbacks.IgnoreQueryFilters().AsNoTracking();
 
-        if (tenantId.HasValue)
-            query = query.Where(uf => uf.TenantId == tenantId.Value);
+        if (!isSuperAdmin)
+        {
+            query = query.Where(uf => uf.TenantId == callerTenantId!.Value);
+        }
+        else if (callerTenantId.HasValue && callerTenantId.Value != Guid.Empty)
+        {
+            query = query.Where(uf => uf.TenantId == callerTenantId.Value);
+        }
 
         if (type.HasValue)
             query = query.Where(uf => uf.Type == type.Value);
@@ -61,16 +71,33 @@ public sealed class FeedbackService
 
         return await query
             .OrderByDescending(uf => uf.CreatedAtUtc)
-            .Take(limit)
+            .Take(Math.Clamp(limit, 1, 1000))
             .ToListAsync(ct);
     }
 
-    public async Task ResolveAsync(Guid feedbackId, string resolvedBy, string? notes, CancellationToken ct = default)
+    public async Task ResolveAsync(
+        Guid feedbackId,
+        Guid? callerTenantId,
+        bool isSuperAdmin,
+        string resolvedBy,
+        string? notes = null,
+        CancellationToken ct = default)
     {
+        if (!isSuperAdmin && (!callerTenantId.HasValue || callerTenantId.Value == Guid.Empty))
+        {
+            throw new UnauthorizedAccessException("Brak kontekstu wypożyczalni do zamknięcia zgłoszenia.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        db.EnableSystemCrossTenantAccess();
         var fb = await db.UserFeedbacks.IgnoreQueryFilters()
             .FirstOrDefaultAsync(uf => uf.Id == feedbackId, ct);
         if (fb is null) return;
+
+        if (!isSuperAdmin && fb.TenantId != callerTenantId!.Value)
+        {
+            throw new UnauthorizedAccessException("Brak uprawnień do modyfikacji zgłoszenia innej wypożyczalni.");
+        }
 
         fb.IsResolved = true;
         fb.ResolvedAtUtc = DateTime.UtcNow;

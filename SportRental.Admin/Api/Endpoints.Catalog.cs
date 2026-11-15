@@ -72,6 +72,12 @@ namespace SportRental.Admin.Api
                 CancellationToken ct) =>
                 GetTenantLocationsResultAsync(dbFactory, ct));
 
+            api.MapGet("/contact", [AllowAnonymous] (
+                Guid? tenantId,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                CancellationToken ct) =>
+                GetPublicContactResultAsync(tenantId, dbFactory, ct));
+
             MapCatalogPostEndpoints(api);
         }
 
@@ -566,6 +572,96 @@ namespace SportRental.Admin.Api
 
                 return Results.Ok(locations);
             }
+        }
+
+        internal static async Task<IResult> GetPublicContactResultAsync(
+            Guid? tenantId,
+            IDbContextFactory<ApplicationDbContext> dbFactory,
+            CancellationToken ct = default)
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+
+            var tenantsQuery = db.Tenants
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(t => !t.IsDemo);
+
+            if (tenantId.HasValue && tenantId.Value != Guid.Empty)
+            {
+                tenantsQuery = tenantsQuery.Where(t => t.Id == tenantId.Value);
+            }
+
+            var tenants = await tenantsQuery
+                .Select(t => new { t.Id, t.Name, t.LogoUrl })
+                .ToListAsync(ct);
+
+            if (tenantId.HasValue && tenantId.Value != Guid.Empty && tenants.Count == 0)
+            {
+                return Results.NotFound(new { error = "Wybrana wypożyczalnia nie istnieje lub nie jest dostępna publicznie." });
+            }
+
+            var tenantIds = tenants.Select(t => t.Id).ToList();
+            var infos = await db.CompanyInfos
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(ci => tenantIds.Contains(ci.TenantId))
+                .ToListAsync(ct);
+            var infoByTenant = infos
+                .GroupBy(ci => ci.TenantId)
+                .ToDictionary(g => g.Key, g => g.First());
+
+            var schedules = await db.BusinessHoursSchedules
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Include(s => s.Days)
+                .Where(s => tenantIds.Contains(s.TenantId))
+                .ToListAsync(ct);
+            var scheduleByTenant = schedules.ToDictionary(s => s.TenantId);
+
+            var today = DateOnly.FromDateTime(PolishRentalTime.TodayLocal);
+            var exceptionHorizon = today.AddDays(90);
+            var exceptions = await db.BusinessHoursExceptions
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(e => tenantIds.Contains(e.TenantId) && e.Date >= today && e.Date <= exceptionHorizon)
+                .OrderBy(e => e.Date)
+                .ToListAsync(ct);
+            var exceptionsByTenant = exceptions
+                .GroupBy(e => e.TenantId)
+                .ToDictionary(g => g.Key, g => (IReadOnlyCollection<BusinessHoursException>)g.ToList());
+
+            var cards = tenants.Select(t =>
+            {
+                var ci = infoByTenant.GetValueOrDefault(t.Id);
+                var upcoming = exceptionsByTenant.GetValueOrDefault(t.Id) ?? [];
+                return new
+                {
+                    TenantId = t.Id,
+                    TenantName = t.Name,
+                    LogoUrl = t.LogoUrl,
+                    Address = LegacyPublicTextNormalizer.Normalize(ci?.Address),
+                    City = LegacyPublicTextNormalizer.Normalize(ci?.City),
+                    Voivodeship = LegacyPublicTextNormalizer.Normalize(ci?.Voivodeship),
+                    PhoneNumber = ci?.PhoneNumber,
+                    Email = ci?.Email,
+                    OpeningHours = FormatPublicBusinessHours(scheduleByTenant.GetValueOrDefault(t.Id), upcoming),
+                    Exceptions = upcoming.Select(ex => new
+                    {
+                        ex.Date,
+                        ex.IsClosed,
+                        CustomOpen = ex.CustomOpen?.ToString("HH:mm"),
+                        CustomClose = ex.CustomClose?.ToString("HH:mm"),
+                        ex.Reason
+                    }).ToList()
+                };
+            }).ToList();
+
+            if (tenantId.HasValue && tenantId.Value != Guid.Empty)
+            {
+                return Results.Ok(cards[0]);
+            }
+
+            return Results.Ok(cards);
         }
 
         private static void MapCatalogPostEndpoints(RouteGroupBuilder api)

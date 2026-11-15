@@ -119,6 +119,88 @@ public sealed class ImageVariantService
         }
     }
 
+    public async Task<string> SaveTenantLogoAsync(
+        Guid tenantId,
+        string fileName,
+        Stream content,
+        CancellationToken ct = default)
+    {
+        if (tenantId == Guid.Empty)
+        {
+            throw new ArgumentException("Identyfikator wypożyczalni jest wymagany.", nameof(tenantId));
+        }
+
+        var ext = Path.GetExtension(fileName).ToLowerInvariant();
+        if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp"))
+        {
+            throw new InvalidDataException("Logo musi być prawidłowym plikiem PNG, JPG lub WebP.");
+        }
+
+        await using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, ct);
+        var rawBytes = buffer.ToArray();
+        if (rawBytes.Length == 0)
+        {
+            throw new InvalidDataException("Przesłany plik logo jest pusty.");
+        }
+
+        if (rawBytes.Length > 10 * 1024 * 1024)
+        {
+            throw new InvalidDataException("Przesłany plik logo przekracza dopuszczalny rozmiar.");
+        }
+
+        using var skData = SKData.CreateCopy(rawBytes);
+        using var codec = SKCodec.Create(skData)
+            ?? throw new InvalidDataException("Nieobsługiwany lub uszkodzony format obrazu logo.");
+        var codecInfo = codec.Info;
+        if (codecInfo.Width <= 0 || codecInfo.Height <= 0 ||
+            codecInfo.Width > 4096 || codecInfo.Height > 4096 ||
+            (long)codecInfo.Width * codecInfo.Height > MaxImagePixels)
+        {
+            throw new InvalidDataException(
+                $"Wymiary obrazu logo ({codecInfo.Width}x{codecInfo.Height}) przekraczają bezpieczne limity.");
+        }
+
+        using var decoded = SKBitmap.Decode(codec)
+            ?? throw new InvalidDataException("Nie udało się zdekodować bitmapy logo.");
+        using var oriented = ApplyExifOrientation(decoded, codec.EncodedOrigin, out var ownsOriented);
+
+        SKBitmap? resized = null;
+        try
+        {
+            const int maxLogoEdge = 1024;
+            var target = oriented;
+            if (oriented.Width > maxLogoEdge || oriented.Height > maxLogoEdge)
+            {
+                var scale = Math.Min((double)maxLogoEdge / oriented.Width, (double)maxLogoEdge / oriented.Height);
+                var w = Math.Max(1, (int)Math.Round(oriented.Width * scale));
+                var h = Math.Max(1, (int)Math.Round(oriented.Height * scale));
+                resized = oriented.Resize(new SKImageInfo(w, h, oriented.ColorType, oriented.AlphaType), SKFilterQuality.High)
+                    ?? throw new InvalidOperationException($"Nie udało się przeskalować logo do {w}x{h}.");
+                target = resized;
+            }
+
+            var encodedBytes = EncodeBitmap(target, ext);
+            var relPath = $"images/tenants/{tenantId}/{tenantId}{ext}";
+            var savedUrl = await _storage.SaveAsync(relPath, encodedBytes, ct);
+            _logger.LogInformation(
+                "Saved re-encoded tenant logo {Path} ({Width}x{Height}, {Size}B)",
+                relPath,
+                target.Width,
+                target.Height,
+                encodedBytes.Length);
+            return savedUrl;
+        }
+        finally
+        {
+            resized?.Dispose();
+            if (ownsOriented && !ReferenceEquals(oriented, decoded))
+            {
+                oriented.Dispose();
+            }
+        }
+    }
+
     private static byte[] EncodeBitmap(SKBitmap bitmap, string extension)
     {
         var (format, quality) = extension switch

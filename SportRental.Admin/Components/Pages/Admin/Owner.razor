@@ -3,7 +3,8 @@
 @attribute [Authorize(Roles = "Owner,SuperAdmin")]
 @using SportRental.Shared.Branding
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
-@inject SportRental.Admin.Services.Storage.IFileStorage FileStorage
+@inject SportRental.Admin.Services.Storage.ImageVariantService ImageVariantService
+@inject SportRental.Admin.Services.Cache.IAppCache AppCache
 @inject ISnackbar Snackbar
 @inject ILogger<Owner> Logger
 
@@ -221,7 +222,10 @@
     protected override async Task OnInitializedAsync()
     {
         var tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
+        if (tenantId == Guid.Empty) return;
+
         await using var db = await DbFactory.CreateDbContextAsync();
+        db.RequireTenant(tenantId);
         var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId);
         if (t != null)
         {
@@ -236,7 +240,14 @@
     private async Task SaveBranding()
     {
         var tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
+        if (tenantId == Guid.Empty)
+        {
+            Snackbar.Add("Brak aktywnej wypożyczalni. Wybierz kontekst wypożyczalni i spróbuj ponownie.", Severity.Warning);
+            return;
+        }
+
         await using var db = await DbFactory.CreateDbContextAsync();
+        db.RequireTenant(tenantId);
         var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId);
         if (t == null)
         {
@@ -269,10 +280,13 @@
         {
             try
             {
-                var ext = Path.GetExtension(_logoFile.Name).ToLowerInvariant();
-                var rel = $"images/tenants/{tenantId}/{tenantId}{ext}";
                 await using var stream = _logoFile.OpenReadStream(MaxLogoBytes);
-                logoUrl = await FileStorage.SaveAsync(rel, stream);
+                logoUrl = await ImageVariantService.SaveTenantLogoAsync(tenantId, _logoFile.Name, stream);
+            }
+            catch (InvalidDataException ex)
+            {
+                Snackbar.Add(ex.Message, Severity.Warning);
+                return;
             }
             catch (Exception ex)
             {
@@ -289,6 +303,7 @@
             t.LogoUrl = logoUrl;
             db.Tenants.Update(t);
             await db.SaveChangesAsync();
+            AppCache.InvalidateTenant(tenantId);
             primaryHex = normalizedPrimary;
             secondaryHex = normalizedSecondary;
             currentLogo = logoUrl;

@@ -4,11 +4,13 @@
 
 @using SportRental.Infrastructure.Data
 @using SportRental.Infrastructure.Domain
+@using SportRental.Infrastructure.Tenancy
 @using Microsoft.EntityFrameworkCore
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Identity
 
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject ITenantProvider TenantProvider
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 @inject UserManager<ApplicationUser> UserManager
@@ -20,7 +22,7 @@
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
             <MudIcon Icon="@Icons.Material.Filled.RateReview" Size="Size.Large" />
             <div style="flex: 1;">
-                <MudText Typo="Typo.h4" Style="font-weight: 700;">Opinie klientów</MudText>
+                <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Opinie klientów</MudText>
                 <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
                     @if (_reviews.Count == 0)
                     {
@@ -82,7 +84,7 @@
             <MudText Typo="Typo.h6" Style="font-weight: 600;">Jeszcze żadnych opinii</MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">
                 System automatycznie poprosi klienta o opinię po zakończonym wynajmie
-                (email + SMS w odstępach +24h, +3d, +7d od zwrotu).
+                (e-mail w odstępach +24h, +3d, +7d od zwrotu).
             </MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1">
                 Tutaj zobaczysz wszystkie opinie i będziesz mógł na nie odpowiedzieć.
@@ -145,7 +147,7 @@
 
                     @if (!string.IsNullOrWhiteSpace(r.OwnerReply))
                     {
-                        <MudPaper Class="pa-3 mt-2" Elevation="0" Style="border-radius: 8px; background: rgba(249, 97, 103, 0.08); border-left: 3px solid var(--coral-500, #F96167);">
+                        <MudPaper Class="pa-3 mt-2" Elevation="0" Style="border-radius: 8px; background: rgba(200, 54, 69, 0.08); border-left: 3px solid var(--coral-600, #C83645);">
                             <MudText Typo="Typo.caption" Style="font-weight: 600;">
                                 Odpowiedź właściciela · @r.OwnerReplyAtUtc?.ToPolishTime().ToString("dd.MM.yyyy HH:mm")
                             </MudText>
@@ -194,7 +196,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        if (AuthStateTask is not null)
+        _tenantId = TenantProvider.GetCurrentTenantId();
+        if ((_tenantId is null || _tenantId == Guid.Empty) && AuthStateTask is not null)
         {
             var authState = await AuthStateTask;
             var appUser = await UserManager.GetUserAsync(authState.User);
@@ -207,9 +210,16 @@
     {
         _isLoading = true;
         var tenantId = _tenantId ?? Guid.Empty;
+        if (tenantId == Guid.Empty)
+        {
+            _reviews.Clear();
+            _isLoading = false;
+            return;
+        }
 
         await using var db = await DbFactory.CreateDbContextAsync();
-        _reviews = await db.RentalReviews.IgnoreQueryFilters()
+        db.RequireTenant(tenantId);
+        _reviews = await db.RentalReviews
             .AsNoTracking()
             .Where(r => r.TenantId == tenantId)
             .OrderByDescending(r => r.CreatedAtUtc)
@@ -236,9 +246,11 @@
     private async Task ToggleHiddenAsync(ReviewRow row)
     {
         var tenantId = _tenantId ?? Guid.Empty;
+        if (tenantId == Guid.Empty) return;
 
         await using var db = await DbFactory.CreateDbContextAsync();
-        var entity = await db.RentalReviews.IgnoreQueryFilters()
+        db.RequireTenant(tenantId);
+        var entity = await db.RentalReviews
             .FirstOrDefaultAsync(r => r.Id == row.Id && r.TenantId == tenantId);
         if (entity == null)
         {
@@ -264,14 +276,24 @@
         if (confirmed != true) return;
 
         var tenantId = _tenantId ?? Guid.Empty;
+        if (tenantId == Guid.Empty) return;
 
         await using var db = await DbFactory.CreateDbContextAsync();
-        var entity = await db.RentalReviews.IgnoreQueryFilters()
+        db.RequireTenant(tenantId);
+        var entity = await db.RentalReviews
             .FirstOrDefaultAsync(r => r.Id == row.Id && r.TenantId == tenantId);
         if (entity == null)
         {
             Snackbar.Add("Opinia nie znaleziona.", Severity.Warning);
             return;
+        }
+
+        var itemReviews = await db.RentalItemReviews.IgnoreQueryFilters()
+            .Where(ir => ir.RentalReviewId == entity.Id)
+            .ToListAsync();
+        if (itemReviews.Count > 0)
+        {
+            db.RentalItemReviews.RemoveRange(itemReviews);
         }
 
         db.RentalReviews.Remove(entity);
@@ -314,8 +336,11 @@
             return;
         }
         var tenantId = _tenantId ?? Guid.Empty;
+        if (tenantId == Guid.Empty) return;
+
         await using var db = await DbFactory.CreateDbContextAsync();
-        var entity = await db.RentalReviews.IgnoreQueryFilters()
+        db.RequireTenant(tenantId);
+        var entity = await db.RentalReviews
             .FirstOrDefaultAsync(r => r.Id == row.Id && r.TenantId == tenantId);
         if (entity == null)
         {

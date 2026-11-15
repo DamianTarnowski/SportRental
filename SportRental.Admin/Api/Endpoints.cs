@@ -207,11 +207,14 @@ namespace SportRental.Admin.Api
                 .Take(8)
                 .Select(exception =>
                 {
+                    var reasonSuffix = string.IsNullOrWhiteSpace(exception.Reason)
+                        ? string.Empty
+                        : $" ({exception.Reason.Trim()})";
                     if (exception.IsClosed)
-                        return $"{exception.Date:dd.MM}: zamknięte";
+                        return $"{exception.Date:dd.MM}: zamknięte{reasonSuffix}";
                     if (exception.CustomOpen.HasValue && exception.CustomClose.HasValue)
-                        return $"{exception.Date:dd.MM}: {exception.CustomOpen.Value:HH\\:mm}–{exception.CustomClose.Value:HH\\:mm}";
-                    return $"{exception.Date:dd.MM}: otwarte cały dzień";
+                        return $"{exception.Date:dd.MM}: {exception.CustomOpen.Value:HH\\:mm}–{exception.CustomClose.Value:HH\\:mm}{reasonSuffix}";
+                    return $"{exception.Date:dd.MM}: otwarte cały dzień{reasonSuffix}";
                 });
 
             return $"{regular}. Wyjątki: {string.Join("; ", exceptions)}";

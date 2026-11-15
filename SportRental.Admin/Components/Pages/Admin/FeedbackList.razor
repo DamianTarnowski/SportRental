@@ -8,6 +8,7 @@
 @using SportRental.Infrastructure.Domain
 
 @inject FeedbackService FeedbackService
+@inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
 
 <PageTitle>Zgłoszenia — RentSpot</PageTitle>
@@ -172,6 +173,7 @@
             _myEmail = u.FindFirst(ClaimTypes.Name)?.Value ?? u.FindFirst(ClaimTypes.Email)?.Value;
             if (Guid.TryParse(u.FindFirst("tenant-id")?.Value, out var tid)) _myTenantId = tid;
         }
+        _myTenantId ??= TenantProvider.GetCurrentTenantId();
 
         await LoadAsync();
     }
@@ -182,7 +184,7 @@
         try
         {
             var scopeTenantId = _isSuperAdmin ? (Guid?)null : _myTenantId;
-            _feedbacks = await FeedbackService.ListAsync(scopeTenantId, type: null, isResolved: null, limit: 500);
+            _feedbacks = await FeedbackService.ListAsync(scopeTenantId, _isSuperAdmin, type: null, isResolved: null, limit: 500);
         }
         catch (Exception ex)
         {
@@ -198,7 +200,7 @@
     {
         try
         {
-            await FeedbackService.ResolveAsync(f.Id, _myEmail ?? "system", null);
+            await FeedbackService.ResolveAsync(f.Id, _myTenantId, _isSuperAdmin, _myEmail ?? "system", null);
             f.IsResolved = true;
             f.ResolvedAtUtc = DateTime.UtcNow;
             f.ResolvedBy = _myEmail;

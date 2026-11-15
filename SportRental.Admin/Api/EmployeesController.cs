@@ -1,18 +1,19 @@
+using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Infrastructure.Tenancy;
-using System.ComponentModel.DataAnnotations;
-using Microsoft.AspNetCore.Identity;
 using SportRental.Shared.Identity;
 
 namespace SportRental.Admin.Api
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize]
+    [Authorize(Roles = "Owner,SuperAdmin")]
     public class EmployeesController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
@@ -21,7 +22,12 @@ namespace SportRental.Admin.Api
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole<Guid>> _roleManager;
 
-        public EmployeesController(ApplicationDbContext context, ITenantProvider tenantProvider, UserManager<ApplicationUser> userManager, RoleManager<IdentityRole<Guid>> roleManager, ILogger<EmployeesController> logger)
+        public EmployeesController(
+            ApplicationDbContext context,
+            ITenantProvider tenantProvider,
+            UserManager<ApplicationUser> userManager,
+            RoleManager<IdentityRole<Guid>> roleManager,
+            ILogger<EmployeesController> logger)
         {
             _context = context;
             _tenantProvider = tenantProvider;
@@ -34,17 +40,20 @@ namespace SportRental.Admin.Api
         public async Task<ActionResult<IEnumerable<object>>> GetEmployees(int page = 1, int pageSize = 20)
         {
             var tenantId = _tenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
                 return Unauthorized();
 
-            _context.SetTenant(tenantId);
+            _context.RequireTenant(tenantId);
+
+            var safePage = Math.Max(1, page);
+            var safePageSize = Math.Clamp(pageSize, 1, 100);
 
             var employees = await _context.Employees
                 .Include(e => e.Permissions)
                 .Where(e => !e.IsDeleted)
                 .OrderBy(e => e.FullName)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
+                .Skip((safePage - 1) * safePageSize)
+                .Take(safePageSize)
                 .Select(e => new
                 {
                     e.Id,
@@ -68,10 +77,10 @@ namespace SportRental.Admin.Api
         public async Task<ActionResult<object>> GetEmployee(Guid id)
         {
             var tenantId = _tenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
                 return Unauthorized();
 
-            _context.SetTenant(tenantId);
+            _context.RequireTenant(tenantId);
 
             var employee = await _context.Employees
                 .Include(e => e.Permissions)
@@ -104,13 +113,13 @@ namespace SportRental.Admin.Api
         public async Task<IActionResult> CreateEmployee([FromBody] CreateEmployeeRequest request)
         {
             var tenantId = _tenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
                 return Unauthorized();
 
             if (!ModelState.IsValid)
                 return BadRequest(ModelState);
 
-            _context.SetTenant(tenantId);
+            _context.RequireTenant(tenantId);
 
             var employee = new Employee
             {
@@ -127,32 +136,58 @@ namespace SportRental.Admin.Api
             };
 
             var provision = await EnsureEmployeeIdentityAsync(employee, tenantId.Value, HttpContext.RequestAborted);
+            if (provision.ConflictError is not null)
+            {
+                return Conflict(new { error = provision.ConflictError });
+            }
 
             _context.Employees.Add(employee);
             await _context.SaveChangesAsync();
 
-            _logger.LogInformation("Created employee {EmployeeName} with ID {EmployeeId}. IdentityCreated={Created}", employee.FullName, employee.Id, provision.Created);
+            _logger.LogInformation(
+                "Created employee {EmployeeName} with ID {EmployeeId}. IdentityCreated={Created}",
+                employee.FullName,
+                employee.Id,
+                provision.Created);
 
-            return CreatedAtAction(nameof(GetEmployee), new { id = employee.Id }, new { employee.Id, provision.Created, provision.TemporaryPassword });
+            return CreatedAtAction(
+                nameof(GetEmployee),
+                new { id = employee.Id },
+                new { employee.Id, provision.Created, provision.TemporaryPassword });
         }
 
         [HttpPut("{id}")]
         public async Task<IActionResult> UpdateEmployee(Guid id, [FromBody] UpdateEmployeeRequest request)
         {
             var tenantId = _tenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
                 return Unauthorized();
 
             if (!ModelState.IsValid)
                 return BadRequest(ModelState);
 
-            _context.SetTenant(tenantId);
+            _context.RequireTenant(tenantId);
 
             var employee = await _context.Employees
                 .FirstOrDefaultAsync(e => e.Id == id && !e.IsDeleted);
 
             if (employee == null)
                 return NotFound();
+
+            var candidate = new Employee
+            {
+                Id = employee.Id,
+                TenantId = tenantId.Value,
+                UserId = employee.UserId,
+                FullName = request.FullName,
+                Email = request.Email
+            };
+
+            var provision = await EnsureEmployeeIdentityAsync(candidate, tenantId.Value, HttpContext.RequestAborted);
+            if (provision.ConflictError is not null)
+            {
+                return Conflict(new { error = provision.ConflictError });
+            }
 
             employee.FullName = request.FullName;
             employee.Email = request.Email;
@@ -161,13 +196,16 @@ namespace SportRental.Admin.Api
             employee.Position = request.Position ?? employee.Position;
             employee.Role = request.Role;
             employee.Comment = request.Comment;
+            employee.UserId = candidate.UserId;
             employee.UpdatedAtUtc = DateTime.UtcNow;
-
-            var provision = await EnsureEmployeeIdentityAsync(employee, tenantId.Value, HttpContext.RequestAborted);
 
             await _context.SaveChangesAsync();
 
-            _logger.LogInformation("Updated employee {EmployeeName} with ID {EmployeeId}. IdentityCreated={Created}", employee.FullName, employee.Id, provision.Created);
+            _logger.LogInformation(
+                "Updated employee {EmployeeName} with ID {EmployeeId}. IdentityCreated={Created}",
+                employee.FullName,
+                employee.Id,
+                provision.Created);
 
             return Ok(new { provision.Created, provision.TemporaryPassword });
         }
@@ -176,10 +214,10 @@ namespace SportRental.Admin.Api
         public async Task<IActionResult> DeleteEmployee(Guid id)
         {
             var tenantId = _tenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
                 return Unauthorized();
 
-            _context.SetTenant(tenantId);
+            _context.RequireTenant(tenantId);
 
             var employee = await _context.Employees
                 .FirstOrDefaultAsync(e => e.Id == id);
@@ -193,18 +231,16 @@ namespace SportRental.Admin.Api
             if (employee.UserId.HasValue)
             {
                 var user = await _userManager.FindByIdAsync(employee.UserId.Value.ToString());
-                if (user != null)
+                if (user != null && user.TenantId == tenantId.Value)
                 {
                     if (await _userManager.IsInRoleAsync(user, RoleNames.Employee))
                     {
                         await _userManager.RemoveFromRoleAsync(user, RoleNames.Employee);
                     }
                 }
-            }
 
-            if (employee.UserId.HasValue)
-            {
-                var tenantUser = await _context.TenantUsers.FirstOrDefaultAsync(tu => tu.TenantId == tenantId && tu.UserId == employee.UserId.Value);
+                var tenantUser = await _context.TenantUsers.FirstOrDefaultAsync(
+                    tu => tu.TenantId == tenantId.Value && tu.UserId == employee.UserId.Value);
                 if (tenantUser != null)
                 {
                     _context.TenantUsers.Remove(tenantUser);
@@ -222,10 +258,10 @@ namespace SportRental.Admin.Api
         public async Task<IActionResult> UpdateEmployeePermissions(Guid id, [FromBody] EmployeePermissionsRequest request)
         {
             var tenantId = _tenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
                 return Unauthorized();
 
-            _context.SetTenant(tenantId);
+            _context.RequireTenant(tenantId);
 
             var employee = await _context.Employees
                 .Include(e => e.Permissions)
@@ -312,13 +348,19 @@ namespace SportRental.Admin.Api
             permissions.PracownikCanEditMultipleRental = request.PracownikCanEditMultipleRental;
             permissions.PracownikCanDeleteMultipleRental = request.PracownikCanDeleteMultipleRental;
         }
+
         private async Task EnsureRolesAsync(IEnumerable<string> roles, CancellationToken cancellationToken)
         {
+            _ = cancellationToken;
             foreach (var role in roles)
             {
                 if (!await _roleManager.RoleExistsAsync(role))
                 {
-                    var createResult = await _roleManager.CreateAsync(new IdentityRole<Guid> { Name = role, NormalizedName = role.ToUpperInvariant() });
+                    var createResult = await _roleManager.CreateAsync(new IdentityRole<Guid>
+                    {
+                        Name = role,
+                        NormalizedName = role.ToUpperInvariant()
+                    });
                     if (!createResult.Succeeded)
                     {
                         var reason = string.Join(", ", createResult.Errors.Select(e => e.Description));
@@ -328,18 +370,76 @@ namespace SportRental.Admin.Api
             }
         }
 
-        private record EmployeeIdentityProvisionResult(Guid UserId, bool Created, string? TemporaryPassword);
+        private record EmployeeIdentityProvisionResult(
+            Guid UserId,
+            bool Created,
+            string? TemporaryPassword,
+            string? ConflictError = null);
 
-        private async Task<EmployeeIdentityProvisionResult> EnsureEmployeeIdentityAsync(Employee employee, Guid tenantId, CancellationToken cancellationToken)
+        private async Task<string?> ValidateUserCanBeAssignedToTenantAsync(
+            ApplicationUser candidateUser,
+            Guid tenantId,
+            CancellationToken cancellationToken)
+        {
+            if (await _userManager.IsInRoleAsync(candidateUser, RoleNames.SuperAdmin))
+            {
+                return "Konto należy do administratora systemu i nie może zostać przypisane jako pracownik.";
+            }
+
+            if (candidateUser.TenantId.HasValue && candidateUser.TenantId.Value != tenantId)
+            {
+                return "Podany adres e-mail jest już powiązany z inną wypożyczalnią.";
+            }
+
+            if (await _userManager.IsInRoleAsync(candidateUser, RoleNames.Owner) && candidateUser.TenantId != tenantId)
+            {
+                return "Konto właściciela innej wypożyczalni nie może zostać przypisane jako pracownik.";
+            }
+
+            var belongsToOtherTenant = await _context.TenantUsers
+                .IgnoreQueryFilters()
+                .AnyAsync(tu => tu.UserId == candidateUser.Id && tu.TenantId != tenantId, cancellationToken);
+            if (belongsToOtherTenant)
+            {
+                return "Podany użytkownik należy już do zespołu innej wypożyczalni.";
+            }
+
+            return null;
+        }
+
+        private async Task<EmployeeIdentityProvisionResult> EnsureEmployeeIdentityAsync(
+            Employee employee,
+            Guid tenantId,
+            CancellationToken cancellationToken)
         {
             var email = employee.Email.Trim();
+            var existingByEmail = await _userManager.FindByEmailAsync(email);
+
+            if (existingByEmail != null)
+            {
+                var emailConflict = await ValidateUserCanBeAssignedToTenantAsync(existingByEmail, tenantId, cancellationToken);
+                if (emailConflict != null)
+                {
+                    return new EmployeeIdentityProvisionResult(Guid.Empty, false, null, emailConflict);
+                }
+
+                if (employee.UserId.HasValue && existingByEmail.Id != employee.UserId.Value)
+                {
+                    return new EmployeeIdentityProvisionResult(
+                        Guid.Empty,
+                        false,
+                        null,
+                        "Podany adres e-mail jest już przypisany do innego konta użytkownika.");
+                }
+            }
+
             var user = employee.UserId.HasValue
                 ? await _userManager.FindByIdAsync(employee.UserId.Value.ToString())
-                : null;
+                : existingByEmail;
 
             if (user == null)
             {
-                user = await _userManager.FindByEmailAsync(email);
+                user = existingByEmail;
             }
 
             var created = false;
@@ -364,6 +464,12 @@ namespace SportRental.Admin.Api
             }
             else
             {
+                var userConflict = await ValidateUserCanBeAssignedToTenantAsync(user, tenantId, cancellationToken);
+                if (userConflict != null)
+                {
+                    return new EmployeeIdentityProvisionResult(Guid.Empty, false, null, userConflict);
+                }
+
                 var needsUpdate = false;
                 if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
                 {
@@ -375,7 +481,7 @@ namespace SportRental.Admin.Api
                     user.UserName = email;
                     needsUpdate = true;
                 }
-                if (user.TenantId != tenantId)
+                if (!user.TenantId.HasValue)
                 {
                     user.TenantId = tenantId;
                     needsUpdate = true;
@@ -409,7 +515,10 @@ namespace SportRental.Admin.Api
                 }
             }
 
-            var tenantUser = await _context.TenantUsers.FirstOrDefaultAsync(tu => tu.TenantId == tenantId && tu.UserId == user.Id, cancellationToken);
+            var isOwnerOfThisTenant = await _userManager.IsInRoleAsync(user, RoleNames.Owner);
+            var tenantUser = await _context.TenantUsers.FirstOrDefaultAsync(
+                tu => tu.TenantId == tenantId && tu.UserId == user.Id,
+                cancellationToken);
             if (tenantUser == null)
             {
                 _context.TenantUsers.Add(new TenantUser
@@ -418,7 +527,7 @@ namespace SportRental.Admin.Api
                     TenantId = tenantId,
                     UserId = user.Id,
                     DisplayName = employee.FullName,
-                    Role = RoleNames.Employee
+                    Role = isOwnerOfThisTenant ? RoleNames.Owner : RoleNames.Employee
                 });
             }
             else
@@ -427,7 +536,7 @@ namespace SportRental.Admin.Api
                 {
                     tenantUser.DisplayName = employee.FullName;
                 }
-                if (!string.Equals(tenantUser.Role, RoleNames.Employee, StringComparison.Ordinal))
+                if (!isOwnerOfThisTenant && !string.Equals(tenantUser.Role, RoleNames.Employee, StringComparison.Ordinal))
                 {
                     tenantUser.Role = RoleNames.Employee;
                 }
@@ -444,7 +553,10 @@ namespace SportRental.Admin.Api
                 }
                 else
                 {
-                    _logger.LogWarning("Created employee {EmployeeEmail} without password due to Identity validation: {Errors}", email, string.Join(", ", passwordResult.Errors.Select(e => e.Description)));
+                    _logger.LogWarning(
+                        "Created employee {EmployeeEmail} without password due to Identity validation: {Errors}",
+                        email,
+                        string.Join(", ", passwordResult.Errors.Select(e => e.Description)));
                 }
             }
 
@@ -453,10 +565,31 @@ namespace SportRental.Admin.Api
 
         private static string GenerateTemporaryPassword()
         {
-            var guid = Guid.NewGuid().ToString("N");
-            return $"Tmp#{guid[..6]}1!";
-        }
+            const string upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+            const string lower = "abcdefghijkmnopqrstuvwxyz";
+            const string digits = "23456789";
+            const string symbols = "!@#$%^&*";
+            const string all = upper + lower + digits + symbols;
 
+            Span<char> chars = stackalloc char[16];
+            chars[0] = upper[RandomNumberGenerator.GetInt32(upper.Length)];
+            chars[1] = lower[RandomNumberGenerator.GetInt32(lower.Length)];
+            chars[2] = digits[RandomNumberGenerator.GetInt32(digits.Length)];
+            chars[3] = symbols[RandomNumberGenerator.GetInt32(symbols.Length)];
+
+            for (var i = 4; i < chars.Length; i++)
+            {
+                chars[i] = all[RandomNumberGenerator.GetInt32(all.Length)];
+            }
+
+            for (var i = chars.Length - 1; i > 0; i--)
+            {
+                var j = RandomNumberGenerator.GetInt32(i + 1);
+                (chars[i], chars[j]) = (chars[j], chars[i]);
+            }
+
+            return new string(chars);
+        }
     }
 
     public class CreateEmployeeRequest
@@ -576,13 +709,3 @@ namespace SportRental.Admin.Api
         public bool PracownikCanDeleteMultipleRental { get; set; }
     }
 }
-
-
-
-
-
-
-
-
-
-
