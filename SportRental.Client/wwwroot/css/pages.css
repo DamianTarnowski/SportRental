@@ -6,7 +6,7 @@
 /* Global page animations */
 @keyframes fadeInUp {
     from {
-        opacity: 0;
+        opacity: 1;
         transform: translateY(20px);
     }
     to {

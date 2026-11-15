@@ -1,5 +1,6 @@
 using SportRental.Shared.Models;
 using SportRental.Shared.Formatting;
+using SportRental.Shared.Time;
 
 namespace SportRental.Client.Helpers;
 
@@ -9,7 +10,9 @@ internal static class RentalPresentation
     {
         "DepositPaid",
         "Succeeded",
-        "Paid"
+        "Paid",
+        "VoucherPaid",
+        "DiscountCovered"
     };
 
     public static bool IsPaymentConfirmed(MyRentalDto rental) =>
@@ -17,13 +20,16 @@ internal static class RentalPresentation
 
     public static decimal PaidAmount(MyRentalDto rental)
     {
+        if (rental.TotalAmount <= 0m)
+            return 0m;
+
         if (rental.PaidAmount > 0m)
             return Math.Min(rental.TotalAmount, rental.PaidAmount);
 
         // Fallback dla rekordów sprzed migracji jawnego PaidAmount. DepositPaid
         // oznacza zwrotną kaucję, a nie opłaconą cenę wynajmu.
         var status = rental.PaymentStatus?.Trim() ?? string.Empty;
-        return status is "Succeeded" or "succeeded" or "Paid" or "paid"
+        return status is "Succeeded" or "succeeded" or "Paid" or "paid" or "VoucherPaid" or "voucherpaid"
             ? Math.Max(0m, rental.TotalAmount)
             : 0m;
     }
@@ -68,7 +74,7 @@ internal static class RentalPresentation
             return $"{hours} {PolishPlural(hours, "godzina", "godziny", "godzin")}";
         }
 
-        var days = Math.Max(1, (int)Math.Ceiling((rental.EndDateUtc - rental.StartDateUtc).TotalDays));
+        var days = PolishRentalTime.CalculateBillableDays(rental.StartDateUtc, rental.EndDateUtc);
         return $"{days} {PolishPlural(days, "dzień", "dni", "dni")}";
     }
 
@@ -105,6 +111,10 @@ internal static class RentalPresentation
         var status = rental.PaymentStatus?.Trim() ?? string.Empty;
         if (string.Equals(status, "DepositPaid", StringComparison.OrdinalIgnoreCase))
             return "Depozyt opłacony";
+        if (string.Equals(status, "VoucherPaid", StringComparison.OrdinalIgnoreCase))
+            return "Opłacono voucherem";
+        if (string.Equals(status, "DiscountCovered", StringComparison.OrdinalIgnoreCase))
+            return "Pokryto rabatem (100%)";
         if (status is "Succeeded" or "succeeded" or "Paid" or "paid")
             return "Opłacono w całości";
 
@@ -130,6 +140,9 @@ internal static class RentalPresentation
         "blik" => "BLIK",
         "cash" => "Gotówka",
         "transfer" => "Przelew",
+        "voucher" or "voucherpaid" => "Voucher podarunkowy",
+        "voucher+online" => "Voucher + depozyt online",
+        "discountcovered" => "Kod rabatowy (100%)",
         "" => "Nie podano",
         _ => method!
     };

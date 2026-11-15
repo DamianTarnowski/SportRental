@@ -24,7 +24,7 @@
     {
         <MudPaper Elevation="2" Class="pa-8 text-center" role="alert">
             <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Large" Color="Color.Error" Class="mb-4" />
-            <MudText Typo="Typo.h5" Class="mb-2">Nie udało się pobrać wypożyczenia</MudText>
+            <MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-2">Nie udało się pobrać wypożyczenia</MudText>
             <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">@_loadError</MudText>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadRentalAsync">
                 Spróbuj ponownie
@@ -35,7 +35,7 @@
     {
         <MudPaper Elevation="2" Class="pa-8 text-center">
             <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Large" Color="Color.Error" Class="mb-4" />
-            <MudText Typo="Typo.h5" Class="mb-2">Wypożyczenie nie znalezione</MudText>
+            <MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-2">Wypożyczenie nie znalezione</MudText>
             <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">
                 Nie udało się znaleźć wypożyczenia o podanym ID.
             </MudText>
@@ -52,7 +52,7 @@
         <MudPaper Elevation="2" Class="pa-6 mb-4">
             <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4">
                 <MudStack Spacing="1">
-                    <MudText Typo="Typo.h4">
+                    <MudText Typo="Typo.h4" HtmlTag="h1">
                         <MudIcon Icon="@Icons.Material.Filled.Receipt" Class="mr-2" />
                         Szczegóły wypożyczenia
                     </MudText>

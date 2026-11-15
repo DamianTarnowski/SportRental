@@ -63,7 +63,7 @@
                                                 @(rental.Customer?.FullName ?? "—")
                                             </MudText>
                                             <div class="d-flex align-center gap-1 flex-wrap">
-                                                <MudText Typo="Typo.caption">@rental.StartDateUtc.ToPolishTime().ToString("dd.MM HH:mm")</MudText>
+                                                <MudText Typo="Typo.caption">@rental.StartDateUtc.ToPolishTime().ToString("dd.MM, HH:mm")</MudText>
                                                 <MudText Typo="Typo.caption">•</MudText>
                                                 <MudText Typo="Typo.caption" Color="Color.Success">@rental.TotalAmount.PlnInt()</MudText>
                                             </div>
@@ -124,7 +124,7 @@
                                                 }
                                                 else
                                                 {
-                                                    <MudText Typo="Typo.caption">Zwrot do: @rental.EndDateUtc.ToPolishTime().ToString("dd.MM HH:mm")</MudText>
+                                                    <MudText Typo="Typo.caption">Zwrot do: @rental.EndDateUtc.ToPolishTime().ToString("dd.MM, HH:mm")</MudText>
                                                 }
                                             </div>
                                             <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary);">
@@ -594,6 +594,7 @@ else
         var now = DateTime.UtcNow;
         
         var candidateToIssue = await db.Rentals
+            .AsNoTracking()
             .Include(r => r.Customer)
             .Include(r => r.Items).ThenInclude(i => i.Product)
             .Where(r => r.TenantId == _tenantId)
@@ -607,6 +608,7 @@ else
         _toIssueCount = _toIssueRentals.Count(SportRental.Admin.Services.Guards.RentalGuards.CanIssue);
         
         _toReturnRentals = await db.Rentals
+            .AsNoTracking()
             .Include(r => r.Customer)
             .Include(r => r.Items).ThenInclude(i => i.Product)
             .Where(r => r.TenantId == _tenantId)
@@ -619,6 +621,7 @@ else
         
         var thirtyDaysAgo = now.AddDays(-30);
         _historyRentals = await db.Rentals
+            .AsNoTracking()
             .Include(r => r.Customer)
             .Include(r => r.Items).ThenInclude(i => i.Product)  // NXRE QA #16: items dla detail view
             .Where(r => r.TenantId == _tenantId)

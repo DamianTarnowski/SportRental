@@ -15,6 +15,7 @@
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject SportRental.Admin.Services.Sms.ISmsSender SmsSender
+@inject SportRental.Admin.Services.IGoogleCalendarService GoogleCalendar
 
 <PageTitle>Płatności — RentSpot</PageTitle>
 
@@ -23,7 +24,7 @@
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
             <MudIcon Icon="@Icons.Material.Filled.Payments" Size="Size.Large" />
             <div>
-                <MudText Typo="Typo.h4" Style="font-weight: 700;">Płatności</MudText>
+                <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Płatności</MudText>
                 <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
                     Zarządzaj statusami płatności, oznaczaj wpływy gotówkowe i wysyłaj przypomnienia
                 </MudText>
@@ -57,7 +58,7 @@
             <MudPaper Class="pa-3 rs-pay-kpi rs-pay-kpi-month" Elevation="0">
                 <div class="rs-pay-kpi-label">Przychód miesiąca</div>
                 <div class="rs-pay-kpi-value">@MonthRevenueAmount.Pln()</div>
-                <div class="rs-pay-kpi-sub">@PolishTimeZone.Today.ToString("LLLL yyyy", PlCulture)</div>
+                <div class="rs-pay-kpi-sub">@FormatMonthYearLabel(PolishTimeZone.Today)</div>
             </MudPaper>
         </MudItem>
     </MudGrid>
@@ -190,7 +191,11 @@
     }
     @@media (max-width: 600px) {
         .rs-payments-container { padding-left: 8px !important; padding-right: 8px !important; }
-        .rs-payments-table-wrap .mud-table-cell { white-space: nowrap; }
+        .rs-payments-table-wrap .mud-table-cell {
+            white-space: normal;
+            overflow-wrap: anywhere;
+            padding: 8px 12px !important;
+        }
         .rs-pay-kpi-value { font-size: 1.2rem; }
     }
     [data-theme="dark"] .rs-pay-kpi,
@@ -213,6 +218,15 @@
 
 @code {
     private static readonly CultureInfo PlCulture = new("pl-PL");
+
+    private static string FormatMonthYearLabel(DateTime date)
+    {
+        var monthName = PlCulture.DateTimeFormat.MonthNames[date.Month - 1];
+        if (string.IsNullOrWhiteSpace(monthName))
+            return date.ToString("MM.yyyy", PlCulture);
+
+        return $"{char.ToUpper(monthName[0], PlCulture)}{monthName[1..]} {date.Year}";
+    }
 
     private enum Filter { All, Pending, Overdue, Paid, Cancelled }
 
@@ -334,8 +348,12 @@
         {
             "cash" or "gotówka" => "Gotówka",
             "card" or "karta" => "Karta",
+            "blik" => "BLIK",
             "transfer" or "przelew" => "Przelew",
             "stripe" or "online" => "Online (Stripe)",
+            "voucher" or "voucherpaid" => "Voucher podarunkowy",
+            "voucher+online" => "Voucher + depozyt online",
+            "discountcovered" => "Kod rabatowy (100%)",
             _ => method
         };
     }
@@ -487,6 +505,15 @@
                 $"Oznaczono wypożyczenie {row.RentalId} jako opłacone ({FormatMethod(method)})",
                 actorId,
                 actorName);
+
+            try
+            {
+                await GoogleCalendar.SyncRentalAsync(row.RentalId);
+            }
+            catch
+            {
+                // Synchronizacja kalendarza jest best-effort i nie blokuje oznaczenia wpłaty
+            }
 
             Snackbar.Add($"Wynajem #{row.RentalId.ToString()[..8].ToUpperInvariant()} oznaczony jako opłacony ({FormatMethod(method)}).",
                 MudBlazor.Severity.Success);

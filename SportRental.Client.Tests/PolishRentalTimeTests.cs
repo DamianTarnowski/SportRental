@@ -63,4 +63,15 @@ public class PolishRentalTimeTests
         PolishRentalTime.EarliestStartLocal(now)
             .Should().Be(new DateTime(2026, 7, 10, 12, 3, 0, DateTimeKind.Unspecified));
     }
+
+    [Fact]
+    public void CalculateBillableDays_AutumnDstFallback_CountsOnePolishDayInsteadOfTwo()
+    {
+        // Sobota 2026-10-24 10:00 CEST (08:00 UTC) -> Niedziela 2026-10-25 10:00 CET (09:00 UTC) = 25h w UTC, ale dokładnie 1 doba w Polsce
+        var startUtc = new DateTime(2026, 10, 24, 8, 0, 0, DateTimeKind.Utc);
+        var endUtc = new DateTime(2026, 10, 25, 9, 0, 0, DateTimeKind.Utc);
+
+        (endUtc - startUtc).TotalHours.Should().Be(25.0);
+        PolishRentalTime.CalculateBillableDays(startUtc, endUtc).Should().Be(1);
+    }
 }

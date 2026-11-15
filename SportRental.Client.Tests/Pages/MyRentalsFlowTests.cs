@@ -231,6 +231,46 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
         });
     }
 
+    [Fact]
+    public void MyRentals_DisplaysPolishPromoAndVoucherStatuses_AndDstAwareDailyDuration()
+    {
+        var voucherRental = CreateHourlyRental();
+        voucherRental.RentalType = RentalTypeDto.Daily;
+        voucherRental.HoursRented = null;
+        voucherRental.StartDateUtc = new DateTime(2026, 10, 24, 8, 0, 0, DateTimeKind.Utc);
+        voucherRental.EndDateUtc = new DateTime(2026, 10, 25, 9, 0, 0, DateTimeKind.Utc); // 25h UTC przez zmianę czasu = 1 dzień
+        voucherRental.TotalAmount = 200m;
+        voucherRental.PaidAmount = 200m;
+        voucherRental.DepositAmount = 0m;
+        voucherRental.PaymentStatus = "VoucherPaid";
+        voucherRental.PaymentMethod = "Voucher";
+
+        var promoRental = CreateHourlyRental();
+        promoRental.Id = Guid.NewGuid();
+        promoRental.TenantName = "Snow Point Zakopane";
+        promoRental.RentalType = RentalTypeDto.Daily;
+        promoRental.HoursRented = null;
+        promoRental.TotalAmount = 0m;
+        promoRental.PaidAmount = 0m;
+        promoRental.DepositAmount = 0m;
+        promoRental.PaymentStatus = "DiscountCovered";
+        promoRental.PaymentMethod = "DiscountCovered";
+
+        _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { voucherRental, promoRental });
+
+        var component = Render<MyRentals>();
+
+        component.WaitForAssertion(() =>
+        {
+            var text = component.Markup;
+            text.Should().Contain("Wynajem dzienny · 1 dzień");
+            text.Should().Contain("Opłacono voucherem");
+            text.Should().Contain("Pokryto rabatem (100%)");
+            text.Should().NotContain("VoucherPaid");
+            text.Should().NotContain("DiscountCovered");
+        });
+    }
+
     private static System.Linq.Expressions.Expression<Func<IApiService, Task<List<MyRentalDto>>>> GetMyRentalsCall() =>
         api => api.GetMyRentalsAsync(
             It.IsAny<string?>(),

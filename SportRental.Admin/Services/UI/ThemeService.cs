@@ -103,9 +103,13 @@ namespace SportRental.Admin.Services.UI
             }
         };
 
-        // LightTheme też ma layout/typography — kopiuj tutaj (MudTheme to różne instancje per tryb)
+        // LightTheme i DarkTheme współdzielą obie palety (PaletteLight + PaletteDark),
+        // dzięki czemu MudThemeProvider podczas przełączania IsDarkMode nigdy nie wpada
+        // na domyślny szary motyw MudBlazora (#32333d).
         public ThemeService()
         {
+            LightTheme.PaletteDark = DarkTheme.PaletteDark;
+            DarkTheme.PaletteLight = LightTheme.PaletteLight;
             LightTheme.LayoutProperties = new LayoutProperties
             {
                 DefaultBorderRadius = "8px",

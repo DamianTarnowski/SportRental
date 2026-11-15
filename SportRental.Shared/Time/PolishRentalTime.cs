@@ -78,6 +78,17 @@ public static class PolishRentalTime
     public static DateTime FromUtc(DateTime utc) =>
         TimeZoneInfo.ConvertTimeFromUtc(NormalizeUtc(utc), Zone);
 
+    /// <summary>
+    /// Computes billable daily rental duration using wall-clock timestamps in Europe/Warsaw
+    /// so autumn DST fallback (25 UTC hours between Saturday 10:00 and Sunday 10:00) bills 1 day, not 2.
+    /// </summary>
+    public static int CalculateBillableDays(DateTime startUtc, DateTime endUtc)
+    {
+        var startLocal = FromUtc(startUtc);
+        var endLocal = FromUtc(endUtc);
+        return Math.Max(1, (int)Math.Ceiling((endLocal - startLocal).TotalDays));
+    }
+
     public static bool IsStartSafelyInFuture(
         DateTime startUtc,
         DateTime nowUtc,

@@ -15,7 +15,7 @@
         @* Nagłówek mobilny *@
         <MudPaper Class="rs-page-banner-sm pa-3 mb-2" Elevation="0">
             <div class="d-flex align-center justify-space-between">
-                <MudText Typo="Typo.h6" Style="font-weight: 700;">Kalendarz</MudText>
+                <MudText Typo="Typo.h6" HtmlTag="h1" Style="font-weight: 700;">Kalendarz</MudText>
                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
                                Color="Color.Inherit" 
                                title="Odśwież kalendarz"
@@ -27,6 +27,7 @@
         @* Data picker mobilny *@
         <MudDateRangePicker @bind-DateRange="range" 
                             Label="Zakres dat" 
+                            DateFormat="dd.MM.yyyy"
                             Variant="Variant.Outlined"
                             Margin="Margin.Dense"
                             Class="mb-2" />
@@ -36,13 +37,13 @@
         {
             <div class="d-flex gap-2 mb-2 flex-wrap">
                 <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small">
-                    @grouped.Values.SelectMany(x => x).Count() rezerwacji
+                    @UniqueRentalCount rezerwacji
                 </MudChip>
                 <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">
                     @grouped.Count dni
                 </MudChip>
                 <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">
-                    @grouped.Values.SelectMany(x => x).Select(x => x.CustomerName).Distinct().Count() klientów
+                    @UniqueCustomerCount klientów
                 </MudChip>
             </div>
         }
@@ -111,7 +112,7 @@ else
             <MudStack Row="true" Class="mud-align-center" Spacing="3">
                 <MudIcon Icon="@Icons.Material.Filled.CalendarMonth" Size="Size.Large" />
                 <div>
-                    <MudText Typo="Typo.h4" Style="font-weight: 700;">Kalendarz Rezerwacji</MudText>
+                    <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Kalendarz Rezerwacji</MudText>
                     <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Zarządzaj terminami i rezerwacjami klientów</MudText>
                 </div>
             </MudStack>
@@ -121,7 +122,7 @@ else
         <MudPaper Elevation="0" Outlined="true" Class="pa-3 mb-4" Style="border-radius: 16px;">
             <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
                 @* 3 widoki: dzień / tydzień / miesiąc *@
-                <MudButtonGroup Variant="Variant.Outlined" Color="Color.Primary" OverrideStyles="false">
+                <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
                     <MudButton OnClick="@(() => SetView(ViewMode.Day))"
                                Color="@(_view == ViewMode.Day ? Color.Primary : Color.Default)"
                                Variant="@(_view == ViewMode.Day ? Variant.Filled : Variant.Outlined)"
@@ -140,12 +141,12 @@ else
                                StartIcon="@Icons.Material.Filled.CalendarMonth">
                         Miesiąc
                     </MudButton>
-                </MudButtonGroup>
+                </MudStack>
                 <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" title="Poprzedni okres" aria-label="Poprzedni okres" OnClick="@(() => ShiftRange(-1))" />
                 <MudButton Variant="Variant.Text" OnClick="SetToday">Dzisiaj</MudButton>
                 <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" title="Następny okres" aria-label="Następny okres" OnClick="@(() => ShiftRange(1))" />
                 <MudSpacer />
-                <MudDateRangePicker @bind-DateRange="range" Label="Zakres" Variant="Variant.Outlined" Style="max-width: 320px;" />
+                <MudDateRangePicker @bind-DateRange="range" Label="Zakres" DateFormat="dd.MM.yyyy" Variant="Variant.Outlined" Style="max-width: 320px;" />
                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Primary" title="Odśwież" aria-label="Odśwież" OnClick="Reload" />
             </MudStack>
         </MudPaper>
@@ -158,7 +159,7 @@ else
                     <MudCard Elevation="0" Outlined="true" Style="height: 100%; border-radius: 12px;">
                         <MudCardContent Class="text-center">
                             <MudIcon Icon="@Icons.Material.Filled.EventNote" Color="Color.Primary" Size="Size.Large" />
-                            <MudText Typo="Typo.h4" Color="Color.Primary" Class="mt-2">@grouped.Values.SelectMany(x => x).Count()</MudText>
+                            <MudText Typo="Typo.h4" Color="Color.Primary" Class="mt-2">@UniqueRentalCount</MudText>
                             <MudText Typo="Typo.body2" Color="Color.Default">Łączne rezerwacje</MudText>
                         </MudCardContent>
                     </MudCard>
@@ -176,7 +177,7 @@ else
                     <MudCard Elevation="0" Outlined="true" Style="height: 100%; border-radius: 12px;">
                         <MudCardContent Class="text-center">
                             <MudIcon Icon="@Icons.Material.Filled.People" Color="Color.Info" Size="Size.Large" />
-                            <MudText Typo="Typo.h4" Color="Color.Info" Class="mt-2">@grouped.Values.SelectMany(x => x).Select(x => x.CustomerName).Distinct().Count()</MudText>
+                            <MudText Typo="Typo.h4" Color="Color.Info" Class="mt-2">@UniqueCustomerCount</MudText>
                             <MudText Typo="Typo.body2" Color="Color.Default">Różni klienci</MudText>
                         </MudCardContent>
                     </MudCard>
@@ -185,7 +186,7 @@ else
                     <MudCard Elevation="0" Outlined="true" Style="height: 100%; border-radius: 12px;">
                         <MudCardContent Class="text-center">
                             <MudIcon Icon="@Icons.Material.Filled.Inventory" Color="Color.Warning" Size="Size.Large" />
-                            <MudText Typo="Typo.h4" Color="Color.Warning" Class="mt-2">@grouped.Values.SelectMany(x => x).Sum(x => ExtractItemCount(x.ItemsSummary))</MudText>
+                            <MudText Typo="Typo.h4" Color="Color.Warning" Class="mt-2">@UniqueItemCount</MudText>
                             <MudText Typo="Typo.body2" Color="Color.Default">Łącznie przedmiotów</MudText>
                         </MudCardContent>
                     </MudCard>
@@ -252,7 +253,7 @@ else
                                 <MudStack Row="true" Class="mud-space-between mud-align-center">
                                     <div>
                                         <MudText Typo="Typo.h6" Class="white-text fw-bold">@GetDayName(group.Key)</MudText>
-                                        <MudText Typo="Typo.body2" Class="white-text" Style="opacity: 0.9;">@group.Key.ToString("dd MMMM yyyy")</MudText>
+                                        <MudText Typo="Typo.body2" Class="white-text" Style="opacity: 0.9;">@group.Key.ToString("dd MMMM yyyy", PlCulture)</MudText>
                                     </div>
                                     <MudChip T="string" Color="Color.Default" Size="Size.Small" Style="background-color: rgba(255,255,255,0.2); color: white;">
                                         @group.Value.Count rezerwacji
@@ -421,13 +422,15 @@ else
     private async Task ShiftRange(int dir)
     {
         if (!range.Start.HasValue || !range.End.HasValue) return;
-        var step = _view switch
+        if (_view == ViewMode.Month)
         {
-            ViewMode.Day => 1,
-            ViewMode.Week => 7,
-            ViewMode.Month => 30,
-            _ => 1
-        };
+            var nextMonthStart = new DateTime(range.Start.Value.Year, range.Start.Value.Month, 1).AddMonths(dir);
+            range = new MudBlazor.DateRange(nextMonthStart, nextMonthStart.AddMonths(1).AddDays(-1));
+            await Load();
+            return;
+        }
+
+        var step = _view == ViewMode.Week ? 7 : 1;
         range = new MudBlazor.DateRange(
             range.Start.Value.AddDays(step * dir),
             range.End.Value.AddDays(step * dir));
@@ -450,11 +453,12 @@ else
             }
         };
         await DialogService.ShowAsync<SportRental.Admin.Components.Dialogs.DayDetailDialog>(
-            day.ToString("dddd, dd MMMM yyyy"),
+            day.ToString("dddd, dd MMMM yyyy", PlCulture),
             parameters,
             new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
     }
 
+    private static readonly System.Globalization.CultureInfo PlCulture = new("pl-PL");
     private Guid _cachedTenantId = Guid.Empty;
     
     private async Task<Guid> GetTenantIdAsync()
@@ -501,6 +505,12 @@ else
         await Load();
     }
 
+    private int UniqueRentalCount => grouped.Values.SelectMany(x => x).Select(x => x.RentalId).Distinct().Count();
+    private int UniqueCustomerCount => grouped.Values.SelectMany(x => x).Select(x => x.CustomerId).Distinct().Count();
+    private int UniqueItemCount => grouped.Values.SelectMany(x => x)
+        .GroupBy(x => x.RentalId)
+        .Sum(g => g.First().ItemQuantity);
+
     private async Task Load()
     {
         var tid = _cachedTenantId;
@@ -513,11 +523,12 @@ else
         await using var Db = await DbFactory.CreateTenantDbContextAsync(tid);
 
         var startLocal = (range.Start ?? PolishTimeZone.Today).Date;
-        var endLocal = (range.End ?? startLocal.AddDays(7)).Date.AddDays(1).AddTicks(-1);
+        var endLocalDate = (range.End ?? startLocal.AddDays(7)).Date;
+        var endLocal = endLocalDate.AddDays(1).AddTicks(-1);
         var start = PolishTimeZone.ToUtc(startLocal);
         var end = PolishTimeZone.ToUtc(endLocal);
         var baseQuery = await Db.Rentals.AsNoTracking()
-            .Where(r => r.TenantId == tid && r.EndDateUtc >= start && r.StartDateUtc <= end)
+            .Where(r => r.TenantId == tid && r.Status != RentalStatus.Cancelled && r.EndDateUtc >= start && r.StartDateUtc <= end)
             .Select(r => new { r.Id, r.CustomerId, r.StartDateUtc, r.EndDateUtc })
             .ToListAsync();
 
@@ -530,8 +541,10 @@ else
         var customerIds = baseQuery.Select(b => b.CustomerId).Distinct().ToList();
         var rentalIds = baseQuery.Select(b => b.Id).ToList();
 
+        // Globalny filtr Customer w ApplicationDbContext przepuszcza zarówno klientów lokalnych (c.TenantId == tid),
+        // jak i klientów marketplace (c.TenantId == Guid.Empty) posiadających wynajem w tym tenancie.
         var customerMap = await Db.Customers.AsNoTracking()
-            .Where(c => c.TenantId == tid && customerIds.Contains(c.Id))
+            .Where(c => customerIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, c => new { c.FullName, c.TrustLevel });
 
         var itemsMap = await Db.RentalItems.AsNoTracking()
@@ -539,21 +552,36 @@ else
             .GroupBy(ri => ri.RentalId)
             .ToDictionaryAsync(g => g.Key, g => g.Sum(x => x.Quantity));
 
-        var list = baseQuery.Select(b =>
+        var list = new List<ItemVm>();
+        foreach (var b in baseQuery)
         {
             var c = customerMap.GetValueOrDefault(b.CustomerId);
-            return new ItemVm
+            var rentalStartLocal = b.StartDateUtc.ToPolishTime();
+            var rentalEndLocal = b.EndDateUtc.ToPolishTime();
+            var firstDay = rentalStartLocal.Date < startLocal ? startLocal : rentalStartLocal.Date;
+            var lastDay = rentalEndLocal.Date > endLocalDate ? endLocalDate : rentalEndLocal.Date;
+            var qty = itemsMap.GetValueOrDefault(b.Id, 0);
+
+            for (var d = firstDay; d <= lastDay; d = d.AddDays(1))
             {
-                Day = b.StartDateUtc.ToPolishTime().Date,
-                CustomerName = c?.FullName ?? b.CustomerId.ToString(),
-                CustomerTrustLevel = c?.TrustLevel ?? CustomerTrustLevel.Unverified,
-                StartLocal = b.StartDateUtc.ToPolishTime(),
-                EndLocal = b.EndDateUtc.ToPolishTime(),
-                ItemsSummary = $"{itemsMap.GetValueOrDefault(b.Id, 0)} szt."
-            };
-        }).OrderBy(x => x.Day).ThenBy(x => x.StartLocal).ToList();
+                list.Add(new ItemVm
+                {
+                    RentalId = b.Id,
+                    CustomerId = b.CustomerId,
+                    Day = d,
+                    CustomerName = c?.FullName ?? b.CustomerId.ToString(),
+                    CustomerTrustLevel = c?.TrustLevel ?? CustomerTrustLevel.Unverified,
+                    StartLocal = rentalStartLocal,
+                    EndLocal = rentalEndLocal,
+                    ItemQuantity = qty,
+                    ItemsSummary = $"{qty} szt."
+                });
+            }
+        }
 
         grouped = list
+            .OrderBy(x => x.Day)
+            .ThenBy(x => x.StartLocal)
             .GroupBy(x => x.Day)
             .ToDictionary(g => g.Key, g => g.ToList());
     }
@@ -574,7 +602,7 @@ else
         if (date.Date == today) return "Dzisiaj";
         if (date.Date == today.AddDays(1)) return "Jutro";
         if (date.Date == today.AddDays(-1)) return "Wczoraj";
-        return date.ToString("dddd", new System.Globalization.CultureInfo("pl-PL"));
+        return date.ToString("dddd", PlCulture);
     }
     
     private string GetReservationStyle()
@@ -602,15 +630,6 @@ else
             return $"{Math.Floor(duration.TotalHours)}h {duration.Minutes}min";
         return $"{duration.Minutes}min";
     }
-    
-    private int ExtractItemCount(string itemsSummary)
-    {
-        if (string.IsNullOrEmpty(itemsSummary)) return 0;
-        var parts = itemsSummary.Split(' ');
-        if (parts.Length > 0 && int.TryParse(parts[0], out int count))
-            return count;
-        return 0;
-    }
 
     private static string TrustEmoji(CustomerTrustLevel level) => level switch
     {
@@ -622,11 +641,14 @@ else
 
     private sealed class ItemVm
     {
+        public Guid RentalId { get; set; }
+        public Guid CustomerId { get; set; }
         public DateTime Day { get; set; }
         public string CustomerName { get; set; } = string.Empty;
         public CustomerTrustLevel CustomerTrustLevel { get; set; } = CustomerTrustLevel.Unverified;
         public DateTime StartLocal { get; set; }
         public DateTime EndLocal { get; set; }
+        public int ItemQuantity { get; set; }
         public string ItemsSummary { get; set; } = string.Empty;
     }
 }

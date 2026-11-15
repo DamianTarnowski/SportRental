@@ -17,7 +17,7 @@
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
             <MudIcon Icon="@Icons.Material.Filled.BarChart" Size="Size.Large" />
             <div>
-                <MudText Typo="Typo.h4" Style="font-weight: 700;">Raporty i analityka</MudText>
+                <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Raporty i analityka</MudText>
                 <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
                     Przychody zrealizowane (bez anulowanych), obłożenie sprzętu, najlepsi klienci i skuteczność rezerwacji
                 </MudText>
@@ -27,7 +27,7 @@
 
     <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4" Style="border-radius: 12px;">
         <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
-            <MudDateRangePicker @bind-DateRange="dateRange" Label="Zakres dat" Variant="Variant.Outlined" Style="max-width: 340px;" />
+            <MudDateRangePicker @bind-DateRange="dateRange" Label="Zakres dat" DateFormat="dd.MM.yyyy" Variant="Variant.Outlined" Style="max-width: 340px;" />
             <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Assessment" OnClick="LoadReports">
                 Wygeneruj raporty
             </MudButton>
@@ -46,27 +46,27 @@
                     <MudText Typo="Typo.h6" Class="mb-3">Statystyki ogólne (@dateRange?.Start?.ToString("dd.MM.yyyy") – @dateRange?.End?.ToString("dd.MM.yyyy"))</MudText>
                     <MudGrid>
                         <MudItem xs="6" md="3">
-                            <MudStack Class="mud-align-center">
+                            <MudStack AlignItems="AlignItems.Center" Spacing="1" Class="px-1">
                                 <MudText Typo="Typo.h4" Color="Color.Primary">@reportData.TotalRentals</MudText>
-                                <MudText Typo="Typo.caption">Wynajmów łącznie (@reportData.BillableRentals aktywnych)</MudText>
+                                <MudText Typo="Typo.caption" Align="Align.Center">Wynajmów łącznie (@reportData.BillableRentals aktywnych)</MudText>
                             </MudStack>
                         </MudItem>
                         <MudItem xs="6" md="3">
-                            <MudStack Class="mud-align-center">
+                            <MudStack AlignItems="AlignItems.Center" Spacing="1" Class="px-1">
                                 <MudText Typo="Typo.h4" Color="Color.Success">@reportData.TotalRevenue.Pln()</MudText>
-                                <MudText Typo="Typo.caption">Przychody (bez anulowanych)</MudText>
+                                <MudText Typo="Typo.caption" Align="Align.Center">Przychody (bez anulowanych)</MudText>
                             </MudStack>
                         </MudItem>
                         <MudItem xs="6" md="3">
-                            <MudStack Class="mud-align-center">
+                            <MudStack AlignItems="AlignItems.Center" Spacing="1" Class="px-1">
                                 <MudText Typo="Typo.h4" Color="Color.Info">@reportData.UniqueCustomers</MudText>
-                                <MudText Typo="Typo.caption">Unikalnych klientów</MudText>
+                                <MudText Typo="Typo.caption" Align="Align.Center">Unikalnych klientów</MudText>
                             </MudStack>
                         </MudItem>
                         <MudItem xs="6" md="3">
-                            <MudStack Class="mud-align-center">
+                            <MudStack AlignItems="AlignItems.Center" Spacing="1" Class="px-1">
                                 <MudText Typo="Typo.h4" Color="Color.Warning">@reportData.AverageRentalValue.Pln()</MudText>
-                                <MudText Typo="Typo.caption">Średnia wartość</MudText>
+                                <MudText Typo="Typo.caption" Align="Align.Center">Średnia wartość</MudText>
                             </MudStack>
                         </MudItem>
                     </MudGrid>
@@ -298,13 +298,15 @@
                 dateRange.End.Value.Date,
                 allowCrossTenant: isSuperAdmin);
 
-            rentalsOverTimeLabels = reportData.TimeLabels;
+            var thinnedLabels = ThinAxisLabels(reportData.TimeLabels, maxVisibleLabels: 8);
+
+            rentalsOverTimeLabels = thinnedLabels;
             rentalsOverTimeData =
             [
                 new MudBlazor.ChartSeries { Name = "Wynajmy", Data = reportData.DailyRentalCounts }
             ];
 
-            revenueOverTimeLabels = reportData.TimeLabels;
+            revenueOverTimeLabels = thinnedLabels;
             revenueOverTimeData =
             [
                 new MudBlazor.ChartSeries { Name = "Przychody (zł)", Data = reportData.DailyRevenues }
@@ -346,4 +348,24 @@
         RentalStatus.Cancelled => "Anulowany",
         _ => status.ToString()
     };
+
+    private static string[] ThinAxisLabels(string[] labels, int maxVisibleLabels = 8)
+    {
+        if (labels.Length <= maxVisibleLabels || maxVisibleLabels < 2)
+            return labels;
+
+        var result = new string[labels.Length];
+        var step = (double)(labels.Length - 1) / (maxVisibleLabels - 1);
+        for (int i = 0; i < maxVisibleLabels; i++)
+        {
+            var idx = (int)Math.Round(i * step);
+            if (idx >= 0 && idx < labels.Length)
+                result[idx] = labels[idx];
+        }
+        for (int i = 0; i < result.Length; i++)
+        {
+            result[i] ??= string.Empty;
+        }
+        return result;
+    }
 }
