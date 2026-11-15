@@ -19,7 +19,7 @@
             <MudStack Row="true" Class="mud-align-center" Spacing="3">
                 <MudIcon Icon="@Icons.Material.Filled.Sell" Size="Size.Large" />
                 <div>
-                    <MudText Typo="Typo.h4" Style="font-weight: 700;">Ceny sezonowe</MudText>
+                    <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Ceny sezonowe</MudText>
                     <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
                         Reguły modyfikujące cenę bazową produktu w wybranych okresach (wygrywa najwyższy priorytet)
                     </MudText>
@@ -27,7 +27,8 @@
             </MudStack>
             <MudButton Variant="Variant.Filled" Color="Color.Primary"
                        StartIcon="@Icons.Material.Filled.Add"
-                       OnClick="OpenAddDialog" Class="rounded-lg px-5">
+                       OnClick="OpenAddDialog" Class="rounded-lg px-5"
+                       data-testid="price-rule-add-btn">
                 Nowa reguła
             </MudButton>
         </MudStack>
@@ -46,7 +47,7 @@
     else
     {
         <MudPaper Elevation="0" Outlined="true" Class="mt-3" Style="border-radius: 16px;">
-            <MudTable Items="@_rules" Hover="true" Dense="true" Elevation="0">
+            <MudTable Items="@_rules" Hover="true" Dense="true" Elevation="0" data-testid="price-rules-table">
                 <HeaderContent>
                     <MudTh>Nazwa</MudTh>
                     <MudTh>Produkt</MudTh>
@@ -55,16 +56,16 @@
                     <MudTh>Wartość</MudTh>
                     <MudTh>Priorytet</MudTh>
                     <MudTh>Status</MudTh>
-                    <MudTh></MudTh>
+                    <MudTh>Akcje</MudTh>
                 </HeaderContent>
                 <RowTemplate Context="r">
-                    <MudTd>@r.Name</MudTd>
-                    <MudTd>@(_productNames.TryGetValue(r.ProductId, out var n) ? n : r.ProductId.ToString()[..8])</MudTd>
-                    <MudTd>@r.FromDate.ToString("dd.MM") – @r.ToDate.ToString("dd.MM.yyyy")</MudTd>
-                    <MudTd>@TypeLabel(r.Type)</MudTd>
-                    <MudTd>@FormatValue(r.Type, r.Value)</MudTd>
-                    <MudTd>@r.Priority</MudTd>
-                    <MudTd>
+                    <MudTd DataLabel="Nazwa">@r.Name</MudTd>
+                    <MudTd DataLabel="Produkt">@(_productNames.TryGetValue(r.ProductId, out var n) ? n : r.ProductId.ToString()[..8])</MudTd>
+                    <MudTd DataLabel="Okres">@r.FromDate.ToString("dd.MM") – @r.ToDate.ToString("dd.MM.yyyy")</MudTd>
+                    <MudTd DataLabel="Typ">@TypeLabel(r.Type)</MudTd>
+                    <MudTd DataLabel="Wartość">@FormatValue(r.Type, r.Value)</MudTd>
+                    <MudTd DataLabel="Priorytet">@r.Priority</MudTd>
+                    <MudTd DataLabel="Status">
                         @if (r.IsActive)
                         {
                             <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">aktywna</MudChip>
@@ -74,9 +75,11 @@
                             <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Filled">wyłączona</MudChip>
                         }
                     </MudTd>
-                    <MudTd>
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edytuj regułę" aria-label="Edytuj regułę" OnClick="() => OpenEditDialog(r)" />
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" title="Usuń regułę" aria-label="Usuń regułę" OnClick="() => Delete(r)" />
+                    <MudTd DataLabel="Akcje">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edytuj regułę" aria-label="Edytuj regułę"
+                                       data-testid="@($"price-rule-edit-{r.Id}")" OnClick="() => OpenEditDialog(r)" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" title="Usuń regułę" aria-label="Usuń regułę"
+                                       data-testid="@($"price-rule-delete-{r.Id}")" OnClick="() => Delete(r)" />
                     </MudTd>
                 </RowTemplate>
             </MudTable>
@@ -101,7 +104,7 @@
         try
         {
             var tenantId = TenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (tenantId == null || tenantId.Value == Guid.Empty)
             {
                 Snackbar.Add("Brak kontekstu tenanta.", Severity.Warning);
                 return;
@@ -112,6 +115,7 @@
             _products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
             _productNames = _products.ToDictionary(p => p.Id, p => p.Name);
             _rules = await db.PriceRules
+                .AsNoTracking()
                 .OrderByDescending(r => r.IsActive)
                 .ThenBy(r => r.FromDate)
                 .ToListAsync();
@@ -133,6 +137,7 @@
         {
             ["Rule"] = new PriceRule
             {
+                ProductId = _products.FirstOrDefault()?.Id ?? Guid.Empty,
                 FromDate = DateOnly.FromDateTime(PolishTimeZone.Today),
                 ToDate = DateOnly.FromDateTime(PolishTimeZone.Today.AddMonths(1)),
                 Type = PriceRuleType.Multiplier,
@@ -141,11 +146,14 @@
                 Priority = 10
             },
             ["Products"] = _products,
-            ["IsNew"] = true
+            ["IsNew"] = true,
+            ["OnSavedAsync"] = (Func<Task>)(async () =>
+            {
+                await ReloadAsync();
+                await InvokeAsync(StateHasChanged);
+            })
         };
-        var dialog = await DialogService.ShowAsync<PriceRuleDialog>("Nowa reguła cenowa", parameters);
-        var result = await dialog.Result;
-        if (result is { Canceled: false }) await ReloadAsync();
+        await DialogService.ShowAsync<PriceRuleDialog>("Nowa reguła cenowa", parameters);
     }
 
     private async Task OpenEditDialog(PriceRule rule)
@@ -168,36 +176,43 @@
         {
             ["Rule"] = clone,
             ["Products"] = _products,
-            ["IsNew"] = false
+            ["IsNew"] = false,
+            ["OnSavedAsync"] = (Func<Task>)(async () =>
+            {
+                await ReloadAsync();
+                await InvokeAsync(StateHasChanged);
+            })
         };
-        var dialog = await DialogService.ShowAsync<PriceRuleDialog>("Edycja reguły", parameters);
-        var result = await dialog.Result;
-        if (result is { Canceled: false }) await ReloadAsync();
+        await DialogService.ShowAsync<PriceRuleDialog>("Edycja reguły", parameters);
     }
 
-    private async Task Delete(PriceRule rule)
+    private Task Delete(PriceRule rule)
     {
-        var confirm = await DialogService.ShowMessageBox(
-            "Usuń regułę",
-            $"Czy na pewno usunąć regułę \"{rule.Name}\"?",
-            yesText: "Usuń", cancelText: "Anuluj");
-        if (confirm != true) return;
-
-        try
-        {
-            await using var db = await DbFactory.CreateTenantDbContextAsync(TenantProvider);
-            var tracked = await db.PriceRules.FirstOrDefaultAsync(r => r.Id == rule.Id);
-            if (tracked is null) return;
-            db.PriceRules.Remove(tracked);
-            await db.SaveChangesAsync();
-            Snackbar.Add("Reguła usunięta.", Severity.Success);
-            await ReloadAsync();
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Failed to delete price rule {Id}", rule.Id);
-            Snackbar.Add($"Błąd usuwania: {ex.Message}", Severity.Error);
-        }
+        return DialogService.ShowConfirmDialogAsync(
+            title: "Usuń regułę",
+            message: $"Czy na pewno usunąć regułę \"{rule.Name}\"?",
+            onConfirmAsync: async () =>
+            {
+                try
+                {
+                    await using var db = await DbFactory.CreateTenantDbContextAsync(TenantProvider);
+                    var tracked = await db.PriceRules.FirstOrDefaultAsync(r => r.Id == rule.Id);
+                    if (tracked is null) return;
+                    db.PriceRules.Remove(tracked);
+                    await db.SaveChangesAsync();
+                    Snackbar.Add("Reguła usunięta.", Severity.Success);
+                    await ReloadAsync();
+                    await InvokeAsync(StateHasChanged);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex, "Failed to delete price rule {Id}", rule.Id);
+                    Snackbar.Add($"Błąd usuwania: {ex.Message}", Severity.Error);
+                }
+            },
+            confirmText: "Usuń",
+            cancelText: "Anuluj",
+            confirmColor: Color.Error);
     }
 
     private static string TypeLabel(PriceRuleType t) => t switch

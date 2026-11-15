@@ -55,7 +55,7 @@ namespace SportRental.Admin.Services.Logging
                 var (userId, userGuid) = await ResolveActorAsync();
 
                 using var context = _contextFactory.CreateDbContext();
-                context.SetTenant(tenantId);
+                context.RequireTenant(tenantId.Value);
 
                 var auditLog = new AuditLog
                 {
@@ -101,7 +101,7 @@ namespace SportRental.Admin.Services.Logging
                 }
 
                 using var context = _contextFactory.CreateDbContext();
-                context.SetTenant(tenantId);
+                context.RequireTenant(tenantId);
 
                 var auditLog = new AuditLog
                 {
@@ -136,7 +136,7 @@ namespace SportRental.Admin.Services.Logging
                 var (userId, userGuid) = await ResolveActorAsync();
 
                 using var context = _contextFactory.CreateDbContext();
-                context.SetTenant(tenantId);
+                context.RequireTenant(tenantId.Value);
 
                 var errorLog = new ErrorLog
                 {

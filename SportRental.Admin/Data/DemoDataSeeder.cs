@@ -53,7 +53,7 @@ public class DemoDataSeeder
         }
 
         // Produkty
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
         var products = await EnsureProductsAsync(db, tenantId, cancellationToken);
 
         // Klienci

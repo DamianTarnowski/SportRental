@@ -431,41 +431,43 @@
         }
     }
 
-    private async Task CancelRentalAsync()
+    private Task CancelRentalAsync()
     {
-        if (_rental == null) return;
+        if (_rental == null) return Task.CompletedTask;
 
-        var confirmed = await DialogService.ShowMessageBox(
-            "Potwierdź anulowanie",
-            "Czy na pewno chcesz anulować to wypożyczenie?",
-            yesText: "Tak, anuluj",
-            cancelText: "Nie");
-
-        if (confirmed != true) return;
-
-        _isCancelling = true;
-        try
-        {
-            var success = await Api.CancelRentalAsync(Id);
-            if (success)
+        return DialogService.ShowConfirmDialogAsync(
+            title: "Potwierdź anulowanie",
+            message: "Czy na pewno chcesz anulować to wypożyczenie?",
+            onConfirmAsync: async () =>
             {
-                Snackbar.Add("Wypożyczenie zostało anulowane", Severity.Success);
-                await LoadRentalAsync(); // Odśwież dane
-            }
-            else
-            {
-                Snackbar.Add("Nie udało się anulować wypożyczenia", Severity.Error);
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add("Nie udało się anulować wypożyczenia. Spróbuj ponownie.", Severity.Error);
-            Console.Error.WriteLine($"Rental cancellation failed: {ex.GetType().Name}");
-        }
-        finally
-        {
-            _isCancelling = false;
-        }
+                _isCancelling = true;
+                try
+                {
+                    var success = await Api.CancelRentalAsync(Id);
+                    if (success)
+                    {
+                        Snackbar.Add("Wypożyczenie zostało anulowane", Severity.Success);
+                        await LoadRentalAsync();
+                        await InvokeAsync(StateHasChanged);
+                    }
+                    else
+                    {
+                        Snackbar.Add("Nie udało się anulować wypożyczenia", Severity.Error);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add("Nie udało się anulować wypożyczenia. Spróbuj ponownie.", Severity.Error);
+                    Console.Error.WriteLine($"Rental cancellation failed: {ex.GetType().Name}");
+                }
+                finally
+                {
+                    _isCancelling = false;
+                }
+            },
+            confirmText: "Tak, anuluj",
+            cancelText: "Nie",
+            confirmColor: Color.Error);
     }
 
     private static bool CanReview(MyRentalDto rental) => RentalPresentation.CanReview(rental);
@@ -476,15 +478,15 @@
 
         var parameters = new DialogParameters
         {
-            [nameof(ReviewDialog.RentalId)] = _rental.Id
+            [nameof(ReviewDialog.RentalId)] = _rental.Id,
+            [nameof(ReviewDialog.OnSubmittedAsync)] = (Func<Task>)(async () =>
+            {
+                await LoadRentalAsync();
+                await InvokeAsync(StateHasChanged);
+            })
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
-        var dialog = await DialogService.ShowAsync<ReviewDialog>("Oceń wypożyczenie", parameters, options);
-        var result = await dialog.Result;
-        if (result is { Canceled: false })
-        {
-            await LoadRentalAsync();
-        }
+        await DialogService.ShowAsync<ReviewDialog>("Oceń wypożyczenie", parameters, options);
     }
 
     private Color GetStatusColor(string status)

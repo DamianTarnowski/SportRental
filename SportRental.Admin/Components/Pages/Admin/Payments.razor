@@ -523,40 +523,43 @@
         }
     }
 
-    private async Task RefundPayment(PaymentRow row)
+    private Task RefundPayment(PaymentRow row)
     {
         var refundTargetLabel = row.HasPayment
             ? $"płatność {row.PaidAmount.Pln()}"
             : $"kaucję {row.DepositAmount.Pln()}";
 
-        var confirm = await DialogService.ShowMessageBox(
-            "Zwrot płatności",
-            $"Zwrócić {refundTargetLabel} dla wynajmu #{row.RentalId.ToString()[..8].ToUpperInvariant()}?",
-            yesText: "Zwróć",
-            cancelText: "Anuluj");
-        if (confirm != true) return;
-
-        try
-        {
-            var (_, _, actorId, actorName) = await ResolveCallerAsync();
-            var op = await RentalLifecycle.RefundPaymentAsync(
-                new RentalRefundPaymentCommand(row.TenantId, row.RentalId, actorId, actorName));
-            if (!op.Succeeded)
+        return DialogService.ShowConfirmDialogAsync(
+            title: "Zwrot płatności",
+            message: $"Zwrócić {refundTargetLabel} dla wynajmu #{row.RentalId.ToString()[..8].ToUpperInvariant()}?",
+            onConfirmAsync: async () =>
             {
-                Snackbar.Add(op.ErrorMessage ?? "Nie udało się wykonać zwrotu.", MudBlazor.Severity.Error);
-                return;
-            }
+                try
+                {
+                    var (_, _, actorId, actorName) = await ResolveCallerAsync();
+                    var op = await RentalLifecycle.RefundPaymentAsync(
+                        new RentalRefundPaymentCommand(row.TenantId, row.RentalId, actorId, actorName));
+                    if (!op.Succeeded)
+                    {
+                        Snackbar.Add(op.ErrorMessage ?? "Nie udało się wykonać zwrotu.", MudBlazor.Severity.Error);
+                        return;
+                    }
 
-            Snackbar.Add(
-                op.Refunded
-                    ? "Zwrot płatności w Stripe został zlecony i zaksięgowany."
-                    : "Płatność oznaczona jako zwrócona.",
-                MudBlazor.Severity.Success);
-            await Load();
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"Błąd zwrotu: {ex.Message}", MudBlazor.Severity.Error);
-        }
+                    Snackbar.Add(
+                        op.Refunded
+                            ? "Zwrot płatności w Stripe został zlecony i zaksięgowany."
+                            : "Płatność oznaczona jako zwrócona.",
+                        MudBlazor.Severity.Success);
+                    await Load();
+                    await InvokeAsync(StateHasChanged);
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add($"Błąd zwrotu: {ex.Message}", MudBlazor.Severity.Error);
+                }
+            },
+            confirmText: "Zwróć",
+            cancelText: "Anuluj",
+            confirmColor: Color.Warning);
     }
 }

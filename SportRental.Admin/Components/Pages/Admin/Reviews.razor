@@ -265,42 +265,44 @@
         Snackbar.Add(entity.IsHidden ? "Opinia ukryta." : "Opinia przywrócona.", Severity.Success);
     }
 
-    private async Task DeleteAsync(ReviewRow row)
+    private Task DeleteAsync(ReviewRow row)
     {
-        var confirmed = await DialogService.ShowMessageBox(
-            "Usunąć opinię?",
-            "Tej operacji nie można cofnąć.",
-            yesText: "Usuń",
-            cancelText: "Anuluj");
-
-        if (confirmed != true) return;
-
         var tenantId = _tenantId ?? Guid.Empty;
-        if (tenantId == Guid.Empty) return;
+        if (tenantId == Guid.Empty) return Task.CompletedTask;
 
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.RequireTenant(tenantId);
-        var entity = await db.RentalReviews
-            .FirstOrDefaultAsync(r => r.Id == row.Id && r.TenantId == tenantId);
-        if (entity == null)
-        {
-            Snackbar.Add("Opinia nie znaleziona.", Severity.Warning);
-            return;
-        }
+        return DialogService.ShowConfirmDialogAsync(
+            title: "Usunąć opinię?",
+            message: "Tej operacji nie można cofnąć.",
+            onConfirmAsync: async () =>
+            {
+                await using var db = await DbFactory.CreateDbContextAsync();
+                db.RequireTenant(tenantId);
+                var entity = await db.RentalReviews
+                    .FirstOrDefaultAsync(r => r.Id == row.Id && r.TenantId == tenantId);
+                if (entity == null)
+                {
+                    Snackbar.Add("Opinia nie znaleziona.", Severity.Warning);
+                    return;
+                }
 
-        var itemReviews = await db.RentalItemReviews.IgnoreQueryFilters()
-            .Where(ir => ir.RentalReviewId == entity.Id)
-            .ToListAsync();
-        if (itemReviews.Count > 0)
-        {
-            db.RentalItemReviews.RemoveRange(itemReviews);
-        }
+                var itemReviews = await db.RentalItemReviews.IgnoreQueryFilters()
+                    .Where(ir => ir.RentalReviewId == entity.Id)
+                    .ToListAsync();
+                if (itemReviews.Count > 0)
+                {
+                    db.RentalItemReviews.RemoveRange(itemReviews);
+                }
 
-        db.RentalReviews.Remove(entity);
-        await db.SaveChangesAsync();
+                db.RentalReviews.Remove(entity);
+                await db.SaveChangesAsync();
 
-        _reviews.RemoveAll(x => x.Id == row.Id);
-        Snackbar.Add("Opinia usunięta.", Severity.Success);
+                _reviews.RemoveAll(x => x.Id == row.Id);
+                Snackbar.Add("Opinia usunięta.", Severity.Success);
+                await InvokeAsync(StateHasChanged);
+            },
+            confirmText: "Usuń",
+            cancelText: "Anuluj",
+            confirmColor: Color.Error);
     }
 
     private static Color ColorFor(int score) => score switch

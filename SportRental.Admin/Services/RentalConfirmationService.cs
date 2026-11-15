@@ -112,7 +112,7 @@ public class RentalConfirmationService : IRentalConfirmationService
     public Task<string> CreateConfirmationAsync(Guid rentalId, CancellationToken ct = default)
     {
         var tenantId = _tenantProvider.GetCurrentTenantId();
-        if (tenantId == null)
+        if (tenantId == null || tenantId == Guid.Empty)
             throw new InvalidOperationException("No tenant context available");
 
         return CreateConfirmationForTenantAsync(tenantId.Value, rentalId, ct);
@@ -129,7 +129,7 @@ public class RentalConfirmationService : IRentalConfirmationService
             throw new ArgumentException("Tenant id cannot be empty.", nameof(tenantId));
 
         await using var context = await _contextFactory.CreateDbContextAsync(ct);
-        context.SetTenant(tenantId);
+        context.RequireTenant(tenantId);
 
         var rental = await context.Rentals
             .Include(r => r.Customer)
@@ -202,13 +202,13 @@ public class RentalConfirmationService : IRentalConfirmationService
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(rc => rc.Token == token, ct);
 
-        if (confirmation == null)
+        if (confirmation == null || confirmation.TenantId == Guid.Empty)
         {
             _logger.LogWarning("Confirmation token not found (length={Length})", token?.Length ?? 0);
             return null;
         }
 
-        context.SetTenant(confirmation.TenantId);
+        context.RequireTenant(confirmation.TenantId);
 
         // IgnoreQueryFilters — token już autoryzuje dostęp; bez tego ewentualna
         // rozbieżność tenanta (np. kliknięcie linku po zmianie sesji) daje null.
@@ -273,7 +273,7 @@ public class RentalConfirmationService : IRentalConfirmationService
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(rc => rc.Token == token, ct);
 
-        if (confirmation == null)
+        if (confirmation == null || confirmation.TenantId == Guid.Empty)
             return new ConfirmationResult(false, "Nieprawidłowy link potwierdzenia.");
 
         if (confirmation.IsConfirmed)
@@ -282,7 +282,7 @@ public class RentalConfirmationService : IRentalConfirmationService
         if (confirmation.ExpiresAt < DateTime.UtcNow)
             return new ConfirmationResult(false, "Link potwierdzenia wygasł. Skontaktuj się z wypożyczalnią.");
 
-        context.SetTenant(confirmation.TenantId);
+        context.RequireTenant(confirmation.TenantId);
 
         var rental = await context.Rentals
             .IgnoreQueryFilters()
@@ -347,7 +347,7 @@ public class RentalConfirmationService : IRentalConfirmationService
         Guid rentalId, string token, CancellationToken ct = default)
     {
         var tenantId = _tenantProvider.GetCurrentTenantId();
-        if (tenantId == null)
+        if (tenantId == null || tenantId == Guid.Empty)
             throw new InvalidOperationException("No tenant context available");
 
         return SendConfirmationLinkForTenantAsync(tenantId.Value, rentalId, token, ct);
@@ -366,7 +366,7 @@ public class RentalConfirmationService : IRentalConfirmationService
             throw new ArgumentException("Confirmation token has an invalid format.", nameof(token));
 
         await using var context = await _contextFactory.CreateDbContextAsync(ct);
-        context.SetTenant(tenantId);
+        context.RequireTenant(tenantId);
 
         var rental = await context.Rentals
             .Include(r => r.Customer)
@@ -457,15 +457,21 @@ public class RentalConfirmationService : IRentalConfirmationService
                        <div style='background:#f8f9fa;border:1px solid #dee2e6;border-radius:8px;padding:16px;max-height:300px;overflow-y:auto;font-size:13px;white-space:pre-wrap;'>{System.Net.WebUtility.HtmlEncode(regulationsText)}</div>"
                     : "";
 
-                var htmlBody = $@"<html><body style='font-family:Arial,sans-serif;color:#333;'>
-<h2 style='color:#1976d2;'>Potwierdzenie wynajmu — {encodedCompanyName}</h2>
+                var localStart = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(rental.StartDateUtc);
+                var localEnd = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(rental.EndDateUtc);
+                var periodFormatted = rental.RentalType == RentalType.Hourly
+                    ? $"{localStart:dd.MM.yyyy HH:mm} — {localEnd:dd.MM.yyyy HH:mm}"
+                    : $"{localStart:dd.MM.yyyy} — {localEnd:dd.MM.yyyy}";
+
+                var htmlBody = $@"<html><body style='font-family:Arial,sans-serif;color:#1B2350;'>
+<h2 style='color:#1B2350;'>Potwierdzenie wynajmu — {encodedCompanyName}</h2>
 <p>Dzień dobry <b>{encodedCustomerName}</b>,</p>
 <p>Umowę w formacie PDF wysłaliśmy w osobnej wiadomości. Aby sfinalizować rezerwację, prosimy o potwierdzenie wynajmu przyciskiem &quot;Potwierdź wynajem&quot; na dole tej wiadomości:</p>
 {marketplaceOrderSection}
 
-<h3 style='color:#333;'>📦 Szczegóły wynajmu</h3>
+<h3 style='color:#1B2350;'>📦 Szczegóły wynajmu</h3>
 <table style='border-collapse:collapse;width:100%;max-width:500px;'>
-<tr style='background:#1976d2;color:white;'>
+<tr style='background:#1B2350;color:white;'>
   <th style='padding:8px 12px;text-align:left;'>Produkt</th>
   <th style='padding:8px 12px;text-align:center;'>Ilość</th>
   <th style='padding:8px 12px;text-align:right;'>Kwota</th>
@@ -476,15 +482,15 @@ public class RentalConfirmationService : IRentalConfirmationService
   <td style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>{rental.TotalAmount:N2} zł</td>
 </tr>
 </table>
-<p><b>Okres:</b> {rental.StartDateUtc:dd.MM.yyyy} — {rental.EndDateUtc:dd.MM.yyyy}</p>
+<p><b>Okres:</b> {periodFormatted}</p>
 {(rental.DepositAmount > 0 ? $"<p><b>Kaucja:</b> {rental.DepositAmount:N2} zł</p>" : "")}
 
 {regulationsSection}
 
 <div style='margin-top:24px;'>
-  <a href='{confirmUrl}' style='display:inline-block;background:#1976d2;color:white;padding:14px 32px;text-decoration:none;border-radius:8px;font-size:16px;font-weight:bold;'>✅ Potwierdź wynajem</a>
+  <a href='{confirmUrl}' style='display:inline-block;background:#C83645;color:white;padding:14px 32px;text-decoration:none;border-radius:8px;font-size:16px;font-weight:bold;'>Potwierdź wynajem</a>
 </div>
-<p style='font-size:12px;color:#888;margin-top:16px;'>Link ważny 48 godzin. Klikając &quot;Potwierdź wynajem&quot; akceptujesz warunki regulaminu wypożyczalni.</p>
+<p style='font-size:12px;color:#5A6484;margin-top:16px;'>Link ważny 48 godzin. Klikając &quot;Potwierdź wynajem&quot; akceptujesz warunki regulaminu wypożyczalni.</p>
 <p>Pozdrawiamy,<br>{encodedCompanyName}</p>
 </body></html>";
 
@@ -516,11 +522,11 @@ public class RentalConfirmationService : IRentalConfirmationService
     public async Task<ConfirmationResult> ConfirmByAdminAsync(Guid rentalId, string adminUserName, CancellationToken ct = default)
     {
         var tenantId = _tenantProvider.GetCurrentTenantId();
-        if (tenantId == null)
+        if (tenantId == null || tenantId == Guid.Empty)
             return new ConfirmationResult(false, "Brak kontekstu tenanta.");
 
         await using var context = await _contextFactory.CreateDbContextAsync(ct);
-        context.SetTenant(tenantId);
+        context.RequireTenant(tenantId.Value);
 
         var rental = await context.Rentals
             .Include(r => r.Customer)

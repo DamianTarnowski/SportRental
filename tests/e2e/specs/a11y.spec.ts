@@ -62,6 +62,12 @@ test.describe('Accessibility scans (axe-core WCAG 2.1 AA)', () => {
     { url: '/admin/products', name: 'Products' },
     { url: '/admin/customers', name: 'Customers' },
     { url: '/admin/business-hours', name: 'BusinessHours' },
+    { url: '/admin/employees', name: 'Employees' },
+    { url: '/admin/discount-codes', name: 'DiscountCodes' },
+    { url: '/admin/vouchers', name: 'Vouchers' },
+    { url: '/admin/pricing', name: 'PricingRules' },
+    { url: '/admin/google-calendar', name: 'GoogleCalendar' },
+    { url: '/admin/barcode-scanner', name: 'BarcodeScanner' },
   ];
 
   for (const p of authPages) {

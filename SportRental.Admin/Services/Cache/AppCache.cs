@@ -32,6 +32,8 @@ public class AppCache : IAppCache
 
     public async Task<string?> GetTenantNameAsync(Guid tenantId, CancellationToken ct = default)
     {
+        if (tenantId == Guid.Empty) return null;
+
         var key = $"tenant:name:{tenantId}";
         if (_cache.TryGetValue<string?>(key, out var cached)) return cached;
 
@@ -47,11 +49,13 @@ public class AppCache : IAppCache
 
     public async Task<CompanyInfo?> GetCompanyInfoAsync(Guid tenantId, CancellationToken ct = default)
     {
+        if (tenantId == Guid.Empty) return null;
+
         var key = $"tenant:company:{tenantId}";
         if (_cache.TryGetValue<CompanyInfo?>(key, out var cached)) return cached;
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        db.SetTenant(tenantId);
+        db.RequireTenant(tenantId);
         var company = await db.CompanyInfos.AsNoTracking()
             .FirstOrDefaultAsync(ct);
 

@@ -13,7 +13,7 @@
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
             <MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Large" />
             <div>
-                <MudText Typo="Typo.h4" Style="font-weight: 700;">Postanowienia umowy</MudText>
+                <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Postanowienia umowy</MudText>
                 <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Dostosuj warunki, a RentSpot zadba o profesjonalny układ PDF</MudText>
             </div>
         </MudStack>
@@ -170,16 +170,26 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (TenantId == Guid.Empty)
+        {
+            content = DefaultTemplate();
+            return;
+        }
         await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(TenantId);
+        db.RequireTenant(TenantId);
         var tpl = await db.ContractTemplates.FirstOrDefaultAsync(ct => ct.TenantId == TenantId);
         content = tpl == null ? DefaultTemplate() : tpl.Content;
     }
 
     private async Task Save()
     {
+        if (TenantId == Guid.Empty)
+        {
+            Snackbar.Add("Brak kontekstu wypożyczalni.", MudBlazor.Severity.Warning);
+            return;
+        }
         await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(TenantId);
+        db.RequireTenant(TenantId);
         var tpl = await db.ContractTemplates.FirstOrDefaultAsync(ct => ct.TenantId == TenantId);
         if (tpl == null)
         {

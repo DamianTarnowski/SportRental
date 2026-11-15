@@ -507,8 +507,8 @@ namespace SportRental.Admin.Api
                                 {
                                     Name = $"Zwrotny depozyt — {tenant.TenantName}",
                                     Description = tenant.RentalType == SharedModels.RentalTypeDto.Hourly
-                                        ? $"Rezerwacja godzinowa: {tenant.StartDateUtc:g}–{tenant.EndDateUtc:g}"
-                                        : $"Rezerwacja: {tenant.StartDateUtc:d}–{tenant.EndDateUtc:d}"
+                                        ? $"Rezerwacja godzinowa: {SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(tenant.StartDateUtc):dd.MM.yyyy HH:mm}–{SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(tenant.EndDateUtc):dd.MM.yyyy HH:mm}"
+                                        : $"Rezerwacja: {SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(tenant.StartDateUtc):dd.MM.yyyy}–{SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(tenant.EndDateUtc):dd.MM.yyyy}"
                                 }
                             },
                             Quantity = 1
@@ -663,15 +663,21 @@ namespace SportRental.Admin.Api
 
         }
         
+        private static string SanitizeSmsLog(string? value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return string.Empty;
+
+            var trimmed = value.Length > 160 ? value[..160] : value;
+            return trimmed.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
+        }
+
 #pragma warning disable CS0618 // The whole method is the intentionally retained legacy flow.
         [Obsolete("Legacy SMS reply confirmation endpoints. Use /confirm/{token} link confirmation instead.")]
         private static void MapLegacySmsConfirmationEndpoints(IEndpointRouteBuilder api)
         {
             var sms = api.MapGroup("/sms");
             
-            // Webhook do odbierania przychodzących SMS z SerwerSMS.pl
-            // URL do ustawienia w panelu SerwerSMS: https://sradmin2.azurewebsites.net/api/sms/incoming
-            // Format: ?wiadomosc=#WIADOMOSC#&numer=#NUMER#&data=#DATA#&id=#ID#
             sms.MapGet("/incoming", [AllowAnonymous] async (
                 ISmsConfirmationService confirmationService,
                 ILoggerFactory loggerFactory,
@@ -683,57 +689,7 @@ namespace SportRental.Admin.Api
             {
                 var logger = loggerFactory.CreateLogger("SmsWebhook");
                 logger.LogInformation("Incoming SMS webhook: numer={Numer}, wiadomosc={Wiadomosc}, data={Data}, id={Id}", 
-                    numer, wiadomosc, data, id);
-                
-                if (string.IsNullOrWhiteSpace(numer) || string.IsNullOrWhiteSpace(wiadomosc))
-                {
-                    return Results.Text("OK"); // SerwerSMS wymaga odpowiedzi OK
-                }
-                
-                try
-                {
-                    var result = await confirmationService.ProcessIncomingSmsAsync(numer, wiadomosc, id, ct);
-                    logger.LogInformation("SMS processed: IsProcessed={IsProcessed}, IsConfirmation={IsConfirmation}, RentalId={RentalId}", 
-                        result.IsProcessed, result.IsConfirmation, result.RentalId);
-                }
-                catch (Exception ex)
-                {
-                    logger.LogError(ex, "Error processing incoming SMS from {Numer}", numer);
-                }
-                
-                return Results.Text("OK"); // SerwerSMS wymaga odpowiedzi OK
-            });
-            
-            // Uniwersalny endpoint POST — obsługuje zarówno SerwerSMS.pl jak i SMSAPI.pl
-            // SerwerSMS: phone/numer, text/wiadomosc/message, id/message_id
-            // SMSAPI:    sms_from, sms_text, sms_to, sms_date, username
-            // URL callback w panelu SMSAPI: https://sradmin.azurewebsites.net/api/sms/incoming
-            sms.MapPost("/incoming", [AllowAnonymous] async (
-                ISmsConfirmationService confirmationService,
-                ILoggerFactory loggerFactory,
-                HttpRequest request,
-                CancellationToken ct) =>
-            {
-                var logger = loggerFactory.CreateLogger("SmsWebhook");
-                var form = await request.ReadFormAsync(ct);
-                
-                // SMSAPI.pl format: sms_from, sms_text
-                // SerwerSMS.pl format: phone/numer, text/wiadomosc/message
-                var numer = form["sms_from"].FirstOrDefault() 
-                    ?? form["phone"].FirstOrDefault() 
-                    ?? form["numer"].FirstOrDefault();
-                var wiadomosc = form["sms_text"].FirstOrDefault() 
-                    ?? form["text"].FirstOrDefault() 
-                    ?? form["wiadomosc"].FirstOrDefault() 
-                    ?? form["message"].FirstOrDefault();
-                var id = form["id"].FirstOrDefault() ?? form["message_id"].FirstOrDefault();
-                var smsTo = form["sms_to"].FirstOrDefault();
-                var smsDate = form["sms_date"].FirstOrDefault();
-                var username = form["username"].FirstOrDefault();
-                
-                logger.LogInformation(
-                    "Incoming SMS POST webhook: from={Numer}, text={Wiadomosc}, id={Id}, to={SmsTo}, date={SmsDate}, user={Username}", 
-                    numer, wiadomosc, id, smsTo, smsDate, username);
+                    SanitizeSmsLog(numer), SanitizeSmsLog(wiadomosc), SanitizeSmsLog(data), SanitizeSmsLog(id));
                 
                 if (string.IsNullOrWhiteSpace(numer) || string.IsNullOrWhiteSpace(wiadomosc))
                 {
@@ -748,11 +704,56 @@ namespace SportRental.Admin.Api
                 }
                 catch (Exception ex)
                 {
-                    logger.LogError(ex, "Error processing incoming SMS from {Numer}", numer);
+                    logger.LogError(ex, "Error processing incoming SMS from {Numer}", SanitizeSmsLog(numer));
                 }
                 
                 return Results.Text("OK");
-            });
+            }).RequireRateLimiting("api");
+            
+            sms.MapPost("/incoming", [AllowAnonymous] async (
+                ISmsConfirmationService confirmationService,
+                ILoggerFactory loggerFactory,
+                HttpRequest request,
+                CancellationToken ct) =>
+            {
+                var logger = loggerFactory.CreateLogger("SmsWebhook");
+                var form = await request.ReadFormAsync(ct);
+                
+                var numer = form["sms_from"].FirstOrDefault() 
+                    ?? form["phone"].FirstOrDefault() 
+                    ?? form["numer"].FirstOrDefault();
+                var wiadomosc = form["sms_text"].FirstOrDefault() 
+                    ?? form["text"].FirstOrDefault() 
+                    ?? form["wiadomosc"].FirstOrDefault() 
+                    ?? form["message"].FirstOrDefault();
+                var id = form["id"].FirstOrDefault() ?? form["message_id"].FirstOrDefault();
+                var smsTo = form["sms_to"].FirstOrDefault();
+                var smsDate = form["sms_date"].FirstOrDefault();
+                var username = form["username"].FirstOrDefault();
+                
+                logger.LogInformation(
+                    "Incoming SMS POST webhook: from={Numer}, text={Wiadomosc}, id={Id}, to={SmsTo}, date={SmsDate}, user={Username}", 
+                    SanitizeSmsLog(numer), SanitizeSmsLog(wiadomosc), SanitizeSmsLog(id),
+                    SanitizeSmsLog(smsTo), SanitizeSmsLog(smsDate), SanitizeSmsLog(username));
+                
+                if (string.IsNullOrWhiteSpace(numer) || string.IsNullOrWhiteSpace(wiadomosc))
+                {
+                    return Results.Text("OK");
+                }
+                
+                try
+                {
+                    var result = await confirmationService.ProcessIncomingSmsAsync(numer, wiadomosc, id, ct);
+                    logger.LogInformation("SMS processed: IsProcessed={IsProcessed}, IsConfirmation={IsConfirmation}, RentalId={RentalId}", 
+                        result.IsProcessed, result.IsConfirmation, result.RentalId);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Error processing incoming SMS from {Numer}", SanitizeSmsLog(numer));
+                }
+                
+                return Results.Text("OK");
+            }).RequireRateLimiting("api");
             
             // Endpoint do wysyłania SMS z prośbą o potwierdzenie umowy (dla panelu admina)
             sms.MapPost("/send-confirmation/{rentalId:guid}", [Authorize] async (
@@ -766,11 +767,11 @@ namespace SportRental.Admin.Api
             {
                 var logger = loggerFactory.CreateLogger("SmsWebhook");
                 var tenantId = tenantProvider.GetCurrentTenantId();
-                if (tenantId == null)
+                if (tenantId == null || tenantId == Guid.Empty)
                     return Results.Unauthorized();
                 
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
-                db.SetTenant(tenantId);
+                db.RequireTenant(tenantId.Value);
                 
                 var rental = await db.Rentals
                     .Include(r => r.Customer)

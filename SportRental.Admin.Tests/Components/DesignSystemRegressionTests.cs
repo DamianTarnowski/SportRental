@@ -160,6 +160,117 @@ public sealed class DesignSystemRegressionTests
         violations.Should().BeEmpty("QR codes are disabled in the UI and replaced by Code 128 barcodes");
     }
 
+    [Fact]
+    public void AdminAndClientSources_ContainZeroUncheckedSetTenantCalls()
+    {
+        var repoRoot = FindSolutionRoot();
+        var projectRoots = new[]
+        {
+            Path.Combine(repoRoot, "SportRental.Admin"),
+            Path.Combine(repoRoot, "SportRental.Client"),
+            Path.Combine(repoRoot, "SportRental.Shared")
+        };
+
+        var sourceFiles = projectRoots
+            .SelectMany(root => Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories))
+            .Where(path =>
+            {
+                var ext = Path.GetExtension(path);
+                return (ext.Equals(".cs", StringComparison.OrdinalIgnoreCase)
+                        || ext.Equals(".razor", StringComparison.OrdinalIgnoreCase))
+                       && !IsExcludedBuildOrVendorPath(path);
+            })
+            .ToList();
+        sourceFiles.Should().NotBeEmpty();
+
+        var setTenantPattern = new Regex(
+            "\\.SetTenant\\s*\\(",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        var violations = sourceFiles
+            .SelectMany(path => File.ReadLines(path)
+                .Select((line, idx) => new { Path = path, Line = idx + 1, Text = line }))
+            .Where(entry => setTenantPattern.IsMatch(entry.Text))
+            .Select(entry => $"{Path.GetRelativePath(repoRoot, entry.Path)}:{entry.Line}: {entry.Text.Trim()}")
+            .ToList();
+
+        violations.Should().BeEmpty(
+            "all tenant-scoped DbContext usages in Admin/Client/Shared must call RequireTenant(...) or EnableSystemCrossTenantAccess() instead of SetTenant(...)");
+    }
+
+    [Fact]
+    public void RazorComponents_ContainZeroBlockingShowMessageBoxOrDialogResultAwaits()
+    {
+        var repoRoot = FindSolutionRoot();
+        var projectRoots = new[]
+        {
+            Path.Combine(repoRoot, "SportRental.Admin"),
+            Path.Combine(repoRoot, "SportRental.Client"),
+            Path.Combine(repoRoot, "SportRental.Shared")
+        };
+
+        var razorFiles = projectRoots
+            .SelectMany(root => Directory.EnumerateFiles(root, "*.razor", SearchOption.AllDirectories))
+            .Where(path => !IsExcludedBuildOrVendorPath(path))
+            .ToList();
+        razorFiles.Should().NotBeEmpty();
+
+        var blockingModalPattern = new Regex(
+            "(?:\\.ShowMessageBox\\s*\\(|await\\s+\\(?\\s*[A-Za-z0-9_]+\\.Result\\b)",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        var violations = razorFiles
+            .SelectMany(path => File.ReadLines(path)
+                .Select((line, idx) => new { Path = path, Line = idx + 1, Text = line }))
+            .Where(entry => blockingModalPattern.IsMatch(entry.Text))
+            .Select(entry => $"{Path.GetRelativePath(repoRoot, entry.Path)}:{entry.Line}: {entry.Text.Trim()}")
+            .ToList();
+
+        violations.Should().BeEmpty(
+            "Razor UI handlers must use callback-driven dialogs or ShowConfirmDialogAsync so KombajnBusy never deadlocks on open modals");
+    }
+
+    [Fact]
+    public void RazorComponents_EquipEveryMudAvatarWithAccessibleNameOrAriaHidden()
+    {
+        var repoRoot = FindSolutionRoot();
+        var projectRoots = new[]
+        {
+            Path.Combine(repoRoot, "SportRental.Admin"),
+            Path.Combine(repoRoot, "SportRental.Client"),
+            Path.Combine(repoRoot, "SportRental.Shared")
+        };
+
+        var razorFiles = projectRoots
+            .SelectMany(root => Directory.EnumerateFiles(root, "*.razor", SearchOption.AllDirectories))
+            .Where(path => !IsExcludedBuildOrVendorPath(path))
+            .ToList();
+        razorFiles.Should().NotBeEmpty();
+
+        var mudAvatarTagPattern = new Regex(
+            "<MudAvatar\\b(?<attrs>[^>]*?)(?:>|/>)",
+            RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        var violations = new List<string>();
+        foreach (var path in razorFiles)
+        {
+            var content = File.ReadAllText(path);
+            foreach (Match match in mudAvatarTagPattern.Matches(content))
+            {
+                var attrs = match.Groups["attrs"].Value;
+                if (!attrs.Contains("aria-hidden=", StringComparison.OrdinalIgnoreCase)
+                    && !attrs.Contains("aria-label=", StringComparison.OrdinalIgnoreCase))
+                {
+                    var line = content[..match.Index].Count(ch => ch == '\n') + 1;
+                    violations.Add($"{Path.GetRelativePath(repoRoot, path)}:{line}: {match.Value.Replace('\n', ' ').Trim()}");
+                }
+            }
+        }
+
+        violations.Should().BeEmpty(
+            "every <MudAvatar> (rendered with role='img' in MudBlazor 8) must specify aria-hidden='true' or aria-label for WCAG 2.1 AA compliance");
+    }
+
     private static IEnumerable<string> EnumerateUiSourceFiles(string projectRoot)
     {
         var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

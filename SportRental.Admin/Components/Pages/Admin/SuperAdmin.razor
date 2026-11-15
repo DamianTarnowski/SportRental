@@ -564,26 +564,28 @@
         Snackbar.Add($"Email wysłany ponownie do {invitation.Email}", Severity.Success);
     }
 
-    private async Task DeleteInvitation(TenantInvitation invitation)
+    private Task DeleteInvitation(TenantInvitation invitation)
     {
-        var confirm = await DialogService.ShowMessageBox(
-            "Usuń zaproszenie",
-            $"Czy na pewno chcesz usunąć zaproszenie dla {invitation.Email}?",
-            yesText: "Usuń",
-            cancelText: "Anuluj");
-
-        if (confirm != true) return;
-
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.EnableSystemCrossTenantAccess();
-        var toDelete = await db.TenantInvitations.FindAsync(invitation.Id);
-        if (toDelete != null)
-        {
-            db.TenantInvitations.Remove(toDelete);
-            await db.SaveChangesAsync();
-            await LoadInvitations();
-            Snackbar.Add("Zaproszenie usunięte", Severity.Success);
-        }
+        return DialogService.ShowConfirmDialogAsync(
+            title: "Usuń zaproszenie",
+            message: $"Czy na pewno chcesz usunąć zaproszenie dla {invitation.Email}?",
+            onConfirmAsync: async () =>
+            {
+                await using var db = await DbFactory.CreateDbContextAsync();
+                db.EnableSystemCrossTenantAccess();
+                var toDelete = await db.TenantInvitations.FindAsync(invitation.Id);
+                if (toDelete != null)
+                {
+                    db.TenantInvitations.Remove(toDelete);
+                    await db.SaveChangesAsync();
+                    await LoadInvitations();
+                    Snackbar.Add("Zaproszenie usunięte", Severity.Success);
+                    await InvokeAsync(StateHasChanged);
+                }
+            },
+            confirmText: "Usuń",
+            cancelText: "Anuluj",
+            confirmColor: Color.Error);
     }
 
     private static string GenerateToken()

@@ -41,6 +41,7 @@
     // rzucała NullReferenceException w Close() i blokowała zamknięcie dialogu po submit.
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter, EditorRequired] public Guid RentalId { get; set; }
+    [Parameter] public Func<Task>? OnSubmittedAsync { get; set; }
 
     private int _quality = 8;
     private int _price = 8;
@@ -71,6 +72,10 @@
             }
 
             Snackbar.Add("Dziękujemy za opinię!", Severity.Success);
+            if (OnSubmittedAsync is not null)
+            {
+                await OnSubmittedAsync();
+            }
             MudDialog.Close(DialogResult.Ok(result));
         }
         catch (Exception ex)

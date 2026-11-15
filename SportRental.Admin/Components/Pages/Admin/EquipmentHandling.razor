@@ -26,7 +26,7 @@
         @* Nagłówek mobilny *@
         <MudPaper Class="rs-page-banner-sm pa-3 mb-2" Elevation="0">
             <div class="d-flex align-center justify-space-between">
-                <MudText Typo="Typo.h6" Style="font-weight: 700;">Obsługa sprzętu</MudText>
+                <MudText Typo="Typo.h6" HtmlTag="h1" Style="font-weight: 700;">Obsługa sprzętu</MudText>
                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
                                Color="Color.Inherit" 
                                title="Odśwież"
@@ -194,7 +194,7 @@ else
             <MudStack Row="true" Class="mud-align-center" Spacing="3">
                 <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Large" />
                 <div>
-                    <MudText Typo="Typo.h4" Style="font-weight: 700;">Obsługa sprzętu</MudText>
+                    <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Obsługa sprzętu</MudText>
                     <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Wydawanie i przyjmowanie zwrotów sprzętu</MudText>
                 </div>
             </MudStack>
@@ -569,10 +569,27 @@ else
                 ? await AuthStateTask
                 : await AuthStateProvider.GetAuthenticationStateAsync();
 #pragma warning restore BL0013
-            var user = await UserManager.GetUserAsync(authState.User);
-            _tenantId = user?.TenantId ?? Guid.Empty;
+            var claim = authState.User.FindFirst("tenant-id");
+            if (claim != null && Guid.TryParse(claim.Value, out var claimTenantId) && claimTenantId != Guid.Empty)
+            {
+                _tenantId = claimTenantId;
+            }
+            else
+            {
+                var user = await UserManager.GetUserAsync(authState.User);
+                _tenantId = user?.TenantId ?? Guid.Empty;
+            }
         }
-        db.SetTenant(_tenantId);
+        if (_tenantId == Guid.Empty)
+        {
+            _toIssueRentals = new();
+            _toReturnRentals = new();
+            _historyRentals = new();
+            _toIssueCount = 0;
+            _toReturnCount = 0;
+            return;
+        }
+        db.RequireTenant(_tenantId);
         
         var now = DateTime.UtcNow;
         

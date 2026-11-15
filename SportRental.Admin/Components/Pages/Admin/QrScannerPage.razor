@@ -25,7 +25,7 @@
             <MudStack Row="true" Class="mud-align-center" Spacing="3">
                 <MudIcon Icon="@Icons.Material.Filled.QrCodeScanner" Size="Size.Large" />
                 <div>
-                    <MudText Typo="Typo.h4" Style="font-weight: 700;">Skaner kodów</MudText>
+                    <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Skaner kodów</MudText>
                     <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
                         Wybierz akcję i zeskanuj kod kreskowy sprzętu
                     </MudText>
@@ -247,7 +247,8 @@
         {
             { x => x.Product, product },
             { x => x.QrData, qrData },
-            { x => x.ErrorMessage, errorMessage }
+            { x => x.ErrorMessage, errorMessage },
+            { x => x.OnActionSelectedAsync, action => HandleAction(action, product) }
         };
         var options = new DialogOptions
         {
@@ -255,12 +256,7 @@
             FullWidth = true,
             CloseButton = true
         };
-        var dialog = await DialogService.ShowAsync<QrScanResultDialog>("Wynik skanowania", parameters, options);
-        var result = await dialog.Result;
-        if (result != null && !result.Canceled && result.Data is QrAction action)
-        {
-            await HandleAction(action, product);
-        }
+        await DialogService.ShowAsync<QrScanResultDialog>("Wynik skanowania", parameters, options);
     }
     
     private async Task HandleAction(QrAction action, Product? product)

@@ -1340,16 +1340,25 @@ else
         try
         {
             // Resolve tenant ID asynchronously first (works in both HTTP and SignalR contexts)
-            await GetTenantIdAsync();
+            var tenantId = await GetTenantIdAsync();
+            if (tenantId == Guid.Empty)
+            {
+                products = new();
+                productsDict = new();
+                customers = new();
+                customersDict = new();
+                rentals = new();
+                return;
+            }
             
             await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(CurrentTenantId());
+            Db.RequireTenant(tenantId);
             products = await Db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
             productsDict = products.ToDictionary(p => p.Id, p => p);
             customers = await Db.Customers.AsNoTracking().OrderBy(c => c.FullName).ToListAsync();
             customersDict = customers.ToDictionary(c => c.Id, c => c);
             rentals = await Db.Rentals.Include(r => r.Items).Include(r => r.MarketplaceOrder).AsNoTracking().OrderByDescending(r => r.CreatedAtUtc).Take(200).ToListAsync();
-            var companyInfo = await Db.CompanyInfos.AsNoTracking().FirstOrDefaultAsync(ci => ci.TenantId == CurrentTenantId());
+            var companyInfo = await Db.CompanyInfos.AsNoTracking().FirstOrDefaultAsync(ci => ci.TenantId == tenantId);
             _smsConfirmationEnabled = companyInfo?.SmsConfirmationEnabled == true;
             await UpdateReservedMap();
 
@@ -1425,8 +1434,11 @@ else
             return false;
         }
 
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty) return false;
+
         using var Db = DbFactory.CreateDbContext();
-        Db.SetTenant(CurrentTenantId());
+        Db.RequireTenant(tenantId);
         editModel = new Rental
         {
             Id = r.Id,
@@ -1559,9 +1571,16 @@ else
         
         var (type, id, skuOrCode) = SportRental.Admin.Services.QrCode.SimpleQrCodeGenerator.ParseQrCodeData(qrCode);
         
+        var scanTenantId = CurrentTenantId();
+        if (scanTenantId == Guid.Empty)
+        {
+            Snackbar.Add("Brak kontekstu wypożyczalni.", Severity.Warning);
+            return;
+        }
+
         Product? product = null;
         await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(CurrentTenantId());
+        db.RequireTenant(scanTenantId);
         
         if (id.HasValue)
         {
@@ -1726,8 +1745,14 @@ else
     {
         try
         {
+            var tenantId = CurrentTenantId();
+            if (tenantId == Guid.Empty)
+            {
+                reservedByProduct = new();
+                return;
+            }
             await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(CurrentTenantId());
+            Db.RequireTenant(tenantId);
             var sUtc = (startDate ?? PolishTimeZone.Today).Date;
             var eUtc = (endDate ?? PolishTimeZone.Today.AddDays(1)).Date;
             sUtc = PolishTimeZone.ToUtc(sUtc);
@@ -1774,6 +1799,11 @@ else
             }
 
             var tenantId = CurrentTenantId();
+            if (tenantId == Guid.Empty)
+            {
+                Snackbar.Add("Brak kontekstu wypożyczalni.", MudBlazor.Severity.Warning);
+                return;
+            }
             var sLocal = startDate.Value.Date;
             var eLocal = endDate.Value.Date;
             if (startTime.HasValue) sLocal = sLocal.Add(startTime.Value);
@@ -1905,7 +1935,7 @@ else
             }
 
             await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(tenantId);
+            Db.RequireTenant(tenantId);
             var rentalToSave = await Db.Rentals.SingleAsync(r => r.Id == saveAttempt.SavedId);
             
             var customer = await Db.Customers.FindAsync(rentalToSave.CustomerId);
@@ -2064,8 +2094,11 @@ else
     {
         try
         {
+            var tenantId = CurrentTenantId();
+            if (tenantId == Guid.Empty) return;
+
             await using var Db = await DbFactory.CreateDbContextAsync(ct);
-            Db.SetTenant(CurrentTenantId());
+            Db.RequireTenant(tenantId);
             rentals = await Db.Rentals.Include(r => r.Items).Include(r => r.MarketplaceOrder).AsNoTracking().OrderByDescending(r => r.CreatedAtUtc).Take(200).ToListAsync(ct);
             var companyInfo = await Db.CompanyInfos.AsNoTracking().FirstOrDefaultAsync(ci => ci.TenantId == CurrentTenantId(), ct);
             _smsConfirmationEnabled = companyInfo?.SmsConfirmationEnabled == true;
@@ -2344,8 +2377,11 @@ else
     {
         try
         {
+            var tenantId = CurrentTenantId();
+            if (tenantId == Guid.Empty) return;
+
             await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(CurrentTenantId());
+            Db.RequireTenant(tenantId);
 
             var now = DateTime.UtcNow;
             await Db.Rentals.Where(r => r.Id == rental.Id)
@@ -2384,8 +2420,11 @@ else
     {
         try
         {
+            var tenantId = CurrentTenantId();
+            if (tenantId == Guid.Empty) return;
+
             await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(CurrentTenantId());
+            Db.RequireTenant(tenantId);
 
             // NXRE QA #13: nie pobieraj entities tracked — to powodowało
             // "another instance with same key already tracked" gdy później Update(rental).
@@ -2396,9 +2435,9 @@ else
             var products = await Db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToListAsync();
             var companyInfo = await Db.CompanyInfos.AsNoTracking()
                 .Include(ci => ci.Tenant)
-                .FirstOrDefaultAsync(ci => ci.TenantId == CurrentTenantId());
+                .FirstOrDefaultAsync(ci => ci.TenantId == tenantId);
             var contractTemplate = await Db.ContractTemplates.AsNoTracking()
-                .FirstOrDefaultAsync(t => t.TenantId == CurrentTenantId());
+                .FirstOrDefaultAsync(t => t.TenantId == tenantId);
 
             if (customer == null)
             {
@@ -2438,8 +2477,11 @@ else
     {
         try
         {
+            var tenantId = CurrentTenantId();
+            if (tenantId == Guid.Empty) return;
+
             await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(CurrentTenantId());
+            Db.RequireTenant(tenantId);
             
             var items = await Db.RentalItems.Where(i => i.RentalId == rental.Id).ToListAsync();
             var customer = await Db.Customers.FindAsync(rental.CustomerId);
@@ -2447,9 +2489,9 @@ else
             var products = await Db.Products.Where(p => productIds.Contains(p.Id)).ToListAsync();
             var companyInfo = await Db.CompanyInfos
                 .Include(ci => ci.Tenant)
-                .FirstOrDefaultAsync(ci => ci.TenantId == CurrentTenantId());
+                .FirstOrDefaultAsync(ci => ci.TenantId == tenantId);
             var contractTemplate = await Db.ContractTemplates.AsNoTracking()
-                .FirstOrDefaultAsync(t => t.TenantId == CurrentTenantId());
+                .FirstOrDefaultAsync(t => t.TenantId == tenantId);
             
             if (customer == null)
             {
@@ -2486,8 +2528,11 @@ else
     {
         try
         {
+            var tenantId = CurrentTenantId();
+            if (tenantId == Guid.Empty) return;
+
             await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(CurrentTenantId());
+            Db.RequireTenant(tenantId);
 
             var tracked = await Db.Rentals.FindAsync(rental.Id);
             if (tracked == null)
@@ -2545,6 +2590,9 @@ else
     {
         try
         {
+            var tenantId = CurrentTenantId();
+            if (tenantId == Guid.Empty) return;
+
             var customer = customersDict.GetValueOrDefault(rental.CustomerId);
             if (customer == null || string.IsNullOrWhiteSpace(customer.PhoneNumber))
             {
@@ -2553,10 +2601,10 @@ else
             }
 
             await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(CurrentTenantId());
+            Db.RequireTenant(tenantId);
 
             var companyInfo = await Db.CompanyInfos.AsNoTracking()
-                .FirstOrDefaultAsync(ci => ci.TenantId == CurrentTenantId());
+                .FirstOrDefaultAsync(ci => ci.TenantId == tenantId);
 
             var productIds = rental.Items?.Select(i => i.ProductId).Distinct().ToList() ?? new();
             var productNames = await Db.Products.AsNoTracking()
@@ -2617,93 +2665,93 @@ else
         }
     }
 
-    private async Task Delete(Rental rental)
+    private Task Delete(Rental rental)
     {
         var tenantId = CurrentTenantId();
         if (tenantId == Guid.Empty)
         {
             Snackbar.Add("Brak aktywnego kontekstu wypożyczalni.", MudBlazor.Severity.Warning);
-            return;
+            return Task.CompletedTask;
         }
 
         if (rental.Status == RentalStatus.Active && !rental.ReturnedAtUtc.HasValue)
         {
             Snackbar.Add("Nie można usunąć aktywnego wynajmu z wydanym sprzętem. Najpierw przyjmij zwrot lub anuluj rezerwację.", MudBlazor.Severity.Warning);
-            return;
+            return Task.CompletedTask;
         }
 
-        var confirm = await DialogService.ShowMessageBox(
-            "Usuń wynajem",
-            $"Czy na pewno chcesz trwale usunąć wynajem {GetRentalTitle(rental)}? Operacja jest nieodwracalna.",
-            yesText: "Usuń",
+        return DialogService.ShowConfirmDialogAsync(
+            title: "Usuń wynajem",
+            message: $"Czy na pewno chcesz trwale usunąć wynajem {GetRentalTitle(rental)}? Operacja jest nieodwracalna.",
+            onConfirmAsync: async () =>
+            {
+                try
+                {
+                    await using var Db = await DbFactory.CreateDbContextAsync();
+                    Db.RequireTenant(tenantId);
+
+                    var tracked = await Db.Rentals.FirstOrDefaultAsync(r => r.Id == rental.Id);
+                    if (tracked == null)
+                    {
+                        Snackbar.Add("Wynajem nie istnieje lub został już usunięty", MudBlazor.Severity.Warning);
+                        return;
+                    }
+
+                    if (tracked.Status == RentalStatus.Active && !tracked.ReturnedAtUtc.HasValue)
+                    {
+                        Snackbar.Add("Nie można usunąć aktywnego wynajmu z wydanym sprzętem.", MudBlazor.Severity.Warning);
+                        return;
+                    }
+
+                    if (await Db.Invoices.AnyAsync(i => i.RentalId == rental.Id))
+                    {
+                        Snackbar.Add("Nie można usunąć wynajmu z wystawioną fakturą VAT.", MudBlazor.Severity.Error);
+                        return;
+                    }
+
+                    if (tracked.MarketplaceOrderId.HasValue && IsPaid(tracked))
+                    {
+                        Snackbar.Add("Nie można usunąć opłaconego zamówienia marketplace — użyj anulowania ze zwrotem płatności.", MudBlazor.Severity.Error);
+                        return;
+                    }
+
+                    var itemIds = await Db.RentalItems.Where(i => i.RentalId == rental.Id).Select(i => i.Id).ToListAsync();
+                    if (itemIds.Count > 0)
+                    {
+                        var itemReviews = await Db.RentalItemReviews.IgnoreQueryFilters()
+                            .Where(rir => itemIds.Contains(rir.RentalItemId))
+                            .ToListAsync();
+                        if (itemReviews.Count > 0) Db.RentalItemReviews.RemoveRange(itemReviews);
+                    }
+
+                    Db.RentalReviews.RemoveRange(await Db.RentalReviews.Where(rr => rr.RentalId == rental.Id).ToListAsync());
+                    Db.CustomerReviews.RemoveRange(await Db.CustomerReviews.Where(cr => cr.RentalId == rental.Id).ToListAsync());
+                    Db.RentalReminderDeliveries.RemoveRange(await Db.RentalReminderDeliveries.Where(d => d.RentalId == rental.Id).ToListAsync());
+                    Db.RentalConfirmations.RemoveRange(await Db.RentalConfirmations.Where(c => c.RentalId == rental.Id).ToListAsync());
+                    Db.SmsConfirmations.RemoveRange(await Db.SmsConfirmations.Where(s => s.RentalId == rental.Id).ToListAsync());
+                    Db.GoogleCalendarEvents.RemoveRange(await Db.GoogleCalendarEvents.Where(e => e.RentalId == rental.Id).ToListAsync());
+                    Db.DiscountRedemptions.RemoveRange(await Db.DiscountRedemptions.Where(d => d.RentalId == rental.Id).ToListAsync());
+                    Db.VoucherRedemptions.RemoveRange(await Db.VoucherRedemptions.Where(v => v.RentalId == rental.Id).ToListAsync());
+
+                    var items = await Db.RentalItems.Where(i => i.RentalId == rental.Id).ToListAsync();
+                    Db.RentalItems.RemoveRange(items);
+
+                    Db.Rentals.Remove(tracked);
+                    await Db.SaveChangesAsync();
+
+                    Snackbar.Add("Wynajem został usunięty", MudBlazor.Severity.Success);
+
+                    rentals.RemoveAll(r => r.Id == rental.Id);
+                    await InvokeAsync(StateHasChanged);
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add($"Błąd podczas usuwania wynajmu: {ex.Message}", MudBlazor.Severity.Error);
+                }
+            },
+            confirmText: "Usuń",
             cancelText: "Anuluj",
-            options: new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.ExtraSmall });
-        if (confirm is not true)
-            return;
-
-        try
-        {
-            await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.RequireTenant(tenantId);
-
-            var tracked = await Db.Rentals.FirstOrDefaultAsync(r => r.Id == rental.Id);
-            if (tracked == null)
-            {
-                Snackbar.Add("Wynajem nie istnieje lub został już usunięty", MudBlazor.Severity.Warning);
-                return;
-            }
-
-            if (tracked.Status == RentalStatus.Active && !tracked.ReturnedAtUtc.HasValue)
-            {
-                Snackbar.Add("Nie można usunąć aktywnego wynajmu z wydanym sprzętem.", MudBlazor.Severity.Warning);
-                return;
-            }
-
-            if (await Db.Invoices.AnyAsync(i => i.RentalId == rental.Id))
-            {
-                Snackbar.Add("Nie można usunąć wynajmu z wystawioną fakturą VAT.", MudBlazor.Severity.Error);
-                return;
-            }
-
-            if (tracked.MarketplaceOrderId.HasValue && IsPaid(tracked))
-            {
-                Snackbar.Add("Nie można usunąć opłaconego zamówienia marketplace — użyj anulowania ze zwrotem płatności.", MudBlazor.Severity.Error);
-                return;
-            }
-
-            var itemIds = await Db.RentalItems.Where(i => i.RentalId == rental.Id).Select(i => i.Id).ToListAsync();
-            if (itemIds.Count > 0)
-            {
-                var itemReviews = await Db.RentalItemReviews.IgnoreQueryFilters()
-                    .Where(rir => itemIds.Contains(rir.RentalItemId))
-                    .ToListAsync();
-                if (itemReviews.Count > 0) Db.RentalItemReviews.RemoveRange(itemReviews);
-            }
-
-            Db.RentalReviews.RemoveRange(await Db.RentalReviews.Where(rr => rr.RentalId == rental.Id).ToListAsync());
-            Db.CustomerReviews.RemoveRange(await Db.CustomerReviews.Where(cr => cr.RentalId == rental.Id).ToListAsync());
-            Db.RentalReminderDeliveries.RemoveRange(await Db.RentalReminderDeliveries.Where(d => d.RentalId == rental.Id).ToListAsync());
-            Db.RentalConfirmations.RemoveRange(await Db.RentalConfirmations.Where(c => c.RentalId == rental.Id).ToListAsync());
-            Db.SmsConfirmations.RemoveRange(await Db.SmsConfirmations.Where(s => s.RentalId == rental.Id).ToListAsync());
-            Db.GoogleCalendarEvents.RemoveRange(await Db.GoogleCalendarEvents.Where(e => e.RentalId == rental.Id).ToListAsync());
-            Db.DiscountRedemptions.RemoveRange(await Db.DiscountRedemptions.Where(d => d.RentalId == rental.Id).ToListAsync());
-            Db.VoucherRedemptions.RemoveRange(await Db.VoucherRedemptions.Where(v => v.RentalId == rental.Id).ToListAsync());
-
-            var items = await Db.RentalItems.Where(i => i.RentalId == rental.Id).ToListAsync();
-            Db.RentalItems.RemoveRange(items);
-
-            Db.Rentals.Remove(tracked);
-            await Db.SaveChangesAsync();
-
-            Snackbar.Add("Wynajem został usunięty", MudBlazor.Severity.Success);
-
-            rentals.RemoveAll(r => r.Id == rental.Id);
-            StateHasChanged();
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"Błąd podczas usuwania wynajmu: {ex.Message}", MudBlazor.Severity.Error);
-        }
+            confirmColor: Color.Error);
     }
 
     private void ExtendRental(Rental rental)

@@ -9,9 +9,12 @@
         @if (_created == null)
         {
             <MudStack Spacing="3">
-                <MudNumericField @bind-Value="_balance" Label="Wartość vouchera (PLN)" Required="true" Min="1" Step="50" Format="N2" Variant="Variant.Outlined" />
-                <MudTextField @bind-Value="_toName" Label="Dla kogo (opcjonalnie)" Variant="Variant.Outlined" />
-                <MudTextField @bind-Value="_toEmail" Label="Email odbiorcy (opcjonalnie)" InputType="InputType.Email" Variant="Variant.Outlined" />
+                <MudNumericField @bind-Value="_balance" Label="Wartość vouchera (PLN)" Required="true" Min="1" Step="50" Format="N2" Variant="Variant.Outlined"
+                                 data-testid="voucher-balance-input" />
+                <MudTextField @bind-Value="_toName" Label="Dla kogo (opcjonalnie)" Variant="Variant.Outlined"
+                              data-testid="voucher-recipient-name-input" />
+                <MudTextField @bind-Value="_toEmail" Label="Email odbiorcy (opcjonalnie)" InputType="InputType.Email" Variant="Variant.Outlined"
+                              data-testid="voucher-recipient-email-input" />
                 <MudDatePicker @bind-Date="_expires" Label="Data wygaśnięcia (opcjonalnie)" Variant="Variant.Outlined" />
             </MudStack>
         }
@@ -22,7 +25,7 @@
                     Voucher wygenerowany. Skopiuj kod i przekaż odbiorcy.
                 </MudAlert>
                 <MudPaper Class="pa-4 text-center" Outlined="true" Style="border-radius: 16px; background: var(--surface-brand-tint);">
-                    <MudText Typo="Typo.h5" Style="font-family: 'IBM Plex Mono', monospace; letter-spacing: 0.05em;">
+                    <MudText Typo="Typo.h5" Style="font-family: 'IBM Plex Mono', monospace; letter-spacing: 0.05em;" data-testid="voucher-created-code">
                         @_created.Code
                     </MudText>
                     <MudText Typo="Typo.body1" Class="mt-2" Style="font-weight: 600;">
@@ -35,20 +38,21 @@
     <DialogActions>
         @if (_created == null)
         {
-            <MudButton OnClick="Cancel">Anuluj</MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync" Disabled="@_saving">
+            <MudButton OnClick="Cancel" data-testid="voucher-dialog-cancel">Anuluj</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync" Disabled="@_saving" data-testid="voucher-dialog-generate">
                 @(_saving ? "Generowanie…" : "Wygeneruj")
             </MudButton>
         }
         else
         {
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Close">OK</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Close" data-testid="voucher-dialog-ok">OK</MudButton>
         }
     </DialogActions>
 </MudDialog>
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Func<Task>? OnCreatedAsync { get; set; }
 
     private bool _saving;
     private decimal _balance = 100m;
@@ -65,7 +69,7 @@
             return;
         }
         var tenantId = TenantProvider.GetCurrentTenantId();
-        if (tenantId == null) return;
+        if (tenantId == null || tenantId.Value == Guid.Empty) return;
 
         _saving = true;
         try
@@ -73,6 +77,10 @@
             DateOnly? expires = _expires.HasValue ? DateOnly.FromDateTime(_expires.Value) : null;
             _created = await VoucherSvc.CreateAsync(tenantId.Value, _balance, _toName, _toEmail, expires, null);
             Snackbar.Add("Voucher utworzony.", Severity.Success);
+            if (OnCreatedAsync is not null)
+            {
+                await OnCreatedAsync();
+            }
         }
         catch (Exception ex)
         {

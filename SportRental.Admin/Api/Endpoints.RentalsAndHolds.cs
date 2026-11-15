@@ -326,8 +326,8 @@ namespace SportRental.Admin.Api
                 SportRental.Admin.Services.IVoucherService vouchers,
                 CancellationToken ct) =>
             {
-                if (req == null || string.IsNullOrWhiteSpace(req.Code))
-                    return Results.BadRequest(new { error = "Pusty kod." });
+                if (req == null || string.IsNullOrWhiteSpace(req.Code) || (req.TenantId.HasValue && req.TenantId.Value == Guid.Empty))
+                    return Results.BadRequest(new { error = "Pusty kod lub nieprawidłowy tenant." });
                 var r = await vouchers.ValidateAsync(req.Code, ct, req.TenantId);
                 return Results.Ok(new { isValid = r.IsValid, remainingBalance = r.RemainingBalance, reason = r.Reason });
             }).RequireRateLimiting("api");

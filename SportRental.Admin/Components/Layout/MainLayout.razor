@@ -31,9 +31,9 @@
         try
         {
             var tenantId = TenantProvider.GetCurrentTenantId();
-            if (tenantId is null) return;
+            if (tenantId is null || tenantId.Value == Guid.Empty) return;
             await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(tenantId);
+            db.RequireTenant(tenantId.Value);
             var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId.Value);
             if (tenant is not null)
             {

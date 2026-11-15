@@ -10,16 +10,18 @@
     <DialogContent>
         <MudStack Spacing="3">
             <MudTextField @bind-Value="Code.Code" Label="Kod (UPPERCASE)" Required="true" Variant="Variant.Outlined"
-                          HelperText="Np. LATO2026, PARTNER20, BLACKFRIDAY" />
+                          HelperText="Np. LATO2026, PARTNER20, BLACKFRIDAY" data-testid="discount-code-input" />
 
-            <MudTextField @bind-Value="Code.Description" Label="Opis (opcjonalnie)" Variant="Variant.Outlined" />
+            <MudTextField @bind-Value="Code.Description" Label="Opis (opcjonalnie)" Variant="Variant.Outlined"
+                          data-testid="discount-description-input" />
 
             <MudSelect T="DiscountType" Value="Code.Type" ValueChanged="@(v => Code.Type = v)" Label="Typ" Variant="Variant.Outlined">
                 <MudSelectItem T="DiscountType" Value="@DiscountType.Percentage">Procentowy (10 = -10%)</MudSelectItem>
                 <MudSelectItem T="DiscountType" Value="@DiscountType.FixedAmount">Kwotowy (50 = -50 zł)</MudSelectItem>
             </MudSelect>
 
-            <MudNumericField @bind-Value="Code.Value" Label="@ValueLabel(Code.Type)" Min="0" Step="1" Format="N2" Variant="Variant.Outlined" />
+            <MudNumericField @bind-Value="Code.Value" Label="@ValueLabel(Code.Type)" Min="0" Step="1" Format="N2" Variant="Variant.Outlined"
+                             data-testid="discount-value-input" />
 
             <MudStack Row="true" Spacing="2">
                 <MudDatePicker @bind-Date="_validFrom" Label="Ważny od (opcjonalnie)" Variant="Variant.Outlined" />
@@ -27,7 +29,8 @@
             </MudStack>
 
             <MudStack Row="true" Spacing="2">
-                <MudNumericField @bind-Value="Code.MaxUses" Label="Max użyć (puste = bez limitu)" Min="1" Step="1" Variant="Variant.Outlined" />
+                <MudNumericField @bind-Value="Code.MaxUses" Label="Max użyć (puste = bez limitu)" Min="1" Step="1" Variant="Variant.Outlined"
+                                 data-testid="discount-maxuses-input" />
                 <MudNumericField @bind-Value="Code.MinOrderAmount" Label="Min. kwota zamówienia (PLN)" Min="0" Step="10" Format="N2" Variant="Variant.Outlined" />
             </MudStack>
 
@@ -35,8 +38,8 @@
         </MudStack>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Anuluj</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@_saving">
+        <MudButton OnClick="Cancel" data-testid="discount-dialog-cancel">Anuluj</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@_saving" data-testid="discount-dialog-save">
             @(_saving ? "Zapisywanie…" : (IsNew ? "Utwórz" : "Zapisz"))
         </MudButton>
     </DialogActions>
@@ -46,6 +49,7 @@
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public DiscountCode Code { get; set; } = default!;
     [Parameter] public bool IsNew { get; set; }
+    [Parameter] public Func<Task>? OnSavedAsync { get; set; }
 
     private bool _saving;
     private DateTime? _validFrom;
@@ -93,37 +97,54 @@
         }
 
         var tenantId = TenantProvider.GetCurrentTenantId();
-        if (tenantId == null) return;
+        if (tenantId == null || tenantId.Value == Guid.Empty) return;
 
         _saving = true;
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(tenantId.Value);
+            db.RequireTenant(tenantId.Value);
+
+            var duplicateExists = await db.DiscountCodes.AnyAsync(c => c.Code == Code.Code && c.Id != Code.Id);
+            if (duplicateExists)
+            {
+                Snackbar.Add($"Kod '{Code.Code}' już istnieje dla tej wypożyczalni.", Severity.Warning);
+                return;
+            }
 
             if (IsNew)
             {
                 Code.Id = Guid.NewGuid();
                 Code.TenantId = tenantId.Value;
                 Code.CreatedAtUtc = DateTime.UtcNow;
-
-                var exists = await db.DiscountCodes.AnyAsync(c => c.Code == Code.Code);
-                if (exists)
-                {
-                    Snackbar.Add($"Kod '{Code.Code}' już istnieje dla tej wypożyczalni.", Severity.Warning);
-                    _saving = false;
-                    return;
-                }
                 db.DiscountCodes.Add(Code);
             }
             else
             {
-                db.DiscountCodes.Attach(Code);
-                db.Entry(Code).State = EntityState.Modified;
+                var tracked = await db.DiscountCodes.FirstOrDefaultAsync(c => c.Id == Code.Id);
+                if (tracked is null)
+                {
+                    Snackbar.Add("Nie znaleziono kodu rabatowego.", Severity.Warning);
+                    return;
+                }
+
+                tracked.Code = Code.Code;
+                tracked.Description = Code.Description;
+                tracked.Type = Code.Type;
+                tracked.Value = Code.Value;
+                tracked.ValidFrom = Code.ValidFrom;
+                tracked.ValidTo = Code.ValidTo;
+                tracked.MaxUses = Code.MaxUses;
+                tracked.MinOrderAmount = Code.MinOrderAmount;
+                tracked.IsActive = Code.IsActive;
             }
 
             await db.SaveChangesAsync();
             Snackbar.Add(IsNew ? "Kod utworzony." : "Zapisano.", Severity.Success);
+            if (OnSavedAsync is not null)
+            {
+                await OnSavedAsync();
+            }
             MudDialog.Close(DialogResult.Ok(Code));
         }
         catch (Exception ex)

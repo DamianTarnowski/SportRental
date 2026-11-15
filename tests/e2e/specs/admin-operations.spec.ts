@@ -92,4 +92,118 @@ test.describe.serial('admin-operations', () => {
     expect(csvLines[0]).toBe('Imię i nazwisko;E-mail;Telefon;Adres;Tagi;Data utworzenia');
     expect(csvLines.length).toBeGreaterThanOrEqual(2);
   });
+
+  test('discount-codes-create-edit-and-confirm-delete', async ({ page }) => {
+    await page.goto('/admin/discount-codes', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+
+    const addBtn = page.getByTestId('discount-add-btn');
+    await expect(addBtn).toBeVisible({ timeout: 15_000 });
+    await act(page, () => addBtn.click());
+
+    const dialog = page.locator('.mud-dialog').first();
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+
+    const codeInput = dialog.getByLabel(/Kod \(UPPERCASE\)/i);
+    await codeInput.fill('zima2026');
+    const descInput = dialog.getByLabel(/Opis/i);
+    await descInput.fill('Promocja zimowa E2E');
+    await settle(page).catch(() => {});
+
+    const saveBtn = dialog.getByTestId('discount-dialog-save');
+    await act(page, () => saveBtn.click());
+    await expect(dialog).toBeHidden({ timeout: 10_000 });
+
+    const table = page.getByTestId('discount-codes-table');
+    await expect(table).toBeVisible({ timeout: 10_000 });
+    await expect(table.getByText('ZIMA2026')).toBeVisible();
+    await expect(table.getByText('Promocja zimowa E2E')).toBeVisible();
+
+    const deleteBtn = page.getByTestId('discount-delete-ZIMA2026');
+    await expect(deleteBtn).toBeVisible();
+    await act(page, () => deleteBtn.click());
+
+    const confirmAccept = page.getByTestId('confirm-dialog-accept');
+    await expect(confirmAccept).toBeVisible({ timeout: 10_000 });
+    await act(page, () => confirmAccept.click());
+
+    await expect(page.getByText('ZIMA2026')).toBeHidden({ timeout: 10_000 });
+  });
+
+  test('vouchers-generate-and-confirm-cancel', async ({ page }) => {
+    await page.goto('/admin/vouchers', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+
+    const addBtn = page.getByTestId('voucher-add-btn');
+    await expect(addBtn).toBeVisible({ timeout: 15_000 });
+    await act(page, () => addBtn.click());
+
+    const dialog = page.locator('.mud-dialog').first();
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+
+    const recipientInput = dialog.getByLabel(/Dla kogo/i);
+    await recipientInput.fill('Katarzyna Testowa');
+    await settle(page).catch(() => {});
+
+    const generateBtn = dialog.getByTestId('voucher-dialog-generate');
+    await act(page, () => generateBtn.click());
+
+    const createdCodeLocator = dialog.getByTestId('voucher-created-code');
+    await expect(createdCodeLocator).toBeVisible({ timeout: 10_000 });
+    const voucherCode = (await createdCodeLocator.innerText()).trim();
+    expect(voucherCode).toMatch(/^VCH-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+
+    const okBtn = dialog.getByTestId('voucher-dialog-ok');
+    await act(page, () => okBtn.click());
+    await expect(dialog).toBeHidden({ timeout: 10_000 });
+
+    const table = page.getByTestId('vouchers-table');
+    await expect(table).toBeVisible({ timeout: 10_000 });
+    await expect(table.getByText(voucherCode)).toBeVisible();
+
+    const cancelBtn = page.getByTestId(`voucher-cancel-${voucherCode}`);
+    await expect(cancelBtn).toBeVisible();
+    await act(page, () => cancelBtn.click());
+
+    const confirmAccept = page.getByTestId('confirm-dialog-accept');
+    await expect(confirmAccept).toBeVisible({ timeout: 10_000 });
+    await act(page, () => confirmAccept.click());
+
+    await expect(table.locator('tr', { hasText: voucherCode }).getByText('anulowany')).toBeVisible({ timeout: 10_000 });
+  });
+
+  test('pricing-rules-create-and-confirm-delete', async ({ page }) => {
+    await page.goto('/admin/pricing', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+
+    const addBtn = page.getByTestId('price-rule-add-btn');
+    await expect(addBtn).toBeVisible({ timeout: 15_000 });
+    await act(page, () => addBtn.click());
+
+    const dialog = page.locator('.mud-dialog').first();
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+
+    const nameInput = dialog.getByTestId('price-rule-name-input');
+    await nameInput.fill('Weekend Majowy E2E');
+    await settle(page).catch(() => {});
+
+    const saveBtn = dialog.getByTestId('price-rule-dialog-save');
+    await act(page, () => saveBtn.click());
+    await expect(dialog).toBeHidden({ timeout: 10_000 });
+
+    const table = page.getByTestId('price-rules-table');
+    await expect(table).toBeVisible({ timeout: 10_000 });
+    const ruleRow = table.locator('tr', { hasText: 'Weekend Majowy E2E' });
+    await expect(ruleRow).toBeVisible();
+
+    const deleteBtn = ruleRow.getByRole('button', { name: /Usuń regułę/i });
+    await expect(deleteBtn).toBeVisible();
+    await act(page, () => deleteBtn.click());
+
+    const confirmAccept = page.getByTestId('confirm-dialog-accept');
+    await expect(confirmAccept).toBeVisible({ timeout: 10_000 });
+    await act(page, () => confirmAccept.click());
+
+    await expect(page.getByText('Weekend Majowy E2E')).toBeHidden({ timeout: 10_000 });
+  });
 });
