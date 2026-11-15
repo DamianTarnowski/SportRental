@@ -5,6 +5,7 @@
 @using SportRental.Infrastructure.Domain
 @inject SportRental.Admin.Services.IGoogleCalendarService GCal
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject ISnackbar Snackbar
 @inject ILogger<GoogleCalendarPage> Logger
 
@@ -41,11 +42,25 @@
                 <MudText Typo="Typo.body2" Color="Color.Secondary" Align="Align.Center">
                     Kliknij poniżej, aby zalogować się przez Google i wybrać kalendarz dla synchronizacji wynajmów.
                 </MudText>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
-                           Href="/api/google-calendar/connect"
-                           StartIcon="@Icons.Material.Filled.Link">
-                    Połącz z Google Calendar
-                </MudButton>
+                @if (_isDemo)
+                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="w-100">
+                        W trybie demo zewnętrzna autoryzacja OAuth Google jest wyłączona — wypożyczalnia pokazowa nie wysyła danych poza piaskownicę.
+                    </MudAlert>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
+                               Disabled="true"
+                               StartIcon="@Icons.Material.Filled.Link">
+                        Połącz z Google Calendar
+                    </MudButton>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
+                               Href="/api/google-calendar/connect"
+                               StartIcon="@Icons.Material.Filled.Link">
+                        Połącz z Google Calendar
+                    </MudButton>
+                }
                 <MudText Typo="Typo.caption" Color="Color.Secondary">
                     Wymagany zakres: <code>calendar.events</code> — zapis/edycja wydarzeń.
                 </MudText>
@@ -84,6 +99,7 @@
 
 @code {
     private bool _loading = true;
+    private bool _isDemo;
     private GoogleCalendarConfig? _config;
     private string? _message;
     private Severity _messageSev = Severity.Info;
@@ -100,7 +116,14 @@
         }
         else if (!string.IsNullOrEmpty(Error))
         {
-            _message = $"Błąd połączenia: {Error}";
+            _message = Error switch
+            {
+                "oauth_denied" => "Autoryzacja konta Google została anulowana przez użytkownika.",
+                "missing_refresh_token" => "Konto Google nie zwróciło tokenu odświeżania. Usuń wcześniejsze uprawnienie aplikacji na koncie Google i spróbuj ponownie.",
+                "token_exchange_failed" => "Wymiana kodu autoryzacyjnego Google nie powiodła się. Sprawdź konfigurację OAuth i spróbuj ponownie.",
+                "demo_blocked" => "Integracja Google Calendar jest niedostępna w trybie demo.",
+                _ => "Nie udało się połączyć konta Google Calendar. Spróbuj ponownie."
+            };
             _messageSev = Severity.Error;
         }
         await LoadAsync();
@@ -116,6 +139,15 @@
             {
                 Snackbar.Add("Brak aktywnego kontekstu wypożyczalni.", Severity.Warning);
                 return;
+            }
+            await using (var db = await DbFactory.CreateDbContextAsync())
+            {
+                _isDemo = await db.Tenants
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(t => t.Id == tenantId.Value)
+                    .Select(t => t.IsDemo)
+                    .FirstOrDefaultAsync();
             }
             _config = await GCal.GetConfigAsync(tenantId.Value);
         }

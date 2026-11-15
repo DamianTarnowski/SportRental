@@ -1,131 +1,42 @@
-# SportRental Roadmap
+# SportRental — Roadmapa produktu i architektury
 
-## Status projektu (grudzień 2025)
-- **Panel administracyjny (SportRental.Admin):** ✅ Kompletne moduly CRUD, raporty, upload zdjęć z croppierem, konfiguracja firmy dla umów. ✅ **📱 Responsywne UI mobile-first** (dual UI strategy). ✅ **🌙 Dark mode**. Testy: 290+ scenariusze xUnit/bUnit.
-- **API:** ✅ Hostowane w SportRental.Admin (nie osobny projekt). ✅ Stripe payment intents + webhooks, ✅ Email notifications z PDF, ✅ Multi-tenant.
-- **Klient WASM (SportRental.Client):** ✅ Pełny flow zakupowy, ✅ Stripe Checkout Session, ✅ **📱 Mobile-first UI** z JS interop, ✅ Protected routes, ✅ Account management, ✅ Tailwind CSS, ✅ **🗺️ Mapa Leaflet**.
-- **Media Storage:** ✅ Azure Blob Storage (produkcja) + automatyczne thumbnails (3 rozmiary), ✅ Image optimization (WebP), ✅ Lightbox UI.
-- **Security:** ✅ Azure Key Vault dla WSZYSTKICH sekretów (connection strings, API keys), ✅ DefaultAzureCredential (az login → Managed Identity).
-- **Infra:** .NET 10, PostgreSQL (Azure), Azure Blob Storage, Stripe sandbox, Onet SMTP, SMSAPI.pl, pełna dokumentacja.
+## Aktualny stan platformy (2026 — Production Ready)
 
-## Co zostało zrealizowane (Q4 2025)
-### ✅ Backend i API - COMPLETE
-1. ✅ **JWT/Refresh Tokens** - pełna autoryzacja klientów z rotacją tokenów
-2. ✅ **Stripe Integration** - Payment Intents + Checkout Sessions + Webhooks (sandbox)
-3. ✅ **Email Notifications** - potwierdzenia wynajmu z załącznikami PDF (Onet SMTP)
-4. ✅ **PDF Contracts** - automatyczne generowanie umów z danymi firmy (QuestPDF)
-5. ✅ **Azure Key Vault** - wszystkie sekrety poza kodem (DefaultAzureCredential)
-6. ✅ **Azure Blob Storage** - produkcyjny storage dla mediów z automatycznymi thumbnails
-7. ✅ **Customer Endpoints** - `/api/auth/register`, `/api/auth/login`, `/api/customers`
-8. ✅ **My Rentals** - historia wynajmów dla klienta z filtrowaniem
+- **Zunifikowany host (`.NET 11` Blazor Web App — `SportRental.Admin`):** pojedynczy proces obsługuje strony `Static SSR`, publiczny marketplace w trybie `InteractiveAuto` (`SportRental.Client`), panel partnera w trybie `InteractiveServer` (`/dashboard`, `/admin/*`), huby SignalR (`/hubs/rentals`) oraz wbudowane REST API (`/api/*`).
+- **System projektowy RentSpot DS v2:** Coral `#C83645` + Deep Navy `#1B2350`, pełny tryb jasny i ciemny, responsywne widoki mobilne (`0` poziomego przepełnienia na `390×844`) oraz zweryfikowana dostępność **WCAG 2.1 AA** (`@axe-core/playwright`).
+- **Wielodostępność i bezpieczeństwo:** fail-closed `ApplicationDbContext` (`RequireTenant`), sekrety w **Azure Key Vault** (`DefaultAzureCredential`), ochrona anty-CSRF i nagłówki `ForwardedHeaders`, limity zapytań (`api`, `auth`, `session`, `ai`), odizolowane prywatne dokumenty PDF (`/api/private-files/{token}`), szyfrowane tokeny OAuth (`enc:v1:...`) oraz kody kreskowe **Code 128** (kody QR wyłączone w UI).
+- **Finanse, promocje i integracje:** **Stripe** Checkout Sessions + PaymentIntents + zwroty poza blokadami DB (z ponawianiem `40001`), atomowa i idempotentna numeracja faktur VAT (`FV/{RRRR}/{NNNN}`, indeks unikalny `(TenantId, RentalId)`), sezonowe reguły cenowe (`PriceRule`), kody rabatowe (`DiscountCode`), karty podarunkowe (`Voucher`) z ochroną przed double-spend i księgą sald, powiadomienia SMTP (`MailKit`) i SMS (`SMSAPI.pl` / `SerwerSMS`) z twardą blokadą wyjścia w piaskownicy `Tenant.IsDemo`, synchronizacja **Google Calendar OAuth2**.
+- **AI i jakość (`Ziarno` + `Kombajn`):** asystent czatu i głosu (`gpt-6.1-sol-eu` / `gpt-6-luna-eu`) z per-tenant polityką zapisu (`AiWriteMode.Suggest` vs `AutoExecute`) i pełnym śladem w `AuditLogs`, oraz deterministyczna bramka jakości **Kombajn** (**`912` wymaganych przypadków**: `120` Client + `730` Admin/PostgreSQL 17 + `62` Playwright E2E/WCAG AA).
 
-### ✅ Panel Administracyjny - ENHANCED
-1. ✅ **Image Cropper** - Croppie.js z preview, rotate, zoom (max 8MB)
-2. ✅ **Company Info Config** - panel konfiguracji danych firmy do umów (NIP, adres)
-3. ✅ **Image Optimization** - automatyczne WebP thumbnails (small/medium/large)
-4. ✅ **Lightbox** - pełnoekranowy podgląd zdjęć na kliknięcie
-5. ✅ **📱 Responsywne UI** - dual UI strategy (mobile <768px / desktop)
-6. ✅ **🌙 Dark Mode** - ThemeSwitcher z persystencją w localStorage
-7. ✅ **Responsywne dialogi** - CustomerEdit, CustomerRentals, IssueEquipment, ReturnEquipment
-8. ✅ **Mobile drawer** - nawigacja boczna na urządzeniach mobilnych
+> [!NOTE]
+> CI/CD w GitHub Actions oraz konteneryzacja produkcyjna są świadomie poza zakresem — weryfikacja wykonywana jest przez bramkę `kombajn gate`, a wdrożenie na **Azure App Service (Linux)** odbywa się z czystego lokalnego `main` (`az webapp deploy` / Visual Studio Publish).
 
-### ✅ Frontend Blazor WASM - MOBILE-FIRST
-1. ✅ **📱 Mobile-First UI** - osobne widoki dla mobile/desktop
-2. ✅ **JS Interop Mobile Detection** - wykrywanie rozmiaru ekranu (`mobile-detection.js`)
-3. ✅ **Sticky UI Elements** - sticky headers, bottom summaries
-4. ✅ **Kompaktowe karty** - siatka 2-kolumnowa na mobile
-5. ✅ **Slidable filters** - panel filtrów na mobile
-6. ✅ **🗺️ Mapa Leaflet** - interaktywna mapa wypożyczalni (`/map`)
+---
 
-### ✅ Lokalizacja i Mapa
-1. ✅ **City/Voivodeship** - pola lokalizacji w Product i CompanyInfo
-2. ✅ **API /api/tenants/locations** - endpoint dla mapy
-3. ✅ **Filtrowanie po lokalizacji** - w UI produktów
-4. ✅ **LeafletMap component** - do wyświetlania lokalizacji
+## Zrealizowane kamienie milowe (2025–2026)
 
-## TODO - Pozostałe zadania Q4 2025
-### Backend
-- [ ] Walidacja dostępności w `POST /api/rentals` (konflikty, kolizje holdów)
-- [ ] Rate limiting dla publicznego API
-- [ ] Response caching
-- [ ] Audit trail (tabela `AuditLogs`)
+### ✅ Architektura, dane i bezpieczeństwo
+1. Migracja całego rozwiązania (`6` projektów w `SportRentalHybrid.sln`) na **`.NET 11` (`net11.0`)**, EF Core `10.0.15` i PostgreSQL `17+`.
+2. Konsolidacja frontendu i backendu w natywny **Blazor Web App** (`Static SSR` + `InteractiveAuto` + `InteractiveServer`) z usunięciem wycofanych projektów `MediaStorage` i `Backend`.
+3. Wdrożenie `RentalLifecycleService` centralizującego wydania, zwroty, rozliczenia kaucji/uszkodzeń, anulowania i twarde usuwanie wynajmów ze zwrotem sald promocyjnych.
+4. Pełny dziennik audytowy (`IAuditLogger` → `AuditLogs`), limity zapytań `UseRateLimiter` za reverse proxy oraz twarda izolacja piaskownicy demonstracyjnej (`/Account/Demo`).
 
-### Frontend
-- [ ] Dynamiczny `TenantId` (subdomena lub runtime config)
-- [ ] Monitoring błędów (Application Insights / Sentry)
-- [ ] Multi-language support (i18n)
+### ✅ Sprzedaż, dokumenty i operacje wypożyczalni
+1. Wielotenantowy koszyk, tymczasowe blokady `ReservationHold`, sesje gościa (`/guest-access`) oraz płatności **Stripe Checkout**.
+2. Reguły cen sezonowych (`/admin/pricing`), kody rabatowe (`/admin/discount-codes`) oraz karty podarunkowe (`/admin/vouchers`) spięte end-to-end z wyceną i finalizacją zamówień.
+3. Generowanie umów najmu PDF i faktur VAT (`QuestPDF`), warianty obrazów `w400`/`w800`/`w1280` (`SkiaSharp` MIT) w Azure Blob Storage / `AppDataFileStorage` oraz etykiety **Code 128**.
+4. Integracja `Ziarno` (czat tekstowy, narzędzia domenowe i głos WebRTC Realtime) oraz telemetrii i bramki `Kombajn`.
 
-### Panel administracyjny
-1. Dashboard z danymi tygodniowymi i planem oblozenia (wykorzystanie holdow/rentals).
-2. Konfiguracja powiadomien SMS/Email per tenant (UI + serwisy).
-3. Zadania cykliczne: czyszczenie holdow, archiwizacja dokumentow.
+---
 
-### Operacje i infrastruktura
-1. Przygotowac skrypt seeda danych demo (produkty, klienci, konta admin) do szybkich demo.
+## Plan rozwoju (kolejne etapy)
 
-> CI/CD i konteneryzacja sa swiadomie poza zakresem — build i deploy robimy lokalnie (VS Publish / az webapp deploy).
+### Etap A — Skalowanie operacyjne i obserwowalność chmurowa
+- [ ] Pulpity i alerty operacyjne w Azure Monitor / Application Insights.
+- [ ] Integracja CloudFlare CDN przed kontenerem publicznych wariantów zdjęć w Azure Blob Storage.
+- [ ] Wdrożenie produkcyjnych kluczy Stripe Live (w tym rozliczeń Stripe Connect dla wielu partnerów).
 
-## Plan 2026 (wysoki poziom)
-### Etap 1: MVP Plus (Q1 2026)
-- Uruchomienie koszyka z platnosciami online.
-- Integracja z kalendarzem Google/Microsoft (synchronizacja rezerwacji).
-- Notyfikacje push/web (SignalR lub Azure Notification Hubs).
-
-### Etap 2: MAUI i mobilnosc (Q2 2026)
-- Projekt `SportRental.Maui` oparty o komponenty z `SportRental.Shared`.
-- Funkcje mobilne: skanowanie QR, geolokalizacja punktow odbioru, offline cache.
-- Publikacja w sklepach (Android/iOS) + CI mobilne.
-
-### Etap 3: Skalowanie i analityka (Q3-Q4 2026)
-- Wprowadzenie warstwy caching (Redis) oraz kolejek (Azure Service Bus/ RabbitMQ).
-- Dashboard analityczny (Power BI / custom) + prognozowanie popytu.
-- Wielojezycznosc i wielowalutowosc; biala etykieta dla partnerow.
-
-## Kryteria sukcesu
-| Obszar | Krotki termin (Q4 2025) | Sredni termin (2026) |
-| --- | --- | --- |
-| UX klienta | Pelny flow zamowienia, platnosc online, czytelne powiadomienia | Satysfakcja NPS > 45, retention mobilne > 60% |
-| Technologia | 100% testow przechodzi, coverage > 80%, brak regresji | Monitorowana produkcja, alerty automatyczne, czas reakcji < 2s |
-| Biznes | Minimum 3 tenanci produkcyjni | Ekspansja na kolejne rynki, integracje partnerskie |
-
-## Zadania techniczne (backlog)
-- Rabaty i vouchery w aplikacji klienckiej: odłożone do osobnego etapu. Przed implementacją trzeba ustalić wpływ na cenę najmu i depozyt, łączenie promocji, zakres tenantów oraz zasady zwrotu/anulowania; obecnych ekranów administracyjnych nie traktujemy jeszcze jako gotowego przepływu sprzedażowego.
-- Standalone `SportRental.MediaStorage`: odlozony; aktywna sciezka produkcyjna korzysta z Azure Blob. Wrocic do modulu tylko, jesli pojawi sie potrzeba lokalnego storage.
-- Refaktoryzacja widokow MudBlazor do komponentow czastkowych.
-- Indexy w bazie (produkty, holdy, rentals) + plan VACUUM/analiza.
-- Observability: Serilog + Application Insights, logi strukturalne.
-- Rate limiting oraz response caching w publicznym API.
-- Audit trail dla operacji panelu (domyslnie logowanie do tabeli `AuditLogs`).
-
-## Ryzyka i zaleznosci
-- **.NET 10:** ✅ Wszystkie projekty korzystaja z .NET 10 (net10.0).
-- **Płatności:** ✅ Stripe sandbox wdrożony - przed produkcją wymaga aktywacji production keys.
-- **Media hosting:** ✅ Azure Blob Storage wdrożony - CloudFlare CDN planowany dla Q1 2026.
-- **Email:** ✅ Onet SMTP - wymaga monitorowania limitu wysyłki (może wymagać upgrade planu).
-- **Azure Key Vault:** ⚠️ Krytyczna zależność - każdy developer musi mieć dostęp do Key Vault!
-
-## Obsluga technicznego dlugu
-- Aktualizacje pakietow kwartalnie (MudBlazor, EF Core, FluentAssertions, Azure SDK).
-- Utrzymanie pokrycia testami powyzej 80% (krytyczne obszary: rezerwacje, platnosci, upload plikow).
-- **Azure Key Vault:** Rotacja sekretów co kwartał (szczególnie JWT signing keys, API keys).
-- Monitoring Key Vault access logs - wykrywanie unauthorized attempts.
-- Code reviews z focus na security (never hardcode secrets!).
-
-## Najblizsze kroki (Sprint następny)
-1. **Monitoring & Observability** - Application Insights integration
-2. **Performance Testing** - load tests dla krytycznych endpointów
-3. **CloudFlare CDN** - dla Azure Blob Storage (faster image delivery)
-
-
-- Rozszerzy� samoobs�ug� klient�w o zarz�dzanie holdami i powiadomienia e-mail/SMS o zmianach status�w (po wdro�eniu pe�nej autoryzacji).
-
-## Monitorowanie postepu
-- Tablica kanban (Backlog, In progress, Code Review, Ready for QA, Done).
-- Metryki tygodniowe: liczba PR, pokrycie testow, sredni czas builda, zgloszone bugi.
-- Przeglad roadmapy raz w miesiacu (aktualizacja dokumentu + status).
-
-Zwiekszanie wartosci dla klienta jest nadrzednym celem: kazda funkcja powinna wspierac proces wynajmu od wyszukania sprzetu, przez rezerwacje i platnosc, po zwrot. Dokument ma sluzyc jako odniesienie podczas planowania kolejnych sprintow.
-
-
-
-
+### Etap B — Rozszerzenia biznesowe i wielojęzyczność
+- [ ] Wielojęzyczność interfejsu sklepu (PL / EN / DE / CS dla regionów przygranicznych i kurortów).
+- [ ] Eksport zestawień księgowych i rejestrów VAT (JPK / CSV dla biur rachunkowych).
+- [ ] Aplikacja mobilna dla wydawki terenowej (skaner kodów kreskowych Code 128 i tryb szybkiego wydania/zwrotu).

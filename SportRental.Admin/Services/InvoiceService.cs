@@ -81,50 +81,108 @@ public sealed class InvoiceService : IInvoiceService
 
         var nowUtc = DateTime.UtcNow;
         var year = PolishTimeZone.FromUtc(nowUtc).Year;
-        var nextNumber = await AllocateNextNumberAsync(db, rental.TenantId, year, ct);
-        var invoiceNumber = $"FV/{year}/{nextNumber:D4}";
-
         var gross = rental.TotalAmount;
         var net = Math.Round(gross / (1 + VatRate), 2, MidpointRounding.AwayFromZero);
         var vat = Math.Round(gross - net, 2, MidpointRounding.AwayFromZero);
         var status = RentalGuards.IsRentalPaid(rental) ? InvoiceStatus.Paid : InvoiceStatus.Issued;
 
-        var invoice = new Invoice
+        if (db.Database.IsRelational())
         {
-            Id = Guid.NewGuid(),
-            TenantId = rental.TenantId,
-            RentalId = rentalId,
-            CustomerId = rental.CustomerId,
-            Number = invoiceNumber,
-            IssuedAtUtc = nowUtc,
-            DueAtUtc = nowUtc.AddDays(14),
-            NetAmount = net,
-            VatAmount = vat,
-            GrossAmount = gross,
-            VatRate = VatLabel,
-            Status = status
-        };
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var lockKey = BitConverter.ToInt64(rentalId.ToByteArray(), 0);
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({lockKey})", ct);
 
-        db.Invoices.Add(invoice);
+            var existingInTx = await db.Invoices
+                .FirstOrDefaultAsync(i => i.RentalId == rentalId, ct);
+            if (existingInTx != null)
+            {
+                await tx.CommitAsync(ct);
+                return existingInTx;
+            }
+
+            var nextNumber = await AllocateNextNumberAsync(db, rental.TenantId, year, ct);
+            var invoiceNumber = $"FV/{year}/{nextNumber:D4}";
+
+            var invoice = new Invoice
+            {
+                Id = Guid.NewGuid(),
+                TenantId = rental.TenantId,
+                RentalId = rentalId,
+                CustomerId = rental.CustomerId,
+                Number = invoiceNumber,
+                IssuedAtUtc = nowUtc,
+                DueAtUtc = nowUtc.AddDays(14),
+                NetAmount = net,
+                VatAmount = vat,
+                GrossAmount = gross,
+                VatRate = VatLabel,
+                Status = status
+            };
+
+            db.Invoices.Add(invoice);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                await tx.RollbackAsync(ct);
+                var concurrent = await db.Invoices
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(i => i.RentalId == rentalId, ct);
+                if (concurrent != null)
+                    return concurrent;
+                throw;
+            }
+
+            _logger.LogInformation(
+                "Created invoice {Number} for rental {RentalId} in tenant {TenantId} (gross={Gross}, status={Status})",
+                invoiceNumber, rentalId, rental.TenantId, gross, status);
+
+            return invoice;
+        }
+
+        await InMemoryCounterLock.WaitAsync(ct);
         try
         {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException)
-        {
-            var concurrent = await db.Invoices
-                .AsNoTracking()
+            var existingInMem = await db.Invoices
                 .FirstOrDefaultAsync(i => i.RentalId == rentalId, ct);
-            if (concurrent != null)
-                return concurrent;
-            throw;
+            if (existingInMem != null)
+                return existingInMem;
+
+            var nextNumber = await AllocateNextNumberInlineInMemoryAsync(db, rental.TenantId, year, ct);
+            var invoiceNumber = $"FV/{year}/{nextNumber:D4}";
+
+            var invoice = new Invoice
+            {
+                Id = Guid.NewGuid(),
+                TenantId = rental.TenantId,
+                RentalId = rentalId,
+                CustomerId = rental.CustomerId,
+                Number = invoiceNumber,
+                IssuedAtUtc = nowUtc,
+                DueAtUtc = nowUtc.AddDays(14),
+                NetAmount = net,
+                VatAmount = vat,
+                GrossAmount = gross,
+                VatRate = VatLabel,
+                Status = status
+            };
+
+            db.Invoices.Add(invoice);
+            await db.SaveChangesAsync(ct);
+
+            _logger.LogInformation(
+                "Created invoice {Number} for rental {RentalId} in tenant {TenantId} (gross={Gross}, status={Status})",
+                invoiceNumber, rentalId, rental.TenantId, gross, status);
+
+            return invoice;
         }
-
-        _logger.LogInformation(
-            "Created invoice {Number} for rental {RentalId} in tenant {TenantId} (gross={Gross}, status={Status})",
-            invoiceNumber, rentalId, rental.TenantId, gross, status);
-
-        return invoice;
+        finally
+        {
+            InMemoryCounterLock.Release();
+        }
     }
 
     private static async Task<long> AllocateNextNumberAsync(
@@ -158,36 +216,45 @@ public sealed class InvoiceService : IInvoiceService
         await InMemoryCounterLock.WaitAsync(ct);
         try
         {
-            var counter = await db.InvoiceCounters
-                .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.Year == year, ct);
-            var existingCount = await db.Invoices
-                .IgnoreQueryFilters()
-                .CountAsync(i => i.TenantId == tenantId && i.Number.StartsWith($"FV/{year}/"), ct);
-
-            if (counter == null)
-            {
-                var firstAllocated = Math.Max(1L, existingCount + 1L);
-                counter = new InvoiceCounter
-                {
-                    Id = Guid.NewGuid(),
-                    TenantId = tenantId,
-                    Year = year,
-                    NextNumber = firstAllocated + 1
-                };
-                db.InvoiceCounters.Add(counter);
-                await db.SaveChangesAsync(ct);
-                return firstAllocated;
-            }
-
-            var allocated = Math.Max(counter.NextNumber, existingCount + 1L);
-            counter.NextNumber = allocated + 1;
-            await db.SaveChangesAsync(ct);
-            return allocated;
+            return await AllocateNextNumberInlineInMemoryAsync(db, tenantId, year, ct);
         }
         finally
         {
             InMemoryCounterLock.Release();
         }
+    }
+
+    private static async Task<long> AllocateNextNumberInlineInMemoryAsync(
+        ApplicationDbContext db,
+        Guid tenantId,
+        int year,
+        CancellationToken ct)
+    {
+        var counter = await db.InvoiceCounters
+            .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.Year == year, ct);
+        var existingCount = await db.Invoices
+            .IgnoreQueryFilters()
+            .CountAsync(i => i.TenantId == tenantId && i.Number.StartsWith($"FV/{year}/"), ct);
+
+        if (counter == null)
+        {
+            var firstAllocated = Math.Max(1L, existingCount + 1L);
+            counter = new InvoiceCounter
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                Year = year,
+                NextNumber = firstAllocated + 1
+            };
+            db.InvoiceCounters.Add(counter);
+            await db.SaveChangesAsync(ct);
+            return firstAllocated;
+        }
+
+        var allocated = Math.Max(counter.NextNumber, existingCount + 1L);
+        counter.NextNumber = allocated + 1;
+        await db.SaveChangesAsync(ct);
+        return allocated;
     }
 
     public async Task<Invoice?> GetByIdAsync(Guid invoiceId, Guid? tenantId = null, CancellationToken ct = default)

@@ -1536,6 +1536,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.HasIndex("TenantId", "Number")
                         .IsUnique();
 
+                    b.HasIndex("TenantId", "RentalId")
+                        .IsUnique();
+
                     b.ToTable("Invoices", (string)null);
                 });
 

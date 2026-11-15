@@ -2706,57 +2706,18 @@ else
             {
                 try
                 {
-                    await using var Db = await DbFactory.CreateDbContextAsync();
-                    Db.RequireTenant(tenantId);
+                    var lifecycle = ServiceProvider.GetRequiredService<SportRental.Admin.Services.Rentals.IRentalLifecycleService>();
+                    var deleteRes = await lifecycle.DeleteRentalAsync(
+                        new SportRental.Admin.Services.Rentals.RentalDeleteCommand(tenantId, rental.Id));
 
-                    var tracked = await Db.Rentals.FirstOrDefaultAsync(r => r.Id == rental.Id);
-                    if (tracked == null)
+                    if (!deleteRes.Succeeded)
                     {
-                        Snackbar.Add("Wynajem nie istnieje lub został już usunięty", MudBlazor.Severity.Warning);
+                        var sev = deleteRes.ErrorKind == SportRental.Admin.Services.Rentals.RentalOperationErrorKind.NotFound
+                            ? MudBlazor.Severity.Warning
+                            : MudBlazor.Severity.Error;
+                        Snackbar.Add(deleteRes.ErrorMessage ?? "Nie udało się usunąć wynajmu.", sev);
                         return;
                     }
-
-                    if (tracked.Status == RentalStatus.Active && !tracked.ReturnedAtUtc.HasValue)
-                    {
-                        Snackbar.Add("Nie można usunąć aktywnego wynajmu z wydanym sprzętem.", MudBlazor.Severity.Warning);
-                        return;
-                    }
-
-                    if (await Db.Invoices.AnyAsync(i => i.RentalId == rental.Id))
-                    {
-                        Snackbar.Add("Nie można usunąć wynajmu z wystawioną fakturą VAT.", MudBlazor.Severity.Error);
-                        return;
-                    }
-
-                    if (tracked.MarketplaceOrderId.HasValue && IsPaid(tracked))
-                    {
-                        Snackbar.Add("Nie można usunąć opłaconego zamówienia marketplace — użyj anulowania ze zwrotem płatności.", MudBlazor.Severity.Error);
-                        return;
-                    }
-
-                    var itemIds = await Db.RentalItems.Where(i => i.RentalId == rental.Id).Select(i => i.Id).ToListAsync();
-                    if (itemIds.Count > 0)
-                    {
-                        var itemReviews = await Db.RentalItemReviews.IgnoreQueryFilters()
-                            .Where(rir => itemIds.Contains(rir.RentalItemId))
-                            .ToListAsync();
-                        if (itemReviews.Count > 0) Db.RentalItemReviews.RemoveRange(itemReviews);
-                    }
-
-                    Db.RentalReviews.RemoveRange(await Db.RentalReviews.Where(rr => rr.RentalId == rental.Id).ToListAsync());
-                    Db.CustomerReviews.RemoveRange(await Db.CustomerReviews.Where(cr => cr.RentalId == rental.Id).ToListAsync());
-                    Db.RentalReminderDeliveries.RemoveRange(await Db.RentalReminderDeliveries.Where(d => d.RentalId == rental.Id).ToListAsync());
-                    Db.RentalConfirmations.RemoveRange(await Db.RentalConfirmations.Where(c => c.RentalId == rental.Id).ToListAsync());
-                    Db.SmsConfirmations.RemoveRange(await Db.SmsConfirmations.Where(s => s.RentalId == rental.Id).ToListAsync());
-                    Db.GoogleCalendarEvents.RemoveRange(await Db.GoogleCalendarEvents.Where(e => e.RentalId == rental.Id).ToListAsync());
-                    Db.DiscountRedemptions.RemoveRange(await Db.DiscountRedemptions.Where(d => d.RentalId == rental.Id).ToListAsync());
-                    Db.VoucherRedemptions.RemoveRange(await Db.VoucherRedemptions.Where(v => v.RentalId == rental.Id).ToListAsync());
-
-                    var items = await Db.RentalItems.Where(i => i.RentalId == rental.Id).ToListAsync();
-                    Db.RentalItems.RemoveRange(items);
-
-                    Db.Rentals.Remove(tracked);
-                    await Db.SaveChangesAsync();
 
                     Snackbar.Add("Wynajem został usunięty", MudBlazor.Severity.Success);
 

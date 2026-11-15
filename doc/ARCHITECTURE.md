@@ -30,8 +30,8 @@ Rozwiązanie zawiera dokładnie **6 projektów**:
 | `SportRental.Client` | Komponenty, strony, układy i serwisy klienckie marketplace'u renderowane w trybie `InteractiveAuto` (z pełną parzystością DI na serwerze przez `ServerClientHttpHandler` i w przeglądarce WASM przez `BrowserCredentialsHandler` / `window.srBrowserFetch`). |
 | `SportRental.Infrastructure` | `ApplicationDbContext`, encje domenowe, strażniki izolacji tenantów (`ITenantProvider`, globalne `HasQueryFilter`), migracje EF Core. |
 | `SportRental.Shared` | Współdzielone kontrakty DTO, walidatory, metadane dokumentów prawnych, formatowanie walut/dat oraz reużywalne komponenty Razor. |
-| `SportRental.Admin.Tests` | Testy integracyjne i jednostkowe xUnit dla hosta, API, PostgreSQL 17, `Ziarno`, `Kombajn`, PDF/faktur, płatności i wielodostępności (~700+ testów bez mockowania bazy). |
-| `SportRental.Client.Tests` | Testy komponentów bUnit oraz kontraktów klienckich (~115+ testów). |
+| `SportRental.Admin.Tests` | Testy integracyjne i jednostkowe xUnit dla hosta, API, PostgreSQL 17, `Ziarno`, `Kombajn`, PDF/faktur, płatności i wielodostępności (`730` wymaganych przypadków w bramce bez mockowania bazy). |
+| `SportRental.Client.Tests` | Testy komponentów bUnit oraz kontraktów klienckich (`120` wymaganych przypadków w bramce). |
 
 > [!NOTE]
 > Historyczne katalogi poza `.sln` (`_DEPRECATED_SportRental.Api/`, `SportRental.Api/`, `SportRental.DbTool/`, `DbQuery/`, `TempHasher/`, `SportRental.E2ETests/`, `Sport Rental old project/`) to wycofane prototypy lub narzędzia pomocnicze — nie uczestniczą w kompilacji ani wdrożeniu. Wycofane projekty `MediaStorage` i `Backend` zostały trwale usunięte.

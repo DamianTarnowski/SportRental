@@ -12,8 +12,8 @@ All sensitive data (passwords, API keys, connection strings) are stored securely
 
 ### **1. Prerequisites**
 - Azure CLI installed: https://aka.ms/installazurecliwindows
-- Azure account with access to Key Vault
-- .NET 10 SDK
+- Azure account with access to Key Vault (or local `dotnet user-secrets`)
+- .NET 11 SDK
 
 ### **2. Login to Azure**
 ```bash
@@ -21,9 +21,7 @@ az login --tenant YOUR-TENANT-ID
 ```
 
 ### **3. Configure appsettings.Development.json**
-Copy `appsettings.Development.json.example` to `appsettings.Development.json` in both projects:
-- `SportRental.Admin/appsettings.Development.json`
-- `SportRental.Api/appsettings.Development.json`
+Create `SportRental.Admin/appsettings.Development.json` (git-ignored) or use `dotnet user-secrets`:
 
 Set your Key Vault URL:
 ```json
@@ -39,11 +37,9 @@ Contact the project owner to grant you access:
 - Role: `Key Vault Secrets User` (read-only)
 - Or: `Key Vault Secrets Officer` (read/write)
 
-### **5. Run the application**
+### **5. Run the unified application**
 ```bash
-dotnet run --project SportRental.Admin
-# or
-dotnet run --project SportRental.Api
+dotnet run --project SportRental.Admin --urls "http://localhost:5001"
 ```
 
 The application will automatically:

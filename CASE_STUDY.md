@@ -8,9 +8,9 @@
 
 | Metryka | Wartość |
 |---------|---------|
-| **Stack technologiczny** | .NET 10, Blazor Server + WASM, PostgreSQL |
-| **Liczba projektów w solucji** | 9 projektów |
-| **Testy automatyczne** | ~315 testów automatycznych |
+| **Stack technologiczny** | .NET 11, Blazor Web App (`InteractiveAuto` + `InteractiveServer` + SSR), EF Core 10.0.15, PostgreSQL 17+ |
+| **Liczba projektów w solucji** | 6 projektów (`Admin`, `Client`, `Infrastructure`, `Shared` + 2 projekty testowe) |
+| **Testy automatyczne** | 912+ testów w bramce Kombajn (`730` Admin/Postgres + `120` Client + `62` Playwright E2E/WCAG AA) |
 | **Linie kodu** | ~50,000+ LOC |
 | **Status** | Production Ready |
 
@@ -83,41 +83,34 @@ Zaprojektowałem i zaimplementowałem pełnoprawną platformę SaaS z:
 
 ```
 SportRentalHybrid.sln
-├── SportRental.Admin/           # Blazor Server + API Host
-│   ├── Api/                     # REST Endpoints (Minimal API)
-│   ├── Components/              # UI Components (MudBlazor)
-│   ├── Services/                # Business Logic
-│   │   ├── Contracts/           # PDF Generation (QuestPDF)
-│   │   ├── Email/               # SMTP Notifications
-│   │   ├── Sms/                 # SMS Integration
-│   │   └── Storage/             # Azure Blob Storage
-│   ├── Payments/                # Stripe Integration
-│   └── Hubs/                    # SignalR Hubs
+├── SportRental.Admin/           # Zunifikowany Blazor Web App Host (.NET 11) + REST API + SignalR
+│   ├── Api/                     # Endpointy REST Minimal API (/api/*)
+│   ├── Components/              # Panel Partnera (InteractiveServer) + strony Static SSR
+│   ├── Services/                # Logika domenowa (RentalLifecycleService, InvoiceService, Ziarno AI)
+│   │   ├── Contracts/           # Generowanie umów i faktur PDF (QuestPDF)
+│   │   ├── Email/               # Powiadomienia SMTP (MailKit + ochrona Demo)
+│   │   ├── Sms/                 # Integracja SMSAPI.pl / SerwerSMS
+│   │   └── Storage/             # Azure Blob Storage / AppDataFileStorage + SkiaSharp
+│   ├── Payments/                # Integracja Stripe Checkout & PaymentIntents
+│   └── Hubs/                    # Huby SignalR z weryfikacją tenanta
 │
-├── SportRental.Client/          # Blazor WebAssembly
-│   ├── Pages/                   # Public Pages
-│   ├── Components/              # Reusable UI
-│   ├── Services/                # API Clients
-│   └── wwwroot/                 # TailwindCSS Assets
+├── SportRental.Client/          # Marketplace klienta (InteractiveAuto: Server + WebAssembly)
+│   ├── Pages/                   # Strony katalogu, koszyka, mapy, zamówień i konta
+│   ├── Components/              # Komponenty UI (RentSpot Design System v2)
+│   ├── Services/                # Klienci HTTP z parzystością Server/WASM
+│   └── wwwroot/                 # Zasoby statyczne i TailwindCSS
 │
-├── SportRental.Infrastructure/  # Data Layer
-│   ├── Domain/                  # Entity Models
-│   ├── Migrations/              # EF Core Migrations
-│   └── Tenancy/                 # Multi-tenant Logic
+├── SportRental.Infrastructure/  # Warstwa danych (EF Core 10.0.15 + Npgsql 10.0.2)
+│   ├── Domain/                  # Encje domenowe
+│   ├── Migrations/              # Migracje PostgreSQL
+│   └── Tenancy/                 # Fail-closed izolacja wielodostępności (RequireTenant)
 │
-├── SportRental.Shared/          # Shared Library
-│   ├── Models/                  # DTOs
-│   ├── Services/                # Shared HTTP Clients
-│   └── Components/              # Shared UI Components
+├── SportRental.Shared/          # Współdzielone kontrakty DTO, metadane prawne i komponenty Razor
 │
-├── SportRental.Api/             # (Prepared for future scaling)
-├── SportRental.MediaStorage/    # (Prepared for self-hosted files)
-│
-└── Tests/
-    ├── SportRental.Admin.Tests/     # 303 tests (xUnit, w solucji)
-    ├── SportRental.Client.Tests/    # 6 tests (xUnit, w solucji)
-    ├── SportRental.MediaStorage.Tests/  # 6 tests (xUnit, w solucji)
-    └── SportRental.E2ETests/        # 52 testów NUnit + Playwright (uruchamiane osobno)
+└── Tests & Quality Gate/
+    ├── SportRental.Admin.Tests/     # 730+ testów xUnit (prawdziwy PostgreSQL 17, API, Ziarno, Kombajn)
+    ├── SportRental.Client.Tests/    # 120 testów bUnit i kontraktów UI
+    └── tests/e2e/                   # 62 specyfikacje Playwright + axe-core WCAG 2.1 AA (kombajn.toml)
 ```
 
 ---

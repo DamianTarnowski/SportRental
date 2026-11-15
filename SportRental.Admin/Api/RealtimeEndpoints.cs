@@ -100,17 +100,37 @@ public static class RealtimeEndpoints
             string name,
             HttpRequest request,
             ChatToolHandler toolHandler,
+            IDbContextFactory<ApplicationDbContext> dbFactory,
             ClaimsPrincipal user,
             ILogger<Program> logger,
             CancellationToken ct) =>
         {
+            const int MaxArgsChars = 65_536;
+
             var (tenantId, userId, email, role) = ResolveUser(user);
             if (tenantId == Guid.Empty)
                 return Results.Forbid();
 
+            if (await IsDemoTenantAsync(dbFactory, tenantId, ct))
+                return Results.Problem("Sesje głosowe AI są wyłączone w piaskownicy demonstracyjnej.", statusCode: StatusCodes.Status403Forbidden);
+
+            if (request.ContentLength is > MaxArgsChars * 4)
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+
             string argsJson;
             using (var reader = new StreamReader(request.Body))
-                argsJson = await reader.ReadToEndAsync(ct);
+            {
+                var buffer = new char[4096];
+                var sb = new System.Text.StringBuilder();
+                int read;
+                while ((read = await reader.ReadAsync(buffer.AsMemory(), ct)) > 0)
+                {
+                    if (sb.Length + read > MaxArgsChars)
+                        return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+                    sb.Append(buffer, 0, read);
+                }
+                argsJson = sb.ToString();
+            }
             if (string.IsNullOrWhiteSpace(argsJson))
                 argsJson = "{}";
 
