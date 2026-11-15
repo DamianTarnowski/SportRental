@@ -59,16 +59,16 @@
                         <MudText Style="font-family: 'IBM Plex Mono', monospace; font-size: 0.85rem;">@v.Code</MudText>
                     </MudTd>
                     <MudTd DataLabel="Dla kogo">
-                        @(v.IssuedToName ?? "—")
+                        <span class="d-block">@(v.IssuedToName ?? "—")</span>
                         @if (!string.IsNullOrWhiteSpace(v.IssuedToEmail))
                         {
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">@v.IssuedToEmail</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">@v.IssuedToEmail</MudText>
                         }
                     </MudTd>
                     <MudTd DataLabel="Saldo początkowe">@v.InitialBalance.Pln()</MudTd>
                     <MudTd DataLabel="Saldo pozostałe">
-                        <MudText Color="@(v.RemainingBalance > 0 ? Color.Primary : Color.Secondary)"
-                                 Style="@(v.RemainingBalance > 0 ? "font-weight: 600;" : "")">
+                        <MudText Class="@(v.RemainingBalance > 0 ? "rs-voucher-balance-positive" : "")"
+                                 Color="@(v.RemainingBalance > 0 ? Color.Default : Color.Secondary)">
                             @v.RemainingBalance.Pln()
                         </MudText>
                     </MudTd>

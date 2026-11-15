@@ -38,13 +38,30 @@
     <link rel="alternate icon" type="image/png" href="favicon.png" />
     <script>
         window.__rsOfflineTiles = @((Configuration.GetValue<bool>("Kombajn:OfflineMapTiles") || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KOMBAJN_RUN_ID"))) ? "true" : "false");
+        window.rsApplyTheme = function (dark) {
+            try {
+                var root = document.documentElement;
+                if (dark) {
+                    root.setAttribute('data-theme', 'dark');
+                    root.classList.add('mud-theme-dark');
+                    if (document.body) {
+                        document.body.setAttribute('data-theme', 'dark');
+                        document.body.classList.add('mud-theme-dark');
+                    }
+                } else {
+                    root.removeAttribute('data-theme');
+                    root.classList.remove('mud-theme-dark');
+                    if (document.body) {
+                        document.body.removeAttribute('data-theme');
+                        document.body.classList.remove('mud-theme-dark');
+                    }
+                }
+            } catch (e) { /* prywatność / starsze przeglądarki */ }
+        };
         (function () {
             try {
                 var dark = localStorage.getItem('rs-theme-dark') === '1';
-                if (dark) {
-                    document.documentElement.setAttribute('data-theme', 'dark');
-                    document.documentElement.classList.add('mud-theme-dark');
-                }
+                window.rsApplyTheme(dark);
             } catch (e) { /* prywatność / starsze przeglądarki */ }
         })();
     </script>

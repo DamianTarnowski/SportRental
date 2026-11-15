@@ -35,12 +35,14 @@
                 {
                     _isDarkMode = true;
                     Theme.IsDarkMode = true;
+                    await JS.InvokeVoidAsync("window.rsApplyTheme", true);
                     await InvokeAsync(StateHasChanged);
                 }
                 else if (saved == "0")
                 {
                     _isDarkMode = false;
                     Theme.IsDarkMode = false;
+                    await JS.InvokeVoidAsync("window.rsApplyTheme", false);
                 }
 
                 if (_mudThemeProvider != null)
@@ -67,6 +69,7 @@
         try
         {
             await JS.InvokeVoidAsync("localStorage.setItem", ThemeStorageKey, _isDarkMode ? "1" : "0");
+            await JS.InvokeVoidAsync("window.rsApplyTheme", _isDarkMode);
         }
         catch
         {

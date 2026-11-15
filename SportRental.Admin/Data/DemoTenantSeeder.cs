@@ -141,6 +141,107 @@ public class DemoTenantSeeder
         db.RentalItems.AddRange(items);
         db.Set<RentalReview>().AddRange(reviews);
 
+        // 8. KODY RABATOWE, VOUCHERY I CENNIK SEZONOWY (wypełnione widoki demo + skany WCAG)
+        var todayPl = DateOnly.FromDateTime(SportRental.Admin.Services.Time.PolishTimeZone.Today);
+        db.DiscountCodes.AddRange(
+            new DiscountCode
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenant.Id,
+                Code = "SEZON15",
+                Description = "Rabat sezonowy -15% na cały asortyment",
+                Type = DiscountType.Percentage,
+                Value = 15m,
+                ValidFrom = todayPl.AddDays(-14),
+                ValidTo = todayPl.AddMonths(3),
+                MaxUses = 100,
+                UsedCount = 12,
+                MinOrderAmount = 150m,
+                IsActive = true,
+                CreatedAtUtc = now.AddDays(-14)
+            },
+            new DiscountCode
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenant.Id,
+                Code = "WEEKEND50",
+                Description = "50 zł zniżki na wyjazdy weekendowe (od 300 zł)",
+                Type = DiscountType.FixedAmount,
+                Value = 50m,
+                ValidFrom = todayPl.AddDays(-7),
+                ValidTo = todayPl.AddMonths(2),
+                MaxUses = 50,
+                UsedCount = 4,
+                MinOrderAmount = 300m,
+                IsActive = true,
+                CreatedAtUtc = now.AddDays(-7)
+            });
+
+        db.Vouchers.AddRange(
+            new Voucher
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenant.Id,
+                Code = GenerateDemoVoucherCode(),
+                IssuedToName = "Anna Kowalska",
+                IssuedToEmail = $"anna.kowalska+{shortId}@rentspot.demo",
+                InitialBalance = 300m,
+                RemainingBalance = 300m,
+                ExpiresAt = todayPl.AddMonths(6),
+                Status = VoucherStatus.Active,
+                Notes = "Karta podarunkowa urodzinowa",
+                CreatedAtUtc = now.AddDays(-10),
+                CreatedByUserId = user.Id
+            },
+            new Voucher
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenant.Id,
+                Code = GenerateDemoVoucherCode(),
+                IssuedToName = "Piotr Nowak",
+                IssuedToEmail = $"piotr.nowak+{shortId}@rentspot.demo",
+                InitialBalance = 200m,
+                RemainingBalance = 80m,
+                ExpiresAt = todayPl.AddMonths(4),
+                Status = VoucherStatus.Active,
+                Notes = "Częściowo zrealizowany przy wynajmie weekendowym",
+                CreatedAtUtc = now.AddDays(-20),
+                CreatedByUserId = user.Id
+            });
+
+        if (products.Length >= 2)
+        {
+            db.PriceRules.AddRange(
+                new PriceRule
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenant.Id,
+                    ProductId = products[0].Id,
+                    Name = "Szczyt sezonu — weekend",
+                    FromDate = todayPl,
+                    ToDate = todayPl.AddMonths(2),
+                    Type = PriceRuleType.Multiplier,
+                    Value = 1.25m,
+                    Priority = 10,
+                    IsActive = true,
+                    CreatedAtUtc = now.AddDays(-5)
+                },
+                new PriceRule
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenant.Id,
+                    ProductId = products[1].Id,
+                    Name = "Wtorek–Czwartek taniej",
+                    FromDate = todayPl,
+                    ToDate = todayPl.AddMonths(1),
+                    Type = PriceRuleType.Multiplier,
+                    Value = 0.85m,
+                    Priority = 5,
+                    IsActive = true,
+                    CreatedAtUtc = now.AddDays(-3)
+                });
+        }
+
         await db.SaveChangesAsync(ct);
         sw.Stop();
 
@@ -315,9 +416,9 @@ public class DemoTenantSeeder
                     TenantId = tenantId,
                     RentalId = rental.Id,
                     CustomerId = customer.Id,
-                    QualityScore = rng.Next(4, 6),
-                    PriceScore = rng.Next(4, 6),
-                    ServiceScore = rng.Next(4, 6),
+                    QualityScore = rng.Next(8, 11),
+                    PriceScore = rng.Next(8, 11),
+                    ServiceScore = rng.Next(8, 11),
                     Comment = i switch
                     {
                         0 => "Super sprzęt, polecam! Wszystko jak w opisie.",
@@ -425,4 +526,18 @@ public class DemoTenantSeeder
             PricePerDay = pricePerDay,
             Subtotal = subtotal
         };
+
+    private static string GenerateDemoVoucherCode()
+    {
+        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        Span<byte> bytes = stackalloc byte[16];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
+        var sb = new System.Text.StringBuilder("VCH-", 23);
+        for (int i = 0; i < 16; i++)
+        {
+            if (i > 0 && i % 4 == 0) sb.Append('-');
+            sb.Append(chars[bytes[i] % chars.Length]);
+        }
+        return sb.ToString();
+    }
 }

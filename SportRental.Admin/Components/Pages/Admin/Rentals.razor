@@ -201,7 +201,7 @@ else
     @* ==================== DESKTOP UI ==================== *@
     <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
         <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
-            <MudStack Row="true" Class="mud-space-between">
+            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
                 <MudStack Row="true" Class="mud-align-center" Spacing="3">
                     <MudIcon Icon="@Icons.Material.Filled.Assignment" Size="Size.Large" />
                     <div>
@@ -261,7 +261,7 @@ else
                             Class="rounded-lg" />
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudStack Row="true" Spacing="4" Class="mud-align-center">
+                        <MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap" Class="mud-align-center">
                             <MudSwitch @bind-Value="cbStarted" 
                                        Label="Rozpoczęte" 
                                        Color="Color.Success"

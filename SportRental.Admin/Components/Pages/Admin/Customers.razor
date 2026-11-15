@@ -77,7 +77,9 @@
                                     <MudText Typo="Typo.body2" Style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                         @customer.FullName
                                     </MudText>
-                                    <SportRental.Admin.Components.Shared.CustomerTrustBadge Customer="customer" ShowMetrics="false" />
+                                    <div class="mt-0.5">
+                                        <SportRental.Admin.Components.Shared.CustomerTrustBadge Customer="customer" ShowMetrics="false" />
+                                    </div>
                                     @if (!string.IsNullOrWhiteSpace(customer.Tags))
                                     {
                                         <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-1">
@@ -89,13 +91,13 @@
                                     }
                                     @if (!string.IsNullOrEmpty(customer.PhoneNumber))
                                     {
-                                        <MudText Typo="Typo.caption" Color="Color.Success">
+                                        <MudText Typo="Typo.caption" Color="Color.Success" Class="d-block mt-1">
                                             @customer.PhoneNumber
                                         </MudText>
                                     }
                                     else if (!string.IsNullOrEmpty(customer.Email))
                                     {
-                                        <MudText Typo="Typo.caption" Color="Color.Info" Style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                        <MudText Typo="Typo.caption" Color="Color.Info" Class="d-block mt-1" Style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                             @customer.Email
                                         </MudText>
                                     }

@@ -63,8 +63,8 @@ h1, h2, h3, h4, h5, h6 {
    ============================================ */
 @keyframes fadeInUp {
     from {
-        opacity: 0;
-        transform: translateY(12px);
+        opacity: 1;
+        transform: translateY(8px);
     }
     to {
         opacity: 1;

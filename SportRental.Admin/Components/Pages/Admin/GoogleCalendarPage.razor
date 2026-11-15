@@ -112,9 +112,9 @@
         try
         {
             var tenantId = TenantProvider.GetCurrentTenantId();
-            if (tenantId == null)
+            if (tenantId == null || tenantId.Value == Guid.Empty)
             {
-                Snackbar.Add("Brak tenanta.", Severity.Warning);
+                Snackbar.Add("Brak aktywnego kontekstu wypożyczalni.", Severity.Warning);
                 return;
             }
             _config = await GCal.GetConfigAsync(tenantId.Value);
@@ -130,7 +130,7 @@
     private async Task DisconnectAsync()
     {
         var tenantId = TenantProvider.GetCurrentTenantId();
-        if (tenantId == null) return;
+        if (tenantId == null || tenantId.Value == Guid.Empty) return;
         try
         {
             await GCal.DisconnectTenantAsync(tenantId.Value);

@@ -271,6 +271,86 @@ public sealed class DesignSystemRegressionTests
             "every <MudAvatar> (rendered with role='img' in MudBlazor 8) must specify aria-hidden='true' or aria-label for WCAG 2.1 AA compliance");
     }
 
+    [Fact]
+    public void RoutedRazorPages_ExposeSemanticH1Heading()
+    {
+        var repoRoot = FindSolutionRoot();
+        var pageRoots = new[]
+        {
+            Path.Combine(repoRoot, "SportRental.Admin", "Components", "Pages"),
+            Path.Combine(repoRoot, "SportRental.Client", "Pages")
+        };
+
+        var routedPages = pageRoots
+            .SelectMany(root => Directory.EnumerateFiles(root, "*.razor", SearchOption.AllDirectories))
+            .Where(path => !IsExcludedBuildOrVendorPath(path))
+            .Where(path => Regex.IsMatch(File.ReadAllText(path), @"(?m)^@page\s+""", RegexOptions.CultureInvariant))
+            .ToList();
+        routedPages.Should().NotBeEmpty();
+
+        var legalShellPath = Path.Combine(repoRoot, "SportRental.Client", "Components", "LegalPageShell.razor");
+        File.ReadAllText(legalShellPath).Should().Contain("<h1",
+            "LegalPageShell must render the semantic <h1> heading for /terms and /privacy");
+
+        var violations = new List<string>();
+        foreach (var path in routedPages)
+        {
+            var content = File.ReadAllText(path);
+            // Terms.razor and Privacy.razor delegate their semantic <h1> heading to <LegalPageShell Title="...">
+            var hasH1 = content.Contains("<h1", StringComparison.OrdinalIgnoreCase)
+                        || content.Contains("HtmlTag=\"h1\"", StringComparison.Ordinal)
+                        || content.Contains("<LegalPageShell", StringComparison.Ordinal);
+            if (!hasH1)
+            {
+                violations.Add(Path.GetRelativePath(repoRoot, path));
+            }
+        }
+
+        violations.Should().BeEmpty(
+            "every routed Admin and Client @page view must render a semantic <h1> heading for WCAG 2.1 AA document structure");
+    }
+
+    [Fact]
+    public void SourceFiles_ContainZeroUnsupportedIcuMonthFormatSpecifiers()
+    {
+        var repoRoot = FindSolutionRoot();
+        var projectRoots = new[]
+        {
+            Path.Combine(repoRoot, "SportRental.Admin"),
+            Path.Combine(repoRoot, "SportRental.Client"),
+            Path.Combine(repoRoot, "SportRental.Shared"),
+            Path.Combine(repoRoot, "SportRental.Infrastructure")
+        };
+
+        var sourceFiles = projectRoots
+            .SelectMany(root => Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories))
+            .Where(path =>
+            {
+                var ext = Path.GetExtension(path);
+                return (ext.Equals(".cs", StringComparison.OrdinalIgnoreCase)
+                        || ext.Equals(".razor", StringComparison.OrdinalIgnoreCase))
+                       && !IsExcludedBuildOrVendorPath(path);
+            })
+            .ToList();
+        sourceFiles.Should().NotBeEmpty();
+
+        // In .NET custom DateTime/DateTimeOffset/DateOnly formatting, 'LLLL' or 'LLL' is NOT supported
+        // and outputs literal 'LLLL' in UI strings (unlike ICU/JS).
+        var icuMonthPattern = new Regex(
+            @"\.ToString\s*\(\s*""[^""]*LLL+[^""]*""",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        var violations = sourceFiles
+            .SelectMany(path => File.ReadLines(path)
+                .Select((line, idx) => new { Path = path, Line = idx + 1, Text = line }))
+            .Where(entry => icuMonthPattern.IsMatch(entry.Text))
+            .Select(entry => $"{Path.GetRelativePath(repoRoot, entry.Path)}:{entry.Line}: {entry.Text.Trim()}")
+            .ToList();
+
+        violations.Should().BeEmpty(
+            ".NET DateTime.ToString does not support ICU 'LLLL'/'LLL' specifiers and renders literal 'LLLL' in UI");
+    }
+
     private static IEnumerable<string> EnumerateUiSourceFiles(string projectRoot)
     {
         var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

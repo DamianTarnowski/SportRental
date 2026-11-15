@@ -32,7 +32,7 @@
             <div class="products-mobile-title">
                 <span></span>
                 <h1>Katalog</h1>
-                <span class="products-mobile-count">@totalProductCount</span>
+                <span class="products-mobile-count">@(isLoading && totalProductCount == 0 ? "—" : totalProductCount.ToString())</span>
             </div>
             <button class="products-mobile-filter-btn"
                     @onclick="ToggleMobileFilters"
@@ -50,10 +50,10 @@
         <!-- Mobile Quick Stats -->
         <div class="products-mobile-stats">
             <div class="mobile-stat">
-                <span>@availableProductCount @AvailabilityAdjective(availableProductCount)</span>
+                <span>@(isLoading && totalProductCount == 0 ? "— dostępnych" : $"{availableProductCount} {AvailabilityAdjective(availableProductCount)}")</span>
             </div>
             <div class="mobile-stat">
-                <span>od @resultMinPrice.PlnInt()</span>
+                <span>@(isLoading && totalProductCount == 0 ? "od —" : $"od {resultMinPrice.PlnInt()}")</span>
             </div>
         </div>
 
@@ -285,15 +285,15 @@ else
             </p>
             <div class="products-stats">
                 <div class="products-stat">
-                    <span class="products-stat-value">@totalProductCount</span>
-                    <span class="products-stat-label">@ProductNoun(totalProductCount)</span>
+                    <span class="products-stat-value">@(isLoading && totalProductCount == 0 ? "—" : totalProductCount.ToString())</span>
+                    <span class="products-stat-label">@(isLoading && totalProductCount == 0 ? "produktów" : ProductNoun(totalProductCount))</span>
                 </div>
                 <div class="products-stat">
-                    <span class="products-stat-value">@availableProductCount</span>
-                    <span class="products-stat-label">@AvailabilityAdjective(availableProductCount)</span>
+                    <span class="products-stat-value">@(isLoading && totalProductCount == 0 ? "—" : availableProductCount.ToString())</span>
+                    <span class="products-stat-label">@(isLoading && totalProductCount == 0 ? "dostępnych" : AvailabilityAdjective(availableProductCount))</span>
                 </div>
                 <div class="products-stat">
-                    <span class="products-stat-value">@avgPrice.Pln()</span>
+                    <span class="products-stat-value">@(isLoading && totalProductCount == 0 ? "—" : avgPrice.Pln())</span>
                     <span class="products-stat-label">śr. cena</span>
                 </div>
             </div>

@@ -24,7 +24,7 @@
         @* Nagłówek mobilny - kompaktowy *@
         <MudPaper Class="rs-page-banner-sm pa-3 mb-2" Elevation="0">
             <div class="d-flex align-center justify-space-between">
-                <MudText Typo="Typo.h6" Style="font-weight: 700;">Produkty</MudText>
+                <MudText Typo="Typo.h6" HtmlTag="h1" Style="font-weight: 700;">Produkty</MudText>
                 <MudIconButton Icon="@Icons.Material.Filled.Add" 
                                Color="Color.Inherit" 
                                title="Dodaj produkt"
@@ -106,7 +106,7 @@
                                         </MudText>
                                     </div>
                                 </div>
-                                <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true">
+                                <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Opcje produktu" Size="Size.Small" Dense="true">
                                     <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="async () => await Edit(product)">Edytuj</MudMenuItem>
                                     <MudMenuItem Icon="@Icons.Material.Filled.ViewWeek" OnClick="() => ShowProductBarcode(product)">Kod kreskowy</MudMenuItem>
                                     <MudMenuItem Icon="@Icons.Material.Filled.Delete" OnClick="() => Delete(product)">Usuń</MudMenuItem>
@@ -136,7 +136,7 @@ else
                 <MudStack Row="true" Class="mud-align-center" Spacing="3">
                     <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Large" />
                     <div>
-                        <MudText Typo="Typo.h4" Style="font-weight: 700;">Produkty</MudText>
+                        <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Produkty</MudText>
                         <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Zarządzaj sprzętem sportowym</MudText>
                     </div>
                 </MudStack>

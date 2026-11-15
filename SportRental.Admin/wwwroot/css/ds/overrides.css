@@ -95,6 +95,22 @@ fieldset.mud-input-outlined-border {
     }
 }
 
+.rs-drawer.mud-drawer--closed {
+    animation: none !important;
+    left: calc(-1 * var(--mud-drawer-width, 248px)) !important;
+    box-shadow: none !important;
+}
+
+.rs-voucher-balance-positive {
+    font-weight: 700 !important;
+    color: #9E2730 !important;
+}
+
+[data-theme="dark"] .rs-voucher-balance-positive,
+.mud-theme-dark .rs-voucher-balance-positive {
+    color: #FF8A90 !important;
+}
+
 .rs-drawer .mud-drawer-content {
     background: var(--navy-900, #1B2350) !important;
     height: 100% !important;
@@ -296,13 +312,23 @@ fieldset.mud-input-outlined-border {
 /* ============================================
    APP BACKGROUND
    ============================================ */
-body, .mud-layout {
+html, body, .mud-layout {
     background: var(--surface-app, #F4F6FA) !important;
 }
+.mud-layout,
+.mud-main-content {
+    min-height: 100vh;
+}
+html[data-theme="dark"],
+html.mud-theme-dark,
 [data-theme="dark"] body,
 [data-theme="dark"] .mud-layout,
+[data-theme="dark"] .mud-main-content,
+[data-theme="dark"] main,
 .mud-theme-dark body,
-.mud-theme-dark .mud-layout {
+.mud-theme-dark .mud-layout,
+.mud-theme-dark .mud-main-content,
+.mud-theme-dark main {
     background: var(--navy-950, #0F1530) !important;
 }
 
