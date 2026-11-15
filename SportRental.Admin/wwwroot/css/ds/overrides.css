@@ -496,11 +496,47 @@ body:has(.mud-overlay-dialog) .floating-chat-container {
     display: none !important;
 }
 
-/* MudBlazor success snackbar WCAG AA */
+/* MudBlazor success snackbar & filled chips WCAG AA (>= 5.8:1 na białym tekście w trybie jasnym) */
 .mud-snackbar.mud-alert-filled-success {
-    background-color: #176B43 !important;
+    background-color: #157347 !important;
     color: #FFFFFF !important;
 }
+
+body:not(.mud-theme-dark):not([data-theme="dark"]) .mud-chip-color-success.mud-chip-filled {
+    background-color: #157347 !important;
+    color: #FFFFFF !important;
+}
+
+body:not(.mud-theme-dark):not([data-theme="dark"]) .mud-chip-color-success.mud-chip-filled > .mud-chip-content,
+body:not(.mud-theme-dark):not([data-theme="dark"]) .mud-chip-color-success.mud-chip-filled .mud-icon-root {
+    color: #FFFFFF !important;
+}
+
+/* Izolacja kart MudBlazor w panelu Admin przed globalnym .rental-card z pages.css
+   (eliminuje niepożądany padding 1.5rem oraz animację fadeInUp obniżającą opacity przy skanach WCAG) */
+.mud-card,
+.rs-rental-card,
+.mud-card.rental-card {
+    animation: none !important;
+    animation-delay: 0s !important;
+    opacity: 1 !important;
+}
+
+.rs-rental-card,
+.mud-card.rental-card {
+    padding: 0 !important;
+    margin-bottom: 0 !important;
+}
+
+body:not(.mud-theme-dark):not([data-theme="dark"]) .rs-rental-card:not(.overdue-rental),
+body:not(.mud-theme-dark):not([data-theme="dark"]) .mud-card.rental-card:not(.overdue-rental) {
+    background-color: var(--surface-card, #FFFFFF);
+}
+
+.mud-chip {
+    transition: box-shadow 0.2s ease, transform 0.18s ease !important;
+}
+
 .customer-card,
 .customer-card .mud-card-content,
 .customer-card .mud-stack,

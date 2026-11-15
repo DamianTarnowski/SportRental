@@ -54,7 +54,7 @@
     private decimal _balance = 100m;
     private string? _toName;
     private string? _toEmail;
-    private DateTime? _expires = DateTime.Today.AddYears(1);
+    private DateTime? _expires = PolishTimeZone.Today.AddYears(1);
     private Voucher? _created;
 
     private async Task CreateAsync()

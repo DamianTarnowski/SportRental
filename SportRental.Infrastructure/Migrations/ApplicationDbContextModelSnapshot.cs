@@ -1387,8 +1387,8 @@ namespace SportRental.Infrastructure.Migrations
 
                     b.Property<string>("RefreshToken")
                         .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
 
                     b.Property<int>("SyncedCount")
                         .HasColumnType("integer");
@@ -1836,6 +1836,8 @@ namespace SportRental.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "Type");
 
+                    b.HasIndex("TenantId", "IsActive", "DailyPrice");
+
                     b.ToTable("Products");
                 });
 
@@ -2093,9 +2095,13 @@ namespace SportRental.Infrastructure.Migrations
                     b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique();
 
+                    b.HasIndex("TenantId", "PaymentStatus");
+
                     b.HasIndex("TenantId", "CustomerId", "StartDateUtc");
 
                     b.HasIndex("TenantId", "StartDateUtc", "EndDateUtc");
+
+                    b.HasIndex("TenantId", "Status", "EndDateUtc");
 
                     b.ToTable("Rentals");
                 });

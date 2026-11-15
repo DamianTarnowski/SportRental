@@ -1,8 +1,13 @@
 @page "/admin/reports"
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "Owner,SuperAdmin")]
-@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@using SportRental.Admin.Services.Reports
+@using SportRental.Admin.Services.Time
+@using SportRental.Shared.Formatting
+@using SportRental.Shared.Identity
+@inject TenantReportsService ReportsService
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
+@inject AuthenticationStateProvider AuthStateProvider
 @inject ISnackbar Snackbar
 
 <PageTitle>Raporty i analityka — RentSpot</PageTitle>
@@ -14,7 +19,7 @@
             <div>
                 <MudText Typo="Typo.h4" Style="font-weight: 700;">Raporty i analityka</MudText>
                 <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
-                    Przychody, obłożenie sprzętu, najlepsi klienci i skuteczność rezerwacji
+                    Przychody zrealizowane (bez anulowanych), obłożenie sprzętu, najlepsi klienci i skuteczność rezerwacji
                 </MudText>
             </div>
         </MudStack>
@@ -36,7 +41,6 @@
     else if (reportData != null)
     {
         <MudGrid Spacing="3">
-            <!-- Statystyki ogólne -->
             <MudItem xs="12">
                 <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Statystyki ogólne (@dateRange?.Start?.ToString("dd.MM.yyyy") – @dateRange?.End?.ToString("dd.MM.yyyy"))</MudText>
@@ -44,13 +48,13 @@
                         <MudItem xs="6" md="3">
                             <MudStack Class="mud-align-center">
                                 <MudText Typo="Typo.h4" Color="Color.Primary">@reportData.TotalRentals</MudText>
-                                <MudText Typo="Typo.caption">Wynajmów</MudText>
+                                <MudText Typo="Typo.caption">Wynajmów łącznie (@reportData.BillableRentals aktywnych)</MudText>
                             </MudStack>
                         </MudItem>
                         <MudItem xs="6" md="3">
                             <MudStack Class="mud-align-center">
                                 <MudText Typo="Typo.h4" Color="Color.Success">@reportData.TotalRevenue.Pln()</MudText>
-                                <MudText Typo="Typo.caption">Przychody</MudText>
+                                <MudText Typo="Typo.caption">Przychody (bez anulowanych)</MudText>
                             </MudStack>
                         </MudItem>
                         <MudItem xs="6" md="3">
@@ -69,29 +73,26 @@
                 </MudPaper>
             </MudItem>
 
-            <!-- Wykres wynajmów w czasie -->
             <MudItem xs="12" md="6">
                 <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Wynajmy w czasie</MudText>
-                    <MudChart ChartType="MudBlazor.ChartType.Line" 
-                              XAxisLabels="@rentalsOverTimeLabels" 
-                              ChartSeries="@rentalsOverTimeData" 
+                    <MudChart ChartType="MudBlazor.ChartType.Line"
+                              XAxisLabels="@rentalsOverTimeLabels"
+                              ChartSeries="@rentalsOverTimeData"
                               Width="100%" Height="300px" />
                 </MudPaper>
             </MudItem>
 
-            <!-- Wykres przychodów w czasie -->
             <MudItem xs="12" md="6">
                 <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Przychody w czasie</MudText>
-                    <MudChart ChartType="MudBlazor.ChartType.Line" 
-                              XAxisLabels="@revenueOverTimeLabels" 
-                              ChartSeries="@revenueOverTimeData" 
+                    <MudChart ChartType="MudBlazor.ChartType.Line"
+                              XAxisLabels="@revenueOverTimeLabels"
+                              ChartSeries="@revenueOverTimeData"
                               Width="100%" Height="300px" />
                 </MudPaper>
             </MudItem>
 
-            <!-- Top produkty -->
             <MudItem xs="12" md="6">
                 <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Najpopularniejsze produkty</MudText>
@@ -102,15 +103,14 @@
                             <MudTh>Przychód</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd>@context.ProductName</MudTd>
-                            <MudTd>@context.RentalsCount</MudTd>
-                            <MudTd>@context.Revenue.Pln()</MudTd>
+                            <MudTd DataLabel="Produkt">@context.ProductName</MudTd>
+                            <MudTd DataLabel="Wynajmy">@context.RentalsCount</MudTd>
+                            <MudTd DataLabel="Przychód">@context.Revenue.Pln()</MudTd>
                         </RowTemplate>
                     </MudTable>
                 </MudPaper>
             </MudItem>
 
-            <!-- Top klienci -->
             <MudItem xs="12" md="6">
                 <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Najlepsi klienci</MudText>
@@ -121,15 +121,14 @@
                             <MudTh>Przychód</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd>@context.CustomerName</MudTd>
-                            <MudTd>@context.RentalsCount</MudTd>
-                            <MudTd>@context.Revenue.Pln()</MudTd>
+                            <MudTd DataLabel="Klient">@context.CustomerName</MudTd>
+                            <MudTd DataLabel="Wynajmy">@context.RentalsCount</MudTd>
+                            <MudTd DataLabel="Przychód">@context.Revenue.Pln()</MudTd>
                         </RowTemplate>
                     </MudTable>
                 </MudPaper>
             </MudItem>
 
-            <!-- Statusy wynajmów -->
             <MudItem xs="12" md="6">
                 <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Statusy wynajmów</MudText>
@@ -139,7 +138,6 @@
                 </MudPaper>
             </MudItem>
 
-            <!-- KPI tile: Avg rental duration + Avg rating -->
             <MudItem xs="12" md="6">
                 <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Średnie wskaźniki</MudText>
@@ -162,7 +160,6 @@
                 </MudPaper>
             </MudItem>
 
-            <!-- Conversion & Cancellation -->
             <MudItem xs="12" md="6">
                 <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Efektywność realizacji</MudText>
@@ -185,7 +182,6 @@
                 </MudPaper>
             </MudItem>
 
-            <!-- Top kategoria + Peak day -->
             <MudItem xs="12" md="6">
                 <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Najlepsze segmenty</MudText>
@@ -208,7 +204,6 @@
                 </MudPaper>
             </MudItem>
 
-            <!-- Klienci nowi vs powracający + martwe sprzęty -->
             <MudItem xs="12" md="6">
                 <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Klienci i sprzęt</MudText>
@@ -235,20 +230,19 @@
                 </MudPaper>
             </MudItem>
 
-            <!-- Wykorzystanie produktów -->
             <MudItem xs="12" md="6">
                 <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Wykorzystanie produktów (%)</MudText>
                     <MudTable Items="reportData.ProductUtilization" Dense="true" Elevation="0">
                         <HeaderContent>
                             <MudTh>Produkt</MudTh>
-                            <MudTh>Dni wypożyczone</MudTh>
+                            <MudTh>Jednostkodni</MudTh>
                             <MudTh>Wykorzystanie</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd>@context.ProductName</MudTd>
-                            <MudTd>@context.DaysRented</MudTd>
-                            <MudTd>
+                            <MudTd DataLabel="Produkt">@context.ProductName</MudTd>
+                            <MudTd DataLabel="Jednostkodni">@context.DaysRented</MudTd>
+                            <MudTd DataLabel="Wykorzystanie">
                                 <MudProgressLinear Value="@context.UtilizationPercent" Color="@GetUtilizationColor(context.UtilizationPercent)" />
                                 <MudText Typo="Typo.caption">@context.UtilizationPercent.ToString("0.0")%</MudText>
                             </MudTd>
@@ -261,18 +255,18 @@
 </MudContainer>
 
 @code {
-    private MudBlazor.DateRange? dateRange = new(DateTime.Today.AddDays(-30), DateTime.Today);
-    private bool isLoading = false;
-    private ReportData? reportData;
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
 
-    // Chart data
-    private string[] rentalsOverTimeLabels = Array.Empty<string>();
-    private List<MudBlazor.ChartSeries> rentalsOverTimeData = new();
-    private string[] revenueOverTimeLabels = Array.Empty<string>();
-    private List<MudBlazor.ChartSeries> revenueOverTimeData = new();
-    private List<MudBlazor.ChartSeries> statusData = new();
+    private MudBlazor.DateRange? dateRange = new(PolishTimeZone.Today.AddDays(-30), PolishTimeZone.Today);
+    private bool isLoading;
+    private TenantReportResult? reportData;
 
-    private Guid TenantId => TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
+    private string[] rentalsOverTimeLabels = [];
+    private List<MudBlazor.ChartSeries> rentalsOverTimeData = [];
+    private string[] revenueOverTimeLabels = [];
+    private List<MudBlazor.ChartSeries> revenueOverTimeData = [];
+    private List<MudBlazor.ChartSeries> statusData = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -286,245 +280,43 @@
         isLoading = true;
         try
         {
-            await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.SetTenant(TenantId);
-
-            var startDate = PolishTimeZone.ToUtc(dateRange.Start.Value.Date);
-            var endDate = PolishTimeZone.ToUtc(dateRange.End.Value.Date.AddDays(1).AddTicks(-1));
-
-            // Basic stats
-            var allRentals = await Db.Rentals
-                .Where(r => r.CreatedAtUtc >= startDate && r.CreatedAtUtc <= endDate)
-                .ToListAsync();
-
-            var totalRentals = allRentals.Count;
-            var totalRevenue = allRentals.Sum(r => r.TotalAmount);
-            var uniqueCustomers = allRentals.Select(r => r.CustomerId).Distinct().Count();
-            var averageRentalValue = totalRentals > 0 ? totalRevenue / totalRentals : 0;
-
-            // Top products
-            var topProducts = await Db.RentalItems
-                .Where(ri => Db.Rentals.Any(r => r.Id == ri.RentalId && r.CreatedAtUtc >= startDate && r.CreatedAtUtc <= endDate))
-                .GroupBy(ri => ri.ProductId)
-                .Select(g => new
-                {
-                    ProductId = g.Key,
-                    RentalsCount = g.Count(),
-                    Revenue = g.Sum(x => x.Subtotal)
-                })
-                .OrderByDescending(x => x.Revenue)
-                .Take(10)
-                .ToListAsync();
-
-            var productIds = topProducts.Select(tp => tp.ProductId).ToList();
-            var productNames = await Db.Products
-                .Where(p => productIds.Contains(p.Id))
-                .ToDictionaryAsync(p => p.Id, p => p.Name);
-
-            var topProductsReport = topProducts.Select(tp => new TopProductReport
+            var tenantId = TenantProvider.GetCurrentTenantId();
+            var isSuperAdmin = false;
+            if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
             {
-                ProductName = productNames.GetValueOrDefault(tp.ProductId) ?? "Nieznany",
-                RentalsCount = tp.RentalsCount,
-                Revenue = tp.Revenue
-            }).ToList();
-
-            // Top customers
-            var topCustomers = allRentals
-                .GroupBy(r => r.CustomerId)
-                .Select(g => new
-                {
-                    CustomerId = g.Key,
-                    RentalsCount = g.Count(),
-                    Revenue = g.Sum(x => x.TotalAmount)
-                })
-                .OrderByDescending(x => x.Revenue)
-                .Take(10)
-                .ToList();
-
-            var customerIds = topCustomers.Select(tc => tc.CustomerId).ToList();
-            var customerNames = await Db.Customers
-                .Where(c => customerIds.Contains(c.Id))
-                .ToDictionaryAsync(c => c.Id, c => c.FullName);
-
-            var topCustomersReport = topCustomers.Select(tc => new TopCustomerReport
-            {
-                CustomerName = customerNames.GetValueOrDefault(tc.CustomerId) ?? "Nieznany",
-                RentalsCount = tc.RentalsCount,
-                Revenue = tc.Revenue
-            }).ToList();
-
-            // Status distribution
-            var statusDistribution = allRentals
-                .GroupBy(r => r.Status)
-                .ToDictionary(g => g.Key, g => g.Count());
-
-            // Product utilization (simplified - days in period)
-            var totalDaysInPeriod = (endDate - startDate).Days;
-            var productUtilization = await Db.RentalItems
-                .Where(ri => Db.Rentals.Any(r => r.Id == ri.RentalId && r.StartDateUtc <= endDate && r.EndDateUtc >= startDate))
-                .GroupBy(ri => ri.ProductId)
-                .Select(g => new
-                {
-                    ProductId = g.Key,
-                    DaysRented = g.Sum(ri => (int)(
-                        Db.Rentals.Where(r => r.Id == ri.RentalId).Select(r => r.EndDateUtc).First() -
-                        Db.Rentals.Where(r => r.Id == ri.RentalId).Select(r => r.StartDateUtc).First()).TotalDays + 1)
-                })
-                .OrderByDescending(x => x.DaysRented)
-                .Take(10)
-                .ToListAsync();
-
-            var utilizationProductIds = productUtilization.Select(pu => pu.ProductId).ToList();
-            var utilizationProductNames = utilizationProductIds.Count > 0
-                ? await Db.Products
-                    .Where(p => utilizationProductIds.Contains(p.Id))
-                    .ToDictionaryAsync(p => p.Id, p => p.Name)
-                : new Dictionary<Guid, string>();
-
-            var productUtilizationReport = productUtilization.Select(pu => new ProductUtilizationReport
-            {
-                ProductName = utilizationProductNames.GetValueOrDefault(pu.ProductId) ?? "Nieznany",
-                DaysRented = pu.DaysRented,
-                UtilizationPercent = totalDaysInPeriod > 0 ? (double)pu.DaysRented / totalDaysInPeriod * 100 : 0
-            }).ToList();
-
-            // Time series data
-            var dailyRentals = new List<int>();
-            var dailyRevenue = new List<double>();
-            var labels = new List<string>();
-
-            for (var date = dateRange.Start.Value.Date; date <= dateRange.End.Value.Date; date = date.AddDays(1))
-            {
-                var dayStart = PolishTimeZone.ToUtc(date);
-                var dayEnd = dayStart.AddDays(1).AddTicks(-1);
-                
-                var dayRentals = allRentals.Count(r => r.CreatedAtUtc >= dayStart && r.CreatedAtUtc <= dayEnd);
-                var dayRevenue = allRentals.Where(r => r.CreatedAtUtc >= dayStart && r.CreatedAtUtc <= dayEnd).Sum(r => (double)r.TotalAmount);
-                
-                dailyRentals.Add(dayRentals);
-                dailyRevenue.Add(dayRevenue);
-                labels.Add(date.ToString("MM-dd"));
+#pragma warning disable BL0013
+                var authState = AuthStateTask is not null
+                    ? await AuthStateTask
+                    : await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
+                isSuperAdmin = authState.User.IsInRole(RoleNames.SuperAdmin);
             }
 
-            // Prepare chart data
-            rentalsOverTimeLabels = labels.ToArray();
-            rentalsOverTimeData = new List<MudBlazor.ChartSeries>
-            {
-                new MudBlazor.ChartSeries { Name = "Wynajmy", Data = dailyRentals.Select(x => (double)x).ToArray() }
-            };
+            reportData = await ReportsService.GenerateAsync(
+                tenantId,
+                dateRange.Start.Value.Date,
+                dateRange.End.Value.Date,
+                allowCrossTenant: isSuperAdmin);
 
-            revenueOverTimeLabels = labels.ToArray();
-            revenueOverTimeData = new List<MudBlazor.ChartSeries>
-            {
-                new MudBlazor.ChartSeries { Name = "Przychody (zł)", Data = dailyRevenue.ToArray() }
-            };
+            rentalsOverTimeLabels = reportData.TimeLabels;
+            rentalsOverTimeData =
+            [
+                new MudBlazor.ChartSeries { Name = "Wynajmy", Data = reportData.DailyRentalCounts }
+            ];
 
-            statusData = statusDistribution
+            revenueOverTimeLabels = reportData.TimeLabels;
+            revenueOverTimeData =
+            [
+                new MudBlazor.ChartSeries { Name = "Przychody (zł)", Data = reportData.DailyRevenues }
+            ];
+
+            statusData = reportData.StatusDistribution
                 .Select(kvp => new MudBlazor.ChartSeries
                 {
                     Name = GetStatusText(kvp.Key),
-                    Data = new[] { (double)kvp.Value }
+                    Data = [(double)kvp.Value]
                 })
                 .ToList();
-
-            // === Nowe metryki ===
-            // Średni czas wynajmu (z Completed wynajmów)
-            var completedRentals = allRentals.Where(r => r.Status == RentalStatus.Completed).ToList();
-            var avgRentalDays = completedRentals.Count > 0
-                ? completedRentals.Average(r => (r.EndDateUtc - r.StartDateUtc).TotalDays)
-                : 0;
-
-            // Top kategoria — group by Product.Category przez RentalItems
-            var allItemsInPeriod = await Db.RentalItems
-                .Where(ri => Db.Rentals.Any(r => r.Id == ri.RentalId && r.CreatedAtUtc >= startDate && r.CreatedAtUtc <= endDate))
-                .Join(Db.Products, ri => ri.ProductId, p => p.Id, (ri, p) => new { p.Category, ri.Subtotal })
-                .ToListAsync();
-            var categoryTotals = allItemsInPeriod
-                .GroupBy(x => x.Category ?? "Inne")
-                .Select(g => new { Cat = g.Key, Rev = g.Sum(x => x.Subtotal) })
-                .OrderByDescending(x => x.Rev)
-                .FirstOrDefault();
-
-            // Conversion / Cancellation rate
-            var completedCount = allRentals.Count(r => r.Status == RentalStatus.Completed);
-            var cancelledCount = allRentals.Count(r => r.Status == RentalStatus.Cancelled);
-            var conversionRate = totalRentals > 0 ? (double)completedCount / totalRentals * 100 : 0;
-            var cancellationRate = totalRentals > 0 ? (double)cancelledCount / totalRentals * 100 : 0;
-
-            // Sprzęty bez wynajmu w okresie (produkty z 0 rentalitemami)
-            var rentedIdsSet = (await Db.RentalItems
-                .Where(ri => Db.Rentals.Any(r => r.Id == ri.RentalId && r.CreatedAtUtc >= startDate && r.CreatedAtUtc <= endDate))
-                .Select(ri => ri.ProductId)
-                .Distinct()
-                .ToListAsync()).ToHashSet();
-            var totalActiveProducts = await Db.Products.Where(p => p.IsActive).CountAsync();
-            var idleProductsCount = Math.Max(0, totalActiveProducts - rentedIdsSet.Count);
-
-            // Średnia ocena z RentalReview w okresie
-            var reviewsInPeriod = await Db.Set<RentalReview>()
-                .Where(rev => rev.CreatedAtUtc >= startDate && rev.CreatedAtUtc <= endDate)
-                .Select(rev => new { rev.QualityScore, rev.PriceScore, rev.ServiceScore })
-                .ToListAsync();
-            var avgRating = reviewsInPeriod.Count > 0
-                ? reviewsInPeriod.Average(r => (r.QualityScore + r.PriceScore + r.ServiceScore) / 3.0)
-                : 0;
-            var ratingCount = reviewsInPeriod.Count;
-
-            // Dzień tygodnia z największymi przychodami
-            var revenueByDayOfWeek = allRentals
-                .GroupBy(r => r.CreatedAtUtc.ToPolishTime().DayOfWeek)
-                .Select(g => new { Day = g.Key, Rev = g.Sum(x => x.TotalAmount) })
-                .OrderByDescending(x => x.Rev)
-                .FirstOrDefault();
-            var peakDayName = revenueByDayOfWeek == null ? "—" : revenueByDayOfWeek.Day switch
-            {
-                DayOfWeek.Monday => "Poniedziałek",
-                DayOfWeek.Tuesday => "Wtorek",
-                DayOfWeek.Wednesday => "Środa",
-                DayOfWeek.Thursday => "Czwartek",
-                DayOfWeek.Friday => "Piątek",
-                DayOfWeek.Saturday => "Sobota",
-                DayOfWeek.Sunday => "Niedziela",
-                _ => "—"
-            };
-
-            // Nowi vs powracający klienci w okresie
-            var rentalCustomerIds = allRentals.Select(ar => ar.CustomerId).Distinct().ToList();
-            var newCustomers = 0;
-            if (rentalCustomerIds.Count > 0)
-            {
-                var customerFirstRentalDates = await Db.Rentals
-                    .Where(r => rentalCustomerIds.Contains(r.CustomerId))
-                    .GroupBy(r => r.CustomerId)
-                    .Select(g => new { CustomerId = g.Key, FirstRental = g.Min(r => r.CreatedAtUtc) })
-                    .ToListAsync();
-                newCustomers = customerFirstRentalDates.Count(c => c.FirstRental >= startDate);
-            }
-            var returningCustomers = Math.Max(0, uniqueCustomers - newCustomers);
-
-            reportData = new ReportData
-            {
-                TotalRentals = totalRentals,
-                TotalRevenue = totalRevenue,
-                UniqueCustomers = uniqueCustomers,
-                AverageRentalValue = averageRentalValue,
-                AvgRentalDays = avgRentalDays,
-                TopCategory = categoryTotals?.Cat ?? "—",
-                TopCategoryRevenue = categoryTotals?.Rev ?? 0,
-                TopCategoryShare = (totalRevenue > 0 && categoryTotals != null) ? (double)(categoryTotals.Rev / totalRevenue) * 100 : 0,
-                ConversionRate = conversionRate,
-                CancellationRate = cancellationRate,
-                IdleProductsCount = idleProductsCount,
-                AvgRating = avgRating,
-                RatingCount = ratingCount,
-                PeakDayOfWeek = peakDayName,
-                PeakDayRevenue = revenueByDayOfWeek?.Rev ?? 0,
-                NewCustomers = newCustomers,
-                ReturningCustomers = returningCustomers,
-                TopProducts = topProductsReport,
-                TopCustomers = topCustomersReport,
-                ProductUtilization = productUtilizationReport
-            };
         }
         catch (Exception ex)
         {
@@ -536,18 +328,15 @@
         }
     }
 
-    private Color GetUtilizationColor(double percent)
+    private static Color GetUtilizationColor(double percent) => percent switch
     {
-        return percent switch
-        {
-            >= 80 => Color.Success,
-            >= 60 => Color.Warning,
-            >= 40 => Color.Info,
-            _ => Color.Default
-        };
-    }
+        >= 80 => Color.Success,
+        >= 60 => Color.Warning,
+        >= 40 => Color.Info,
+        _ => Color.Default
+    };
 
-    private string GetStatusText(RentalStatus status) => status switch
+    private static string GetStatusText(RentalStatus status) => status switch
     {
         RentalStatus.Draft => "Szkic",
         RentalStatus.Pending => "Oczekuje płatności",
@@ -557,50 +346,4 @@
         RentalStatus.Cancelled => "Anulowany",
         _ => status.ToString()
     };
-
-    private class ReportData
-    {
-        public int TotalRentals { get; set; }
-        public decimal TotalRevenue { get; set; }
-        public int UniqueCustomers { get; set; }
-        public decimal AverageRentalValue { get; set; }
-        // Nowe metryki:
-        public double AvgRentalDays { get; set; }
-        public string TopCategory { get; set; } = "—";
-        public decimal TopCategoryRevenue { get; set; }
-        public double TopCategoryShare { get; set; } // % całości
-        public double ConversionRate { get; set; } // % Completed
-        public double CancellationRate { get; set; } // % Cancelled
-        public int IdleProductsCount { get; set; }
-        public double AvgRating { get; set; }
-        public int RatingCount { get; set; }
-        public string PeakDayOfWeek { get; set; } = "—";
-        public decimal PeakDayRevenue { get; set; }
-        public int NewCustomers { get; set; }
-        public int ReturningCustomers { get; set; }
-        public List<TopProductReport> TopProducts { get; set; } = new();
-        public List<TopCustomerReport> TopCustomers { get; set; } = new();
-        public List<ProductUtilizationReport> ProductUtilization { get; set; } = new();
-    }
-
-    private class TopProductReport
-    {
-        public string ProductName { get; set; } = string.Empty;
-        public int RentalsCount { get; set; }
-        public decimal Revenue { get; set; }
-    }
-
-    private class TopCustomerReport
-    {
-        public string CustomerName { get; set; } = string.Empty;
-        public int RentalsCount { get; set; }
-        public decimal Revenue { get; set; }
-    }
-
-    private class ProductUtilizationReport
-    {
-        public string ProductName { get; set; } = string.Empty;
-        public int DaysRented { get; set; }
-        public double UtilizationPercent { get; set; }
-    }
 }

@@ -1,227 +1,112 @@
-# SportRental Architecture
+# Architektura systemu SportRental (RentSpot)
 
-> See `docs/SHOWCASE.md` for an English showcase, demo script, and talking points.
+Wielotenantowa platforma SaaS dla wypożyczalni sprzętu sportowego i rekreacyjnego na rynku polskim. Jedno wdrożenie obsługuje wiele wypożyczalni (`Tenant`), z twardą izolacją danych w bazie PostgreSQL i spójnym systemem projektowym **RentSpot Design System v2** (Coral `#C83645` + Deep Navy `#1B2350`, pełna dostępność WCAG 2.1 AA w trybie jasnym i ciemnym).
 
-## ⚠️ Aktualna architektura (grudzień 2025)
+---
 
-**WAŻNE:** Obecna architektura jest uproszczona w stosunku do pierwotnego planu:
+## Stos technologiczny (stan produkcyjny)
 
-- **SportRental.Admin** - Blazor Server hostujący panel administracyjny **ORAZ API dla klienta WASM**
-- **SportRental.Client** - Blazor WASM łączący się z API w Admin
-- **SportRental.Api** - ⏸️ **WYŁĄCZONY** - przygotowany na przyszłość gdy potrzeba osobnego serwera API
-- **SportRental.MediaStorage** - ⏸️ **WYŁĄCZONY** - pliki są przechowywane bezpośrednio w Azure Blob Storage
+- **Runtime i kompilacja:** `.NET 11` (`net11.0`), `LangVersion=latest` (`Directory.Build.props`), Central Package Management (`Directory.Packages.props`) z plikami blokad NuGet (`packages.lock.json`) oraz weryfikacją SHA-256 lokalnego feedu `Ziarno` (`nuget/pakiety.props`).
+- **Frontend — zunifikowany Blazor Web App (`SportRental.Admin` jako jedyny host HTTP):**
+  - **Static SSR** dla stron publicznych, prawnych i formularzy ASP.NET Core Identity (`/`, `/home`, `/terms`, `/privacy`, `/checkout/cancel`, `/not-found`, `/Error`, `/Account/*`).
+  - **`InteractiveAuto` (Server + WebAssembly)** dla publicznego marketplace'u i konta klienta (`SportRental.Client`: `/products`, `/products/{id}`, `/cart`, `/checkout`, `/checkout/success`, `/my-rentals`, `/my-rentals/{id}`, `/profile`, `/reviews`, `/map`, `/contact`, `/select-tenant`, `/guest-access`, `/login`, `/register` oraz komponenty nawigacji `HomeNavigation`, `ClientShellNavigation`, `ClientOwnerBanner`).
+  - **`InteractiveServer`** dla panelu administracyjnego wypożyczalni (`/dashboard`, `/admin/*`).
+  - **UI:** MudBlazor `8.15.0` + TailwindCSS + własne arkusze DS v2 (`ds/styles.css`, `ds/overrides.css`, `modern-ui.css`, `admin-theme.css`, `auth.css`) oraz lokalnie hostowane biblioteki JS/CSS (`leaflet@1.9.4`, `croppie@2.6.5`, fonty w `Assets/Fonts` — zero zależności od zewnętrznych CDN).
+- **Warstwa danych:** **EF Core `10.0.15`** + **Npgsql `10.0.2`** / **`Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.1`** na bazie **PostgreSQL**. `ApplicationDbContext` działa w trybie fail-closed (`RequireTenant` lub jawne `EnableSystemCrossTenantAccess` dla procesów systemowych).
+- **AI i bramka jakości:**
+  - **`Ziarno 0.1.0-eduedu.39`** (`Ziarno`, `Ziarno.OpenAI`, `Ziarno.Realtime.AspNetCore`) — czat asystenta, opisy produktów i głosowy Realtime API na modelach `gpt-6.1-sol-eu` / `gpt-6-luna-eu` (bez niestandardowego `temperature`), z per-tenant trybem zapisu (`AiWriteMode.Suggest` vs `AutoExecute`) i pełnym śladem w `IAuditLogger`.
+  - **`Kombajn`** (`Kombajn.AspNetCore`, `Kombajn.EntityFrameworkCore`, `Kombajn.Blazor`, `Kombajn.Blazor.WebAssembly`, `Kombajn.AI` spięte przez `KombajnAiUsageBridge`) — rejestr błędów runtime, strażnik modeli AI, znaczniki gotowości obwodów (`KombajnReady` / `KombajnWasmReady`) oraz deterministyczna bramka jakości (`kombajn.toml`).
+- **Integracje i media:** Stripe.net `49.0.0` (Checkout Sessions + PaymentIntents + zwroty poza transakcjami DB), QuestPDF `2025.7.2` (umowy najmu i faktury VAT), MailKit `4.16.0` (SMTP), SMSAPI.pl `2.2.1`, Azure Key Vault (`DefaultAzureCredential`), Azure Blob Storage (`12.25.1`) z lokalnym odpowiednikiem `AppDataFileStorage`, `SkiaSharp` `2.88.9` (MIT — warianty obrazów `w400`/`w800`/`w1280`) oraz `BarcodeLib` `3.0.2` (etykiety Code 128; kody QR są wyłączone w UI ze względów bezpieczeństwa).
 
-## Cele architektury
-- Separacja domeny biznesowej, interfejsu administracyjnego i kanalu klienckiego.
-- Latwe powielanie instancji (multi-tenant) przy zachowaniu izolacji danych.
-- Maksymalne ponowne uzycie komponentow (biblioteka `SportRental.Shared`).
-- Modularnosc pozwalajaca w przyszlosci wydzielac mikroserwisy.
-- Wysoka testowalnosc (xUnit, bUnit, WebApplicationFactory) oraz latwe uruchamianie w srodowisku deweloperskim.
+---
 
-## Projekty w rozwiazaniu
-### SportRental.Admin (panel administracyjny)
-- Blazor Server hostujacy panel i wewnetrzne API.
-- Katalogi: `Api/` (minimal API dla panelu), `Components/` (UI MudBlazor), `Data/` (EF Core, multi-tenancy), `Services/` (email, sms, raporty, pdf, storage), `wwwroot/` (zasoby statyczne).
-- Hosted services: `MediaStorageProcessHostedService` (autostart mikroserwisu plikow), przypomnienia e-mail/SMS.
-- Konfiguracja w `Program.cs` oplata DI, Swagger panelowy, Rate Limiting, Health Checks.
+## Układ rozwiązania (`SportRentalHybrid.sln`)
 
-### SportRental.Api (publiczne REST API) - ⏸️ WYŁĄCZONY
-> **Uwaga:** Ten projekt jest obecnie wyłączony. API dla klienta WASM jest hostowane w SportRental.Admin.
-> Projekt jest przygotowany na przyszłość gdy będzie potrzeba osobnego serwera API (np. skalowanie, microservices).
+Rozwiązanie zawiera dokładnie **6 projektów**:
 
-- Minimal API wystawiajace zasoby dla klienta zewnętrznego (produkty, holdy, wynajmy, uploady).
-- Buduje sie na `ApplicationDbContext` z projektu `SportRental.Infrastructure` (PostgreSQL) i wymaganym naglowku `X-Tenant-Id`.
+| Projekt | Rola w architekturze |
+|---|---|
+| `SportRental.Admin` (`AssemblyName: SportRental`) | Zunifikowany host **Blazor Web App**: serwuje strony Static SSR, widoki `InteractiveServer` panelu partnera, widoki `InteractiveAuto` z `SportRental.Client`, **wbudowane REST API (`/api/*`)**, huby SignalR (`/hubs/rentals`), dynamiczne `/sitemap.xml` oraz podpisane pobieranie prywatnych plików (`/api/private-files/{token}`). Nie istnieje osobny proces API ani mikroserwis plików. |
+| `SportRental.Client` | Komponenty, strony, układy i serwisy klienckie marketplace'u renderowane w trybie `InteractiveAuto` (z pełną parzystością DI na serwerze przez `ServerClientHttpHandler` i w przeglądarce WASM przez `BrowserCredentialsHandler` / `window.srBrowserFetch`). |
+| `SportRental.Infrastructure` | `ApplicationDbContext`, encje domenowe, strażniki izolacji tenantów (`ITenantProvider`, globalne `HasQueryFilter`), migracje EF Core. |
+| `SportRental.Shared` | Współdzielone kontrakty DTO, walidatory, metadane dokumentów prawnych, formatowanie walut/dat oraz reużywalne komponenty Razor. |
+| `SportRental.Admin.Tests` | Testy integracyjne i jednostkowe xUnit dla hosta, API, PostgreSQL 17, `Ziarno`, `Kombajn`, PDF/faktur, płatności i wielodostępności (~700+ testów bez mockowania bazy). |
+| `SportRental.Client.Tests` | Testy komponentów bUnit oraz kontraktów klienckich (~115+ testów). |
 
-### SportRental.Client (Blazor WebAssembly)
-  - Moduly: Pages/ (landing, katalog, koszyk, konto klienta), Layout/, Components/, Services/, wwwroot/ (Tailwind), Program.cs (rejestracja serwisow).
-  - ApiService zapewnia jednolity dostďż˝p do REST API i magazynu plikďż˝w, a CustomerSessionService przechowuje dane klienta w localStorage.
-  - Funkcje UI: rejestracja/logowanie po emailu + telefonie, edycja profilu, historia wynajmďż˝w z informacjďż˝ o pďż˝atnoďż˝ciach/depozytach.
+> [!NOTE]
+> Historyczne katalogi poza `.sln` (`_DEPRECATED_SportRental.Api/`, `SportRental.Api/`, `SportRental.DbTool/`, `DbQuery/`, `TempHasher/`, `SportRental.E2ETests/`, `Sport Rental old project/`) to wycofane prototypy lub narzędzia pomocnicze — nie uczestniczą w kompilacji ani wdrożeniu. Wycofane projekty `MediaStorage` i `Backend` zostały trwale usunięte.
 
-### SportRental.MediaStorage (mikroserwis plikow) - ⏸️ WYŁĄCZONY
-> **Uwaga:** Ten projekt jest obecnie wyłączony. Pliki (zdjęcia produktów) są przechowywane bezpośrednio w Azure Blob Storage.
-> Projekt jest przygotowany na przyszłość gdy zmiana hostingu (np. self-hosted bez Azure).
+---
 
-- Minimal API na SQLite (`MediaStorageDbContext`), konfiguracja `StorageOptions` i `SecurityOptions`.
-- Endpointy: upload (`POST /api/files`), metadane (`GET /api/files/{id}`), usuwanie (`DELETE /api/files/{id}`), serwowanie (`GET/HEAD /files/...`).
-- Walidacja rozmiaru, rozszerzen i nadawanie sciezek per tenant.
+## Przepływ żądań i warstwy
 
-### SportRental.MediaStorage.Tests
-- Testy integracyjne i jednostkowe dla `FileStorageService` i endpointow przy uzyciu `WebApplicationFactory`.
-
-### SportRental.Shared
-- Projekt Razor Class Library z DTO, serwisami HTTP (`IApiService`, `CartService`), komponentami UI i pomocniczym JS interop.
-- Wspoldzielony pomiedzy panel, klientem WASM oraz testami.
-
-## Warstwy i przeplyw (aktualna architektura)
 ```mermaid
 flowchart LR
-    subgraph Client
-        Wasm[Blazor WASM]
-        AdminUI[Blazor Server UI]
-    end
-    subgraph Backend
-        Admin[SportRental.Admin<br/>Panel + API]
-        Db[(PostgreSQL)]
-        Blob[Azure Blob Storage]
-    end
-    subgraph External
-        Stripe[Stripe Payments]
-        SMTP[Email SMTP]
-        SMSAPI[SMSAPI.pl]
+    subgraph Browser["Przeglądarka użytkownika"]
+        SSR["Static SSR (Landing, Prawa, Identity)"]
+        Auto["InteractiveAuto (SportRental.Client — Marketplace)"]
+        ServerUI["InteractiveServer (Panel Partnera /admin/*)"]
     end
 
-    Wasm -->|REST + X-Tenant-Id| Admin
-    AdminUI --> Admin
-    Admin --> Db
-    Admin --> Blob
-    Admin --> Stripe
-    Admin --> SMTP
-    Admin --> SMSAPI
-```
-
-### Diagram oryginalnej architektury (na przyszłość)
-```mermaid
-flowchart LR
-    subgraph Client
-        Wasm[Blazor WASM]
-        AdminUI[Blazor Server UI]
-    end
-    subgraph Backend
-        AdminApi[SportRental.Admin API]
-        PublicApi[SportRental.Api]
-        Media[MediaStorage]
-        Db[(PostgreSQL)]
-        MediaDb[(SQLite)]
+    subgraph Host["SportRental.Admin (Zunifikowany host .NET 11)"]
+        API["Minimal API (/api/*) + Rate Limiting"]
+        Lifecycle["RentalLifecycleService + InvoiceService"]
+        AI["Ziarno AI + WriteToolService + Kombajn"]
+        Hub["RentalNotificationHub (SignalR)"]
+        Workers["Zadania w tle (Przypomnienia, Opinie, Holdy, Demo TTL)"]
     end
 
-    Wasm -->|REST + X-Tenant-Id| PublicApi
-    AdminUI --> AdminApi
-    AdminApi --> Db
-    PublicApi --> Db
-    AdminApi -->|HTTP+X-Api-Key| Media
-    PublicApi -->|HTTP+X-Api-Key| Media
-    Media --> MediaDb
+    subgraph Storage["Dane i pliki"]
+        PG[("PostgreSQL 17\nEF Core 10.0.15")]
+        Files["Azure Blob Storage /\nAppDataFileStorage (_private)"]
+        KV["Azure Key Vault"]
+    end
+
+    subgraph External["Usługi zewnętrzne"]
+        Stripe["Stripe Checkout & Refunds"]
+        SMTP["MailKit SMTP"]
+        SMS["SMSAPI.pl"]
+        GCal["Google Calendar OAuth2"]
+    end
+
+    SSR --> Host
+    Auto -->|HTTP /api/* + X-Tenant-Id| API
+    ServerUI -->|SignalR Circuit| Host
+    ServerUI <--> Hub
+    Host --> Lifecycle
+    Host --> AI
+    Workers --> Lifecycle
+    Host --> PG
+    Host --> Files
+    Host --> KV
+    Lifecycle --> Stripe
+    Host --> SMTP
+    Host --> SMS
+    Host --> GCal
 ```
 
-## Glowne scenariusze
-1. **Przeglad katalogu**: klient WASM -> `GET /api/products` (naglowek `X-Tenant-Id`) -> PostgreSQL.
-2. **Rezerwacja hold**: WASM -> `POST /api/holds` -> wpis do `ReservationHolds` (z TTL). Panel wyswietla holdy.
-3. **Tworzenie wynajmu**: WASM -> `POST /api/rentals` -> zapis `Rental` + `RentalItems`. Panel potwierdza, generuje kontrakt, wysyla powiadomienia.
-4. **Upload zdjecia produktu**: panel -> `POST /api/products/{id}/image` -> `SportRental.Api` -> `SportRental.MediaStorage` (upload) -> aktualizacja pola `ImageUrl`.
-5. **Serwowanie pliku**: klient -> `GET https://media/.../files/...` -> `SportRental.MediaStorage` -> odczyt z dysku SQLite/FS.
+---
 
-## Multi tenancy i bezpieczenstwo
-- Tenant identyfikowany GUID-em. Panel korzysta z `ITenantProvider`, API publiczne wymaga naglowka `X-Tenant-Id` (walidacja middleware).
-- Dostep uzytkownikow panelu zarzadzany przez ASP.NET Core Identity oraz role.
-- Role globalne: `SuperAdmin`, `Owner`, `Employee`, `Client`. Seedowanie odbywa sie w `Program.cs`, a promotowanie wlasciciela (`/setup`) i tworzenie pracownika automatycznie dopisuje role `Client`/`Employee` oraz wpis w `TenantUsers`.
-- MediaStorage opcjonalnie wymaga `X-Api-Key` (konfiguracja `SecurityOptions:ApiKeys`).
-- Hosted service moze uruchamiac proces magazynu lokalnie (tylko w Development).
+## Kluczowe mechanizmy bezpieczeństwa i domeny
 
-## Warstwa danych
-- `ApplicationDbContext` (PostgreSQL) obejmuje produkty, wynajmy, holdy, tenants, identity.
-- `MediaStorageDbContext` (SQLite) przechowuje metadane plikow.
-- Migracje EF Core sa przechowywane w `SportRental.Admin/Migrations` i `SportRental.MediaStorage/Data/Migrations` (automatyczne `EnsureCreated`).
+### 1. Wielodostępność (Multi-tenancy fail-closed)
+- Każda encja należąca do wypożyczalni (`Product`, `Customer`, `Rental`, `ReservationHold`, `CompanyInfo`, `PricingRule`, `DiscountCode`, `Voucher`, `Invoice`, `InvoiceCounter`, `GoogleCalendarConfig`, `GoogleCalendarEvent`, `AuditLog` itd.) posiada globalny filtr `HasQueryFilter` w `ApplicationDbContext`.
+- Odczyt i zapis bez ustawionego kontekstu tenanta (`RequireTenant(tenantId)`) lub bez jawnego przełączenia w tryb administracyjny/systemowy (`EnableSystemCrossTenantAccess()`) kończy się natychmiastowym wyjątkiem — eliminuje to ryzyko przypadkowego wycieku między wypożyczalniami.
+- Publiczne żądania API identyfikują wypożyczalnię nagłówkiem `X-Tenant-Id` (weryfikowanym przez middleware), a połączenia SignalR (`/hubs/rentals`) weryfikują przynależność zalogowanego użytkownika do `tenant-id` przed dołączeniem do grupy.
 
-## Komunikacja z MediaStorage
-- `SportRental.Api` i `SportRental.Admin` korzystaja z `IHttpClientFactory("MediaStorage")` oraz dedykowanego helpera `UploadFileAsync` (wstrzykiwanie API key, sciezki).
-- Sciezki plikow zawieraja identyfikator tenant i wersje (`images/products/{tenant}/{product}/vX`).
-- Dla klienta docelowy URL budowany jest z `MediaStorage:BaseUrl` (np. CDN) lub lokalnej sciezki fallback.
+### 2. Transakcje, blokady i spójność płatności Stripe
+- Cykl życia wypożyczenia (wydanie sprzętu, zwrot, rozliczenie uszkodzeń, aktualizacja licznika `Product.HowManyRented`, zwroty płatności i kaucji, anulowanie) jest scentralizowany w `RentalLifecycleService`.
+- Zewnętrzne wywołania HTTP do **Stripe** (`RefundAsync`, tworzenie sesji Checkout) są wykonywane **ściśle poza transakcjami bazy danych** i poza blokadami wierszy `SELECT ... FOR UPDATE`, z deterministycznymi kluczami idempotentności i automatycznym ponawianiem transakcji przy błędach serializacji PostgreSQL (`40001` / `40P01` w `PostgresSerializationRetry`).
+- Numeracja faktur VAT (`FV/{RRRR}/{NNNN}`) wykorzystuje atomową instrukcję PostgreSQL `INSERT INTO "InvoiceCounters" ... ON CONFLICT ("TenantId", "Year") DO UPDATE ... RETURNING` w `InvoiceService`, gwarantującą ciągłość i brak kolizji `23505` przy równoległych żądaniach.
 
-## Zadania w tle
-- `MediaStorageProcessHostedService` (panel) moze startowac mikroserwis plikow przy starcie aplikacji (DEV only).
-- `RentalReminderService` wyszukuje wynajmy wymagajace powiadomien i wysyla e-maile.
-- Health checks konfigurowane w panelu do monitoringu bazy, identity i MediaStorage.
+### 3. Ochrona prywatnych dokumentów PDF i sekretów OAuth
+- Publiczne zasoby graficzne (`images/*` — warianty `w400`, `w800`, `w1280` generowane przez `SkiaSharp`) są serwowane z nagłówkiem `Cache-Control: public, max-age=604800`.
+- Prywatne umowy najmu i dokumenty PDF (`contracts/*`, `rentals/*`) trafiają w `AppDataFileStorage` do odizolowanego podkatalogu `_private` (niedostępnego przez statyczne `/files/*`) i są udostępniane wyłącznie przez krótkotrwałe linki podpisane kryptograficznie (`/api/private-files/{token}`, `ITimeLimitedDataProtector`, `Cache-Control: private, no-store`).
+- Tokeny odświeżania `GoogleCalendarConfig.RefreshToken` są szyfrowane w spoczynku przez `IDataProtectionProvider` (prefiks `enc:v1:`), a parametr `state` przepływu OAuth2 jest chroniony podpisem kryptograficznym powiązanym z bieżącym użytkownikiem i tenantem.
 
-## Konfiguracja i srodowiska
-- **KRYTYCZNE:** Projekt używa **Azure Key Vault** dla wszystkich sekretów - lokalnie i na produkcji!
-- Kluczowe pliki: `SportRental.Admin/appsettings.Development.json`, `SportRental.Api/appsettings.Development.json`.
-- **Wymagana konfiguracja:** Tylko `KeyVault:Url` w appsettings per środowisko (dev/staging/prod).
-- **Sekrety w Key Vault:** `ConnectionStrings--DefaultConnection`, `Stripe--SecretKey`, `Jwt--SigningKey`, `Email--Smtp--Password`, `Storage--AzureBlob--ConnectionString`.
-- **Lokalne uruchomienie:** Wymagane `az login` aby DefaultAzureCredential mógł pobrać sekrety z Key Vault.
-- **Produkcja:** Managed Identity z rolą "Key Vault Secrets User" automatycznie pobiera sekrety.
-- **Certyfikaty HTTPS:** `dotnet dev-certs https --trust`.
-- **Dokumentacja:** Zobacz `doc/setup/AZURE_KEY_VAULT_SETUP.md` dla szczegółów.
+### 4. Strefy czasowe i izolacja trybu Demo
+- Wszystkie granice biznesowe najmu, raportów, dashboardu i faktur są wyliczane w strefie `Europe/Warsaw` przez `PolishTimeZone` / `PolishRentalTime` (zakaz wywoływania `.ToLocalTime()` na znacznikach serwerowych).
+- Wypożyczalnie demonstracyjne (`Tenant.IsDemo = true`, tworzone m.in. przez `/Account/Demo`) mają twardą blokadę wysyłki prawdziwych wiadomości SMS i e-mail (`DemoAwareEmailSender`, `DemoAwareSmsSender` oraz pomijanie w `RentalReminderService` i `ReviewRequestService`), są wykluczane z `/sitemap.xml` i automatycznie sprzątane po upływie `DemoExpiresAtUtc` przez `DemoTenantCleanupService`.
 
-## Obserwowalnosc
-- Logowanie: domyslnie Console + Debug, strukturalne informacje w serwisach (`ILogger`).
-- Health checks i Swagger wlaczone w Development.
-- Planowane: Serilog + Application Insights (opisane w `ROADMAP.md`).
-
-## Kierunki rozwoju architektury
-- Reaktywacja SportRental.Api jako osobny serwer gdy potrzeba skalowania
-- Reaktywacja SportRental.MediaStorage gdy zmiana hostingu z Azure
-- Wyodrebnienie kolejnych uslug (np. powiadomienia) przy uzyciu kolejek.
-- MAUI front-end wykorzystujacy `SportRental.Shared` (opis w roadmapie).
-
-## Nowe funkcje (grudzień 2025)
-- **Wynajem godzinowy** - obsługa `HourlyPrice`, `RentalType`, `HoursRented` w produktach i wynajmach
-- **SMS notifications** - integracja z SMSAPI.pl (potwierdzenia, przypomnienia)
-- **Reservation holds** - tymczasowe rezerwacje w koszyku z TTL
-- **Stripe Checkout Sessions** - pełna integracja płatności z depozytami
-- **Visual Studio multi-project launch** - profil "Admin + Client" uruchamia oba projekty
-
-## 📱 Responsywne UI (Mobile-First)
-
-### Dual UI Strategy
-Projekt wykorzystuje strategię **dual UI** - osobne widoki dla urządzeń mobilnych (<768px) i desktopowych:
-
-```
-@if (_isMobile)
-{
-    <!-- Mobile UI - kompaktowe karty, sticky headers -->
-}
-else
-{
-    <!-- Desktop UI - pełne tabele, side panels -->
-}
-```
-
-### Admin Panel (SportRental.Admin)
-- **Dashboard** - kompaktowe statystyki na mobile
-- **Products** - karty produktów zamiast tabeli
-- **Rentals** - karty wypożyczeń z akcjami swipe
-- **Customers** - kompaktowa lista klientów
-- **Schedule** - uproszczony kalendarz
-- **Dialogi** - pełnoekranowe na mobile
-- **Dark Mode** - ThemeSwitcher z persystencją
-
-### Client WASM (SportRental.Client)
-- **Products** - siatka 2-kolumnowa, slidable filters
-- **ProductDetails** - pełnoekranowe zdjęcie, sticky "Dodaj do koszyka"
-- **Cart** - kompaktowe pozycje, sticky summary
-- **Checkout** - formularz krokowy, sticky payment
-- **MyRentals** - kolorowe karty statusów
-
-### Mobile Detection (JS Interop)
-Plik `wwwroot/js/mobile-detection.js` wykrywa szerokość ekranu i powiadamia komponenty Blazor:
-
-```javascript
-window.setupMobileDetection = function(dotNetRef) {
-    // Nasłuchuje na zmiany rozmiaru i wywołuje OnScreenResize
-    dotNetRef.invokeMethodAsync('OnScreenResize', isMobile);
-};
-```
-
-Komponenty implementują:
-```csharp
-[JSInvokable]
-public void OnScreenResize(bool isMobile) {
-    _isMobile = isMobile;
-    StateHasChanged();
-}
-```
-
-### Mapa Leaflet
-- **Client:** `/map` - interaktywna mapa wypożyczalni
-- **Admin:** `LeafletMap.razor` - komponent do wyświetlania lokalizacji
-- **JS Interop:** `leaflet-map.js`, `leaflet-interop.js`
-
-### Lokalizacja
-- Model `Product` i `CompanyInfo` mają pola `City` i `Voivodeship`
-- Filtrowanie produktów po lokalizacji w UI
-- API endpoint `/api/locations` zwraca listę województw/miast
-
-
-
-
-
+### 5. Praca za reverse proxy (Azure App Service Linux)
+- Potok HTTP konfiguruje `ForwardedHeadersMiddleware` (`X-Forwarded-For`, `X-Forwarded-Proto`) z zaufaniem do sieci prywatnych i adresacji link-local Azure App Service (`169.254.0.0/16`), dzięki czemu limiter zapytań (`api`, `auth`, `session`, `ai`) partycjonuje ruch po rzeczywistym adresie IP klienta i jest odporny na spoofing nagłówka z niezaufanych adresów publicznych.

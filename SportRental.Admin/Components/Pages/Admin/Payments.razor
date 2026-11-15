@@ -1,11 +1,17 @@
 @page "/admin/payments"
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
+@using System.Globalization
+@using System.Security.Claims
 @using SportRental.Admin.Services.Guards
+@using SportRental.Admin.Services.Logging
+@using SportRental.Admin.Services.Rentals
 @using SportRental.Infrastructure.Domain
 @using SportRental.Shared.Formatting
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
+@inject IRentalLifecycleService RentalLifecycle
+@inject IAuditLogger AuditLogger
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject SportRental.Admin.Services.Sms.ISmsSender SmsSender
@@ -13,7 +19,6 @@
 <PageTitle>Płatności — RentSpot</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-3 px-2 rs-payments-container">
-    @* Header banner *@
     <MudPaper Class="rs-page-banner pa-6 mb-4 rs-payments-banner" Elevation="0">
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
             <MudIcon Icon="@Icons.Material.Filled.Payments" Size="Size.Large" />
@@ -26,7 +31,6 @@
         </MudStack>
     </MudPaper>
 
-    @* KPI tiles *@
     <MudGrid Class="mb-3" Spacing="3">
         <MudItem xs="6" md="3">
             <MudPaper Class="pa-3 rs-pay-kpi rs-pay-kpi-pending" Elevation="0">
@@ -53,12 +57,11 @@
             <MudPaper Class="pa-3 rs-pay-kpi rs-pay-kpi-month" Elevation="0">
                 <div class="rs-pay-kpi-label">Przychód miesiąca</div>
                 <div class="rs-pay-kpi-value">@MonthRevenueAmount.Pln()</div>
-                <div class="rs-pay-kpi-sub">@DateTime.Today.ToString("LLLL yyyy")</div>
+                <div class="rs-pay-kpi-sub">@PolishTimeZone.Today.ToString("LLLL yyyy", PlCulture)</div>
             </MudPaper>
         </MudItem>
     </MudGrid>
 
-    @* Filtr + tabela — mobile-friendly: chipy zamiast button group + wrap + horizontal scroll table *@
     <MudPaper Elevation="0" Outlined="true" Class="pa-3 rs-payments-table-wrap" Style="border-radius: 16px;">
         <div class="rs-payments-filters">
             <MudChip T="string" Variant="@(_filter == Filter.All ? Variant.Filled : Variant.Outlined)"
@@ -105,11 +108,11 @@
                     <MudTh Style="text-align: right;">Akcje</MudTh>
                 </HeaderContent>
                 <RowTemplate Context="row">
-                    <MudTd>
-                        <a href="/admin/rentals" class="rs-pay-link">#@row.RentalId.ToString()[..8].ToUpper()</a>
+                    <MudTd DataLabel="Wynajem">
+                        <a href="/admin/rentals" class="rs-pay-link">#@row.RentalId.ToString()[..8].ToUpperInvariant()</a>
                     </MudTd>
-                    <MudTd>@row.CustomerName</MudTd>
-                    <MudTd Style="font-weight: 600;">
+                    <MudTd DataLabel="Klient">@row.CustomerName</MudTd>
+                    <MudTd DataLabel="Rozliczenie" Style="font-weight: 600;">
                         @row.PaidAmount.Pln() / @row.TotalAmount.Pln()
                         @if (row.OutstandingAmount > 0m)
                         {
@@ -124,14 +127,14 @@
                             </MudText>
                         }
                     </MudTd>
-                    <MudTd>@row.DueDate.ToString("dd.MM.yyyy")</MudTd>
-                    <MudTd>
+                    <MudTd DataLabel="Termin">@row.DueDate.ToString("dd.MM.yyyy")</MudTd>
+                    <MudTd DataLabel="Status">
                         <MudChip T="string" Size="Size.Small" Color="@row.StatusColor" Variant="Variant.Filled">
                             @row.StatusText
                         </MudChip>
                     </MudTd>
-                    <MudTd>@(string.IsNullOrEmpty(row.Method) ? "—" : row.Method)</MudTd>
-                    <MudTd Style="text-align: right;">
+                    <MudTd DataLabel="Metoda">@FormatMethod(row.Method)</MudTd>
+                    <MudTd DataLabel="Akcje" Style="text-align: right;">
                         @if (!row.IsFullyPaid && row.Status != RentalStatus.Cancelled)
                         {
                             <MudTooltip Text="Oznacz jako opłacone">
@@ -145,7 +148,7 @@
                                                OnClick="() => SendPaymentReminder(row)" Size="Size.Small" />
                             </MudTooltip>
                         }
-                        else if (row.IsFullyPaid)
+                        @if ((row.IsFullyPaid || row.HasPayment || row.HasDeposit) && row.Status != RentalStatus.Cancelled)
                         {
                             <MudTooltip Text="Zwrot płatności">
                                 <MudIconButton Icon="@Icons.Material.Filled.Undo" Color="Color.Error"
@@ -176,14 +179,12 @@
     .rs-pay-link { color: #C83645; text-decoration: none; font-weight: 600; }
     .rs-pay-link:hover { text-decoration: underline; }
 
-    /* Mobile-friendly: filtry jako wrap chips zamiast rozjeżdżającego ButtonGroup */
     .rs-payments-filters {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
         margin-bottom: 12px;
     }
-    /* Tabela: horizontal scroll wrapper na wąskich ekranach żeby viewport nie rośł */
     .rs-payments-table-wrap .mud-table {
         overflow-x: auto;
     }
@@ -211,7 +212,9 @@
 </style>
 
 @code {
-    enum Filter { All, Pending, Overdue, Paid, Cancelled }
+    private static readonly CultureInfo PlCulture = new("pl-PL");
+
+    private enum Filter { All, Pending, Overdue, Paid, Cancelled }
 
     private bool _loading = true;
     private Filter _filter = Filter.All;
@@ -219,25 +222,60 @@
     private List<PaymentRow> _rows = new();
 
     private record PaymentRow(
-        Guid RentalId, string CustomerName, decimal TotalAmount, decimal DepositAmount,
+        Guid RentalId, Guid TenantId, string CustomerName, decimal TotalAmount, decimal DepositAmount,
         decimal PaidAmount, decimal OutstandingAmount, DateTime DueDate,
         DateTime? PaidAtUtc, DateTime? DepositPaidAtUtc,
         RentalStatus Status, bool IsFullyPaid, bool HasPayment, bool HasDeposit, bool IsOverdue, string? Method,
         string StatusText, Color StatusColor);
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
         await Load();
     }
 
+    private async Task<(Guid TenantId, bool IsSuperAdmin, Guid? ActorUserId, string? ActorName)> ResolveCallerAsync()
+    {
+        var user = AuthenticationStateTask is not null
+            ? (await AuthenticationStateTask).User
+            : new ClaimsPrincipal(new ClaimsIdentity());
+        var tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
+        if (tenantId == Guid.Empty)
+        {
+            var claim = user.FindFirst("tenant-id")?.Value;
+            if (Guid.TryParse(claim, out var parsed))
+                tenantId = parsed;
+        }
+
+        Guid? actorId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null;
+        var actorName = user.Identity?.Name;
+        return (tenantId, user.IsInRole("SuperAdmin"), actorId, actorName);
+    }
+
     private async Task Load()
     {
         _loading = true;
-        var tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(tenantId);
+        var (tenantId, isSuperAdmin, _, _) = await ResolveCallerAsync();
 
-        var today = DateTime.UtcNow;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (tenantId != Guid.Empty)
+        {
+            db.RequireTenant(tenantId);
+        }
+        else if (isSuperAdmin)
+        {
+            db.EnableSystemCrossTenantAccess();
+        }
+        else
+        {
+            _rows = new();
+            _loading = false;
+            return;
+        }
+
+        var nowUtc = DateTime.UtcNow;
         var rentals = await db.Rentals
             .Include(r => r.Customer)
             .AsNoTracking()
@@ -253,7 +291,7 @@
             var hasPayment = paidAmount > 0m;
             var hasDeposit = RentalGuards.IsDepositCollected(r);
             var overdue = !fullyPaid && r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Completed
-                          && r.StartDateUtc < today;
+                          && r.StartDateUtc < nowUtc;
             var (txt, col) = (fullyPaid, hasPayment, hasDeposit, r.Status, overdue) switch
             {
                 (_, _, _, RentalStatus.Cancelled, _) => ("Anulowane", Color.Default),
@@ -265,6 +303,7 @@
             };
             return new PaymentRow(
                 RentalId: r.Id,
+                TenantId: r.TenantId,
                 CustomerName: r.Customer?.FullName ?? "—",
                 TotalAmount: r.TotalAmount,
                 DepositAmount: r.DepositAmount,
@@ -284,6 +323,21 @@
         }).ToList();
 
         _loading = false;
+    }
+
+    private static string FormatMethod(string? method)
+    {
+        if (string.IsNullOrWhiteSpace(method))
+            return "—";
+
+        return method.Trim().ToLowerInvariant() switch
+        {
+            "cash" or "gotówka" => "Gotówka",
+            "card" or "karta" => "Karta",
+            "transfer" or "przelew" => "Przelew",
+            "stripe" or "online" => "Online (Stripe)",
+            _ => method
+        };
     }
 
     private void SetFilter(Filter f) => _filter = f;
@@ -317,18 +371,52 @@
     private int PaidCount => _rows.Count(r => r.IsFullyPaid);
     private int CancelledCount => _rows.Count(r => r.Status == RentalStatus.Cancelled);
 
-    private decimal DueTodayAmount => _rows
-        .Where(r => !r.IsFullyPaid && r.Status != RentalStatus.Cancelled && r.DueDate.Date == DateTime.Today)
-        .Sum(r => r.OutstandingAmount);
-    private int DueTodayCount => _rows.Count(r => !r.IsFullyPaid && r.Status != RentalStatus.Cancelled && r.DueDate.Date == DateTime.Today);
+    private decimal DueTodayAmount
+    {
+        get
+        {
+            var today = PolishTimeZone.Today;
+            return _rows
+                .Where(r => !r.IsFullyPaid && r.Status != RentalStatus.Cancelled && r.DueDate.Date == today)
+                .Sum(r => r.OutstandingAmount);
+        }
+    }
+
+    private int DueTodayCount
+    {
+        get
+        {
+            var today = PolishTimeZone.Today;
+            return _rows.Count(r => !r.IsFullyPaid && r.Status != RentalStatus.Cancelled && r.DueDate.Date == today);
+        }
+    }
+
     private decimal OverdueAmount => _rows.Where(r => r.IsOverdue).Sum(r => r.OutstandingAmount);
-    private decimal PaidTodayAmount => _rows.Sum(r => ReceivedInRange(r, DateTime.Today, DateTime.Today.AddDays(1)));
-    private int PaidTodayCount => _rows.Sum(r => ReceiptCountInRange(r, DateTime.Today, DateTime.Today.AddDays(1)));
+
+    private decimal PaidTodayAmount
+    {
+        get
+        {
+            var today = PolishTimeZone.Today;
+            return _rows.Sum(r => ReceivedInRange(r, today, today.AddDays(1)));
+        }
+    }
+
+    private int PaidTodayCount
+    {
+        get
+        {
+            var today = PolishTimeZone.Today;
+            return _rows.Sum(r => ReceiptCountInRange(r, today, today.AddDays(1)));
+        }
+    }
+
     private decimal MonthRevenueAmount
     {
         get
         {
-            var firstOfMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+            var today = PolishTimeZone.Today;
+            var firstOfMonth = new DateTime(today.Year, today.Month, 1);
             return _rows.Sum(r => ReceivedInRange(r, firstOfMonth, firstOfMonth.AddMonths(1)));
         }
     }
@@ -370,27 +458,40 @@
     private async Task MarkPaid(PaymentRow row)
     {
         var parameters = new DialogParameters<SportRental.Admin.Components.Dialogs.MarkAsPaidDialog>();
-        // Rebuild Rental stub for the dialog (only TotalAmount + Id matter for display)
         parameters.Add(x => x.Rental, new Rental { Id = row.RentalId, TotalAmount = row.OutstandingAmount });
-        var dialog = await DialogService.ShowAsync<SportRental.Admin.Components.Dialogs.MarkAsPaidDialog>("Płatność", parameters,
+        parameters.Add(x => x.OnConfirmAsync, method => ApplyMarkPaidAsync(row, method));
+        await DialogService.ShowAsync<SportRental.Admin.Components.Dialogs.MarkAsPaidDialog>("Płatność", parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
-        var result = await dialog.Result;
-        if (result is null || result.Canceled || result.Data is not string method) return;
+    }
 
+    private async Task ApplyMarkPaidAsync(PaymentRow row, string method)
+    {
         try
         {
-            await using var db = await DbFactory.CreateDbContextAsync();
-            db.RequireTenant(TenantProvider.GetCurrentTenantId());
+            var (_, _, actorId, actorName) = await ResolveCallerAsync();
+            await using var db = await DbFactory.CreateTenantDbContextAsync(row.TenantId);
             var now = DateTime.UtcNow;
             await db.Rentals.Where(r => r.Id == row.RentalId)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(r => r.PaymentStatus, "Paid")
                     .SetProperty(r => r.PaidAmount, r => r.TotalAmount)
                     .SetProperty(r => r.PaymentMethod, method)
-                    .SetProperty(r => r.PaidAtUtc, now).SetProperty(r => r.Status, r => r.Status == RentalStatus.Pending ? RentalStatus.Confirmed : r.Status));
-            Snackbar.Add($"Wynajem #{row.RentalId.ToString()[..8].ToUpper()} oznaczony jako opłacony ({method}).",
+                    .SetProperty(r => r.PaidAtUtc, now)
+                    .SetProperty(r => r.Status, r => r.Status == RentalStatus.Pending ? RentalStatus.Confirmed : r.Status));
+
+            await AuditLogger.LogTenantActionAsync(
+                row.TenantId,
+                "PaymentMarkedPaid",
+                nameof(Rental),
+                row.RentalId,
+                $"Oznaczono wypożyczenie {row.RentalId} jako opłacone ({FormatMethod(method)})",
+                actorId,
+                actorName);
+
+            Snackbar.Add($"Wynajem #{row.RentalId.ToString()[..8].ToUpperInvariant()} oznaczony jako opłacony ({FormatMethod(method)}).",
                 MudBlazor.Severity.Success);
             await Load();
+            await InvokeAsync(StateHasChanged);
         }
         catch (Exception ex)
         {
@@ -402,16 +503,18 @@
     {
         try
         {
-            await using var db = await DbFactory.CreateDbContextAsync();
-            db.RequireTenant(TenantProvider.GetCurrentTenantId());
-            var customer = await db.Rentals.AsNoTracking().Where(r => r.Id == row.RentalId).Select(r => r.Customer).FirstOrDefaultAsync();
+            await using var db = await DbFactory.CreateTenantDbContextAsync(row.TenantId);
+            var customer = await db.Rentals.AsNoTracking()
+                .Where(r => r.Id == row.RentalId)
+                .Select(r => r.Customer)
+                .FirstOrDefaultAsync();
             if (customer?.PhoneNumber is null)
             {
                 Snackbar.Add("Klient nie ma numeru telefonu.", MudBlazor.Severity.Warning);
                 return;
             }
             await SmsSender.SendAsync(customer.PhoneNumber,
-                $"RentSpot: przypominamy o płatności {row.OutstandingAmount:0.00} zł za wynajem #{row.RentalId.ToString()[..8].ToUpper()}.");
+                $"RentSpot: przypominamy o płatności {row.OutstandingAmount:0.00} zł za wynajem #{row.RentalId.ToString()[..8].ToUpperInvariant()}.");
             Snackbar.Add("Przypomnienie wysłane.", MudBlazor.Severity.Success);
         }
         catch (Exception ex)
@@ -422,20 +525,33 @@
 
     private async Task RefundPayment(PaymentRow row)
     {
-        var confirm = await DialogService.ShowMessageBox("Zwrot płatności",
-            $"Cofnąć płatność dla wynajmu #{row.RentalId.ToString()[..8].ToUpper()}? Zostanie oznaczona jako zwrócona.",
-            yesText: "Zwróć", cancelText: "Anuluj");
+        var refundTargetLabel = row.HasPayment
+            ? $"płatność {row.PaidAmount.Pln()}"
+            : $"kaucję {row.DepositAmount.Pln()}";
+
+        var confirm = await DialogService.ShowMessageBox(
+            "Zwrot płatności",
+            $"Zwrócić {refundTargetLabel} dla wynajmu #{row.RentalId.ToString()[..8].ToUpperInvariant()}?",
+            yesText: "Zwróć",
+            cancelText: "Anuluj");
         if (confirm != true) return;
+
         try
         {
-            await using var db = await DbFactory.CreateDbContextAsync();
-            db.RequireTenant(TenantProvider.GetCurrentTenantId());
-            await db.Rentals.Where(r => r.Id == row.RentalId)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(r => r.PaymentStatus, "Refunded")
-                    .SetProperty(r => r.PaidAmount, 0m)
-                    .SetProperty(r => r.PaidAtUtc, (DateTime?)null));
-            Snackbar.Add("Płatność oznaczona jako zwrócona.", MudBlazor.Severity.Info);
+            var (_, _, actorId, actorName) = await ResolveCallerAsync();
+            var op = await RentalLifecycle.RefundPaymentAsync(
+                new RentalRefundPaymentCommand(row.TenantId, row.RentalId, actorId, actorName));
+            if (!op.Succeeded)
+            {
+                Snackbar.Add(op.ErrorMessage ?? "Nie udało się wykonać zwrotu.", MudBlazor.Severity.Error);
+                return;
+            }
+
+            Snackbar.Add(
+                op.Refunded
+                    ? "Zwrot płatności w Stripe został zlecony i zaksięgowany."
+                    : "Płatność oznaczona jako zwrócona.",
+                MudBlazor.Severity.Success);
             await Load();
         }
         catch (Exception ex)

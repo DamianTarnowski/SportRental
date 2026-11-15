@@ -3,46 +3,60 @@ using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Storage;
+using SportRental.Admin.Services.Time;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Infrastructure.Tenancy;
 
 namespace SportRental.Admin.Services;
 
 /// <summary>
-/// Faza 8c — faktury VAT. Numer FV/{YYYY}/{NNNN} per tenant per rok przez atomic
-/// counter. PDF QuestPDF (Outfit + IBM Plex Mono z DS v2 — TODO embed, na razie
-/// fallback fonts). Status: Draft → Issued → Paid / Cancelled.
+/// Faktury VAT (FV/{YYYY}/{NNNN} per tenant per rok podatkowy w strefie Europe/Warsaw).
+/// Atomowa alokacja numeru w PostgreSQL przez INSERT ... ON CONFLICT DO UPDATE RETURNING,
+/// odporna na wyścigi współbieżne i z pełną izolacją międzytenantową (RequireTenant).
 /// </summary>
 public interface IInvoiceService
 {
-    Task<Invoice> CreateForRentalAsync(Guid rentalId, CancellationToken ct = default);
-    Task<byte[]> GeneratePdfAsync(Guid invoiceId, CancellationToken ct = default);
-    Task<Invoice?> GetByIdAsync(Guid invoiceId, CancellationToken ct = default);
+    Task<Invoice> CreateForRentalAsync(Guid rentalId, Guid? tenantId = null, CancellationToken ct = default);
+    Task<byte[]> GeneratePdfAsync(Guid invoiceId, Guid? tenantId = null, CancellationToken ct = default);
+    Task<Invoice?> GetByIdAsync(Guid invoiceId, Guid? tenantId = null, CancellationToken ct = default);
 }
 
 public sealed class InvoiceService : IInvoiceService
 {
+    private static readonly SemaphoreSlim InMemoryCounterLock = new(1, 1);
+
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly IFileStorage _storage;
     private readonly ILogger<InvoiceService> _logger;
+    private readonly ITenantProvider? _tenantProvider;
 
-    /// <summary>VAT 23% (default PL). W przyszłości per-tenant config.</summary>
     private const decimal VatRate = 0.23m;
     private const string VatLabel = "23%";
+
+    private const string NavyHex = "#1B2350";
+    private const string CoralHex = "#C83645";
+    private const string MutedHex = "#475569";
+    private const string SurfaceHex = "#F8FAFC";
 
     public InvoiceService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
         IFileStorage storage,
-        ILogger<InvoiceService> logger)
+        ILogger<InvoiceService> logger,
+        ITenantProvider? tenantProvider = null)
     {
         _dbFactory = dbFactory;
         _storage = storage;
         _logger = logger;
+        _tenantProvider = tenantProvider;
     }
 
-    public async Task<Invoice> CreateForRentalAsync(Guid rentalId, CancellationToken ct = default)
+    public async Task<Invoice> CreateForRentalAsync(Guid rentalId, Guid? tenantId = null, CancellationToken ct = default)
     {
+        var effectiveTenantId = ResolveEffectiveTenantId(tenantId);
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
         var rental = await db.Rentals
@@ -50,19 +64,30 @@ public sealed class InvoiceService : IInvoiceService
             .Include(r => r.Customer)
             .Include(r => r.Items)
             .FirstOrDefaultAsync(r => r.Id == rentalId, ct)
-            ?? throw new InvalidOperationException($"Rental {rentalId} not found.");
+            ?? throw new InvalidOperationException($"Nie znaleziono wynajmu {rentalId}.");
+
+        if (effectiveTenantId.HasValue && effectiveTenantId.Value != Guid.Empty && rental.TenantId != effectiveTenantId.Value)
+            throw new UnauthorizedAccessException("Brak dostępu do wskazanego wynajmu.");
+
+        db.RequireTenant(rental.TenantId);
 
         if (rental.Customer == null)
-            throw new InvalidOperationException("Rental ma być powiązany z klientem.");
+            throw new InvalidOperationException("Wynajem musi być powiązany z klientem, aby wystawić fakturę.");
 
-        var year = DateTime.UtcNow.Year;
+        var existing = await db.Invoices
+            .FirstOrDefaultAsync(i => i.RentalId == rentalId, ct);
+        if (existing != null)
+            return existing;
+
+        var nowUtc = DateTime.UtcNow;
+        var year = PolishTimeZone.FromUtc(nowUtc).Year;
         var nextNumber = await AllocateNextNumberAsync(db, rental.TenantId, year, ct);
         var invoiceNumber = $"FV/{year}/{nextNumber:D4}";
 
-        // VAT brutto/netto z TotalAmount jako brutto (typowa konwencja PL — TotalAmount = gross)
         var gross = rental.TotalAmount;
-        var net = Math.Round(gross / (1 + VatRate), 2);
-        var vat = Math.Round(gross - net, 2);
+        var net = Math.Round(gross / (1 + VatRate), 2, MidpointRounding.AwayFromZero);
+        var vat = Math.Round(gross - net, 2, MidpointRounding.AwayFromZero);
+        var status = RentalGuards.IsRentalPaid(rental) ? InvoiceStatus.Paid : InvoiceStatus.Issued;
 
         var invoice = new Invoice
         {
@@ -71,77 +96,134 @@ public sealed class InvoiceService : IInvoiceService
             RentalId = rentalId,
             CustomerId = rental.CustomerId,
             Number = invoiceNumber,
-            IssuedAtUtc = DateTime.UtcNow,
-            DueAtUtc = DateTime.UtcNow.AddDays(14),
+            IssuedAtUtc = nowUtc,
+            DueAtUtc = nowUtc.AddDays(14),
             NetAmount = net,
             VatAmount = vat,
             GrossAmount = gross,
             VatRate = VatLabel,
-            Status = InvoiceStatus.Issued
+            Status = status
         };
 
         db.Invoices.Add(invoice);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            var concurrent = await db.Invoices
+                .AsNoTracking()
+                .FirstOrDefaultAsync(i => i.RentalId == rentalId, ct);
+            if (concurrent != null)
+                return concurrent;
+            throw;
+        }
 
-        _logger.LogInformation("Created invoice {Number} for rental {RentalId} (gross={Gross})",
-            invoiceNumber, rentalId, gross);
+        _logger.LogInformation(
+            "Created invoice {Number} for rental {RentalId} in tenant {TenantId} (gross={Gross}, status={Status})",
+            invoiceNumber, rentalId, rental.TenantId, gross, status);
 
         return invoice;
     }
 
-    /// <summary>
-    /// Atomic next-number alokacja przez UPDATE … RETURNING (PostgreSQL).
-    /// Lock per row, brak race condition.
-    /// </summary>
-    private static async Task<long> AllocateNextNumberAsync(ApplicationDbContext db, Guid tenantId, int year, CancellationToken ct)
+    private static async Task<long> AllocateNextNumberAsync(
+        ApplicationDbContext db,
+        Guid tenantId,
+        int year,
+        CancellationToken ct)
     {
-        // UPSERT — najpierw spróbuj inkrementować, jeśli brak rekordu to utwórz z 1.
-        var counter = await db.InvoiceCounters
-            .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.Year == year, ct);
-
-        if (counter == null)
+        if (db.Database.IsRelational())
         {
-            counter = new InvoiceCounter { Id = Guid.NewGuid(), TenantId = tenantId, Year = year, NextNumber = 1 };
-            db.InvoiceCounters.Add(counter);
-            try
-            {
-                await db.SaveChangesAsync(ct);
-                return 1;
-            }
-            catch (DbUpdateException)
-            {
-                // Race condition — ktoś inny stworzył równolegle. Pobierz i inkrementuj.
-                db.InvoiceCounters.Remove(counter);
-                counter = await db.InvoiceCounters
-                    .FirstAsync(c => c.TenantId == tenantId && c.Year == year, ct);
-            }
+            var counterId = Guid.NewGuid();
+            var prefixPattern = $"FV/{year}/%";
+            var rows = await db.Database.SqlQuery<long>($"""
+                INSERT INTO "InvoiceCounters" ("Id", "TenantId", "Year", "NextNumber")
+                VALUES ({counterId}, {tenantId}, {year}, 2)
+                ON CONFLICT ("TenantId", "Year")
+                DO UPDATE SET "NextNumber" = GREATEST(
+                    "InvoiceCounters"."NextNumber",
+                    COALESCE((
+                        SELECT COUNT(*) + 1
+                        FROM "Invoices" i
+                        WHERE i."TenantId" = {tenantId}
+                          AND i."Number" LIKE {prefixPattern}
+                    ), 1)
+                ) + 1
+                RETURNING ("NextNumber" - 1) AS "Value"
+                """).ToListAsync(ct);
+            return rows.Single();
         }
 
-        var allocated = counter.NextNumber;
-        counter.NextNumber += 1;
-        await db.SaveChangesAsync(ct);
-        return allocated;
+        await InMemoryCounterLock.WaitAsync(ct);
+        try
+        {
+            var counter = await db.InvoiceCounters
+                .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.Year == year, ct);
+            var existingCount = await db.Invoices
+                .IgnoreQueryFilters()
+                .CountAsync(i => i.TenantId == tenantId && i.Number.StartsWith($"FV/{year}/"), ct);
+
+            if (counter == null)
+            {
+                var firstAllocated = Math.Max(1L, existingCount + 1L);
+                counter = new InvoiceCounter
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    Year = year,
+                    NextNumber = firstAllocated + 1
+                };
+                db.InvoiceCounters.Add(counter);
+                await db.SaveChangesAsync(ct);
+                return firstAllocated;
+            }
+
+            var allocated = Math.Max(counter.NextNumber, existingCount + 1L);
+            counter.NextNumber = allocated + 1;
+            await db.SaveChangesAsync(ct);
+            return allocated;
+        }
+        finally
+        {
+            InMemoryCounterLock.Release();
+        }
     }
 
-    public async Task<Invoice?> GetByIdAsync(Guid invoiceId, CancellationToken ct = default)
+    public async Task<Invoice?> GetByIdAsync(Guid invoiceId, Guid? tenantId = null, CancellationToken ct = default)
     {
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var effectiveTenantId = ResolveEffectiveTenantId(tenantId);
+        if (!effectiveTenantId.HasValue || effectiveTenantId.Value == Guid.Empty)
+            throw new InvalidOperationException("Wymagany kontekst tenanta przy odczycie faktury.");
+
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(effectiveTenantId.Value, ct);
         return await db.Invoices
+            .AsNoTracking()
             .Include(i => i.Rental)
+                .ThenInclude(r => r!.Items)
+                    .ThenInclude(ri => ri.Product)
             .Include(i => i.Customer)
             .Include(i => i.Tenant)
             .FirstOrDefaultAsync(i => i.Id == invoiceId, ct);
     }
 
-    public async Task<byte[]> GeneratePdfAsync(Guid invoiceId, CancellationToken ct = default)
+    public async Task<byte[]> GeneratePdfAsync(Guid invoiceId, Guid? tenantId = null, CancellationToken ct = default)
     {
-        var inv = await GetByIdAsync(invoiceId, ct)
-            ?? throw new InvalidOperationException($"Invoice {invoiceId} not found.");
+        var inv = await GetByIdAsync(invoiceId, tenantId, ct)
+            ?? throw new InvalidOperationException($"Nie znaleziono faktury {invoiceId}.");
 
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(inv.TenantId, ct);
         var company = await db.CompanyInfos
-            .IgnoreQueryFilters()
+            .AsNoTracking()
             .FirstOrDefaultAsync(ci => ci.TenantId == inv.TenantId, ct);
+
+        var issuedLocal = PolishTimeZone.FromUtc(inv.IssuedAtUtc);
+        var dueLocal = PolishTimeZone.FromUtc(inv.DueAtUtc);
+        var generatedLocal = PolishTimeZone.Now;
+        var pl = CultureInfo.GetCultureInfo("pl-PL");
+
+        var itemDescription = BuildLineItemDescription(inv);
+        var statusLabel = FormatStatusPl(inv.Status);
 
         var doc = Document.Create(c =>
         {
@@ -149,110 +231,120 @@ public sealed class InvoiceService : IInvoiceService
             {
                 p.Size(PageSizes.A4);
                 p.Margin(2, Unit.Centimetre);
-                p.DefaultTextStyle(t => t.FontSize(10));
+                p.DefaultTextStyle(t => t.FontSize(10).FontColor("#0F172A"));
 
                 p.Header().Column(col =>
                 {
-                    col.Item().PaddingBottom(4).Row(brandRow =>
+                    col.Item().PaddingBottom(6).Row(brandRow =>
                     {
                         brandRow.RelativeItem().Text(t =>
                         {
-                            t.Span("FAKTURA VAT").FontSize(20).Bold().FontColor("#2F3C7E");
+                            t.Span("FAKTURA VAT").FontSize(20).Bold().FontColor(NavyHex);
                         });
-                        brandRow.ConstantItem(160).AlignRight().Text(t =>
+                        brandRow.ConstantItem(170).AlignRight().Text(t =>
                         {
-                            t.Span("RentSpot").FontSize(13).Bold().FontColor("#2F3C7E");
-                            t.Span(".").FontSize(13).Bold().FontColor("#F96167");
-                            t.Span("\nrentspot.eu  ·  kontakt@rentspot.eu").FontSize(8).FontColor("#5B6B82");
+                            t.Span("RentSpot").FontSize(14).Bold().FontColor(NavyHex);
+                            t.Span(".").FontSize(14).Bold().FontColor(CoralHex);
+                            t.Span("\nPlatforma najmu sprzętu sportowego").FontSize(8).FontColor(MutedHex);
                         });
                     });
-                    col.Item().LineHorizontal(0.4f).LineColor("#F96167");
+                    col.Item().LineHorizontal(1.2f).LineColor(CoralHex);
 
-                    col.Item().PaddingTop(8).Row(row =>
+                    col.Item().PaddingTop(10).Row(row =>
                     {
                         row.RelativeItem().Column(left =>
                         {
-                            left.Item().Text(t => t.Span($"Numer: ").SemiBold());
-                            left.Item().Text(inv.Number).FontSize(14).Bold();
-                            left.Item().Text(t => t.Span($"Data wystawienia: ").SemiBold());
-                            left.Item().Text($"{inv.IssuedAtUtc:dd.MM.yyyy}");
-                            left.Item().Text(t => t.Span($"Termin płatności: ").SemiBold());
-                            left.Item().Text($"{inv.DueAtUtc:dd.MM.yyyy}");
+                            left.Item().Text(t => t.Span("Numer faktury:").SemiBold().FontColor(MutedHex));
+                            left.Item().PaddingBottom(4).Text(inv.Number).FontSize(14).Bold().FontColor(NavyHex);
+                            left.Item().Text(t =>
+                            {
+                                t.Span("Data wystawienia: ").SemiBold();
+                                t.Span($"{issuedLocal:dd.MM.yyyy}");
+                            });
+                            left.Item().Text(t =>
+                            {
+                                t.Span("Termin płatności: ").SemiBold();
+                                t.Span($"{dueLocal:dd.MM.yyyy}");
+                            });
+                            left.Item().Text(t =>
+                            {
+                                t.Span("Status płatności: ").SemiBold();
+                                t.Span(statusLabel);
+                            });
                         });
 
-                        if (company != null)
+                        row.RelativeItem().AlignRight().Column(right =>
                         {
-                            row.RelativeItem().AlignRight().Column(right =>
-                            {
-                                right.Item().Text("Sprzedawca:").SemiBold();
-                                right.Item().Text(company.Name ?? "RentSpot Partner").Bold();
-                                if (!string.IsNullOrWhiteSpace(company.Address))
-                                    right.Item().Text(company.Address);
-                                if (!string.IsNullOrWhiteSpace(company.NIP))
-                                    right.Item().Text($"NIP: {company.NIP}");
-                                if (!string.IsNullOrWhiteSpace(company.Email))
-                                    right.Item().Text(company.Email);
-                            });
-                        }
+                            right.Item().Text("Sprzedawca:").SemiBold().FontColor(MutedHex);
+                            right.Item().Text(company?.Name ?? inv.Tenant?.Name ?? "Partner RentSpot").Bold();
+                            if (!string.IsNullOrWhiteSpace(company?.Address))
+                                right.Item().Text(company.Address);
+                            if (!string.IsNullOrWhiteSpace(company?.PostalCode) || !string.IsNullOrWhiteSpace(company?.City))
+                                right.Item().Text($"{company?.PostalCode} {company?.City}".Trim());
+                            if (!string.IsNullOrWhiteSpace(company?.NIP))
+                                right.Item().Text($"NIP: {company.NIP}");
+                            if (!string.IsNullOrWhiteSpace(company?.Email))
+                                right.Item().Text(company.Email);
+                            if (!string.IsNullOrWhiteSpace(company?.PhoneNumber))
+                                right.Item().Text($"Tel.: {company.PhoneNumber}");
+                        });
                     });
-                    col.Item().PaddingTop(10).LineHorizontal(1);
+                    col.Item().PaddingTop(10).LineHorizontal(0.75f).LineColor("#CBD5E1");
                 });
 
-                p.Content().PaddingVertical(15).Column(col =>
+                p.Content().PaddingVertical(16).Column(col =>
                 {
-                    // Nabywca
-                    col.Item().PaddingBottom(8).Text("Nabywca:").Bold().FontSize(11);
+                    col.Item().PaddingBottom(6).Text("Nabywca:").Bold().FontSize(11).FontColor(NavyHex);
                     col.Item().Text(inv.Customer?.FullName ?? "—").Bold();
                     if (!string.IsNullOrWhiteSpace(inv.Customer?.Address))
                         col.Item().Text(inv.Customer.Address);
                     if (!string.IsNullOrWhiteSpace(inv.Customer?.Email))
-                        col.Item().Text($"Email: {inv.Customer.Email}");
+                        col.Item().Text($"E-mail: {inv.Customer.Email}");
                     if (!string.IsNullOrWhiteSpace(inv.Customer?.PhoneNumber))
                         col.Item().Text($"Tel.: {inv.Customer.PhoneNumber}");
 
                     col.Item().PaddingTop(20);
 
-                    // Tabela kwot
                     col.Item().Table(t =>
                     {
                         t.ColumnsDefinition(cc =>
                         {
                             cc.RelativeColumn(5);
                             cc.ConstantColumn(80);
-                            cc.ConstantColumn(60);
-                            cc.ConstantColumn(80);
+                            cc.ConstantColumn(55);
+                            cc.ConstantColumn(75);
+                            cc.ConstantColumn(85);
                         });
                         t.Header(h =>
                         {
-                            h.Cell().Background("#F4F6FA").Padding(6).Text("Pozycja").SemiBold();
-                            h.Cell().Background("#F4F6FA").Padding(6).AlignRight().Text("Netto").SemiBold();
-                            h.Cell().Background("#F4F6FA").Padding(6).AlignRight().Text("VAT").SemiBold();
-                            h.Cell().Background("#F4F6FA").Padding(6).AlignRight().Text("Brutto").SemiBold();
+                            h.Cell().Background(SurfaceHex).BorderBottom(1).BorderColor("#CBD5E1").Padding(6).Text("Nazwa usługi / towaru").SemiBold().FontColor(NavyHex);
+                            h.Cell().Background(SurfaceHex).BorderBottom(1).BorderColor("#CBD5E1").Padding(6).AlignRight().Text("Netto").SemiBold().FontColor(NavyHex);
+                            h.Cell().Background(SurfaceHex).BorderBottom(1).BorderColor("#CBD5E1").Padding(6).AlignRight().Text("Stawka").SemiBold().FontColor(NavyHex);
+                            h.Cell().Background(SurfaceHex).BorderBottom(1).BorderColor("#CBD5E1").Padding(6).AlignRight().Text("Kwota VAT").SemiBold().FontColor(NavyHex);
+                            h.Cell().Background(SurfaceHex).BorderBottom(1).BorderColor("#CBD5E1").Padding(6).AlignRight().Text("Brutto").SemiBold().FontColor(NavyHex);
                         });
 
-                        var pl = CultureInfo.GetCultureInfo("pl-PL");
-                        t.Cell().Padding(6).Text($"Wynajem sprzętu (umowa {inv.RentalId.ToString()[..8].ToUpper()})");
-                        t.Cell().Padding(6).AlignRight().Text(inv.NetAmount.ToString("N2", pl) + " zł");
-                        t.Cell().Padding(6).AlignRight().Text(inv.VatAmount.ToString("N2", pl) + " zł");
-                        t.Cell().Padding(6).AlignRight().Text(inv.GrossAmount.ToString("N2", pl) + " zł");
+                        t.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(6).Text(itemDescription);
+                        t.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(6).AlignRight().Text(inv.NetAmount.ToString("N2", pl) + " zł");
+                        t.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(6).AlignRight().Text(inv.VatRate);
+                        t.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(6).AlignRight().Text(inv.VatAmount.ToString("N2", pl) + " zł");
+                        t.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(6).AlignRight().Text(inv.GrossAmount.ToString("N2", pl) + " zł");
 
-                        t.Cell().Padding(6).Text("Suma").Bold();
-                        t.Cell().Padding(6).AlignRight().Text(inv.NetAmount.ToString("N2", pl) + " zł").Bold();
-                        t.Cell().Padding(6).AlignRight().Text(inv.VatAmount.ToString("N2", pl) + " zł").Bold();
-                        t.Cell().Padding(6).AlignRight().Text(inv.GrossAmount.ToString("N2", pl) + " zł").Bold();
+                        t.Cell().Background(SurfaceHex).Padding(6).Text("Razem do zapłaty").Bold().FontColor(NavyHex);
+                        t.Cell().Background(SurfaceHex).Padding(6).AlignRight().Text(inv.NetAmount.ToString("N2", pl) + " zł").Bold();
+                        t.Cell().Background(SurfaceHex).Padding(6).AlignRight().Text(inv.VatRate).Bold();
+                        t.Cell().Background(SurfaceHex).Padding(6).AlignRight().Text(inv.VatAmount.ToString("N2", pl) + " zł").Bold();
+                        t.Cell().Background(SurfaceHex).Padding(6).AlignRight().Text(inv.GrossAmount.ToString("N2", pl) + " zł").Bold().FontColor(CoralHex);
                     });
-
-                    col.Item().PaddingTop(20).Text($"Stawka VAT: {inv.VatRate}").FontColor("#5B6B82");
-                    col.Item().Text($"Status: {inv.Status}").FontColor("#5B6B82");
                 });
 
                 p.Footer().AlignCenter().Column(footer =>
                 {
-                    footer.Item().LineHorizontal(0.5f);
+                    footer.Item().LineHorizontal(0.5f).LineColor("#CBD5E1");
                     footer.Item().PaddingTop(5).Text(text =>
                     {
-                        text.Span($"{company?.Name ?? "RentSpot"} · via RentSpot · rentspot.eu").FontSize(7).FontColor("#5B6B82");
-                        text.Span($"  ·  Wygenerowano {DateTime.Now:dd.MM.yyyy HH:mm}").FontSize(7).FontColor("#5B6B82");
+                        text.Span($"{company?.Name ?? inv.Tenant?.Name ?? "RentSpot"} · dokument wygenerowany w systemie RentSpot").FontSize(7.5f).FontColor(MutedHex);
+                        text.Span($"  ·  {generatedLocal:dd.MM.yyyy HH:mm} (Europe/Warsaw)").FontSize(7.5f).FontColor(MutedHex);
                     });
                 });
             });
@@ -260,4 +352,47 @@ public sealed class InvoiceService : IInvoiceService
 
         return doc.GeneratePdf();
     }
+
+    private Guid? ResolveEffectiveTenantId(Guid? explicitTenantId)
+    {
+        if (explicitTenantId.HasValue && explicitTenantId.Value != Guid.Empty)
+            return explicitTenantId.Value;
+
+        var current = _tenantProvider?.GetCurrentTenantId();
+        return current.HasValue && current.Value != Guid.Empty ? current : null;
+    }
+
+    private static string BuildLineItemDescription(Invoice inv)
+    {
+        var shortRentalId = inv.RentalId.ToString("N")[..8].ToUpperInvariant();
+        if (inv.Rental == null)
+            return $"Wynajem sprzętu sportowego (umowa #{shortRentalId})";
+
+        var startLocal = PolishTimeZone.FromUtc(inv.Rental.StartDateUtc);
+        var endLocal = PolishTimeZone.FromUtc(inv.Rental.EndDateUtc);
+        var period = $"{startLocal:dd.MM.yyyy}–{endLocal:dd.MM.yyyy}";
+
+        if (inv.Rental.Items is { Count: > 0 } items)
+        {
+            var names = items
+                .Select(i =>
+                {
+                    var name = string.IsNullOrWhiteSpace(i.Product?.Name) ? "Sprzęt sportowy" : i.Product!.Name;
+                    return $"{name} ({i.Quantity} szt.)";
+                })
+                .ToList();
+            return $"Wynajem sprzętu sportowego: {string.Join(", ", names)} — umowa #{shortRentalId}, okres {period}";
+        }
+
+        return $"Wynajem sprzętu sportowego — umowa #{shortRentalId}, okres {period}";
+    }
+
+    private static string FormatStatusPl(InvoiceStatus status) => status switch
+    {
+        InvoiceStatus.Draft => "Szkic",
+        InvoiceStatus.Issued => "Wystawiona",
+        InvoiceStatus.Paid => "Opłacona",
+        InvoiceStatus.Cancelled => "Anulowana",
+        _ => "Wystawiona"
+    };
 }

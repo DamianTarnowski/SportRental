@@ -1,12 +1,9 @@
-import { test, devices } from '@playwright/test';
+import { devices } from '@playwright/test';
+import { test, expect } from '../kombajn-fixture.mjs';
 import { signInAsDemo, waitForBlazorReady, setDarkMode } from '../helpers/demo';
 
-/**
- * Ad-hoc mobile audit — rozszerzony screenshot set dla wizualnej review.
- * Wszystkie kluczowe strony + dialogi w light i dark mode na iPhone 14.
- */
-
-test.use({ ...devices['iPhone 14'] });
+const { defaultBrowserType: _ignoredBrowserType, ...iPhone14Viewport } = devices['iPhone 14'];
+test.use(iPhone14Viewport);
 test.describe.configure({ mode: 'serial' });
 
 const PAGES = [

@@ -229,7 +229,7 @@
             // Code 128 barcodes only (QR codes disabled in UI per security policy)
             var pdfBytes = await LabelGenerator.GenerateBarcodeLabelAsync(productsWithQuantities, _selectedSize);
 
-            var fileName = $"etykiety-barcode-{DateTime.Now:yyyyMMdd-HHmmss}.pdf";
+            var fileName = $"etykiety-barcode-{PolishTimeZone.Now:yyyyMMdd-HHmmss}.pdf";
             await DownloadFile(pdfBytes, fileName, "application/pdf");
 
             Snackbar.Add($"Wygenerowano {_selectedProducts.Values.Sum()} etykiet", Severity.Success);

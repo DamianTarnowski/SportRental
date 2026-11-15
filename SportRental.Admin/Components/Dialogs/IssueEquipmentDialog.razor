@@ -78,6 +78,9 @@
     [Parameter]
     public Rental? Rental { get; set; }
 
+    [Parameter]
+    public Func<Task>? OnCompletedAsync { get; set; }
+
     private string? _issueNotes;
     private bool _confirmChecklist;
     private bool _isProcessing;
@@ -112,6 +115,11 @@
                 Snackbar.Add($"{prefix}{result.ErrorMessage}", severity);
                 MudDialog?.Cancel();
                 return;
+            }
+
+            if (OnCompletedAsync is not null)
+            {
+                await OnCompletedAsync();
             }
 
             MudDialog?.Close(DialogResult.Ok(true));

@@ -283,6 +283,28 @@ namespace SportRental.Admin.Api
             var api = app.MapGroup("/api")
                 .RequireCors() // Enable CORS for all API endpoints
                 .RequireRateLimiting("api"); // SEC-006: 100 req/min/IP baseline
+
+            // Krótkotrwały, podpisany kryptograficznie odczyt plików prywatnych (np. umów PDF)
+            // dla lokalnych providerów IFileStorage (odpowiednik Azure Blob SAS URL).
+            api.MapGet("/private-files/{token}", [AllowAnonymous] async (
+                string token,
+                HttpContext httpContext,
+                IFileStorage storage,
+                CancellationToken ct) =>
+            {
+                if (storage is not ILocalPrivateFileStorage localPrivateStorage)
+                    return Results.NotFound();
+
+                var readResult = await localPrivateStorage.ReadPrivateByTokenAsync(token, ct);
+                if (readResult.Status == PrivateFileReadStatus.Forbidden)
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+                if (readResult.Status != PrivateFileReadStatus.Ok || readResult.Content == null)
+                    return Results.NotFound();
+
+                httpContext.Response.Headers.CacheControl = "private, no-store";
+                httpContext.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                return Results.File(readResult.Content, readResult.ContentType);
+            });
             
             // Auth endpoints
             MapAuthEndpoints(api);
@@ -301,8 +323,74 @@ namespace SportRental.Admin.Api
 
             MapCatalogAndTenantEndpoints(api);
             MapRentalsAndHoldsEndpoints(app, api);
+            MapSitemapEndpoint(app);
 
             return app;
+        }
+
+        private static void MapSitemapEndpoint(IEndpointRouteBuilder app)
+        {
+            app.MapGet("/sitemap.xml", [AllowAnonymous] async (
+                HttpContext httpContext,
+                IConfiguration configuration,
+                IHostEnvironment environment,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                CancellationToken ct) =>
+            {
+                var baseUrl = ClientAppUrlResolver.TryResolveSecurityBaseUrl(configuration, environment, out var configured)
+                    ? configured.TrimEnd('/')
+                    : $"{httpContext.Request.Scheme}://{httpContext.Request.Host.Value}".TrimEnd('/');
+
+                var staticPaths = new[]
+                {
+                    "/",
+                    "/home",
+                    "/products",
+                    "/map",
+                    "/reviews",
+                    "/contact",
+                    "/terms",
+                    "/privacy"
+                };
+
+                await using var db = await dbFactory.CreateDbContextAsync(ct);
+                var productIds = await db.Products.IgnoreQueryFilters().AsNoTracking()
+                    .Where(p => p.IsActive && !p.Disabled && !p.IsDeleted)
+                    .Join(db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => !t.IsDemo),
+                        p => p.TenantId,
+                        t => t.Id,
+                        (p, _) => new { p.Id, p.CreatedAtUtc })
+                    .OrderByDescending(p => p.CreatedAtUtc)
+                    .Take(1000)
+                    .ToListAsync(ct);
+
+                var sb = new StringBuilder(4096);
+                sb.AppendLine(@"<?xml version=""1.0"" encoding=""UTF-8""?>");
+                sb.AppendLine(@"<urlset xmlns=""http://www.sitemaps.org/schemas/sitemap/0.9"">");
+
+                foreach (var path in staticPaths)
+                {
+                    var escapedLoc = System.Security.SecurityElement.Escape($"{baseUrl}{path}");
+                    sb.AppendLine("  <url>");
+                    sb.Append("    <loc>").Append(escapedLoc).AppendLine("</loc>");
+                    sb.AppendLine("    <changefreq>daily</changefreq>");
+                    sb.AppendLine("  </url>");
+                }
+
+                foreach (var prod in productIds)
+                {
+                    var escapedLoc = System.Security.SecurityElement.Escape($"{baseUrl}/products/{prod.Id}");
+                    sb.AppendLine("  <url>");
+                    sb.Append("    <loc>").Append(escapedLoc).AppendLine("</loc>");
+                    sb.Append("    <lastmod>").Append(prod.CreatedAtUtc.ToString("yyyy-MM-dd")).AppendLine("</lastmod>");
+                    sb.AppendLine("    <changefreq>weekly</changefreq>");
+                    sb.AppendLine("  </url>");
+                }
+
+                sb.AppendLine("</urlset>");
+                httpContext.Response.Headers.CacheControl = "public, max-age=3600";
+                return Results.Content(sb.ToString(), "application/xml; charset=utf-8");
+            }).RequireRateLimiting("api");
         }
 
         private static void MapLegalEndpoints(RouteGroupBuilder api)

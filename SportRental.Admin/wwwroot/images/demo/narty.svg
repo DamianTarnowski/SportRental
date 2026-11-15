@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
+  <rect width="800" height="520" fill="#1B2350"/>
+  <polygon points="80,390 280,170 430,390" fill="#283573"/>
+  <polygon points="330,390 540,140 730,390" fill="#22306B"/>
+  <line x1="250" y1="115" x2="470" y2="385" stroke="#C83645" stroke-width="20" stroke-linecap="round"/>
+  <line x1="330" y1="115" x2="550" y2="385" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+  <text x="400" y="455" text-anchor="middle" fill="#E8EBF5" font-family="system-ui,sans-serif" font-size="24" font-weight="700" letter-spacing="2">NARTY · RENTSPOT</text>
+</svg>

@@ -1,267 +1,125 @@
-# SportRental Developer Guide
+# Przewodnik deweloperski — SportRental (RentSpot)
 
-> Looking for a portfolio pitch? Check `docs/SHOWCASE.md` for a curated overview and demo script.
+Praktyczny opis konfiguracji środowiska lokalnego, uruchamiania zunifikowanej aplikacji, migracji bazy danych, testów integracyjnych i bramki jakości **Kombajn**.
 
-> **Ostatnia aktualizacja:** Grudzień 2025
+---
 
-## ⚠️ Aktualna architektura
+## Wymagania wstępne
 
-**WAŻNE:** Obecna architektura jest uproszczona:
+- **.NET 11 SDK** (`net11.0`, sprawdzisz przez `dotnet --info`).
+- **PostgreSQL 16/17** (lokalnie lub na zdalnym hoście testowym).
+- **Narzędzie EF Core CLI:** `dotnet tool install --global dotnet-ef`.
+- **Azure CLI** (`az login`) — jeśli korzystasz ze zdalnego Azure Key Vault w środowisku deweloperskim; alternatywnie lokalnie możesz użyć `dotnet user-secrets` lub zmiennych środowiskowych.
+- **Node.js 20+** — wyłącznie przy przebudowie arkusza TailwindCSS lub lokalnym uruchamianiu pakietu Playwright (`tests/e2e`).
 
-- **SportRental.Admin** - Blazor Server hostujący panel administracyjny **ORAZ API dla klienta WASM**
-- **SportRental.Client** - Blazor WASM łączący się z API w Admin
-- **SportRental.Api** - ⏸️ **WYŁĄCZONY** - przygotowany na przyszłość
-- **SportRental.MediaStorage** - ⏸️ **WYŁĄCZONY** - pliki w Azure Blob Storage
+---
 
-## Wymagania wstepne
-- Windows/Linux/macOS z aktualnym PowerShell lub bash.
-- .NET 10 SDK oraz narzedzie Entity Framework CLI (`dotnet tool install --global dotnet-ef`).
-- **Azure CLI** (`az`) - WYMAGANE dla lokalnego developmentu! https://aka.ms/installazurecliwindows
-- **Dostęp do Azure Key Vault** - sekrety są przechowywane TYLKO w Key Vault (nie w plikach!).
-- PostgreSQL 15+ (lokalny lub kontener Azure). Connection string w Key Vault.
-- Node.js 18+ oraz npm (wymagane do Tailwind w projekcie klienta WASM).
-- Opcjonalnie: przegladarka Edge/Chrome, Visual Studio 2022 17.10+, Rider, VS Code.
+## Sekrety i konfiguracja (Zero sekretów w repozytorium)
 
-## ⚠️ WAŻNE: Przed rozpoczęciem!
+Repozytorium jest **publiczne** — w kodzie, testach ani plikach `appsettings*.json` nigdy nie umieszczamy haseł, kluczy API ani connection stringów.
 
-**Projekt używa Azure Key Vault dla WSZYSTKICH sekretów!**
-
-1. **Przeczytaj:** [SECURITY.md](../SECURITY.md)
-2. **Skonfiguruj:** [doc/setup/AZURE_KEY_VAULT_SETUP.md](setup/AZURE_KEY_VAULT_SETUP.md)
-3. **Zaloguj się:** `az login --tenant YOUR-TENANT-ID`
-4. **Poproś o dostęp** do Key Vault (jeśli nie masz)
-
-## Pierwsze kroki
+### 1. Przez `dotnet user-secrets` (zalecane lokalnie bez chmury)
 ```bash
-git clone <repo-url>
-cd SportRentalHybrid
+cd SportRental.Admin
+dotnet user-secrets set "KeyVault:Url" ""
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=sportrental_dev;Username=postgres;Password=<TWOJE_HASLO>"
+dotnet user-secrets set "Jwt:SigningKey" "<LOSOWY_KLUCZ_MIN_32_ZNAKI>"
+dotnet user-secrets set "Admin:DevEmail" "admin@local.test"
+dotnet user-secrets set "Admin:DevPassword" "<SILNE_HASLO_DEV>"
+```
+
+### 2. Przez Azure Key Vault
+Ustaw `KeyVault:Url` na adres swojego sejfu (`https://<TWOJ_KEYVAULT>.vault.azure.net/`) i zaloguj się przez `az login`. Dostawca konfiguracji automatycznie mapuje podwójny myślnik `--` na dwukropek `:` (np. `ConnectionStrings--DefaultConnection`, `Stripe--SecretKey`, `Email--Smtp--Password`, `Storage--AzureBlob--ConnectionString`). Szczegóły w [AZURE_KEY_VAULT_SETUP.md](setup/AZURE_KEY_VAULT_SETUP.md).
+
+---
+
+## Kompilacja i uruchomienie (jeden proces)
+
+Od czasu migracji na zunifikowany **Blazor Web App** (`InteractiveAuto` + `InteractiveServer` + `Static SSR`) cała platforma — landing, marketplace klienta, panel partnera, SignalR oraz REST API `/api/*` — uruchamia się **w jednym procesie `SportRental.Admin`**:
+
+```bash
+# 1. Przywrócenie pakietów (wraz z weryfikacją SHA-256 lokalnego feedu Ziarno w nuget/pakiety.props)
 dotnet restore SportRentalHybrid.sln
-```
 
-## Konfiguracja klienta WASM
-- Edytuj `SportRental.Client/wwwroot/appsettings.json`, aby ustawic `Api:BaseUrl` i `Api:TenantId`.
-- Opcjonalnie dodaj pliki `appsettings.{Environment}.json` w tym katalogu dla innych konfiguracji.
-- Gdy konfiguracja jest pusta, klient uzywa adresu hosta i nie wysyla `X-Tenant-Id`.
-- Dane profilu klienta sďż˝ utrzymywane w localStorage (`CustomerSessionService`). Wyczyszczenie sesji (np. w dev tools) powoduje wymaganie ponownego logowania.
-## Konfiguracja bazy danych
+# 2. Kompilacja całego rozwiązania (oczekiwane: 0 błędów, 0 ostrzeżeń)
+dotnet build SportRentalHybrid.sln -c Release
 
-**UWAGA:** Connection string jest w Azure Key Vault, nie w plikach!
-
-1. Baza produkcyjna jest na Azure PostgreSQL (connection string w Key Vault).
-2. Jeśli musisz zmienić connection string:
-   ```bash
-   # Aktualizuj sekret w Key Vault
-   az keyvault secret set \
-     --vault-name YOUR-VAULT-NAME \
-     --name "ConnectionStrings--DefaultConnection" \
-     --value "Host=YOUR-HOST;Port=5432;Database=sr;Username=...;Password=...;SSL Mode=Require"
-   ```
-3. Connection string używany jest przez:
-   - `SportRental.Admin` (panel administracyjny + API)
-   - Pobiera automatycznie z Key Vault przy starcie.
-
-## Migracje EF Core
-- Zastosowanie migracji:
-  ```bash
-  dotnet ef database update --project SportRental.Admin
-  ```
-- Dodanie nowej migracji:
-  ```bash
-  dotnet ef migrations add <NazwaMigracji> --project SportRental.Admin --startup-project SportRental.Admin
-  ```
-- Czyszczenie migracji (tylko gdy naprawde potrzebne):
-  ```bash
-  dotnet ef migrations remove --project SportRental.Admin
-  ```
-
-## Uruchamianie uslug
-
-**NAJPIERW: Zaloguj się do Azure!**
-```bash
-# WYMAGANE przed uruchomieniem aplikacji!
-az login --tenant YOUR-TENANT-ID
-
-# Sprawdź czy zalogowano:
-az account show
-```
-
-### Opcja A: Visual Studio (ZALECANE)
-1. Otwórz `SportRentalHybrid.sln`
-2. Przy przycisku Start kliknij strzałkę w dół
-3. Wybierz profil **"Admin + Client"**
-4. Naciśnij F5 - uruchomią się oba projekty
-
-### Opcja B: Terminal
-```bash
-# 1. Panel administracyjny + API (pobiera sekrety z Key Vault)
+# 3. Uruchomienie zunifikowanej aplikacji (Marketplace + Panel Admin + API + Swagger w Dev)
 dotnet run --project SportRental.Admin --urls "http://localhost:5001"
-# Musisz zobaczyć: 🔐 Azure Key Vault configured: https://...
-
-# 2. Klient WASM (w osobnym terminalu)
-dotnet run --project SportRental.Client --urls "http://localhost:5014"
 ```
 
-> **UWAGA:** Projekty `SportRental.Api` i `SportRental.MediaStorage` są obecnie **WYŁĄCZONE**.
-> API jest hostowane w `SportRental.Admin`, pliki w Azure Blob Storage.
+Najważniejsze ścieżki po uruchomieniu pod `http://localhost:5001`:
+- `/` oraz `/home` — strona główna marketplace'u (Static SSR + wyszukiwarka).
+- `/products`, `/map`, `/cart`, `/checkout`, `/my-rentals` — widoki klienckie (`InteractiveAuto`).
+- `/Account/Demo` — natychmiastowe utworzenie syntetycznej wypożyczalni demonstracyjnej i logowanie bez hasła.
+- `/Account/Login`, `/Account/Register` — logowanie i rejestracja partnera wypożyczalni.
+- `/dashboard`, `/admin/*` — panel administracyjny wypożyczalni (`InteractiveServer`).
+- `/swagger` — dokumentacja OpenAPI (dostępna w środowisku `Development`).
+- `/health` — endpoint diagnostyczny zdrowia instancji i bazy danych.
 
-**Jeśli NIE widzisz "🔐 Azure Key Vault configured":**
-1. Sprawdź `appsettings.Development.json` → `KeyVault:Url` musi być ustawione
-2. Sprawdź `az account show` → musisz być zalogowany
-3. Sprawdź permissions: `az keyvault secret list --vault-name YOUR-VAULT-NAME`
+---
 
-## Role i konta Identity
-- Wspolne stale rĂłl znajduja sie w `SportRental.Shared.Identity.RoleNames` (`SuperAdmin`, `Owner`, `Employee`, `Client`).
-- Przy starcie `SportRental.Admin` seeduje wszystkie role oraz konto konfiguracyjne z `Admin:Email`/`Admin:Password`, dodajac mu rowniez role `Client`.
-- Strona `/setup` promuje zalogowanego uzytkownika na wlasciciela (`Owner`) i gwarantuje role `Client`, oraz wpis do tabeli `TenantUsers`.
-- Endpoint `POST /api/employees` (panel) tworzy lub aktualizuje konto Identity pracownika, przypisuje role `Employee` + `Client` oraz zwraca w odpowiedzi tymczasowe haslo przy pierwszym utworzeniu (do przekazania uzytkownikowi).
-- Usuniecie pracownika z panelu usuwa przypisanie roli `Employee`, ale pozostawia `Client`, aby nadal mogl korzystac z frontu klienckiego.
+## Migracje EF Core (`SportRental.Infrastructure`)
 
-## Tailwind i zasoby statyczne (SportRental.Client)
+Kontekst `ApplicationDbContext` oraz wszystkie migracje znajdują się w projekcie `SportRental.Infrastructure`, natomiast projektem startowym jest `SportRental.Admin`:
+
 ```bash
-cd SportRental.Client
-npm install
-npm run watch:css   # generowanie css/tailwind.config
+# Zastosowanie migracji na bazie danych
+dotnet ef database update \
+  --project SportRental.Infrastructure \
+  --startup-project SportRental.Admin
+
+# Dodanie nowej migracji
+dotnet ef migrations add <NazwaMigracji> \
+  --project SportRental.Infrastructure \
+  --startup-project SportRental.Admin
+
+# Wyświetlenie listy migracji
+dotnet ef migrations list \
+  --project SportRental.Infrastructure \
+  --startup-project SportRental.Admin
 ```
-Do buildow CI wystarczy `npm run build:css` (dodaj zgodnie z potrzebami).
 
-## Testy
-- Wszystkie testy:
-  ```bash
-  dotnet test SportRentalHybrid.sln
-  ```
-- Panel administracyjny:
-  ```bash
-  dotnet test SportRental.Admin.Tests/SportRental.Admin.Tests.csproj --no-build
-  ```
-- Mikroserwis plikow:
-  ```bash
-  dotnet test SportRental.MediaStorage.Tests/SportRental.MediaStorage.Tests.csproj --no-build
-  ```
-- Klient WASM:
-  ```bash
-  dotnet test SportRental.Client.Tests/SportRental.Client.Tests.csproj --no-build
-  ```
-- Pokrycie kodu:
-  ```bash
-  dotnet test SportRental.Admin.Tests/SportRental.Admin.Tests.csproj --collect:"XPlat Code Coverage"
-  ```
-- Uruchamianie konkretnej kategorii:
-  ```bash
-  dotnet test SportRental.Admin.Tests/SportRental.Admin.Tests.csproj --filter Category=Api
-  ```
+> [!TIP]
+> Jeśli w współdzielonej bazie PostgreSQL użytkownik aplikacyjny nie jest właścicielem starszych tabel i `ALTER TABLE` zwraca błąd uprawnień, wykonaj jednorazowo jako administrator bazy: `REASSIGN OWNED BY <stary_wlasciciel> TO <uzytkownik_apki>;`.
 
-## Styl kodu i narzedzia
-- Formatowanie: `dotnet format` (respektuje `.editorconfig`).
-- Analizatory: projekt korzysta z wbudowanych analizatorow Roslyn (WarningsAsErrors dla kluczowych projektow).
-- Konwencje:
-  - Klasy i pliki: PascalCase (`RentalSummaryComponent.razor`).
-  - Prywatne pola: `_camelCase`.
-  - Metody asynchroniczne: sufiks `Async`.
-  - Minimalne komentarze, preferuj czytelny kod.
+---
 
-## Debugowanie i hot reload
-- Panel/Client: `dotnet watch --project SportRental.Admin` lub obsuga Visual Studio (`F5`).
-- `SportRental.Api` mozna uruchomic z `ASPNETCORE_ENVIRONMENT=Development`, co wlacza Swagger i rozszerzone logowanie.
-- Do sledzenia zapytan EF Core wlacz logowanie poziomu `Information` w `appsettings.Development.json` (`Logging:LogLevel:Microsoft.EntityFrameworkCore=Information`).
+## Zasoby statyczne i CSS
 
-## Czeste problemy
-| Problem | Rozwiazanie |
-|---|---|
-| Brak dostepu do bazy | Sprawdz `ConnectionStrings:DefaultConnection`, upewnij sie ze PostgreSQL nasluchuje na 5432 i certyfikat SSL nie blokuje polaczenia. |
-| Port zajety przez inny proces | Zmien port w `launchSettings.json` lub uzyj `dotnet run --urls`. |
-| MediaStorage zwraca 401 | Dodaj poprawny `X-Api-Key` (konfiguracja `SecurityOptions:ApiKeys`). |
-| Bledy TLS przy WASM | Uruchom `dotnet dev-certs https --trust` i zrestartuj przegladarke. |
-| Testy API koncza sie NullReference w cleanup | Upewnij sie, ze korzystasz z aktualnego `MediaStorageProcessHostedService` (wersja z `Interlocked.Exchange`). |
+- Biblioteki zewnętrzne (`leaflet@1.9.4`, `croppie@2.6.5`) oraz fonty są wendorowane lokalnie w `SportRental.Admin/wwwroot/lib/` i `SportRental.Admin/Assets/Fonts/` — aplikacja nie wykonuje żadnych połączeń do zewnętrznych serwerów CDN.
+- Po zmianie klas narzędziowych TailwindCSS w `SportRental.Client`:
+  ```bash
+  cd SportRental.Client
+  npm install
+  npm run build:css
+  ```
+- Pamiętaj o zachowaniu spójności współdzielonych arkuszy Design Systemu (`wwwroot/css/ds/styles.css`, `wwwroot/css/ds/overrides.css`).
 
-## Przydatne komendy
+---
+
+## Konwencje inżynierskie (obowiązkowe)
+
+1. **Multi-tenancy fail-closed:** W serwisach i komponentach korzystających z `IDbContextFactory<ApplicationDbContext>` zawsze wywołuj `db.RequireTenant(tenantId)` (lub korzystaj z metod pomocniczych fabryki tenanta). `db.EnableSystemCrossTenantAccess()` jest dozwolone wyłącznie dla operacji globalnych (`SuperAdmin`, agregaty marketplace, workery systemowe).
+2. **Strefa czasowa Polski:** Do obliczania „dzisiaj”, północy, początku miesiąca i granic wynajmu zawsze używaj `PolishTimeZone` / `PolishRentalTime` (`Europe/Warsaw`). Nigdy nie wywołuj `.ToLocalTime()` na serwerze.
+3. **Brak kodów QR w UI:** W interfejsie użytkownika i wydrukach używamy wyłącznie kodów kreskowych **Code 128** (`BarcodeGenerator`).
+4. **Ochrona trybu Demo:** Nigdy nie omijaj `DemoAwareEmailSender` ani `DemoAwareSmsSender` — wypożyczalnie z `Tenant.IsDemo == true` nie mogą wysyłać prawdziwych e-maili ani SMS-ów.
+5. **Modele AI (`Ziarno`):** Domyślny model czatu i asystenta to `gpt-6.1-sol-eu` (głosowy: `gpt-6-luna-eu`). Dla tej rodziny modeli nie ustawiamy niestandardowego parametru `temperature`.
+6. **Zero ostrzeżeń kompilatora:** Przed commitem upewnij się, że `dotnet build SportRentalHybrid.sln -c Release --no-incremental` kończy się wynikiem `0 Warning(s), 0 Error(s)`.
+
+---
+
+## Testy i bramka Kombajn
+
+Szczegółowy opis uruchamiania testów xUnit, bUnit, Playwright E2E i bramki `kombajn gate` znajduje się w [TESTING_GUIDE.md](TESTING_GUIDE.md). Skrót najważniejszych poleceń:
+
 ```bash
-# czyszczenie build artifacts
-dotnet clean SportRentalHybrid.sln
-find . -name bin -o -name obj | ForEach-Object { Remove-Item $_ -Recurse -Force }
+# Testy komponentów i kontraktów klienta (bUnit + xUnit)
+dotnet test SportRental.Client.Tests -c Release
 
-# analiza migracji
-dotnet ef migrations list --project SportRental.Admin
+# Testy integracyjne hosta, API i PostgreSQL (z pominięciem zewnętrznych usług chmurowych)
+dotnet test SportRental.Admin.Tests -c Release --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"
 
-# eksport schematu (PostgreSQL)
-dotnet ef dbcontext script --project SportRental.Admin
+# Weryfikacja synchronizacji plików zarządzanych przez Kombajn
+kombajn sync --app . --check
 ```
-
-## 📱 Responsywne UI (Mobile-First)
-
-### Dual UI Strategy
-Projekt wykorzystuje **osobne widoki** dla mobile (<768px) i desktop. W komponentach Razor:
-
-```razor
-@if (_isMobile)
-{
-    <!-- Mobile UI -->
-}
-else
-{
-    <!-- Desktop UI -->
-}
-```
-
-### Mobile Detection (JS Interop)
-Plik `wwwroot/js/mobile-detection.js` wykrywa szerokość ekranu:
-
-```csharp
-// W komponencie Blazor:
-@inject IJSRuntime JS
-@implements IAsyncDisposable
-
-private bool _isMobile;
-private DotNetObjectReference<MyComponent>? _dotNetRef;
-
-protected override async Task OnAfterRenderAsync(bool firstRender)
-{
-    if (firstRender)
-    {
-        _dotNetRef = DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
-    }
-}
-
-[JSInvokable]
-public void OnScreenResize(bool isMobile)
-{
-    _isMobile = isMobile;
-    StateHasChanged();
-}
-
-public async ValueTask DisposeAsync()
-{
-    await JS.InvokeVoidAsync("removeMobileDetection");
-    _dotNetRef?.Dispose();
-}
-```
-
-### Testowanie responsywności
-1. **Chrome DevTools** - F12 → Toggle device toolbar (Ctrl+Shift+M)
-2. **Breakpoint:** 768px (mobile < 768px, desktop >= 768px)
-3. **Sprawdź:** sticky headers, bottom summaries, slidable panels
-
-### Dark Mode (Admin)
-- `ThemeSwitcher.razor` - przełącznik motywu
-- Persystencja w localStorage
-- CSS variables w `admin-theme.css`
-
-### Mapa Leaflet
-- **Dodanie do komponentu:**
-  ```razor
-  <LeafletMap Latitude="52.2297" Longitude="21.0122" Zoom="13" />
-  ```
-- **JS Interop:** `leaflet-interop.js` (Admin), `leaflet-map.js` (Client)
-
-## Dalsza lektura
-- Dokumentacja Blazor: https://learn.microsoft.com/aspnet/core/blazor/
-- Entity Framework Core: https://learn.microsoft.com/ef/core/
-- MudBlazor: https://mudblazor.com/
-- Minimal APIs: https://learn.microsoft.com/aspnet/core/fundamentals/minimal-apis
-- Leaflet.js: https://leafletjs.com/
-
-Powodzenia! W razie watpliwosci sprawdz pozostale pliki dokumentacji lub otworz issue w repozytorium.
-
-
-
-

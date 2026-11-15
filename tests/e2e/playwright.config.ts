@@ -1,31 +1,38 @@
 import { defineConfig, devices } from '@playwright/test';
+import { kombajnBaseUrl } from './kombajn-fixture.mjs';
 
 /**
- * Playwright config — testy idą przeciw srental2.azurewebsites.net (live prod, demo isolated tenant per session, 8h TTL).
- * Per memory: dane demo usuwa się po 8h więc bez sprzątania na końcu.
+ * Konfiguracja Playwright dla SportRentalHybrid (Kombajn QA gate + uruchomienia lokalne na syntetycznych danych).
+ * Nigdy nie łączymy się z produkcją — adres pochodzi z KOMBAJN_BASE_URL (bramka) lub E2E_BASE_URL (lokalna instancja testowa).
  */
-const BASE_URL = process.env.E2E_BASE_URL ?? 'https://srental2.azurewebsites.net';
+const out = process.env.E2E_OUTPUT ?? './test-results';
+const baseURL = kombajnBaseUrl(process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5001');
 
 export default defineConfig({
   testDir: './specs',
-  outputDir: './test-results',
-  fullyParallel: false, // demo sesja per browser — sekwencyjnie żeby nie bić tego samego tenanta
-  retries: process.env.CI ? 1 : 0,
-  workers: 1, // single worker bo każdy test signinuje demo
+  outputDir: `${out}/artifacts`,
+  fullyParallel: false,
+  retries: 0,
+  workers: Number(process.env.KOMBAJN_WORKERS ?? 1),
+  timeout: 60_000,
+
+  metadata: {
+    kombajnRunId: process.env.KOMBAJN_RUN_ID,
+  },
 
   reporter: [
-    ['html', { outputFolder: './playwright-report', open: 'never' }],
-    ['list'],
-    ['json', { outputFile: './test-results/results.json' }],
+    ['html', { outputFolder: `${out}/html`, open: 'never' }],
+    ['line'],
+    ['json', { outputFile: `${out}/results.json` }],
   ],
 
   use: {
-    baseURL: BASE_URL,
+    baseURL,
     headless: true,
     ignoreHTTPSErrors: true,
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
-    trace: 'retain-on-failure',
+    video: 'off',
+    trace: 'off',
     actionTimeout: 15_000,
     navigationTimeout: 30_000,
     locale: 'pl-PL',
@@ -34,14 +41,27 @@ export default defineConfig({
 
   projects: [
     {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+      testIgnore: [
+        /visual-regression\.spec\.ts/,
+        /cross-browser\.spec\.ts/,
+        /mobile-audit-adhoc\.spec\.ts/,
+        /stress-resilience\.spec\.ts/,
+        /performance\.spec\.ts/,
+        /a11y-deep\.spec\.ts/,
+      ],
+    },
+    {
       name: 'desktop',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+      testIgnore: [/cross-browser\.spec\.ts/, /mobile-audit-adhoc\.spec\.ts/],
     },
     {
       name: 'mobile',
       use: { ...devices['iPhone 14'] },
+      testMatch: /mobile-(viewport|audit-adhoc)\.spec\.ts/,
     },
-    // Cross-browser matrix (uruchamiane na R620 gdzie wszystkie 3 silniki są zainstalowane)
     {
       name: 'desktop-chromium',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
@@ -60,6 +80,6 @@ export default defineConfig({
   ],
 
   expect: {
-    timeout: 10_000,
+    timeout: 15_000,
   },
 });

@@ -107,10 +107,9 @@
                 return;
             }
 
-            await using var db = await DbFactory.CreateDbContextAsync();
-            db.SetTenant(tenantId.Value);
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId.Value);
 
-            _products = await db.Products.OrderBy(p => p.Name).ToListAsync();
+            _products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
             _productNames = _products.ToDictionary(p => p.Id, p => p.Name);
             _rules = await db.PriceRules
                 .OrderByDescending(r => r.IsActive)
@@ -134,8 +133,8 @@
         {
             ["Rule"] = new PriceRule
             {
-                FromDate = DateOnly.FromDateTime(DateTime.Today),
-                ToDate = DateOnly.FromDateTime(DateTime.Today.AddMonths(1)),
+                FromDate = DateOnly.FromDateTime(PolishTimeZone.Today),
+                ToDate = DateOnly.FromDateTime(PolishTimeZone.Today.AddMonths(1)),
                 Type = PriceRuleType.Multiplier,
                 Value = 1.5m,
                 IsActive = true,

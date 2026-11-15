@@ -4,11 +4,8 @@ namespace SportRental.Infrastructure.Domain;
 
 /// <summary>
 /// Faza 9c (Bookero parity): konfiguracja sync wynajmów do Google Calendar partnera.
-/// Per tenant: refresh_token (OAuth) + ID kalendarza + flag czy aktywne.
-/// Sync: po RentalCreated/Updated/Returned background tworzy event w kalendarzu.
-///
-/// SECURITY: RefreshToken trzymany jako plain string TUTAJ (pre-launch).
-/// TODO po launchu: szyfrować przez DataProtection (per-tenant unique purpose).
+/// Per tenant: refresh_token (OAuth) szyfrowany w spoczynku przez DataProtection (per-tenant purpose)
+/// + ID kalendarza + flaga aktywności.
 /// </summary>
 public class GoogleCalendarConfig
 {
@@ -16,8 +13,8 @@ public class GoogleCalendarConfig
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
 
-    /// <summary>OAuth refresh_token od Google. Long-lived (nie wygasa bez revoke).</summary>
-    [Required, MaxLength(512)]
+    /// <summary>OAuth refresh_token od Google (szyfrowany DataProtection z prefiksem enc:v1:).</summary>
+    [Required, MaxLength(2048)]
     public string RefreshToken { get; set; } = string.Empty;
 
     /// <summary>ID kalendarza w Google ("primary" = główny kalendarz konta).</summary>

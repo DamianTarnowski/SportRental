@@ -1,81 +1,121 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace SportRental.Admin.Services.Storage
 {
-    public class LocalFileStorage(IWebHostEnvironment env) : IFileStorage
+    public class LocalFileStorage : IFileStorage, ILocalPrivateFileStorage
     {
-        private readonly IWebHostEnvironment _env = env;
+        private readonly IWebHostEnvironment _env;
+        private readonly ITimeLimitedDataProtector _privateUrlProtector;
+
+        public LocalFileStorage(IWebHostEnvironment env, IDataProtectionProvider? dataProtection = null)
+        {
+            _env = env;
+            var dp = dataProtection ?? DataProtectionProvider.Create("SportRental.PrivateFileStorage");
+            _privateUrlProtector = dp
+                .CreateProtector(LocalStorageSecurity.ProtectorPurpose)
+                .ToTimeLimitedDataProtector();
+        }
 
         public async Task<string> SaveAsync(string relativePath, byte[] content, CancellationToken ct = default)
         {
-            var fullPath = GetFullPath(relativePath);
+            var normalized = LocalStorageSecurity.NormalizeRelativePath(relativePath);
+            var fullPath = LocalStorageSecurity.ResolveSafeFullPath(GetPublicRoot(), normalized);
             var dir = Path.GetDirectoryName(fullPath)!;
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
             await File.WriteAllBytesAsync(fullPath, content, ct);
-            return "/" + NormalizeRelativePath(relativePath);
+            return "/" + normalized;
         }
 
         public async Task<string> SaveAsync(string relativePath, Stream content, CancellationToken ct = default)
         {
-            var fullPath = GetFullPath(relativePath);
+            var normalized = LocalStorageSecurity.NormalizeRelativePath(relativePath);
+            var fullPath = LocalStorageSecurity.ResolveSafeFullPath(GetPublicRoot(), normalized);
             var dir = Path.GetDirectoryName(fullPath)!;
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-            using var fs = File.Create(fullPath);
+            await using var fs = File.Create(fullPath);
             await content.CopyToAsync(fs, ct);
-            return "/" + NormalizeRelativePath(relativePath);
+            return "/" + normalized;
         }
 
         public async Task<byte[]> ReadAsync(string relativePath, CancellationToken ct = default)
         {
-            var fullPath = GetFullPath(relativePath);
+            var normalized = LocalStorageSecurity.NormalizeRelativePath(relativePath);
+            var fullPath = LocalStorageSecurity.ResolveSafeFullPath(GetPublicRoot(), normalized);
             return await File.ReadAllBytesAsync(fullPath, ct);
         }
 
         public Task<bool> ExistsAsync(string relativePath, CancellationToken ct = default)
         {
-            var fullPath = GetFullPath(relativePath);
+            var normalized = LocalStorageSecurity.NormalizeRelativePath(relativePath);
+            var fullPath = LocalStorageSecurity.ResolveSafeFullPath(GetPublicRoot(), normalized);
             return Task.FromResult(File.Exists(fullPath));
         }
 
-        public Task<string> SavePrivateAsync(string relativePath, byte[] content, CancellationToken ct = default)
-            => SaveAsync(relativePath, content, ct);
-
-        public Task<string> GetPrivateReadUrlAsync(string storageReference, TimeSpan ttl, CancellationToken ct = default)
-            => Task.FromResult(storageReference);
-
-        private string GetFullPath(string relativePath)
+        public async Task<string> SavePrivateAsync(string relativePath, byte[] content, CancellationToken ct = default)
         {
-            var root = Path.GetFullPath(
-                _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"));
-            var normalized = NormalizeRelativePath(relativePath);
-            var platformPath = normalized.Replace('/', Path.DirectorySeparatorChar);
-            var fullPath = Path.GetFullPath(Path.Combine(root, platformPath));
-            var comparison = OperatingSystem.IsWindows()
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal;
-            var rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-
-            if (!fullPath.StartsWith(rootPrefix, comparison))
-                throw new ArgumentException("Path escapes the storage root", nameof(relativePath));
-
-            return fullPath;
-        }
-
-        private static string NormalizeRelativePath(string relativePath)
-        {
-            if (string.IsNullOrWhiteSpace(relativePath))
-                throw new ArgumentException("Path cannot be empty", nameof(relativePath));
-
-            var normalized = relativePath.Replace('\\', '/').TrimStart('/');
-            if (normalized.Split('/').Any(segment =>
-                    segment.Length == 0 || segment is "." or ".."))
-            {
-                throw new ArgumentException("Path contains invalid segments", nameof(relativePath));
-            }
-
+            var normalized = LocalStorageSecurity.NormalizeRelativePath(relativePath);
+            var fullPath = LocalStorageSecurity.ResolveSafeFullPath(GetPrivateRoot(), normalized);
+            var dir = Path.GetDirectoryName(fullPath)!;
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            await File.WriteAllBytesAsync(fullPath, content, ct);
             return normalized;
         }
+
+        public Task<string> GetPrivateReadUrlAsync(string storageReference, TimeSpan ttl, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(storageReference))
+                throw new ArgumentException("Storage reference is empty", nameof(storageReference));
+
+            var normalized = LocalStorageSecurity.NormalizeRelativePath(storageReference.Trim().TrimStart('/'));
+            var effectiveTtl = ttl <= TimeSpan.Zero ? TimeSpan.FromMinutes(10) : ttl;
+            var protectedPayload = _privateUrlProtector.Protect(normalized, effectiveTtl);
+            var routeToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(protectedPayload));
+            return Task.FromResult($"/api/private-files/{routeToken}");
+        }
+
+        public async Task<PrivateFileReadResult> ReadPrivateByTokenAsync(string token, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(token))
+                return new PrivateFileReadResult(PrivateFileReadStatus.Forbidden);
+
+            string normalized;
+            try
+            {
+                var protectedBytes = WebEncoders.Base64UrlDecode(token);
+                var protectedPayload = Encoding.UTF8.GetString(protectedBytes);
+                var relativePath = _privateUrlProtector.Unprotect(protectedPayload, out _);
+                normalized = LocalStorageSecurity.NormalizeRelativePath(relativePath);
+            }
+            catch (Exception ex) when (ex is FormatException or CryptographicException or ArgumentException)
+            {
+                return new PrivateFileReadResult(PrivateFileReadStatus.Forbidden);
+            }
+
+            var privatePath = LocalStorageSecurity.ResolveSafeFullPath(GetPrivateRoot(), normalized);
+            if (File.Exists(privatePath))
+            {
+                var bytes = await File.ReadAllBytesAsync(privatePath, ct);
+                return new PrivateFileReadResult(PrivateFileReadStatus.Ok, bytes, LocalStorageSecurity.GetContentType(normalized));
+            }
+
+            var legacyPath = LocalStorageSecurity.ResolveSafeFullPath(GetPublicRoot(), normalized);
+            if (File.Exists(legacyPath))
+            {
+                var bytes = await File.ReadAllBytesAsync(legacyPath, ct);
+                return new PrivateFileReadResult(PrivateFileReadStatus.Ok, bytes, LocalStorageSecurity.GetContentType(normalized));
+            }
+
+            return new PrivateFileReadResult(PrivateFileReadStatus.NotFound);
+        }
+
+        private string GetPublicRoot()
+            => Path.GetFullPath(_env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"));
+
+        private string GetPrivateRoot()
+            => Path.Combine(GetPublicRoot(), LocalStorageSecurity.PrivateFolderName);
     }
 }
-
-

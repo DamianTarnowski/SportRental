@@ -91,6 +91,7 @@
         </MudButton>
         <MudButton Variant="Variant.Filled"
                    Color="Color.Primary"
+                   Disabled="_isSubmitting"
                    StartIcon="@Icons.Material.Filled.CheckCircle"
                    OnClick="Submit"
                    Size="Size.Small">
@@ -108,10 +109,16 @@
     [Parameter]
     public bool IsNew { get; set; }
 
+    [Parameter]
+    public Func<Customer, Task>? OnSaveAsync { get; set; }
+
     private MudForm? form;
+    private bool _isSubmitting;
 
     private async Task Submit()
     {
+        if (_isSubmitting) return;
+
         if (form is not null)
         {
             await form.Validate();
@@ -119,7 +126,19 @@
                 return;
         }
 
-        MudDialog.Close(DialogResult.Ok(Customer));
+        _isSubmitting = true;
+        try
+        {
+            if (OnSaveAsync is not null)
+            {
+                await OnSaveAsync(Customer);
+            }
+            MudDialog.Close(DialogResult.Ok(Customer));
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
     }
 
     private void Cancel()

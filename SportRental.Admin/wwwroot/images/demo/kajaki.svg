@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#132A4A"/>
+      <stop offset="100%" stop-color="#1B4965"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="520" fill="url(#bg)"/>
+  <path d="M120 265 Q400 195 680 265 Q400 335 120 265 Z" fill="#C83645" stroke="#FFFFFF" stroke-width="10"/>
+  <ellipse cx="400" cy="265" rx="70" ry="22" fill="#1B2350" stroke="#FFFFFF" stroke-width="6"/>
+  <line x1="250" y1="155" x2="550" y2="375" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/>
+  <rect x="225" y="138" width="44" height="22" rx="8" transform="rotate(36 247 149)" fill="#F8FAFC"/>
+  <rect x="531" y="360" width="44" height="22" rx="8" transform="rotate(36 553 371)" fill="#F8FAFC"/>
+  <text x="400" y="455" text-anchor="middle" fill="#E8EBF5" font-family="system-ui,sans-serif" font-size="24" font-weight="700" letter-spacing="2">KAJAKI · RENTSPOT</text>
+</svg>

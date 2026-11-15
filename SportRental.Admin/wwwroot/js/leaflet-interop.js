@@ -12,9 +12,11 @@ window.leafletInterop = {
         // Initialize map
         const map = L.map(mapId).setView([lat, lon], zoom);
 
-        // Add OpenStreetMap tiles
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        const tileUrl = window.__rsOfflineTiles
+            ? '/images/map-tile-offline.svg'
+            : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+        L.tileLayer(tileUrl, {
+            attribution: '&copy; OpenStreetMap contributors',
             maxZoom: 19
         }).addTo(map);
 
@@ -52,11 +54,11 @@ window.leafletInterop = {
         // Create search input
         const searchContainer = L.DomUtil.create('div', 'leaflet-search-container');
         searchContainer.innerHTML = `
-            <div style="background: white; padding: 8px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); display: flex; gap: 8px;">
-                <input type="text" id="map-search-input" placeholder="Wpisz adres..." 
-                       style="padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; width: 250px; font-size: 14px;" />
-                <button id="map-search-btn" 
-                        style="padding: 8px 16px; background: #1976d2; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 14px;">
+            <div style="background: var(--mud-palette-surface, #ffffff); padding: 8px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.22); display: flex; gap: 8px;">
+                <input type="text" id="map-search-input" aria-label="Wyszukaj adres na mapie" placeholder="Wpisz adres..."
+                       style="padding: 8px 12px; border: 1px solid var(--mud-palette-lines-default, #DDE2EC); background: var(--mud-palette-surface, #ffffff); color: var(--mud-palette-text-primary, #1B2350); border-radius: 6px; width: 240px; font-size: 14px;" />
+                <button type="button" id="map-search-btn"
+                        style="padding: 8px 16px; background: #C83645; color: #ffffff; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 600;">
                     Szukaj
                 </button>
             </div>
@@ -80,7 +82,7 @@ window.leafletInterop = {
 
         const performSearch = async function () {
             const query = searchInput.value.trim();
-            if (!query) return;
+            if (!query || window.__rsOfflineTiles) return;
 
             try {
                 searchBtn.textContent = '...';
@@ -147,6 +149,12 @@ window.leafletInterop = {
 
     // Reverse geocoding - get city and voivodeship from coordinates
     reverseGeocode: async function (lat, lon, dotNetRef) {
+        if (window.__rsOfflineTiles) {
+            if (dotNetRef) {
+                dotNetRef.invokeMethodAsync('OnLocationWithDetails', lat, lon, null, null, null, null);
+            }
+            return;
+        }
         try {
             const response = await fetch(
                 `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`,

@@ -1,0 +1,21 @@
+User-agent: *
+Allow: /
+Allow: /home
+Allow: /products
+Allow: /map
+Allow: /reviews
+Allow: /contact
+Allow: /terms
+Allow: /privacy
+Disallow: /admin/
+Disallow: /dashboard
+Disallow: /Account/
+Disallow: /api/
+Disallow: /checkout
+Disallow: /my-rentals
+Disallow: /profile
+Disallow: /guest-access
+Disallow: /files/_private/
+Disallow: /files/contracts/
+
+Sitemap: /sitemap.xml

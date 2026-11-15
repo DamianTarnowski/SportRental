@@ -29,7 +29,7 @@ Co z tego wynika dla testów:
 
 ## Pisanie testów
 
-- Importujesz z kopii fixture'a (sync jeszcze jej nie zakłada: `kombajn sync --app <repo apki> --fixture e2e/kombajn-fixture.mjs`) (ścieżką względną od pliku testu), nie z `@playwright/test`:
+- Importujesz z kopii fixture'a `tests/e2e/kombajn-fixture.mjs` (ścieżką względną od pliku testu), nie z `@playwright/test`:
   `import { test, expect, expectRefusal, act, interactive, settle } from '<względna ścieżka>/kombajn-fixture.mjs';`.
   Fixture przypisuje test do przypadku w rejestrze błędów apki. Test bez niego w apce z SDK to `qa_case_unmapped`.
 - Bez stałych czekań (`waitForTimeout`) i bez `networkidle`. W Blazor Server z `<KombajnReady />`:
@@ -124,7 +124,7 @@ Pełna tabela: `docs/podlaczenie-apki.md`, „Najczęstsze powody czerwonej bram
 - Nie osłabiasz wyroczni bez zgody właściciela apki: mniej asercji, nowy skip, retry, wykluczenie, usunięty przypadek
   z katalogu, zmieniony baseline.
 - Nie wyciszasz błędów apki ani odmów w teście, żeby bramka była zielona.
-- Nie edytujesz ręcznie kopii fixture'a (sync jeszcze jej nie zakłada: `kombajn sync --app <repo apki> --fixture e2e/kombajn-fixture.mjs`), plików w `nuget/`, fragmentów `kombajn:begin`/`kombajn:end`, sekcji
+- Nie edytujesz ręcznie kopii fixture'a `tests/e2e/kombajn-fixture.mjs`, plików w `nuget/`, fragmentów `kombajn:begin`/`kombajn:end`, sekcji
   Kombajnu w `AGENTS.md` ani tego skilla. Odświeża je `kombajn sync --app <repo apki>`, a zgodność sprawdza
   `kombajn sync --app <repo apki> --check`.
 - Nie łączysz się z produkcją (bazy, usługi, porty serwera) i nie używasz jej danych.

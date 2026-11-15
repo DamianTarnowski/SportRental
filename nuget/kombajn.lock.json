@@ -84,17 +84,28 @@
     "SportRental.Client/SportRental.Client.csproj": "Directory.Packages.props",
     "SportRental.Infrastructure/SportRental.Infrastructure.csproj": "Directory.Packages.props"
   },
+  "fixture": {
+    "path": "tests/e2e/kombajn-fixture.mjs",
+    "sha256": "8e72b02ece7141571e5265f1196d4ab880052019319630d5dd910d0af1ffdd94",
+    "protocol": 2,
+    "release": {
+      "version": "0.1.0-dev.551.geed266d",
+      "commit": "eed266d90479401d988257676ac2e73366ecacdd",
+      "sha256": "8e72b02ece7141571e5265f1196d4ab880052019319630d5dd910d0af1ffdd94",
+      "size": 40288
+    }
+  },
   "agentDocs": {
     "version": 1,
     "template": "9ff9ee3eee483a887e5a6a7d90afd5af9b4ea34b74d0581a3aba347b92abb4a8",
     "agents": {
       "path": "AGENTS.md",
       "fragment": "agent-docs",
-      "sha256": "71be652a3be6fb7c9a9e045b8f6649606a4f75ee5b73d7b57654914ddf8b66c1"
+      "sha256": "fa8426af57c83e654769ed55ef65787545e3182ba70ef9df1f0b11f12bd0ff0f"
     },
     "skill": {
       "path": ".claude/skills/kombajn/SKILL.md",
-      "sha256": "00c69c3ae3923b48a9d6ff8ddada4c826997250195aabd3b10dd63196053c183"
+      "sha256": "eac8fecea057dd50122112189936e281e9a314b9268d28ddc21f940702b2915d"
     }
   }
 }

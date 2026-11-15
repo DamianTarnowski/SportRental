@@ -1,46 +1,99 @@
-import type { Page } from '@playwright/test';
+import type { Browser, BrowserContext, BrowserContextOptions, Page, TestInfo } from '@playwright/test';
+import {
+  CASE_COOKIE,
+  CASE_HEADER,
+  KombajnReadyError,
+  interactive,
+  kombajnBaseUrl,
+  kombajnCaseId,
+} from '../kombajn-fixture.mjs';
 
 /**
- * Demo signin — wywołuje /Account/Demo (GET endpoint) który tworzy świeży tenant + sign-in cookie,
- * potem redirect przez Home → /dashboard.
- *
- * Po wywołaniu page jest auth'd. Tenant ma 8h TTL (DemoTenantSeeder).
+ * Katalog artefaktów pomocniczych zrzutów ekranu (zgodny z E2E_OUTPUT w bramce Kombajn).
+ */
+export function e2eShotPath(relativePath: string): string {
+  const out = process.env.E2E_OUTPUT ?? 'test-results';
+  return `${out}/${relativePath.replace(/^\/+/, '')}`;
+}
+
+/**
+ * Tworzy dodatkowy BrowserContext z nagłówkiem X-Kombajn-Case oraz ciasteczkiem kombajn-case,
+ * dzięki czemu testy wielosesyjne przypisują wszystkie żądania HTTP i obwody SignalR do bieżącego przypadku QA.
+ */
+export async function newTrackedContext(
+  browser: Browser,
+  testInfo: TestInfo,
+  options: BrowserContextOptions = {},
+): Promise<BrowserContext> {
+  const caseId = kombajnCaseId(testInfo);
+  const baseUrl = kombajnBaseUrl(testInfo.project.use?.baseURL ?? 'http://127.0.0.1:5001');
+  const ctx = await browser.newContext({
+    locale: 'pl-PL',
+    timezoneId: 'Europe/Warsaw',
+    ignoreHTTPSErrors: true,
+    ...options,
+    extraHTTPHeaders: {
+      ...(options.extraHTTPHeaders ?? {}),
+      [CASE_HEADER]: caseId,
+    },
+  });
+  if (baseUrl) {
+    await ctx.addCookies([{ name: CASE_COOKIE, value: caseId, url: baseUrl }]);
+  }
+  return ctx;
+}
+
+/**
+ * Logowanie do izolowanego tenanta demo (/Account/Demo → /dashboard).
+ * Używa waitUntil: 'domcontentloaded' (obwód SignalR trzyma stały WebSocket, więc unikamy 'networkidle')
+ * oraz bariery gotowości Kombajn v2 (interactive).
  */
 export async function signInAsDemo(page: Page): Promise<void> {
-  // UWAGA: Blazor Server trzyma persistent WebSocket /_blazor → 'networkidle' NIGDY nie zachodzi.
-  // Używamy 'domcontentloaded' (DOM gotowy) i jawnie czekamy na URL /dashboard.
   const resp = await page.goto('/Account/Demo', { waitUntil: 'domcontentloaded', timeout: 30_000 });
   if (!resp || !resp.ok()) {
     throw new Error(`Demo signin failed: ${resp?.status()}`);
   }
-  await page.waitForURL(/\/dashboard/, { timeout: 30_000 }).catch(async () => {
-    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-  });
+  if (!/\/dashboard/.test(page.url())) {
+    await page.waitForURL(/\/dashboard/, { timeout: 30_000 }).catch(async () => {
+      await page.goto('/dashboard', { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    });
+  }
+  await waitForBlazorReady(page);
 }
 
 /**
- * Czeka aż Blazor interactive boot — drawer (sidebar) staje się widoczny na desktop.
- * Na mobile drawer jest schowany pod hamburger button.
+ * Czeka aż obwód Blazor Server i ekran ustalą się przez barierę Kombajn v2 (interactive).
+ * Na stronach bez znacznika [data-kombajn-ready] (np. statyczne SSR / widoki bez MainLayout Admina)
+ * czeka deterministycznie na wyrenderowanie głównego paska lub treści strony — bez stałych waitForTimeout.
  */
 export async function waitForBlazorReady(page: Page): Promise<void> {
-  // MudAppBar zawsze obecny po SSR, ale interaktywne elementy potrzebują circuit.
-  await page.locator('.rs-appbar').waitFor({ state: 'visible', timeout: 20_000 });
-  // Daj circuit moment na rehydrate
-  await page.waitForTimeout(500);
+  await page.locator('.rs-appbar, main, body').first().waitFor({ state: 'visible', timeout: 20_000 });
+  try {
+    await interactive(page, { timeout: 20_000 });
+  } catch (err) {
+    if (err instanceof KombajnReadyError && (err.code === 'no-marker' || err.code === 'disabled')) {
+      await page.locator('.rs-appbar').waitFor({ state: 'visible', timeout: 15_000 });
+      return;
+    }
+    throw err;
+  }
 }
 
 /**
- * Wymusza tryb ciemny przez localStorage (per-device per memory ThemeService).
- * Po reload czeka aż inline-head-script ustawił data-theme=dark + .mud-theme-dark.
+ * Przełącza motyw ciemny/jasny w localStorage i przeładowuje stronę z pełną barierą gotowości (bez networkidle).
  */
 export async function setDarkMode(page: Page, dark: boolean): Promise<void> {
   await page.evaluate((v) => localStorage.setItem('rs-theme-dark', v ? '1' : '0'), dark);
-  await page.reload({ waitUntil: 'networkidle' });
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 });
+  await waitForBlazorReady(page);
   if (dark) {
     await page.waitForFunction(
-      () => document.documentElement.classList.contains('mud-theme-dark')
-         || document.documentElement.getAttribute('data-theme') === 'dark',
-      { timeout: 10_000 }
-    ).catch(() => { /* fall through — testy zdiagnozują */ });
+      () =>
+        document.documentElement.classList.contains('mud-theme-dark') ||
+        document.documentElement.getAttribute('data-theme') === 'dark' ||
+        document.body.classList.contains('mud-theme-dark'),
+      undefined,
+      { timeout: 10_000 },
+    );
   }
 }

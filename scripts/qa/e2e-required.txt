@@ -1,0 +1,49 @@
+# Wymagane przypadki Playwright E2E w bramce Kombajn (projekt chromium)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Dashboard (/dashboard)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Rentals (/admin/rentals)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Payments (/admin/payments)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Contracts (/admin/contracts)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Products (/admin/products)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Login (unauthenticated)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Public Home (/home)
+chromium › dark-mode.spec.ts › dark-mode › theme-toggle-persists
+chromium › dark-mode.spec.ts › dark-mode › dark-on-all-key-pages
+chromium › dark-mode.spec.ts › dark-mode › dark-mode-no-white-bleed
+chromium › demo-signin.spec.ts › demo signin flow › demo-signin: GET /Account/Demo → /dashboard (200)
+chromium › demo-signin.spec.ts › demo signin flow › drawer-visible: sidebar widoczny po signin
+chromium › demo-signin.spec.ts › demo signin flow › topbar-demo-chip: chip TRYB DEMO obecny i klikalny
+chromium › demo-signin.spec.ts › demo signin flow › user-display: "Demo Owner" widoczne (zamiast maila)
+chromium › demo-signin.spec.ts › demo signin flow › nav-links-present: kluczowe linki nawigacyjne istnieją
+chromium › demo-signin.spec.ts › demo signin flow › kpi-tiles-render: 4 oryginalne + 4 payment KPI tiles
+chromium › full-lifecycle.spec.ts › full-lifecycle — full rental E2E od utworzenia do zwrotu › full-rental-lifecycle-create-pay-issue-return-complete
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on dashboard
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on rentals
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on payments
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on contracts
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customers
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on products
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on equipment-handling
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on schedule
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › CustomerEditDialog renders cleanly on mobile
+chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › seo-endpoints: /robots.txt oraz /sitemap.xml zwracają poprawne metadane bez wycieku demo
+chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › static-ssr-pages: /home, /terms i /privacy renderują się z meta tagami OpenGraph
+chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › client-marketplace-routes: /products, /reviews, /contact, /guest-access i /map działają bez zewnętrznych CDN
+chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › security-boundaries: blokada /files/_private, nieprawidłowego tokenu PDF oraz eskalacji /setup
+chromium › rental-lifecycle.spec.ts › rental-lifecycle › payments-page-loads
+chromium › rental-lifecycle.spec.ts › rental-lifecycle › rentals-page-shows-mark-paid
+chromium › rental-lifecycle.spec.ts › rental-lifecycle › mark-as-paid-flow
+chromium › rental-lifecycle.spec.ts › rental-lifecycle › contract-section
+chromium › rental-lifecycle.spec.ts › rental-lifecycle › schedule-day-click
+chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke dashboard (/dashboard)
+chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke rentals (/admin/rentals)
+chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke customers (/admin/customers)
+chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke products (/admin/products)
+chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke payments (/admin/payments)
+chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke contracts (/admin/contracts)
+chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke equipment-handling (/admin/equipment-handling)
+chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke schedule (/admin/schedule)
+chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke reports (/admin/reports)
+chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke company-settings (/admin/company-settings)
+chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke business-hours (/admin/business-hours)
+chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke barcode-scanner (/admin/barcode-scanner)
+chromium › smoke.spec.ts › Demo flow — fresh /Account/Demo daje nowy tenant › dwa fresh contexty = dwa różne demo emaile

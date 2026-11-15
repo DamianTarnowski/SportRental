@@ -1,432 +1,102 @@
-# 🧪 Testing Guide
+# Przewodnik testowania i weryfikacji — SportRental (RentSpot)
 
-> Complete testing documentation for SportRental project
-
-## 📋 Quick Navigation
-
-- [Quick Start: Stripe Testing](#-quick-start-stripe-testing)
-- [Test Data Seeding](#-test-data-seeding)
-- [E2E Testing Setup](#-e2e-testing-setup)
-- [Test Scenarios](#-test-scenarios)
-- [Troubleshooting](#-troubleshooting)
+Kompletny przewodnik po strategii testów bez mockowania bazy danych, testach komponentów bUnit, pakiecie Playwright E2E z kontrolą WCAG 2.1 AA oraz deterministycznej bramce jakości **Kombajn**.
 
 ---
 
-## 🚀 Quick Start: Stripe Testing
+## Zasady nadrzędne
 
-### ⚡ 3 Steps to Working Payments
-
-#### **STEP 1: Run everything (3 terminals)**
-
-**Terminal 1 - Backend API:**
-```powershell
-cd SportRentalHybrid
-dotnet run --project SportRental.Admin --urls http://localhost:5001
-```
-✅ **API ready at:** `http://localhost:5001`
-
-**Terminal 2 - Frontend Client:**
-```powershell
-cd SportRentalHybrid
-dotnet run --project SportRental.Client
-```
-✅ **Client ready at:** `http://localhost:5014`
-
-**Terminal 3 - Stripe Webhooks:**
-```powershell
-cd SportRentalHybrid
-./scripts/start-stripe-webhooks.ps1
-```
-
-**IMPORTANT:** Copy the webhook signing secret (whsec_...) to Azure Key Vault:
-```bash
-az keyvault secret set \
-  --vault-name YOUR-VAULT-NAME \
-  --name "Stripe--WebhookSecret" \
-  --value "whsec_..."
-```
-
-Then **RESTART API** (Terminal 1)
-
-✅ **Stripe CLI ready!**
+1. **Zero mockowania bazy i potoku HTTP w testach integracyjnych:** Testy domenowe, księgowe, wielodostępności, płatności i bezpieczeństwa uruchamiamy na **prawdziwym PostgreSQL 17** (`PostgresFixture` z klonem bazy szablonowej lub `Testcontainers.PostgreSql`) oraz prawdziwym potoku `WebApplicationFactory<Program>` / `LoopbackSmtpServer`.
+2. **Ścisła bramka jakości (`kombajn gate`):** W bramce niedozwolone są: pomijanie testów w locie (`testInfo.skip`), ponowienia (`retries: 0`), testy niestabilne (`flaky`), wyjątki aplikacji (`app_error`), próby połączeń zewnętrznych (`egress_attempt`) ani rozbieżność z katalogami wymaganych przypadków (`scripts/qa/*-required.txt`).
+3. **Syntetyczne dane testowe:** Testy korzystają wyłącznie z deterministycznych danych syntetycznych (np. wypożyczalnie demonstracyjne tworzone przez `/Account/Demo`, domeny `.test`). Nigdy nie uruchamiamy testów automatycznych przeciwko środowisku produkcyjnemu.
 
 ---
 
-#### **STEP 2: Test flow in browser**
+## Przegląd zestawów testowych (~870+ przypadków w bramce)
 
-1. **Open:** http://localhost:5014
-2. **Add product** to cart
-3. **Go to:** http://localhost:5014/checkout
-4. **Fill customer data:**
-   - Name: Jan Testowy
-   - Email: test@example.com
-   - Phone: +48123456789
-5. **Click:** "Potwierdź rezerwację"
-
-✅ **You'll be redirected to Stripe Checkout!**
+| Zestaw | Lokalizacja | Katalog wymaganych przypadków | Zakres |
+|---|---|---|---|
+| **Client (bUnit + kontrakty)** | `SportRental.Client.Tests` | `scripts/qa/client-required.txt` (`117`) | Komponenty `InteractiveAuto`, suwaki ocen, koszyk, nawigacja, regresja Design Systemu v2, walidatory po stronie klienta. |
+| **Admin / API / Postgres** | `SportRental.Admin.Tests` | `scripts/qa/admin-required.txt` (`706`) | Izolacja `RequireTenant`, współbieżne blokady i `40001`, `RentalLifecycleService` (wydanie, zwrot, zwrot Stripe poza blokadą DB), atomowa numeracja faktur VAT (`ON CONFLICT`), szyfrowanie OAuth, prywatne PDF i podpisane URL-e, `ForwardedHeaders`, `DashboardMetricsService` i `TenantReportsService` (`Europe/Warsaw`), integracja `Ziarno` + `Kombajn`, wysyłka SMTP na serwerze pętli zwrotnej. |
+| **Playwright E2E + WCAG AA** | `tests/e2e` | `scripts/qa/e2e-required.txt` (`48`) | Pełny przepływ od utworzenia wypożyczalni demo (`/Account/Demo`), wydania i zwrotu sprzętu, faktury i raportów, po publiczny marketplace, mapę offline, tryb ciemny, widoki mobilne (`iPhone 14` — `0` poziomego overflow) oraz ścisły audyt dostępności `@axe-core/playwright` (WCAG 2.1 A/AA). |
 
 ---
 
-#### **STEP 3: Use test card**
-
-On Stripe Checkout page:
-
-```
-Card number:    4242 4242 4242 4242
-Expiry:         12/34 (or any future date)
-CVC:            123
-Postal code:    12345
-```
-
-**Click "Pay"**
-
-✅ **Success!** Redirected to `/checkout/success`
-
----
-
-### 📊 What You'll See
-
-**In browser:**
-```
-✅ Checkout page → Stripe Checkout → Success page!
-```
-
-**In API terminal (Terminal 1):**
-```
-info: Stripe webhook received: checkout.session.completed
-info: PaymentIntent succeeded: pi_3...
-```
-
-**In Stripe terminal (Terminal 3):**
-```
-✅ checkout.session.completed [evt_1...]
-✅ payment_intent.succeeded [evt_2...]
-```
-
----
-
-### 🎯 Stripe Test Cards
-
-| Card | Behavior |
-|------|----------|
-| `4242 4242 4242 4242` | ✅ Success |
-| `4000 0000 0000 0002` | ❌ Declined |
-| `4000 0025 0000 3155` | ⏳ Requires 3D Secure |
-
-Full list: https://stripe.com/docs/testing
-
----
-
-### ✅ Pre-test Checklist
-
-- [ ] Terminal 1: API running
-- [ ] Terminal 2: Client running  
-- [ ] Terminal 3: Stripe CLI running
-- [ ] WebhookSecret updated in Key Vault
-- [ ] API restarted after WebhookSecret update
-- [ ] Browser ready: http://localhost:5014
-
----
-
-## 🌱 Test Data Seeding
-
-### Overview
-
-System automatically seeds **3 example rental companies** with complete data:
-- ✅ Tenants (rental companies)
-- ✅ CompanyInfo (with NIP, REGON, address)
-- ✅ Products (equipment for rent)
-- ✅ Customers (test clients)
-
----
-
-### Seeded Tenants
-
-#### **1. Wypożyczalnia 'Narty & Snowboard' Zakopane**
-```
-🎿 Specialization: Skis, snowboards
-📍 Location: Zakopane
-📊 Products: 6 (skis, snowboards, boots, helmets)
-💰 Prices: 25-120 PLN/day
-```
-
-**CompanyInfo:**
-- NIP: `7362614562`
-- REGON: `012345678`
-- Address: `ul. Krupówki 12/3, 34-500 Zakopane`
-- Email: `kontakt@nartyzakopane.pl`
-- Phone: `+48 18 201 50 00`
-
-**Products:**
-| Product | SKU | Price/day | Available |
-|---------|-----|-----------|-----------|
-| Narty Rossignol Hero Elite ST Ti | SKI-ROSS-001 | 120 PLN | 15 pcs |
-| Narty Atomic Redster X9 | SKI-ATOM-002 | 110 PLN | 10 pcs |
-| Snowboard Burton Custom | SNB-BURT-001 | 100 PLN | 8 pcs |
-| Buty narciarskie Salomon | BOOT-SAL-001 | 40 PLN | 20 pcs |
-| Kask Smith Vantage MIPS | HELM-SMI-001 | 25 PLN | 25 pcs |
-| Gogle Oakley Flight Deck | GOGL-OAK-001 | 30 PLN | 15 pcs |
-
----
-
-#### **2. BIKE RENTAL Kraków - Rowery Miejskie**
-```
-🚲 Specialization: City bikes, electric, MTB
-📍 Location: Kraków (Main Square)
-📊 Products: 5 (bikes, helmets, child seats)
-💰 Prices: 15-120 PLN/day
-```
-
-**CompanyInfo:**
-- NIP: `6762512345`
-- REGON: `357890123`
-- Address: `Rynek Główny 15, 31-008 Kraków`
-- Email: `info@bikerental.krakow.pl`
-- Phone: `+48 12 345 67 89`
-
-**Products:**
-| Product | SKU | Price/day | Available |
-|---------|-----|-----------|-----------|
-| Rower miejski Trek FX 3 | BIKE-TRK-001 | 60 PLN | 12 pcs |
-| Rower elektryczny Giant | EBIKE-GNT-001 | 120 PLN | 8 pcs |
-| Rower górski Scott Scale | MTB-SCT-001 | 80 PLN | 6 pcs |
-| Kask rowerowy Specialized | HELM-SPC-001 | 15 PLN | 20 pcs |
-| Fotelik dziecięcy Thule | SEAT-THU-001 | 20 PLN | 5 pcs |
-
----
-
-#### **3. Surf & SUP Hel - Wypożyczalnia Sportów Wodnych**
-```
-🏄 Specialization: SUP, windsurfing, kitesurfing
-📍 Location: Hel Peninsula
-📊 Products: 5 (boards, wetsuits, vests)
-💰 Prices: 20-150 PLN/day
-```
-
-**CompanyInfo:**
-- NIP: `5882345678`
-- REGON: `220345678`
-- Address: `ul. Wiejska 72, 84-150 Hel`
-- Email: `biuro@surfsup-hel.pl`
-- Phone: `+48 58 675 12 34`
-
-**Products:**
-| Product | SKU | Price/day | Available |
-|---------|-----|-----------|-----------|
-| Deska SUP Red Paddle Co | SUP-RED-001 | 80 PLN | 10 pcs |
-| Deska windsurf Fanatic | WIND-FAN-001 | 100 PLN | 6 pcs |
-| Zestaw kitesurfing North | KITE-NOR-001 | 150 PLN | 4 pcs |
-| Pianka neoprenowa ION | WET-ION-001 | 40 PLN | 15 pcs |
-| Kamizelka Jobe | VEST-JOB-001 | 20 PLN | 20 pcs |
-
----
-
-### Seeded Customers
-
-Each tenant has the same 5 test customers:
-
-| Name | Email | Phone | Document |
-|------|-------|-------|----------|
-| Jan Kowalski | jan.kowalski@example.com | +48 601 234 567 | ABC123456 |
-| Anna Nowak | anna.nowak@example.com | +48 602 345 678 | DEF234567 |
-| Piotr Wiśniewski | piotr.wisniewski@example.com | +48 603 456 789 | GHI345678 |
-| Katarzyna Zielińska | katarzyna.zielinska@example.com | +48 604 567 890 | JKL456789 |
-| Marek Dąbrowski | marek.dabrowski@example.com | +48 605 678 901 | MNO567890 |
-
----
-
-### Data Statistics
-
-| Metric | Count |
-|--------|-------|
-| **Tenants** | 3 |
-| **CompanyInfos** | 3 |
-| **Products** | 16 (6+5+5) |
-| **Customers** | 15 (5 per tenant) |
-| **Total Inventory** | 171 items |
-
----
-
-### How to Seed Data
-
-#### **Method 1: Automatic (on first run)**
-
-Data is automatically seeded when you first run the application:
+## 1. Uruchamianie testów xUnit i bUnit
 
 ```bash
-# 1. Apply migrations
-dotnet ef database update --project SportRental.Admin
+# Zestaw kliencki (bUnit + xUnit)
+dotnet test SportRental.Client.Tests -c Release
 
-# 2. Run application (seeding happens automatically in Development)
-dotnet run --project SportRental.Admin
+# Pełny zestaw serwerowy/integracyjny (z wyłączeniem testów wymagających zewnętrznych kont chmurowych)
+export SR_TEST_DB="Host=127.0.0.1;Port=5432;Database=sportrental_test;Username=postgres;Password=<HASLO>"
+dotnet test SportRental.Admin.Tests -c Release \
+  --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"
 ```
 
-**Output:**
-```
-🌱 Starting test data seeding...
-  ✅ Created tenant: Wypożyczalnia 'Narty & Snowboard' Zakopane
-     ✅ Created CompanyInfo with NIP: 7362614562
-     ✅ Created 6 products
-     ✅ Created 5 customers
-🎉 Test data seeding completed!
-```
+> [!NOTE]
+> Jeśli zmienna `SR_TEST_DB` nie jest ustawiona, `PostgresFixture` automatycznie uruchamia izolowany kontener PostgreSQL przez `Testcontainers.PostgreSql` (gdy dostępny jest daemon kontenerów). Na serwerze z bramką Kombajn baza jest klonowana z szablonu zdefiniowanego w `scripts/qa/baza.toml`.
 
----
-
-#### **Method 2: PowerShell Script**
-
-Use the ready-made script:
-
-```powershell
-./scripts/database/reset-and-seed-database.ps1
-```
-
-**What it does:**
-1. Drops the database
-2. Applies migrations
-3. Runs application (auto-seeding)
-
----
-
-## 🎯 Test Scenarios
-
-### Scenario 1: Full Rental Flow (Zakopane)
-
-```gherkin
-GIVEN I am on tenant "Wypożyczalnia 'Narty & Snowboard' Zakopane"
-  AND products are available
-WHEN I select "Narty Rossignol Hero Elite ST Ti" (120 PLN/day)
-  AND I choose customer "Jan Kowalski"
-  AND I set rental dates: 3 days (08-11.10.2025)
-  AND I proceed to checkout
-  AND I pay deposit: 324 PLN (30%)
-THEN Rental is created with status "Pending"
-  AND Stripe payment succeeds
-  AND Rental status changes to "Confirmed"
-  AND Email is sent to jan.kowalski@example.com
-  AND Email contains PDF contract
-  AND PDF shows:
-      • Company: Wypożyczalnia 'Narty & Snowboard' Zakopane
-      • NIP: 7362614562
-      • REGON: 012345678
-      • Address: ul. Krupówki 12/3, 34-500 Zakopane
-      • Product: Narty Rossignol Hero Elite ST Ti
-      • Price: 1080 PLN (3 days × 120 PLN)
-      • Deposit: 324 PLN
-```
-
----
-
-### Scenario 2: Multi-Product Rental (Kraków)
-
-```gherkin
-GIVEN I am on tenant "BIKE RENTAL Kraków"
-WHEN I add to cart:
-      • Rower miejski Trek (60 PLN/day)
-      • Kask rowerowy (15 PLN/day)
-      • Fotelik dziecięcy (20 PLN/day)
-  AND I set rental: 2 days
-  AND Customer: "Anna Nowak"
-  AND I pay: 57 PLN (deposit)
-THEN Total is: 190 PLN (2 × 95 PLN)
-  AND PDF shows all 3 items
-  AND Company info: NIP 6762512345, REGON 357890123
-```
-
----
-
-### Scenario 3: High-Value Rental (Hel)
-
-```gherkin
-GIVEN I am on tenant "Surf & SUP Hel"
-WHEN I rent "Zestaw kitesurfing North Rebel" (150 PLN/day)
-  AND Customer: "Piotr Wiśniewski"
-  AND Duration: 5 days
-  AND I pay: 225 PLN (deposit 30%)
-THEN Total: 750 PLN
-  AND PDF contract generated
-  AND Company: Surf & SUP Hel, NIP 5882345678
-```
-
----
-
-### Scenario 4: Multi-Tenancy Isolation
-
-```gherkin
-GIVEN Database has 3 tenants seeded
-WHEN I log in to "Zakopane" tenant
-THEN I see only 6 products (narty, snowboardy)
-  AND I see only 5 customers from Zakopane
-
-WHEN I switch to "Kraków" tenant
-THEN I see only 5 products (rowery)
-  AND I see only 5 customers from Kraków
-  AND I do NOT see Zakopane products
-```
-
----
-
-## 🐛 Troubleshooting
-
-### Stripe Issues
-
-**❌ "Cannot redirect to Stripe"**
-- **Fix:** Check if API is running on http://localhost:5001
-- **Fix:** Verify Stripe keys in Azure Key Vault
-
-**❌ "Webhooks not working"**
-- **Fix:** Check Terminal 3 - is Stripe CLI active?
-- **Fix:** Copy webhook secret (whsec_...) to Key Vault
-- **Fix:** Restart API after updating WebhookSecret
-
-**❌ "CORS error"**
-- **Fix:** Ensure Client runs on http://localhost:5014 (not another port!)
-
----
-
-### Database Issues
-
-**❌ "Database already contains data"**
+### Testy z zewnętrznymi usługami (`Category=RequiresLiveServices`)
+Testy łączące się z rzeczywistym Azure Blob Storage, SMSAPI.pl lub zewnętrznym serwerem SMTP posiadają atrybut `[Trait("Category", "RequiresLiveServices")]` i są jawnie zadeklarowane z uzasadnieniem w `[[suites.admin.exclude]]` w pliku `kombajn.toml`. Do ich ręcznego uruchomienia ustaw odpowiednie zmienne środowiskowe (np. `SR_TEST_GMAIL_APP_PASSWORD`) i wywołaj:
 ```bash
-# Solution: Reset database
-./scripts/database/reset-and-seed-database.ps1
-```
-
-**❌ "test-data.json not found"**
-```bash
-# Check if file exists in root
-ls test-data.json
-```
-
-**❌ "Seeding didn't run"**
-```bash
-# Check logs
-dotnet run --project SportRental.Admin | grep "seeding"
-
-# Verify environment
-echo $env:ASPNETCORE_ENVIRONMENT  # Should be "Development"
-```
-
-**❌ "Products not showing in UI"**
-```sql
--- Check database
-SELECT * FROM "Products" WHERE "TenantId" = 'your-tenant-id';
-SELECT * FROM "Tenants";
-SELECT * FROM "CompanyInfos";
+dotnet test SportRental.Admin.Tests -c Release --filter "Category=RequiresLiveServices"
 ```
 
 ---
 
-## 📚 Related Documentation
+## 2. Testy E2E Playwright (`tests/e2e`) i protokół `fixture_protocol = 2`
 
-- [SECURITY.md](../SECURITY.md) - Azure Key Vault setup
-- [setup/STRIPE_SANDBOX_GUIDE.md](setup/STRIPE_SANDBOX_GUIDE.md) - Detailed Stripe docs
-- [setup/AZURE_KEY_VAULT_SETUP.md](setup/AZURE_KEY_VAULT_SETUP.md) - Secret management
-- Stripe Dashboard: https://dashboard.stripe.com/test/payments
-- Stripe Testing: https://stripe.com/docs/testing
+Wszystkie specyfikacje w `tests/e2e/specs/*.spec.ts` importują narzędzia z wygenerowanej kopii `tests/e2e/kombajn-fixture.mjs` (zarządzanej wyłącznie przez `kombajn sync`), a nie bezpośrednio z `@playwright/test`:
+
+```ts
+import { test, expect, act, interactive, settle } from '../kombajn-fixture.mjs';
+```
+
+Kluczowe reguły w testach E2E:
+- **Zakaz `waitForTimeout` i `networkidle`:** Po `page.goto(...)` lub `page.reload()` używamy `await interactive(page)` (współpracującego z komponentami `<KombajnReady />` oraz `<KombajnWasmReady />`), a wokół interakcji w obwodzie Blazor używamy `await act(page, () => ...)`.
+- **Tryb offline dla mapy:** W środowisku testowym ustawiane jest `Kombajn:OfflineMapTiles = "true"` (`window.__rsOfflineTiles = true`), dzięki czemu Leaflet ładuje lokalny kafelek `/images/map-tile-offline.svg` i pomija zewnętrzne zapytania do OpenStreetMap / Nominatim (`0` `egress_attempt`).
+- **Aktualizacja katalogu przypadków:** Każde dodanie lub zmiana tytułu testu wymaga jednoczesnej aktualizacji `scripts/qa/e2e-required.txt` (lub `admin-required.txt` / `client-required.txt`) w tym samym commicie.
+
+Lokalne uruchomienie przeciwko działającej instancji `SportRental.Admin` (`http://127.0.0.1:5001`):
+```bash
+cd tests/e2e
+npm ci
+E2E_BASE_URL="http://127.0.0.1:5001" npx playwright test --config playwright.config.ts --project chromium
+```
 
 ---
 
-**Last updated:** 2025-10-07  
-**Status:** ✅ Production Ready  
-**Mode:** Sandbox/Test 🧪
+## 3. Pełna bramka jakości Kombajn (`kombajn gate`)
+
+Bramka buduje publikację z zapisanym pochodzeniem źródeł (`provenance`), klonuje bazę PostgreSQL z szablonu, uruchamia izolowaną instancję `SportRental.dll`, wykonuje kolejno zestawy `client`, `admin` oraz `e2e`, weryfikuje brak błędów aplikacji w `/kombajn/qa/errors`, brak prób wyjścia do sieci zewnętrznej i wystawia raport:
+
+```bash
+# 1. Sprawdzenie zgodności plików zarządzanych przez Kombajn
+kombajn sync --app . --check
+
+# 2. Publikacja z zapisem pochodzenia (provenance)
+PUB=/tmp/sportrental-pub-$(date -u +%Y%m%d%H%M%S)
+kombajn provenance record --manifest kombajn.toml --publish "$PUB" -- \
+  dotnet publish SportRental.Admin/SportRental.Admin.csproj \
+    -c Release -r linux-x64 --self-contained false -o "$PUB" \
+    -m:4 -nodeReuse:false -p:UseSharedCompilation=false
+
+# 3. Uruchomienie pełnej bramki (kod wyjścia 0 = pass)
+kombajn gate --manifest kombajn.toml --publish "$PUB"
+```
+
+---
+
+## 4. Ręczne testowanie płatności Stripe (tryb testowy)
+
+1. Uruchom aplikację w jednym terminalu:
+   ```bash
+   dotnet run --project SportRental.Admin --urls "http://localhost:5001"
+   ```
+2. W drugim terminalu przekieruj webhooki Stripe CLI do lokalnego endpointu:
+   ```bash
+   stripe listen --forward-to http://localhost:5001/api/stripe/webhook
+   ```
+   Skopiuj wyświetlony sekret `whsec_...` do `dotnet user-secrets set "Stripe:WebhookSecret" "whsec_..."` i zrestartuj `SportRental.Admin`.
+3. Otwórz `http://localhost:5001/products`, dodaj sprzęt do koszyka, przejdź do `/checkout` i użyj karty testowej Stripe (`4242 4242 4242 4242`, dowolna przyszła data ważności i dowolny kod CVC). Po opłaceniu webhook zaktualizuje `MarketplaceOrder` oraz `Rental`, wygeneruje prywatną umowę PDF i przekieruje na `/checkout/success`.

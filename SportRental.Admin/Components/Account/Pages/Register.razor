@@ -21,7 +21,7 @@
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
 @inject IConfiguration Configuration
-@inject ITenantProvider TenantProvider
+@inject RegistrationFeatureFlags RegistrationFlags
 
 <PageTitle>Rejestracja — RentSpot</PageTitle>
 
@@ -149,6 +149,12 @@
 
     public async Task RegisterUser(EditContext editContext)
     {
+        if (!RegistrationFlags.AllowOwnerSelfRegistration)
+        {
+            identityErrors = [new IdentityError { Description = "Samodzielna rejestracja właścicieli jest wyłączona — wymagane jest zaproszenie." }];
+            return;
+        }
+
         var user = CreateUser();
 
         await UserStore.SetUserNameAsync(user, Input.Email, CancellationToken.None);
@@ -162,49 +168,45 @@
             return;
         }
 
-        var tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
+        // SECURITY: Always provision a brand-new isolated TenantId for self-registered owners.
+        // Never read TenantProvider.GetCurrentTenantId() here — an unauthenticated caller
+        // could otherwise spoof X-Tenant-Id and become Owner of an existing tenant!
+        var tenantId = Guid.NewGuid();
 
         await using var db = await DbFactory.CreateDbContextAsync();
-        db.SetTenant(null);
+        db.EnableSystemCrossTenantAccess();
 
-        if (tenantId == Guid.Empty)
+        var emailPrefix = Input.Email.Split('@')[0];
+        var tenant = new Tenant
         {
-            tenantId = Guid.NewGuid();
-            var tenant = new Tenant
-            {
-                Id = tenantId,
-                Name = $"Wypożyczalnia {Input.Email.Split('@')[0]}"
-            };
-            db.Tenants.Add(tenant);
+            Id = tenantId,
+            Name = $"Wypożyczalnia {emailPrefix}"
+        };
+        db.Tenants.Add(tenant);
 
-            db.CompanyInfos.Add(new CompanyInfo
-            {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                Name = tenant.Name,
-                CreatedAtUtc = DateTime.UtcNow,
-                UpdatedAtUtc = DateTime.UtcNow
-            });
+        db.CompanyInfos.Add(new CompanyInfo
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            Name = tenant.Name,
+            CreatedAtUtc = DateTime.UtcNow,
+            UpdatedAtUtc = DateTime.UtcNow
+        });
 
-            await db.SaveChangesAsync();
-            Logger.LogInformation("Created new tenant {TenantId} for user {Email}", tenantId, Input.Email);
-        }
+        db.TenantUsers.Add(new TenantUser
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            UserId = user.Id,
+            Role = RoleNames.Owner
+        });
+
+        await db.SaveChangesAsync();
+        Logger.LogInformation("Created new tenant {TenantId} for user {Email}", tenantId, Input.Email);
 
         user.TenantId = tenantId;
         await UserManager.UpdateAsync(user);
-
-        var existingTenantUser = await db.TenantUsers.FirstOrDefaultAsync(tu => tu.TenantId == tenantId && tu.UserId == user.Id);
-        if (existingTenantUser == null)
-        {
-            db.TenantUsers.Add(new TenantUser
-            {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                UserId = user.Id,
-                Role = RoleNames.Owner
-            });
-            await db.SaveChangesAsync();
-        }
+        await UserManager.AddClaimAsync(user, new System.Security.Claims.Claim("tenant-id", tenantId.ToString()));
 
         if (!await UserManager.IsInRoleAsync(user, RoleNames.Owner))
         {

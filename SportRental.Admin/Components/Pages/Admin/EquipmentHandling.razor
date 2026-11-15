@@ -616,36 +616,36 @@ else
     {
         var parameters = new DialogParameters<IssueEquipmentDialog>
         {
-            { x => x.Rental, rental }
+            { x => x.Rental, rental },
+            { x => x.OnCompletedAsync, async () =>
+                {
+                    await LoadData();
+                    Snackbar.Add("Sprzęt został wydany", Severity.Success);
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
         };
         
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
-        var dialog = await DialogService.ShowAsync<IssueEquipmentDialog>("Wydanie sprzętu", parameters, options);
-        var result = await dialog.Result;
-        
-        if (result != null && !result.Canceled)
-        {
-            await LoadData();
-            Snackbar.Add("Sprzęt został wydany", Severity.Success);
-        }
+        await DialogService.ShowAsync<IssueEquipmentDialog>("Wydanie sprzętu", parameters, options);
     }
 
     private async Task ReturnEquipment(Rental rental)
     {
         var parameters = new DialogParameters<ReturnEquipmentDialog>
         {
-            { x => x.Rental, rental }
+            { x => x.Rental, rental },
+            { x => x.OnCompletedAsync, async () =>
+                {
+                    await LoadData();
+                    Snackbar.Add("Zwrot został przyjęty", Severity.Success);
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
         };
         
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
-        var dialog = await DialogService.ShowAsync<ReturnEquipmentDialog>("Przyjęcie zwrotu", parameters, options);
-        var result = await dialog.Result;
-        
-        if (result != null && !result.Canceled)
-        {
-            await LoadData();
-            Snackbar.Add("Zwrot został przyjęty", Severity.Success);
-        }
+        await DialogService.ShowAsync<ReturnEquipmentDialog>("Przyjęcie zwrotu", parameters, options);
     }
 
     private string GetSourceIcon(RentalSource source) => source switch

@@ -17,7 +17,9 @@ using SportRental.Admin.Services.Storage;
 using SportRental.Admin.Services.UI;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using System.Net;
 using System.Text;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.AspNetCore.Diagnostics;
@@ -74,6 +76,7 @@ if (builder.Environment.IsEnvironment("Testing"))
     builder.Configuration["Email:Smtp:Enabled"] = "false";
     builder.Configuration["Sms:Provider"] = "Console";
     builder.Configuration["BackgroundServices:Enabled"] = "false";
+    builder.Configuration["Kombajn:Blazor:ReadyMarker"] = "true";
 }
 
 // Add Kombajn core + Razor Components + Kombajn Blazor & AI + EF error store.
@@ -134,6 +137,24 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 builder.Services.AddProblemDetails();
+
+// Reverse proxy na Azure App Service Linux (FrontEnd terminuje TLS i przekazuje X-Forwarded-For / X-Forwarded-Proto
+// po sieci prywatnej / link-local 169.254.0.0/16). Bez tego RemoteIpAddress jest identyczny dla wszystkich klientów
+// (globalny 429 w rate limiterze "auth"/"api"), a schemat żądania widoczny jako http:// psuje OAuth i HttpsRedirection.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 2;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+    options.KnownProxies.Add(IPAddress.Loopback);
+    options.KnownProxies.Add(IPAddress.IPv6Loopback);
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("169.254.0.0"), 16));
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("fc00::"), 7));
+});
 builder.Services.AddHealthChecks()
     .AddCheck<SportRental.Admin.Health.DbHealthCheck>("db");
 builder.Services.AddRateLimiter(options =>
@@ -313,6 +334,7 @@ builder.Services.AddScoped<SportRental.Admin.Services.IVoucherService, SportRent
 builder.Services.AddScoped<SportRental.Admin.Services.IGoogleCalendarService, SportRental.Admin.Services.GoogleCalendarService>();
 builder.Services.AddScoped<SportRental.Admin.Data.DemoTenantSeeder>();
 builder.Services.AddScoped<SportRental.Admin.Services.Dashboard.DashboardMetricsService>();
+builder.Services.AddScoped<SportRental.Admin.Services.Reports.TenantReportsService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Search.SearchService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Ai.IProductAiAssistant, SportRental.Admin.Services.Ai.ProductAiAssistant>();
 builder.Services.AddScoped<SportRental.Admin.Services.Demo.IDemoGuard, SportRental.Admin.Services.Demo.DemoGuard>();
@@ -655,42 +677,48 @@ if (args.Contains("--kombajn-migrate", StringComparer.Ordinal))
     return;
 }
 
-// Kombajn zaraz po Build(), przed innymi middleware — licznik SQL i przypisanie przypadku obejmują całe żądanie.
+// Kombajn zaraz po Build(), przed innymi middleware — licznik SQL i przypisanie przypadku obejmują całe żądanie,
+// a endpointy /kombajn/qa/* nie dostają nagłówków X-Original-* z ForwardedHeaders.
 app.UseKombajn();
+
+app.UseWhen(
+    ctx => ctx.Connection.RemoteIpAddress is not null && !ctx.Request.Path.StartsWithSegments("/kombajn"),
+    branch => branch.UseForwardedHeaders());
 
 // Włącz response compression przed innymi middleware
 app.UseResponseCompression();
 
-// Test SMS: dotnet run --project SportRental.Admin -- --test-sms 667362375
-var testSmsArg = args.FirstOrDefault(a => a.StartsWith("--test-sms", StringComparison.OrdinalIgnoreCase));
-if (testSmsArg != null)
-{
-    var phone = args.SkipWhile(a => !a.StartsWith("--test-sms")).Skip(1).FirstOrDefault() 
-                ?? testSmsArg.Split('=', 2).ElementAtOrDefault(1) 
-                ?? "667362375";
-    await SportRental.Admin.Tests.SmsIntegrationTest.RunAsync(phone);
-    return;
-}
-
-// Jednorazowe seeding danych demo: dotnet run --project SportRental.Admin -- --seed-demo [--seed-email=hdtdtr@gmail.com]
+// Jednorazowe seeding danych demo: dotnet run --project SportRental.Admin -- --seed-demo --seed-email=owner@example.com
 if (args.Any(a => a.Equals("--seed-demo", StringComparison.OrdinalIgnoreCase)))
 {
     using var scope = app.Services.CreateScope();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<DemoDataSeeder>>();
+    var emailArg = args.FirstOrDefault(a => a.StartsWith("--seed-email=", StringComparison.OrdinalIgnoreCase));
+    var seedEmail = emailArg?.Split('=', 2).ElementAtOrDefault(1) ?? builder.Configuration["Admin:DevEmail"];
+    if (string.IsNullOrWhiteSpace(seedEmail))
+    {
+        logger.LogError("Wymagany parametr --seed-email=<email> lub konfiguracja Admin:DevEmail.");
+        return;
+    }
+
     var seeder = new DemoDataSeeder(
         scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>(),
         scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
         scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>(),
         logger);
 
-    var emailArg = args.FirstOrDefault(a => a.StartsWith("--seed-email=", StringComparison.OrdinalIgnoreCase));
-    var seedEmail = emailArg?.Split('=', 2)[1] ?? "hdtdtr@gmail.com";
     await seeder.SeedAsync(seedEmail);
     logger.LogInformation("Demo seeding finished. Exiting.");
     return;
 }
 
-// Configure the HTTP request pipeline.
+// Configure the HTTP request pipeline:
+// - /api/* zawsze dostaje ProblemDetails JSON
+// - żądania przeglądarkowe poza Development dostają stronę HTML /Error
+app.UseWhen(
+    ctx => ctx.Request.Path.StartsWithSegments("/api"),
+    apiBranch => apiBranch.UseExceptionHandler());
+
 if (app.Environment.IsDevelopment())
 {
     app.UseMigrationsEndPoint();
@@ -700,13 +728,9 @@ else
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     if (!app.Environment.IsEnvironment("Testing"))
     {
-        // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
         app.UseHsts();
     }
 }
-
-// Ujednolicone odpowiedzi ProblemDetails także w dev
-app.UseExceptionHandler();
 
 // HTTPS redirect tylko w produkcji - w dev i bramce testowej klient łączy się po HTTP
 if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
@@ -745,15 +769,28 @@ app.UseRateLimiter();
 app.UseAuthorization();
 app.UseAntiforgery();
 
-// Client WASM pod /_client/* — izolowany branch pipeline który OMIJA endpoint routing.
-// Powód: MapStaticAssets() rejestruje endpointy z manifestu Admin które mają nieaktualne
-// wpisy dla /_client/* (hashowane WASM Client nie są w manifeście Admin, niektóre
-// AssetFile-entries wyrzucają 500 mimo że plik fizycznie jest). MapWhen tworzy branch
-// pipeline — request na /_client/* nigdy nie dochodzi do global endpoint routing.
+// Blokada bezpośredniego, anonimowego odczytu prywatnych artefaktów (umowy PDF z danymi osobowymi/PESEL).
+// Pliki prywatne są wydawane wyłącznie przez podpisane czasowo URL-e (/api/private-files/{token} lub Azure Blob SAS).
+var normalizedFilesReqPath = (builder.Configuration["Storage:RequestPath"] ?? "/files").TrimEnd('/');
+app.Use(async (context, next) =>
+{
+    var reqPath = context.Request.Path;
+    if (reqPath.StartsWithSegments($"{normalizedFilesReqPath}/_private", StringComparison.OrdinalIgnoreCase)
+        || reqPath.StartsWithSegments($"{normalizedFilesReqPath}/contracts", StringComparison.OrdinalIgnoreCase)
+        || reqPath.StartsWithSegments("/_private", StringComparison.OrdinalIgnoreCase)
+        || reqPath.StartsWithSegments("/contracts", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    await next();
+});
+
 app.MapStaticAssets();
 
-// Serwowanie plikĂłw z App_Data (wewnÄ™trzny blob) pod /files
-var filesRequestPath = builder.Configuration["Storage:RequestPath"] ?? "/files";
+// Serwowanie publicznych plików z App_Data (zdjęcia produktów, logotypy) pod /files
+var filesRequestPath = normalizedFilesReqPath;
 var filesRoot = builder.Configuration["Storage:RootPath"]
     ?? (app.Environment.IsEnvironment("Testing")
         ? Path.Combine(Path.GetTempPath(), "sportrental-appdata")
@@ -770,7 +807,11 @@ catch (Exception) when (string.IsNullOrWhiteSpace(builder.Configuration["Storage
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(filesRoot),
-    RequestPath = filesRequestPath
+    RequestPath = filesRequestPath,
+    OnPrepareResponse = ctx =>
+    {
+        ctx.Context.Response.Headers.CacheControl = "public, max-age=604800";
+    }
 });
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
@@ -934,58 +975,50 @@ using (var scope = app.Services.CreateScope())
         .GetRequiredService<AccidentalOwnerPromotionRepair>();
     await accidentalOwnerRepair.RepairAsync();
 
-    // Podnieś hdtdtr@gmail.com do SuperAdmin + Owner + Reset hasła.
-    // Hasło deweloperskie czytane z konfiguracji (user-secrets / env Admin__DevPassword) —
-    // NIE trzymamy sekretu w kodzie. Bez ustawienia tej wartości seed/reset hasła jest pomijany.
+    // Opcjonalne konto deweloperskie SuperAdmin + Owner konfigurowane przez user-secrets / env
+    // (Admin:DevEmail + Admin:DevPassword) — brak zaszytych danych osobowych ani sekretów w publicznym repo.
+    var devSeedEmail = config["Admin:DevEmail"];
     var devSeedPassword = config["Admin:DevPassword"];
-    var hdUser = await userManager.FindByEmailAsync("hdtdtr@gmail.com");
-    if (hdUser != null)
+    if (!string.IsNullOrWhiteSpace(devSeedEmail))
     {
-        // Przypisz do tenanta tylko jeśli nie ma prawidłowego
-        var hasValidTenant = hdUser.TenantId.HasValue && existingTenantIds.Contains(hdUser.TenantId.Value);
-        if (!hasValidTenant)
+        var devUser = await userManager.FindByEmailAsync(devSeedEmail);
+        if (devUser != null)
         {
-            hdUser.TenantId = tenantId;
-            await userManager.UpdateAsync(hdUser);
-            Console.WriteLine($"📝 hdtdtr@gmail.com przypisany do tenanta {tenantId}");
-        }
-        else
-        {
-            Console.WriteLine($"✅ hdtdtr@gmail.com już ma prawidłowy tenant: {hdUser.TenantId}");
-        }
-        if (!await userManager.IsInRoleAsync(hdUser, RoleNames.SuperAdmin))
-            await userManager.AddToRoleAsync(hdUser, RoleNames.SuperAdmin);
-        if (!await userManager.IsInRoleAsync(hdUser, RoleNames.Owner))
-            await userManager.AddToRoleAsync(hdUser, RoleNames.Owner);
-        if (!await userManager.IsInRoleAsync(hdUser, RoleNames.Client))
-            await userManager.AddToRoleAsync(hdUser, RoleNames.Client);
-
-        if (app.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(devSeedPassword))
-        {
-            var resetToken = await userManager.GeneratePasswordResetTokenAsync(hdUser);
-            var resetResult = await userManager.ResetPasswordAsync(hdUser, resetToken, devSeedPassword);
-            if (resetResult.Succeeded)
+            var hasValidTenant = devUser.TenantId.HasValue && existingTenantIds.Contains(devUser.TenantId.Value);
+            if (!hasValidTenant)
             {
-                Console.WriteLine($"🔑 [DEV] Hasło dla hdtdtr@gmail.com zresetowane (Admin:DevPassword)");
+                devUser.TenantId = tenantId;
+                await userManager.UpdateAsync(devUser);
+            }
+            if (!await userManager.IsInRoleAsync(devUser, RoleNames.SuperAdmin))
+                await userManager.AddToRoleAsync(devUser, RoleNames.SuperAdmin);
+            if (!await userManager.IsInRoleAsync(devUser, RoleNames.Owner))
+                await userManager.AddToRoleAsync(devUser, RoleNames.Owner);
+            if (!await userManager.IsInRoleAsync(devUser, RoleNames.Client))
+                await userManager.AddToRoleAsync(devUser, RoleNames.Client);
+
+            if (app.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(devSeedPassword))
+            {
+                var resetToken = await userManager.GeneratePasswordResetTokenAsync(devUser);
+                await userManager.ResetPasswordAsync(devUser, resetToken, devSeedPassword);
             }
         }
-    }
-    else if (app.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(devSeedPassword))
-    {
-        hdUser = new ApplicationUser
+        else if (app.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(devSeedPassword))
         {
-            UserName = "hdtdtr@gmail.com",
-            Email = "hdtdtr@gmail.com",
-            EmailConfirmed = true,
-            TenantId = tenantId
-        };
-        var createResult = await userManager.CreateAsync(hdUser, devSeedPassword);
-        if (createResult.Succeeded)
-        {
-            await userManager.AddToRoleAsync(hdUser, RoleNames.SuperAdmin);
-            await userManager.AddToRoleAsync(hdUser, RoleNames.Owner);
-            await userManager.AddToRoleAsync(hdUser, RoleNames.Client);
-            Console.WriteLine($"✨ [DEV] Utworzono konto hdtdtr@gmail.com z hasłem deweloperskim");
+            devUser = new ApplicationUser
+            {
+                UserName = devSeedEmail,
+                Email = devSeedEmail,
+                EmailConfirmed = true,
+                TenantId = tenantId
+            };
+            var createResult = await userManager.CreateAsync(devUser, devSeedPassword);
+            if (createResult.Succeeded)
+            {
+                await userManager.AddToRoleAsync(devUser, RoleNames.SuperAdmin);
+                await userManager.AddToRoleAsync(devUser, RoleNames.Owner);
+                await userManager.AddToRoleAsync(devUser, RoleNames.Client);
+            }
         }
     }
 
@@ -1060,10 +1093,11 @@ public partial class Program
                 sp.GetRequiredService<ILogger<SportRental.Admin.Services.Storage.AzureBlobStorage>>());
         }
 
+        var dataProtection = sp.GetService<IDataProtectionProvider>();
         return provider switch
         {
-            "appdata" => new SportRental.Admin.Services.Storage.AppDataFileStorage(cfg),
-            "local" => new LocalFileStorage(env),
+            "appdata" => new SportRental.Admin.Services.Storage.AppDataFileStorage(cfg, dataProtection),
+            "local" => new LocalFileStorage(env, dataProtection),
             _ => AutoDetectStorageProvider(cfg, env, sp, logger)
         };
     }
@@ -1084,10 +1118,11 @@ public partial class Program
         }
 
         logger.LogInformation("Auto-detected: App_Data Storage (development)");
+        var dataProtection = sp.GetService<IDataProtectionProvider>();
         var useAppData = cfg.GetValue<bool?>("Storage:UseAppData") ?? true;
         return useAppData
-            ? new SportRental.Admin.Services.Storage.AppDataFileStorage(cfg)
-            : new LocalFileStorage(env);
+            ? new SportRental.Admin.Services.Storage.AppDataFileStorage(cfg, dataProtection)
+            : new LocalFileStorage(env, dataProtection);
     }
 }
 

@@ -13,10 +13,10 @@ public class SmsApiSenderIntegrationTests
     [Fact]
     public async Task SendAsync_ToRealNumber_ShouldDeliverSms()
     {
-        // Konfiguracja z appsettings.json w SportRental.Admin
         var config = new ConfigurationBuilder()
             .SetBasePath(Path.Combine(Directory.GetCurrentDirectory(), "..", "..", "..", "..", "SportRental.Admin"))
             .AddJsonFile("appsettings.json", optional: false)
+            .AddEnvironmentVariables()
             .Build();
 
         var smsApiSection = config.GetSection("smsApi");
@@ -28,18 +28,17 @@ public class SmsApiSenderIntegrationTests
             SenderName = smsApiSection["senderName"] ?? "Test"
         };
 
-        if (!settings.IsEnabled || string.IsNullOrWhiteSpace(settings.AuthToken))
+        var phoneNumber = Environment.GetEnvironmentVariable("SR_TEST_SMS_PHONE");
+        if (!settings.IsEnabled || string.IsNullOrWhiteSpace(settings.AuthToken) || string.IsNullOrWhiteSpace(phoneNumber))
         {
-            Assert.Fail("smsApi not enabled or authToken missing in appsettings.json");
+            Assert.Fail("smsApi not enabled, authToken missing, or SR_TEST_SMS_PHONE environment variable not set.");
             return;
         }
 
         var logger = new Mock<ILogger<SmsApiSender>>().Object;
         var sender = new SmsApiSender(Options.Create(settings), logger);
 
-        // Twój numer testowy
-        var phoneNumber = "667362375";
-        var message = $"SportRental SMSAPI test - {DateTime.Now:HH:mm:ss}";
+        var message = $"SportRental SMSAPI test - {DateTime.UtcNow:HH:mm:ss} UTC";
 
         var act = async () => await sender.SendAsync(phoneNumber, message);
         await act.Should().NotThrowAsync();

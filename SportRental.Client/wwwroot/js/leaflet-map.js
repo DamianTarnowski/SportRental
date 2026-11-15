@@ -21,17 +21,13 @@ window.leafletMap = {
             if (!document.querySelector('link[data-rentspot-leaflet]')) {
                 const stylesheet = document.createElement('link');
                 stylesheet.rel = 'stylesheet';
-                stylesheet.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-                stylesheet.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
-                stylesheet.crossOrigin = '';
+                stylesheet.href = 'lib/leaflet/leaflet.css';
                 stylesheet.dataset.rentspotLeaflet = 'true';
                 document.head.appendChild(stylesheet);
             }
 
             const script = document.createElement('script');
-            script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-            script.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
-            script.crossOrigin = '';
+            script.src = 'lib/leaflet/leaflet.js';
             script.dataset.rentspotLeaflet = 'true';
             script.onload = () => resolve();
             script.onerror = () => {
@@ -124,9 +120,12 @@ window.leafletMap = {
         }
 
         const map = L.map(mapId).setView([centerLat, centerLon], zoom);
+        const tileUrl = window.__rsOfflineTiles
+            ? 'images/map-tile-offline.svg'
+            : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        L.tileLayer(tileUrl, {
+            attribution: '&copy; OpenStreetMap',
             maxZoom: 19
         }).addTo(map);
 

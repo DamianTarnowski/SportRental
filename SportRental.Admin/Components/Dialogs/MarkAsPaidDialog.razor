@@ -46,6 +46,7 @@
     <DialogActions>
         <MudButton OnClick="Cancel" Variant="Variant.Text">Anuluj</MudButton>
         <MudButton OnClick="Submit"
+                   Disabled="_isSubmitting"
                    Variant="Variant.Filled"
                    Color="Color.Success"
                    StartIcon="@Icons.Material.Filled.CheckCircle">
@@ -59,8 +60,28 @@
 
     [Parameter] public Rental Rental { get; set; } = default!;
 
-    private string _method = "Cash";
+    [Parameter] public Func<string, Task>? OnConfirmAsync { get; set; }
 
-    private void Submit() => MudDialog.Close(DialogResult.Ok(_method));
+    private string _method = "Cash";
+    private bool _isSubmitting;
+
+    private async Task Submit()
+    {
+        if (_isSubmitting) return;
+        _isSubmitting = true;
+        try
+        {
+            if (OnConfirmAsync is not null)
+            {
+                await OnConfirmAsync(_method);
+            }
+            MudDialog.Close(DialogResult.Ok(_method));
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
     private void Cancel() => MudDialog.Cancel();
 }

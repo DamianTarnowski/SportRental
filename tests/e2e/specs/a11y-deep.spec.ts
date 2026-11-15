@@ -1,7 +1,8 @@
-import { test, expect, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import * as fs from 'fs';
 import * as path from 'path';
+import { test, expect } from '../kombajn-fixture.mjs';
 import { signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
 type AxeViolation = {
