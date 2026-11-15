@@ -206,6 +206,144 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
             Times.Never);
     }
 
+    [Fact]
+    public void Checkout_AppliesAndRemovesDiscountCodeAndVoucher_UpdatingSummaryAndQuoteRequests()
+    {
+        var productId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        var cart = new CartModel
+        {
+            Items =
+            [
+                new CartItem
+                {
+                    ProductId = productId,
+                    ProductName = "Narty freeride",
+                    TenantId = tenantId,
+                    TenantName = "Tatra Ski",
+                    DailyPrice = 100m,
+                    Quantity = 2,
+                    StartDate = PolishRentalTime.NowLocal.AddDays(2),
+                    EndDate = PolishRentalTime.NowLocal.AddDays(3)
+                }
+            ]
+        };
+        _cart.Setup(service => service.GetCart()).Returns(cart);
+
+        _api.Setup(service => service.ValidateDiscountCodeAsync(It.IsAny<DiscountValidateRequest>()))
+            .ReturnsAsync((DiscountValidateRequest req) =>
+                string.Equals(req.Code, "ZIMA20", StringComparison.OrdinalIgnoreCase)
+                    ? new DiscountValidateResponse(true, 40m, null)
+                    : new DiscountValidateResponse(false, 0m, "Kod nieznany."));
+
+        _api.Setup(service => service.ValidateVoucherAsync(It.IsAny<VoucherValidateRequest>()))
+            .ReturnsAsync((VoucherValidateRequest req) =>
+                string.Equals(req.Code, "VCH-AAAA-BBBB-CCCC-DDDD", StringComparison.OrdinalIgnoreCase) && req.TenantId == tenantId
+                    ? new VoucherValidateResponse(true, 100m, null)
+                    : new VoucherValidateResponse(false, 0m, "Voucher nieznany."));
+
+        _api.Setup(service => service.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>()))
+            .ReturnsAsync((PaymentQuoteRequest req) =>
+            {
+                var group = req.RentalGroups?.FirstOrDefault();
+                var hasDiscount = string.Equals(group?.DiscountCode, "ZIMA20", StringComparison.OrdinalIgnoreCase);
+                var hasVoucher = string.Equals(group?.VoucherCode, "VCH-AAAA-BBBB-CCCC-DDDD", StringComparison.OrdinalIgnoreCase);
+
+                var subtotal = 200m;
+                var discountAmount = hasDiscount ? 40m : 0m;
+                var totalAfterDiscount = subtotal - discountAmount;
+                var voucherAmount = hasVoucher ? Math.Min(100m, totalAfterDiscount) : 0m;
+                var dueAtPickup = totalAfterDiscount - voucherAmount;
+
+                return new PaymentQuoteResponse
+                {
+                    SubtotalBeforeDiscounts = subtotal,
+                    DiscountAmount = discountAmount,
+                    TotalAmount = totalAfterDiscount,
+                    VoucherAmount = voucherAmount,
+                    AmountDueAtPickup = dueAtPickup,
+                    DepositAmount = 60m,
+                    RentalCount = 1,
+                    Items = [new PaymentQuoteItemBreakdown { ProductId = productId, Subtotal = subtotal }],
+                    Tenants =
+                    [
+                        new TenantQuoteBreakdown
+                        {
+                            TenantId = tenantId,
+                            TenantName = "Tatra Ski",
+                            StartDateUtc = DateTime.UtcNow.AddDays(2),
+                            EndDateUtc = DateTime.UtcNow.AddDays(3),
+                            SubtotalBeforeDiscounts = subtotal,
+                            AppliedDiscountCode = hasDiscount ? "ZIMA20" : null,
+                            DiscountAmount = discountAmount,
+                            TotalAmount = totalAfterDiscount,
+                            AppliedVoucherCode = hasVoucher ? "VCH-AAAA-BBBB-CCCC-DDDD" : null,
+                            VoucherAmount = voucherAmount,
+                            AmountDueAtPickup = dueAtPickup,
+                            DepositAmount = 60m,
+                            RentalTerms = new RentalTermsSummary
+                            {
+                                Title = "Regulamin Tatra Ski",
+                                Version = "v1",
+                                ContentHash = "hash-tatra",
+                                Content = "Treść regulaminu"
+                            }
+                        }
+                    ]
+                };
+            });
+
+        Render<MudPopoverProvider>();
+        var component = Render<Checkout>();
+
+        component.WaitForElement("[data-testid='checkout-discount-input']");
+
+        // 1. Nieprawidłowy kod rabatowy prezentuje czytelny komunikat zwrotny
+        component.Find("[data-testid='checkout-discount-input']").Input("zlykod");
+        component.Find("[data-testid='checkout-apply-discount-btn']").Click();
+        component.WaitForAssertion(() =>
+            component.Find("[data-testid='checkout-promo-feedback']").TextContent
+                .Should().Contain("Kod nieznany."));
+
+        // 2. Prawidłowy kod rabatowy przelicza wycenę (200 -> 160 zł), pozostawiając depozyt 60 zł bez zmian
+        component.Find("[data-testid='checkout-discount-input']").Input("zima20");
+        component.Find("[data-testid='checkout-apply-discount-btn']").Click();
+        component.WaitForAssertion(() =>
+        {
+            component.Find("[data-testid='checkout-applied-discount']").TextContent
+                .Should().Contain("ZIMA20").And.Contain("40,00 zł");
+            component.Find("[data-testid='checkout-summary-discount']").TextContent
+                .Should().Contain("40,00 zł");
+            component.Find(".checkout-summary-total").TextContent
+                .Should().Contain("60,00 zł");
+        });
+
+        // 3. Prawidłowy voucher pomniejsza kwotę pozostałą przy odbiorze (160 - 100 = 60 zł)
+        component.Find("[data-testid='checkout-voucher-input']").Input("vch-aaaa-bbbb-cccc-dddd");
+        component.Find("[data-testid='checkout-apply-voucher-btn']").Click();
+        component.WaitForAssertion(() =>
+        {
+            component.Find("[data-testid='checkout-applied-voucher']").TextContent
+                .Should().Contain("VCH-AAAA-BBBB-CCCC-DDDD").And.Contain("100,00 zł");
+            component.Find("[data-testid='checkout-summary-voucher']").TextContent
+                .Should().Contain("100,00 zł");
+            component.Find("[data-testid='checkout-summary-due-pickup']").TextContent
+                .Should().Contain("60,00 zł");
+        });
+
+        // 4. Usunięcie vouchera i kodu rabatowego przywraca kwotę bazową 200,00 zł
+        component.Find("[data-testid='checkout-remove-voucher-btn']").Click();
+        component.WaitForAssertion(() =>
+            component.FindAll("[data-testid='checkout-summary-voucher']").Should().BeEmpty());
+
+        component.Find("[data-testid='checkout-remove-discount-btn']").Click();
+        component.WaitForAssertion(() =>
+        {
+            component.FindAll("[data-testid='checkout-summary-discount']").Should().BeEmpty();
+            component.Find(".checkout-summary").TextContent.Should().Contain("200,00 zł");
+        });
+    }
+
     private sealed class AnonymousAuthenticationStateProvider : AuthenticationStateProvider
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync() =>

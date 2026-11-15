@@ -179,18 +179,37 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
 
     public async Task SyncRentalAsync(Guid rentalId, CancellationToken ct = default)
     {
+        if (rentalId == Guid.Empty) return;
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var rental = await db.Rentals
             .IgnoreQueryFilters()
+            .AsNoTracking()
             .Include(r => r.Customer)
             .Include(r => r.Items)
+                .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(r => r.Id == rentalId, ct);
-        if (rental == null) return;
+        if (rental == null || rental.TenantId == Guid.Empty) return;
+
+        // Hard rule (AGENTS.md): demo tenants nigdy nie wykonują wychodzącego ruchu (SMS/e-mail/kalendarz)
+        var isDemoTenant = await db.Tenants
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(t => t.Id == rental.TenantId)
+            .Select(t => (bool?)t.IsDemo)
+            .FirstOrDefaultAsync(ct) ?? true;
+        if (isDemoTenant) return;
 
         db.RequireTenant(rental.TenantId);
 
         var cfg = await db.GoogleCalendarConfigs.FirstOrDefaultAsync(c => c.TenantId == rental.TenantId, ct);
         if (cfg == null || !cfg.IsActive) return;
+
+        var existing = await db.GoogleCalendarEvents
+            .FirstOrDefaultAsync(e => e.TenantId == rental.TenantId && e.RentalId == rentalId, ct);
+
+        if (rental.Status == RentalStatus.Cancelled && existing == null)
+            return;
 
         string rawRefreshToken;
         try
@@ -216,11 +235,33 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
             return;
         }
 
-        var existing = await db.GoogleCalendarEvents
-            .FirstOrDefaultAsync(e => e.TenantId == rental.TenantId && e.RentalId == rentalId, ct);
-
         var http = _httpFactory.CreateClient();
         http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+        var url = $"https://www.googleapis.com/calendar/v3/calendars/{Uri.EscapeDataString(cfg.CalendarId)}/events";
+
+        if (rental.Status == RentalStatus.Cancelled)
+        {
+            var deleteResp = await http.DeleteAsync($"{url}/{Uri.EscapeDataString(existing!.EventId)}", ct);
+            if (!deleteResp.IsSuccessStatusCode &&
+                deleteResp.StatusCode != System.Net.HttpStatusCode.NotFound &&
+                deleteResp.StatusCode != System.Net.HttpStatusCode.Gone)
+            {
+                var err = await deleteResp.Content.ReadAsStringAsync(ct);
+                _logger.LogWarning(
+                    "Google Calendar delete failed for cancelled rental {RentalId}: {Code} {Err}",
+                    rentalId,
+                    (int)deleteResp.StatusCode,
+                    err);
+                return;
+            }
+
+            db.GoogleCalendarEvents.Remove(existing);
+            cfg.LastSyncAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+
+            _logger.LogInformation("Google Calendar event {EventId} deleted for cancelled rental {RentalId}", existing.EventId, rentalId);
+            return;
+        }
 
         var eventBody = new
         {
@@ -231,10 +272,9 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
             colorId = "9"
         };
 
-        var url = $"https://www.googleapis.com/calendar/v3/calendars/{Uri.EscapeDataString(cfg.CalendarId)}/events";
         HttpResponseMessage resp = existing == null
             ? await http.PostAsJsonAsync(url, eventBody, ct)
-            : await http.PutAsJsonAsync($"{url}/{existing.EventId}", eventBody, ct);
+            : await http.PutAsJsonAsync($"{url}/{Uri.EscapeDataString(existing.EventId)}", eventBody, ct);
 
         if (!resp.IsSuccessStatusCode)
         {
@@ -302,7 +342,12 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
             lines.Add("");
             lines.Add("Sprzęt:");
             foreach (var it in rental.Items)
-                lines.Add($"• {it.Quantity}× (ProductId {it.ProductId.ToString()[..8]})");
+            {
+                var productLabel = !string.IsNullOrWhiteSpace(it.Product?.Name)
+                    ? it.Product.Name
+                    : $"Produkt {it.ProductId.ToString()[..8]}";
+                lines.Add($"• {it.Quantity}× {productLabel}");
+            }
         }
         if (!string.IsNullOrWhiteSpace(rental.Notes))
         {

@@ -80,18 +80,18 @@ public sealed class VoucherService : IVoucherService
         if (string.IsNullOrWhiteSpace(code))
             return new VoucherValidationResult(false, null, 0, "Pusty kod.");
 
-        if (tenantId.HasValue && tenantId.Value == Guid.Empty)
+        if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
             return new VoucherValidationResult(false, null, 0, "Brak kontekstu wypożyczalni.");
 
         var normalized = code.Trim().ToUpperInvariant();
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        db.RequireTenant(tenantId.Value);
         var voucher = await db.Vouchers
-            .IgnoreQueryFilters()
             .AsNoTracking()
             .FirstOrDefaultAsync(v => v.Code == normalized, ct);
 
-        if (voucher == null || (tenantId.HasValue && voucher.TenantId != tenantId.Value))
+        if (voucher == null)
             return new VoucherValidationResult(false, null, 0, "Voucher nieznany.");
 
         if (voucher.Status == VoucherStatus.Cancelled)

@@ -17,6 +17,10 @@ public class PaymentQuoteRequest
     // Typ wynajmu (godzinowy/dzienny)
     public RentalTypeDto RentalType { get; set; } = RentalTypeDto.Daily;
     public int? HoursRented { get; set; }
+    [MaxLength(64)]
+    public string? DiscountCode { get; set; }
+    [MaxLength(64)]
+    public string? VoucherCode { get; set; }
 
     /// <summary>
     /// Docelowy kontrakt marketplace: jedna grupa na wypożyczalnię, każda z
@@ -43,11 +47,19 @@ public class RentalGroupQuoteRequest
 
     public RentalTypeDto RentalType { get; set; } = RentalTypeDto.Daily;
     public int? HoursRented { get; set; }
+    [MaxLength(64)]
+    public string? DiscountCode { get; set; }
+    [MaxLength(64)]
+    public string? VoucherCode { get; set; }
 }
 
 public class PaymentQuoteResponse
 {
+    public decimal SubtotalBeforeDiscounts { get; set; }
+    public decimal DiscountAmount { get; set; }
     public decimal TotalAmount { get; set; }
+    public decimal VoucherAmount { get; set; }
+    public decimal AmountDueAtPickup { get; set; }
     public decimal DepositAmount { get; set; }
     public string Currency { get; set; } = "PLN";
     public int RentalDays { get; set; }
@@ -76,7 +88,13 @@ public class TenantQuoteBreakdown
     public RentalTypeDto RentalType { get; set; } = RentalTypeDto.Daily;
     public int? HoursRented { get; set; }
     public int RentalDays { get; set; }
+    public decimal SubtotalBeforeDiscounts { get; set; }
+    public string? AppliedDiscountCode { get; set; }
+    public decimal DiscountAmount { get; set; }
     public decimal TotalAmount { get; set; }
+    public string? AppliedVoucherCode { get; set; }
+    public decimal VoucherAmount { get; set; }
+    public decimal AmountDueAtPickup { get; set; }
     public decimal DepositAmount { get; set; }
     public RentalTermsSummary RentalTerms { get; set; } = new();
 }

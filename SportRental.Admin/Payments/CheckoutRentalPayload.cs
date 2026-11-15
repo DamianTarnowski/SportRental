@@ -32,6 +32,10 @@ internal sealed record CheckoutTenantPayload
     public List<CheckoutRentalItemPayload> Items { get; init; } = new();
     public decimal TotalAmount { get; init; }
     public decimal DepositAmount { get; init; }
+    public string? DiscountCode { get; init; }
+    public decimal DiscountAmount { get; init; }
+    public string? VoucherCode { get; init; }
+    public decimal VoucherAmount { get; init; }
     public string? RegulationsTextSnapshot { get; init; }
     public string RegulationsHash { get; init; } = string.Empty;
     public string RegulationsVersion { get; init; } = string.Empty;

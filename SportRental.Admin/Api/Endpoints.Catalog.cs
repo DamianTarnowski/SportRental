@@ -813,7 +813,11 @@ namespace SportRental.Admin.Api
 
                     return Results.Ok(new SharedModels.PaymentQuoteResponse
                     {
+                        SubtotalBeforeDiscounts = computation.SubtotalBeforeDiscounts,
+                        DiscountAmount = computation.DiscountAmount,
                         TotalAmount = computation.TotalAmount,
+                        VoucherAmount = computation.VoucherAmount,
+                        AmountDueAtPickup = computation.AmountDueAtPickup,
                         DepositAmount = computation.DepositAmount,
                         Currency = "PLN",
                         RentalDays = computation.RentalDays,
@@ -845,7 +849,13 @@ namespace SportRental.Admin.Api
                                     RentalType = group.RentalType,
                                     HoursRented = group.HoursRented,
                                     RentalDays = group.RentalDays,
+                                    SubtotalBeforeDiscounts = group.SubtotalBeforeDiscounts,
+                                    AppliedDiscountCode = group.AppliedDiscountCode,
+                                    DiscountAmount = group.DiscountAmount,
                                     TotalAmount = group.TotalAmount,
+                                    AppliedVoucherCode = group.AppliedVoucherCode,
+                                    VoucherAmount = group.VoucherAmount,
+                                    AmountDueAtPickup = group.AmountDueAtPickup,
                                     DepositAmount = group.DepositAmount,
                                     RentalTerms = terms
                                 };

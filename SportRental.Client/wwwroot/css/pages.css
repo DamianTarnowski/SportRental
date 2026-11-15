@@ -2031,6 +2031,193 @@
     font-size: 0.78rem;
 }
 
+.checkout-rental-group-discounts {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-top: 0.45rem;
+    color: #047857;
+    font-size: 0.76rem;
+}
+
+.checkout-summary-discount {
+    color: #047857;
+    font-weight: 600;
+}
+
+.checkout-promo-panel {
+    margin-top: 0.7rem;
+    border-top: 1px solid #edf2f7;
+    padding-top: 0.65rem;
+}
+
+.checkout-promo-panel summary {
+    color: #1B2350;
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.checkout-promo-panel summary:focus-visible {
+    outline: 3px solid rgba(200, 54, 69, 0.3);
+    outline-offset: 3px;
+    border-radius: 4px;
+}
+
+.checkout-promo-panel summary span {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0.12rem 0.42rem;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #047857;
+    font-size: 0.63rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.checkout-promo-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+}
+
+.checkout-promo-row {
+    display: flex;
+    gap: 0.45rem;
+    align-items: stretch;
+}
+
+.checkout-promo-row input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.48rem 0.68rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 0.8rem;
+}
+
+.checkout-promo-row input:focus {
+    outline: none;
+    border-color: #1B2350;
+    box-shadow: 0 0 0 2px rgba(27, 35, 80, 0.15);
+}
+
+.checkout-promo-apply {
+    flex: 0 0 auto;
+    padding: 0.48rem 0.8rem;
+    border: none;
+    border-radius: 8px;
+    background: #1B2350;
+    color: #ffffff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+}
+
+.checkout-promo-apply:hover:not(:disabled) {
+    opacity: 0.92;
+}
+
+.checkout-promo-apply:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.checkout-promo-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    font-size: 0.78rem;
+}
+
+.checkout-promo-remove {
+    border: none;
+    background: transparent;
+    color: #b91c1c;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 0.15rem 0.25rem;
+}
+
+.checkout-promo-feedback {
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-size: 0.75rem;
+    line-height: 1.4;
+}
+
+html.dark .checkout-promo-panel,
+[data-theme="dark"] .checkout-promo-panel {
+    border-top-color: rgba(148, 163, 184, 0.2);
+}
+
+html.dark .checkout-promo-panel summary,
+[data-theme="dark"] .checkout-promo-panel summary {
+    color: #e2e8f0;
+}
+
+html.dark .checkout-promo-panel summary span,
+[data-theme="dark"] .checkout-promo-panel summary span {
+    background: rgba(16, 185, 129, 0.18);
+    color: #6ee7b7;
+}
+
+html.dark .checkout-promo-row input,
+[data-theme="dark"] .checkout-promo-row input {
+    background: #0f172a;
+    border-color: #334155;
+    color: #f8fafc;
+}
+
+html.dark .checkout-promo-apply,
+[data-theme="dark"] .checkout-promo-apply {
+    background: #C83645;
+    color: #ffffff;
+}
+
+html.dark .checkout-promo-pill,
+[data-theme="dark"] .checkout-promo-pill {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(52, 211, 153, 0.35);
+    color: #6ee7b7;
+}
+
+html.dark .checkout-promo-remove,
+[data-theme="dark"] .checkout-promo-remove {
+    color: #fca5a5;
+}
+
+html.dark .checkout-rental-group-discounts,
+[data-theme="dark"] .checkout-rental-group-discounts,
+html.dark .checkout-summary-discount,
+[data-theme="dark"] .checkout-summary-discount {
+    color: #34d399;
+}
+
+html.dark .checkout-promo-feedback,
+[data-theme="dark"] .checkout-promo-feedback {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(251, 191, 36, 0.35);
+    color: #fde68a;
+}
+
 .checkout-rental-terms {
     margin-top: 0.75rem;
     border-top: 1px solid #edf2f7;

@@ -81,7 +81,7 @@ namespace SportRental.Admin.Api
                     }
                 }
 
-                var customer = await query.FirstOrDefaultAsync(ct);
+                var customer = await query.AsNoTracking().FirstOrDefaultAsync(ct);
                 return customer is null
                     ? Results.NotFound()
                     : Results.Ok(ToCustomerDto(customer, includeNotes: user.IsAdmin()));
@@ -115,7 +115,7 @@ namespace SportRental.Admin.Api
                             .Any(r => r.CustomerId == c.Id && r.TenantId == tenantId));
                 }
 
-                var customer = await query.FirstOrDefaultAsync(ct);
+                var customer = await query.AsNoTracking().FirstOrDefaultAsync(ct);
                 return customer is null
                     ? Results.NotFound()
                     : Results.Ok(ToCustomerDto(customer, includeNotes: user.IsAdmin()));
@@ -462,7 +462,9 @@ namespace SportRental.Admin.Api
 
                 var query = db.RentalReviews.IgnoreQueryFilters()
                     .AsNoTracking()
-                    .Where(r => r.TenantId == tenantId && !r.IsHidden);
+                    .Where(r => r.TenantId == tenantId &&
+                                !r.IsHidden &&
+                                !db.Tenants.IgnoreQueryFilters().Any(t => t.Id == r.TenantId && t.IsDemo));
 
                 var items = await query
                     .OrderByDescending(r => r.CreatedAtUtc)
@@ -517,27 +519,29 @@ namespace SportRental.Admin.Api
 
                 var query = db.RentalReviews.IgnoreQueryFilters()
                     .AsNoTracking()
-                    .Where(r => r.TenantId == tenantId && !r.IsHidden);
-
-                var count = await query.CountAsync(ct);
-                if (count == 0)
-                {
-                    return Results.Ok(new SharedModels.ReviewSummaryDto());
-                }
+                    .Where(r => r.TenantId == tenantId &&
+                                !r.IsHidden &&
+                                !db.Tenants.IgnoreQueryFilters().Any(t => t.Id == r.TenantId && t.IsDemo));
 
                 var agg = await query
                     .GroupBy(_ => 1)
                     .Select(g => new
                     {
+                        Count = g.Count(),
                         AvgQ = g.Average(r => (double)r.QualityScore),
                         AvgP = g.Average(r => (double)r.PriceScore),
                         AvgS = g.Average(r => (double)r.ServiceScore)
                     })
-                    .FirstAsync(ct);
+                    .FirstOrDefaultAsync(ct);
+
+                if (agg is null || agg.Count == 0)
+                {
+                    return Results.Ok(new SharedModels.ReviewSummaryDto());
+                }
 
                 return Results.Ok(new SharedModels.ReviewSummaryDto
                 {
-                    Count = count,
+                    Count = agg.Count,
                     AverageQuality = Math.Round(agg.AvgQ, 2),
                     AveragePrice = Math.Round(agg.AvgP, 2),
                     AverageService = Math.Round(agg.AvgS, 2),
@@ -560,7 +564,8 @@ namespace SportRental.Admin.Api
 
                 var items = await db.RentalReviews.IgnoreQueryFilters()
                     .AsNoTracking()
-                    .Where(r => !r.IsHidden)
+                    .Where(r => !r.IsHidden &&
+                                !db.Tenants.IgnoreQueryFilters().Any(t => t.Id == r.TenantId && t.IsDemo))
                     .OrderByDescending(r => r.CreatedAtUtc)
                     .Skip(skip).Take(take)
                     .Select(r => new
@@ -612,27 +617,28 @@ namespace SportRental.Admin.Api
 
                 var query = db.RentalReviews.IgnoreQueryFilters()
                     .AsNoTracking()
-                    .Where(r => !r.IsHidden);
-
-                var count = await query.CountAsync(ct);
-                if (count == 0)
-                {
-                    return Results.Ok(new SharedModels.ReviewSummaryDto());
-                }
+                    .Where(r => !r.IsHidden &&
+                                !db.Tenants.IgnoreQueryFilters().Any(t => t.Id == r.TenantId && t.IsDemo));
 
                 var agg = await query
                     .GroupBy(_ => 1)
                     .Select(g => new
                     {
+                        Count = g.Count(),
                         AvgQ = g.Average(r => (double)r.QualityScore),
                         AvgP = g.Average(r => (double)r.PriceScore),
                         AvgS = g.Average(r => (double)r.ServiceScore)
                     })
-                    .FirstAsync(ct);
+                    .FirstOrDefaultAsync(ct);
+
+                if (agg is null || agg.Count == 0)
+                {
+                    return Results.Ok(new SharedModels.ReviewSummaryDto());
+                }
 
                 return Results.Ok(new SharedModels.ReviewSummaryDto
                 {
-                    Count = count,
+                    Count = agg.Count,
                     AverageQuality = Math.Round(agg.AvgQ, 2),
                     AveragePrice = Math.Round(agg.AvgP, 2),
                     AverageService = Math.Round(agg.AvgS, 2),

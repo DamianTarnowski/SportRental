@@ -22,6 +22,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
     private readonly IAuditLogger _auditLogger;
     private readonly IRentalNotificationService _notifications;
     private readonly ILogger<RentalLifecycleService> _logger;
+    private readonly IGoogleCalendarService? _googleCalendar;
 
     public RentalLifecycleService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -29,7 +30,8 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
         ICustomerTrustCalculator trustCalculator,
         IAuditLogger auditLogger,
         IRentalNotificationService notifications,
-        ILogger<RentalLifecycleService> logger)
+        ILogger<RentalLifecycleService> logger,
+        IGoogleCalendarService? googleCalendar = null)
     {
         _dbFactory = dbFactory;
         _paymentGateway = paymentGateway;
@@ -37,6 +39,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
         _auditLogger = auditLogger;
         _notifications = notifications;
         _logger = logger;
+        _googleCalendar = googleCalendar;
     }
 
     public async Task<RentalOperationResult> IssueRentalAsync(RentalIssueCommand command, CancellationToken ct = default)
@@ -101,6 +104,8 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     result.RentalSnapshot.IsSmsConfirmationSent,
                     now),
                 ct);
+
+            await TrySyncGoogleCalendarAsync(command.RentalId);
         }
 
         return result;
@@ -375,6 +380,8 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     txResult.RentalSnapshot.IsSmsConfirmationSent,
                     now),
                 CancellationToken.None);
+
+            await TrySyncGoogleCalendarAsync(command.RentalId);
         }
 
         return txResult;
@@ -384,12 +391,20 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
     {
         // Phase 1: Pre-flight authorization & payment checks outside DB locks
         Rental? preflight;
+        decimal voucherRedeemedPreflight;
         await using (var preDb = await _dbFactory.CreateDbContextAsync(ct))
         {
             preflight = await preDb.Rentals
                 .AsNoTracking()
                 .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(r => r.Id == command.RentalId, ct);
+            voucherRedeemedPreflight = preflight is null
+                ? 0m
+                : await preDb.VoucherRedemptions
+                    .AsNoTracking()
+                    .IgnoreQueryFilters()
+                    .Where(vr => vr.RentalId == preflight.Id)
+                    .SumAsync(vr => (decimal?)vr.Amount, ct) ?? 0m;
         }
 
         if (preflight is null)
@@ -435,8 +450,9 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
         }
 
         var paidAmount = RentalGuards.GetPaidAmount(preflight);
+        var nonVoucherPaidAmount = Math.Max(0m, paidAmount - voucherRedeemedPreflight);
         var depositCollected = preflight.DepositAmount > 0m && RentalGuards.IsDepositCollected(preflight);
-        if (paidAmount > 0m)
+        if (nonVoucherPaidAmount > 0m)
         {
             return RentalOperationResult.Fail(
                 RentalOperationErrorKind.Conflict,
@@ -546,6 +562,27 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                         rental.Status), false);
                 }
 
+                var voucherRedemptions = await db.VoucherRedemptions
+                    .IgnoreQueryFilters()
+                    .Where(vr => vr.RentalId == rental.Id)
+                    .ToListAsync(innerCt);
+                var totalVoucherRedeemed = voucherRedemptions.Sum(vr => vr.Amount);
+                var txPaidAmount = RentalGuards.GetPaidAmount(rental);
+                if (Math.Max(0m, txPaidAmount - totalVoucherRedeemed) > 0m)
+                {
+                    if (refunded)
+                    {
+                        _logger.LogWarning(
+                            "Reconciliation alert: CancelRentalAsync observed concurrent non-voucher payment on rental {RentalId} after deposit refund; preserving rental state.",
+                            rental.Id);
+                    }
+
+                    return (RentalOperationResult.Fail(
+                        RentalOperationErrorKind.Conflict,
+                        "Opłaconego wynajmu nie można anulować automatycznie. Skontaktuj się z wypożyczalnią w sprawie rozliczenia.",
+                        rental.Status), false);
+                }
+
                 MarketplaceOrder? marketplaceOrder = null;
                 if (rental.MarketplaceOrderId.HasValue)
                 {
@@ -557,6 +594,65 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                             .FirstOrDefaultAsync(o => o.Id == rental.MarketplaceOrderId.Value, innerCt);
                 }
 
+                var today = DateOnly.FromDateTime(SportRental.Admin.Services.Time.PolishTimeZone.Today);
+                foreach (var vr in voucherRedemptions)
+                {
+                    var voucher = isPostgres
+                        ? await db.Vouchers
+                            .FromSqlInterpolated($"SELECT * FROM \"Vouchers\" WHERE \"Id\" = {vr.VoucherId} AND \"TenantId\" = {rental.TenantId} FOR UPDATE")
+                            .IgnoreQueryFilters()
+                            .FirstOrDefaultAsync(innerCt)
+                        : await db.Vouchers
+                            .IgnoreQueryFilters()
+                            .FirstOrDefaultAsync(v => v.Id == vr.VoucherId && v.TenantId == rental.TenantId, innerCt);
+
+                    if (voucher is not null)
+                    {
+                        voucher.RemainingBalance = Math.Min(
+                            voucher.InitialBalance,
+                            Math.Round(voucher.RemainingBalance + vr.Amount, 2, MidpointRounding.AwayFromZero));
+                        if (voucher.Status == VoucherStatus.FullyRedeemed &&
+                            voucher.RemainingBalance > 0m &&
+                            (!voucher.ExpiresAt.HasValue || today <= voucher.ExpiresAt.Value))
+                        {
+                            voucher.Status = VoucherStatus.Active;
+                        }
+                    }
+
+                    rental.PaidAmount = Math.Max(
+                        0m,
+                        Math.Round(rental.PaidAmount - vr.Amount, 2, MidpointRounding.AwayFromZero));
+                }
+                if (voucherRedemptions.Count > 0)
+                {
+                    db.VoucherRedemptions.RemoveRange(voucherRedemptions);
+                }
+
+                var discountRedemptions = await db.DiscountRedemptions
+                    .IgnoreQueryFilters()
+                    .Where(dr => dr.RentalId == rental.Id)
+                    .ToListAsync(innerCt);
+                foreach (var dr in discountRedemptions)
+                {
+                    var disc = isPostgres
+                        ? await db.DiscountCodes
+                            .FromSqlInterpolated($"SELECT * FROM \"DiscountCodes\" WHERE \"Id\" = {dr.DiscountCodeId} AND \"TenantId\" = {rental.TenantId} FOR UPDATE")
+                            .IgnoreQueryFilters()
+                            .FirstOrDefaultAsync(innerCt)
+                        : await db.DiscountCodes
+                            .IgnoreQueryFilters()
+                            .FirstOrDefaultAsync(d => d.Id == dr.DiscountCodeId && d.TenantId == rental.TenantId, innerCt);
+
+                    if (disc is not null && disc.UsedCount > 0)
+                    {
+                        disc.UsedCount--;
+                    }
+                }
+                if (discountRedemptions.Count > 0)
+                {
+                    db.DiscountRedemptions.RemoveRange(discountRedemptions);
+                }
+
                 if (refunded)
                 {
                     rental.PaidAmount = Math.Max(0m, rental.PaidAmount - rental.DepositAmount);
@@ -565,6 +661,10 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     {
                         rental.PaymentStatus = "DepositRefunded";
                     }
+                }
+                else if (totalVoucherRedeemed > 0m && rental.PaidAmount <= 0m)
+                {
+                    rental.PaymentStatus = "Cancelled";
                 }
 
                 // Release physical stock counter if staff cancels an already-issued rental!
@@ -624,6 +724,8 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     txResult.RentalSnapshot.IsSmsConfirmationSent,
                     now),
                 CancellationToken.None);
+
+            await TrySyncGoogleCalendarAsync(command.RentalId);
         }
 
         return txResult;
@@ -887,5 +989,20 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
         return string.IsNullOrWhiteSpace(userNotes)
             ? prefix
             : $"{prefix}. {userNotes.Trim()}";
+    }
+
+    private async Task TrySyncGoogleCalendarAsync(Guid rentalId)
+    {
+        if (_googleCalendar is null)
+            return;
+
+        try
+        {
+            await _googleCalendar.SyncRentalAsync(rentalId, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Synchronizacja Google Calendar nie powiodła się dla wynajmu {RentalId}", rentalId);
+        }
     }
 }

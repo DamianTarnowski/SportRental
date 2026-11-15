@@ -2031,6 +2031,8 @@ else
                 }
             }
 
+            await TrySyncGoogleCalendarAsync(rentalToSave.Id);
+
             editModel = rentalToSave;
             
             rentals = await Db.Rentals.Include(r => r.Items).Include(r => r.MarketplaceOrder).AsNoTracking().OrderByDescending(r => r.CreatedAtUtc).Take(200).ToListAsync();
@@ -2045,6 +2047,21 @@ else
     }
 
     [Inject] private SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider { get; set; } = default!;
+    [Inject] private IServiceProvider ServiceProvider { get; set; } = default!;
+
+    private async Task TrySyncGoogleCalendarAsync(Guid rentalId)
+    {
+        try
+        {
+            var gcal = ServiceProvider.GetService<SportRental.Admin.Services.IGoogleCalendarService>();
+            if (gcal is not null)
+                await gcal.SyncRentalAsync(rentalId);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Synchronizacja Google Calendar nie powiodła się dla wynajmu {RentalId}", rentalId);
+        }
+    }
     
     private Guid _cachedTenantId = Guid.Empty;
     
@@ -2574,6 +2591,8 @@ else
 
             tracked.Status = RentalStatus.Completed;
             await Db.SaveChangesAsync();
+
+            await TrySyncGoogleCalendarAsync(tracked.Id);
 
             Snackbar.Add($"Wynajem został zakończony", MudBlazor.Severity.Success);
 

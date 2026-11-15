@@ -179,6 +179,94 @@
                                     <span>Wynajem: <strong>@tenant.TotalAmount.Pln()</strong></span>
                                     <span>Depozyt: <strong>@tenant.DepositAmount.Pln()</strong></span>
                                 </div>
+                                @if (tenant.DiscountAmount > 0m || tenant.VoucherAmount > 0m)
+                                {
+                                    <div class="checkout-rental-group-discounts">
+                                        @if (tenant.DiscountAmount > 0m)
+                                        {
+                                            <span>Rabat (@tenant.AppliedDiscountCode): <strong>−@tenant.DiscountAmount.Pln()</strong></span>
+                                        }
+                                        @if (tenant.VoucherAmount > 0m)
+                                        {
+                                            <span>Voucher (@tenant.AppliedVoucherCode): <strong>−@tenant.VoucherAmount.Pln()</strong> · przy odbiorze: <strong>@tenant.AmountDueAtPickup.Pln()</strong></span>
+                                        }
+                                    </div>
+                                }
+                                <details class="checkout-promo-panel" open="@IsPromoPanelOpen(tenant)">
+                                    <summary data-testid="checkout-promo-toggle">
+                                        Kod rabatowy lub voucher podarunkowy
+                                        @if (!string.IsNullOrWhiteSpace(tenant.AppliedDiscountCode) || !string.IsNullOrWhiteSpace(tenant.AppliedVoucherCode))
+                                        {
+                                            <span>aktywne</span>
+                                        }
+                                    </summary>
+                                    <div class="checkout-promo-body">
+                                        @if (!string.IsNullOrWhiteSpace(tenant.AppliedDiscountCode))
+                                        {
+                                            <div class="checkout-promo-pill" data-testid="checkout-applied-discount">
+                                                <span>Kod <strong>@tenant.AppliedDiscountCode</strong> (−@tenant.DiscountAmount.Pln())</span>
+                                                <button type="button"
+                                                        class="checkout-promo-remove"
+                                                        data-testid="checkout-remove-discount-btn"
+                                                        @onclick="@(() => RemoveDiscountAsync(tenant.TenantId))">Usuń</button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="checkout-promo-row">
+                                                <label class="sr-only" for="@($"mobile-discount-{tenant.TenantId:N}")">Kod rabatowy dla @tenant.TenantName</label>
+                                                <input id="@($"mobile-discount-{tenant.TenantId:N}")"
+                                                       type="text"
+                                                       maxlength="64"
+                                                       data-testid="checkout-discount-input"
+                                                       placeholder="Kod rabatowy (np. ZIMA10)"
+                                                       value="@GetDiscountInput(tenant.TenantId)"
+                                                       @oninput="@(e => SetDiscountInput(tenant.TenantId, e.Value?.ToString()))" />
+                                                <button type="button"
+                                                        class="checkout-promo-apply"
+                                                        data-testid="checkout-apply-discount-btn"
+                                                        disabled="@IsPromoBusy(tenant.TenantId)"
+                                                        @onclick="@(() => ApplyDiscountAsync(tenant))">Zastosuj</button>
+                                            </div>
+                                        }
+
+                                        @if (!string.IsNullOrWhiteSpace(tenant.AppliedVoucherCode))
+                                        {
+                                            <div class="checkout-promo-pill" data-testid="checkout-applied-voucher">
+                                                <span>Voucher <strong>@tenant.AppliedVoucherCode</strong> (−@tenant.VoucherAmount.Pln())</span>
+                                                <button type="button"
+                                                        class="checkout-promo-remove"
+                                                        data-testid="checkout-remove-voucher-btn"
+                                                        @onclick="@(() => RemoveVoucherAsync(tenant.TenantId))">Usuń</button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="checkout-promo-row">
+                                                <label class="sr-only" for="@($"mobile-voucher-{tenant.TenantId:N}")">Kod vouchera dla @tenant.TenantName</label>
+                                                <input id="@($"mobile-voucher-{tenant.TenantId:N}")"
+                                                       type="text"
+                                                       maxlength="64"
+                                                       data-testid="checkout-voucher-input"
+                                                       placeholder="Voucher (VCH-XXXX-...)"
+                                                       value="@GetVoucherInput(tenant.TenantId)"
+                                                       @oninput="@(e => SetVoucherInput(tenant.TenantId, e.Value?.ToString()))" />
+                                                <button type="button"
+                                                        class="checkout-promo-apply"
+                                                        data-testid="checkout-apply-voucher-btn"
+                                                        disabled="@IsPromoBusy(tenant.TenantId)"
+                                                        @onclick="@(() => ApplyVoucherAsync(tenant))">Użyj</button>
+                                            </div>
+                                        }
+
+                                        @if (!string.IsNullOrWhiteSpace(GetPromoFeedback(tenant.TenantId)))
+                                        {
+                                            <div class="checkout-promo-feedback" role="status" data-testid="checkout-promo-feedback">
+                                                @GetPromoFeedback(tenant.TenantId)
+                                            </div>
+                                        }
+                                    </div>
+                                </details>
                                 <details class="checkout-rental-terms">
                                     <summary>
                                         @tenant.RentalTerms.Title
@@ -226,10 +314,28 @@
                         <span>Depozyt płatny teraz</span>
                         <span class="summary-amount">@_quote.DepositAmount.Pln()</span>
                     </div>
+                    @if (_quote.DiscountAmount > 0m)
+                    {
+                        <div class="checkout-mobile-summary-row checkout-summary-discount" data-testid="checkout-summary-discount">
+                            <span>Naliczone rabaty</span>
+                            <span>−@_quote.DiscountAmount.Pln()</span>
+                        </div>
+                    }
                     <div class="checkout-mobile-summary-row">
                         <span>Cena wynajmu (płatna osobno)</span>
                         <span>@_quote.TotalAmount.Pln()</span>
                     </div>
+                    @if (_quote.VoucherAmount > 0m)
+                    {
+                        <div class="checkout-mobile-summary-row checkout-summary-discount" data-testid="checkout-summary-voucher">
+                            <span>Pokryte voucherem</span>
+                            <span>−@_quote.VoucherAmount.Pln()</span>
+                        </div>
+                        <div class="checkout-mobile-summary-row" data-testid="checkout-summary-due-pickup">
+                            <span>Pozostało przy odbiorze</span>
+                            <span><strong>@_quote.AmountDueAtPickup.Pln()</strong></span>
+                        </div>
+                    }
                     <p class="checkout-mobile-secure">Depozyt jest zwrotny i nie pomniejsza ceny wynajmu.</p>
 
                 }
@@ -447,10 +553,28 @@ else
                                 <span>Depozyt płatny teraz</span>
                                 <span class="text-xl text-blue-600">@_quote.DepositAmount.Pln()</span>
                             </div>
+                            @if (_quote.DiscountAmount > 0m)
+                            {
+                                <div class="checkout-summary-row checkout-summary-discount" data-testid="checkout-summary-discount">
+                                    <span>Naliczone rabaty</span>
+                                    <span>−@_quote.DiscountAmount.Pln()</span>
+                                </div>
+                            }
                             <div class="checkout-summary-row">
                                 <span>Cena wynajmu do zapłaty osobno</span>
                                 <span>@_quote.TotalAmount.Pln()</span>
                             </div>
+                            @if (_quote.VoucherAmount > 0m)
+                            {
+                                <div class="checkout-summary-row checkout-summary-discount" data-testid="checkout-summary-voucher">
+                                    <span>Pokryte voucherem</span>
+                                    <span>−@_quote.VoucherAmount.Pln()</span>
+                                </div>
+                                <div class="checkout-summary-row" data-testid="checkout-summary-due-pickup">
+                                    <span>Pozostało przy odbiorze</span>
+                                    <span><strong>@_quote.AmountDueAtPickup.Pln()</strong></span>
+                                </div>
+                            }
                             <div class="text-sm text-gray-500 mt-2">
                                 Depozyt jest zwrotny po rozliczeniu sprzętu i nie pomniejsza ceny wynajmu.
                             </div>
@@ -474,6 +598,94 @@ else
                                             <span>Wynajem: <strong>@tenant.TotalAmount.Pln()</strong></span>
                                             <span>Depozyt: <strong>@tenant.DepositAmount.Pln()</strong></span>
                                         </div>
+                                        @if (tenant.DiscountAmount > 0m || tenant.VoucherAmount > 0m)
+                                        {
+                                            <div class="checkout-rental-group-discounts">
+                                                @if (tenant.DiscountAmount > 0m)
+                                                {
+                                                    <span>Rabat (@tenant.AppliedDiscountCode): <strong>−@tenant.DiscountAmount.Pln()</strong></span>
+                                                }
+                                                @if (tenant.VoucherAmount > 0m)
+                                                {
+                                                    <span>Voucher (@tenant.AppliedVoucherCode): <strong>−@tenant.VoucherAmount.Pln()</strong> · przy odbiorze: <strong>@tenant.AmountDueAtPickup.Pln()</strong></span>
+                                                }
+                                            </div>
+                                        }
+                                        <details class="checkout-promo-panel" open="@IsPromoPanelOpen(tenant)">
+                                            <summary data-testid="checkout-promo-toggle">
+                                                Kod rabatowy lub voucher podarunkowy
+                                                @if (!string.IsNullOrWhiteSpace(tenant.AppliedDiscountCode) || !string.IsNullOrWhiteSpace(tenant.AppliedVoucherCode))
+                                                {
+                                                    <span>aktywne</span>
+                                                }
+                                            </summary>
+                                            <div class="checkout-promo-body">
+                                                @if (!string.IsNullOrWhiteSpace(tenant.AppliedDiscountCode))
+                                                {
+                                                    <div class="checkout-promo-pill" data-testid="checkout-applied-discount">
+                                                        <span>Kod <strong>@tenant.AppliedDiscountCode</strong> (−@tenant.DiscountAmount.Pln())</span>
+                                                        <button type="button"
+                                                                class="checkout-promo-remove"
+                                                                data-testid="checkout-remove-discount-btn"
+                                                                @onclick="@(() => RemoveDiscountAsync(tenant.TenantId))">Usuń</button>
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="checkout-promo-row">
+                                                        <label class="sr-only" for="@($"desktop-discount-{tenant.TenantId:N}")">Kod rabatowy dla @tenant.TenantName</label>
+                                                        <input id="@($"desktop-discount-{tenant.TenantId:N}")"
+                                                               type="text"
+                                                               maxlength="64"
+                                                               data-testid="checkout-discount-input"
+                                                               placeholder="Kod rabatowy (np. ZIMA10)"
+                                                               value="@GetDiscountInput(tenant.TenantId)"
+                                                               @oninput="@(e => SetDiscountInput(tenant.TenantId, e.Value?.ToString()))" />
+                                                        <button type="button"
+                                                                class="checkout-promo-apply"
+                                                                data-testid="checkout-apply-discount-btn"
+                                                                disabled="@IsPromoBusy(tenant.TenantId)"
+                                                                @onclick="@(() => ApplyDiscountAsync(tenant))">Zastosuj</button>
+                                                    </div>
+                                                }
+
+                                                @if (!string.IsNullOrWhiteSpace(tenant.AppliedVoucherCode))
+                                                {
+                                                    <div class="checkout-promo-pill" data-testid="checkout-applied-voucher">
+                                                        <span>Voucher <strong>@tenant.AppliedVoucherCode</strong> (−@tenant.VoucherAmount.Pln())</span>
+                                                        <button type="button"
+                                                                class="checkout-promo-remove"
+                                                                data-testid="checkout-remove-voucher-btn"
+                                                                @onclick="@(() => RemoveVoucherAsync(tenant.TenantId))">Usuń</button>
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="checkout-promo-row">
+                                                        <label class="sr-only" for="@($"desktop-voucher-{tenant.TenantId:N}")">Kod vouchera dla @tenant.TenantName</label>
+                                                        <input id="@($"desktop-voucher-{tenant.TenantId:N}")"
+                                                               type="text"
+                                                               maxlength="64"
+                                                               data-testid="checkout-voucher-input"
+                                                               placeholder="Voucher (VCH-XXXX-...)"
+                                                               value="@GetVoucherInput(tenant.TenantId)"
+                                                               @oninput="@(e => SetVoucherInput(tenant.TenantId, e.Value?.ToString()))" />
+                                                        <button type="button"
+                                                                class="checkout-promo-apply"
+                                                                data-testid="checkout-apply-voucher-btn"
+                                                                disabled="@IsPromoBusy(tenant.TenantId)"
+                                                                @onclick="@(() => ApplyVoucherAsync(tenant))">Użyj</button>
+                                                    </div>
+                                                }
+
+                                                @if (!string.IsNullOrWhiteSpace(GetPromoFeedback(tenant.TenantId)))
+                                                {
+                                                    <div class="checkout-promo-feedback" role="status" data-testid="checkout-promo-feedback">
+                                                        @GetPromoFeedback(tenant.TenantId)
+                                                    </div>
+                                                }
+                                            </div>
+                                        </details>
                                         <details class="checkout-rental-terms">
                                             <summary>
                                                 @tenant.RentalTerms.Title
@@ -552,6 +764,12 @@ else
     private bool _isPaymentInProgress;
     private bool _acceptPlatformLegal;
     private readonly Dictionary<Guid, string> _acceptedRentalTermHashes = new();
+    private readonly Dictionary<Guid, string> _discountInputs = new();
+    private readonly Dictionary<Guid, string> _voucherInputs = new();
+    private readonly Dictionary<Guid, string> _appliedDiscounts = new();
+    private readonly Dictionary<Guid, string> _appliedVouchers = new();
+    private readonly Dictionary<Guid, string?> _promoFeedback = new();
+    private readonly HashSet<Guid> _validatingPromoTenants = new();
     
     // Mobile state
     private bool _isMobile = false;
@@ -759,7 +977,19 @@ else
             if (_hasInvalidGroups)
                 throw new InvalidOperationException("Produkty z jednego punktu odbioru muszą mieć wspólny termin.");
 
-            var quote = await Api.GetPaymentQuoteAsync(BuildPaymentQuoteRequest());
+            PaymentQuoteResponse quote;
+            try
+            {
+                quote = await Api.GetPaymentQuoteAsync(BuildPaymentQuoteRequest());
+            }
+            catch when (_appliedDiscounts.Count > 0 || _appliedVouchers.Count > 0)
+            {
+                _appliedDiscounts.Clear();
+                _appliedVouchers.Clear();
+                quote = await Api.GetPaymentQuoteAsync(BuildPaymentQuoteRequest());
+                Snackbar.Add("Kod rabatowy lub voucher przestał spełniać warunki koszyka i został odpięty.", Severity.Warning);
+            }
+
             if (quoteVersion != _quoteVersion)
                 return;
 
@@ -802,6 +1032,8 @@ else
                     EndDateUtc = PolishRentalTime.ToUtc(terms.EndDate),
                     RentalType = terms.RentalType,
                     HoursRented = terms.HoursRented,
+                    DiscountCode = GetAppliedDiscount(group.TenantId),
+                    VoucherCode = GetAppliedVoucher(group.TenantId),
                     Items = group.Items.Select(item => new CreateRentalItem
                     {
                         ProductId = item.ProductId,
@@ -845,6 +1077,134 @@ else
             _acceptedRentalTermHashes[tenant.TenantId] = tenant.RentalTerms.ContentHash;
         else
             _acceptedRentalTermHashes.Remove(tenant.TenantId);
+    }
+
+    private string GetDiscountInput(Guid tenantId) =>
+        _discountInputs.TryGetValue(tenantId, out var val) ? val : string.Empty;
+
+    private void SetDiscountInput(Guid tenantId, string? val) =>
+        _discountInputs[tenantId] = val ?? string.Empty;
+
+    private string GetVoucherInput(Guid tenantId) =>
+        _voucherInputs.TryGetValue(tenantId, out var val) ? val : string.Empty;
+
+    private void SetVoucherInput(Guid tenantId, string? val) =>
+        _voucherInputs[tenantId] = val ?? string.Empty;
+
+    private string? GetAppliedDiscount(Guid tenantId) =>
+        _appliedDiscounts.TryGetValue(tenantId, out var code) && !string.IsNullOrWhiteSpace(code) ? code : null;
+
+    private string? GetAppliedVoucher(Guid tenantId) =>
+        _appliedVouchers.TryGetValue(tenantId, out var code) && !string.IsNullOrWhiteSpace(code) ? code : null;
+
+    private string? GetPromoFeedback(Guid tenantId) =>
+        _promoFeedback.TryGetValue(tenantId, out var msg) ? msg : null;
+
+    private bool IsPromoBusy(Guid tenantId) =>
+        _validatingPromoTenants.Contains(tenantId);
+
+    private bool IsPromoPanelOpen(TenantQuoteBreakdown tenant) =>
+        !string.IsNullOrWhiteSpace(tenant.AppliedDiscountCode) ||
+        !string.IsNullOrWhiteSpace(tenant.AppliedVoucherCode) ||
+        !string.IsNullOrWhiteSpace(GetPromoFeedback(tenant.TenantId));
+
+    private async Task ApplyDiscountAsync(TenantQuoteBreakdown tenant)
+    {
+        var code = GetDiscountInput(tenant.TenantId).Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            _promoFeedback[tenant.TenantId] = "Wpisz kod rabatowy.";
+            return;
+        }
+
+        if (!_validatingPromoTenants.Add(tenant.TenantId))
+            return;
+
+        try
+        {
+            var orderBase = tenant.SubtotalBeforeDiscounts > 0m ? tenant.SubtotalBeforeDiscounts : tenant.TotalAmount;
+            var result = await Api.ValidateDiscountCodeAsync(new DiscountValidateRequest(tenant.TenantId, code, orderBase));
+            if (!result.IsValid)
+            {
+                _promoFeedback[tenant.TenantId] = result.Reason ?? "Kod rabatowy jest nieprawidłowy.";
+                Snackbar.Add(_promoFeedback[tenant.TenantId]!, Severity.Warning);
+                return;
+            }
+
+            _appliedDiscounts[tenant.TenantId] = code;
+            _promoFeedback[tenant.TenantId] = null;
+            await RefreshPaymentSummaryAsync();
+            Snackbar.Add($"Zastosowano kod rabatowy {code} (−{result.DiscountAmount.Pln()}).", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            _promoFeedback[tenant.TenantId] = "Nie udało się zweryfikować kodu rabatowego.";
+            Console.Error.WriteLine($"Discount validate failed: {ex.GetType().Name}");
+        }
+        finally
+        {
+            _validatingPromoTenants.Remove(tenant.TenantId);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RemoveDiscountAsync(Guid tenantId)
+    {
+        _appliedDiscounts.Remove(tenantId);
+        _promoFeedback[tenantId] = null;
+        await RefreshPaymentSummaryAsync();
+    }
+
+    private async Task ApplyVoucherAsync(TenantQuoteBreakdown tenant)
+    {
+        var code = GetVoucherInput(tenant.TenantId).Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            _promoFeedback[tenant.TenantId] = "Wpisz kod vouchera.";
+            return;
+        }
+
+        if (tenant.TotalAmount <= 0m)
+        {
+            _promoFeedback[tenant.TenantId] = "Cena wynajmu wynosi już 0,00 zł — voucher nie jest potrzebny.";
+            return;
+        }
+
+        if (!_validatingPromoTenants.Add(tenant.TenantId))
+            return;
+
+        try
+        {
+            var result = await Api.ValidateVoucherAsync(new VoucherValidateRequest(code, tenant.TenantId));
+            if (!result.IsValid)
+            {
+                _promoFeedback[tenant.TenantId] = result.Reason ?? "Voucher jest nieprawidłowy.";
+                Snackbar.Add(_promoFeedback[tenant.TenantId]!, Severity.Warning);
+                return;
+            }
+
+            _appliedVouchers[tenant.TenantId] = code;
+            _promoFeedback[tenant.TenantId] = null;
+            await RefreshPaymentSummaryAsync();
+            Snackbar.Add($"Zastosowano voucher {code}.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            _promoFeedback[tenant.TenantId] = "Nie udało się zweryfikować vouchera.";
+            Console.Error.WriteLine($"Voucher validate failed: {ex.GetType().Name}");
+        }
+        finally
+        {
+            _validatingPromoTenants.Remove(tenant.TenantId);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RemoveVoucherAsync(Guid tenantId)
+    {
+        _appliedVouchers.Remove(tenantId);
+        _promoFeedback[tenantId] = null;
+        await RefreshPaymentSummaryAsync();
     }
 
     private static string FormatPickup(TenantQuoteBreakdown tenant)
@@ -1210,7 +1570,9 @@ else
                                 item.HoldId)).ToList(),
                             terms.RentalType,
                             terms.HoursRented,
-                            tenantQuote.RentalTerms.ContentHash);
+                            tenantQuote.RentalTerms.ContentHash,
+                            tenantQuote.AppliedDiscountCode,
+                            tenantQuote.AppliedVoucherCode);
                     }).ToList()
                 ));
 

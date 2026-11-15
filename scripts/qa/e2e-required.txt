@@ -42,6 +42,7 @@ chromium › public-marketplace.spec.ts › Public marketplace, SEO & security b
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › static-ssr-pages: /home, /terms i /privacy renderują się z meta tagami OpenGraph
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › client-marketplace-routes: /products, /reviews, /contact, /guest-access i /map działają bez zewnętrznych CDN
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › security-boundaries: blokada /files/_private, nieprawidłowego tokenu PDF oraz eskalacji /setup
+chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › checkout-promo-and-demo-review-isolation: walidacja kodów i voucherów per-tenant oraz brak wycieku opinii demo
 chromium › rental-lifecycle.spec.ts › rental-lifecycle › payments-page-loads
 chromium › rental-lifecycle.spec.ts › rental-lifecycle › rentals-page-shows-mark-paid
 chromium › rental-lifecycle.spec.ts › rental-lifecycle › mark-as-paid-flow

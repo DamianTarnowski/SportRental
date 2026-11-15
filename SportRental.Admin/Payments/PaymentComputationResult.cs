@@ -8,7 +8,11 @@ internal record PaymentComputationResult(
     int RentalDays,
     Dictionary<Guid, decimal> ProductPrices,
     Dictionary<Guid, Guid> ProductTenants,
-    IReadOnlyList<TenantPaymentBreakdown> Tenants);
+    IReadOnlyList<TenantPaymentBreakdown> Tenants,
+    decimal SubtotalBeforeDiscounts = 0m,
+    decimal DiscountAmount = 0m,
+    decimal VoucherAmount = 0m,
+    decimal AmountDueAtPickup = 0m);
 
 internal record TenantPaymentBreakdown(
     Guid TenantId,
@@ -19,7 +23,13 @@ internal record TenantPaymentBreakdown(
     int RentalDays,
     decimal TotalAmount,
     decimal DepositAmount,
-    IReadOnlyList<ComputedRentalItem> Items);
+    IReadOnlyList<ComputedRentalItem> Items,
+    decimal SubtotalBeforeDiscounts = 0m,
+    string? AppliedDiscountCode = null,
+    decimal DiscountAmount = 0m,
+    string? AppliedVoucherCode = null,
+    decimal VoucherAmount = 0m,
+    decimal AmountDueAtPickup = 0m);
 
 internal record ComputedRentalItem(
     Guid ProductId,
