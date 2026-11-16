@@ -638,6 +638,13 @@
     }
 }
 
+.sr-user-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 95;
+    background: transparent;
+}
+
 .sr-user-dropdown {
     position: absolute;
     top: calc(100% + 8px);

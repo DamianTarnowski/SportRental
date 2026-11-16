@@ -13,6 +13,7 @@
 @using Microsoft.EntityFrameworkCore
 
 @inject UserManager<ApplicationUser> UserManager
+@inject RoleManager<IdentityRole<Guid>> RoleManager
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject IUserStore<ApplicationUser> UserStore
 @inject SignInManager<ApplicationUser> SignInManager
@@ -208,6 +209,7 @@
         await UserManager.UpdateAsync(user);
         await UserManager.AddClaimAsync(user, new System.Security.Claims.Claim("tenant-id", tenantId.ToString()));
 
+        await Program.EnsureIdentityRolesAsync(RoleManager);
         if (!await UserManager.IsInRoleAsync(user, RoleNames.Owner))
         {
             await UserManager.AddToRoleAsync(user, RoleNames.Owner);
@@ -270,7 +272,7 @@
         public string Email { get; set; } = "";
 
         [Required(ErrorMessage = "Hasło jest wymagane")]
-        [StringLength(100, ErrorMessage = "Hasło musi mieć od {2} do {1} znaków.", MinimumLength = 6)]
+        [StringLength(100, ErrorMessage = "Hasło musi mieć od {2} do {1} znaków.", MinimumLength = 12)]
         [DataType(DataType.Password)]
         [Display(Name = "Hasło")]
         public string Password { get; set; } = "";

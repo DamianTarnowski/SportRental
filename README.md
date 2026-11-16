@@ -13,7 +13,7 @@
 [![Azure](https://img.shields.io/badge/Azure-Key%20Vault%20%2B%20Blob-0078D4?style=for-the-badge&logo=microsoft-azure&logoColor=white)](https://azure.microsoft.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17%2B-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 
-[![Tests](https://img.shields.io/badge/tests-912%2B%20automated-00C853?style=for-the-badge&logo=checkmarx&logoColor=white)](#-testing--quality)
+[![Tests](https://img.shields.io/badge/tests-945%2B%20automated-00C853?style=for-the-badge&logo=checkmarx&logoColor=white)](#-testing--quality)
 [![License](https://img.shields.io/badge/license-Proprietary-red?style=for-the-badge&logo=bookstack&logoColor=white)](#-license)
 [![Status](https://img.shields.io/badge/status-production%20ready-00C853?style=for-the-badge&logo=statuspage&logoColor=white)](#-project-status)
 
@@ -216,16 +216,16 @@ dotnet run --project SportRental.Admin --urls "http://localhost:5001"
 
 ## 🧪 **Testing & Quality**
 
-### **912+ Automated Tests (`SportRental.Admin.Tests` + `SportRental.Client.Tests` + Playwright E2E)**
+### **945+ Automated Tests (`SportRental.Admin.Tests` + `SportRental.Client.Tests` + Playwright E2E)**
 
 ```bash
 # Run all .NET tests
 dotnet test SportRentalHybrid.sln
 
 # Results:
-# ✅ SportRental.Admin.Tests:        730+ tests (unit, bUnit, real PostgreSQL 17, Ziarno, Kombajn)
-# ✅ SportRental.Client.Tests:        120 tests (bUnit & UI contract tests)
-# ✅ tests/e2e (Playwright + axe-core): 62 Desktop + Mobile E2E & WCAG AA accessibility specs
+# ✅ SportRental.Admin.Tests:        735+ tests (unit, bUnit, real PostgreSQL 17, Ziarno, Kombajn)
+# ✅ SportRental.Client.Tests:        126 tests (bUnit & UI contract tests)
+# ✅ tests/e2e (Playwright + axe-core): 84 Desktop + Mobile E2E & WCAG AA accessibility specs
 ```
 
 ### **Test Coverage**
@@ -329,7 +329,7 @@ This project uses **Azure Key Vault** for all sensitive data:
 | 📸 **File Storage** | ✅ **Production Ready** | Direct Azure Blob Storage (`App_Data` fallback in dev/test) + SkiaSharp image variants |
 | 🤖 **AI & Observability** | ✅ **Production Ready** | Ziarno AI (`gpt-6.1-sol-eu` / `gpt-6-luna-eu`) + Kombajn telemetry & quality gate |
 | 💳 **Payments** | ✅ **Sandbox Ready** | Stripe Checkout & PaymentIntents integrated |
-| 🧪 **Tests** | ✅ **912+ Automated** | Admin 730+ · Client 120 · Playwright E2E + axe-core WCAG AA 62 (Kombajn Gate) |
+| 🧪 **Tests** | ✅ **945+ Automated** | Admin 735+ · Client 126 · Playwright E2E + axe-core WCAG AA 84 (Kombajn Gate) |
 | 📚 **Documentation** | ✅ **Complete** | Comprehensive guides & API docs |
 
 ---

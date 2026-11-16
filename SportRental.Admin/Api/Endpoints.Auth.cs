@@ -42,6 +42,7 @@ namespace SportRental.Admin.Api
             auth.MapPost("/register", [AllowAnonymous] async (
                 RegisterRequest request,
                 UserManager<ApplicationUser> userManager,
+                RoleManager<IdentityRole<Guid>> roleManager,
                 CustomerIdentityService customerIdentity,
                 IEmailSender<ApplicationUser> emailSender,
                 IConfiguration configuration,
@@ -140,7 +141,8 @@ namespace SportRental.Admin.Api
                     return Results.BadRequest(new { error = errors });
                 }
 
-                var roleResult = await userManager.AddToRoleAsync(user, "Client");
+                await Program.EnsureIdentityRolesAsync(roleManager);
+                var roleResult = await userManager.AddToRoleAsync(user, RoleNames.Client);
                 if (!roleResult.Succeeded)
                 {
                     await userManager.DeleteAsync(user);

@@ -8,6 +8,7 @@
 @inject NavigationManager NavigationManager
 @inject ISnackbar Snackbar
 @inject IConfiguration Configuration
+@inject IJSRuntime JS
 
 <PageTitle>RentSpot — Logowanie</PageTitle>
 <ClientMudProviders />
@@ -115,12 +116,31 @@
 
                     <div class="login-field">
                         <label class="login-label" for="login-password">Hasło</label>
-                        <InputText id="login-password"
-                                   @bind-Value="_model.Password"
-                                   class="login-input"
-                                   type="password"
-                                   autocomplete="current-password"
-                                   placeholder="••••••••" />
+                        <div class="login-password-wrap">
+                            <InputText id="login-password"
+                                       @bind-Value="_model.Password"
+                                       class="login-input login-input-with-toggle"
+                                       type="@(_showPassword ? "text" : "password")"
+                                       autocomplete="current-password"
+                                       placeholder="••••••••" />
+                            <button type="button"
+                                    class="login-password-toggle"
+                                    aria-label="@(_showPassword ? "Ukryj hasło" : "Pokaż hasło")"
+                                    @onclick="() => _showPassword = !_showPassword">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    @if (_showPassword)
+                                    {
+                                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                                        <line x1="1" y1="1" x2="23" y2="23" />
+                                    }
+                                    else
+                                    {
+                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                        <circle cx="12" cy="12" r="3" />
+                                    }
+                                </svg>
+                            </button>
+                        </div>
                         <ValidationMessage For="@(() => _model.Password)" />
                     </div>
                     
@@ -149,7 +169,7 @@
                     </div>
 
                     <label class="login-google-legal">
-                        <input type="checkbox" @bind="_acceptGoogleLegal" />
+                        <input id="login-accept-google-legal" type="checkbox" @bind="_acceptGoogleLegal" />
                         <span>
                             Akceptuję <a href="terms">regulamin</a> i potwierdzam zapoznanie się z
                             <a href="privacy">polityką prywatności</a>.
@@ -198,14 +218,14 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: calc(72px + 1.5rem) 1rem 2.5rem;
+        padding: calc(80px + 1.5rem) 1rem 2.5rem;
         position: relative;
         overflow-x: hidden;
     }
 
     @@media (min-width: 768px) {
         .login-page {
-            padding: calc(72px + 2.5rem) 2rem 2.5rem;
+            padding: calc(80px + 2.5rem) 2rem 2.5rem;
         }
     }
     
@@ -438,10 +458,11 @@
     }
     
     .login-input {
+        box-sizing: border-box;
         width: 100%;
         padding: 1rem 1.25rem;
         border-radius: 12px;
-        border: 2px solid rgba(255, 255, 255, 0.1);
+        border: 2px solid rgba(255, 255, 255, 0.14);
         background: rgba(255, 255, 255, 0.05);
         color: #fff;
         font-family: 'Outfit', sans-serif;
@@ -449,17 +470,47 @@
         transition: all 0.3s ease;
         outline: none;
     }
-    
+
+    .login-password-wrap {
+        position: relative;
+        width: 100%;
+    }
+
+    .login-input-with-toggle {
+        padding-right: 3rem;
+    }
+
+    .login-password-toggle {
+        position: absolute;
+        right: 0.75rem;
+        top: 50%;
+        transform: translateY(-50%);
+        background: transparent;
+        border: 0;
+        color: rgba(255, 255, 255, 0.72);
+        cursor: pointer;
+        padding: 0.35rem;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .login-password-toggle:hover {
+        color: #FFFFFF;
+        background: rgba(255, 255, 255, 0.1);
+    }
+
     .login-input::placeholder {
-        color: rgba(255, 255, 255, 0.4);
+        color: rgba(255, 255, 255, 0.45);
     }
-    
+
     .login-input:focus {
-        border-color: #E0454C;
+        border-color: #FA8186;
         background: rgba(255, 255, 255, 0.08);
-        box-shadow: 0 0 0 4px rgba(249, 97, 103, 0.1);
+        box-shadow: 0 0 0 4px rgba(200, 54, 69, 0.18);
     }
-    
+
     /* Options row */
     .login-options {
         display: flex;
@@ -468,7 +519,7 @@
         font-family: 'Outfit', sans-serif;
         font-size: 0.9rem;
     }
-    
+
     .login-remember {
         display: flex;
         align-items: center;
@@ -476,21 +527,27 @@
         color: rgba(255, 255, 255, 0.7);
         cursor: pointer;
     }
-    
+
     .login-checkbox {
         width: 18px;
         height: 18px;
-        accent-color: #E0454C;
+        accent-color: #C83645;
     }
-    
+
     .login-forgot {
-        color: #FCA0A4;
-        text-decoration: none;
-        transition: color 0.3s ease;
+        color: #FFD1D4;
+        font-weight: 500;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        transition: color 0.2s ease;
+        background: transparent;
+        border: 0;
+        cursor: pointer;
+        padding: 0;
     }
-    
+
     .login-forgot:hover {
-        color: #F96167;
+        color: #FFFFFF;
     }
     
     /* Submit button */
@@ -607,7 +664,10 @@
     }
 
     .login-google-legal a {
-        color: #FCA0A4;
+        color: #FFD1D4;
+        font-weight: 600;
+        text-decoration: underline;
+        text-underline-offset: 2px;
     }
 
     /* Footer */
@@ -617,7 +677,7 @@
     }
     
     .login-footer p {
-        color: rgba(255, 255, 255, 0.6);
+        color: rgba(255, 255, 255, 0.72);
         margin-bottom: 0.75rem;
     }
     
@@ -628,7 +688,7 @@
         padding: 0.75rem 1.5rem;
         border-radius: 10px;
         background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.14);
         color: #fff;
         text-decoration: none;
         font-weight: 500;
@@ -637,7 +697,7 @@
     
     .login-register-link:hover {
         background: rgba(255, 255, 255, 0.1);
-        border-color: rgba(255, 255, 255, 0.2);
+        border-color: rgba(255, 255, 255, 0.24);
     }
 </style>
 
@@ -648,6 +708,7 @@
     private bool _isProcessing;
     private bool _googleLoginAvailable;
     private bool _acceptGoogleLegal;
+    private bool _showPassword;
     private bool _showResendConfirmation;
 
     [Parameter]
@@ -663,6 +724,25 @@
         _googleLoginAvailable = await AuthService.IsGoogleLoginAvailableAsync();
         if (EmailConfirmed)
             _infoMessage = "Adres e-mail został potwierdzony. Możesz się teraz zalogować.";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _googleLoginAvailable && !_acceptGoogleLegal)
+        {
+            try
+            {
+                if (await JS.InvokeAsync<bool>("window.rsIsChecked", "login-accept-google-legal"))
+                {
+                    _acceptGoogleLegal = true;
+                    StateHasChanged();
+                }
+            }
+            catch
+            {
+                // Prerender lub środowisko testowe bez JS.
+            }
+        }
     }
 
     private string GoogleLoginUrl

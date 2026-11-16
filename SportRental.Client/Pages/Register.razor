@@ -6,6 +6,7 @@
 @inject AuthService AuthService
 @inject NavigationManager NavigationManager
 @inject ISnackbar Snackbar
+@inject IJSRuntime JS
 
 <PageTitle>RentSpot — Rejestracja</PageTitle>
 <ClientMudProviders />
@@ -129,12 +130,31 @@
                             <label class="register-label" for="register-password">
                                 Hasło <span class="text-red-400">*</span>
                             </label>
-                            <InputText id="register-password"
-                                       @bind-Value="_model.Password"
-                                       class="register-input"
-                                       type="password"
-                                       autocomplete="new-password"
-                                       placeholder="••••••••" />
+                            <div class="register-password-wrap">
+                                <InputText id="register-password"
+                                           @bind-Value="_model.Password"
+                                           class="register-input register-input-with-toggle"
+                                           type="@(_showPassword ? "text" : "password")"
+                                           autocomplete="new-password"
+                                           placeholder="••••••••••••" />
+                                <button type="button"
+                                        class="register-password-toggle"
+                                        aria-label="@(_showPassword ? "Ukryj hasło" : "Pokaż hasło")"
+                                        @onclick="() => _showPassword = !_showPassword">
+                                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                        @if (_showPassword)
+                                        {
+                                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                                            <line x1="1" y1="1" x2="23" y2="23" />
+                                        }
+                                        else
+                                        {
+                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                            <circle cx="12" cy="12" r="3" />
+                                        }
+                                    </svg>
+                                </button>
+                            </div>
                             <ValidationMessage For="@(() => _model.Password)" />
                         </div>
                         
@@ -145,9 +165,9 @@
                             <InputText id="register-password-confirmation"
                                        @bind-Value="_model.ConfirmPassword"
                                        class="register-input"
-                                       type="password"
+                                       type="@(_showPassword ? "text" : "password")"
                                        autocomplete="new-password"
-                                       placeholder="••••••••" />
+                                       placeholder="••••••••••••" />
                             <ValidationMessage For="@(() => _model.ConfirmPassword)" />
                         </div>
                     </div>
@@ -158,7 +178,7 @@
                     
                     <div class="register-terms">
                         <label class="register-checkbox-label">
-                            <input type="checkbox" @bind="_acceptTerms" class="register-checkbox" />
+                            <input id="register-accept-terms" type="checkbox" @bind="_acceptTerms" class="register-checkbox" />
                             <span>
                                 Akceptuję <a href="terms" class="register-link">regulamin</a>
                                 i potwierdzam zapoznanie się z
@@ -167,7 +187,7 @@
                         </label>
                     </div>
                     
-                    <button type="submit" class="register-button" disabled="@(_isProcessing || !_acceptTerms)">
+                    <button type="submit" class="register-button" disabled="@_isProcessing">
                         @if (_isProcessing)
                         {
                             <span class="register-button-spinner"></span>
@@ -208,14 +228,14 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: calc(72px + 1.5rem) 1rem 2.5rem;
+        padding: calc(80px + 1.5rem) 1rem 2.5rem;
         position: relative;
         overflow-x: hidden;
     }
 
     @@media (min-width: 768px) {
         .register-page {
-            padding: calc(72px + 2.5rem) 2rem 2.5rem;
+            padding: calc(80px + 2.5rem) 2rem 2.5rem;
         }
     }
     
@@ -465,10 +485,11 @@
     }
 
     .register-input {
+        box-sizing: border-box;
         width: 100%;
         padding: 0.875rem 1rem;
         border-radius: 10px;
-        border: 2px solid rgba(255, 255, 255, 0.1);
+        border: 2px solid rgba(255, 255, 255, 0.14);
         background: rgba(255, 255, 255, 0.05);
         color: #fff;
         font-family: 'Outfit', sans-serif;
@@ -477,8 +498,38 @@
         outline: none;
     }
 
+    .register-password-wrap {
+        position: relative;
+        width: 100%;
+    }
+
+    .register-input-with-toggle {
+        padding-right: 2.75rem;
+    }
+
+    .register-password-toggle {
+        position: absolute;
+        right: 0.6rem;
+        top: 50%;
+        transform: translateY(-50%);
+        background: transparent;
+        border: 0;
+        color: rgba(255, 255, 255, 0.72);
+        cursor: pointer;
+        padding: 0.35rem;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .register-password-toggle:hover {
+        color: #FFFFFF;
+        background: rgba(255, 255, 255, 0.1);
+    }
+
     .register-input::placeholder {
-        color: rgba(255, 255, 255, 0.4);
+        color: rgba(255, 255, 255, 0.45);
     }
 
     .register-input:focus {
@@ -489,8 +540,8 @@
 
     .register-password-hint {
         font-family: 'Outfit', sans-serif;
-        font-size: 0.75rem;
-        color: rgba(255, 255, 255, 0.65);
+        font-size: 0.78rem;
+        color: rgba(255, 255, 255, 0.78);
         margin-top: -0.5rem;
     }
 
@@ -505,7 +556,7 @@
         gap: 0.75rem;
         font-family: 'Outfit', sans-serif;
         font-size: 0.85rem;
-        color: rgba(255, 255, 255, 0.75);
+        color: rgba(255, 255, 255, 0.85);
         cursor: pointer;
     }
 
@@ -518,14 +569,15 @@
     }
 
     .register-link {
-        color: #FA8186;
-        text-decoration: none;
-        transition: color 0.3s ease;
+        color: #FFD1D4;
+        font-weight: 600;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        transition: color 0.2s ease;
     }
 
     .register-link:hover {
-        color: #FCA0A4;
-        text-decoration: underline;
+        color: #FFFFFF;
     }
 
     /* Submit button */
@@ -631,12 +683,44 @@
     private string? _resendMessage;
     private bool _isProcessing;
     private bool _acceptTerms = false;
+    private bool _showPassword;
     private bool _confirmationPending;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_acceptTerms)
+        {
+            try
+            {
+                if (await JS.InvokeAsync<bool>("window.rsIsChecked", "register-accept-terms"))
+                {
+                    _acceptTerms = true;
+                    StateHasChanged();
+                }
+            }
+            catch
+            {
+                // Prerender lub środowisko testowe bez JS.
+            }
+        }
+    }
 
     private async Task HandleRegisterAsync()
     {
         _isProcessing = true;
         _errorMessage = null;
+
+        if (!_acceptTerms)
+        {
+            try
+            {
+                _acceptTerms = await JS.InvokeAsync<bool>("window.rsIsChecked", "register-accept-terms");
+            }
+            catch
+            {
+                // Ignoruj brak JS.
+            }
+        }
 
         if (!_acceptTerms)
         {

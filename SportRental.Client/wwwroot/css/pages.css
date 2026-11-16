@@ -276,7 +276,7 @@
 .cart-item:nth-child(4) { animation-delay: 0.4s; }
 
 .cart-item:hover {
-    transform: translateY(-4px) scale(1.01);
+    transform: translateY(-2px);
     box-shadow: 0 12px 30px rgba(200, 54, 69, 0.15);
     border-color: rgba(200, 54, 69, 0.3);
 }

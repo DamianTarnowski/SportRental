@@ -2,10 +2,10 @@
 
 <PageTitle>404 - Nie znaleziono — RentSpot</PageTitle>
 
-<div class="min-h-[70vh] flex items-center justify-center px-4">
+<div class="not-found-page min-h-[70vh] flex items-center justify-center px-4">
     <div class="max-w-2xl mx-auto text-center">
         <!-- Not-found icon -->
-        <div class="mb-8 flex justify-center">
+        <div class="mb-8 flex justify-center text-gray-500">
             <Icon Name="search" Size="96" />
         </div>
 
@@ -27,9 +27,9 @@
         <!-- Action Buttons -->
         <div class="flex flex-col sm:flex-row gap-4 justify-center items-center">
             <a href="home"
-               style="background:#BC3138;color:#fff;text-decoration:none"
+               style="background:#C83645;color:#fff;text-decoration:none"
                class="inline-flex items-center gap-2 px-6 py-3 text-white font-medium rounded-lg transition-colors shadow-md">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                     <path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z" />
                 </svg>
                 Strona główna
@@ -37,8 +37,8 @@
 
             <button type="button"
                     onclick="history.back()"
-                    class="inline-flex items-center gap-2 px-6 py-3 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-colors">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    class="not-found-back-btn inline-flex items-center gap-2 px-6 py-3 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                     <path fill-rule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clip-rule="evenodd" />
                 </svg>
                 Wróć
@@ -49,19 +49,19 @@
         <div class="mt-12 pt-8 border-t border-gray-200">
             <p class="text-sm text-gray-600 mb-4">Popularne strony:</p>
             <div class="flex flex-wrap justify-center gap-3">
-                <a href="products" class="text-blue-600 hover:text-blue-800 hover:underline text-sm font-medium">
+                <a href="products" class="not-found-link hover:underline text-sm font-semibold">
                     Katalog produktów
                 </a>
                 <span class="text-gray-300">|</span>
-                <a href="cart" class="text-blue-600 hover:text-blue-800 hover:underline text-sm font-medium">
+                <a href="cart" class="not-found-link hover:underline text-sm font-semibold">
                     Koszyk
                 </a>
                 <span class="text-gray-300">|</span>
-                <a href="my-rentals" class="text-blue-600 hover:text-blue-800 hover:underline text-sm font-medium">
+                <a href="my-rentals" class="not-found-link hover:underline text-sm font-semibold">
                     Moje wypożyczenia
                 </a>
                 <span class="text-gray-300">|</span>
-                <a href="contact" class="text-blue-600 hover:text-blue-800 hover:underline text-sm font-medium">
+                <a href="contact" class="not-found-link hover:underline text-sm font-semibold">
                     Kontakt
                 </a>
             </div>

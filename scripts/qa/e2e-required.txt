@@ -14,6 +14,18 @@ chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: BarcodeScanner (/admin/barcode-scanner)
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Login (unauthenticated)
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Public Home (/home)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerCatalog (/products)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerSelectTenant (/select-tenant)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerMap (/map)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerContact (/contact)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerReviews (/reviews)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerTerms (/terms)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerPrivacy (/privacy)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerLogin (/login)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerRegister (/register)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerGuestAccess (/guest-access)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerCart (/cart)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerCheckout (/checkout)
 chromium › admin-operations.spec.ts › admin-operations › business-hours-holiday-exception-crud
 chromium › admin-operations.spec.ts › admin-operations › customers-stats-dialog-and-csv-export
 chromium › admin-operations.spec.ts › admin-operations › discount-codes-create-edit-and-confirm-delete
@@ -22,6 +34,7 @@ chromium › admin-operations.spec.ts › admin-operations › pricing-rules-cre
 chromium › dark-mode.spec.ts › dark-mode › theme-toggle-persists
 chromium › dark-mode.spec.ts › dark-mode › dark-on-all-key-pages
 chromium › dark-mode.spec.ts › dark-mode › dark-mode-no-white-bleed
+chromium › dark-mode.spec.ts › dark-mode › customer-theme-toggle-and-dark-surfaces
 chromium › demo-signin.spec.ts › demo signin flow › demo-signin: GET /Account/Demo → /dashboard (200)
 chromium › demo-signin.spec.ts › demo signin flow › drawer-visible: sidebar widoczny po signin
 chromium › demo-signin.spec.ts › demo signin flow › topbar-demo-chip: chip TRYB DEMO obecny i klikalny
@@ -38,11 +51,20 @@ chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no ho
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on equipment-handling
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on schedule
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › CustomerEditDialog renders cleanly on mobile
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-home
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-products
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-select-tenant
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-contact
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-login
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-register
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-guest-access
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-cart
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › seo-endpoints: /robots.txt oraz /sitemap.xml zwracają poprawne metadane bez wycieku demo
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › static-ssr-pages: /home, /terms i /privacy renderują się z meta tagami OpenGraph
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › client-marketplace-routes: /products, /reviews, /contact, /guest-access i /map działają bez zewnętrznych CDN
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › security-boundaries: blokada /files/_private, nieprawidłowego tokenu PDF oraz eskalacji /setup
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › checkout-promo-and-demo-review-isolation: walidacja kodów i voucherów per-tenant oraz brak wycieku opinii demo
+chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › real-tenant-customer-journey: pełny przepływ publikacji sprzętu, koszyka z rezerwacją, wyceny checkout i rejestracji klienta
 chromium › rental-lifecycle.spec.ts › rental-lifecycle › payments-page-loads
 chromium › rental-lifecycle.spec.ts › rental-lifecycle › rentals-page-shows-mark-paid
 chromium › rental-lifecycle.spec.ts › rental-lifecycle › mark-as-paid-flow

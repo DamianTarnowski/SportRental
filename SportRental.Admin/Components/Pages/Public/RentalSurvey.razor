@@ -17,6 +17,7 @@
 @inject IReviewSurveyTokenService TokenService
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
+@inject ILogger<RentalSurvey> Logger
 
 <PageTitle>Wystaw opinię — RentSpot</PageTitle>
 
@@ -188,7 +189,7 @@
             .AsNoTracking()
             .FirstOrDefaultAsync(r => r.Id == RentalId);
 
-        if (rental is null)
+        if (rental is null || (rental.Status != RentalStatus.Completed && !rental.ReturnedAtUtc.HasValue))
         {
             _state = PageState.InvalidToken;
             return;
@@ -238,7 +239,17 @@
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-        db.EnableSystemCrossTenantAccess();
+            db.EnableSystemCrossTenantAccess();
+
+            var currentRental = await db.Rentals.IgnoreQueryFilters()
+                .AsNoTracking()
+                .Select(r => new { r.Id, r.Status, r.ReturnedAtUtc })
+                .FirstOrDefaultAsync(r => r.Id == RentalId);
+            if (currentRental is null || (currentRental.Status != RentalStatus.Completed && !currentRental.ReturnedAtUtc.HasValue))
+            {
+                _state = PageState.InvalidToken;
+                return;
+            }
 
             var alreadyExists = await db.RentalReviews.IgnoreQueryFilters()
                 .AnyAsync(rr => rr.RentalId == RentalId);
@@ -292,7 +303,8 @@
         }
         catch (Exception ex)
         {
-            _errorMessage = $"Nie udało się zapisać opinii: {ex.Message}";
+            Logger.LogError(ex, "Nie udało się zapisać ankiety dla wynajmu {RentalId}", RentalId);
+            _errorMessage = "Nie udało się zapisać opinii. Spróbuj ponownie za chwilę.";
         }
         finally
         {

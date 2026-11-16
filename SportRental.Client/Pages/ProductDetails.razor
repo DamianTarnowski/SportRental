@@ -125,19 +125,23 @@
                     <h3>Okres wypożyczenia</h3>
                     <div class="dates-row">
                         <div class="date-input">
-                            <label>Od</label>
-                            <input type="datetime-local" @bind="startDate" @bind:format="yyyy-MM-ddTHH:mm"
+                            <label for="mobile-rental-start">Od</label>
+                            <input id="mobile-rental-start"
+                                   aria-label="Data rozpoczęcia wynajmu"
+                                   type="datetime-local" @bind="startDate" @bind:format="yyyy-MM-ddTHH:mm"
                                    min="@EarliestStartLocal.ToString("yyyy-MM-ddTHH:mm")" />
                         </div>
                         <div class="date-input">
-                            <label>Do</label>
-                            <input type="datetime-local" @bind="endDate" @bind:format="yyyy-MM-ddTHH:mm"
+                            <label for="mobile-rental-end">Do</label>
+                            <input id="mobile-rental-end"
+                                   aria-label="Data zakończenia wynajmu"
+                                   type="datetime-local" @bind="endDate" @bind:format="yyyy-MM-ddTHH:mm"
                                    min="@startDate?.AddHours(1).ToString("yyyy-MM-ddTHH:mm")" />
                         </div>
                     </div>
                     
                     <div class="rental-type-row">
-                        <select @bind="selectedRentalType" class="rental-type-select">
+                        <select id="mobile-rental-type" aria-label="Typ wynajmu" @bind="selectedRentalType" class="rental-type-select">
                             <option value="0">Wynajem dzienny</option>
                             @if (product.HourlyPrice.HasValue && product.HourlyPrice.Value > 0)
                             {
@@ -146,7 +150,7 @@
                         </select>
                         @if (selectedRentalType == 1)
                         {
-                            <input type="number" @bind="selectedHours" min="1" max="24" 
+                            <input id="mobile-rental-hours" aria-label="Liczba godzin wynajmu" type="number" @bind="selectedHours" min="1" max="24" 
                                    class="hours-input" placeholder="Godz." />
                         }
                     </div>
@@ -192,6 +196,12 @@
                         @onclick="AddToCart">
                     Dodaj do koszyka
                 </button>
+                @if (CartService.GetCart().TotalItems > 0)
+                {
+                    <a href="cart" class="product-mobile-cart-cta">
+                        Koszyk (@CartService.GetCart().TotalItems) →
+                    </a>
+                }
             </div>
         }
     </div>
@@ -351,16 +361,20 @@ else
                         <h3>Wybierz okres wypożyczenia</h3>
                         <div class="product-details-dates-grid">
                             <div>
-                                <label class="block text-sm font-medium text-gray-600 mb-2">Data rozpoczęcia</label>
-                                <input type="datetime-local"
+                                <label for="desktop-rental-start" class="block text-sm font-medium text-gray-600 mb-2">Data rozpoczęcia</label>
+                                <input id="desktop-rental-start"
+                                       aria-label="Data rozpoczęcia"
+                                       type="datetime-local"
                                        @bind="startDate"
                                        @bind:format="yyyy-MM-ddTHH:mm"
                                        min="@EarliestStartLocal.ToString("yyyy-MM-ddTHH:mm")"
                                        class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-red-700 focus:outline-none" />
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-gray-600 mb-2">Data zakończenia</label>
-                                <input type="datetime-local"
+                                <label for="desktop-rental-end" class="block text-sm font-medium text-gray-600 mb-2">Data zakończenia</label>
+                                <input id="desktop-rental-end"
+                                       aria-label="Data zakończenia"
+                                       type="datetime-local"
                                        @bind="endDate"
                                        @bind:format="yyyy-MM-ddTHH:mm"
                                        min="@startDate?.AddHours(1).ToString("yyyy-MM-ddTHH:mm")"
@@ -371,8 +385,10 @@ else
                         @* Typ wynajmu *@
                         <div class="mt-4 flex items-center gap-4">
                             <div class="flex-1">
-                                <label class="block text-sm font-medium text-gray-600 mb-2">Typ wynajmu</label>
-                                <select @bind="selectedRentalType"
+                                <label for="desktop-rental-type" class="block text-sm font-medium text-gray-600 mb-2">Typ wynajmu</label>
+                                <select id="desktop-rental-type"
+                                        aria-label="Typ wynajmu"
+                                        @bind="selectedRentalType"
                                         class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-red-700 focus:outline-none">
                                     <option value="0">Dzienny</option>
                                     @if (product.HourlyPrice.HasValue && product.HourlyPrice.Value > 0)
@@ -384,8 +400,10 @@ else
                             @if (selectedRentalType == 1)
                             {
                                 <div class="flex-1">
-                                    <label class="block text-sm font-medium text-gray-600 mb-2">Liczba godzin</label>
-                                    <input type="number" 
+                                    <label for="desktop-rental-hours" class="block text-sm font-medium text-gray-600 mb-2">Liczba godzin</label>
+                                    <input id="desktop-rental-hours"
+                                           aria-label="Liczba godzin"
+                                           type="number" 
                                            @bind="selectedHours"
                                            min="1" max="24"
                                            class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-red-700 focus:outline-none" />
@@ -410,10 +428,10 @@ else
                                 priceDescription = $"{days} dni × {product.DailyPrice.Pln()}";
                             }
                             
-                            <div class="mt-4 p-4 rounded-xl" style="background:#FEF2F2;border:1px solid #FECACA;">
+                            <div class="mt-4 p-4 rounded-xl product-price-estimate">
                                 <div class="flex justify-between items-center">
-                                    <span class="text-gray-700">@priceDescription</span>
-                                    <span class="text-xl font-bold" style="color:#C83645;">= @totalPrice.Pln()</span>
+                                    <span class="product-price-estimate-label">@priceDescription</span>
+                                    <span class="text-xl font-bold product-price-estimate-value">= @totalPrice.Pln()</span>
                                 </div>
                             </div>
                             <p class="text-xs text-gray-500 mt-1">Cena orientacyjna; dokładna wycena z regułami sezonowymi pojawi się w koszyku.</p>
@@ -435,6 +453,12 @@ else
                                 @onclick="AddToCart">
                             Dodaj do koszyka
                         </button>
+                        @if (CartService.GetCart().TotalItems > 0)
+                        {
+                            <a href="cart" class="product-details-cart-link">
+                                Koszyk (@CartService.GetCart().TotalItems) →
+                            </a>
+                        }
                         <button class="product-details-back-btn" @onclick="GoBack">
                             ← Wróć
                         </button>
@@ -485,7 +509,7 @@ else
                                         @(string.IsNullOrWhiteSpace(related.TenantName) ? "Wypożyczalnia partnerska" : related.TenantName)
                                     </div>
                                     <div class="related-product-pickup">
-                                        <span aria-hidden="true">📍</span>
+                                        <Icon Name="map" Size="14" />
                                         <span>@RelatedPickupDisplay(related)</span>
                                     </div>
                                     <div class="related-product-price">@related.DailyPrice.Pln() / dzień</div>

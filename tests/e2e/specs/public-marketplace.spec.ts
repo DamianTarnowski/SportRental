@@ -1,5 +1,5 @@
 import { test, expect, act, settle } from '../kombajn-fixture.mjs';
-import { e2eShotPath, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
+import { e2eShotPath, newTrackedContext, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
 /**
  * Testy E2E zunifikowanego Blazor Web App:
@@ -212,5 +212,116 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
     const demoSummary = await page.request.get(`/api/tenants/${tenantId}/reviews/summary`);
     expect(demoSummary.status()).toBe(200);
     expect(await demoSummary.json()).toMatchObject({ count: 0, averageOverall: 0 });
+  });
+
+  test('real-tenant-customer-journey: pełny przepływ publikacji sprzętu, koszyka z rezerwacją, wyceny checkout i rejestracji klienta', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+
+    const suffix = Math.random().toString(36).slice(2, 8).toUpperCase();
+    const tenantName = `Alpejski Sprzęt ${suffix}`;
+    const ownerEmail = `owner.journey.${suffix.toLowerCase()}@example.test`;
+    const productName = `Narty Salomona Race ${suffix}`;
+    const productSku = `SAL-${suffix}`;
+
+    // 1. Rejestracja prawdziwej (nie-demo) wypożyczalni przez /Account/RegisterOwner
+    await page.goto('/Account/RegisterOwner', { waitUntil: 'domcontentloaded' });
+    await page.locator('#tenant-name').fill(tenantName);
+    await page.locator('#email').fill(ownerEmail);
+    await page.locator('#password').fill('BezpieczneHasloOwnera19!');
+    await page.locator('#confirm-password').fill('BezpieczneHasloOwnera19!');
+    await page.locator('#phone').fill('+48 18 201 99 88');
+    await page.locator('button.auth-submit').click();
+
+    await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
+    await waitForBlazorReady(page);
+
+    // 2. Publikacja produktu w panelu właściciela /admin/products
+    await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+
+    const newProductBtn = page.getByRole('button', { name: /Nowy produkt/i }).first();
+    await expect(newProductBtn).toBeVisible({ timeout: 15_000 });
+    await act(page, () => newProductBtn.click());
+
+    const prodDialog = page.locator('.mud-dialog').filter({ hasText: /Nowy produkt/i }).first();
+    await expect(prodDialog).toBeVisible({ timeout: 10_000 });
+    await prodDialog.getByLabel(/Nazwa produktu/i).fill(productName);
+    await prodDialog.getByLabel(/Kod SKU/i).fill(productSku);
+    await prodDialog.getByLabel(/Cena za dzień/i).fill('150');
+    await prodDialog.getByLabel(/Dostępna ilość/i).fill('4');
+    await settle(page).catch(() => {});
+
+    const saveProductBtn = prodDialog.getByRole('button', { name: /Dodaj produkt/i }).first();
+    await act(page, () => saveProductBtn.click());
+    await expect(prodDialog).toBeHidden({ timeout: 15_000 });
+    await expect(page.locator('body')).toContainText(productName, { timeout: 10_000 });
+
+    // 3. Niezależna sesja klienta: /select-tenant → /products → /products/{id} → /cart (hold) → /checkout (wycena) → /register
+    const customerCtx = await newTrackedContext(browser, testInfo, {
+      viewport: { width: 1440, height: 900 },
+    });
+    try {
+      const custPage = await customerCtx.newPage();
+
+      await custPage.goto('/select-tenant', { waitUntil: 'domcontentloaded' });
+      await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
+      const tenantCard = custPage.locator('.select-tenant-card').filter({ hasText: tenantName }).first();
+      await expect(tenantCard).toBeVisible({ timeout: 15_000 });
+      await act(custPage, () => tenantCard.click());
+
+      await custPage.waitForURL(/\/products\?tenantId=/, { timeout: 15_000 });
+      await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
+      await expect(custPage.locator('.products-active-filters')).toContainText(tenantName, { timeout: 10_000 });
+
+      const productLink = custPage.locator('a.product-card-title-link').filter({ hasText: productName }).first();
+      await expect(productLink).toBeVisible({ timeout: 15_000 });
+      await act(custPage, () => productLink.click());
+
+      await custPage.waitForURL(/\/products\/[0-9a-f-]{36}/i, { timeout: 15_000 });
+      await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
+      await expect(custPage.locator('h1')).toContainText(productName, { timeout: 10_000 });
+
+      const addToCartBtn = custPage.locator('button.product-details-add-btn').first();
+      await expect(addToCartBtn).toBeEnabled({ timeout: 10_000 });
+      await act(custPage, () => addToCartBtn.click());
+
+      const quickCartLink = custPage.locator('a.product-details-cart-link').first();
+      await expect(quickCartLink).toBeVisible({ timeout: 15_000 });
+      await expect(quickCartLink).toContainText(/Koszyk \(1\)/);
+      await act(custPage, () => quickCartLink.click());
+
+      await custPage.waitForURL(/\/cart/, { timeout: 15_000 });
+      await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
+      await expect(custPage.locator('.cart-item').filter({ hasText: productName }).first()).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(custPage.locator('.cart-hold-missing')).toHaveCount(0);
+
+      await custPage.goto('/checkout', { waitUntil: 'domcontentloaded' });
+      await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
+      await expect(custPage.locator('.checkout-items-card')).toContainText(productName, { timeout: 15_000 });
+      await expect(custPage.locator('.checkout-summary')).toContainText(/Depozyt/i, { timeout: 15_000 });
+
+      // 4. Rejestracja konta klienta z przełącznikiem widoczności hasła i akceptacją regulaminu
+      await custPage.goto('/register', { waitUntil: 'domcontentloaded' });
+      await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
+      await custPage.locator('#register-full-name').fill('Marek Testowy');
+      await custPage.locator('#register-email').fill(`klient.journey.${suffix.toLowerCase()}@example.test`);
+      await custPage.locator('#register-password').fill('BezpieczneHasloKlienta19!');
+      await custPage.locator('#register-password-confirmation').fill('BezpieczneHasloKlienta19!');
+
+      const pwdToggle = custPage.locator('button.register-password-toggle').first();
+      await act(custPage, () => pwdToggle.click());
+      await expect(custPage.locator('#register-password')).toHaveAttribute('type', 'text');
+
+      await custPage.locator('#register-accept-terms').check();
+      await act(custPage, () => custPage.locator('button.register-button').click());
+      await expect(custPage.locator('body')).toContainText(/Konto zostało utworzone/i, { timeout: 15_000 });
+    } finally {
+      await customerCtx.close();
+    }
   });
 });

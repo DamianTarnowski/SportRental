@@ -12,7 +12,7 @@
 <PageTitle>Szczegóły wypożyczenia — RentSpot</PageTitle>
 <ClientMudProviders />
 
-<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8" Style="overflow-x: hidden;">
     @if (_isLoading)
     {
         <MudPaper Elevation="2" Class="pa-8 text-center">
@@ -49,19 +49,19 @@
     }
     else
     {
-        <MudPaper Elevation="2" Class="pa-6 mb-4">
-            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4">
-                <MudStack Spacing="1">
-                    <MudText Typo="Typo.h4" HtmlTag="h1">
+        <MudPaper Elevation="2" Class="pa-4 pa-sm-6 mb-4">
+            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-4">
+                <MudStack Spacing="1" Style="min-width: 0; max-width: 100%;">
+                    <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-size: clamp(1.35rem, 4vw, 2.125rem);">
                         <MudIcon Icon="@Icons.Material.Filled.Receipt" Class="mr-2" />
                         Szczegóły wypożyczenia
                     </MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Style="overflow-wrap: anywhere;">
                         ID: @Id
                     </MudText>
                     <MudText Typo="Typo.h6">@TenantName(_rental)</MudText>
                 </MudStack>
-                <MudChip T="string" Color="@GetStatusColor(_rental.Status)" Size="Size.Large" Variant="Variant.Filled">
+                <MudChip T="string" Color="@GetStatusColor(_rental.Status)" Size="Size.Medium" Variant="Variant.Filled">
                     @RentalPresentation.StatusText(_rental.Status)
                 </MudChip>
             </MudStack>
@@ -73,6 +73,29 @@
                 Powrót do listy
             </MudButton>
         </MudPaper>
+
+        @if (!IsCancelled(_rental.Status) && !string.Equals(_rental.Status, "Completed", StringComparison.OrdinalIgnoreCase) && !string.Equals(_rental.Status, "Returned", StringComparison.OrdinalIgnoreCase))
+        {
+            <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4 rental-pickup-pass">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="2">
+                    <div>
+                        <MudText Typo="Typo.overline" Color="Color.Primary" Style="font-weight: 700; letter-spacing: 0.08em;">
+                            Karta odbioru rezerwacji
+                        </MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                            Podaj ten kod obsłudze punktu odbioru @TenantName(_rental):
+                        </MudText>
+                    </div>
+                    <div class="rental-pickup-code-box">
+                        <span class="rental-pickup-code">#@Id.ToString("N")[..8].ToUpperInvariant()</span>
+                        @if (!string.IsNullOrWhiteSpace(_rental.MarketplaceOrderNumber))
+                        {
+                            <span class="rental-pickup-order">@_rental.MarketplaceOrderNumber</span>
+                        }
+                    </div>
+                </MudStack>
+            </MudPaper>
+        }
 
         @if (_rental.IsOverdue)
         {
@@ -361,21 +384,31 @@
                             <MudText Typo="Typo.subtitle2" Class="fw-bold">Oczekujące</MudText>
                             <MudText Typo="Typo.body2" Color="Color.Secondary">Rezerwacja została utworzona</MudText>
                         </MudTimelineItem>
-                        
-                        <MudTimelineItem Color="@GetTimelineColor("Confirmed")" Size="Size.Small">
-                            <MudText Typo="Typo.subtitle2" Class="fw-bold">Potwierdzone</MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">Rezerwacja została potwierdzona</MudText>
-                        </MudTimelineItem>
-                        
-                        <MudTimelineItem Color="@GetTimelineColor("Active")" Size="Size.Small">
-                            <MudText Typo="Typo.subtitle2" Class="fw-bold">Aktywne</MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">Sprzęt został wydany</MudText>
-                        </MudTimelineItem>
-                        
-                        <MudTimelineItem Color="@GetTimelineColor("Completed")" Size="Size.Small">
-                            <MudText Typo="Typo.subtitle2" Class="fw-bold">Zakończone</MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">Sprzęt został zwrócony</MudText>
-                        </MudTimelineItem>
+
+                        @if (IsCancelled(_rental.Status))
+                        {
+                            <MudTimelineItem Color="Color.Error" Size="Size.Small">
+                                <MudText Typo="Typo.subtitle2" Class="fw-bold" Color="Color.Error">Anulowane</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">Rezerwacja została anulowana przed zakończeniem wynajmu</MudText>
+                            </MudTimelineItem>
+                        }
+                        else
+                        {
+                            <MudTimelineItem Color="@GetTimelineColor("Confirmed")" Size="Size.Small">
+                                <MudText Typo="Typo.subtitle2" Class="fw-bold">Potwierdzone</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">Rezerwacja została potwierdzona</MudText>
+                            </MudTimelineItem>
+                            
+                            <MudTimelineItem Color="@GetTimelineColor("Active")" Size="Size.Small">
+                                <MudText Typo="Typo.subtitle2" Class="fw-bold">Aktywne</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">Sprzęt został wydany</MudText>
+                            </MudTimelineItem>
+                            
+                            <MudTimelineItem Color="@GetTimelineColor("Completed")" Size="Size.Small">
+                                <MudText Typo="Typo.subtitle2" Class="fw-bold">Zakończone</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">Sprzęt został zwrócony</MudText>
+                            </MudTimelineItem>
+                        }
                     </MudTimeline>
 
                     <MudAlert Severity="@GetStatusSeverity(_rental.Status)" Class="mt-4">
@@ -502,9 +535,15 @@
         };
     }
 
+    private static bool IsCancelled(string? status) =>
+        string.Equals(status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(status, "Canceled", StringComparison.OrdinalIgnoreCase);
+
     private Color GetTimelineColor(string targetStatus)
     {
         if (_rental == null) return Color.Default;
+        if (IsCancelled(_rental.Status))
+            return string.Equals(targetStatus, "Pending", StringComparison.OrdinalIgnoreCase) ? Color.Default : Color.Default;
         
         var currentIndex = GetStatusIndex(_rental.Status);
         var targetIndex = GetStatusIndex(targetStatus);
