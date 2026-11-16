@@ -1,8 +1,10 @@
 @using MudBlazor
+@using Microsoft.Extensions.Logging
 @using SportRental.Shared.Models
 @using SportRental.Shared.Services
 @inject IApiService Api
 @inject ISnackbar Snackbar
+@inject ILogger<ReviewDialog> Logger
 
 <MudDialog>
     <DialogContent>
@@ -80,7 +82,8 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Logger.LogError(ex, "Nie udało się zapisać opinii dla wynajmu {RentalId}", RentalId);
+            Snackbar.Add("Nie udało się zapisać opinii. Spróbuj ponownie.", Severity.Error);
         }
         finally
         {

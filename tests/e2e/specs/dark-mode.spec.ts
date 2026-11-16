@@ -1,4 +1,4 @@
-import { test, expect } from '../kombajn-fixture.mjs';
+import { test, expect, act, settle } from '../kombajn-fixture.mjs';
 import { e2eShotPath, setDarkMode, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
 test.describe('dark-mode', () => {
@@ -127,5 +127,78 @@ test.describe('dark-mode', () => {
       `Found ${offenders.length} MudPaper(s) with pure white bg in dark mode:\n` +
         JSON.stringify(offenders, null, 2),
     ).toEqual([]);
+  });
+
+  test('customer-theme-toggle-and-dark-surfaces', async ({ page }) => {
+    test.setTimeout(90_000);
+
+    await page.goto('/products', { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-sr-nav-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
+
+    const toggleBtn = page.locator('button.sr-theme-toggle').first();
+    await expect(toggleBtn).toBeVisible({ timeout: 10_000 });
+    await act(page, () => toggleBtn.click());
+
+    await page.waitForFunction(
+      () =>
+        localStorage.getItem('rs-theme-dark') === '1' &&
+        (document.documentElement.getAttribute('data-theme') === 'dark' ||
+          document.documentElement.classList.contains('mud-theme-dark')),
+      undefined,
+      { timeout: 10_000 },
+    );
+
+    const customerDarkRoutes = [
+      '/home',
+      '/products',
+      '/select-tenant',
+      '/contact',
+      '/guest-access',
+      '/terms',
+      '/cart',
+      '/checkout',
+    ];
+
+    for (const url of customerDarkRoutes) {
+      const resp = await page.goto(url, { waitUntil: 'domcontentloaded' });
+      expect(resp?.ok(), `Oczekiwano HTTP 2xx dla ${url}`).toBeTruthy();
+      await page.locator('main, body').first().waitFor({ state: 'visible', timeout: 15_000 });
+      await settle(page).catch(() => {});
+
+      const check = await page.evaluate(() => {
+        const bg = getComputedStyle(document.body).backgroundColor;
+        const m = bg.match(/\d+/g);
+        const bodyAvg = m && m.length >= 3 ? (Number(m[0]) + Number(m[1]) + Number(m[2])) / 3 : 255;
+
+        const whiteCards: Array<{ tag: string; cls: string; bg: string }> = [];
+        const nodes = document.querySelectorAll(
+          '.products-filters, .product-card, .products-empty, .cart-empty, .checkout-items-card, .guest-access-card, .contact-card, .select-tenant-card, .select-tenant-state-card, .legal-hero, .operator-card, .legal-section',
+        );
+        for (const el of Array.from(nodes)) {
+          const r = el.getBoundingClientRect();
+          if (r.width < 40 || r.height < 30) continue;
+          const cardBg = getComputedStyle(el).backgroundColor;
+          const cm = cardBg.match(/\d+/g);
+          if (cm && cm.length >= 3) {
+            const alpha = cm.length >= 4 ? parseFloat(cardBg.split(',')[3]) : 1;
+            const avg = (Number(cm[0]) + Number(cm[1]) + Number(cm[2])) / 3;
+            if (alpha > 0.85 && avg > 235) {
+              whiteCards.push({
+                tag: el.tagName,
+                cls: (el.className || '').toString().slice(0, 80),
+                bg: cardBg,
+              });
+            }
+          }
+        }
+        return { bodyAvg, whiteCards };
+      });
+
+      expect(check.bodyAvg, `Oczekiwano ciemnego tła body na ${url}`).toBeLessThan(120);
+      expect(
+        check.whiteCards,
+        `Wykryto jasne niezamaskowane karty w Dark Mode na ${url}: ${JSON.stringify(check.whiteCards)}`,
+      ).toEqual([]);
+    }
   });
 });

@@ -169,8 +169,14 @@ window.leafletMap = {
         this.userMarkers[mapId] = L.marker([lat, lon], { 
             icon: userIcon,
             draggable: true,
+            title: 'Twoja lokalizacja',
+            alt: 'Twoja lokalizacja',
             zIndexOffset: 1000
         }).addTo(map);
+        const userEl = this.userMarkers[mapId].getElement();
+        if (userEl) {
+            userEl.setAttribute('aria-label', 'Twoja lokalizacja');
+        }
 
         this.userMarkers[mapId].bindPopup('<strong>Twoja lokalizacja</strong><br><small>Przeciągnij pinezkę lub kliknij na mapie</small>');
 
@@ -262,11 +268,21 @@ window.leafletMap = {
                     popupAnchor: [0, -19]
                 });
 
+                const shopLabel = `Wypożyczalnia: ${loc.tenantName || 'punkt partnerski'}`;
                 const marker = L.marker([loc.lat, loc.lon], {
                     icon: shopIcon,
+                    title: shopLabel,
+                    alt: shopLabel,
                     tenantId: String(loc.tenantId || '').toLowerCase()
                 })
                     .bindPopup(this.createShopPopup(loc));
+
+                marker.on('add', () => {
+                    const el = marker.getElement();
+                    if (el) {
+                        el.setAttribute('aria-label', shopLabel);
+                    }
+                });
 
                 group.addLayer(marker);
             }

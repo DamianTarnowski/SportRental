@@ -1,5 +1,5 @@
 import { devices } from '@playwright/test';
-import { test, expect, act } from '../kombajn-fixture.mjs';
+import { test, expect, act, settle } from '../kombajn-fixture.mjs';
 import { e2eShotPath, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
 // Emulacja iPhone 14 na silniku projektu (bez wymuszania WebKit przy browsers = ["chromium"])
@@ -130,4 +130,40 @@ test.describe('Mobile viewport — iPhone 14', () => {
       fullPage: false,
     });
   });
+
+  const customerMobilePages: Array<{ path: string; key: string }> = [
+    { path: '/home', key: 'customer-home' },
+    { path: '/products', key: 'customer-products' },
+    { path: '/select-tenant', key: 'customer-select-tenant' },
+    { path: '/contact', key: 'customer-contact' },
+    { path: '/login', key: 'customer-login' },
+    { path: '/register', key: 'customer-register' },
+    { path: '/guest-access', key: 'customer-guest-access' },
+    { path: '/cart', key: 'customer-cart' },
+  ];
+
+  for (const { path, key } of customerMobilePages) {
+    test(`no horizontal scroll on ${key}`, async ({ page, viewport }) => {
+      test.setTimeout(60_000);
+
+      const resp = await page.goto(path, { waitUntil: 'domcontentloaded' });
+      expect(resp?.ok(), `Oczekiwano 2xx dla ${path}`).toBeTruthy();
+      await page.locator('header, main, body').first().waitFor({ state: 'visible', timeout: 15_000 });
+      await settle(page).catch(() => {});
+
+      const viewportWidth = viewport?.width ?? 390;
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+
+      expect(
+        scrollWidth,
+        `Horizontal overflow on ${path}: scrollWidth=${scrollWidth} viewport=${viewportWidth} client=${clientWidth}`,
+      ).toBeLessThanOrEqual(viewportWidth + 2);
+
+      await page.screenshot({
+        path: e2eShotPath(`mobile-${key}.png`),
+        fullPage: false,
+      });
+    });
+  }
 });

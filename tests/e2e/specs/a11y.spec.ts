@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect } from '../kombajn-fixture.mjs';
+import { test, expect, settle } from '../kombajn-fixture.mjs';
 import { e2eShotPath, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
 type AxeViolation = {
@@ -21,6 +21,16 @@ async function scanPageWcag21AA(page: Page, url: string, pageName: string, requi
     await waitForBlazorReady(page);
   } else {
     await page.locator('main, body').first().waitFor({ state: 'visible', timeout: 15_000 });
+    const hasClientHydrationMarker =
+      (await page.locator('[data-sr-interactive], [data-sr-nav-interactive]').count()) > 0;
+    if (hasClientHydrationMarker) {
+      await page
+        .locator('[data-sr-interactive="true"], [data-sr-nav-interactive="true"]')
+        .first()
+        .waitFor({ state: 'attached', timeout: 12_000 })
+        .catch(() => {});
+    }
+    await settle(page).catch(() => {});
   }
 
   const results = await new AxeBuilder({ page })
@@ -87,4 +97,26 @@ test.describe('Accessibility scans (axe-core WCAG 2.1 AA)', () => {
     test.setTimeout(60_000);
     await scanPageWcag21AA(page, '/home', 'PublicHome', false);
   });
+
+  const customerPages: { url: string; name: string }[] = [
+    { url: '/products', name: 'CustomerCatalog' },
+    { url: '/select-tenant', name: 'CustomerSelectTenant' },
+    { url: '/map', name: 'CustomerMap' },
+    { url: '/contact', name: 'CustomerContact' },
+    { url: '/reviews', name: 'CustomerReviews' },
+    { url: '/terms', name: 'CustomerTerms' },
+    { url: '/privacy', name: 'CustomerPrivacy' },
+    { url: '/login', name: 'CustomerLogin' },
+    { url: '/register', name: 'CustomerRegister' },
+    { url: '/guest-access', name: 'CustomerGuestAccess' },
+    { url: '/cart', name: 'CustomerCart' },
+    { url: '/checkout', name: 'CustomerCheckout' },
+  ];
+
+  for (const p of customerPages) {
+    test(`a11y scan: ${p.name} (${p.url})`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await scanPageWcag21AA(page, p.url, p.name, false);
+    });
+  }
 });

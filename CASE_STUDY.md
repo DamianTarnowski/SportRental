@@ -10,7 +10,7 @@
 |---------|---------|
 | **Stack technologiczny** | .NET 11, Blazor Web App (`InteractiveAuto` + `InteractiveServer` + SSR), EF Core 10.0.15, PostgreSQL 17+ |
 | **Liczba projektów w solucji** | 6 projektów (`Admin`, `Client`, `Infrastructure`, `Shared` + 2 projekty testowe) |
-| **Testy automatyczne** | 912+ testów w bramce Kombajn (`730` Admin/Postgres + `120` Client + `62` Playwright E2E/WCAG AA) |
+| **Testy automatyczne** | 945+ testów w bramce Kombajn (`735` Admin/Postgres + `126` Client + `84` Playwright E2E/WCAG AA) |
 | **Linie kodu** | ~50,000+ LOC |
 | **Status** | Production Ready |
 
@@ -66,12 +66,12 @@ Zaprojektowałem i zaimplementowałem pełnoprawną platformę SaaS z:
 │  • HoldService (Reservations)    │                              │
 └─────────────────────────────────────────────────────────────────┘
                               │
-                              │ Entity Framework Core 9.0.9 (on .NET 10 runtime)
+                              │ Entity Framework Core 10.0.15 (on .NET 11 runtime)
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                         DATA LAYER                              │
 ├─────────────────────────────────────────────────────────────────┤
-│                      PostgreSQL 14+                             │
+│                      PostgreSQL 17+                             │
 │  • Multi-tenant Query Filters                                   │
 │  • 20+ encji domenowych                                         │
 │  • Indeksy na tenant + timestamp                                │
@@ -108,9 +108,9 @@ SportRentalHybrid.sln
 ├── SportRental.Shared/          # Współdzielone kontrakty DTO, metadane prawne i komponenty Razor
 │
 └── Tests & Quality Gate/
-    ├── SportRental.Admin.Tests/     # 730+ testów xUnit (prawdziwy PostgreSQL 17, API, Ziarno, Kombajn)
-    ├── SportRental.Client.Tests/    # 120 testów bUnit i kontraktów UI
-    └── tests/e2e/                   # 62 specyfikacje Playwright + axe-core WCAG 2.1 AA (kombajn.toml)
+    ├── SportRental.Admin.Tests/     # 735+ testów xUnit (prawdziwy PostgreSQL 17, API, Ziarno, Kombajn)
+    ├── SportRental.Client.Tests/    # 126 testów bUnit i kontraktów UI
+    └── tests/e2e/                   # 84 specyfikacje Playwright + axe-core WCAG 2.1 AA (kombajn.toml)
 ```
 
 ---
@@ -153,8 +153,8 @@ Wybrałem architekturę hybrydową:
 
 | Komponent | Technologia | Uzasadnienie |
 |-----------|-------------|--------------|
-| **Admin Panel** | Blazor Server | Bezpośredni dostęp do bazy, brak opóźnień WASM, autentykacja Identity |
-| **Public Client** | Blazor WASM | Publikowany bundled pod `/_client/` wewnątrz App Service SportRental.Admin (target MSBuild `PublishClientWasmIntoAdmin`); hosting Azure Static Web Apps jest legacy |
+| **Admin Panel** | Blazor Web App (`InteractiveServer`) | Bezpośredni dostęp do bazy, brak opóźnień WASM, autentykacja Identity |
+| **Public Client** | Blazor Web App (`InteractiveAuto` + Static SSR) | Natywne renderowanie Server + WebAssembly w jednym hoście `SportRental.Admin` (zachowane bezpieczne przekierowania ze starych ścieżek `/_client/*`) |
 | **Shared Library** | Razor Class Library | Współdzielenie DTOs, komponentów, serwisów HTTP |
 
 ### 3. Azure Key Vault dla Sekretów
@@ -860,7 +860,7 @@ app.MapGet("/c/{shortId}", async (string shortId, IDbContextFactory<ApplicationD
 
 **Zastosowania:**
 - SMS do klienta: *"Twoja umowa: sportrental.pl/c/ABC12345"*
-- Kod QR na wydrukowanej umowie
+- Kod kreskowy Code 128 na wydrukowanej umowie
 - Łatwe udostępnianie linku
 
 ---
@@ -965,8 +965,8 @@ app.MapGet("/api/products", async (
 1. **Kompletne rozwiązanie SaaS** - od frontendu po deployment
 2. **Skalowalna architektura** - multi-tenant, przygotowana na microservices
 3. **Enterprise-grade security** - Azure Key Vault, zero secrets w kodzie
-4. **Production-ready** - ~315 testów, dokumentacja
-5. **Modern tech stack** - .NET 10, Blazor, TailwindCSS
+4. **Production-ready** - 945+ testów automatycznych w bramce Kombajn, pełna dokumentacja
+5. **Modern tech stack** - .NET 11, Blazor Web App (`InteractiveAuto`), MudBlazor 8.15, TailwindCSS
 
 ### Umiejętności Zademonstrowane
 

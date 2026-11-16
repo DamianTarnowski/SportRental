@@ -12,13 +12,13 @@ Kompletny przewodnik po strategii testów bez mockowania bazy danych, testach ko
 
 ---
 
-## Przegląd zestawów testowych (`912` wymaganych przypadków w bramce)
+## Przegląd zestawów testowych (`945` wymaganych przypadków w bramce)
 
 | Zestaw | Lokalizacja | Katalog wymaganych przypadków | Zakres |
 |---|---|---|---|
-| **Client (bUnit + kontrakty)** | `SportRental.Client.Tests` | `scripts/qa/client-required.txt` (`120`) | Komponenty `InteractiveAuto`, suwaki ocen, koszyk, nawigacja, regresja Design Systemu v2, walidatory po stronie klienta. |
-| **Admin / API / Postgres** | `SportRental.Admin.Tests` | `scripts/qa/admin-required.txt` (`730`) | Izolacja `RequireTenant`, współbieżne blokady i `40001`, `RentalLifecycleService` (wydanie, zwrot, usuwanie ze zwrotem sald voucherów/rabatów i Google Calendar, zwrot Stripe poza blokadą DB), atomowa i idempotentna numeracja faktur VAT (`IX_Invoices_TenantId_RentalId` + `ON CONFLICT`), szyfrowanie i ochrona demo OAuth, prywatne PDF i podpisane URL-e, `ForwardedHeaders`, `DashboardMetricsService` i `TenantReportsService` (`Europe/Warsaw`), integracja `Ziarno` + `Kombajn`, wysyłka SMTP na serwerze pętli zwrotnej. |
-| **Playwright E2E + WCAG AA** | `tests/e2e` | `scripts/qa/e2e-required.txt` (`62`) | Pełny przepływ od utworzenia wypożyczalni demo (`/Account/Demo`), wydania i zwrotu sprzętu, faktury, kodów rabatowych, kart podarunkowych, cennika i raportów, po publiczny marketplace, mapę offline, tryb ciemny, widoki mobilne (`iPhone 14` — `0` poziomego overflow) oraz ścisły audyt dostępności `@axe-core/playwright` (WCAG 2.1 A/AA). |
+| **Client (bUnit + kontrakty)** | `SportRental.Client.Tests` | `scripts/qa/client-required.txt` (`126`) | Komponenty `InteractiveAuto`, przełącznik motywu (`ClientThemeService`), suwaki ocen, koszyk, nawigacja, filtry statusów wypożyczeń, autouzupełnianie kontaktu, regresja Design Systemu v2 i dostępności WCAG AA. |
+| **Admin / API / Postgres** | `SportRental.Admin.Tests` | `scripts/qa/admin-required.txt` (`735`) | Izolacja `RequireTenant`, współbieżne blokady i `40001`, `RentalLifecycleService` (wydanie, zwrot, usuwanie ze zwrotem sald voucherów/rabatów i Google Calendar, zwrot Stripe poza blokadą DB), atomowa i idempotentna numeracja faktur VAT (`IX_Invoices_TenantId_RentalId` + `ON CONFLICT`), idempotentny seed ról Identity i walidacja ankiet `/ankieta/{id}`, rozdział `UseExceptionHandler` (`/Error` HTML vs `/api/*` `ProblemDetails`), szyfrowanie i ochrona demo OAuth, prywatne PDF i podpisane URL-e, `ForwardedHeaders`, `DashboardMetricsService` i `TenantReportsService` (`Europe/Warsaw`), integracja `Ziarno` + `Kombajn`, wysyłka SMTP na serwerze pętli zwrotnej. |
+| **Playwright E2E + WCAG AA** | `tests/e2e` | `scripts/qa/e2e-required.txt` (`84`) | Pełny przepływ od utworzenia wypożyczalni demo (`/Account/Demo`), wydania i zwrotu sprzętu, faktury, kodów rabatowych, kart podarunkowych, cennika i raportów, po pełną ścieżkę zakupową prawdziwego klienta w marketplace, mapę offline, tryb ciemny z przełącznikiem motywu klienta, widoki mobilne (`iPhone 14` — `0` poziomego overflow) oraz ścisły audyt dostępności `@axe-core/playwright` (WCAG 2.1 A/AA). |
 
 ---
 

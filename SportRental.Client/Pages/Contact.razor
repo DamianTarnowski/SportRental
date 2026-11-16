@@ -1,12 +1,14 @@
 @page "/contact"
 @rendermode InteractiveAuto
+@using Microsoft.Extensions.DependencyInjection
 @inject IApiService ApiService
 @inject TenantService TenantService
+@inject IServiceProvider Services
 
 <PageTitle>Kontakt — RentSpot</PageTitle>
 <ClientMudProviders />
 
-<div class="min-h-[calc(100vh-7rem)] bg-gray-50">
+<div class="contact-page min-h-[calc(100vh-7rem)] bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         <div class="rounded-2xl p-8 text-center shadow-sm" style="background:linear-gradient(135deg,#1B2350 0%,#242E66 100%);">
             <h1 class="mb-2" style="font-size:clamp(1.6rem,3vw,2.25rem);font-weight:800;color:#FFFFFF;line-height:1.2;">Skontaktuj się z wypożyczalnią</h1>
@@ -16,8 +18,8 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 h-fit">
-                <h2 class="mb-6" style="font-size:1.375rem;font-weight:700;color:#0F172A;">Dane wypożyczalni</h2>
+            <div class="contact-card bg-white rounded-2xl border border-gray-200 shadow-sm p-8 h-fit">
+                <h2 class="contact-card-title mb-6" style="font-size:1.375rem;font-weight:700;">Dane wypożyczalni</h2>
 
                 @if (_isLoadingLocations)
                 {
@@ -25,7 +27,7 @@
                 }
                 else if (_selectedLocation is null)
                 {
-                    <div class="rounded-lg bg-gray-50 border border-gray-200 p-4 text-gray-600">
+                    <div class="contact-empty-hint rounded-lg bg-gray-50 border border-gray-200 p-4 text-gray-600">
                         Wybierz wypożyczalnię w formularzu, aby zobaczyć jej dane kontaktowe.
                     </div>
                 }
@@ -42,7 +44,7 @@
                             <div>
                                 <p class="text-sm text-gray-500">Telefon</p>
                                 <a href="@($"tel:{_selectedLocation.PhoneNumber}")"
-                                   style="color:#BC3138;font-weight:600;">
+                                   class="contact-accent-link">
                                     @_selectedLocation.PhoneNumber
                                 </a>
                             </div>
@@ -53,7 +55,7 @@
                             <div>
                                 <p class="text-sm text-gray-500">Email</p>
                                 <a href="@($"mailto:{_selectedLocation.Email}")"
-                                   style="color:#BC3138;font-weight:600;">
+                                   class="contact-accent-link">
                                     @_selectedLocation.Email
                                 </a>
                             </div>
@@ -86,12 +88,12 @@
                 }
             </div>
 
-            <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-8">
-                <h2 class="mb-6" style="font-size:1.375rem;font-weight:700;color:#0F172A;">Wyślij wiadomość</h2>
+            <div class="contact-card bg-white rounded-2xl border border-gray-200 shadow-sm p-8">
+                <h2 class="contact-card-title mb-6" style="font-size:1.375rem;font-weight:700;">Wyślij wiadomość</h2>
 
                 @if (_locationsError is not null)
                 {
-                    <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg mb-4">
+                    <div class="contact-alert-error bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg mb-4">
                         @_locationsError
                     </div>
                 }
@@ -104,7 +106,7 @@
                             <label for="tenant" class="block text-sm font-medium text-gray-700 mb-1">Wypożyczalnia *</label>
                             <InputSelect id="tenant" @bind-Value="_formModel.TenantId"
                                          disabled="@_isLoadingLocations"
-                                         class="w-full rounded-lg border border-gray-300 px-4 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                         class="contact-input w-full rounded-lg border border-gray-300 px-4 py-2.5 bg-white">
                                 <option value="@Guid.Empty">Wybierz wypożyczalnię</option>
                                 @foreach (var location in _locations)
                                 {
@@ -117,7 +119,7 @@
                         <div>
                             <label for="name" class="block text-sm font-medium text-gray-700 mb-1">Imię i nazwisko *</label>
                             <InputText id="name" @bind-Value="_formModel.Name"
-                                       class="w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                       class="contact-input w-full rounded-lg border border-gray-300 px-4 py-2.5"
                                        autocomplete="name" />
                             <ValidationMessage For="@(() => _formModel.Name)" class="text-red-600 text-sm mt-1" />
                         </div>
@@ -125,7 +127,7 @@
                         <div>
                             <label for="email" class="block text-sm font-medium text-gray-700 mb-1">Email *</label>
                             <InputText id="email" @bind-Value="_formModel.Email" type="email"
-                                       class="w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                       class="contact-input w-full rounded-lg border border-gray-300 px-4 py-2.5"
                                        autocomplete="email" />
                             <ValidationMessage For="@(() => _formModel.Email)" class="text-red-600 text-sm mt-1" />
                         </div>
@@ -133,7 +135,7 @@
                         <div>
                             <label for="phone" class="block text-sm font-medium text-gray-700 mb-1">Telefon</label>
                             <InputText id="phone" @bind-Value="_formModel.Phone" type="tel"
-                                       class="w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                       class="contact-input w-full rounded-lg border border-gray-300 px-4 py-2.5"
                                        autocomplete="tel" />
                             <ValidationMessage For="@(() => _formModel.Phone)" class="text-red-600 text-sm mt-1" />
                         </div>
@@ -141,27 +143,27 @@
                         <div>
                             <label for="subject" class="block text-sm font-medium text-gray-700 mb-1">Temat *</label>
                             <InputText id="subject" @bind-Value="_formModel.Subject"
-                                       class="w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                       class="contact-input w-full rounded-lg border border-gray-300 px-4 py-2.5" />
                             <ValidationMessage For="@(() => _formModel.Subject)" class="text-red-600 text-sm mt-1" />
                         </div>
 
                         <div>
                             <label for="message" class="block text-sm font-medium text-gray-700 mb-1">Wiadomość *</label>
                             <InputTextArea id="message" @bind-Value="_formModel.Message" rows="7"
-                                           class="w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                           class="contact-input w-full rounded-lg border border-gray-300 px-4 py-2.5" />
                             <ValidationMessage For="@(() => _formModel.Message)" class="text-red-600 text-sm mt-1" />
                         </div>
 
                         <button type="submit"
                                 disabled="@(_isSubmitting || _isLoadingLocations || _locations.Count == 0)"
-                                class="w-full disabled:opacity-60 text-white font-semibold py-3 px-6 rounded-lg transition shadow-sm"
-                                style="background:#BC3138;">
+                                class="contact-submit-btn w-full disabled:opacity-60 font-semibold py-3 px-6 rounded-lg transition shadow-sm"
+                                style="background:#C83645;color:#FFFFFF;">
                             @(_isSubmitting ? "Wysyłanie..." : "Wyślij wiadomość")
                         </button>
 
                         @if (_submitSuccess)
                         {
-                            <div class="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-lg flex items-center gap-2"
+                            <div class="contact-alert-success bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-lg flex items-center gap-2"
                                  role="status">
                                 <Icon Name="check" Size="20" />
                                 <span>Wiadomość została przyjęta. Obsługa wypożyczalni odpowie na podany adres email.</span>
@@ -170,7 +172,7 @@
 
                         @if (_submitError is not null)
                         {
-                            <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg" role="alert">
+                            <div class="contact-alert-error bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg" role="alert">
                                 @_submitError
                             </div>
                         }
@@ -229,6 +231,27 @@
             {
                 _formModel.Subject =
                     $"Pytanie o rezerwację {rentalId.ToString("N")[..8].ToUpperInvariant()}";
+            }
+
+            var customerSession = Services.GetService<ICustomerSessionService>();
+            if (customerSession is not null)
+            {
+                var customer = await customerSession.GetCustomerAsync();
+                if (customer is not null)
+                {
+                    if (string.IsNullOrWhiteSpace(_formModel.Name) && !string.IsNullOrWhiteSpace(customer.FullName))
+                    {
+                        _formModel.Name = customer.FullName;
+                    }
+                    if (string.IsNullOrWhiteSpace(_formModel.Email) && !string.IsNullOrWhiteSpace(customer.Email))
+                    {
+                        _formModel.Email = customer.Email;
+                    }
+                    if (string.IsNullOrWhiteSpace(_formModel.Phone) && !string.IsNullOrWhiteSpace(customer.PhoneNumber))
+                    {
+                        _formModel.Phone = customer.PhoneNumber;
+                    }
+                }
             }
 
             if (_locations.Count == 0)

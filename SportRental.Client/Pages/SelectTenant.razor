@@ -8,7 +8,7 @@
 <PageTitle>Wybierz wypożyczalnię</PageTitle>
 <ClientMudProviders />
 
-<div class="min-h-[calc(100vh-7rem)] bg-gray-50">
+<div class="select-tenant-page min-h-[calc(100vh-7rem)] bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         <div class="rounded-2xl shadow-sm text-center p-8" style="background:linear-gradient(135deg,#1B2350 0%,#242E66 100%);">
             <div class="inline-flex items-center justify-center gap-3 mb-2">
@@ -25,16 +25,16 @@
 
         @if (isLoading)
         {
-            <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 text-center">
+            <div class="select-tenant-state-card bg-white rounded-2xl border border-gray-200 shadow-sm p-8 text-center">
                 <div class="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto mb-4" style="border-bottom-color:#C83645;"></div>
                 <p class="text-gray-600">Ładowanie wypożyczalni...</p>
             </div>
         }
         else if (!string.IsNullOrWhiteSpace(loadError))
         {
-            <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 text-center">
+            <div class="select-tenant-state-card bg-white rounded-2xl border border-gray-200 shadow-sm p-8 text-center">
                 <div class="mb-4 text-gray-700" style="display:flex;justify-content:center;"><Icon Name="map" Size="48" /></div>
-                <h2 class="mb-2" style="font-size:1.375rem;font-weight:700;color:#0F172A;">Nie udało się pobrać wypożyczalni</h2>
+                <h2 class="select-tenant-title mb-2" style="font-size:1.375rem;font-weight:700;">Nie udało się pobrać wypożyczalni</h2>
                 <p class="text-gray-600">@loadError</p>
                 <button class="mt-4 text-white font-semibold py-2 px-6 rounded-lg transition hover:opacity-90" style="background:#C83645;" @onclick="LoadTenantsAsync">
                     Spróbuj ponownie
@@ -43,9 +43,9 @@
         }
         else if (tenants.Count == 0)
         {
-            <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 text-center">
+            <div class="select-tenant-state-card bg-white rounded-2xl border border-gray-200 shadow-sm p-8 text-center">
                 <div class="mb-4 text-gray-700" style="display:flex;justify-content:center;"><Icon Name="map" Size="48" /></div>
-                <h2 class="mb-2" style="font-size:1.375rem;font-weight:700;color:#0F172A;">Brak dostępnych wypożyczalni</h2>
+                <h2 class="select-tenant-title mb-2" style="font-size:1.375rem;font-weight:700;">Brak dostępnych wypożyczalni</h2>
                 <p class="text-gray-600">W tej chwili żadna wypożyczalnia nie publikuje oferty.</p>
             </div>
         }
@@ -54,7 +54,7 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 @foreach (var tenant in tenants)
                 {
-                    <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden transform transition hover:scale-105 cursor-pointer"
+                    <div class="select-tenant-card bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden transform transition hover:-translate-y-1 hover:shadow-lg cursor-pointer"
                          @onclick="@(() => SelectTenantAsync(tenant))">
                         <div class="h-32 flex items-center justify-center"
                              style="@GetTenantGradient(tenant)">
@@ -69,8 +69,8 @@
                         </div>
                         
                         <div class="p-6">
-                            <h3 class="mb-3" style="font-size:1.25rem;font-weight:700;color:#0F172A;">@tenant.Name</h3>
-                            <button class="w-full hover:opacity-90 text-white font-semibold py-2 px-4 rounded-lg transition inline-flex items-center justify-center gap-1" style="background:#C83645;">
+                            <h3 class="select-tenant-title mb-3" style="font-size:1.25rem;font-weight:700;">@tenant.Name</h3>
+                            <button class="w-full hover:opacity-90 text-white font-semibold py-2.5 px-4 rounded-lg transition inline-flex items-center justify-center gap-1" style="background:#C83645;">
                                 Wybierz <Icon Name="chevron-right" Size="20" />
                             </button>
                         </div>

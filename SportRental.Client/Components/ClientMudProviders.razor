@@ -1,4 +1,9 @@
-<MudThemeProvider Theme="ClientMudTheme.Default" />
+@using Microsoft.Extensions.DependencyInjection
+@using SportRental.Client.Services
+@implements IDisposable
+@inject IServiceProvider Services
+
+<MudThemeProvider Theme="ClientMudTheme.Default" IsDarkMode="@_isDarkMode" />
 <span data-sr-interactive="@(IsInteractiveSafe() ? "true" : "false")" data-sr-renderer="@GetRendererNameSafe()" hidden></span>
 @if (GetRendererNameSafe() == "WebAssembly")
 {
@@ -12,6 +17,47 @@
 }
 
 @code {
+    private ClientThemeService? _theme;
+    private bool _isDarkMode;
+
+    protected override void OnInitialized()
+    {
+        _theme = Services.GetService<ClientThemeService>();
+        if (_theme is not null)
+        {
+            _isDarkMode = _theme.IsDarkMode;
+            _theme.OnChanged += HandleThemeChanged;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _theme is not null && IsInteractiveSafe())
+        {
+            var js = Services.GetService<IJSRuntime>();
+            if (js is not null)
+            {
+                await _theme.InitializeAsync(js);
+                if (_isDarkMode != _theme.IsDarkMode)
+                {
+                    _isDarkMode = _theme.IsDarkMode;
+                    StateHasChanged();
+                }
+            }
+        }
+    }
+
+    private void HandleThemeChanged()
+    {
+        if (_theme is null)
+        {
+            return;
+        }
+
+        _isDarkMode = _theme.IsDarkMode;
+        InvokeAsync(StateHasChanged);
+    }
+
     private bool ShouldRenderProviders() =>
         GetRendererNameSafe() is "Static" or "Server" or "WebAssembly";
 
@@ -36,6 +82,14 @@
         catch
         {
             return "Test";
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_theme is not null)
+        {
+            _theme.OnChanged -= HandleThemeChanged;
         }
     }
 }

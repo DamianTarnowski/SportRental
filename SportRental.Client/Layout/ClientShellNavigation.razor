@@ -1,4 +1,5 @@
 @rendermode InteractiveAuto
+@using Microsoft.Extensions.DependencyInjection
 @using SportRental.Shared.Models
 @using SportRental.Shared.Services
 @using SportRental.Client.Services
@@ -8,6 +9,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject AuthService AuthService
 @inject IConfiguration Configuration
+@inject IServiceProvider Services
 @implements IDisposable
 
 <!-- =============================================
@@ -49,9 +51,29 @@
 
         <!-- Header Actions -->
         <div class="sr-header-actions">
+            <!-- Theme Toggle Button -->
+            <button type="button"
+                    class="sr-header-btn sr-theme-toggle"
+                    @onclick="ToggleThemeAsync"
+                    aria-label="Przełącz motyw"
+                    title="@(_isDarkMode ? "Przełącz na motyw jasny" : "Przełącz na motyw ciemny")">
+                @if (_isDarkMode)
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2.25a.75.75 0 0 1 .75.75v2.25a.75.75 0 0 1-1.5 0V3a.75.75 0 0 1 .75-.75ZM7.5 12a4.5 4.5 0 1 1 9 0 4.5 4.5 0 0 1-9 0ZM18.894 6.166a.75.75 0 0 0-1.06-1.06l-1.591 1.59a.75.75 0 1 0 1.06 1.061l1.591-1.59ZM21.75 12a.75.75 0 0 1-.75.75h-2.25a.75.75 0 0 1 0-1.5H21a.75.75 0 0 1 .75.75ZM17.834 18.894a.75.75 0 0 0 1.06-1.06l-1.59-1.591a.75.75 0 1 0-1.061 1.06l1.59 1.591ZM12 18a.75.75 0 0 1 .75.75V21a.75.75 0 0 1-1.5 0v-2.25A.75.75 0 0 1 12 18ZM7.758 17.303a.75.75 0 0 0-1.061-1.06l-1.591 1.59a.75.75 0 0 0 1.06 1.061l1.591-1.59ZM6 12a.75.75 0 0 1-.75.75H3a.75.75 0 0 1 0-1.5h2.25A.75.75 0 0 1 6 12ZM6.697 7.757a.75.75 0 0 0 1.06-1.06l-1.59-1.591a.75.75 0 0 0-1.061 1.06l1.59 1.591Z" />
+                    </svg>
+                }
+                else
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M9.528 1.718a.75.75 0 0 1 .162.819A8.97 8.97 0 0 0 9 6a9 9 0 0 0 9 9 8.97 8.97 0 0 0 3.463-.69.75.75 0 0 1 .981.98 10.503 10.503 0 0 1-9.694 6.46c-5.799 0-10.5-4.7-10.5-10.5 0-4.368 2.667-8.112 6.46-9.694a.75.75 0 0 1 .818.162Z" clip-rule="evenodd" />
+                    </svg>
+                }
+            </button>
+
             <!-- Cart Button -->
             <a href="cart" class="sr-header-btn" aria-label="Koszyk">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M2.25 3a.75.75 0 0 0 0 1.5h1.386c.2 0 .374.133.428.326l2.201 7.705A2.25 2.25 0 0 0 8.45 13.5H17.25a2.25 2.25 0 0 0 2.154-1.59l1.563-5.26A.75.75 0 0 0 20.25 5.25H6.654l-.36-1.26A1.875 1.875 0 0 0 3.636 3H2.25Z" />
                     <path d="M9 21a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm9 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
                 </svg>
@@ -65,41 +87,48 @@
             @if (_isAuthenticated)
             {
                 <div class="sr-user-menu">
-                    <button class="sr-header-user" @onclick="ToggleUserMenu" @onclick:stopPropagation="true">
-                        <div class="sr-user-avatar">
+                    <button type="button"
+                            class="sr-header-user"
+                            aria-label="@($"Menu konta {_userEmail ?? "użytkownika"}")"
+                            aria-haspopup="menu"
+                            aria-expanded="@(_userMenuOpen ? "true" : "false")"
+                            @onclick="ToggleUserMenu"
+                            @onclick:stopPropagation="true">
+                        <div class="sr-user-avatar" aria-hidden="true">
                             @(_userEmail?.Substring(0, 1).ToUpper() ?? "U")
                         </div>
                         <span class="sr-user-name">@_userEmail</span>
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 16px; height: 16px;">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 16px; height: 16px;" aria-hidden="true">
                             <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
                         </svg>
                     </button>
                     @if (_userMenuOpen)
                     {
-                        <div class="sr-user-dropdown">
+                        <div class="sr-user-backdrop" @onclick="CloseUserMenu" aria-hidden="true"></div>
+                        <div class="sr-user-dropdown" role="menu">
                             @if (_isOwnerOrAdmin)
                             {
-                                <a href="@OwnerPanelUrl" rel="external" class="sr-dropdown-item">
+                                <a href="@OwnerPanelUrl" rel="external" class="sr-dropdown-item" role="menuitem" @onclick="CloseUserMenu">
                                     <Icon Name="briefcase" Size="18" />
                                     Panel właściciela
                                 </a>
                                 <div class="sr-dropdown-divider"></div>
                             }
-                            <a href="profile" class="sr-dropdown-item">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 18px; height: 18px;">
+                            <a href="profile" class="sr-dropdown-item" role="menuitem" @onclick="CloseUserMenu">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 18px; height: 18px;" aria-hidden="true">
                                     <path d="M10 8a3 3 0 100-6 3 3 0 000 6zM3.465 14.493a1.23 1.23 0 00.41 1.412A9.957 9.957 0 0010 18c2.31 0 4.438-.784 6.131-2.1.43-.333.604-.903.408-1.41a7.002 7.002 0 00-13.074.003z" />
                                 </svg>
                                 Mój profil
                             </a>
-                            <a href="my-rentals" class="sr-dropdown-item">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 18px; height: 18px;">
+                            <a href="my-rentals" class="sr-dropdown-item" role="menuitem" @onclick="CloseUserMenu">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 18px; height: 18px;" aria-hidden="true">
                                     <path fill-rule="evenodd" d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V4a2 2 0 00-2-2H6zm1 2a1 1 0 000 2h6a1 1 0 100-2H7zm6 7a1 1 0 011 1v3a1 1 0 11-2 0v-3a1 1 0 011-1zm-3 3a1 1 0 100 2h.01a1 1 0 100-2H10zm-4 1a1 1 0 011-1h.01a1 1 0 110 2H7a1 1 0 01-1-1zm1-4a1 1 0 100 2h.01a1 1 0 100-2H7zm2 1a1 1 0 011-1h.01a1 1 0 110 2H10a1 1 0 01-1-1zm4-4a1 1 0 100 2h.01a1 1 0 100-2H13zM9 9a1 1 0 011-1h.01a1 1 0 110 2H10a1 1 0 01-1-1zM7 8a1 1 0 000 2h.01a1 1 0 000-2H7z" clip-rule="evenodd" />
                                 </svg>
                                 Moje wypożyczenia
                             </a>
                             <div class="sr-dropdown-divider"></div>
-                            <button class="sr-dropdown-item sr-dropdown-logout" @onclick="LogoutAsync">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 18px; height: 18px;">
+                            <button type="button" class="sr-dropdown-item sr-dropdown-logout" role="menuitem" @onclick="LogoutAsync">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 18px; height: 18px;" aria-hidden="true">
                                     <path fill-rule="evenodd" d="M3 4.25A2.25 2.25 0 015.25 2h5.5A2.25 2.25 0 0113 4.25v2a.75.75 0 01-1.5 0v-2a.75.75 0 00-.75-.75h-5.5a.75.75 0 00-.75.75v11.5c0 .414.336.75.75.75h5.5a.75.75 0 00.75-.75v-2a.75.75 0 011.5 0v2A2.25 2.25 0 0110.75 18h-5.5A2.25 2.25 0 013 15.75V4.25z" clip-rule="evenodd" />
                                     <path fill-rule="evenodd" d="M19 10a.75.75 0 00-.75-.75H8.704l1.048-.943a.75.75 0 10-1.004-1.114l-2.5 2.25a.75.75 0 000 1.114l2.5 2.25a.75.75 0 101.004-1.114l-1.048-.943h9.546A.75.75 0 0019 10z" clip-rule="evenodd" />
                                 </svg>
@@ -112,7 +141,7 @@
             else
             {
                 <a href="login" class="sr-header-login">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width: 18px; height: 18px;">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width: 18px; height: 18px;" aria-hidden="true">
                         <path fill-rule="evenodd" d="M12 2.25a4.5 4.5 0 0 0-4.5 4.5v.75a4.5 4.5 0 0 0 9 0v-.75A4.5 4.5 0 0 0 12 2.25ZM4.5 20.25a7.5 7.5 0 0 1 15 0v.75H4.5v-.75Z" clip-rule="evenodd" />
                     </svg>
                     Zaloguj
@@ -146,7 +175,7 @@
                 <div class="sr-logo-icon" style="color:#fff;font-weight:800;">R</div>
                 <div class="sr-logo-text">RentSpot<span>.</span></div>
             </a>
-            <button class="sr-drawer-close" @onclick="ToggleDrawer" aria-label="Zamknij menu">
+            <button type="button" class="sr-drawer-close" @onclick="ToggleDrawer" aria-label="Zamknij menu">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width: 24px; height: 24px;">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                 </svg>
@@ -168,8 +197,10 @@
     private bool _userMenuOpen;
     private bool _isAuthenticated;
     private bool _isOwnerOrAdmin;
+    private bool _isDarkMode;
     private string? _userEmail;
     private Cart _cart = new();
+    private ClientThemeService? _theme;
 
     private string ApiBaseUrl =>
         ApiBaseUrlResolver.Resolve(Navigation.BaseUri, Configuration["Api:BaseUrl"]);
@@ -178,6 +209,11 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _theme = Services.GetService<ClientThemeService>() ?? new ClientThemeService();
+        _isDarkMode = _theme.IsDarkMode;
+        _theme.OnChanged += OnThemeChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+
         _cart = CartService.GetCart();
         CartService.CartChanged += OnCartChanged;
         await UpdateAuthState();
@@ -190,7 +226,51 @@
         {
             await CartService.EnsureLoadedAsync();
             _cart = CartService.GetCart();
+
+            var js = Services.GetService<IJSRuntime>();
+            if (js is not null && _theme is not null && IsInteractiveSafe())
+            {
+                await _theme.InitializeAsync(js);
+                _isDarkMode = _theme.IsDarkMode;
+            }
+
             StateHasChanged();
+        }
+    }
+
+    private async Task ToggleThemeAsync()
+    {
+        if (_theme is null)
+        {
+            return;
+        }
+
+        var js = Services.GetService<IJSRuntime>();
+        if (js is not null)
+        {
+            await _theme.ToggleAsync(js);
+            _isDarkMode = _theme.IsDarkMode;
+        }
+    }
+
+    private void OnThemeChanged()
+    {
+        if (_theme is null)
+        {
+            return;
+        }
+
+        _isDarkMode = _theme.IsDarkMode;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (_userMenuOpen || _drawerOpen)
+        {
+            _userMenuOpen = false;
+            _drawerOpen = false;
+            InvokeAsync(StateHasChanged);
         }
     }
 
@@ -233,6 +313,7 @@
 
     private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
     private void ToggleUserMenu() => _userMenuOpen = !_userMenuOpen;
+    private void CloseUserMenu() => _userMenuOpen = false;
 
     private bool IsInteractiveSafe()
     {
@@ -255,6 +336,11 @@
 
     public void Dispose()
     {
+        if (_theme is not null)
+        {
+            _theme.OnChanged -= OnThemeChanged;
+        }
+        Navigation.LocationChanged -= OnLocationChanged;
         CartService.CartChanged -= OnCartChanged;
         AuthStateProvider.AuthenticationStateChanged -= OnAuthStateChanged;
     }

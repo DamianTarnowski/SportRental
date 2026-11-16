@@ -60,6 +60,40 @@
         }
         else
         {
+            <div class="rentals-filter-bar rentals-filter-bar-mobile" role="group" aria-label="Filtruj wypożyczenia według statusu">
+                <button type="button"
+                        class="rentals-filter-chip @(_statusFilter == "all" ? "active" : "")"
+                        aria-pressed="@(_statusFilter == "all" ? "true" : "false")"
+                        @onclick='@(() => _statusFilter = "all")'>
+                    Wszystkie (@_rentals.Count)
+                </button>
+                <button type="button"
+                        class="rentals-filter-chip @(_statusFilter == "active" ? "active" : "")"
+                        aria-pressed="@(_statusFilter == "active" ? "true" : "false")"
+                        @onclick='@(() => _statusFilter = "active")'>
+                    Aktywne (@CountByFilter("active"))
+                </button>
+                <button type="button"
+                        class="rentals-filter-chip @(_statusFilter == "completed" ? "active" : "")"
+                        aria-pressed="@(_statusFilter == "completed" ? "true" : "false")"
+                        @onclick='@(() => _statusFilter = "completed")'>
+                    Zakończone (@CountByFilter("completed"))
+                </button>
+                <button type="button"
+                        class="rentals-filter-chip @(_statusFilter == "cancelled" ? "active" : "")"
+                        aria-pressed="@(_statusFilter == "cancelled" ? "true" : "false")"
+                        @onclick='@(() => _statusFilter = "cancelled")'>
+                    Anulowane (@CountByFilter("cancelled"))
+                </button>
+            </div>
+            @if (!RentalOrders.Any())
+            {
+                <div class="rentals-mobile-empty">
+                    <h3>Brak wypożyczeń w wybranym filtrze</h3>
+                    <p>Zmień filtr statusu, aby zobaczyć pozostałe rezerwacje.</p>
+                    <button type="button" class="rentals-mobile-cta" @onclick='@(() => _statusFilter = "all")'>Pokaż wszystkie</button>
+                </div>
+            }
             <div class="rentals-mobile-list">
                 @foreach (var order in RentalOrders)
                 {
@@ -204,7 +238,7 @@ else
         {
             <div class="flex items-center justify-center py-20">
                 <div class="text-center">
-                    <div class="w-16 h-16 border-4 border-pink-200 border-t-pink-500 rounded-full animate-spin mx-auto mb-4"></div>
+                    <div class="w-16 h-16 border-4 rounded-full animate-spin mx-auto mb-4" style="border-color: rgba(200,54,69,0.2); border-top-color: #C83645;"></div>
                     <p class="text-gray-600">Ładowanie wypożyczeń...</p>
                 </div>
             </div>
@@ -233,6 +267,43 @@ else
         }
         else
         {
+            <div class="rentals-filter-bar" role="group" aria-label="Filtruj wypożyczenia według statusu">
+                <button type="button"
+                        class="rentals-filter-chip @(_statusFilter == "all" ? "active" : "")"
+                        aria-pressed="@(_statusFilter == "all" ? "true" : "false")"
+                        @onclick='@(() => _statusFilter = "all")'>
+                    Wszystkie (@_rentals.Count)
+                </button>
+                <button type="button"
+                        class="rentals-filter-chip @(_statusFilter == "active" ? "active" : "")"
+                        aria-pressed="@(_statusFilter == "active" ? "true" : "false")"
+                        @onclick='@(() => _statusFilter = "active")'>
+                    Aktywne i nadchodzące (@CountByFilter("active"))
+                </button>
+                <button type="button"
+                        class="rentals-filter-chip @(_statusFilter == "completed" ? "active" : "")"
+                        aria-pressed="@(_statusFilter == "completed" ? "true" : "false")"
+                        @onclick='@(() => _statusFilter = "completed")'>
+                    Zakończone (@CountByFilter("completed"))
+                </button>
+                <button type="button"
+                        class="rentals-filter-chip @(_statusFilter == "cancelled" ? "active" : "")"
+                        aria-pressed="@(_statusFilter == "cancelled" ? "true" : "false")"
+                        @onclick='@(() => _statusFilter = "cancelled")'>
+                    Anulowane (@CountByFilter("cancelled"))
+                </button>
+            </div>
+
+            @if (!RentalOrders.Any())
+            {
+                <div class="rentals-empty">
+                    <h2 class="text-xl font-bold text-gray-800 mb-2">Brak wypożyczeń w wybranym filtrze</h2>
+                    <p class="text-gray-600 mb-4">Zmień filtr statusu, aby zobaczyć pozostałe rezerwacje.</p>
+                    <button type="button" class="rental-btn rental-btn-primary" @onclick='@(() => _statusFilter = "all")'>
+                        Pokaż wszystkie
+                    </button>
+                </div>
+            }
             <div class="space-y-4">
                 @foreach (var order in RentalOrders)
                 {
@@ -380,10 +451,12 @@ else
     private bool _isLoading = true;
     private List<MyRentalDto>? _rentals;
     private string? _loadError;
+    private string _statusFilter = "all";
     private bool _isMobile = false;
     private DotNetObjectReference<MyRentals>? _dotNetRef;
 
     private IReadOnlyList<RentalOrderView> RentalOrders => (_rentals ?? new List<MyRentalDto>())
+        .Where(rental => MatchesStatusFilter(rental, _statusFilter))
         .GroupBy(rental => rental.MarketplaceOrderId ?? rental.Id)
         .Select(group =>
         {
@@ -400,6 +473,26 @@ else
         })
         .OrderByDescending(order => order.Rentals.Max(rental => rental.StartDateUtc))
         .ToList();
+
+    private int CountByFilter(string filter) =>
+        (_rentals ?? new List<MyRentalDto>()).Count(rental => MatchesStatusFilter(rental, filter));
+
+    private static bool MatchesStatusFilter(MyRentalDto rental, string filter) => filter switch
+    {
+        "active" => !IsCancelledStatus(rental.Status) && !IsCompletedStatus(rental),
+        "completed" => IsCompletedStatus(rental),
+        "cancelled" => IsCancelledStatus(rental.Status),
+        _ => true
+    };
+
+    private static bool IsCompletedStatus(MyRentalDto rental) =>
+        rental.ReturnedAtUtc.HasValue ||
+        string.Equals(rental.Status, "Completed", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(rental.Status, "Returned", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsCancelledStatus(string? status) =>
+        string.Equals(status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(status, "Canceled", StringComparison.OrdinalIgnoreCase);
 
     protected override async Task OnInitializedAsync()
     {

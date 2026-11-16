@@ -20,11 +20,6 @@
     font-weight: 700;
 }
 
-:global([data-theme="dark"]) ::deep .map-product-count,
-:global(.mud-theme-dark) ::deep .map-product-count {
-    color: #FDA4AF;
-}
-
 .map-legend {
     position: absolute;
     bottom: 16px;
@@ -38,14 +33,6 @@
     z-index: 1000;
 }
 
-:global([data-theme="dark"]) .map-legend,
-:global(.mud-theme-dark) .map-legend {
-    background: rgba(15, 23, 42, 0.94);
-    color: #F8FAFC;
-    border-color: rgba(148, 163, 184, 0.24);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
-}
-
 ::deep .map-legend-title {
     display: block;
     font-weight: 600;
@@ -53,18 +40,8 @@
     color: #1E293B;
 }
 
-:global([data-theme="dark"]) ::deep .map-legend-title,
-:global(.mud-theme-dark) ::deep .map-legend-title {
-    color: #F8FAFC;
-}
-
 ::deep .map-legend-item {
     color: #334155;
-}
-
-:global([data-theme="dark"]) ::deep .map-legend-item,
-:global(.mud-theme-dark) ::deep .map-legend-item {
-    color: #E2E8F0;
 }
 
 .map-legend-user-pin {
@@ -73,11 +50,6 @@
     background: #1B2350;
     border-radius: 50% 50% 50% 0;
     transform: rotate(-45deg);
-}
-
-:global([data-theme="dark"]) .map-legend-user-pin,
-:global(.mud-theme-dark) .map-legend-user-pin {
-    background: #60A5FA;
 }
 
 ::deep .map-primary-action,
@@ -89,12 +61,6 @@
 ::deep .map-primary-outline {
     border-color: #8f2429 !important;
     color: #8f2429 !important;
-}
-
-:global([data-theme="dark"]) ::deep .map-primary-outline,
-:global(.mud-theme-dark) ::deep .map-primary-outline {
-    border-color: #FDA4AF !important;
-    color: #FDA4AF !important;
 }
 
 ::deep .map-primary-action .mud-button-label,

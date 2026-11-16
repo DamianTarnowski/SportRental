@@ -9,7 +9,7 @@
 .products-hero {
     position: relative;
     padding: 3rem 0;
-    background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #0f766e 100%);
+    background: linear-gradient(135deg, #1B2350 0%, #242E66 55%, #161D42 100%);
     background-size: 200% 200%;
     animation: gradient-shift 12s ease infinite;
     border-radius: 24px;

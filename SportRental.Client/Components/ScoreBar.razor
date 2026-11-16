@@ -5,6 +5,7 @@
     <MudProgressLinear Value="@(Value * 10)"
                        Max="100"
                        Color="@GetColor()"
+                       aria-label="@($"{Label}: {Value:0.0} na 10")"
                        Style="flex: 1; height: 8px;" />
     <MudText Typo="Typo.body2" Class="fw-bold" Style="min-width: 40px;">@Value.ToString("0.0")</MudText>
 </MudStack>

@@ -226,7 +226,9 @@
                             {
                                 <span class="product-mobile-card-category">@product.Category</span>
                             }
-                            <h2 class="product-mobile-card-name">@product.Name</h2>
+                            <h2 class="product-mobile-card-name">
+                                <a href="@($"products/{product.Id}")" class="product-card-title-link">@product.Name</a>
+                            </h2>
                             <div class="product-mobile-card-tenant">
                                 <span>@TenantDisplayName(product)</span>
                                 <span class="product-tenant-city">Odbiór: @product.GetPickupDisplayText()</span>
@@ -424,10 +426,54 @@ else
                                  Max="@maxPrice" />
             </MudItem>
             
-            <MudItem xs="12" md="3">
+            <MudItem xs="12" md="2" Class="d-flex align-center">
                 <MudSwitch @bind-Value="ShowOnlyAvailable" Color="Color.Success" Label="Tylko dostępne" />
             </MudItem>
         </MudGrid>
+
+        @if (HasActiveFilters())
+        {
+            <div class="products-active-filters" role="status" aria-label="Aktywne filtry katalogu">
+                <span class="products-active-filters-label">Aktywne filtry:</span>
+                @if (!string.IsNullOrWhiteSpace(searchText))
+                {
+                    <span class="products-active-pill">
+                        Szukaj: <strong>@searchText</strong>
+                    </span>
+                }
+                @if (!string.IsNullOrWhiteSpace(selectedCategory))
+                {
+                    <span class="products-active-pill">
+                        Kategoria: <strong>@selectedCategory</strong>
+                    </span>
+                }
+                @if (!string.IsNullOrWhiteSpace(selectedVoivodeship))
+                {
+                    <span class="products-active-pill">
+                        Województwo: <strong>@selectedVoivodeship</strong>
+                    </span>
+                }
+                @if (!string.IsNullOrWhiteSpace(selectedCity))
+                {
+                    <span class="products-active-pill">
+                        Miasto: <strong>@selectedCity</strong>
+                    </span>
+                }
+                @if (selectedTenantId.HasValue)
+                {
+                    <span class="products-active-pill">
+                        Wypożyczalnia: <strong>@SelectedTenantDisplayName</strong>
+                    </span>
+                }
+                @if (showOnlyAvailable)
+                {
+                    <span class="products-active-pill">Tylko dostępne</span>
+                }
+                <button type="button" class="products-active-clear" @onclick="ClearFilters">
+                    Wyczyść wszystkie ×
+                </button>
+            </div>
+        }
     </div>
 
     <!-- =============================================
@@ -533,7 +579,9 @@ else
                     
                     <!-- Content section -->
                     <div class="product-card-content">
-                        <h2 class="product-card-title">@product.Name</h2>
+                        <h2 class="product-card-title">
+                            <a href="@($"products/{product.Id}")" class="product-card-title-link">@product.Name</a>
+                        </h2>
 
                         <div class="product-card-tenant">
                             <span class="product-card-tenant-name">@TenantDisplayName(product)</span>

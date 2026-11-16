@@ -58,11 +58,36 @@
                 }
             } catch (e) { /* prywatność / starsze przeglądarki */ }
         };
-        (function () {
+        window.rsIsChecked = function (id) {
             try {
-                var dark = localStorage.getItem('rs-theme-dark') === '1';
-                window.rsApplyTheme(dark);
+                var el = document.getElementById(id);
+                return !!(el && el.checked);
+            } catch (e) {
+                return false;
+            }
+        };
+        window.rsGetTheme = function () {
+            try {
+                return localStorage.getItem('rs-theme-dark') === '1';
+            } catch (e) {
+                return false;
+            }
+        };
+        window.rsSetTheme = function (dark) {
+            try {
+                localStorage.setItem('rs-theme-dark', dark ? '1' : '0');
             } catch (e) { /* prywatność / starsze przeglądarki */ }
+            window.rsApplyTheme(!!dark);
+            return !!dark;
+        };
+        (function () {
+            var syncTheme = function () {
+                window.rsApplyTheme(window.rsGetTheme());
+            };
+            syncTheme();
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', syncTheme);
+            }
         })();
     </script>
     <script src="/js/browser-fetch.js"></script>
@@ -75,6 +100,15 @@
         <Routes />
     </div>
     <script src="_framework/blazor.web.js"></script>
+    <script>
+        if (window.Blazor && typeof window.Blazor.addEventListener === 'function') {
+            window.Blazor.addEventListener('enhancedload', function () {
+                if (typeof window.rsApplyTheme === 'function' && typeof window.rsGetTheme === 'function') {
+                    window.rsApplyTheme(window.rsGetTheme());
+                }
+            });
+        }
+    </script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="@Assets["lib/croppie/croppie.min.js"]"></script>
     <script src="@Assets["js/image-cropper.js"]"></script>

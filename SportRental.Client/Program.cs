@@ -42,5 +42,6 @@ builder.Services.AddScoped<IApiService>(sp =>
 });
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<ICustomerSessionService, CustomerSessionService>();
+builder.Services.AddScoped<ClientThemeService>();
 
 await builder.Build().RunAsync();

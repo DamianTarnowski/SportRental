@@ -351,6 +351,59 @@ public sealed class DesignSystemRegressionTests
             ".NET DateTime.ToString does not support ICU 'LLLL'/'LLL' specifiers and renders literal 'LLLL' in UI");
     }
 
+    [Fact]
+    public void RoutedClientRazorPages_ContainZeroNestedMainLandmarks()
+    {
+        var repoRoot = FindSolutionRoot();
+        var clientPagesRoot = Path.Combine(repoRoot, "SportRental.Client", "Pages");
+
+        var routedPages = Directory.EnumerateFiles(clientPagesRoot, "*.razor", SearchOption.AllDirectories)
+            .Where(path => !IsExcludedBuildOrVendorPath(path))
+            .Where(path => Regex.IsMatch(File.ReadAllText(path), @"(?m)^@page\s+""", RegexOptions.CultureInvariant))
+            .ToList();
+        routedPages.Should().NotBeEmpty();
+
+        var mainTagPattern = new Regex(@"<main\b", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        var violations = routedPages
+            .SelectMany(path => File.ReadLines(path)
+                .Select((line, idx) => new { Path = path, Line = idx + 1, Text = line }))
+            .Where(entry => mainTagPattern.IsMatch(entry.Text))
+            .Select(entry => $"{Path.GetRelativePath(repoRoot, entry.Path)}:{entry.Line}: {entry.Text.Trim()}")
+            .ToList();
+
+        violations.Should().BeEmpty(
+            "MainLayout and HomeLayout already wrap @Body in a semantic <main> landmark; child pages must not nest a second <main>");
+    }
+
+    [Fact]
+    public void ScopedRazorCssFiles_ContainZeroUnsupportedCssModulesGlobalPseudoSelectors()
+    {
+        var repoRoot = FindSolutionRoot();
+        var projectRoots = new[]
+        {
+            Path.Combine(repoRoot, "SportRental.Admin"),
+            Path.Combine(repoRoot, "SportRental.Client"),
+            Path.Combine(repoRoot, "SportRental.Shared")
+        };
+
+        var scopedCssFiles = projectRoots
+            .SelectMany(root => Directory.EnumerateFiles(root, "*.razor.css", SearchOption.AllDirectories))
+            .Where(path => !IsExcludedBuildOrVendorPath(path))
+            .ToList();
+        scopedCssFiles.Should().NotBeEmpty();
+
+        var globalPseudoPattern = new Regex(@":global\s*\(", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        var violations = scopedCssFiles
+            .SelectMany(path => File.ReadLines(path)
+                .Select((line, idx) => new { Path = path, Line = idx + 1, Text = line }))
+            .Where(entry => globalPseudoPattern.IsMatch(entry.Text))
+            .Select(entry => $"{Path.GetRelativePath(repoRoot, entry.Path)}:{entry.Line}: {entry.Text.Trim()}")
+            .ToList();
+
+        violations.Should().BeEmpty(
+            "Blazor CSS isolation does not transform CSS Modules ':global(...)' syntax; put root [data-theme='dark'] rules in global stylesheets");
+    }
+
     private static IEnumerable<string> EnumerateUiSourceFiles(string projectRoot)
     {
         var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

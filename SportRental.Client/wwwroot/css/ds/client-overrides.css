@@ -1,8 +1,9 @@
-/* RentSpot Client DS v2 overrides — wpięte PO home.css/products.css/layout.css w index.html.
-   Cel: flat surfaces, brak aurora/glow/floating effects/pink gradients, no-emoji-clean. */
+/* RentSpot Client DS v2 overrides — wpięte PO home.css/products.css/layout.css/pages.css w App.razor.
+   Cel: spójny system Coral (#C83645) + Deep Navy (#1B2350 / #0F1530), płaskie powierzchnie,
+   pełny Dark Mode bez białych plam oraz kontrast WCAG 2.1 AA (>= 4.5:1) we wszystkich widokach klienta. */
 
 /* ============================================
-   HERO — flat navy zamiast aurora gradient
+   HERO (/home) — flat navy zamiast aurora gradient
    ============================================ */
 .sr-hero {
     background: var(--navy-900, #1B2350) !important;
@@ -28,11 +29,11 @@
     letter-spacing: -0.02em !important;
 }
 .sr-hero-title span {
-    color: var(--coral-500, #F96167) !important;
+    color: var(--coral-400, #FA8186) !important;
     background: none !important;
-    -webkit-text-fill-color: var(--coral-500, #F96167) !important;
+    -webkit-text-fill-color: var(--coral-400, #FA8186) !important;
 }
-.sr-hero-description { color: rgba(232, 235, 245, 0.8) !important; }
+.sr-hero-description { color: rgba(232, 235, 245, 0.86) !important; }
 
 /* Hero right column — flat surface cards, no glow */
 .sr-hero-visual {
@@ -42,7 +43,7 @@
 }
 .sr-preview-card {
     background: rgba(255, 255, 255, 0.06) !important;
-    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
     border-radius: 16px !important;
     padding: 1.25rem 1.5rem !important;
     color: #E8EBF5 !important;
@@ -52,32 +53,32 @@
 .sr-preview-card:hover {
     transform: translateY(-2px);
     background: rgba(255, 255, 255, 0.1) !important;
-    border-color: var(--coral-500, #F96167) !important;
+    border-color: var(--coral-400, #FA8186) !important;
     text-decoration: none !important;
 }
 .sr-preview-card svg { color: var(--coral-400, #FA8186); margin-bottom: 0.5rem; }
 .sr-preview-card-title { font-size: 1.1rem; font-weight: 600; margin: 0; color: #FFFFFF; }
-.sr-preview-card-price { font-size: 0.875rem; color: rgba(232, 235, 245, 0.7); margin-top: 0.25rem; }
+.sr-preview-card-price { font-size: 0.875rem; color: rgba(232, 235, 245, 0.78); margin-top: 0.25rem; }
 
-/* Buttons w hero — Coral primary, transparent secondary */
+/* Buttons w hero — Coral primary (#C83645 = 5.30:1 z bielą), transparent secondary */
 .sr-btn-primary {
-    background: var(--coral-700, #BC3138) !important;
+    background: #C83645 !important;
     color: #FFFFFF !important;
     box-shadow: var(--shadow-xs, 0 1px 2px rgba(24,31,69,0.06)) !important;
 }
 .sr-btn-primary:hover {
-    background: var(--coral-800, #8F2429) !important;
+    background: var(--coral-800, #9E2730) !important;
     transform: translateY(-2px);
     box-shadow: var(--shadow-md) !important;
 }
 .sr-btn-secondary {
     background: transparent !important;
     color: #FFFFFF !important;
-    border: 1px solid rgba(255, 255, 255, 0.3) !important;
+    border: 1px solid rgba(255, 255, 255, 0.34) !important;
 }
 .sr-btn-secondary:hover {
     background: rgba(255, 255, 255, 0.08) !important;
-    border-color: rgba(255, 255, 255, 0.5) !important;
+    border-color: rgba(255, 255, 255, 0.55) !important;
     transform: translateY(-2px);
 }
 
@@ -94,7 +95,7 @@
     box-shadow: var(--shadow-xs, 0 1px 2px rgba(24,31,69,0.06)) !important;
 }
 .sr-stat-icon {
-    color: var(--coral-500, #F96167) !important;
+    color: #C83645 !important;
     margin: 0 auto 0.75rem !important;
     display: block !important;
 }
@@ -107,26 +108,26 @@
     -webkit-text-fill-color: var(--navy-900, #1C2438) !important;
     letter-spacing: -0.01em;
 }
-.sr-stat-label { color: var(--text-secondary, #5B6B82) !important; }
+.sr-stat-label { color: var(--text-secondary, #475569) !important; }
 
 /* ============================================
-   FEATURES — outlined cards, no glow, no gradient icons
+   FEATURES — outlined cards, bez niebieskiego ::before z legacy home.css
    ============================================ */
 .sr-features { background: var(--surface-card, #FFFFFF) !important; }
 .sr-section-label {
-    color: var(--coral-700, #BC3138) !important;
+    color: #9E2730 !important;
     background: var(--surface-brand-tint, #FEF2F2) !important;
     text-transform: uppercase;
     letter-spacing: 0.08em;
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 700;
 }
 .sr-section-title {
     font-family: 'Outfit', system-ui, sans-serif !important;
     color: var(--navy-900, #1C2438) !important;
     letter-spacing: -0.01em !important;
 }
-.sr-section-subtitle { color: var(--text-secondary, #5B6B82) !important; }
+.sr-section-subtitle { color: var(--text-secondary, #475569) !important; }
 .sr-feature-card {
     background: var(--surface-card, #FFFFFF) !important;
     border: 1px solid var(--line, #DDE2EC) !important;
@@ -134,14 +135,18 @@
     padding: 2rem 1.5rem !important;
     box-shadow: var(--shadow-xs, 0 1px 2px rgba(24,31,69,0.06)) !important;
 }
+.sr-feature-card::before,
+.sr-feature-card::after {
+    display: none !important;
+}
 .sr-feature-card:hover {
     transform: translateY(-2px);
     box-shadow: var(--shadow-md) !important;
-    border-color: var(--line-strong, #C3CAD9) !important;
+    border-color: #C83645 !important;
 }
 .sr-feature-icon {
     background: var(--surface-brand-tint, #FEF2F2) !important;
-    color: var(--coral-700, #BC3138) !important;
+    color: #C83645 !important;
     border-radius: 12px;
     width: 56px;
     height: 56px;
@@ -151,23 +156,27 @@
     margin-bottom: 1rem;
 }
 .sr-feature-title { color: var(--navy-900, #1C2438) !important; }
-.sr-feature-description { color: var(--text-secondary, #5B6B82) !important; }
+.sr-feature-description { color: var(--text-secondary, #475569) !important; }
 
 /* ============================================
-   CATEGORIES — flat outlined cards, no animated bg/pattern
+   CATEGORIES — kompaktowe karty bez martwej przestrzeni 350px
    ============================================ */
 .sr-categories { background: var(--surface-app, #F4F6FA) !important; }
 .sr-category-card {
     background: var(--surface-card, #FFFFFF) !important;
     border: 1px solid var(--line, #DDE2EC) !important;
     border-radius: 16px !important;
-    padding: 2rem 1.5rem !important;
+    padding: 1.75rem 1.5rem !important;
+    height: auto !important;
+    min-height: 164px !important;
     position: relative;
     overflow: hidden;
     box-shadow: var(--shadow-xs, 0 1px 2px rgba(24,31,69,0.06)) !important;
     color: var(--text-body, #1C2438) !important;
     text-decoration: none !important;
-    display: block;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
 }
 .sr-category-card::before,
 .sr-category-card::after,
@@ -178,12 +187,12 @@
 .sr-category-card:hover {
     transform: translateY(-2px);
     box-shadow: var(--shadow-md) !important;
-    border-color: var(--coral-500, #F96167) !important;
+    border-color: #C83645 !important;
     text-decoration: none !important;
 }
 .sr-category-icon {
     color: #C83645 !important;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.85rem;
     display: block;
 }
 .sr-category-title {
@@ -191,7 +200,7 @@
     font-family: 'Outfit', system-ui, sans-serif !important;
     margin: 0 0 0.25rem !important;
 }
-.sr-category-count { color: var(--text-secondary, #5B6B82) !important; margin: 0 !important; }
+.sr-category-count { color: var(--text-secondary, #475569) !important; margin: 0 !important; }
 .sr-category-arrow {
     position: absolute !important;
     top: 1.5rem !important;
@@ -205,7 +214,7 @@
 .sr-category-card:hover .sr-category-arrow { opacity: 1 !important; transform: translateX(4px) !important; }
 
 /* ============================================
-   CTA — flat coral tint, no animated shapes
+   CTA & FOOTER (/home)
    ============================================ */
 .sr-cta {
     background: var(--surface-brand-tint, #FEF2F2) !important;
@@ -221,19 +230,1415 @@
     background: none !important;
     -webkit-text-fill-color: var(--navy-900, #1C2438) !important;
 }
-.sr-cta-description { color: var(--text-secondary, #5B6B82) !important; }
+.sr-cta-description { color: var(--text-secondary, #475569) !important; }
 
-/* ============================================
-   FOOTER — navy900 flat, czysty
-   ============================================ */
-.sr-footer { background: var(--navy-950, #0F1530) !important; color: rgba(232, 235, 245, 0.7) !important; }
+.sr-footer { background: var(--navy-950, #0F1530) !important; color: rgba(232, 235, 245, 0.78) !important; }
 .sr-footer h2 { color: #FFFFFF !important; }
-.sr-footer-links a { color: rgba(232, 235, 245, 0.7) !important; }
+.sr-footer-links a { color: rgba(232, 235, 245, 0.82) !important; }
 .sr-footer-links a:hover { color: var(--coral-400, #FA8186) !important; }
-.sr-footer-tagline { color: rgba(232, 235, 245, 0.6) !important; }
+.sr-footer-tagline { color: rgba(232, 235, 245, 0.72) !important; }
 .sr-footer-bottom { border-top: 1px solid rgba(255, 255, 255, 0.08) !important; }
 
-/* NOTE: the old [style*="linear-gradient"] flatten-hack was REMOVED — it rewrote every
-   inline-gradient element to a white card, which turned real controls white-on-white
-   (CheckoutSuccess "Moje wypożyczenia" CTA, the Map legend swatches). Inner-page heroes,
-   CTAs and legend markers are now recolored to DS navy/coral at their source instead. */
+/* ============================================
+   KOMPONENTY ŚCIEŻKI ZAKUPOWEJ KLIENTA (LIGHT + BAZA)
+   ============================================ */
+.products-hero,
+.products-mobile-header {
+    background: linear-gradient(135deg, #1B2350 0%, #242E66 60%, #161D42 100%) !important;
+    animation: none !important;
+}
+
+.product-card-title-link {
+    color: inherit;
+    text-decoration: none;
+    transition: color 0.18s ease;
+}
+.product-card-title-link:hover,
+.product-card-title-link:focus-visible {
+    color: #C83645;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.products-active-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid #E2E8F0;
+}
+.products-active-filters-label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #475569;
+    margin-right: 0.25rem;
+}
+.products-active-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    background: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    color: #1E293B;
+    font-size: 0.8rem;
+}
+.products-active-clear {
+    margin-left: auto;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid rgba(200, 54, 69, 0.35);
+    background: #FEF2F2;
+    color: #9E2730;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.18s ease;
+}
+.products-active-clear:hover {
+    background: #FEE2E2;
+}
+
+.product-price-estimate {
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+}
+.product-price-estimate-label {
+    color: #334155;
+    font-weight: 500;
+}
+.product-price-estimate-value {
+    color: #C83645;
+}
+
+.product-details-cart-link,
+.product-mobile-cart-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.85rem 1.25rem;
+    border-radius: 14px;
+    background: #1B2350;
+    color: #FFFFFF !important;
+    font-weight: 700;
+    font-size: 0.92rem;
+    text-decoration: none !important;
+    white-space: nowrap;
+    transition: background-color 0.2s ease;
+}
+.product-details-cart-link:hover,
+.product-mobile-cart-cta:hover {
+    background: #283470;
+}
+
+.select-tenant-title,
+.contact-card-title {
+    color: #1B2350;
+}
+.contact-accent-link,
+.not-found-link {
+    color: #BC3138;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.contact-accent-link:hover,
+.not-found-link:hover {
+    color: #8F2429;
+}
+.contact-input:focus {
+    outline: 3px solid rgba(200, 54, 69, 0.18);
+    border-color: #C83645;
+}
+.contact-submit-btn:hover:not(:disabled) {
+    background: #9E2730 !important;
+}
+
+.rentals-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+}
+.rentals-filter-bar-mobile {
+    padding: 0.75rem 1rem 0.25rem;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+}
+.rentals-filter-chip {
+    padding: 0.5rem 0.95rem;
+    border-radius: 999px;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #334155;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+.rentals-filter-chip:hover {
+    border-color: #1B2350;
+    color: #1B2350;
+}
+.rentals-filter-chip.active {
+    background: #1B2350;
+    border-color: #1B2350;
+    color: #FFFFFF;
+}
+
+.rental-pickup-pass {
+    border-radius: 16px !important;
+    border-color: #CBD5E1 !important;
+    background: #F8FAFC;
+}
+.rental-pickup-code-box {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.55rem 1rem;
+    border-radius: 12px;
+    background: #FFFFFF;
+    border: 1px solid #CBD5E1;
+}
+.rental-pickup-code {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: #1B2350;
+}
+.rental-pickup-order {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 0.2rem 0.55rem;
+    border-radius: 8px;
+    background: #FEF2F2;
+    color: #9E2730;
+}
+
+/* ============================================
+   DARK MODE — PEŁNE POKRYCIE WIDOKÓW KLIENTA
+   (WCAG 2.1 AA >= 4.5:1, zero białych plam)
+   ============================================ */
+[data-theme="dark"],
+.mud-theme-dark {
+    --surface-app: #0F1530;
+    --surface-card: #1B2350;
+    --surface-brand-tint: rgba(200, 54, 69, 0.18);
+    --line: rgba(255, 255, 255, 0.12);
+    --line-strong: rgba(255, 255, 255, 0.22);
+    --text-body: #F1F5F9;
+    --text-secondary: #CBD5E1;
+    --mud-palette-background: #0F1530;
+    --mud-palette-surface: #1B2350;
+    --mud-palette-text-primary: #F1F5F9;
+    --mud-palette-text-secondary: #CBD5E1;
+    --mud-palette-action-default: #CBD5E1;
+    --mud-palette-lines-default: rgba(255, 255, 255, 0.14);
+    --mud-palette-lines-inputs: rgba(255, 255, 255, 0.24);
+    --mud-palette-divider: rgba(255, 255, 255, 0.10);
+    color-scheme: dark;
+}
+
+[data-theme="dark"] body,
+body.mud-theme-dark {
+    background-color: #0F1530 !important;
+    color: #F1F5F9 !important;
+}
+
+/* Nawigacja Home po przewinięciu i szuflada mobilna */
+[data-theme="dark"] .sr-home-header--scrolled,
+.mud-theme-dark .sr-home-header--scrolled {
+    background: rgba(15, 21, 48, 0.96) !important;
+    box-shadow: 0 2px 18px rgba(0, 0, 0, 0.45) !important;
+}
+[data-theme="dark"] .sr-home-header--scrolled a:not([style*="background:#C83645"]),
+.mud-theme-dark .sr-home-header--scrolled a:not([style*="background:#C83645"]),
+[data-theme="dark"] .sr-home-header--scrolled button,
+.mud-theme-dark .sr-home-header--scrolled button {
+    color: #F8FAFC !important;
+}
+[data-theme="dark"] #home-mobile-drawer,
+.mud-theme-dark #home-mobile-drawer {
+    background-color: #141B3D !important;
+    color: #F1F5F9 !important;
+}
+
+/* Główne tła kontenerów stron klienta */
+[data-theme="dark"] .sr-main,
+[data-theme="dark"] .sr-main-content,
+[data-theme="dark"] .products-mobile,
+[data-theme="dark"] .product-details-container,
+[data-theme="dark"] .product-mobile,
+[data-theme="dark"] .cart-container,
+[data-theme="dark"] .cart-mobile,
+[data-theme="dark"] .checkout-container,
+[data-theme="dark"] .checkout-mobile,
+[data-theme="dark"] .success-container,
+[data-theme="dark"] .cancel-container,
+[data-theme="dark"] .rentals-container,
+[data-theme="dark"] .rentals-mobile,
+[data-theme="dark"] .profile-container,
+[data-theme="dark"] .select-tenant-page,
+[data-theme="dark"] .contact-page,
+[data-theme="dark"] .not-found-page,
+.mud-theme-dark .sr-main,
+.mud-theme-dark .sr-main-content,
+.mud-theme-dark .products-mobile,
+.mud-theme-dark .product-details-container,
+.mud-theme-dark .product-mobile,
+.mud-theme-dark .cart-container,
+.mud-theme-dark .cart-mobile,
+.mud-theme-dark .checkout-container,
+.mud-theme-dark .checkout-mobile,
+.mud-theme-dark .success-container,
+.mud-theme-dark .cancel-container,
+.mud-theme-dark .rentals-container,
+.mud-theme-dark .rentals-mobile,
+.mud-theme-dark .profile-container,
+.mud-theme-dark .select-tenant-page,
+.mud-theme-dark .contact-page,
+.mud-theme-dark .not-found-page {
+    background: #0F1530 !important;
+    color: #F1F5F9 !important;
+}
+
+/* /home w Dark Mode */
+[data-theme="dark"] .sr-stats,
+[data-theme="dark"] .sr-categories,
+.mud-theme-dark .sr-stats,
+.mud-theme-dark .sr-categories {
+    background: #0F1530 !important;
+}
+[data-theme="dark"] .sr-features,
+.mud-theme-dark .sr-features {
+    background: #131A3A !important;
+}
+[data-theme="dark"] .sr-stat-item,
+[data-theme="dark"] .sr-feature-card,
+[data-theme="dark"] .sr-category-card,
+.mud-theme-dark .sr-stat-item,
+.mud-theme-dark .sr-feature-card,
+.mud-theme-dark .sr-category-card {
+    background: #1B2350 !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    color: #F1F5F9 !important;
+}
+[data-theme="dark"] .sr-stat-value,
+[data-theme="dark"] .sr-section-title,
+[data-theme="dark"] .sr-feature-title,
+[data-theme="dark"] .sr-category-title,
+[data-theme="dark"] .sr-cta-title,
+.mud-theme-dark .sr-stat-value,
+.mud-theme-dark .sr-section-title,
+.mud-theme-dark .sr-feature-title,
+.mud-theme-dark .sr-category-title,
+.mud-theme-dark .sr-cta-title {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+[data-theme="dark"] .sr-stat-label,
+[data-theme="dark"] .sr-section-subtitle,
+[data-theme="dark"] .sr-feature-description,
+[data-theme="dark"] .sr-category-count,
+[data-theme="dark"] .sr-cta-description,
+.mud-theme-dark .sr-stat-label,
+.mud-theme-dark .sr-section-subtitle,
+.mud-theme-dark .sr-feature-description,
+.mud-theme-dark .sr-category-count,
+.mud-theme-dark .sr-cta-description {
+    color: #CBD5E1 !important;
+}
+[data-theme="dark"] .sr-section-label,
+[data-theme="dark"] .sr-feature-icon,
+.mud-theme-dark .sr-section-label,
+.mud-theme-dark .sr-feature-icon {
+    background: rgba(200, 54, 69, 0.22) !important;
+    color: #FFD1D4 !important;
+}
+[data-theme="dark"] .sr-category-icon,
+[data-theme="dark"] .sr-category-arrow,
+[data-theme="dark"] .sr-stat-icon,
+.mud-theme-dark .sr-category-icon,
+.mud-theme-dark .sr-category-arrow,
+.mud-theme-dark .sr-stat-icon {
+    color: #FA8186 !important;
+}
+[data-theme="dark"] .sr-cta,
+.mud-theme-dark .sr-cta {
+    background: #17204A !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Karty i powierzchnie główne na stronach klienta w Dark Mode */
+[data-theme="dark"] .products-filters,
+[data-theme="dark"] .product-card,
+[data-theme="dark"] .products-empty,
+[data-theme="dark"] .products-pagination,
+[data-theme="dark"] .product-skeleton,
+[data-theme="dark"] .products-mobile-stats,
+[data-theme="dark"] .products-mobile-filters,
+[data-theme="dark"] .product-mobile-card,
+[data-theme="dark"] .products-mobile-empty,
+[data-theme="dark"] .product-details-info,
+[data-theme="dark"] .related-product-card,
+[data-theme="dark"] .product-mobile-content,
+[data-theme="dark"] .product-mobile-actions,
+[data-theme="dark"] .cart-empty,
+[data-theme="dark"] .cart-tenant-group,
+[data-theme="dark"] .cart-summary,
+[data-theme="dark"] .cart-mobile-tenant-group,
+[data-theme="dark"] .cart-mobile-summary,
+[data-theme="dark"] .cart-mobile-empty,
+[data-theme="dark"] .checkout-items-card,
+[data-theme="dark"] .checkout-form-card,
+[data-theme="dark"] .checkout-summary,
+[data-theme="dark"] .checkout-mobile-section,
+[data-theme="dark"] .checkout-mobile-summary,
+[data-theme="dark"] .success-card,
+[data-theme="dark"] .cancel-card,
+[data-theme="dark"] .rentals-empty,
+[data-theme="dark"] .rental-order-group,
+[data-theme="dark"] .rental-card,
+[data-theme="dark"] .rental-mobile-card,
+[data-theme="dark"] .rentals-mobile-empty,
+[data-theme="dark"] .rental-pickup-pass,
+[data-theme="dark"] .profile-card,
+[data-theme="dark"] .select-tenant-card,
+[data-theme="dark"] .select-tenant-state-card,
+[data-theme="dark"] .contact-card,
+.mud-theme-dark .products-filters,
+.mud-theme-dark .product-card,
+.mud-theme-dark .products-empty,
+.mud-theme-dark .products-pagination,
+.mud-theme-dark .product-skeleton,
+.mud-theme-dark .products-mobile-stats,
+.mud-theme-dark .products-mobile-filters,
+.mud-theme-dark .product-mobile-card,
+.mud-theme-dark .products-mobile-empty,
+.mud-theme-dark .product-details-info,
+.mud-theme-dark .related-product-card,
+.mud-theme-dark .product-mobile-content,
+.mud-theme-dark .product-mobile-actions,
+.mud-theme-dark .cart-empty,
+.mud-theme-dark .cart-tenant-group,
+.mud-theme-dark .cart-summary,
+.mud-theme-dark .cart-mobile-tenant-group,
+.mud-theme-dark .cart-mobile-summary,
+.mud-theme-dark .cart-mobile-empty,
+.mud-theme-dark .checkout-items-card,
+.mud-theme-dark .checkout-form-card,
+.mud-theme-dark .checkout-summary,
+.mud-theme-dark .checkout-mobile-section,
+.mud-theme-dark .checkout-mobile-summary,
+.mud-theme-dark .success-card,
+.mud-theme-dark .cancel-card,
+.mud-theme-dark .rentals-empty,
+.mud-theme-dark .rental-order-group,
+.mud-theme-dark .rental-card,
+.mud-theme-dark .rental-mobile-card,
+.mud-theme-dark .rentals-mobile-empty,
+.mud-theme-dark .rental-pickup-pass,
+.mud-theme-dark .profile-card,
+.mud-theme-dark .select-tenant-card,
+.mud-theme-dark .select-tenant-state-card,
+.mud-theme-dark .contact-card {
+    background: #1B2350 !important;
+    border-color: rgba(255, 255, 255, 0.13) !important;
+    color: #F1F5F9 !important;
+}
+
+/* Karty zagnieżdżone / podsekcje w Dark Mode */
+[data-theme="dark"] .product-card-image,
+[data-theme="dark"] .product-card-placeholder,
+[data-theme="dark"] .product-mobile-card-image,
+[data-theme="dark"] .product-mobile-card-placeholder,
+[data-theme="dark"] .product-details-dates,
+[data-theme="dark"] .product-mobile-dates,
+[data-theme="dark"] .product-mobile-description,
+[data-theme="dark"] .cart-multi-tenant-notice,
+[data-theme="dark"] .cart-tenant-header,
+[data-theme="dark"] .cart-tenant-terms,
+[data-theme="dark"] .cart-item,
+[data-theme="dark"] .cart-mobile-tenant-header,
+[data-theme="dark"] .cart-mobile-tenant-terms,
+[data-theme="dark"] .cart-mobile-item,
+[data-theme="dark"] .checkout-tenant-items,
+[data-theme="dark"] .checkout-item,
+[data-theme="dark"] .checkout-rental-group-summary,
+[data-theme="dark"] .checkout-rental-terms,
+[data-theme="dark"] .checkout-rental-terms-content,
+[data-theme="dark"] .checkout-promo-details,
+[data-theme="dark"] .success-details,
+[data-theme="dark"] .success-rental-group,
+[data-theme="dark"] .rental-order-header,
+[data-theme="dark"] .rental-date-group,
+[data-theme="dark"] .rental-products,
+[data-theme="dark"] .rental-mobile-dates,
+[data-theme="dark"] .rental-mobile-products,
+[data-theme="dark"] .rental-pickup-code-box,
+[data-theme="dark"] .contact-empty-hint,
+.mud-theme-dark .product-card-image,
+.mud-theme-dark .product-card-placeholder,
+.mud-theme-dark .product-mobile-card-image,
+.mud-theme-dark .product-mobile-card-placeholder,
+.mud-theme-dark .product-details-dates,
+.mud-theme-dark .product-mobile-dates,
+.mud-theme-dark .product-mobile-description,
+.mud-theme-dark .cart-multi-tenant-notice,
+.mud-theme-dark .cart-tenant-header,
+.mud-theme-dark .cart-tenant-terms,
+.mud-theme-dark .cart-item,
+.mud-theme-dark .cart-mobile-tenant-header,
+.mud-theme-dark .cart-mobile-tenant-terms,
+.mud-theme-dark .cart-mobile-item,
+.mud-theme-dark .checkout-tenant-items,
+.mud-theme-dark .checkout-item,
+.mud-theme-dark .checkout-rental-group-summary,
+.mud-theme-dark .checkout-rental-terms,
+.mud-theme-dark .checkout-rental-terms-content,
+.mud-theme-dark .checkout-promo-details,
+.mud-theme-dark .success-details,
+.mud-theme-dark .success-rental-group,
+.mud-theme-dark .rental-order-header,
+.mud-theme-dark .rental-date-group,
+.mud-theme-dark .rental-products,
+.mud-theme-dark .rental-mobile-dates,
+.mud-theme-dark .rental-mobile-products,
+.mud-theme-dark .rental-pickup-code-box,
+.mud-theme-dark .contact-empty-hint {
+    background: #141B3D !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    color: #E2E8F0 !important;
+}
+
+/* Katalog i szczegóły produktu — typografia, chipy i przyciski w Dark Mode */
+[data-theme="dark"] .filter-section-title,
+[data-theme="dark"] .products-active-filters-label,
+[data-theme="dark"] .product-card-tenant-city,
+[data-theme="dark"] .product-price-period,
+[data-theme="dark"] .product-card-meta,
+[data-theme="dark"] .product-mobile-card-tenant,
+[data-theme="dark"] .related-product-tenant,
+[data-theme="dark"] .related-product-pickup,
+.mud-theme-dark .filter-section-title,
+.mud-theme-dark .products-active-filters-label,
+.mud-theme-dark .product-card-tenant-city,
+.mud-theme-dark .product-price-period,
+.mud-theme-dark .product-card-meta,
+.mud-theme-dark .product-mobile-card-tenant,
+.mud-theme-dark .related-product-tenant,
+.mud-theme-dark .related-product-pickup {
+    color: #CBD5E1 !important;
+}
+[data-theme="dark"] .product-card-title,
+[data-theme="dark"] .product-card-tenant-name,
+[data-theme="dark"] .product-mobile-card-name,
+[data-theme="dark"] .products-empty-title,
+[data-theme="dark"] .related-product-name,
+[data-theme="dark"] .select-tenant-title,
+[data-theme="dark"] .contact-card-title,
+[data-theme="dark"] .rental-pickup-code,
+.mud-theme-dark .product-card-title,
+.mud-theme-dark .product-card-tenant-name,
+.mud-theme-dark .product-mobile-card-name,
+.mud-theme-dark .products-empty-title,
+.mud-theme-dark .related-product-name,
+.mud-theme-dark .select-tenant-title,
+.mud-theme-dark .contact-card-title,
+.mud-theme-dark .rental-pickup-code {
+    color: #FFFFFF !important;
+}
+[data-theme="dark"] .product-card-title-link:hover,
+.mud-theme-dark .product-card-title-link:hover {
+    color: #FFD1D4 !important;
+}
+[data-theme="dark"] .product-price-amount,
+[data-theme="dark"] .related-product-price,
+[data-theme="dark"] .product-price-estimate-value,
+.mud-theme-dark .product-price-amount,
+.mud-theme-dark .related-product-price,
+.mud-theme-dark .product-price-estimate-value {
+    color: #FA8186 !important;
+}
+[data-theme="dark"] .filter-chip,
+[data-theme="dark"] .filter-chip-mobile,
+[data-theme="dark"] .rentals-filter-chip,
+.mud-theme-dark .filter-chip,
+.mud-theme-dark .filter-chip-mobile,
+.mud-theme-dark .rentals-filter-chip {
+    background: #141B3D !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    color: #E2E8F0 !important;
+}
+[data-theme="dark"] .filter-chip.active,
+[data-theme="dark"] .filter-chip-mobile.active,
+[data-theme="dark"] .rentals-filter-chip.active,
+.mud-theme-dark .filter-chip.active,
+.mud-theme-dark .filter-chip-mobile.active,
+.mud-theme-dark .rentals-filter-chip.active {
+    background: #C83645 !important;
+    border-color: #C83645 !important;
+    color: #FFFFFF !important;
+}
+[data-theme="dark"] .products-active-filters,
+.mud-theme-dark .products-active-filters {
+    border-top-color: rgba(255, 255, 255, 0.12);
+}
+[data-theme="dark"] .products-active-pill,
+.mud-theme-dark .products-active-pill {
+    background: #141B3D;
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #F1F5F9;
+}
+[data-theme="dark"] .products-active-clear,
+.mud-theme-dark .products-active-clear {
+    background: rgba(200, 54, 69, 0.22);
+    border-color: rgba(250, 129, 134, 0.45);
+    color: #FFD1D4;
+}
+[data-theme="dark"] .products-mobile-tenant-context,
+.mud-theme-dark .products-mobile-tenant-context {
+    background: #1B2350 !important;
+    border-bottom-color: rgba(255, 255, 255, 0.12) !important;
+    color: #FDE68A !important;
+}
+[data-theme="dark"] .products-mobile-tenant-context button,
+.mud-theme-dark .products-mobile-tenant-context button {
+    background: #141B3D !important;
+    border-color: rgba(253, 230, 138, 0.4) !important;
+    color: #FEF3C7 !important;
+}
+[data-theme="dark"] .product-details-link-btn,
+[data-theme="dark"] .product-mobile-details-btn,
+[data-theme="dark"] .product-details-back-btn,
+[data-theme="dark"] .not-found-back-btn,
+.mud-theme-dark .product-details-link-btn,
+.mud-theme-dark .product-mobile-details-btn,
+.mud-theme-dark .product-details-back-btn,
+.mud-theme-dark .not-found-back-btn {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    color: #F8FAFC !important;
+}
+[data-theme="dark"] .product-details-cart-link,
+[data-theme="dark"] .product-mobile-cart-cta,
+.mud-theme-dark .product-details-cart-link,
+.mud-theme-dark .product-mobile-cart-cta {
+    background: #283470 !important;
+    border: 1px solid rgba(255, 255, 255, 0.20);
+}
+[data-theme="dark"] .product-price-estimate,
+[data-theme="dark"] .rental-pickup-order,
+.mud-theme-dark .product-price-estimate,
+.mud-theme-dark .rental-pickup-order {
+    background: rgba(200, 54, 69, 0.18) !important;
+    border-color: rgba(250, 129, 134, 0.35) !important;
+    color: #FFD1D4 !important;
+}
+[data-theme="dark"] .product-price-estimate-label,
+.mud-theme-dark .product-price-estimate-label {
+    color: #F1F5F9 !important;
+}
+[data-theme="dark"] .contact-accent-link,
+[data-theme="dark"] .not-found-link,
+[data-theme="dark"] .rs-crumb,
+.mud-theme-dark .contact-accent-link,
+.mud-theme-dark .not-found-link,
+.mud-theme-dark .rs-crumb {
+    color: #FFD1D4 !important;
+}
+
+/* Mapowanie pomocniczych klas Tailwind wewnątrz głównego kontenera klienta (.sr-main) w Dark Mode */
+[data-theme="dark"] .sr-main .bg-white,
+.mud-theme-dark .sr-main .bg-white {
+    background-color: #1B2350 !important;
+}
+[data-theme="dark"] .sr-main .bg-gray-50,
+[data-theme="dark"] .sr-main .bg-gray-100,
+.mud-theme-dark .sr-main .bg-gray-50,
+.mud-theme-dark .sr-main .bg-gray-100 {
+    background-color: #141B3D !important;
+}
+[data-theme="dark"] .sr-main .border-gray-200,
+[data-theme="dark"] .sr-main .border-gray-300,
+.mud-theme-dark .sr-main .border-gray-200,
+.mud-theme-dark .sr-main .border-gray-300 {
+    border-color: rgba(255, 255, 255, 0.14) !important;
+}
+[data-theme="dark"] .sr-main .text-gray-900,
+[data-theme="dark"] .sr-main .text-gray-800,
+.mud-theme-dark .sr-main .text-gray-900,
+.mud-theme-dark .sr-main .text-gray-800 {
+    color: #F8FAFC !important;
+}
+[data-theme="dark"] .sr-main .text-gray-700,
+[data-theme="dark"] .sr-main .text-gray-600,
+[data-theme="dark"] .sr-main .text-gray-500,
+.mud-theme-dark .sr-main .text-gray-700,
+.mud-theme-dark .sr-main .text-gray-600,
+.mud-theme-dark .sr-main .text-gray-500 {
+    color: #CBD5E1 !important;
+}
+
+/* Pola formularzy HTML na stronach klienta w Dark Mode */
+[data-theme="dark"] .sr-main input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="dark"] .sr-main select,
+[data-theme="dark"] .sr-main textarea,
+.mud-theme-dark .sr-main input:not([type="checkbox"]):not([type="radio"]),
+.mud-theme-dark .sr-main select,
+.mud-theme-dark .sr-main textarea {
+    background-color: #141B3D !important;
+    color: #F8FAFC !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+}
+[data-theme="dark"] .sr-main input::placeholder,
+[data-theme="dark"] .sr-main textarea::placeholder,
+.mud-theme-dark .sr-main input::placeholder,
+.mud-theme-dark .sr-main textarea::placeholder {
+    color: rgba(226, 232, 240, 0.55) !important;
+}
+
+/* Koszyk, Checkout i Wypożyczenia — czytelność wewnętrznych tekstów w Dark Mode */
+[data-theme="dark"] .cart-empty h2,
+[data-theme="dark"] .cart-tenant-header h2,
+[data-theme="dark"] .cart-item-name,
+[data-theme="dark"] .cart-summary h2,
+[data-theme="dark"] .checkout-items-card h2,
+[data-theme="dark"] .checkout-form-card h2,
+[data-theme="dark"] .checkout-summary h2,
+[data-theme="dark"] .success-card h1,
+[data-theme="dark"] .cancel-card h1,
+[data-theme="dark"] .rental-date-value,
+[data-theme="dark"] .rental-total,
+[data-theme="dark"] .profile-card h2,
+.mud-theme-dark .cart-empty h2,
+.mud-theme-dark .cart-tenant-header h2,
+.mud-theme-dark .cart-item-name,
+.mud-theme-dark .cart-summary h2,
+.mud-theme-dark .checkout-items-card h2,
+.mud-theme-dark .checkout-form-card h2,
+.mud-theme-dark .checkout-summary h2,
+.mud-theme-dark .success-card h1,
+.mud-theme-dark .cancel-card h1,
+.mud-theme-dark .rental-date-value,
+.mud-theme-dark .rental-total,
+.mud-theme-dark .profile-card h2 {
+    color: #FFFFFF !important;
+}
+[data-theme="dark"] .cart-empty p,
+[data-theme="dark"] .cart-tenant-header p,
+[data-theme="dark"] .cart-tenant-terms-copy,
+[data-theme="dark"] .cart-tenant-terms-copy span,
+[data-theme="dark"] .cart-tenant-controls label,
+[data-theme="dark"] .cart-item-dates,
+[data-theme="dark"] .checkout-label,
+[data-theme="dark"] .checkout-legal-ack,
+[data-theme="dark"] .checkout-tenant-legal-ack,
+[data-theme="dark"] .rental-date-label,
+[data-theme="dark"] .rental-product-item,
+.mud-theme-dark .cart-empty p,
+.mud-theme-dark .cart-tenant-header p,
+.mud-theme-dark .cart-tenant-terms-copy,
+.mud-theme-dark .cart-tenant-terms-copy span,
+.mud-theme-dark .cart-tenant-controls label,
+.mud-theme-dark .cart-item-dates,
+.mud-theme-dark .checkout-label,
+.mud-theme-dark .checkout-legal-ack,
+.mud-theme-dark .checkout-tenant-legal-ack,
+.mud-theme-dark .rental-date-label,
+.mud-theme-dark .rental-product-item {
+    color: #CBD5E1 !important;
+}
+[data-theme="dark"] .checkout-legal-ack a,
+.mud-theme-dark .checkout-legal-ack a {
+    color: #FFD1D4 !important;
+    text-decoration: underline;
+}
+
+/* Mapa (/map) w Dark Mode */
+[data-theme="dark"] .map-page .map-product-count,
+.mud-theme-dark .map-page .map-product-count {
+    color: #FDA4AF !important;
+}
+[data-theme="dark"] .map-page .map-legend,
+.mud-theme-dark .map-page .map-legend {
+    background: rgba(15, 21, 48, 0.94) !important;
+    color: #F8FAFC !important;
+    border-color: rgba(255, 255, 255, 0.20) !important;
+}
+[data-theme="dark"] .map-page .map-legend-title,
+.mud-theme-dark .map-page .map-legend-title {
+    color: #FFFFFF !important;
+}
+[data-theme="dark"] .map-page .map-legend-item,
+.mud-theme-dark .map-page .map-legend-item {
+    color: #E2E8F0 !important;
+}
+[data-theme="dark"] .map-page .map-legend-user-pin,
+.mud-theme-dark .map-page .map-legend-user-pin {
+    background: #60A5FA !important;
+}
+[data-theme="dark"] .map-page .map-primary-outline,
+.mud-theme-dark .map-page .map-primary-outline {
+    border-color: #FDA4AF !important;
+    color: #FDA4AF !important;
+}
+
+/* Dokumenty prawne (/terms, /privacy — LegalPageShell) w Dark Mode */
+[data-theme="dark"] .legal-page,
+.mud-theme-dark .legal-page {
+    color: #E2E8F0 !important;
+}
+[data-theme="dark"] .legal-hero,
+[data-theme="dark"] .legal-tabs,
+[data-theme="dark"] .operator-card,
+[data-theme="dark"] .legal-section,
+.mud-theme-dark .legal-hero,
+.mud-theme-dark .legal-tabs,
+.mud-theme-dark .operator-card,
+.mud-theme-dark .legal-section {
+    background: #1B2350 !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    box-shadow: none !important;
+}
+[data-theme="dark"] .legal-help,
+[data-theme="dark"] .legal-meta span,
+.mud-theme-dark .legal-help,
+.mud-theme-dark .legal-meta span {
+    background: #141B3D !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    color: #CBD5E1 !important;
+}
+[data-theme="dark"] .legal-hero h1,
+[data-theme="dark"] .operator-card h2,
+[data-theme="dark"] .legal-section h2,
+[data-theme="dark"] .legal-section h3,
+[data-theme="dark"] .legal-section strong,
+[data-theme="dark"] .legal-help strong,
+[data-theme="dark"] .operator-details dd,
+.mud-theme-dark .legal-hero h1,
+.mud-theme-dark .operator-card h2,
+.mud-theme-dark .legal-section h2,
+.mud-theme-dark .legal-section h3,
+.mud-theme-dark .legal-section strong,
+.mud-theme-dark .legal-help strong,
+.mud-theme-dark .operator-details dd {
+    color: #FFFFFF !important;
+}
+[data-theme="dark"] .legal-lead,
+[data-theme="dark"] .operator-status,
+[data-theme="dark"] .operator-details dt,
+[data-theme="dark"] .legal-section p,
+[data-theme="dark"] .legal-section li,
+.mud-theme-dark .legal-lead,
+.mud-theme-dark .operator-status,
+.mud-theme-dark .operator-details dt,
+.mud-theme-dark .legal-section p,
+.mud-theme-dark .legal-section li {
+    color: #CBD5E1 !important;
+}
+[data-theme="dark"] .legal-eyebrow,
+[data-theme="dark"] .operator-kicker,
+[data-theme="dark"] .legal-alert a,
+[data-theme="dark"] .operator-details a,
+[data-theme="dark"] .legal-help a,
+[data-theme="dark"] .legal-section a,
+.mud-theme-dark .legal-eyebrow,
+.mud-theme-dark .operator-kicker,
+.mud-theme-dark .legal-alert a,
+.mud-theme-dark .operator-details a,
+.mud-theme-dark .legal-help a,
+.mud-theme-dark .legal-section a {
+    color: #FFD1D4 !important;
+}
+[data-theme="dark"] .legal-tabs a,
+.mud-theme-dark .legal-tabs a {
+    color: #CBD5E1 !important;
+}
+[data-theme="dark"] .legal-tabs a:hover,
+[data-theme="dark"] .legal-tabs a.active,
+.mud-theme-dark .legal-tabs a:hover,
+.mud-theme-dark .legal-tabs a.active {
+    background: #C83645 !important;
+    color: #FFFFFF !important;
+}
+[data-theme="dark"] .legal-note,
+.mud-theme-dark .legal-note {
+    background: rgba(200, 54, 69, 0.16) !important;
+    border-left-color: #FA8186 !important;
+}
+[data-theme="dark"] .legal-alert,
+.mud-theme-dark .legal-alert {
+    background: rgba(180, 83, 9, 0.22) !important;
+    border-color: rgba(251, 191, 36, 0.4) !important;
+    color: #FEF3C7 !important;
+}
+
+/* ============================================
+   DODATKOWE DOPRACOWANIE KONTRASTU WCAG 2.1 AA
+   (zweryfikowane na wypełnionym katalogu/koszyku/checkout/wynajmach)
+   ============================================ */
+.product-badge-available,
+.badge-available,
+.product-details-availability.available {
+    background: #047857 !important;
+    color: #FFFFFF !important;
+}
+
+.product-details-image-placeholder,
+.product-mobile-image-placeholder {
+    color: #475569 !important;
+}
+.product-details-image-placeholder p,
+.product-mobile-image-placeholder span,
+.product-mobile-prices .price-hourly span {
+    color: #475569 !important;
+}
+
+.profile-logout-btn {
+    background: #FEF2F2 !important;
+    color: #991B1B !important;
+    border: 1px solid #FECACA !important;
+}
+.profile-logout-btn:hover {
+    background: #FEE2E2 !important;
+}
+
+/* Nagłówki sekcji checkoutu w Dark Mode (brak jasnego paska rgb(248,250,252)) */
+[data-theme="dark"] .checkout-tenant-items-header,
+[data-theme="dark"] .checkout-tenant-items > header,
+[data-theme="dark"] .checkout-mobile-section header,
+[data-theme="dark"] .product-details-image-placeholder,
+[data-theme="dark"] .product-mobile-image-placeholder,
+[data-theme="dark"] .product-mobile-prices .price-hourly,
+.mud-theme-dark .checkout-tenant-items-header,
+.mud-theme-dark .checkout-tenant-items > header,
+.mud-theme-dark .checkout-mobile-section header,
+.mud-theme-dark .product-details-image-placeholder,
+.mud-theme-dark .product-mobile-image-placeholder,
+.mud-theme-dark .product-mobile-prices .price-hourly {
+    background: #141B3D !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    color: #E2E8F0 !important;
+}
+
+[data-theme="dark"] .product-details-image-placeholder p,
+[data-theme="dark"] .product-mobile-image-placeholder span,
+[data-theme="dark"] .product-mobile-prices .price-hourly span,
+.mud-theme-dark .product-details-image-placeholder p,
+.mud-theme-dark .product-mobile-image-placeholder span,
+.mud-theme-dark .product-mobile-prices .price-hourly span {
+    color: #CBD5E1 !important;
+}
+
+/* Przyciski i ceny w katalogu / szczegółach / koszyku / checkout / profilu / wynajmach w Dark Mode */
+[data-theme="dark"] .product-add-btn,
+.mud-theme-dark .product-add-btn {
+    background: #C83645 !important;
+    border-color: #C83645 !important;
+    color: #FFFFFF !important;
+}
+[data-theme="dark"] .product-add-btn:hover:not(:disabled),
+.mud-theme-dark .product-add-btn:hover:not(:disabled) {
+    background: #9E2730 !important;
+    border-color: #9E2730 !important;
+}
+
+[data-theme="dark"] .profile-logout-btn,
+.mud-theme-dark .profile-logout-btn {
+    background: rgba(200, 54, 69, 0.24) !important;
+    border-color: rgba(250, 129, 134, 0.45) !important;
+    color: #FFD1D4 !important;
+}
+
+[data-theme="dark"] .product-details-title,
+[data-theme="dark"] .product-mobile-title,
+[data-theme="dark"] .product-details-dates h3,
+[data-theme="dark"] .product-mobile-dates h3,
+[data-theme="dark"] .product-mobile-description h3,
+[data-theme="dark"] .product-mobile-description strong,
+[data-theme="dark"] .related-products h2,
+[data-theme="dark"] .cart-item h3,
+[data-theme="dark"] .cart-item-total,
+[data-theme="dark"] .cart-mobile-item h4,
+[data-theme="dark"] .checkout-item-name,
+[data-theme="dark"] .checkout-tenant-items-header h3,
+[data-theme="dark"] .checkout-mobile-section header strong,
+[data-theme="dark"] .checkout-mobile .item-name,
+[data-theme="dark"] .checkout-mobile .item-price,
+[data-theme="dark"] .rental-mobile-card strong,
+[data-theme="dark"] .rental-mobile-card .date-value,
+[data-theme="dark"] .rental-mobile-card .amount-value,
+[data-theme="dark"] .profile-card label,
+.mud-theme-dark .product-details-title,
+.mud-theme-dark .product-mobile-title,
+.mud-theme-dark .product-details-dates h3,
+.mud-theme-dark .product-mobile-dates h3,
+.mud-theme-dark .product-mobile-description h3,
+.mud-theme-dark .product-mobile-description strong,
+.mud-theme-dark .related-products h2,
+.mud-theme-dark .cart-item h3,
+.mud-theme-dark .cart-item-total,
+.mud-theme-dark .cart-mobile-item h4,
+.mud-theme-dark .checkout-item-name,
+.mud-theme-dark .checkout-tenant-items-header h3,
+.mud-theme-dark .checkout-mobile-section header strong,
+.mud-theme-dark .checkout-mobile .item-name,
+.mud-theme-dark .checkout-mobile .item-price,
+.mud-theme-dark .rental-mobile-card strong,
+.mud-theme-dark .rental-mobile-card .date-value,
+.mud-theme-dark .rental-mobile-card .amount-value,
+.mud-theme-dark .profile-card label {
+    color: #FFFFFF !important;
+}
+
+[data-theme="dark"] .product-tenant-city,
+[data-theme="dark"] .product-mobile-card-price .price-period,
+[data-theme="dark"] .product-mobile-prices .price-period,
+[data-theme="dark"] .product-details-price-hourly,
+[data-theme="dark"] .product-details-stock,
+[data-theme="dark"] .product-details-description,
+[data-theme="dark"] .product-mobile-stock,
+[data-theme="dark"] .product-mobile-description p,
+[data-theme="dark"] .product-mobile-dates label,
+[data-theme="dark"] .cart-mobile-tenant-header span,
+[data-theme="dark"] .cart-mobile-tenant-header p,
+[data-theme="dark"] .cart-mobile-date label,
+[data-theme="dark"] .checkout-item-details span,
+[data-theme="dark"] .checkout-tenant-items-header p,
+[data-theme="dark"] .checkout-mobile-group-period,
+[data-theme="dark"] .checkout-mobile .item-qty,
+[data-theme="dark"] .rental-mobile-card .date-label,
+[data-theme="dark"] .rental-mobile-card .amount-deposit,
+[data-theme="dark"] .rental-mobile-product,
+[data-theme="dark"] .rental-mobile-more,
+.mud-theme-dark .product-tenant-city,
+.mud-theme-dark .product-mobile-card-price .price-period,
+.mud-theme-dark .product-mobile-prices .price-period,
+.mud-theme-dark .product-details-price-hourly,
+.mud-theme-dark .product-details-stock,
+.mud-theme-dark .product-details-description,
+.mud-theme-dark .product-mobile-stock,
+.mud-theme-dark .product-mobile-description p,
+.mud-theme-dark .product-mobile-dates label,
+.mud-theme-dark .cart-mobile-tenant-header span,
+.mud-theme-dark .cart-mobile-tenant-header p,
+.mud-theme-dark .cart-mobile-date label,
+.mud-theme-dark .checkout-item-details span,
+.mud-theme-dark .checkout-tenant-items-header p,
+.mud-theme-dark .checkout-mobile-group-period,
+.mud-theme-dark .checkout-mobile .item-qty,
+.mud-theme-dark .rental-mobile-card .date-label,
+.mud-theme-dark .rental-mobile-card .amount-deposit,
+.mud-theme-dark .rental-mobile-product,
+.mud-theme-dark .rental-mobile-more {
+    color: #CBD5E1 !important;
+}
+
+[data-theme="dark"] .product-mobile-card-price .price-main,
+[data-theme="dark"] .product-mobile-prices .price-value,
+[data-theme="dark"] .product-details-price,
+[data-theme="dark"] .price-summary .price-total,
+[data-theme="dark"] .cart-item-price,
+[data-theme="dark"] .checkout-item-price,
+.mud-theme-dark .product-mobile-card-price .price-main,
+.mud-theme-dark .product-mobile-prices .price-value,
+.mud-theme-dark .product-details-price,
+.mud-theme-dark .price-summary .price-total,
+.mud-theme-dark .cart-item-price,
+.mud-theme-dark .checkout-item-price {
+    color: #FA8186 !important;
+}
+
+/* Odznaki kategorii wewnątrz pozycji koszyka i checkoutu w Dark Mode */
+[data-theme="dark"] .cart-item .px-3,
+[data-theme="dark"] .checkout-item .inline-block,
+[data-theme="dark"] .product-details-category,
+[data-theme="dark"] .product-mobile-category,
+[data-theme="dark"] .product-mobile-card-category,
+.mud-theme-dark .cart-item .px-3,
+.mud-theme-dark .checkout-item .inline-block,
+.mud-theme-dark .product-details-category,
+.mud-theme-dark .product-mobile-category,
+.mud-theme-dark .product-mobile-card-category {
+    background: rgba(200, 54, 69, 0.24) !important;
+    color: #FFD1D4 !important;
+    border-color: rgba(250, 129, 134, 0.35) !important;
+}
+
+/* Mobilne pola formularzy (poza .sr-main lub z wysoką specyficznością) w Dark Mode */
+[data-theme="dark"] .product-mobile input,
+[data-theme="dark"] .product-mobile select,
+[data-theme="dark"] .cart-mobile input,
+[data-theme="dark"] .cart-mobile select,
+[data-theme="dark"] .checkout-mobile input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="dark"] .checkout-mobile select,
+[data-theme="dark"] .checkout-mobile textarea,
+.mud-theme-dark .product-mobile input,
+.mud-theme-dark .product-mobile select,
+.mud-theme-dark .cart-mobile input,
+.mud-theme-dark .cart-mobile select,
+.mud-theme-dark .checkout-mobile input:not([type="checkbox"]):not([type="radio"]),
+.mud-theme-dark .checkout-mobile select,
+.mud-theme-dark .checkout-mobile textarea {
+    background-color: #141B3D !important;
+    color: #F8FAFC !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+/* Klasy tekstowe i alerty MudBlazor w Dark Mode na stronach klienta (w tym Static SSR jak /checkout/cancel) */
+[data-theme="dark"] .sr-main .mud-primary-text,
+[data-theme="dark"] .sr-main a.mud-link.mud-primary-text,
+.mud-theme-dark .sr-main .mud-primary-text,
+.mud-theme-dark .sr-main a.mud-link.mud-primary-text {
+    color: #FA8186 !important;
+}
+[data-theme="dark"] .sr-main .mud-secondary-text,
+[data-theme="dark"] .sr-main a.mud-link.mud-secondary-text,
+.mud-theme-dark .sr-main .mud-secondary-text,
+.mud-theme-dark .sr-main a.mud-link.mud-secondary-text {
+    color: #CBD5E1 !important;
+}
+[data-theme="dark"] .sr-main .mud-success-text,
+.mud-theme-dark .sr-main .mud-success-text {
+    color: #6EE7B7 !important;
+}
+[data-theme="dark"] .sr-main .mud-info-text,
+.mud-theme-dark .sr-main .mud-info-text {
+    color: #93C5FD !important;
+}
+[data-theme="dark"] .sr-main .mud-warning-text,
+.mud-theme-dark .sr-main .mud-warning-text {
+    color: #FCD34D !important;
+}
+[data-theme="dark"] .sr-main .mud-error-text,
+.mud-theme-dark .sr-main .mud-error-text {
+    color: #FCA5A5 !important;
+}
+[data-theme="dark"] .sr-main .mud-alert-text-info,
+[data-theme="dark"] .sr-main .mud-alert-outlined-info,
+[data-theme="dark"] .sr-main .mud-alert-standard-info,
+.mud-theme-dark .sr-main .mud-alert-text-info,
+.mud-theme-dark .sr-main .mud-alert-outlined-info,
+.mud-theme-dark .sr-main .mud-alert-standard-info {
+    background-color: rgba(37, 99, 235, 0.18) !important;
+    color: #DBEAFE !important;
+    border: 1px solid rgba(147, 197, 253, 0.36) !important;
+}
+[data-theme="dark"] .sr-main .mud-alert-text-info .mud-typography,
+[data-theme="dark"] .sr-main .mud-alert-text-info .mud-alert-icon,
+[data-theme="dark"] .sr-main .mud-alert-outlined-info .mud-typography,
+[data-theme="dark"] .sr-main .mud-alert-outlined-info .mud-alert-icon,
+[data-theme="dark"] .sr-main .mud-alert-standard-info .mud-typography,
+[data-theme="dark"] .sr-main .mud-alert-standard-info .mud-alert-icon,
+.mud-theme-dark .sr-main .mud-alert-text-info .mud-typography,
+.mud-theme-dark .sr-main .mud-alert-text-info .mud-alert-icon,
+.mud-theme-dark .sr-main .mud-alert-outlined-info .mud-typography,
+.mud-theme-dark .sr-main .mud-alert-outlined-info .mud-alert-icon,
+.mud-theme-dark .sr-main .mud-alert-standard-info .mud-typography,
+.mud-theme-dark .sr-main .mud-alert-standard-info .mud-alert-icon {
+    color: #DBEAFE !important;
+}
+[data-theme="dark"] .sr-main .mud-alert-text-success,
+[data-theme="dark"] .sr-main .mud-alert-outlined-success,
+.mud-theme-dark .sr-main .mud-alert-text-success,
+.mud-theme-dark .sr-main .mud-alert-outlined-success {
+    background-color: rgba(5, 150, 105, 0.18) !important;
+    color: #D1FAE5 !important;
+    border: 1px solid rgba(110, 231, 183, 0.32) !important;
+}
+[data-theme="dark"] .sr-main .mud-alert-text-warning,
+[data-theme="dark"] .sr-main .mud-alert-outlined-warning,
+.mud-theme-dark .sr-main .mud-alert-text-warning,
+.mud-theme-dark .sr-main .mud-alert-outlined-warning {
+    background-color: rgba(217, 119, 6, 0.20) !important;
+    color: #FEF3C7 !important;
+    border: 1px solid rgba(252, 211, 77, 0.34) !important;
+}
+[data-theme="dark"] .sr-main .mud-alert-text-error,
+[data-theme="dark"] .sr-main .mud-alert-outlined-error,
+.mud-theme-dark .sr-main .mud-alert-text-error,
+.mud-theme-dark .sr-main .mud-alert-outlined-error {
+    background-color: rgba(220, 38, 38, 0.20) !important;
+    color: #FEE2E2 !important;
+    border: 1px solid rgba(252, 165, 165, 0.34) !important;
+}
+[data-theme="dark"] .sr-main .mud-paper,
+.mud-theme-dark .sr-main .mud-paper {
+    background-color: #1B2350 !important;
+    color: #F1F5F9 !important;
+}
+
+/* Domknięcie ostatnich szczegółowych elementów podsumowania Koszyka, Checkoutu i Szczegółów Produktu w Dark Mode */
+[data-theme="dark"] .product-details-stock,
+.mud-theme-dark .product-details-stock {
+    background: #141B3D !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    color: #E2E8F0 !important;
+}
+[data-theme="dark"] .price-summary,
+.mud-theme-dark .price-summary {
+    background: rgba(200, 54, 69, 0.22) !important;
+    border: 1px solid rgba(250, 129, 134, 0.38) !important;
+}
+[data-theme="dark"] .price-summary span,
+.mud-theme-dark .price-summary span {
+    color: #F8FAFC !important;
+}
+[data-theme="dark"] .price-summary .price-total,
+.mud-theme-dark .price-summary .price-total {
+    color: #FFD1D4 !important;
+}
+
+[data-theme="dark"] .cart-summary-row,
+[data-theme="dark"] .cart-summary-total > span,
+[data-theme="dark"] .cart-summary-deposit > strong,
+[data-theme="dark"] .checkout-summary-row,
+[data-theme="dark"] .checkout-summary-total > span,
+[data-theme="dark"] .checkout-rental-group-heading strong,
+[data-theme="dark"] .checkout-rental-group-summary strong,
+[data-theme="dark"] .checkout-mobile-section-title,
+[data-theme="dark"] .cart-mobile-item h2,
+[data-theme="dark"] .cart-mobile-item-name,
+[data-theme="dark"] .cart-mobile-summary-row,
+[data-theme="dark"] .cart-mobile-summary-row strong,
+.mud-theme-dark .cart-summary-row,
+.mud-theme-dark .cart-summary-total > span,
+.mud-theme-dark .cart-summary-deposit > strong,
+.mud-theme-dark .checkout-summary-row,
+.mud-theme-dark .checkout-summary-total > span,
+.mud-theme-dark .checkout-rental-group-heading strong,
+.mud-theme-dark .checkout-rental-group-summary strong,
+.mud-theme-dark .checkout-mobile-section-title,
+.mud-theme-dark .cart-mobile-item h2,
+.mud-theme-dark .cart-mobile-item-name,
+.mud-theme-dark .cart-mobile-summary-row,
+.mud-theme-dark .cart-mobile-summary-row strong {
+    color: #FFFFFF !important;
+}
+
+[data-theme="dark"] .checkout-rental-group-heading span,
+[data-theme="dark"] .checkout-rental-group-period,
+[data-theme="dark"] .checkout-rental-group-amounts span,
+[data-theme="dark"] .checkout-mobile-section header span,
+[data-theme="dark"] .checkout-mobile label,
+[data-theme="dark"] .cart-mobile-tenant-terms p,
+[data-theme="dark"] .cart-mobile-option-control span,
+.mud-theme-dark .checkout-rental-group-heading span,
+.mud-theme-dark .checkout-rental-group-period,
+.mud-theme-dark .checkout-rental-group-amounts span,
+.mud-theme-dark .checkout-mobile-section header span,
+.mud-theme-dark .checkout-mobile label,
+.mud-theme-dark .cart-mobile-tenant-terms p,
+.mud-theme-dark .cart-mobile-option-control span {
+    color: #CBD5E1 !important;
+}
+
+[data-theme="dark"] .cart-mobile-item-price,
+[data-theme="dark"] .cart-summary [style*="color:#C83645"],
+[data-theme="dark"] .checkout-summary [style*="color:#C83645"],
+[data-theme="dark"] .checkout-summary [style*="color:#BC3138"],
+[data-theme="dark"] .cart-summary .text-xl,
+[data-theme="dark"] .checkout-summary .text-xl,
+.mud-theme-dark .cart-mobile-item-price,
+.mud-theme-dark .cart-summary [style*="color:#C83645"],
+.mud-theme-dark .checkout-summary [style*="color:#C83645"],
+.mud-theme-dark .checkout-summary [style*="color:#BC3138"],
+.mud-theme-dark .cart-summary .text-xl,
+.mud-theme-dark .checkout-summary .text-xl {
+    color: #FA8186 !important;
+}
+
+[data-theme="dark"] .cart-summary [style*="color:#047857"],
+[data-theme="dark"] .checkout-summary [style*="color:#047857"],
+.mud-theme-dark .cart-summary [style*="color:#047857"],
+.mud-theme-dark .checkout-summary [style*="color:#047857"] {
+    color: #6EE7B7 !important;
+}
+
+/* Wypełniony Koszyk i Checkout (Desktop + Mobile) w Dark Mode — kontrast >= 4.5:1 */
+[data-theme="dark"] .cart-continue-btn,
+.mud-theme-dark .cart-continue-btn {
+    background: rgba(200, 54, 69, 0.16) !important;
+    border-color: rgba(255, 209, 212, 0.45) !important;
+    color: #FFD1D4 !important;
+}
+[data-theme="dark"] .cart-continue-btn:hover,
+.mud-theme-dark .cart-continue-btn:hover {
+    background: rgba(200, 54, 69, 0.28) !important;
+    color: #FFFFFF !important;
+}
+
+[data-theme="dark"] .checkout-rental-terms,
+.mud-theme-dark .checkout-rental-terms {
+    background: #141B3D !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    color: #E2E8F0 !important;
+}
+[data-theme="dark"] .checkout-rental-terms > summary,
+.mud-theme-dark .checkout-rental-terms > summary {
+    color: #F8FAFC !important;
+}
+[data-theme="dark"] .checkout-rental-terms > summary span,
+.mud-theme-dark .checkout-rental-terms > summary span {
+    background: rgba(255, 255, 255, 0.10) !important;
+    color: #E2E8F0 !important;
+}
+[data-theme="dark"] .checkout-rental-terms p,
+[data-theme="dark"] .checkout-rental-terms div,
+[data-theme="dark"] .checkout-rental-terms li,
+.mud-theme-dark .checkout-rental-terms p,
+.mud-theme-dark .checkout-rental-terms div,
+.mud-theme-dark .checkout-rental-terms li {
+    color: #CBD5E1 !important;
+}
+
+[data-theme="dark"] .cart-tenant-terms p,
+[data-theme="dark"] .cart-tenant-terms-mobile p,
+[data-theme="dark"] .cart-tenant-terms-copy span,
+[data-theme="dark"] .cart-mobile-summary-row span,
+[data-theme="dark"] .checkout-mobile-summary-row span,
+[data-theme="dark"] .checkout-mobile-secure,
+.mud-theme-dark .cart-tenant-terms p,
+.mud-theme-dark .cart-tenant-terms-mobile p,
+.mud-theme-dark .cart-tenant-terms-copy span,
+.mud-theme-dark .cart-mobile-summary-row span,
+.mud-theme-dark .checkout-mobile-summary-row span,
+.mud-theme-dark .checkout-mobile-secure {
+    color: #E2E8F0 !important;
+}
+
+[data-theme="dark"] .cart-tenant-terms-copy strong,
+[data-theme="dark"] .cart-mobile-total,
+[data-theme="dark"] .checkout-mobile-summary-row.highlight span,
+.mud-theme-dark .cart-tenant-terms-copy strong,
+.mud-theme-dark .cart-mobile-total,
+.mud-theme-dark .checkout-mobile-summary-row.highlight span {
+    color: #FFFFFF !important;
+}
+
+[data-theme="dark"] .cart-mobile-continue,
+[data-theme="dark"] .cart-mobile-summary-total,
+[data-theme="dark"] .cart-mobile-summary-total span,
+[data-theme="dark"] .summary-amount,
+[data-theme="dark"] .checkout-mobile-summary-row .summary-amount,
+[data-theme="dark"] .checkout-mobile-summary-row.highlight .summary-amount,
+.mud-theme-dark .cart-mobile-continue,
+.mud-theme-dark .cart-mobile-summary-total,
+.mud-theme-dark .cart-mobile-summary-total span,
+.mud-theme-dark .summary-amount,
+.mud-theme-dark .checkout-mobile-summary-row .summary-amount,
+.mud-theme-dark .checkout-mobile-summary-row.highlight .summary-amount {
+    color: #FFD1D4 !important;
+}
+
+/* Poprawki układu siatki Koszyka na desktopie (pełna kolumna 2fr + 1fr, zero ucinania akcji i zawijania "zł") */
+@media (min-width: 1024px) {
+    .cart-desktop-layout {
+        display: grid !important;
+        grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr) !important;
+        gap: 1.75rem !important;
+        align-items: start !important;
+    }
+    .cart-desktop-items,
+    .cart-desktop-layout > .lg\:col-span-2 {
+        grid-column: auto !important;
+        min-width: 0 !important;
+    }
+}
+.cart-tenant-terms-desktop {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.75rem !important;
+}
+.cart-tenant-terms-copy {
+    flex: 1 1 auto !important;
+}
+.cart-tenant-controls {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-start !important;
+    gap: 0.75rem !important;
+}
+.cart-item {
+    grid-template-columns: 96px minmax(0, 1fr) auto !important;
+    gap: 1.25rem !important;
+    padding: 1.25rem !important;
+    box-sizing: border-box !important;
+}
+.cart-item-image,
+.cart-item-placeholder {
+    width: 96px !important;
+    height: 84px !important;
+}
+.cart-item-details {
+    min-width: 0 !important;
+}
+.cart-summary-row,
+.checkout-summary-row {
+    align-items: baseline !important;
+    gap: 0.75rem !important;
+}
+.cart-summary-row > span:last-child,
+.cart-summary-row > strong:last-child,
+.checkout-summary-row > span:last-child,
+.checkout-summary-row > strong:last-child {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+}
+
+[data-theme="dark"] .cart-remove-btn,
+.mud-theme-dark .cart-remove-btn {
+    color: #FCA5A5 !important;
+}
+[data-theme="dark"] .cart-remove-btn:hover,
+.mud-theme-dark .cart-remove-btn:hover {
+    color: #FEE2E2 !important;
+}
+
+[data-theme="dark"] .cart-item-placeholder,
+[data-theme="dark"] .cart-mobile-item-placeholder,
+.mud-theme-dark .cart-item-placeholder,
+.mud-theme-dark .cart-mobile-item-placeholder {
+    background: #0F1530 !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    color: #94A3B8 !important;
+}
+[data-theme="dark"] .cart-quantity,
+.mud-theme-dark .cart-quantity {
+    background: #0F1530 !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+[data-theme="dark"] .cart-quantity button,
+.mud-theme-dark .cart-quantity button {
+    background: #1B2350 !important;
+    color: #FFD1D4 !important;
+}
+[data-theme="dark"] .cart-quantity button:hover,
+.mud-theme-dark .cart-quantity button:hover {
+    background: #C83645 !important;
+    color: #FFFFFF !important;
+}
+[data-theme="dark"] .cart-quantity span,
+.mud-theme-dark .cart-quantity span {
+    color: #F8FAFC !important;
+}
+[data-theme="dark"] .products-mobile-stats .mobile-stat,
+.mud-theme-dark .products-mobile-stats .mobile-stat {
+    background: #141B3D !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    color: #E2E8F0 !important;
+}
+[data-theme="dark"] .products-mobile-stats .mobile-stat span,
+.mud-theme-dark .products-mobile-stats .mobile-stat span {
+    color: #E2E8F0 !important;
+}

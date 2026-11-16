@@ -1,10 +1,11 @@
 @inherits LayoutComponentBase
+@using SportRental.Admin.Components.Layout
 
 @*
     Pusty layout — bez nawigacji admina. Użyty dla publicznych stron takich jak /ankieta/{id}.
-    NIE renderuj MudPopoverProvider/MudDialogProvider/MudSnackbarProvider — one są już w App.razor
-    jako root-level singletons.
+    Osadza InteractiveThemeProvider (motyw RentSpot DS v2 + obsługa Dark Mode + Snackbar/Popover/Dialog).
 *@
+<InteractiveThemeProvider />
 <div style="min-height: 100vh; background: var(--surface-app, #F4F6FA); color: var(--text-body, #1C2438);">
     <main>
         @Body

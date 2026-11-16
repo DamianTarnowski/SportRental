@@ -73,6 +73,7 @@ if (!builder.Environment.IsEnvironment("Testing") && !string.IsNullOrWhiteSpace(
 // Test hosts must never use real outbound providers, even when Key Vault is available.
 if (builder.Environment.IsEnvironment("Testing"))
 {
+    builder.WebHost.UseStaticWebAssets();
     builder.Configuration["Email:Smtp:Enabled"] = "false";
     builder.Configuration["Sms:Provider"] = "Console";
     builder.Configuration["BackgroundServices:Enabled"] = "false";
@@ -280,6 +281,7 @@ builder.Services.AddScoped<SportRental.Shared.Services.ICartService, SportRental
 builder.Services.AddScoped<SportRental.Client.Services.ICustomerSessionService, SportRental.Client.Services.CustomerSessionService>();
 builder.Services.AddScoped<SportRental.Client.Services.TenantService>();
 builder.Services.AddScoped<SportRental.Client.Services.AuthService>();
+builder.Services.AddScoped<SportRental.Client.Services.ClientThemeService>();
 
 // SerwerSMS.pl Configuration - integracja z SerwerSMS.pl
 // Dokumentacja: https://dev.serwersms.pl/https-api-v2/wprowadzenie
@@ -683,6 +685,8 @@ if (args.Contains("--kombajn-migrate", StringComparer.Ordinal))
     using var migrateScope = app.Services.CreateScope();
     var migrateDb = migrateScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     await migrateDb.Database.MigrateAsync();
+    var migrateRoleManager = migrateScope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+    await Program.EnsureIdentityRolesAsync(migrateRoleManager);
     return;
 }
 
@@ -722,12 +726,9 @@ if (args.Any(a => a.Equals("--seed-demo", StringComparison.OrdinalIgnoreCase)))
 }
 
 // Configure the HTTP request pipeline:
-// - /api/* zawsze dostaje ProblemDetails JSON
-// - żądania przeglądarkowe poza Development dostają stronę HTML /Error
-app.UseWhen(
-    ctx => ctx.Request.Path.StartsWithSegments("/api"),
-    apiBranch => apiBranch.UseExceptionHandler());
-
+// - zewnętrzny handler HTML /Error obsługuje strony przeglądarkowe (musi być bezpośrednio na root `app`,
+//   aby re-execute ścieżki /Error przeszedł ponownie przez automatyczne UseRouting() WebApplication)
+// - wewnętrzny handler /api/* przechwytuje wyjątki API wcześniej i zwraca czysty JSON ProblemDetails
 if (app.Environment.IsDevelopment())
 {
     app.UseMigrationsEndPoint();
@@ -740,6 +741,10 @@ else
         app.UseHsts();
     }
 }
+
+app.UseWhen(
+    ctx => ctx.Request.Path.StartsWithSegments("/api"),
+    apiBranch => apiBranch.UseExceptionHandler());
 
 // HTTPS redirect tylko w produkcji - w dev i bramce testowej klient łączy się po HTTP
 if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
@@ -865,6 +870,7 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
     var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+    var startupLogger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     
     // Migrate tylko gdy provider jest relacyjny — w testach DbContext jest InMemory
     // i MigrateAsync() rzuca InvalidOperationException.
@@ -888,7 +894,7 @@ using (var scope = app.Services.CreateScope())
         if (existingTenantWithProducts != null)
         {
             tenantId = existingTenantWithProducts.Id;
-            Console.WriteLine($"✅ Użyto istniejącego tenanta: {existingTenantWithProducts.Name} ({tenantId})");
+            startupLogger.LogInformation("Użyto istniejącego tenanta: {TenantName} ({TenantId})", existingTenantWithProducts.Name, tenantId);
         }
         else
         {
@@ -896,14 +902,14 @@ using (var scope = app.Services.CreateScope())
             tenantId = Guid.NewGuid();
             db.Tenants.Add(new Tenant { Id = tenantId, Name = config["Tenant:Name"] ?? "Default Tenant" });
             await db.SaveChangesAsync();
-            Console.WriteLine($"✅ Utworzono nowy tenant: {tenantId}");
+            startupLogger.LogInformation("Utworzono nowy tenant: {TenantId}", tenantId);
         }
     }
     else if (!await db.Tenants.AnyAsync(t => t.Id == tenantId))
     {
         db.Tenants.Add(new Tenant { Id = tenantId, Name = config["Tenant:Name"] ?? "Default Tenant" });
         await db.SaveChangesAsync();
-        Console.WriteLine($"✅ Utworzono tenant z konfiguracji: {tenantId}");
+        startupLogger.LogInformation("Utworzono tenant z konfiguracji: {TenantId}", tenantId);
     }
     
     // Upewnij się że CompanyInfo istnieje dla domyślnego tenanta
@@ -927,14 +933,7 @@ using (var scope = app.Services.CreateScope())
         });
         await db.SaveChangesAsync();
     }
-    string[] roles = [RoleNames.SuperAdmin, RoleNames.Owner, RoleNames.Employee, RoleNames.Client];
-    foreach (var role in roles)
-    {
-        if (!await roleManager.RoleExistsAsync(role))
-        {
-            await roleManager.CreateAsync(new IdentityRole<Guid> { Name = role, NormalizedName = role.ToUpperInvariant() });
-        }
-    }
+    await Program.EnsureIdentityRolesAsync(roleManager);
 
     var adminEmail = config["Admin:Email"];
     var adminPassword = config["Admin:Password"];
@@ -1079,6 +1078,40 @@ app.Run();
 
 public partial class Program
 {
+    public static async Task EnsureIdentityRolesAsync(RoleManager<IdentityRole<Guid>> roleManager)
+    {
+        string[] roles = [RoleNames.SuperAdmin, RoleNames.Owner, RoleNames.Employee, RoleNames.Client];
+        foreach (var role in roles)
+        {
+            if (await roleManager.RoleExistsAsync(role))
+            {
+                continue;
+            }
+
+            try
+            {
+                var result = await roleManager.CreateAsync(new IdentityRole<Guid>
+                {
+                    Name = role,
+                    NormalizedName = role.ToUpperInvariant()
+                });
+
+                if (!result.Succeeded && !await roleManager.RoleExistsAsync(role))
+                {
+                    throw new InvalidOperationException(
+                        $"Failed to seed Identity role '{role}': {string.Join(", ", result.Errors.Select(e => e.Code))}");
+                }
+            }
+            catch (DbUpdateException)
+            {
+                if (!await roleManager.RoleExistsAsync(role))
+                {
+                    throw;
+                }
+            }
+        }
+    }
+
     public static IFileStorage CreateFileStorage(IConfiguration cfg, IWebHostEnvironment env, IServiceProvider sp)
     {
         var logger = sp.GetRequiredService<ILogger<Program>>();

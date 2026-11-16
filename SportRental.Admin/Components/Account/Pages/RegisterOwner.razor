@@ -10,6 +10,7 @@
 @using SportRental.Shared.Identity
 
 @inject UserManager<ApplicationUser> UserManager
+@inject RoleManager<IdentityRole<Guid>> RoleManager
 @inject IUserStore<ApplicationUser> UserStore
 @inject SignInManager<ApplicationUser> SignInManager
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
@@ -106,7 +107,7 @@
                     <div class="auth-field">
                         <label class="auth-label" for="password">Hasło *</label>
                         <div class="auth-input-wrap">
-                            <InputText id="password" type="password" @bind-Value="Input.Password" class="auth-input no-icon auth-input-password" placeholder="Min. 8 znaków" autocomplete="new-password" />
+                            <InputText id="password" type="password" @bind-Value="Input.Password" class="auth-input no-icon auth-input-password" placeholder="Min. 12 znaków" autocomplete="new-password" />
                             <button type="button" class="auth-password-toggle" aria-label="Pokaż/ukryj hasło"
                                     onclick="(function(b){var i=document.getElementById('password');i.type=i.type==='password'?'text':'password';b.classList.toggle('shown');})(this)">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -256,6 +257,7 @@
             }
 
             var tenantId = Guid.NewGuid();
+            await Program.EnsureIdentityRolesAsync(RoleManager);
             db.RequireTenant(tenantId);
 
             var tenant = new Tenant
@@ -300,8 +302,20 @@
                 return;
             }
 
-            await UserManager.AddToRoleAsync(user, RoleNames.Owner);
-            await UserManager.AddToRoleAsync(user, RoleNames.Client);
+            var ownerRoleResult = await UserManager.AddToRoleAsync(user, RoleNames.Owner);
+            var clientRoleResult = await UserManager.AddToRoleAsync(user, RoleNames.Client);
+            if (!ownerRoleResult.Succeeded || !clientRoleResult.Succeeded)
+            {
+                var deleteUserResult = await UserManager.DeleteAsync(user);
+                if (deleteUserResult.Succeeded)
+                {
+                    db.CompanyInfos.Remove(companyInfo);
+                    db.Tenants.Remove(tenant);
+                    await db.SaveChangesAsync();
+                }
+                registerError = "Nie udało się przypisać uprawnień właściciela. Spróbuj ponownie.";
+                return;
+            }
 
             db.TenantUsers.Add(new TenantUser
             {
@@ -365,7 +379,7 @@
         public string Email { get; set; } = "";
 
         [Required(ErrorMessage = "Hasło jest wymagane")]
-        [StringLength(100, ErrorMessage = "Hasło musi mieć minimum {2} znaków", MinimumLength = 8)]
+        [StringLength(100, ErrorMessage = "Hasło musi mieć minimum {2} znaków", MinimumLength = 12)]
         [DataType(DataType.Password)]
         public string Password { get; set; } = "";
 
