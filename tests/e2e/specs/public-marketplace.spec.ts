@@ -252,9 +252,11 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
     await prodDialog.getByLabel(/Kod SKU/i).fill(productSku);
     await prodDialog.getByLabel(/Cena za dzień/i).fill('150');
     await prodDialog.getByLabel(/Dostępna ilość/i).fill('4');
+    await prodDialog.getByLabel(/URL zdjęcia/i).fill('/images/map-tile-offline.svg');
     await settle(page).catch(() => {});
 
     const saveProductBtn = prodDialog.getByRole('button', { name: /Dodaj produkt/i }).first();
+    await expect(saveProductBtn).toBeEnabled({ timeout: 5_000 });
     await act(page, () => saveProductBtn.click());
     await expect(prodDialog).toBeHidden({ timeout: 15_000 });
     await expect(page.locator('body')).toContainText(productName, { timeout: 10_000 });
@@ -270,7 +272,7 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
       const tenantCard = custPage.locator('.select-tenant-card').filter({ hasText: tenantName }).first();
       await expect(tenantCard).toBeVisible({ timeout: 15_000 });
-      await act(custPage, () => tenantCard.click());
+      await tenantCard.click();
 
       await custPage.waitForURL(/\/products\?tenantId=/, { timeout: 15_000 });
       await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
@@ -278,7 +280,7 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
 
       const productLink = custPage.locator('a.product-card-title-link').filter({ hasText: productName }).first();
       await expect(productLink).toBeVisible({ timeout: 15_000 });
-      await act(custPage, () => productLink.click());
+      await productLink.click();
 
       await custPage.waitForURL(/\/products\/[0-9a-f-]{36}/i, { timeout: 15_000 });
       await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
@@ -286,12 +288,12 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
 
       const addToCartBtn = custPage.locator('button.product-details-add-btn').first();
       await expect(addToCartBtn).toBeEnabled({ timeout: 10_000 });
-      await act(custPage, () => addToCartBtn.click());
+      await addToCartBtn.click();
 
       const quickCartLink = custPage.locator('a.product-details-cart-link').first();
       await expect(quickCartLink).toBeVisible({ timeout: 15_000 });
       await expect(quickCartLink).toContainText(/Koszyk \(1\)/);
-      await act(custPage, () => quickCartLink.click());
+      await quickCartLink.click();
 
       await custPage.waitForURL(/\/cart/, { timeout: 15_000 });
       await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
@@ -314,11 +316,11 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       await custPage.locator('#register-password-confirmation').fill('BezpieczneHasloKlienta19!');
 
       const pwdToggle = custPage.locator('button.register-password-toggle').first();
-      await act(custPage, () => pwdToggle.click());
+      await pwdToggle.click();
       await expect(custPage.locator('#register-password')).toHaveAttribute('type', 'text');
 
       await custPage.locator('#register-accept-terms').check();
-      await act(custPage, () => custPage.locator('button.register-button').click());
+      await custPage.locator('button.register-button').click();
       await expect(custPage.locator('body')).toContainText(/Konto zostało utworzone/i, { timeout: 15_000 });
     } finally {
       await customerCtx.close();

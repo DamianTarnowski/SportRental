@@ -137,7 +137,7 @@ test.describe('dark-mode', () => {
 
     const toggleBtn = page.locator('button.sr-theme-toggle').first();
     await expect(toggleBtn).toBeVisible({ timeout: 10_000 });
-    await act(page, () => toggleBtn.click());
+    await toggleBtn.click();
 
     await page.waitForFunction(
       () =>
@@ -163,7 +163,14 @@ test.describe('dark-mode', () => {
       const resp = await page.goto(url, { waitUntil: 'domcontentloaded' });
       expect(resp?.ok(), `Oczekiwano HTTP 2xx dla ${url}`).toBeTruthy();
       await page.locator('main, body').first().waitFor({ state: 'visible', timeout: 15_000 });
-      await settle(page).catch(() => {});
+      await page.waitForFunction(
+        () =>
+          document.documentElement.getAttribute('data-theme') === 'dark' ||
+          document.documentElement.classList.contains('mud-theme-dark') ||
+          document.body.classList.contains('mud-theme-dark'),
+        undefined,
+        { timeout: 10_000 },
+      );
 
       const check = await page.evaluate(() => {
         const bg = getComputedStyle(document.body).backgroundColor;

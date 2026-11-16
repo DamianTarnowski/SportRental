@@ -30,7 +30,9 @@ async function scanPageWcag21AA(page: Page, url: string, pageName: string, requi
         .waitFor({ state: 'attached', timeout: 12_000 })
         .catch(() => {});
     }
-    await settle(page).catch(() => {});
+    if ((await page.locator('[data-kombajn-ready]').count()) > 0) {
+      await settle(page).catch(() => {});
+    }
   }
 
   const results = await new AxeBuilder({ page })
