@@ -1,8 +1,12 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using SportRental.Admin.Services.Chat;
 using Ziarno;
+using Ziarno.Blazor;
+using Ziarno.Budgets;
 
 namespace SportRental.Admin.Services.Ai;
 
@@ -19,6 +23,7 @@ public static class SportRentalZiarnoConfiguration
     public const string ChatPrimaryTask = "sportrental-chat-sol";
     public const string ChatFastTask = "sportrental-chat-luna";
     public const string ProductVisionTask = "sportrental-product-vision";
+    public const string ProductVisionSecondOpinionTask = "sportrental-product-vision-luna";
 
     public static string RealtimeTask(string deployment) =>
         "sportrental-realtime-" + NormalizeRealtimeDeployment(deployment).ToLowerInvariant();
@@ -41,7 +46,29 @@ public static class SportRentalZiarnoConfiguration
         services.TryAddSingleton(configuration);
         services
             .AddZiarno(configuration.GetSection("Ziarno"))
-            .AddOpenAI();
+            .AddOpenAI()
+            .AddTokenizers();
+
+        services.AddZiarnoBlazor();
+
+        // Lekki agregat zużycia w pamięci procesu (D249 / ZIARNO014) do panelu statusu modeli i kosztów
+        services.TryAddSingleton(static sp => new AggregateUsageSink(timeProvider: sp.GetRequiredService<TimeProvider>()));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ILlmUsageSink, AggregateUsageSink>(static sp => sp.GetRequiredService<AggregateUsageSink>()));
+
+        // Trwały wieloinstancyjny ledger i budżet kosztów w PostgreSQL (ziarno_usage, Europe/Warsaw)
+        services.TryAddSingleton(static sp => new SportRentalZiarnoStoreHolder(
+            sp.GetRequiredService<IConfiguration>(),
+            sp,
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILoggerFactory>(),
+            sp.GetService<IHostEnvironment>()));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ILlmUsageSink, SportRentalPostgresUsageSinkAdapter>());
+        services.TryAddSingleton<ILlmBudget, SportRentalBudgetAdapter>();
+        services.TryAddSingleton(new BudgetOptions { RequireSubject = false });
+
+        // Audyt wywołań narzędzi oraz zestaw Toolbox (Ziarno.Generators + UntrustedData)
+        services.TryAddSingleton<SportRentalToolAuditSink>();
+        services.TryAddSingleton<SportRentalZiarnoToolbox>();
 
         services.PostConfigure<ZiarnoOptions>(options => Configure(options, configuration));
         services.AddSingleton<ZiarnoAiAvailability>();
@@ -141,6 +168,15 @@ public static class SportRentalZiarnoConfiguration
         options.Tasks.TryAdd(ProductVisionTask, new TaskOptions
         {
             Model = visionAlias,
+            Residency = "eu",
+            Temperature = null,
+            EmptyTurnNudge = string.Empty,
+            ToolPreselection = false,
+        });
+
+        options.Tasks.TryAdd(ProductVisionSecondOpinionTask, new TaskOptions
+        {
+            Model = "sportrental-luna-model",
             Residency = "eu",
             Temperature = null,
             EmptyTurnNudge = string.Empty,

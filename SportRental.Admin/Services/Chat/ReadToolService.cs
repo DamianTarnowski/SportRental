@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Time;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using Ziarno.Polish;
 
 namespace SportRental.Admin.Services.Chat;
 
@@ -104,7 +105,8 @@ public sealed class ReadToolService
     }
 
     /// <summary>
-    /// Trust info klienta — szuka po email (exact) albo phone albo nazwisku (contains).
+    /// Trust info klienta — szuka po email (exact), znormalizowanym kluczu telefonu (<see cref="PolishNames.PhoneKey"/>)
+    /// albo imieniu i nazwisku z obsługą polskiej odmiany (<see cref="PolishNames"/>).
     /// </summary>
     public async Task<string> GetCustomerTrustAsync(Guid tenantId, string emailOrPhoneOrName, CancellationToken ct = default)
     {
@@ -114,13 +116,15 @@ public sealed class ReadToolService
         if (string.IsNullOrWhiteSpace(emailOrPhoneOrName))
             return JsonSerializer.Serialize(new { error = "query required" });
 
-        var q = emailOrPhoneOrName.Trim().ToLowerInvariant();
-        var customers = await db.Customers
-            .Where(c =>
-                (c.Email != null && c.Email.ToLower() == q) ||
-                (c.PhoneNumber != null && c.PhoneNumber == emailOrPhoneOrName.Trim()) ||
-                c.FullName.ToLower().Contains(q))
-            .Take(3)
+        var trimmed = emailOrPhoneOrName.Trim();
+        var q = trimmed.ToLowerInvariant();
+        var phoneKey = PolishNames.PhoneKey(trimmed);
+        var terms = PolishNames.Terms(trimmed);
+
+        var candidates = await db.Customers
+            .AsNoTracking()
+            .OrderBy(c => c.FullName)
+            .Take(400)
             .Select(c => new
             {
                 id = c.Id,
@@ -135,6 +139,15 @@ public sealed class ReadToolService
                 overrideReason = c.TrustLevelManualReason
             })
             .ToListAsync(ct);
+
+        var customers = candidates
+            .Where(c =>
+                (c.email != null && string.Equals(c.email, trimmed, StringComparison.OrdinalIgnoreCase)) ||
+                (c.phone != null && (c.phone == trimmed || (phoneKey.Length >= 7 && PolishNames.PhoneKey(c.phone) == phoneKey))) ||
+                c.fullName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (terms.Count > 0 && PolishNames.Matches(c.fullName, terms)))
+            .Take(3)
+            .ToList();
 
         if (customers.Count == 0)
             return JsonSerializer.Serialize(new { count = 0, message = "Brak klientów dla zapytania '" + emailOrPhoneOrName + "'" });
@@ -334,13 +347,25 @@ public sealed class ReadToolService
         if (string.IsNullOrWhiteSpace(emailOrPhoneOrName))
             return JsonSerializer.Serialize(new { error = "query required" });
 
-        var qLower = emailOrPhoneOrName.Trim().ToLowerInvariant();
+        var trimmed = emailOrPhoneOrName.Trim();
+        var qLower = trimmed.ToLowerInvariant();
+        var phoneKey = PolishNames.PhoneKey(trimmed);
+        var terms = PolishNames.Terms(trimmed);
+
         var customer = await db.Customers
             .Where(c =>
                 (c.Email != null && c.Email.ToLower() == qLower) ||
-                (c.PhoneNumber != null && c.PhoneNumber == emailOrPhoneOrName.Trim()) ||
+                (c.PhoneNumber != null && c.PhoneNumber == trimmed) ||
                 c.FullName.ToLower().Contains(qLower))
             .FirstOrDefaultAsync(ct);
+
+        if (customer is null)
+        {
+            var pool = await db.Customers.AsNoTracking().OrderBy(c => c.FullName).Take(400).ToListAsync(ct);
+            customer = pool.FirstOrDefault(c =>
+                (phoneKey.Length >= 7 && PolishNames.PhoneKey(c.PhoneNumber) == phoneKey) ||
+                (terms.Count > 0 && PolishNames.Matches(c.FullName, terms)));
+        }
 
         if (customer is null)
             return JsonSerializer.Serialize(new { found = false, query = emailOrPhoneOrName });

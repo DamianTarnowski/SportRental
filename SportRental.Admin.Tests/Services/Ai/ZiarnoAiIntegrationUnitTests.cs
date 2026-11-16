@@ -108,11 +108,14 @@ public sealed class ZiarnoAiIntegrationUnitTests
     {
         ChatToolDefinitions.Phase1Tools.Should().HaveCount(2);
         ChatToolDefinitions.Phase2Tools.Should().HaveCount(16);
-        ChatToolDefinitions.All.Should().HaveCount(18);
-        ChatToolDefinitions.AllDeclarations.Should().HaveCount(18);
+        ChatToolDefinitions.BaseTools.Should().HaveCount(18);
+        ChatToolDefinitions.GeneratedTools.Should().HaveCount(3);
+        ChatToolDefinitions.All.Should().HaveCount(21);
+        ChatToolDefinitions.AllDeclarations.Should().HaveCount(21);
 
         var names = ChatToolDefinitions.All.Select(t => t.Name).ToList();
         names.Should().OnlyHaveUniqueItems();
+        names.Should().Contain(["validate_polish_identifiers", "get_ai_budget_status", "find_customer_by_polish_name"]);
 
         foreach (var spec in ChatToolDefinitions.All)
         {
@@ -127,7 +130,7 @@ public sealed class ZiarnoAiIntegrationUnitTests
 
         var options = OpenAiChatService.BuildChatOptions(ChatToolDefinitions.All);
         options.Temperature.Should().BeNull();
-        options.Tools.Should().HaveCount(18);
+        options.Tools.Should().HaveCount(21);
     }
 
     [Fact]

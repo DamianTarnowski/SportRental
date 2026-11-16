@@ -16,6 +16,10 @@
 @inject IHttpClientFactory HttpClientFactory
 
 <PageTitle>Produkty — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.products"
+                   Title="Katalog sprzętu sportowego"
+                   Summary="@($"Katalog produktów wypożyczalni (filtr wyszukiwania: {(string.IsNullOrWhiteSpace(search) ? "brak" : search)}).")"
+                   EntityType="product" />
 
 @if (_isMobile)
 {

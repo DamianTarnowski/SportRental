@@ -1,27 +1,83 @@
 using System.Text.Json;
+using SportRental.Admin.Services.Ai;
 using SportRental.Infrastructure.Domain;
+using Ziarno.Tools;
 
 namespace SportRental.Admin.Services.Chat;
 
 /// <summary>
-/// Dispatcher dla function tool calls od asystenta. Bierze (functionName, argsJson) i
-/// wykonuje akcję — w fazie 1 to zapisy do tabeli sr_user_feedbacks. Wynik zwraca jako
-/// JSON (krótkie potwierdzenie z id), żeby model mógł poinformować usera.
+/// Dispatcher dla function tool calls od asystenta. Obsługuje 18 narzędzi domenowych oraz
+/// narzędzia wygenerowane w czasie kompilacji przez <c>Ziarno.Generators</c> (<see cref="SportRentalGeneratedTools"/>),
+/// a w ścieżce czatu wykonuje je przez <see cref="SportRentalZiarnoToolbox"/> z audytem <see cref="SportRentalToolAuditSink"/>
+/// i znacznikami danych niezaufanych <c>&lt;tool_data&gt;</c>.
 /// </summary>
 public sealed class ChatToolHandler
 {
     private readonly FeedbackService _feedback;
     private readonly ReadToolService _read;
     private readonly WriteToolService _write;
+    private readonly SportRentalZiarnoToolbox? _toolbox;
     private readonly ILogger<ChatToolHandler> _logger;
 
-    public ChatToolHandler(FeedbackService feedback, ReadToolService read, WriteToolService write, ILogger<ChatToolHandler> logger)
+    public ChatToolHandler(
+        FeedbackService feedback,
+        ReadToolService read,
+        WriteToolService write,
+        ILogger<ChatToolHandler> logger,
+        SportRentalZiarnoToolbox? toolbox = null)
     {
         _feedback = feedback;
         _read = read;
         _write = write;
+        _toolbox = toolbox;
         _logger = logger;
     }
+
+    /// <summary>
+    /// Tworzy delegat wykonawczy na jedną pełną turę rozmowy użytkownika: jedna lista <see cref="Toolbox.For"/>
+    /// współdzieli stan <see cref="InjectionResponse.WarnAndHoldWrites"/> we wszystkich rundach narzędzi tej tury.
+    /// </summary>
+    public Func<string, string, Task<string>> CreateTurnDispatcher(
+        ChatToolContext context,
+        IInjectionGuard? guard = null,
+        CancellationToken ct = default)
+    {
+        if (_toolbox is null)
+        {
+            return (name, rawArgs) => HandleAsync(name, rawArgs, context, ct);
+        }
+
+        var bound = _toolbox.BuildBoundFunctions(
+            context,
+            (name, rawArgs) => HandleAsync(name, rawArgs, context, ct),
+            ToolWriteMode.AutoExecute,
+            guard);
+
+        return async (name, rawArgs) =>
+        {
+            try
+            {
+                return await _toolbox.InvokeBoundToolAsync(bound, name, rawArgs, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Toolbox execution of {Name} failed", name);
+                return JsonSerializer.Serialize(new { error = "tool_execution_failed", details = "Wystąpił błąd podczas wykonywania narzędzia." });
+            }
+        };
+    }
+
+    /// <summary>
+    /// Wykonuje narzędzie przez pełny potok <see cref="Toolbox"/> Ziarna (kontekst serwera <see cref="ToolContext"/>,
+    /// opakowanie danych niezaufanych <c>&lt;tool_data&gt;</c>, ochrona przed prompt injection i zapis w <c>AuditLogs</c>).
+    /// </summary>
+    public Task<string> ExecuteWithToolboxAsync(
+        string functionName,
+        string argsJson,
+        ChatToolContext context,
+        IInjectionGuard? guard = null,
+        CancellationToken ct = default) =>
+        CreateTurnDispatcher(context, guard, ct)(functionName, argsJson);
 
     /// <summary>
     /// Przetwarza pojedynczy tool call w kontekście aktualnego użytkownika.
@@ -59,6 +115,9 @@ public sealed class ChatToolHandler
                 "update_customer_notes" => await HandleUpdateNotes(argsJson, context, ct),
                 "mark_rental_returned" => await HandleMarkReturned(argsJson, context, ct),
                 "send_reminder_sms" => await HandleSendSms(argsJson, context, ct),
+                // Narzędzia Ziarno.Generators ([ZiarnoTool]) wywoływane np. z kanału Realtime /function/{name}
+                "validate_polish_identifiers" or "get_ai_budget_status" or "find_customer_by_polish_name" when _toolbox is not null =>
+                    await ExecuteWithToolboxAsync(functionName, argsJson, context, guard: null, ct),
                 _ => JsonSerializer.Serialize(new { error = $"Unknown tool: {functionName}" })
             };
         }

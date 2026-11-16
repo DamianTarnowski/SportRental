@@ -1,31 +1,51 @@
 @page "/admin/chat-settings"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "SuperAdmin")]
+@attribute [Authorize(Roles = "Owner,SuperAdmin")]
 
+@using System.Globalization
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
+@using SportRental.Admin.Services.Ai
 @using SportRental.Admin.Services.Chat
+@using SportRental.Admin.Services.Logging
 @using SportRental.Infrastructure.Domain
 @using SportRental.Shared.Time
+@using Ziarno
+@using Ziarno.Usage.PostgreSql
 
 @inject ChatSettingsService SettingsService
+@inject SportRentalZiarnoStoreHolder ZiarnoStore
+@inject AggregateUsageSink AggregateSink
+@inject IZiarno ZiarnoClient
+@inject IAuditLogger AuditLogger
 @inject ISnackbar Snackbar
 
-<PageTitle>Ustawienia AI — RentSpot</PageTitle>
+<PageTitle>Ustawienia AI i budżety — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.ai-settings"
+                   Title="Ustawienia AI, tryb zapisu i budżety kosztów"
+                   Summary="@BuildPageSummary()" />
 
-<MudContainer MaxWidth="MaxWidth.Small" Class="mt-4">
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4 mb-8">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
-        <MudStack Row="true" Class="mud-align-center" Spacing="3">
-            <MudIcon Icon="@Icons.Material.Filled.Tune" Size="Size.Large" />
-            <div style="flex: 1;">
-                <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Ustawienia floating chatu</MudText>
+        <MudStack Row="true" Class="mud-align-center flex-wrap" Spacing="3">
+            <MudIcon Icon="@Icons.Material.Filled.SmartToy" Size="Size.Large" />
+            <div style="flex: 1; min-width: 240px;">
+                <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Asystent AI, tryb zapisu i budżety kosztów</MudText>
                 <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
-                    Domyślny model AI dla wszystkich użytkowników + przełącznik w UI
+                    Kontrola uprawnień zapisu narzędzi AI, limitów wydatków w strefie Europe/Warsaw oraz telemetrii potoku Ziarno
                 </MudText>
             </div>
-            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Style="color: #FFFFFF; border-color: rgba(255,255,255,0.4);">
-                SuperAdmin
-            </MudChip>
+            <MudStack Row="true" Spacing="1">
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Style="color: #FFFFFF; border-color: rgba(255,255,255,0.4);">
+                    @(_isSuperAdmin ? "SuperAdmin + Owner" : "Właściciel wypożyczalni")
+                </MudChip>
+                <MudIconButton Icon="@Icons.Material.Filled.Refresh"
+                               Color="Color.Inherit"
+                               OnClick="ReloadAsync"
+                               Disabled="@_isLoading"
+                               title="Odśwież statystyki"
+                               aria-label="Odśwież statystyki" />
+            </MudStack>
         </MudStack>
     </MudPaper>
 
@@ -37,46 +57,236 @@
     }
     else
     {
-        <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 16px;">
-            <MudStack Spacing="4">
-                <MudSelect T="string" @bind-Value="_defaultModel" Label="Domyślny model" Variant="Variant.Outlined">
-                    <MudSelectItem Value="@(OpenAiChatService.PrimaryModel)">gpt-6.1-sol-eu — główny (najwyższa jakość, $0.50 / $2.00)</MudSelectItem>
-                    <MudSelectItem Value="@(OpenAiChatService.FastModel)">gpt-6-luna-eu — szybki, lekki</MudSelectItem>
-                </MudSelect>
-
-                <MudSwitch T="bool" @bind-Value="_allowUserChoice"
-                           Label="Pozwól użytkownikom przełączać model w UI chatu"
-                           Color="Color.Primary" />
-
-                <MudAlert Severity="@(_allowUserChoice ? Severity.Info : Severity.Warning)" Dense="true" Variant="Variant.Outlined">
-                    @if (_allowUserChoice)
-                    {
-                        <span>Każdy użytkownik widzi przełącznik modelu w nagłówku chatu i może wybrać. Wybór jest zapamiętywany w localStorage przeglądarki.</span>
-                    }
-                    else
-                    {
-                        <span>Przełącznik ukryty u użytkowników — wszyscy używają <strong>@_defaultModel</strong>.</span>
-                    }
-                </MudAlert>
-
-                <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd" AlignItems="AlignItems.Center">
-                    @if (_lastUpdated.HasValue)
-                    {
-                        <MudText Typo="Typo.caption" Color="Color.Secondary" Style="flex: 1;">
-                            Ostatnio zmienione: @_lastUpdated.Value.ToPolishTime().ToString("dd.MM.yyyy HH:mm")
-                            @if (!string.IsNullOrWhiteSpace(_lastUpdatedBy)) { <span> przez @_lastUpdatedBy</span> }
+        @if (_tenantId != Guid.Empty)
+        {
+            <MudGrid Spacing="3" Class="mb-4">
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Class="pa-4 h-100" Elevation="0" Outlined="true" Style="border-radius: 16px;">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Zużycie dzisiaj (Europe/Warsaw)</MudText>
+                        <MudText Typo="Typo.h5" Style="font-weight: 700;" data-testid="ai-spent-today">
+                            $@FormatUsd(_spentTodayUsd)
                         </MudText>
-                    }
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            Limit dzienny: $@FormatUsd(_effectiveDailyUsd) USD
+                        </MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Class="pa-4 h-100" Elevation="0" Outlined="true" Style="border-radius: 16px;">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Zużycie w tym miesiącu</MudText>
+                        <MudText Typo="Typo.h5" Style="font-weight: 700;" data-testid="ai-spent-month">
+                            $@FormatUsd(_spentMonthUsd)
+                        </MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            Limit miesięczny: $@FormatUsd(_effectiveMonthlyUsd) USD
+                        </MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Class="pa-4 h-100" Elevation="0" Outlined="true" Style="border-radius: 16px;">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Tryb narzędzi piszących AI</MudText>
+                        <MudText Typo="Typo.h6" Style="font-weight: 700;">
+                            @(_tenantWriteMode == AiWriteMode.Suggest ? "Propozycja (Suggest)" : "Automatyczny (AutoExecute)")
+                        </MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            Każde wywołanie trafia do AuditLogs
+                        </MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Class="pa-4 h-100" Elevation="0" Outlined="true" Style="border-radius: 16px;">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Wywołania (30 dni)</MudText>
+                        <MudText Typo="Typo.h5" Style="font-weight: 700;">
+                            @_byModelRows.Sum(static r => r.Calls)
+                        </MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            Błędy: @_byModelRows.Sum(static r => r.Failures)
+                        </MudText>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+
+            <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true" Style="border-radius: 16px;">
+                <MudText Typo="Typo.h6" Style="font-weight: 700;" Class="mb-1">
+                    Polityka zapisu i budżet kosztów AI wypożyczalni
+                </MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                    Limity są egzekwowane atomowo w PostgreSQL (<code>ziarno_usage</code>) dla wszystkich instancji serwera i odnawiają się o północy czasu polskiego. Pozostaw puste pole, aby używać domyślnego limitu platformy.
+                </MudText>
+
+                <MudGrid Spacing="3">
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="AiWriteMode"
+                                   @bind-Value="_tenantWriteMode"
+                                   Label="Tryb akcji zapisu asystenta AI"
+                                   Variant="Variant.Outlined">
+                            <MudSelectItem Value="AiWriteMode.Suggest">Suggest — podgląd i wymóg potwierdzenia użytkownika (zalecane)</MudSelectItem>
+                            <MudSelectItem Value="AiWriteMode.AutoExecute">AutoExecute — natychmiastowy zapis z audytem</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="4">
+                        <MudNumericField T="decimal?"
+                                         @bind-Value="_dailyBudgetUsd"
+                                         Label="Dzienny limit budżetu AI (USD)"
+                                         Placeholder="@($"Domyślnie: {SportRentalZiarnoStoreHolder.DefaultTenantDailyUsd:0.00}")"
+                                         Min="0m"
+                                         Max="10000m"
+                                         Step="0.50m"
+                                         Format="0.00"
+                                         Clearable="true"
+                                         Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="4">
+                        <MudNumericField T="decimal?"
+                                         @bind-Value="_monthlyBudgetUsd"
+                                         Label="Miesięczny limit budżetu AI (USD)"
+                                         Placeholder="@($"Domyślnie: {SportRentalZiarnoStoreHolder.DefaultTenantMonthlyUsd:0.00}")"
+                                         Min="0m"
+                                         Max="100000m"
+                                         Step="5.00m"
+                                         Format="0.00"
+                                         Clearable="true"
+                                         Variant="Variant.Outlined" />
+                    </MudItem>
+                </MudGrid>
+
+                <MudStack Row="true" Justify="Justify.FlexEnd" AlignItems="AlignItems.Center" Class="mt-4">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Save"
-                               OnClick="SaveAsync"
-                               Disabled="@_isSaving"
-                               Size="Size.Medium">
-                        @(_isSaving ? "Zapisuję…" : "Zapisz")
+                               OnClick="SaveTenantGovernanceAsync"
+                               Disabled="@_isSavingTenant"
+                               data-testid="save-tenant-ai-governance">
+                        @(_isSavingTenant ? "Zapisuję…" : "Zapisz politykę i budżet wypożyczalni")
                     </MudButton>
                 </MudStack>
-            </MudStack>
-        </MudPaper>
+            </MudPaper>
+
+            <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true" Style="border-radius: 16px;">
+                <MudText Typo="Typo.h6" Style="font-weight: 700;" Class="mb-3">
+                    Zestawienie kosztów wg modelu i zadania (ostatnie 30 dni)
+                </MudText>
+                @if (_byModelRows.Count == 0)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
+                        Brak zarejestrowanych wywołań modeli AI dla tej wypożyczalni w ostatnich 30 dniach.
+                    </MudAlert>
+                }
+                else
+                {
+                    <MudSimpleTable Dense="true" Hover="true" Bordered="false" Style="overflow-x: auto;">
+                        <thead>
+                            <tr>
+                                <th>Model / Zadanie</th>
+                                <th>Wywołania</th>
+                                <th>Błędy</th>
+                                <th>Tokeny wejścia (w tym cache)</th>
+                                <th>Tokeny wyjścia</th>
+                                <th>Koszt (USD)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in _byModelRows)
+                            {
+                                <tr>
+                                    <td><code>@row.Key</code></td>
+                                    <td>@row.Calls</td>
+                                    <td>@row.Failures</td>
+                                    <td>@row.InputTokens.ToString("N0") (@row.CachedInputTokens.ToString("N0"))</td>
+                                    <td>@row.OutputTokens.ToString("N0")</td>
+                                    <td><strong>$@FormatUsd(row.CostIn("USD"))</strong></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+            </MudPaper>
+        }
+
+        @if (_isSuperAdmin)
+        {
+            <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true" Style="border-radius: 16px;">
+                <MudText Typo="Typo.h6" Style="font-weight: 700;" Class="mb-3">
+                    Globalne ustawienia modeli platformy (SuperAdmin)
+                </MudText>
+                <MudStack Spacing="4">
+                    <MudSelect T="string" @bind-Value="_defaultModel" Label="Domyślny model czatu i wizji" Variant="Variant.Outlined">
+                        <MudSelectItem Value="@(OpenAiChatService.PrimaryModel)">gpt-6.1-sol-eu — główny (najwyższa jakość, $0.50 / $2.00 za 1M)</MudSelectItem>
+                        <MudSelectItem Value="@(OpenAiChatService.FastModel)">gpt-6-luna-eu — szybki, ekonomiczny ($0.12 / $0.60 za 1M)</MudSelectItem>
+                    </MudSelect>
+
+                    <MudSwitch T="bool" @bind-Value="_allowUserChoice"
+                               Label="Pozwól pracownikom i właścicielom przełączać model w nagłówku czatu"
+                               Color="Color.Primary" />
+
+                    <MudAlert Severity="@(_allowUserChoice ? Severity.Info : Severity.Warning)" Dense="true" Variant="Variant.Outlined">
+                        @if (_allowUserChoice)
+                        {
+                            <span>Użytkownicy widzą przełącznik modelu w nagłówku czatu (wybór zapamiętywany w przeglądarce).</span>
+                        }
+                        else
+                        {
+                            <span>Przełącznik ukryty — wszyscy korzystają z modelu <strong>@_defaultModel</strong>.</span>
+                        }
+                    </MudAlert>
+
+                    <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd" AlignItems="AlignItems.Center">
+                        @if (_lastUpdated.HasValue)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary" Style="flex: 1;">
+                                Ostatnio zmienione: @_lastUpdated.Value.ToPolishTime().ToString("dd.MM.yyyy HH:mm")
+                                @if (!string.IsNullOrWhiteSpace(_lastUpdatedBy)) { <span> przez @_lastUpdatedBy</span> }
+                            </MudText>
+                        }
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Save"
+                                   OnClick="SaveGlobalAsync"
+                                   Disabled="@_isSavingGlobal"
+                                   Size="Size.Medium">
+                            @(_isSavingGlobal ? "Zapisuję…" : "Zapisz ustawienia globalne")
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+
+            <MudPaper Class="pa-5" Elevation="0" Outlined="true" Style="border-radius: 16px;">
+                <MudText Typo="Typo.h6" Style="font-weight: 700;" Class="mb-1">
+                    Kondycja modeli potoku Ziarno i licznik procesu
+                </MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+                    Rekordy zużycia od startu procesu: <strong>@_processSnapshot.Total.RecordsReceived</strong>
+                    (sukcesy: @_processSnapshot.Total.Successes, błędy: @_processSnapshot.Total.Failures).
+                </MudText>
+
+                <MudSimpleTable Dense="true" Hover="true" Bordered="false" Style="overflow-x: auto;">
+                    <thead>
+                        <tr>
+                            <th>Alias modelu</th>
+                            <th>Stan wyłącznika</th>
+                            <th>Kolejne błędy</th>
+                            <th>Ostatni sukces</th>
+                            <th>Ostatni błąd</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var status in _modelStatuses)
+                        {
+                            <tr>
+                                <td><code>@status.Model</code></td>
+                                <td>
+                                    <MudChip T="string" Size="Size.Small" Color="@StateColor(status.State)" Variant="Variant.Outlined">
+                                        @StateLabel(status.State)
+                                    </MudChip>
+                                </td>
+                                <td>@status.ConsecutiveFailures</td>
+                                <td>@(status.LastSuccessAt.HasValue ? status.LastSuccessAt.Value.UtcDateTime.ToPolishTime().ToString("dd.MM HH:mm:ss") : "—")</td>
+                                <td>@(status.LastErrorKind?.ToString() ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        }
     }
 </MudContainer>
 
@@ -85,25 +295,82 @@
     private Task<AuthenticationState>? AuthStateTask { get; set; }
 
     private bool _isLoading = true;
-    private bool _isSaving;
+    private bool _isSavingGlobal;
+    private bool _isSavingTenant;
+    private bool _isSuperAdmin;
+    private Guid _tenantId;
+    private Guid? _actorUserId;
+    private string? _actorEmail;
+
     private string _defaultModel = OpenAiChatService.PrimaryModel;
     private bool _allowUserChoice = true;
     private DateTime? _lastUpdated;
     private string? _lastUpdatedBy;
 
+    private AiWriteMode _tenantWriteMode = AiWriteMode.Suggest;
+    private decimal? _dailyBudgetUsd;
+    private decimal? _monthlyBudgetUsd;
+    private decimal _effectiveDailyUsd = SportRentalZiarnoStoreHolder.DefaultTenantDailyUsd;
+    private decimal _effectiveMonthlyUsd = SportRentalZiarnoStoreHolder.DefaultTenantMonthlyUsd;
+    private decimal _spentTodayUsd;
+    private decimal _spentMonthUsd;
+
+    private IReadOnlyList<UsageTotals> _byModelRows = [];
+    private IReadOnlyList<ModelStatus> _modelStatuses = [];
+    private UsageAggregateSnapshot _processSnapshot = default!;
+
     protected override async Task OnInitializedAsync()
     {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _isLoading = true;
         try
         {
-            var s = await SettingsService.GetAsync();
-            _defaultModel = s.DefaultModel;
-            _allowUserChoice = s.AllowUserModelChoice;
-            _lastUpdated = s.UpdatedAtUtc;
-            _lastUpdatedBy = s.UpdatedBy;
+            var auth = AuthStateTask is not null ? await AuthStateTask : null;
+            var user = auth?.User;
+            _isSuperAdmin = user?.IsInRole("SuperAdmin") == true;
+            _actorEmail = user?.FindFirst(ClaimTypes.Name)?.Value ?? user?.FindFirst(ClaimTypes.Email)?.Value;
+            _actorUserId = Guid.TryParse(user?.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : null;
+            _tenantId = Guid.TryParse(user?.FindFirst("tenant-id")?.Value, out var tid) ? tid : Guid.Empty;
+
+            if (_tenantId != Guid.Empty)
+            {
+                var gov = await SettingsService.GetTenantAiGovernanceAsync(_tenantId);
+                _tenantWriteMode = gov.AiWriteMode;
+                _dailyBudgetUsd = gov.DailyBudgetUsd;
+                _monthlyBudgetUsd = gov.MonthlyBudgetUsd;
+                _effectiveDailyUsd = gov.EffectiveDailyBudgetUsd;
+                _effectiveMonthlyUsd = gov.EffectiveMonthlyBudgetUsd;
+
+                var (today, month) = await ZiarnoStore.GetTenantSpentAsync(_tenantId);
+                _spentTodayUsd = today;
+                _spentMonthUsd = month;
+
+                var now = DateTimeOffset.UtcNow;
+                _byModelRows = await ZiarnoStore.GetTenantUsageByModelAsync(_tenantId, now.AddDays(-30), now.AddMinutes(5), flushFirst: true);
+            }
+
+            if (_isSuperAdmin)
+            {
+                var s = await SettingsService.GetAsync();
+                _defaultModel = s.DefaultModel;
+                _allowUserChoice = s.AllowUserModelChoice;
+                _lastUpdated = s.UpdatedAtUtc;
+                _lastUpdatedBy = s.UpdatedBy;
+                _modelStatuses = ZiarnoClient.ModelStatuses();
+                _processSnapshot = AggregateSink.Snapshot();
+            }
+            else
+            {
+                _processSnapshot = AggregateSink.Snapshot();
+            }
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Snackbar.Add($"Błąd odczytu ustawień AI: {ex.Message}", Severity.Error);
         }
         finally
         {
@@ -111,17 +378,32 @@
         }
     }
 
-    private async Task SaveAsync()
+    private async Task SaveTenantGovernanceAsync()
     {
-        _isSaving = true;
+        if (_tenantId == Guid.Empty) return;
+
+        _isSavingTenant = true;
         try
         {
-            var auth = AuthStateTask is not null ? await AuthStateTask : null;
-            var who = auth?.User.FindFirst(ClaimTypes.Name)?.Value ?? auth?.User.FindFirst(ClaimTypes.Email)?.Value;
-            await SettingsService.UpdateAsync(_defaultModel, _allowUserChoice, who);
-            _lastUpdated = DateTime.UtcNow;
-            _lastUpdatedBy = who;
-            Snackbar.Add("Zapisano. Zmiany dotrą do użytkowników po odświeżeniu chatu.", Severity.Success);
+            var updated = await SettingsService.UpdateTenantAiGovernanceAsync(
+                _tenantId,
+                _tenantWriteMode,
+                _dailyBudgetUsd,
+                _monthlyBudgetUsd);
+
+            _effectiveDailyUsd = updated.EffectiveDailyBudgetUsd;
+            _effectiveMonthlyUsd = updated.EffectiveMonthlyBudgetUsd;
+
+            await AuditLogger.LogTenantActionAsync(
+                _tenantId,
+                "AiGovernance.Updated",
+                nameof(Tenant),
+                _tenantId,
+                $"Zaktualizowano politykę AI w panelu: tryb={updated.AiWriteMode}, dzienny={updated.DailyBudgetUsd?.ToString("0.00", CultureInfo.InvariantCulture) ?? "domyślny"} USD, miesięczny={updated.MonthlyBudgetUsd?.ToString("0.00", CultureInfo.InvariantCulture) ?? "domyślny"} USD",
+                _actorUserId,
+                _actorEmail);
+
+            Snackbar.Add("Zapisano politykę zapisu i limity budżetu AI wypożyczalni.", Severity.Success);
         }
         catch (Exception ex)
         {
@@ -129,7 +411,54 @@
         }
         finally
         {
-            _isSaving = false;
+            _isSavingTenant = false;
         }
     }
+
+    private async Task SaveGlobalAsync()
+    {
+        if (!_isSuperAdmin) return;
+
+        _isSavingGlobal = true;
+        try
+        {
+            await SettingsService.UpdateAsync(_defaultModel, _allowUserChoice, _actorEmail);
+            _lastUpdated = DateTime.UtcNow;
+            _lastUpdatedBy = _actorEmail;
+            Snackbar.Add("Zapisano globalne ustawienia modelu AI.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Błąd zapisu: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isSavingGlobal = false;
+        }
+    }
+
+    private string BuildPageSummary() =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"Tryb zapisu AI: {_tenantWriteMode}, wydatki dziś: ${_spentTodayUsd:0.0000} / ${_effectiveDailyUsd:0.00}, miesiąc: ${_spentMonthUsd:0.0000} / ${_effectiveMonthlyUsd:0.00}.");
+
+    private static string FormatUsd(decimal amount) =>
+        amount == 0m ? "0.00" : amount < 0.01m ? amount.ToString("0.0000", CultureInfo.InvariantCulture) : amount.ToString("0.00", CultureInfo.InvariantCulture);
+
+    private static Color StateColor(ModelState state) => state switch
+    {
+        ModelState.Healthy => Color.Success,
+        ModelState.Failing => Color.Warning,
+        ModelState.Skipped => Color.Error,
+        ModelState.NotConfigured => Color.Default,
+        _ => Color.Default
+    };
+
+    private static string StateLabel(ModelState state) => state switch
+    {
+        ModelState.Healthy => "Zdrowy",
+        ModelState.Failing => "Błędy wywołań",
+        ModelState.Skipped => "Pomijany (wyłącznik)",
+        ModelState.NotConfigured => "Brak poświadczeń",
+        _ => state.ToString()
+    };
 }

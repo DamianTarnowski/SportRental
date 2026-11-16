@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Kombajn.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +9,8 @@ using SportRental.Admin.Services.Ai;
 using SportRental.Admin.Services.Chat;
 using SportRental.Infrastructure.Data;
 using Ziarno;
+using Ziarno.Blazor;
+using Ziarno.Budgets;
 
 namespace SportRental.Admin.Api;
 
@@ -30,6 +33,8 @@ public static class RealtimeEndpoints
         rt.MapPost("/session", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = StaffRoles)] async (
             IZiarno ziarno,
             ZiarnoAiAvailability availability,
+            SportRentalZiarnoStoreHolder ziarnoStore,
+            KombajnErrorReporter errorReporter,
             IDbContextFactory<ApplicationDbContext> dbFactory,
             IConfiguration config,
             ClaimsPrincipal user,
@@ -42,7 +47,7 @@ public static class RealtimeEndpoints
                 return Results.Problem("Realtime nie skonfigurowany", statusCode: 503);
             }
 
-            var (tenantId, _, email, role) = ResolveUser(user);
+            var (tenantId, userId, email, role) = ResolveUser(user);
             if (tenantId == Guid.Empty)
                 return Results.Forbid();
 
@@ -57,8 +62,18 @@ public static class RealtimeEndpoints
                 currentPage: "/admin",
                 chatHistory: null);
 
+            var subject = new BudgetSubject(tenantId.ToString("D"), userId);
+            using var budgetScope = LlmBudget.For(subject);
+            using var operationScope = AiOperationScope.Begin("realtime-voice-session", version: "ziarno-50-v1");
+
             try
             {
+                // Weryfikacja budżetu wypożyczalni przed otwarciem sesji WebRTC (rezerwacja minimalna 0 USD blokuje wyczerpany limit).
+                var probeReservation = await ziarnoStore.ActiveBudget.ReserveAsync(
+                    new BudgetRequest(subject, taskName, deployment, 0m, "USD"),
+                    ct);
+                await ziarnoStore.ActiveBudget.SettleAsync(probeReservation, 0m, CancellationToken.None);
+
 #pragma warning disable MEAI001
                 var sessionOptions = new RealtimeSessionOptions
                 {
@@ -83,6 +98,12 @@ public static class RealtimeEndpoints
                     model = secret.ModelId,
                     webrtc_url = secret.ConnectUrl.AbsoluteUri
                 });
+            }
+            catch (LlmException ex) when (ex.Kind == LlmErrorKind.BudgetExceeded)
+            {
+                var msg = ZiarnoBudgetMessages.FormatPolishMessage(ex);
+                errorReporter.ReportRefusal("ai.budget.exceeded", msg);
+                return Results.Problem(msg, statusCode: StatusCodes.Status429TooManyRequests);
             }
             catch (LlmException ex)
             {
@@ -134,19 +155,27 @@ public static class RealtimeEndpoints
             if (string.IsNullOrWhiteSpace(argsJson))
                 argsJson = "{}";
 
+            using var pageCtx = new ZiarnoPageContextService();
+            var rawHeaderPage = request.Headers["X-Current-Page"].ToString();
+            if (!string.IsNullOrWhiteSpace(rawHeaderPage))
+            {
+                pageCtx.SetRoute(rawHeaderPage);
+            }
+
             var ctx = new ChatToolContext
             {
                 TenantId = tenantId,
                 UserId = userId,
                 UserEmail = email,
                 UserRole = role,
-                CurrentPage = request.Headers["X-Current-Page"].ToString(),
+                CurrentPage = pageCtx.CurrentRoute,
                 RequestId = Guid.NewGuid().ToString("N")
             };
 
             try
             {
-                var result = await toolHandler.HandleAsync(name, argsJson, ctx, ct);
+                using var opScope = AiOperationScope.Begin("realtime-tool-call", version: "ziarno-50-v1");
+                var result = await toolHandler.ExecuteWithToolboxAsync(name, argsJson, ctx, guard: null, ct);
                 return Results.Ok(new { result });
             }
             catch (Exception ex)

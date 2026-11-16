@@ -118,6 +118,11 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.HasKey(t => t.Id);
             entity.Property(t => t.Name).HasMaxLength(200).IsRequired();
             entity.Property(t => t.AiWriteMode).HasDefaultValue(AiWriteMode.Suggest);
+            entity.Property(t => t.AiDailyBudgetUsd).HasPrecision(12, 4);
+            entity.Property(t => t.AiMonthlyBudgetUsd).HasPrecision(12, 4);
+            entity.Property(t => t.StripeConnectedAccountId).HasMaxLength(64);
+            entity.Property(t => t.PlatformFeePercent).HasPrecision(5, 2);
+            entity.Property(t => t.IcalFeedVersion).HasDefaultValue(1);
         });
 
         modelBuilder.Entity<Product>(entity =>
