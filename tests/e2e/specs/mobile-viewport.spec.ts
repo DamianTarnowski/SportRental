@@ -149,7 +149,18 @@ test.describe('Mobile viewport — iPhone 14', () => {
       const resp = await page.goto(path, { waitUntil: 'domcontentloaded' });
       expect(resp?.ok(), `Oczekiwano 2xx dla ${path}`).toBeTruthy();
       await page.locator('header, main, body').first().waitFor({ state: 'visible', timeout: 15_000 });
-      await settle(page).catch(() => {});
+      const hasClientHydrationMarker =
+        (await page.locator('[data-sr-interactive], [data-sr-nav-interactive]').count()) > 0;
+      if (hasClientHydrationMarker) {
+        await page
+          .locator('[data-sr-interactive="true"], [data-sr-nav-interactive="true"]')
+          .first()
+          .waitFor({ state: 'attached', timeout: 12_000 })
+          .catch(() => {});
+      }
+      if ((await page.locator('[data-kombajn-ready]').count()) > 0) {
+        await settle(page).catch(() => {});
+      }
 
       const viewportWidth = viewport?.width ?? 390;
       const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
