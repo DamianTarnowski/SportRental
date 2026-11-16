@@ -1,16 +1,25 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
+using SportRental.Infrastructure.Tenancy;
 using Ziarno;
+using Ziarno.Budgets;
+using Ziarno.Extraction;
+using Ziarno.Polish;
 using AiChatMessage = Microsoft.Extensions.AI.ChatMessage;
 
 namespace SportRental.Admin.Services.Ai;
 
 /// <summary>
-/// AI-asystent dodawania produktu oparty na <c>Ziarno</c>: czyta zdjęcia i generuje propozycję
-/// nazwy, opisu, kategorii i widełek cenowych. Zawsze działa w trybie propozycji (<c>Suggest</c>) —
-/// właściciel zatwierdza i edytuje wartości w formularzu przed zapisem.
+/// AI-asystent dodawania produktu oparty na <c>Ziarno 0.1.0-eduedu.50</c> (<see cref="StructuredExtraction.ExtractAsync{T}"/>):
+/// czyta zdjęcia sprzętu do typowanego schematu JSON (<see cref="ProductSuggestionJsonContext"/>), waliduje pola i zakresy
+/// cenowe przez <see cref="ExtractionChecks"/>, automatycznie ponawia próbę z podniesionym limitem tokenów przy obcięciu
+/// (<see cref="ExtractionOptions.MaxOutputTokensAfterTruncation"/>) oraz zasięga niezależnej drugiej opinii drugiego zadania
+/// przy uwagach walidacji. Zawsze działa w trybie propozycji (<c>Suggest</c>).
 /// </summary>
 public interface IProductAiAssistant
 {
@@ -33,11 +42,41 @@ public record ProductSuggestion(
     decimal? DailyPriceHigh,
     decimal? HourlyPriceLow,
     decimal? HourlyPriceHigh,
-    string? PricingRationale);
+    string? PricingRationale)
+{
+    /// <summary>Ewentualne ostrzeżenia walidacji odczytu strukturalnego Ziarno (np. szeroki rozrzut widełek).</summary>
+    public IReadOnlyList<string> ValidationWarnings { get; init; } = [];
+}
+
+public sealed class ProductSuggestionPayload
+{
+    public string? Name { get; set; }
+    public string? Description { get; set; }
+    public string? Category { get; set; }
+    public string? Producer { get; set; }
+    public string? Model { get; set; }
+    public decimal? DailyPriceLow { get; set; }
+    public decimal? DailyPriceHigh { get; set; }
+    public decimal? HourlyPriceLow { get; set; }
+    public decimal? HourlyPriceHigh { get; set; }
+    public string? PricingRationale { get; set; }
+}
+
+[JsonSourceGenerationOptions(
+    PropertyNameCaseInsensitive = true,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    NumberHandling = JsonNumberHandling.AllowReadingFromString)]
+[JsonSerializable(typeof(ProductSuggestionPayload))]
+public partial class ProductSuggestionJsonContext : JsonSerializerContext;
 
 public class ProductAiAssistant : IProductAiAssistant
 {
-    private const string SystemPrompt = """
+    private static readonly HashSet<string> AllowedCategories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Rowery", "Kajaki", "SUP", "Narty", "Snowboard", "Buty", "Kaski", "Akcesoria", "Inne"
+    };
+
+    private static readonly string SystemPrompt = """
         Jesteś asystentem właściciela wypożyczalni sprzętu sportowego w Polsce.
         Na podstawie zdjęć ZIDENTYFIKUJ sprzęt i wygeneruj propozycję do bazy produktów.
 
@@ -57,33 +96,27 @@ public class ProductAiAssistant : IProductAiAssistant
         - HourlyPrice: tylko gdy sprzęt nadaje się do wynajmu godzinowego (rowery miejskie, SUP, kajaki). Bazuj 1/8 do 1/5 ceny dziennej.
         - pricingRationale: 1 zdanie uzasadnienia tej ceny (np. "Sprzęt średniego segmentu, częsta wypożyczalnia weekendowa").
 
-        Zwróć WYŁĄCZNIE JSON, bez markdown, bez komentarzy:
-        {
-          "name": "string",
-          "description": "string",
-          "category": "string",
-          "producer": "string lub null",
-          "model": "string lub null",
-          "dailyPriceLow": number,
-          "dailyPriceHigh": number,
-          "hourlyPriceLow": number lub null,
-          "hourlyPriceHigh": number lub null,
-          "pricingRationale": "string"
-        }
-        """;
+        Zwróć WYŁĄCZNIE JSON zgodny ze schematem pól: name, description, category, producer, model, dailyPriceLow, dailyPriceHigh, hourlyPriceLow, hourlyPriceHigh, pricingRationale.
+        """ + "\n\n" + PolishStyle.GenderNeutral;
 
     private readonly IZiarno _ziarno;
     private readonly ZiarnoAiAvailability _availability;
     private readonly ILogger<ProductAiAssistant> _logger;
+    private readonly ITenantProvider? _tenantProvider;
+    private readonly IHttpContextAccessor? _httpContextAccessor;
 
     public ProductAiAssistant(
         IZiarno ziarno,
         ZiarnoAiAvailability availability,
-        ILogger<ProductAiAssistant> logger)
+        ILogger<ProductAiAssistant> logger,
+        ITenantProvider? tenantProvider = null,
+        IHttpContextAccessor? httpContextAccessor = null)
     {
         _ziarno = ziarno;
         _availability = availability;
         _logger = logger;
+        _tenantProvider = tenantProvider;
+        _httpContextAccessor = httpContextAccessor;
     }
 
     public static List<AiChatMessage> BuildMessages(
@@ -120,23 +153,61 @@ public class ProductAiAssistant : IProductAiAssistant
         ResponseFormat = ChatResponseFormat.Json
     };
 
+    public static IReadOnlyList<ExtractionIssue> ValidateSuggestion(ProductSuggestionPayload payload)
+    {
+        var issues = new List<ExtractionIssue>();
+        issues.AddRange(ExtractionChecks.Required("name", payload.Name, "nazwa sprzętu"));
+        issues.AddRange(ExtractionChecks.Required("description", payload.Description, "opis sprzętu"));
+        issues.AddRange(ExtractionChecks.Required("category", payload.Category, "kategoria sprzętu"));
+
+        if (!string.IsNullOrWhiteSpace(payload.Category) && !AllowedCategories.Contains(payload.Category.Trim()))
+        {
+            issues.Add(new ExtractionIssue(
+                "category",
+                $"Kategoria „{payload.Category}” jest spoza dozwolonego słownika katalogu.",
+                IssueLevel.Warning));
+        }
+
+        if (payload.DailyPriceLow is <= 0m || payload.DailyPriceHigh is <= 0m)
+        {
+            issues.Add(new ExtractionIssue(
+                "dailyPrice",
+                "Cena dobowa musi być dodatnia.",
+                IssueLevel.Error));
+        }
+        else if (payload.DailyPriceLow.HasValue && payload.DailyPriceHigh.HasValue && payload.DailyPriceHigh.Value < payload.DailyPriceLow.Value)
+        {
+            issues.Add(new ExtractionIssue(
+                "dailyPrice",
+                FormattableString.Invariant($"Górna granica ceny dobowej ({payload.DailyPriceHigh:0.##}) jest niższa od dolnej ({payload.DailyPriceLow:0.##})."),
+                IssueLevel.Error));
+        }
+        else if (payload.DailyPriceHigh is > 10_000m)
+        {
+            issues.Add(new ExtractionIssue(
+                "dailyPriceHigh",
+                "Zaproponowana cena dobowa przekracza 10 000 PLN — zweryfikuj wycenę przed zapisem.",
+                IssueLevel.Warning));
+        }
+
+        if (payload.HourlyPriceLow.HasValue && payload.HourlyPriceHigh.HasValue && payload.HourlyPriceHigh.Value < payload.HourlyPriceLow.Value)
+        {
+            issues.Add(new ExtractionIssue(
+                "hourlyPrice",
+                "Górna granica stawki godzinowej jest niższa od dolnej.",
+                IssueLevel.Error));
+        }
+
+        return issues;
+    }
+
     public static ProductSuggestion ParseSuggestion(string raw)
     {
         try
         {
-            using var doc = JsonDocument.Parse(raw);
-            var r = doc.RootElement;
-            return new ProductSuggestion(
-                Name: r.GetProperty("name").GetString() ?? "Sprzęt",
-                Description: r.GetProperty("description").GetString() ?? string.Empty,
-                Category: r.GetProperty("category").GetString() ?? "Inne",
-                Producer: GetStringOrNull(r, "producer"),
-                Model: GetStringOrNull(r, "model"),
-                DailyPriceLow: GetDecimalOrNull(r, "dailyPriceLow"),
-                DailyPriceHigh: GetDecimalOrNull(r, "dailyPriceHigh"),
-                HourlyPriceLow: GetDecimalOrNull(r, "hourlyPriceLow"),
-                HourlyPriceHigh: GetDecimalOrNull(r, "hourlyPriceHigh"),
-                PricingRationale: GetStringOrNull(r, "pricingRationale"));
+            var payload = JsonSerializer.Deserialize(raw, ProductSuggestionJsonContext.Default.ProductSuggestionPayload)
+                ?? throw new JsonException("Pusty dokument JSON.");
+            return MapPayload(payload, ValidateSuggestion(payload));
         }
         catch (Exception ex)
         {
@@ -155,50 +226,111 @@ public class ProductAiAssistant : IProductAiAssistant
         if (!_availability.IsConfigured)
             throw new InvalidOperationException("Asystent AI nie jest skonfigurowany dla tego środowiska.");
 
+        var resolvedSubject = LlmBudget.Subject ?? TryResolveAmbientSubject();
+        using var budgetScope = LlmBudget.Subject is null && resolvedSubject is not null
+            ? LlmBudget.For(resolvedSubject)
+            : null;
+        using var operationScope = AiOperationScope.Begin("product-vision-extract", version: "ziarno-50-v1");
+
         var messages = BuildMessages(images, userHint);
-        var options = BuildChatOptions();
-        var chat = _ziarno.Chat(SportRentalZiarnoConfiguration.ProductVisionTask);
+        var extractionOptions = new ExtractionOptions
+        {
+            Tasks =
+            [
+                SportRentalZiarnoConfiguration.ProductVisionTask,
+                SportRentalZiarnoConfiguration.ProductVisionSecondOpinionTask
+            ],
+            ChatOptions = new ChatOptions
+            {
+                Temperature = null
+            },
+            MaxOutputTokensAfterTruncation = 8192
+        };
 
         var sw = Stopwatch.StartNew();
-        var response = await chat.GetResponseAsync(messages, options, ct);
-        sw.Stop();
-
-        var raw = response.Text ?? string.Empty;
-        _logger.LogInformation(
-            "ProductAi: {Images} zdjęć → {Bytes} bajtów odp. w {Ms}ms",
-            Math.Min(images.Count, 6),
-            raw.Length,
-            sw.ElapsedMilliseconds);
-
+        ExtractionResult<ProductSuggestionPayload> result;
         try
         {
-            return ParseSuggestion(raw);
+            result = await _ziarno.ExtractAsync<ProductSuggestionPayload>(
+                messages,
+                ValidateSuggestion,
+                ProductSuggestionJsonContext.Default.Options,
+                extractionOptions,
+                ct).ConfigureAwait(false);
         }
-        catch (InvalidOperationException ex)
+        catch (LlmException ex) when (ex.Kind == LlmErrorKind.BudgetExceeded)
         {
-            _logger.LogError(ex, "ProductAi: nie udało się sparsować odpowiedzi JSON o długości {Length}", raw.Length);
-            throw;
+            _logger.LogWarning("ProductAi: przekroczono budżet AI ({Counter})", ex.Budget?.Counter);
+            throw new InvalidOperationException(ZiarnoBudgetMessages.FormatPolishMessage(ex), ex);
         }
+        catch (LlmException ex)
+        {
+            _logger.LogError(ex, "ProductAi: błąd dostawcy Ziarno ({Kind})", ex.Kind);
+            throw new InvalidOperationException("Usługa analizy zdjęć AI jest chwilowo niedostępna. Spróbuj za chwilę.", ex);
+        }
+        sw.Stop();
+
+        _logger.LogInformation(
+            "ProductAi: {Images} zdjęć → {Attempts} prób (koszt={Cost} USD, truncated={Truncated}) w {Ms}ms",
+            Math.Min(images.Count, 6),
+            result.Attempts.Count,
+            result.Cost,
+            result.OutputTruncated,
+            sw.ElapsedMilliseconds);
+
+        if (result.Value is null || result.HasErrors)
+        {
+            var errSummary = string.Join("; ", result.Issues.Select(i => i.Message));
+            _logger.LogWarning("ProductAi: ekstrakcja zakończona błędami walidacji ({Summary})", errSummary);
+            if (result.OutputTruncated && result.Value is null)
+            {
+                throw new InvalidOperationException("Odpowiedź modelu AI została ucięta limitem tokenów wyjścia. Spróbuj z krótszą wskazówką.");
+            }
+            throw new InvalidOperationException("AI zwróciło nieprawidłową odpowiedź. Spróbuj ponownie.");
+        }
+
+        return MapPayload(result.Value, result.Issues);
     }
 
-    private static string? GetStringOrNull(JsonElement root, string name)
+    private static ProductSuggestion MapPayload(ProductSuggestionPayload p, IReadOnlyList<ExtractionIssue> issues)
     {
-        if (!root.TryGetProperty(name, out var el)) return null;
-        if (el.ValueKind == JsonValueKind.Null) return null;
-        var s = el.GetString();
-        return string.IsNullOrWhiteSpace(s) ? null : s;
+        var category = string.IsNullOrWhiteSpace(p.Category)
+            ? "Inne"
+            : AllowedCategories.FirstOrDefault(c => string.Equals(c, p.Category.Trim(), StringComparison.OrdinalIgnoreCase)) ?? "Inne";
+
+        return new ProductSuggestion(
+            Name: string.IsNullOrWhiteSpace(p.Name) ? "Sprzęt" : p.Name.Trim(),
+            Description: p.Description?.Trim() ?? string.Empty,
+            Category: category,
+            Producer: NormalizeOptional(p.Producer),
+            Model: NormalizeOptional(p.Model),
+            DailyPriceLow: p.DailyPriceLow,
+            DailyPriceHigh: p.DailyPriceHigh,
+            HourlyPriceLow: p.HourlyPriceLow,
+            HourlyPriceHigh: p.HourlyPriceHigh,
+            PricingRationale: NormalizeOptional(p.PricingRationale))
+        {
+            ValidationWarnings = issues
+                .Where(i => i.Level != IssueLevel.Error)
+                .Select(i => i.Message)
+                .ToArray()
+        };
     }
 
-    private static decimal? GetDecimalOrNull(JsonElement root, string name)
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) || string.Equals(value.Trim(), "null", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : value.Trim();
+
+    private BudgetSubject? TryResolveAmbientSubject()
     {
-        if (!root.TryGetProperty(name, out var el)) return null;
-        if (el.ValueKind == JsonValueKind.Null) return null;
-        if (el.ValueKind == JsonValueKind.Number) return el.GetDecimal();
-        if (el.ValueKind == JsonValueKind.String &&
-            decimal.TryParse(el.GetString(), CultureInfo.InvariantCulture, out var d))
+        var tenantId = _tenantProvider?.GetCurrentTenantId();
+        if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
         {
-            return d;
+            return null;
         }
-        return null;
+
+        var userId = _httpContextAccessor?.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        return new BudgetSubject(tenantId.Value.ToString("D"), userId);
     }
 }

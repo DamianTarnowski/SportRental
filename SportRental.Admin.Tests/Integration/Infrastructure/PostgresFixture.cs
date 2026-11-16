@@ -4,6 +4,7 @@ using Npgsql;
 using SportRental.Infrastructure.Data;
 using Testcontainers.PostgreSql;
 using Xunit;
+using Ziarno.Usage.PostgreSql;
 
 namespace SportRental.Admin.Tests.Integration.Infrastructure;
 
@@ -31,6 +32,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             ConnectionString = new NpgsqlConnectionStringBuilder(kombajnConn).ConnectionString;
             await using var kombajnCtx = CreateDbContext();
             await kombajnCtx.Database.MigrateAsync();
+            await EnsureZiarnoSchemasAsync();
             return;
         }
 
@@ -70,6 +72,15 @@ public sealed class PostgresFixture : IAsyncLifetime
 
         await using var ctx = CreateDbContext();
         await ctx.Database.EnsureCreatedAsync();
+        await EnsureZiarnoSchemasAsync();
+    }
+
+    private async Task EnsureZiarnoSchemasAsync()
+    {
+        await using var usage = new PostgresUsageSink(new PostgresUsageOptions { ConnectionString = ConnectionString });
+        await usage.EnsureCreatedAsync();
+        await using var budget = new PostgresLlmBudget(new PostgresBudgetOptions { ConnectionString = ConnectionString });
+        await budget.EnsureCreatedAsync();
     }
 
     public async Task DisposeAsync()
@@ -126,6 +137,10 @@ public sealed class PostgresFixture : IAsyncLifetime
             "\"AuditLogs\"",
             "\"ErrorLogs\"",
             "\"kombajn_error_occurrences\"",
+            "ziarno_usage.llm_usage",
+            "ziarno_usage.llm_budget_reservations",
+            "ziarno_usage.llm_budget_settlements",
+            "ziarno_usage.llm_budget_spent",
             "\"UserFeedbacks\"",
             "\"ChatMessages\"",
             "\"ChatConversations\"",

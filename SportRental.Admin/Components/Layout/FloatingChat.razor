@@ -4,6 +4,9 @@
 @using SportRental.Admin.Services.Chat
 @using SportRental.Infrastructure.Domain
 @using System.Security.Claims
+@using Ziarno.Assistant
+@using Ziarno.Blazor
+@using Ziarno.Budgets
 @implements IAsyncDisposable
 
 @inject NavigationManager Nav
@@ -14,6 +17,7 @@
 @inject FeedbackService Feedback
 @inject ChatPersistenceService ChatPersistence
 @inject ChatSettingsService SettingsService
+@inject ZiarnoPageContextService PageContext
 @inject SportRental.Admin.Services.Demo.IDemoGuard DemoGuard
 @inject IJSRuntime JS
 
@@ -298,7 +302,7 @@
             _voiceDotNetRef ??= DotNetObjectReference.Create(this);
             try
             {
-                var currentPage = new Uri(Nav.Uri).PathAndQuery;
+                var currentPage = PageContext.CurrentRoute;
                 await JS.InvokeVoidAsync("realtimeVoice.connect", _voiceDotNetRef, currentPage);
             }
             catch
@@ -356,7 +360,7 @@
         if (_tenantId == Guid.Empty || string.IsNullOrWhiteSpace(_userId)) return;
         if (_conversationId == Guid.Empty)
             _conversationId = await ChatPersistence.GetOrCreateConversationAsync(_tenantId, _userId, _currentUserEmail, _userRole, "voice");
-        var page = new Uri(Nav.Uri).PathAndQuery;
+        var page = PageContext.CurrentRoute;
         await ChatPersistence.SaveMessageAsync(_conversationId, _tenantId, role, content, page, null);
     }
 
@@ -403,7 +407,8 @@
                 return;
             }
 
-            var currentPage = new Uri(Nav.Uri).PathAndQuery;
+            var currentPage = PageContext.CurrentRoute;
+            var screenContext = await AssistantContextText.RenderAsync(PageContext.BuildServerSnapshot(), guard: null);
 
             if (_conversationId == Guid.Empty)
                 _conversationId = await ChatPersistence.GetOrCreateConversationAsync(
@@ -419,7 +424,8 @@
                 userRole: _userRole,
                 currentPage: currentPage,
                 chatHistory: ChatService.BuildHistoryForPrompt(10),
-                crossSessionHistory: crossHistory);
+                crossSessionHistory: crossHistory,
+                screenContext: screenContext);
 
             var turns = ChatService.Messages
                 .Take(ChatService.Messages.Count - 1)
@@ -438,12 +444,16 @@
                 RequestId = Guid.NewGuid().ToString("N")
             };
 
+            var turnDispatcher = ToolHandler.CreateTurnDispatcher(ctx);
+
             var result = await OpenAi.ChatAsync(
                 systemPrompt: systemPrompt,
                 history: turns,
                 tools: ChatToolDefinitions.All,
-                toolHandler: (name, args) => ToolHandler.HandleAsync(name, args, ctx),
-                overrideDeployment: _selectedModel);
+                toolHandler: turnDispatcher,
+                overrideDeployment: _selectedModel,
+                budgetSubject: new BudgetSubject(_tenantId.ToString("D"), _userId),
+                operationName: "blazor-floating-chat");
 
             ChatService.AddAssistantMessage(result.Content);
 
@@ -476,7 +486,7 @@
                     UserId = _userId,
                     UserEmail = _currentUserEmail,
                     UserRole = _userRole,
-                    CurrentPage = new Uri(Nav.Uri).PathAndQuery,
+                    CurrentPage = PageContext.CurrentRoute,
                     Type = FeedbackType.Bug,
                     Message = $"👎 Niepoprawna odpowiedź asystenta:\n\n{msg.Content}",
                     ContextJson = System.Text.Json.JsonSerializer.Serialize(new

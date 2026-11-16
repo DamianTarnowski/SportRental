@@ -9,6 +9,7 @@
 @inject SignInManager<ApplicationUser> SignInManager
 @inject IdentityUserAccessor UserAccessor
 @inject IdentityRedirectManager RedirectManager
+@inject SportRental.Admin.Services.Ai.SportRentalZiarnoStoreHolder ZiarnoStore
 @inject ILogger<DeletePersonalData> Logger
 
 <PageTitle>Usuwanie konta — RentSpot</PageTitle>
@@ -86,15 +87,25 @@
             return;
         }
 
+        var userId = await UserManager.GetUserIdAsync(user);
         var result = await UserManager.DeleteAsync(user);
         if (!result.Succeeded)
         {
             throw new InvalidOperationException("Unexpected error occurred deleting user.");
         }
 
+        // RODO (Ziarno D123 pkt 9b / D124): anonimizacja user_id w ziarno_usage.llm_usage oraz usunięcie liczników osoby z budżetu.
+        try
+        {
+            await ZiarnoStore.AnonymizeUserAsync(tenantId: null, userId);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Ziarno RODO anonymization warning after deleting user '{UserId}'.", userId);
+        }
+
         await SignInManager.SignOutAsync();
 
-        var userId = await UserManager.GetUserIdAsync(user);
         Logger.LogInformation("User with ID '{UserId}' deleted themselves.", userId);
 
         RedirectManager.RedirectToCurrentPage();

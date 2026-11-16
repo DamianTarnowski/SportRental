@@ -428,6 +428,25 @@ public class DemoTenantCleanupService : BackgroundService
             await tx.CommitAsync(ct);
         }
 
+        if (users.Count > 0)
+        {
+            var ziarnoStore = _services.GetService<SportRental.Admin.Services.Ai.SportRentalZiarnoStoreHolder>();
+            if (ziarnoStore is not null)
+            {
+                foreach (var u in users)
+                {
+                    try
+                    {
+                        await ziarnoStore.AnonymizeUserAsync(tenantId.ToString("D"), u.Id.ToString("D"), ct);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _logger.LogDebug(ex, "DemoCleanup: Ziarno RODO anonymization skipped for demo user {UserId}", u.Id);
+                    }
+                }
+            }
+        }
+
         _logger.LogInformation("Deleted demo tenant {TenantId} + {Users} users", tenantId, users.Count);
     }
 }

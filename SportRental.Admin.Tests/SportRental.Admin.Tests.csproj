@@ -4,6 +4,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);ZIARNO012;ZIARNO014;ZIARNO016</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Ai;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Infrastructure.Tenancy;
@@ -21,19 +22,22 @@ namespace SportRental.Admin.Api
         private readonly ILogger<EmployeesController> _logger;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole<Guid>> _roleManager;
+        private readonly SportRentalZiarnoStoreHolder? _ziarnoStore;
 
         public EmployeesController(
             ApplicationDbContext context,
             ITenantProvider tenantProvider,
             UserManager<ApplicationUser> userManager,
             RoleManager<IdentityRole<Guid>> roleManager,
-            ILogger<EmployeesController> logger)
+            ILogger<EmployeesController> logger,
+            SportRentalZiarnoStoreHolder? ziarnoStore = null)
         {
             _context = context;
             _tenantProvider = tenantProvider;
             _userManager = userManager;
             _roleManager = roleManager;
             _logger = logger;
+            _ziarnoStore = ziarnoStore;
         }
 
         [HttpGet]
@@ -248,6 +252,21 @@ namespace SportRental.Admin.Api
             }
 
             await _context.SaveChangesAsync();
+
+            if (employee.UserId.HasValue && _ziarnoStore is not null)
+            {
+                try
+                {
+                    await _ziarnoStore.AnonymizeUserAsync(
+                        tenantId.Value.ToString("D"),
+                        employee.UserId.Value.ToString("D"),
+                        HttpContext.RequestAborted);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Ziarno RODO anonymization warning for removed employee user {UserId}", employee.UserId.Value);
+                }
+            }
 
             _logger.LogInformation("Deleted employee {EmployeeName} with ID {EmployeeId}", employee.FullName, employee.Id);
 

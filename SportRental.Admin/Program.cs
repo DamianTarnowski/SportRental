@@ -687,6 +687,7 @@ if (args.Contains("--kombajn-migrate", StringComparer.Ordinal))
     await migrateDb.Database.MigrateAsync();
     var migrateRoleManager = migrateScope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
     await Program.EnsureIdentityRolesAsync(migrateRoleManager);
+    await migrateScope.ServiceProvider.GetRequiredService<SportRentalZiarnoStoreHolder>().EnsureCreatedAsync();
     return;
 }
 
@@ -877,6 +878,7 @@ using (var scope = app.Services.CreateScope())
     if (db.Database.IsRelational())
     {
         await db.Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<SportRentalZiarnoStoreHolder>().EnsureCreatedAsync();
     }
     
     // Ensure default tenant exists - use existing tenant with products if available

@@ -10,9 +10,19 @@ namespace SportRental.Admin.Services.Ai;
 /// </summary>
 public sealed class KombajnAiUsageBridge(KombajnAiLedger ledger) : ILlmUsageSink
 {
-    public ValueTask RecordAsync(LlmUsageRecord record, CancellationToken cancellationToken) =>
+    public ValueTask RecordAsync(LlmUsageRecord record, CancellationToken cancellationToken)
+    {
+        // Odmowa lokalna przed wyjściem sieciowym do dostawcy (wyczerpany budżet aplikacji lub brak konfiguracji)
+        // nie stanowi zewnętrznego wywołania API LLM — nie wpisujemy jej do księgi wywołań zewnętrznych Kombajn.AI,
+        // aby strażnik ai_calls="forbid" nie uznał lokalnej odmowy 429 za ruch do zewnętrznego modelu.
+        if (!record.Success && record.Error == LlmErrorKind.BudgetExceeded)
+        {
+            return ValueTask.CompletedTask;
+        }
+
         // Bez tokenu anulowania: żądanie do dostawcy już się odbyło i musi zostać rozliczone w księdze.
-        ledger.RecordExternalAsync(Map(record));
+        return ledger.RecordExternalAsync(Map(record));
+    }
 
     public static KombajnAiExternalCall Map(LlmUsageRecord record) => new()
     {

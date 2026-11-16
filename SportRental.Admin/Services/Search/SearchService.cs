@@ -1,7 +1,8 @@
-using SportRental.Shared.Time;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Time;
+using Ziarno.Polish;
 
 namespace SportRental.Admin.Services.Search;
 
@@ -13,9 +14,11 @@ public record SearchHit(
     string Subtitle,
     string Url);
 
-/// Lekkie globalne wyszukiwanie (Maciej: klient, produkt, umowa, telefon).
-/// Wersja Sprint 2: Postgres ILIKE na kluczowych kolumnach. Pod skalę >10k
-/// rekordów do upgrade na pg_trgm + GIN indexy lub tsvector materializowany.
+/// <summary>
+/// Globalne wyszukiwanie w panelu partnera (klient, produkt, umowa, telefon) wzbogacone o
+/// fleksyjne dopasowanie języka polskiego (<see cref="PolishNames"/>) oraz normalizację numerów
+/// telefonów (<see cref="PolishNames.PhoneKey"/>) z pakietu <c>Ziarno</c>.
+/// </summary>
 public class SearchService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
@@ -34,46 +37,90 @@ public class SearchService
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         db.RequireTenant(tenantId);
 
-        if (string.IsNullOrWhiteSpace(query) || query.Length < 2)
+        if (string.IsNullOrWhiteSpace(query) || query.Trim().Length < 2)
             return new List<SearchHit>();
 
-        var pattern = $"%{query.Trim()}%";
+        var trimmed = query.Trim();
+        var pattern = $"%{trimmed}%";
+        var terms = PolishNames.Terms(trimmed);
+        var prefilter = PolishNames.Prefilter(terms);
+        var prefilterPattern = !string.IsNullOrWhiteSpace(prefilter) && prefilter.All(static c => c < 128)
+            ? $"%{prefilter}%"
+            : null;
+        var phoneKey = PolishNames.PhoneKey(trimmed);
 
-        // Klienci — imię, email, telefon
-        var customers = await db.Customers.AsNoTracking()
+        // 1. Klienci — dopasowanie ILIKE + fleksja polska (np. „Marka Kaczmarka”, „Oli”) + 9-cyfrowy klucz telefonu
+        var customerRows = await db.Customers.AsNoTracking()
             .Where(c => EF.Functions.ILike(c.FullName, pattern)
+                || (prefilterPattern != null && EF.Functions.ILike(c.FullName, prefilterPattern))
                 || (c.Email != null && EF.Functions.ILike(c.Email, pattern))
-                || (c.PhoneNumber != null && EF.Functions.ILike(c.PhoneNumber, pattern)))
+                || (c.PhoneNumber != null && (EF.Functions.ILike(c.PhoneNumber, pattern) || phoneKey.Length >= 6)))
             .OrderBy(c => c.FullName)
+            .Take(Math.Max(max * 12, 80))
+            .Select(c => new { c.Id, c.FullName, c.Email, c.PhoneNumber })
+            .ToListAsync(ct);
+
+        if (customerRows.Count == 0 && terms.Count > 0)
+        {
+            customerRows = await db.Customers.AsNoTracking()
+                .OrderBy(c => c.FullName)
+                .Take(250)
+                .Select(c => new { c.Id, c.FullName, c.Email, c.PhoneNumber })
+                .ToListAsync(ct);
+        }
+
+        var customers = customerRows
+            .Where(c =>
+                c.FullName.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
+                (c.Email != null && c.Email.Contains(trimmed, StringComparison.OrdinalIgnoreCase)) ||
+                (c.PhoneNumber != null && c.PhoneNumber.Contains(trimmed, StringComparison.OrdinalIgnoreCase)) ||
+                (phoneKey.Length >= 6 && PolishNames.PhoneKey(c.PhoneNumber).Contains(phoneKey, StringComparison.Ordinal)) ||
+                (terms.Count > 0 && PolishNames.Matches(c.FullName, terms)))
             .Take(max)
             .Select(c => new SearchHit(
                 SearchHitType.Customer,
                 c.FullName,
                 (c.PhoneNumber ?? c.Email) ?? "",
                 $"/admin/customers?highlight={c.Id}"))
-            .ToListAsync(ct);
+            .ToList();
 
-        // Produkty — nazwa, SKU, kategoria
-        var products = await db.Products.AsNoTracking()
+        // 2. Produkty — nazwa, SKU, kategoria + polska fleksja (np. „rowerów górskich” -> „Rower górski”)
+        var productRows = await db.Products.AsNoTracking()
             .Where(p => !p.IsDeleted
                 && (EF.Functions.ILike(p.Name, pattern)
+                    || (prefilterPattern != null && EF.Functions.ILike(p.Name, prefilterPattern))
                     || EF.Functions.ILike(p.Sku, pattern)
                     || (p.Category != null && EF.Functions.ILike(p.Category, pattern))))
             .OrderBy(p => p.Name)
+            .Take(Math.Max(max * 8, 60))
+            .Select(p => new { p.Id, p.Name, p.Sku, p.Category })
+            .ToListAsync(ct);
+
+        var products = productRows
+            .Where(p =>
+                p.Name.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
+                p.Sku.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
+                (p.Category != null && p.Category.Contains(trimmed, StringComparison.OrdinalIgnoreCase)) ||
+                (terms.Count > 0 && PolishNames.Matches(p.Name, terms)))
             .Take(max)
             .Select(p => new SearchHit(
                 SearchHitType.Product,
                 p.Name,
                 $"{p.Sku} · {p.Category ?? "—"}",
                 $"/admin/products?highlight={p.Id}"))
-            .ToListAsync(ct);
+            .ToList();
 
-        // Wynajmy — id (8 pierwszych znaków UUID), klient name
-        // SQL: rental.Id::text ILIKE pattern AND join customer
+        // 3. Wynajmy — id (8 pierwszych znaków UUID) lub dopasowani klienci
+        var matchedCustomerIds = customers
+            .Select(h => Guid.TryParse(h.Url.Split("highlight=").LastOrDefault(), out var cid) ? cid : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .ToList();
+
         var rentalRows = await db.Rentals.AsNoTracking()
             .Include(r => r.Customer)
             .Where(r => EF.Functions.ILike(r.Id.ToString(), pattern)
-                || (r.Customer != null && EF.Functions.ILike(r.Customer.FullName, pattern)))
+                || (r.Customer != null && EF.Functions.ILike(r.Customer.FullName, pattern))
+                || (matchedCustomerIds.Count > 0 && matchedCustomerIds.Contains(r.CustomerId)))
             .OrderByDescending(r => r.CreatedAtUtc)
             .Take(max)
             .Select(r => new
@@ -87,7 +134,7 @@ public class SearchService
 
         var rentals = rentalRows.Select(r => new SearchHit(
             SearchHitType.Rental,
-            $"#{r.Id.ToString().Substring(0, 8).ToUpper()} · {r.CustomerName}",
+            $"#{r.Id.ToString()[..8].ToUpperInvariant()} · {r.CustomerName}",
             $"{r.StartDateUtc.ToPolishTime():dd.MM HH:mm} – {r.EndDateUtc.ToPolishTime():dd.MM HH:mm}",
             $"/admin/rentals?highlight={r.Id}")).ToList();
 

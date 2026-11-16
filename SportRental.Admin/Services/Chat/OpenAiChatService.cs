@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.AI;
 using SportRental.Admin.Services.Ai;
 using Ziarno;
+using Ziarno.Budgets;
 using AiChatMessage = Microsoft.Extensions.AI.ChatMessage;
 
 namespace SportRental.Admin.Services.Chat;
@@ -173,7 +174,9 @@ public sealed class OpenAiChatService
         IReadOnlyList<ChatToolSpec> tools,
         Func<string, string, Task<string>> toolHandler,
         string? overrideDeployment = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        BudgetSubject? budgetSubject = null,
+        string? operationName = null)
     {
         if (!_availability.IsConfigured)
         {
@@ -202,6 +205,9 @@ public sealed class OpenAiChatService
 
         var chat = _ziarno.Chat(taskName);
 
+        using var budgetScope = budgetSubject is not null ? LlmBudget.For(budgetSubject) : null;
+        using var operationScope = AiOperationScope.Begin(operationName ?? "sportrental-chat-turn", version: "ziarno-50-v1");
+
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(60));
         ct = timeoutCts.Token;
@@ -216,6 +222,18 @@ public sealed class OpenAiChatService
             try
             {
                 response = await chat.GetResponseAsync(messages, options, ct);
+            }
+            catch (LlmException ex) when (ex.Kind == LlmErrorKind.BudgetExceeded)
+            {
+                _logger.LogWarning("Ziarno AI budget exceeded for task {Task} (round {Round}, counter={Counter})",
+                    taskName, round, ex.Budget?.Counter);
+                return new ChatCompletionResult
+                {
+                    Content = ZiarnoBudgetMessages.FormatPolishMessage(ex),
+                    ToolCallsExecuted = toolCallsExecuted,
+                    Error = "ai_budget_exceeded",
+                    IsBudgetExceeded = true
+                };
             }
             catch (Exception ex)
             {
@@ -317,6 +335,17 @@ public sealed class OpenAiChatService
                 };
             }
         }
+        catch (LlmException ex) when (ex.Kind == LlmErrorKind.BudgetExceeded)
+        {
+            _logger.LogWarning("Ziarno AI budget exceeded on final synthesis for task {Task}", taskName);
+            return new ChatCompletionResult
+            {
+                Content = ZiarnoBudgetMessages.FormatPolishMessage(ex),
+                ToolCallsExecuted = toolCallsExecuted,
+                Error = "ai_budget_exceeded",
+                IsBudgetExceeded = true
+            };
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Ziarno final synthesis failed for task {Task}", taskName);
@@ -366,4 +395,5 @@ public sealed class ChatCompletionResult
     public string Content { get; set; } = string.Empty;
     public IReadOnlyList<ExecutedToolCall> ToolCallsExecuted { get; set; } = Array.Empty<ExecutedToolCall>();
     public string? Error { get; set; }
+    public bool IsBudgetExceeded { get; set; }
 }

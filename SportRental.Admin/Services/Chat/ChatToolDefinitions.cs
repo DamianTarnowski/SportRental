@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using SportRental.Admin.Services.Ai;
 
 namespace SportRental.Admin.Services.Chat;
 
@@ -324,8 +325,16 @@ public static class ChatToolDefinitions
             """)
     ];
 
-    public static IReadOnlyList<ChatToolSpec> All { get; } =
+    public static IReadOnlyList<ChatToolSpec> BaseTools { get; } =
         Phase1Tools.Concat(Phase2Tools).ToArray();
+
+    public static IReadOnlyList<ChatToolSpec> GeneratedTools { get; } =
+        SportRentalGeneratedTools.ZiarnoTools()
+            .Select(static fn => new ChatToolSpec(fn.Name, fn.Description, fn.JsonSchema))
+            .ToArray();
+
+    public static IReadOnlyList<ChatToolSpec> All { get; } =
+        BaseTools.Concat(GeneratedTools).ToArray();
 
     public static IReadOnlyList<AITool> AllDeclarations { get; } =
         All.Select(static t => (AITool)t.ToAiFunctionDeclaration()).ToArray();

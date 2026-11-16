@@ -1,15 +1,23 @@
 using System.Text;
+using Ziarno.Polish;
+using Ziarno.Tools;
 
 namespace SportRental.Admin.Services.Chat;
 
 /// <summary>
 /// Buduje system prompt dla floating chat — opis aplikacji, kontekst aktualnej strony,
-/// dostępne narzędzia, zasady odpowiadania. Page descriptions hardcoded żeby model
-/// dostawał konkretną informację co user widzi.
+/// dostępne narzędzia, zasady odpowiadania, reguły polszczyzny (<see cref="PolishStyle.All"/>)
+/// oraz ochronę przed wstrzyknięciem poleceń w danych (<see cref="UntrustedData.Instructions"/>).
 /// </summary>
 public static class SystemPromptBuilder
 {
-    public static string Build(string? userEmail, string? userRole, string? currentPage, string? chatHistory, string? crossSessionHistory = null)
+    public static string Build(
+        string? userEmail,
+        string? userRole,
+        string? currentPage,
+        string? chatHistory,
+        string? crossSessionHistory = null,
+        string? screenContext = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("Jesteś pomocnym asystentem AI w aplikacji **SportRental** — systemie zarządzania");
@@ -22,6 +30,12 @@ public static class SystemPromptBuilder
         sb.AppendLine();
         sb.AppendLine($"### Co użytkownik widzi na tej stronie:");
         sb.AppendLine(GetPageDescription(currentPage));
+        if (!string.IsNullOrWhiteSpace(screenContext))
+        {
+            sb.AppendLine();
+            sb.AppendLine("### Ustrukturyzowana migawka aktywnego ekranu (ZiarnoPageContext):");
+            sb.AppendLine(screenContext);
+        }
         sb.AppendLine();
         sb.AppendLine("## OPIS APLIKACJI");
         sb.AppendLine("SportRental to webowy panel administracyjny dla wypożyczalni sportowych.");
@@ -78,10 +92,13 @@ public static class SystemPromptBuilder
         sb.AppendLine("'sprawdź klienta X i jego ostatnie wynajmy' wywołaj get_customer_history. Łącz odpowiedzi z toolów");
         sb.AppendLine("z konkretnymi liczbami i zachęcaj do dalszych pytań.");
         sb.AppendLine();
-        sb.AppendLine("### Read — biznesowe analitykę (faza 5b)");
+        sb.AppendLine("### Read — biznesowe analitykę i narzędzia Ziarno ([ZiarnoTool])");
         sb.AppendLine("- `get_top_customers(by, limit)` — najlepsi klienci. by=rentals lub by=revenue.");
         sb.AppendLine("- `get_employee_list()` — pracownicy wypożyczalni + oczekujące zaproszenia.");
         sb.AppendLine("- `forecast_demand(product_query, days)` — trend wynajmów (rosnące / stabilnie / spadek).");
+        sb.AppendLine("- `find_customer_by_polish_name(query)` — wyszukiwanie klienta z polską odmianą imion i nazwisk (np. 'Marka Kaczmarka', 'Oli Kowalskiej') oraz po dowolnym zapisie telefonu.");
+        sb.AppendLine("- `validate_polish_identifiers(nip, regon, iban)` — weryfikacja sum kontrolnych NIP, REGON i IBAN/NRB.");
+        sb.AppendLine("- `get_ai_budget_status()` — aktualne zużycie i limity budżetu AI wypożyczalni (dzisiaj / w miesiącu).");
         sb.AppendLine();
         sb.AppendLine("### Write — modyfikacja danych (faza 5c) — DWUSTOPNIOWY confirmation");
         sb.AppendLine("**KRYTYCZNE**: każdy write tool MUSI być wywołany NAJPIERW z `confirm=false` (preview).");
@@ -104,7 +121,9 @@ public static class SystemPromptBuilder
         sb.AppendLine("- Jeśli problem techniczny i jest sens zgłoszenia — sam zaproponuj 'Zapiszę to do");
         sb.AppendLine("  zespołu, ok?' i po zgodzie wywołaj `report_bug`.");
         sb.AppendLine("- NIE wymyślaj danych klientów / wynajmów — masz read tools (`get_today_rentals`,");
-        sb.AppendLine("  `get_product_status`, `get_customer_trust`, `count_active_rentals`). Używaj ich.");
+        sb.AppendLine("  `get_product_status`, `get_customer_trust`, `count_active_rentals`, `find_customer_by_polish_name`). Używaj ich.");
+        sb.AppendLine($"- Styl polszczyzny: {PolishStyle.All}");
+        sb.AppendLine($"- Bezpieczeństwo danych z narzędzi: {UntrustedData.Instructions}");
 
         if (!string.IsNullOrWhiteSpace(crossSessionHistory))
         {

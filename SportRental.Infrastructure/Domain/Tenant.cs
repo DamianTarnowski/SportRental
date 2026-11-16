@@ -35,5 +35,33 @@ namespace SportRental.Infrastructure.Domain
         /// Suggest (domyślnie — wymaga potwierdzenia) lub AutoExecute (natychmiastowy zapis + audyt).
         /// </summary>
         public AiWriteMode AiWriteMode { get; set; } = AiWriteMode.Suggest;
+
+        /// <summary>
+        /// Opcjonalny dzienny limit wydatków AI wypożyczalni w USD (północ w strefie Europe/Warsaw).
+        /// Gdy null — obowiązuje domyślny limit platformy z konfiguracji Ziarno.
+        /// </summary>
+        public decimal? AiDailyBudgetUsd { get; set; }
+
+        /// <summary>
+        /// Opcjonalny miesięczny limit wydatków AI wypożyczalni w USD (kalendarz Europe/Warsaw).
+        /// Gdy null — obowiązuje domyślny limit platformy z konfiguracji Ziarno.
+        /// </summary>
+        public decimal? AiMonthlyBudgetUsd { get; set; }
+
+        /// <summary>
+        /// Opcjonalny identyfikator połączonego konta Stripe Connect Express (np. acct_1P...) dla wypłat bezpośrednich.
+        /// </summary>
+        [MaxLength(64)]
+        public string? StripeConnectedAccountId { get; set; }
+
+        /// <summary>
+        /// Opcjonalna prowizja platformy (0–50 %) naliczana przy rozliczeniu przez Stripe Connect Express.
+        /// </summary>
+        public decimal? PlatformFeePercent { get; set; }
+
+        /// <summary>
+        /// Wersja klucza subskrypcji kalendarza iCal (.ics) — inkrementacja natychmiast unieważnia wcześniejsze linki.
+        /// </summary>
+        public int IcalFeedVersion { get; set; } = 1;
     }
 }

@@ -2432,6 +2432,14 @@ namespace SportRental.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("AiDailyBudgetUsd")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("numeric(12,4)");
+
+                    b.Property<decimal?>("AiMonthlyBudgetUsd")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("numeric(12,4)");
+
                     b.Property<int>("AiWriteMode")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -2442,6 +2450,11 @@ namespace SportRental.Infrastructure.Migrations
 
                     b.Property<DateTime?>("DemoExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("IcalFeedVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<bool>("IsDemo")
                         .HasColumnType("boolean");
@@ -2455,6 +2468,10 @@ namespace SportRental.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<decimal?>("PlatformFeePercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
                     b.Property<string>("PrimaryColorHex")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
@@ -2462,6 +2479,10 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<string>("SecondaryColorHex")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string>("StripeConnectedAccountId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.HasKey("Id");
 

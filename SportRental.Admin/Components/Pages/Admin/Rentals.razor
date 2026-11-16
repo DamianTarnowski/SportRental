@@ -16,6 +16,10 @@
 @inject AuthenticationStateProvider AuthStateProvider
 
 <PageTitle>Wynajmy — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.rentals"
+                   Title="Zarządzanie wynajmami"
+                   Summary="@($"Lista rezerwacji i wynajmów wypożyczalni (filtr wyszukiwania: {(string.IsNullOrWhiteSpace(searchTerm) ? "brak" : searchTerm)}).")"
+                   EntityType="rental" />
 
 @if (_isMobile)
 {

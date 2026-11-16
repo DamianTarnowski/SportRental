@@ -1,10 +1,16 @@
 using System.Security.Claims;
+using Kombajn.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Ai;
 using SportRental.Admin.Services.Chat;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using Ziarno;
+using Ziarno.Assistant;
+using Ziarno.Blazor;
+using Ziarno.Budgets;
 
 namespace SportRental.Admin.Api;
 
@@ -28,6 +34,7 @@ public static class ChatEndpoints
             OpenAiChatService openAi,
             ChatToolHandler toolHandler,
             IDbContextFactory<ApplicationDbContext> dbFactory,
+            KombajnErrorReporter errorReporter,
             ILogger<OpenAiChatService> logger,
             CancellationToken ct) =>
         {
@@ -49,6 +56,24 @@ public static class ChatEndpoints
                 });
             }
 
+            using var pageCtx = new ZiarnoPageContextService();
+            if (!string.IsNullOrWhiteSpace(req.CurrentPage))
+            {
+                pageCtx.SetRoute(req.CurrentPage);
+            }
+            if (!string.IsNullOrWhiteSpace(req.PageScreen) || !string.IsNullOrWhiteSpace(req.PageTitle) || !string.IsNullOrWhiteSpace(req.PageSummary))
+            {
+                pageCtx.Register(new ZiarnoPageRegistration(
+                    Screen: string.IsNullOrWhiteSpace(req.PageScreen) ? pageCtx.CurrentScreen : req.PageScreen,
+                    Title: req.PageTitle,
+                    Summary: req.PageSummary,
+                    EntityType: req.EntityType,
+                    EntityId: req.EntityId));
+            }
+
+            var safeRoute = pageCtx.CurrentRoute;
+            var screenContext = await AssistantContextText.RenderAsync(pageCtx.BuildServerSnapshot(), guard: null, cancellationToken: ct);
+
             // Dolewamy user message do session history (in-memory per scope) — Blazor Server scoped
             // kontekst ma TĘ SAMĄ instancję FloatingChatService dla całej sesji circuit.
             session.AddUserMessage(req.Message);
@@ -56,8 +81,9 @@ public static class ChatEndpoints
             var systemPrompt = SystemPromptBuilder.Build(
                 userEmail: email,
                 userRole: role,
-                currentPage: req.CurrentPage,
-                chatHistory: session.BuildHistoryForPrompt(10));
+                currentPage: safeRoute,
+                chatHistory: session.BuildHistoryForPrompt(10),
+                screenContext: screenContext);
 
             // Ostatnie max 8 wymian z UI history (poza ostatnia wiadomością user która jest w prompt)
             var turns = session.Messages
@@ -73,19 +99,34 @@ public static class ChatEndpoints
                 UserId = userId,
                 UserEmail = email,
                 UserRole = role,
-                CurrentPage = req.CurrentPage,
+                CurrentPage = safeRoute,
                 ContextJson = req.ContextJson,
                 RequestId = Guid.NewGuid().ToString("N")
             };
+
+            var turnDispatcher = toolHandler.CreateTurnDispatcher(context, guard: null, ct);
 
             var result = await openAi.ChatAsync(
                 systemPrompt: systemPrompt,
                 history: turns,
                 tools: ChatToolDefinitions.All,
-                toolHandler: (name, args) => toolHandler.HandleAsync(name, args, context, ct),
-                ct: ct);
+                toolHandler: turnDispatcher,
+                ct: ct,
+                budgetSubject: new BudgetSubject(tenantId.ToString("D"), userId),
+                operationName: "api-chat-send");
 
             session.AddAssistantMessage(result.Content);
+
+            if (result.IsBudgetExceeded)
+            {
+                errorReporter.ReportRefusal("ai.budget.exceeded", result.Content);
+                return Results.Json(new ChatSendResponse
+                {
+                    Content = result.Content,
+                    ToolsExecuted = result.ToolCallsExecuted.Select(t => t.FunctionName).ToList(),
+                    Error = result.Error
+                }, statusCode: StatusCodes.Status429TooManyRequests);
+            }
 
             return Results.Ok(new ChatSendResponse
             {
@@ -181,6 +222,119 @@ public static class ChatEndpoints
             return Results.Ok(new { tenantId = targetTenant, aiWriteMode = parsedMode.ToString() });
         });
 
+        // GET /api/chat/tenant-budget — pobiera zużycie, limity budżetu AI i statusy modeli potoku Ziarno.
+        chat.MapGet("/tenant-budget", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = "Owner,SuperAdmin")] async (
+            ClaimsPrincipal user,
+            ChatSettingsService settings,
+            SportRentalZiarnoStoreHolder store,
+            IZiarno ziarno,
+            CancellationToken ct) =>
+        {
+            var (tenantId, userId, _, _) = ResolveUser(user);
+            if (tenantId == Guid.Empty)
+                return Results.Forbid();
+
+            var gov = await settings.GetTenantAiGovernanceAsync(tenantId, ct);
+            var (spentToday, spentMonth) = await store.GetTenantSpentAsync(tenantId, ct);
+            var (userToday, userMonth) = !string.IsNullOrWhiteSpace(userId)
+                ? await store.GetUserSpentAsync(tenantId, userId, ct)
+                : (0m, 0m);
+
+            var now = DateTimeOffset.UtcNow;
+            var byModel = await store.GetTenantUsageByModelAsync(tenantId, now.AddDays(-30), now.AddMinutes(5), flushFirst: true, ct);
+            var models = ziarno.ModelStatuses().Select(static m => new
+            {
+                model = m.Model,
+                state = m.State.ToString(),
+                consecutiveFailures = m.ConsecutiveFailures,
+                lastErrorKind = m.LastErrorKind?.ToString(),
+                lastSuccessAt = m.LastSuccessAt,
+                skippedUntil = m.SkippedUntil
+            });
+
+            return Results.Ok(new
+            {
+                tenantId,
+                aiWriteMode = gov.AiWriteMode.ToString(),
+                dailyBudgetUsd = gov.DailyBudgetUsd,
+                monthlyBudgetUsd = gov.MonthlyBudgetUsd,
+                effectiveDailyBudgetUsd = gov.EffectiveDailyBudgetUsd,
+                effectiveMonthlyBudgetUsd = gov.EffectiveMonthlyBudgetUsd,
+                spentTodayUsd = spentToday,
+                spentThisMonthUsd = spentMonth,
+                userSpentTodayUsd = userToday,
+                userSpentThisMonthUsd = userMonth,
+                timeZone = "Europe/Warsaw",
+                byModel = byModel.Select(static r => new
+                {
+                    key = r.Key,
+                    calls = r.Calls,
+                    failures = r.Failures,
+                    inputTokens = r.InputTokens,
+                    outputTokens = r.OutputTokens,
+                    costUsd = r.CostIn("USD")
+                }),
+                modelStatuses = models
+            });
+        });
+
+        // PUT /api/chat/tenant-budget — aktualizacja trybu zapisu oraz limitów budżetu AI per tenant + InvalidateLimits.
+        chat.MapPut("/tenant-budget", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = "Owner,SuperAdmin")] async (
+            TenantAiBudgetUpdateRequest req,
+            ClaimsPrincipal user,
+            ChatSettingsService settings,
+            SportRental.Admin.Services.Logging.IAuditLogger audit,
+            CancellationToken ct) =>
+        {
+            var (tenantId, userId, email, _) = ResolveUser(user);
+            var targetTenant = tenantId != Guid.Empty ? tenantId : (req.TenantId ?? Guid.Empty);
+            if (targetTenant == Guid.Empty || (!user.IsInRole("SuperAdmin") && targetTenant != tenantId))
+                return Results.Forbid();
+
+            var gov = await settings.GetTenantAiGovernanceAsync(targetTenant, ct);
+            var targetMode = gov.AiWriteMode;
+            if (!string.IsNullOrWhiteSpace(req.AiWriteMode) &&
+                !Enum.TryParse(req.AiWriteMode, ignoreCase: true, out targetMode))
+            {
+                return Results.BadRequest(new { error = "Dozwolone wartości AiWriteMode: Suggest, AutoExecute" });
+            }
+
+            try
+            {
+                var updated = await settings.UpdateTenantAiGovernanceAsync(
+                    targetTenant,
+                    targetMode,
+                    req.DailyBudgetUsd,
+                    req.MonthlyBudgetUsd,
+                    ct);
+
+                var actorGuid = Guid.TryParse(userId, out var uid) ? uid : (Guid?)null;
+                await audit.LogTenantActionAsync(
+                    targetTenant,
+                    "AiGovernance.Updated",
+                    nameof(Tenant),
+                    targetTenant,
+                    $"Zaktualizowano politykę AI: tryb={updated.AiWriteMode}, dzienny={updated.DailyBudgetUsd?.ToString("0.00") ?? "domyślny"} USD, miesięczny={updated.MonthlyBudgetUsd?.ToString("0.00") ?? "domyślny"} USD",
+                    actorGuid,
+                    email,
+                    cancellationToken: ct);
+
+                return Results.Ok(new
+                {
+                    tenantId = updated.TenantId,
+                    aiWriteMode = updated.AiWriteMode.ToString(),
+                    dailyBudgetUsd = updated.DailyBudgetUsd,
+                    monthlyBudgetUsd = updated.MonthlyBudgetUsd,
+                    effectiveDailyBudgetUsd = updated.EffectiveDailyBudgetUsd,
+                    effectiveMonthlyBudgetUsd = updated.EffectiveMonthlyBudgetUsd
+                });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
         // POST /api/chat/feedback — bezpośredni zapis feedbacku personelu/właściciela.
         chat.MapPost("/feedback", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = StaffRoles)] async (
             FeedbackDirectRequest req,
@@ -273,6 +427,11 @@ public sealed class ChatSendRequest
     public string Message { get; set; } = string.Empty;
     public string? CurrentPage { get; set; }
     public string? ContextJson { get; set; }
+    public string? PageScreen { get; set; }
+    public string? PageTitle { get; set; }
+    public string? PageSummary { get; set; }
+    public string? EntityType { get; set; }
+    public string? EntityId { get; set; }
 }
 
 public sealed class ChatSendResponse
@@ -300,4 +459,12 @@ public sealed class TenantAiWriteModeRequest
 {
     public Guid? TenantId { get; set; }
     public string AiWriteMode { get; set; } = nameof(SportRental.Infrastructure.Domain.AiWriteMode.Suggest);
+}
+
+public sealed class TenantAiBudgetUpdateRequest
+{
+    public Guid? TenantId { get; set; }
+    public string? AiWriteMode { get; set; }
+    public decimal? DailyBudgetUsd { get; set; }
+    public decimal? MonthlyBudgetUsd { get; set; }
 }
