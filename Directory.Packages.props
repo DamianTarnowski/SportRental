@@ -52,14 +52,24 @@
     <PackageVersion Include="Stripe.net" Version="49.0.0" />
     <PackageVersion Include="Swashbuckle.AspNetCore" Version="9.0.6" />
 
-    <!-- Ziarno (pinned SHA-256 local feed 0.1.0-eduedu.39) -->
-    <PackageVersion Include="Ziarno" Version="0.1.0-eduedu.39" />
-    <PackageVersion Include="Ziarno.Anthropic" Version="0.1.0-eduedu.39" />
-    <PackageVersion Include="Ziarno.Google" Version="0.1.0-eduedu.39" />
-    <PackageVersion Include="Ziarno.OpenAI" Version="0.1.0-eduedu.39" />
-    <PackageVersion Include="Ziarno.Realtime.AspNetCore" Version="0.1.0-eduedu.39" />
-    <PackageVersion Include="Ziarno.Testing" Version="0.1.0-eduedu.39" />
-    <PackageVersion Include="Ziarno.Usage.PostgreSql" Version="0.1.0-eduedu.39" />
+    <!-- Ziarno (pinned SHA-256 local feed 0.1.0-eduedu.50) -->
+    <PackageVersion Include="Ziarno" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Anthropic" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Blazor" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Blazor.Server" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Decisions" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Generators" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Google" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Memory" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Memory.PostgreSql" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.OpenAI" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Rag" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Rag.Pdf" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Rag.PostgreSql" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Realtime.AspNetCore" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Testing" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Tokenizers" Version="0.1.0-eduedu.50" />
+    <PackageVersion Include="Ziarno.Usage.PostgreSql" Version="0.1.0-eduedu.50" />
 
     <!-- Testing (xUnit, bUnit, Testcontainers, Playwright E2E) -->
     <PackageVersion Include="AngleSharp" Version="1.10.3" />
@@ -79,14 +89,14 @@
   </ItemGroup>
   <!-- kombajn:begin central-packages (zarządza kombajn sync; zmiany ręczne zostaną nadpisane) -->
   <ItemGroup>
-    <PackageVersion Include="Kombajn.AI" Version="0.1.0-dev.551.geed266d" />
-    <PackageVersion Include="Kombajn.AspNetCore" Version="0.1.0-dev.551.geed266d" />
-    <PackageVersion Include="Kombajn.Blazor" Version="0.1.0-dev.551.geed266d" />
-    <PackageVersion Include="Kombajn.Blazor.WebAssembly" Version="0.1.0-dev.551.geed266d" />
-    <PackageVersion Include="Kombajn.EntityFrameworkCore" Version="0.1.0-dev.551.geed266d" />
-    <PackageVersion Include="Kombajn.Testing" Version="0.1.0-dev.551.geed266d" />
-    <PackageVersion Include="Kombajn.Testing.AI" Version="0.1.0-dev.551.geed266d" />
-    <PackageVersion Include="Kombajn.Testing.AspNetCore" Version="0.1.0-dev.551.geed266d" />
+    <PackageVersion Include="Kombajn.AI" Version="0.1.0-dev.557.g940f9e7" />
+    <PackageVersion Include="Kombajn.AspNetCore" Version="0.1.0-dev.557.g940f9e7" />
+    <PackageVersion Include="Kombajn.Blazor" Version="0.1.0-dev.557.g940f9e7" />
+    <PackageVersion Include="Kombajn.Blazor.WebAssembly" Version="0.1.0-dev.557.g940f9e7" />
+    <PackageVersion Include="Kombajn.EntityFrameworkCore" Version="0.1.0-dev.557.g940f9e7" />
+    <PackageVersion Include="Kombajn.Testing" Version="0.1.0-dev.557.g940f9e7" />
+    <PackageVersion Include="Kombajn.Testing.AI" Version="0.1.0-dev.557.g940f9e7" />
+    <PackageVersion Include="Kombajn.Testing.AspNetCore" Version="0.1.0-dev.557.g940f9e7" />
   </ItemGroup>
   <!-- kombajn:end central-packages -->
 </Project>

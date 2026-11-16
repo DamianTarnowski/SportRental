@@ -3,19 +3,19 @@
        kombajn sync z opcją version, a ten plik importuje Directory.Build.props apki. -->
   <PropertyGroup>
     <KombajnSdkPropsImported>true</KombajnSdkPropsImported>
-    <KombajnSdkVersion>0.1.0-dev.551.geed266d</KombajnSdkVersion>
+    <KombajnSdkVersion>0.1.0-dev.557.g940f9e7</KombajnSdkVersion>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
-    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.AI.0.1.0-dev.551.geed266d.nupkg" Sha256="8ff3e836da47cab3b861060904c73c268ce5152baec723a4102f73154cab52b5" />
-    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.AspNetCore.0.1.0-dev.551.geed266d.nupkg" Sha256="d432cb46830b616a771271c9d5fb1239e56aa78473779c10c6ec2ea46e494025" />
-    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Blazor.0.1.0-dev.551.geed266d.nupkg" Sha256="83cc2a9257ab85d213f1065962f1de9cd4f95c92530728705ee183ce1cbd3130" />
-    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Blazor.WebAssembly.0.1.0-dev.551.geed266d.nupkg" Sha256="61831cbc187ba34f9dbba78560533445f067ed69ef04dd98c120500435b63765" />
-    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.EntityFrameworkCore.0.1.0-dev.551.geed266d.nupkg" Sha256="9f29da1165a959e0dff61dc4116cffd2397a7942c372de576f3ade5a21178438" />
-    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Testing.0.1.0-dev.551.geed266d.nupkg" Sha256="a7bef531bfeaee3b53839f45b2bfe7ee28deae51dbfed4084014f73b0c58aca4" />
-    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Testing.AI.0.1.0-dev.551.geed266d.nupkg" Sha256="1dd6fce640784de919acdda8e018f42acdf321587a56e0ea6364993892e8d3ce" />
-    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Testing.AspNetCore.0.1.0-dev.551.geed266d.nupkg" Sha256="b87783e2bece7a6eb6f41d80a458b0b2e057fe7420fa4ae9bec13cff6e8d9258" />
-    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Testing.Postgres.0.1.0-dev.551.geed266d.nupkg" Sha256="1a5fb9f07367a9bb23b49ed191c4432e87c57ae960915306e0de890856c31a6a" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.AI.0.1.0-dev.557.g940f9e7.nupkg" Sha256="f845fb8a450913f10c94e27d0fe2189a789385317f7ef2fb19e36cfcdc90b9fd" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.AspNetCore.0.1.0-dev.557.g940f9e7.nupkg" Sha256="07fa2e28b71661dad3654cc40b043231ea6752dc2866773943def2fa77c70ef5" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Blazor.0.1.0-dev.557.g940f9e7.nupkg" Sha256="85943a09fa811d6febb7554c1266d49fac9c2ced8f9109645085ddea4b9b729e" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Blazor.WebAssembly.0.1.0-dev.557.g940f9e7.nupkg" Sha256="46b9d1a3325be1cfa5f45e12df75e7b915c8aa088de07c33dae0e682ca6c4a96" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.EntityFrameworkCore.0.1.0-dev.557.g940f9e7.nupkg" Sha256="31205f6243e7d2627e15e48b6f5f9945326db52bff5c6cced1a1062413b14427" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Testing.0.1.0-dev.557.g940f9e7.nupkg" Sha256="acf4a032484a2e807a33f3c37d1b7a2bcd82fb00d6f6ec89e2ff4fcea0a86d3b" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Testing.AI.0.1.0-dev.557.g940f9e7.nupkg" Sha256="94e38fb34a026d2f78885ce8283830b7d5e9b4128fc7d72b0fbd10069c6bf067" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Testing.AspNetCore.0.1.0-dev.557.g940f9e7.nupkg" Sha256="264127171e22bcd033fcf6576b444baa1b702b1ad2c4695c344b587488fda347" />
+    <KombajnLockedPackage Include="$(MSBuildThisFileDirectory)Kombajn.Testing.Postgres.0.1.0-dev.557.g940f9e7.nupkg" Sha256="a4ea5a91e715af0bd454009c869209ad792ce432511e5de71495a52cd849d285" />
   </ItemGroup>
   <!-- Paczka Kombajnu w nuget/ podmieniona albo spoza kombajn.lock.json = błąd restore i buildu, zanim NuGet jej użyje
        (także gdy w globalnym cache NuGet leży już oryginał o tej samej wersji). -->

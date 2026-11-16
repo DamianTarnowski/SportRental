@@ -331,7 +331,7 @@
         "type": "Project",
         "dependencies": {
           "Blazored.LocalStorage": "[4.5.0, )",
-          "Kombajn.Blazor.WebAssembly": "[0.1.0-dev.551.geed266d, )",
+          "Kombajn.Blazor.WebAssembly": "[0.1.0-dev.557.g940f9e7, )",
           "Microsoft.AspNetCore.Components.Authorization": "[11.0.0, )",
           "Microsoft.AspNetCore.Components.WebAssembly": "[11.0.0, )",
           "Microsoft.Extensions.Http": "[11.0.0, )",
@@ -358,9 +358,9 @@
       },
       "Kombajn.Blazor.WebAssembly": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-dev.551.geed266d, )",
-        "resolved": "0.1.0-dev.551.geed266d",
-        "contentHash": "JqIUiEfkfQYPdYkqokvBxGKuVD9sp5RN2XC5vGWV7I71tvSaPSzMvcoRnOY5lON0+0cwcWdANLheJ44+jgMeZQ==",
+        "requested": "[0.1.0-dev.557.g940f9e7, )",
+        "resolved": "0.1.0-dev.557.g940f9e7",
+        "contentHash": "53cPVCWiu9FIg+f0cqLI8kEKWHOlwNun16jhQzd9AkZSxd/Xn/kxtrrCvdOfomibwLiN89QeGTLQnfkargV+yA==",
         "dependencies": {
           "Microsoft.AspNetCore.Components.Web": "11.0.0",
           "Microsoft.Extensions.Http": "11.0.0"

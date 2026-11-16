@@ -41,28 +41,28 @@
       },
       "Kombajn.Testing": {
         "type": "Direct",
-        "requested": "[0.1.0-dev.551.geed266d, )",
-        "resolved": "0.1.0-dev.551.geed266d",
-        "contentHash": "7noHBxErO2RZeOU/4/s8nQbe9E2BAzIkPkUcKFXTncvzwdcGdnzJNrSgKXtvYgCirqry1mxaDoPtXSFvnOWjAQ=="
+        "requested": "[0.1.0-dev.557.g940f9e7, )",
+        "resolved": "0.1.0-dev.557.g940f9e7",
+        "contentHash": "EN5Po7xenTwcK+EzB6jkVR3PGumxNDJsyoyD8x1wnmg2C8o45ltAN0jUZlqM/FZBcDNDMgZ+oZz0pRyLuWVHBw=="
       },
       "Kombajn.Testing.AI": {
         "type": "Direct",
-        "requested": "[0.1.0-dev.551.geed266d, )",
-        "resolved": "0.1.0-dev.551.geed266d",
-        "contentHash": "MuU1Pk2MUe/bx3zKPFImF2wVRo070CGlH3rhv1ZzKyHg1IhNpD+OW2Vmvj9sd2zz/0dUkVeg39ZRoam33njMJQ==",
+        "requested": "[0.1.0-dev.557.g940f9e7, )",
+        "resolved": "0.1.0-dev.557.g940f9e7",
+        "contentHash": "C/TrSLndG3VTEeIpeVT/QqOMtVZhhfmV21nGJdNxFiSvQ9TSshJkMOjWwSKPlws0JRS3xk0C6OFut3EFj3BDvw==",
         "dependencies": {
           "Anthropic": "13.8.0",
-          "Kombajn.AI": "0.1.0-dev.551.geed266d",
+          "Kombajn.AI": "0.1.0-dev.557.g940f9e7",
           "Microsoft.Extensions.AI.Evaluation": "11.0.0"
         }
       },
       "Kombajn.Testing.AspNetCore": {
         "type": "Direct",
-        "requested": "[0.1.0-dev.551.geed266d, )",
-        "resolved": "0.1.0-dev.551.geed266d",
-        "contentHash": "l38AHkNjaRLntZJZMRO4C8zvFBy9Llomwt3/j65ob7qGezf2g2TnpR4Xzed2BwJfbAbFQKzuBSwnac6gwA7+Ow==",
+        "requested": "[0.1.0-dev.557.g940f9e7, )",
+        "resolved": "0.1.0-dev.557.g940f9e7",
+        "contentHash": "THlTdfu00O52DQZ8OkoPMofJJUQIOdk6x+XMBmykI6uf3NS/ffjCSczV+GoGLIbQeEbgUwYrkXoiqiei9GlDvQ==",
         "dependencies": {
-          "Kombajn.Testing.Postgres": "0.1.0-dev.551.geed266d",
+          "Kombajn.Testing.Postgres": "0.1.0-dev.557.g940f9e7",
           "Microsoft.AspNetCore.Mvc.Testing": "11.0.0"
         }
       },
@@ -200,14 +200,50 @@
       },
       "Ziarno.Testing": {
         "type": "Direct",
-        "requested": "[0.1.0-eduedu.39, )",
-        "resolved": "0.1.0-eduedu.39",
-        "contentHash": "B9P/shKK3QxBGQp9Fkmp3kpkxXgnq1YFhJ5cqFPcs9KAKv4TP3ZkQDqKWzWxteYjqKrm4b+TcofBRjNzpBViGQ==",
+        "requested": "[0.1.0-eduedu.50, )",
+        "resolved": "0.1.0-eduedu.50",
+        "contentHash": "broWzY6CQbEZprRxsi5F/ISSrh5bPbd+MFV1BL3/dXylZgVd7UzlJm1WP4hTVnZm729eQo87mZVY5TPRrUWJ8w==",
         "dependencies": {
           "Microsoft.Extensions.Configuration.EnvironmentVariables": "10.0.15",
           "Microsoft.Extensions.Configuration.UserSecrets": "10.0.15",
           "Microsoft.Extensions.Http": "10.0.15",
-          "Ziarno": "0.1.0-eduedu.39"
+          "Ziarno": "0.1.0-eduedu.50"
+        }
+      },
+      "AGUI.Abstractions": {
+        "type": "Transitive",
+        "resolved": "1.0.1",
+        "contentHash": "NQnV3HOir5RiYuQFca1jdFnDtmorcqDWMLQ32fl/zJChZEfck9ZqAG4eKewK4oy78s/JqIZUaXQwVIiM2npvJw==",
+        "dependencies": {
+          "Microsoft.Extensions.AI.Abstractions": "10.6.0"
+        }
+      },
+      "AGUI.Client": {
+        "type": "Transitive",
+        "resolved": "1.0.1",
+        "contentHash": "kerm2Bauzi65BD2nc02floaK1yXvVLF8fdTcyX3Gbf4zxujAs2RvFjgMHxlKK20uzNxPHp7avnv4Fh7mzR006A==",
+        "dependencies": {
+          "AGUI.Abstractions": "1.0.1",
+          "AGUI.Formatting": "1.0.1",
+          "Microsoft.Extensions.AI": "10.6.0",
+          "Microsoft.Extensions.AI.Abstractions": "10.6.0"
+        }
+      },
+      "AGUI.Formatting": {
+        "type": "Transitive",
+        "resolved": "1.0.1",
+        "contentHash": "+B9shmiqI0ti4quQLP3Sgn0PmlondHk75WbIhZkQCl2gExc5BQBc8kwN4po5tkKiYV2uolQ8EVzzxgKCtNkDug==",
+        "dependencies": {
+          "AGUI.Abstractions": "1.0.1"
+        }
+      },
+      "AGUI.Server": {
+        "type": "Transitive",
+        "resolved": "1.0.1",
+        "contentHash": "+CRoa1dc3DBT05kKsVc2bNLeyzwgAU3OMK1flLrhsHDK9PbG0s9HNdkLZGPr1ppp8d+XkpyomuRRfY4FO0FRVw==",
+        "dependencies": {
+          "AGUI.Abstractions": "1.0.1",
+          "Microsoft.Extensions.AI.Abstractions": "10.6.0"
         }
       },
       "AngleSharp.Css": {
@@ -332,12 +368,17 @@
           "Docker.DotNet.Enhanced.Handler.Abstractions": "4.3.3"
         }
       },
+      "Google.Protobuf": {
+        "type": "Transitive",
+        "resolved": "3.30.2",
+        "contentHash": "Y2aOVLIt75yeeEWigg9V9YnjsEm53sADtLGq0gLhwaXpk3iu8tYSoauolyhenagA2sWno2TQ2WujI0HQd6s1Vw=="
+      },
       "Kombajn.Testing.Postgres": {
         "type": "Transitive",
-        "resolved": "0.1.0-dev.551.geed266d",
-        "contentHash": "6Uq/LXQr85GwJT0Y7Y6NihPrug4R6sY3hM1970bIWVMKI4zyACyaLD6eRi9Nq0S50e/y0REULj18mbaUJCgKsQ==",
+        "resolved": "0.1.0-dev.557.g940f9e7",
+        "contentHash": "RUmxKjxrSHYXgxPQdv8/0eLRp4ei7P0p1SE6CtuIqRBGWC4epZ9ROV/UNjmZlcCNrUNAHtJ1P+sS/71cikwYpg==",
         "dependencies": {
-          "Kombajn.Testing": "0.1.0-dev.551.geed266d",
+          "Kombajn.Testing": "0.1.0-dev.557.g940f9e7",
           "Npgsql": "10.0.3"
         }
       },
@@ -357,6 +398,15 @@
         "dependencies": {
           "Microsoft.AspNetCore.Authorization": "11.0.0",
           "Microsoft.AspNetCore.Components.Analyzers": "11.0.0"
+        }
+      },
+      "Microsoft.AspNetCore.Components.AI": {
+        "type": "Transitive",
+        "resolved": "0.1.0-preview.1.26466.103",
+        "contentHash": "lNA0dijFfgRYzapshyyRkgTKSo4S+FRXvSO1FROyyU2fVNCp5kSAevmDwNBo+Y0QK4CUT9oXWyKV4bTFc9HOOw==",
+        "dependencies": {
+          "Microsoft.AspNetCore.Components.Web": "11.0.0-rc.1.26425.128",
+          "Microsoft.Extensions.AI.Abstractions": "10.6.0"
         }
       },
       "Microsoft.AspNetCore.Components.Analyzers": {
@@ -788,6 +838,23 @@
           "Microsoft.JSInterop": "11.0.0"
         }
       },
+      "Microsoft.ML.Tokenizers": {
+        "type": "Transitive",
+        "resolved": "2.0.1",
+        "contentHash": "RZN3zslVWinBCMDAnbZWEY8lQbMkP54Yxm1s5NigPcrvYFzXMrDjNcVM9afq4SZHf1BV1rEmO0p7ZdfBLDbu4g==",
+        "dependencies": {
+          "Google.Protobuf": "3.30.2"
+        }
+      },
+      "Microsoft.ML.Tokenizers.Data.O200kBase": {
+        "type": "Transitive",
+        "resolved": "2.0.1",
+        "contentHash": "mw9r17cY+p3rUWUG5NP/K8QdR2BgTQlnKxosAWqEJo1KrR/lRHrRxXXzIgvEJJ04sOo7agD6QV/GNgclt0T+JA==",
+        "dependencies": {
+          "Google.Protobuf": "3.30.2",
+          "Microsoft.ML.Tokenizers": "2.0.1"
+        }
+      },
       "Microsoft.OpenApi": {
         "type": "Transitive",
         "resolved": "1.6.25",
@@ -1033,10 +1100,10 @@
           "Azure.Storage.Blobs": "[12.25.1, )",
           "BarcodeLib": "[3.0.2, )",
           "Blazored.LocalStorage": "[4.5.0, )",
-          "Kombajn.AI": "[0.1.0-dev.551.geed266d, )",
-          "Kombajn.AspNetCore": "[0.1.0-dev.551.geed266d, )",
-          "Kombajn.Blazor": "[0.1.0-dev.551.geed266d, )",
-          "Kombajn.EntityFrameworkCore": "[0.1.0-dev.551.geed266d, )",
+          "Kombajn.AI": "[0.1.0-dev.557.g940f9e7, )",
+          "Kombajn.AspNetCore": "[0.1.0-dev.557.g940f9e7, )",
+          "Kombajn.Blazor": "[0.1.0-dev.557.g940f9e7, )",
+          "Kombajn.EntityFrameworkCore": "[0.1.0-dev.557.g940f9e7, )",
           "MailKit": "[4.16.0, )",
           "Markdig": "[0.42.0, )",
           "Microsoft.AspNetCore.Authentication.Google": "[11.0.0, )",
@@ -1057,15 +1124,23 @@
           "SportRental.Shared": "[1.0.0, )",
           "Stripe.net": "[49.0.0, )",
           "Swashbuckle.AspNetCore": "[9.0.6, )",
-          "Ziarno": "[0.1.0-eduedu.39, )",
-          "Ziarno.OpenAI": "[0.1.0-eduedu.39, )"
+          "Ziarno": "[0.1.0-eduedu.50, )",
+          "Ziarno.Anthropic": "[0.1.0-eduedu.50, )",
+          "Ziarno.Blazor": "[0.1.0-eduedu.50, )",
+          "Ziarno.Blazor.Server": "[0.1.0-eduedu.50, )",
+          "Ziarno.Decisions": "[0.1.0-eduedu.50, )",
+          "Ziarno.Google": "[0.1.0-eduedu.50, )",
+          "Ziarno.OpenAI": "[0.1.0-eduedu.50, )",
+          "Ziarno.Realtime.AspNetCore": "[0.1.0-eduedu.50, )",
+          "Ziarno.Tokenizers": "[0.1.0-eduedu.50, )",
+          "Ziarno.Usage.PostgreSql": "[0.1.0-eduedu.50, )"
         }
       },
       "sportrental.client": {
         "type": "Project",
         "dependencies": {
           "Blazored.LocalStorage": "[4.5.0, )",
-          "Kombajn.Blazor.WebAssembly": "[0.1.0-dev.551.geed266d, )",
+          "Kombajn.Blazor.WebAssembly": "[0.1.0-dev.557.g940f9e7, )",
           "Microsoft.AspNetCore.Components.Authorization": "[11.0.0, )",
           "Microsoft.AspNetCore.Components.WebAssembly": "[11.0.0, )",
           "Microsoft.Extensions.Http": "[11.0.0, )",
@@ -1076,7 +1151,7 @@
       "sportrental.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "Kombajn.EntityFrameworkCore": "[0.1.0-dev.551.geed266d, )",
+          "Kombajn.EntityFrameworkCore": "[0.1.0-dev.557.g940f9e7, )",
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.15, )",
           "Microsoft.EntityFrameworkCore": "[10.0.15, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.15, )",
@@ -1144,19 +1219,19 @@
       },
       "Kombajn.AI": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-dev.551.geed266d, )",
-        "resolved": "0.1.0-dev.551.geed266d",
-        "contentHash": "cHkz2kUaEItURNVcXjOs+FWMcLFuv1VkZ3RCCh8S5z0XAHtWlu8CBne4lYR3N6v4iTyUKHkQ5+kZztxVH9HbmA==",
+        "requested": "[0.1.0-dev.557.g940f9e7, )",
+        "resolved": "0.1.0-dev.557.g940f9e7",
+        "contentHash": "YX1wInYKxfdV5U8jiUHCPtLHYayV4sxkw2g/kNNxLbTzR7VvrU0gEmbeZtfo0G7W79M4HaUuSo/epztGUw/hdQ==",
         "dependencies": {
-          "Kombajn.AspNetCore": "0.1.0-dev.551.geed266d",
+          "Kombajn.AspNetCore": "0.1.0-dev.557.g940f9e7",
           "Microsoft.Extensions.AI": "11.0.0"
         }
       },
       "Kombajn.AspNetCore": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-dev.551.geed266d, )",
-        "resolved": "0.1.0-dev.551.geed266d",
-        "contentHash": "hB0yVkX7Qm53MgWoxwF5dDtaQOagpnu1xMVQx+VAfHit5FOdK9Oyb/NtKw9rHzKLpGzdsU3CRUCexY8qj9Fs0A==",
+        "requested": "[0.1.0-dev.557.g940f9e7, )",
+        "resolved": "0.1.0-dev.557.g940f9e7",
+        "contentHash": "r5cmvs8CWVGS3aLDt18ikql+zzQRZkucQZXuq/9/GYBVnXjeiEFJ+4/kZdOHD4yIZHWSRMcKJB9OrTzwqQ7Trw==",
         "dependencies": {
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "1.20.1",
           "OpenTelemetry.Extensions.Hosting": "1.20.1",
@@ -1166,18 +1241,18 @@
       },
       "Kombajn.Blazor": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-dev.551.geed266d, )",
-        "resolved": "0.1.0-dev.551.geed266d",
-        "contentHash": "fz2OXDv6j5/3Zm3F0EGbxkJYJEeoYBm4y7cZcaFT1tFNAkVMz9bnxC8paP8Bw082y95Jnr2Wjoh0KlzEj1q8gQ==",
+        "requested": "[0.1.0-dev.557.g940f9e7, )",
+        "resolved": "0.1.0-dev.557.g940f9e7",
+        "contentHash": "rq43L7k6fzKUHgxYzN4OvfdFErKcWXoDS0lVzxRslbroWmrCHC+cz2fXNCTYjhhqBBNno8ejfOItNrDwrLyJvA==",
         "dependencies": {
-          "Kombajn.AspNetCore": "0.1.0-dev.551.geed266d"
+          "Kombajn.AspNetCore": "0.1.0-dev.557.g940f9e7"
         }
       },
       "Kombajn.Blazor.WebAssembly": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-dev.551.geed266d, )",
-        "resolved": "0.1.0-dev.551.geed266d",
-        "contentHash": "JqIUiEfkfQYPdYkqokvBxGKuVD9sp5RN2XC5vGWV7I71tvSaPSzMvcoRnOY5lON0+0cwcWdANLheJ44+jgMeZQ==",
+        "requested": "[0.1.0-dev.557.g940f9e7, )",
+        "resolved": "0.1.0-dev.557.g940f9e7",
+        "contentHash": "53cPVCWiu9FIg+f0cqLI8kEKWHOlwNun16jhQzd9AkZSxd/Xn/kxtrrCvdOfomibwLiN89QeGTLQnfkargV+yA==",
         "dependencies": {
           "Microsoft.AspNetCore.Components.Web": "11.0.0",
           "Microsoft.Extensions.Http": "11.0.0"
@@ -1185,11 +1260,11 @@
       },
       "Kombajn.EntityFrameworkCore": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-dev.551.geed266d, )",
-        "resolved": "0.1.0-dev.551.geed266d",
-        "contentHash": "5aW5th2Wkthn4qvA8KFm5Ci6h6rJM5c8DK8AamGd677wIlsid38rc6Mgy1lFyhJESo2NrKHNcZVHNaH04jO2rg==",
+        "requested": "[0.1.0-dev.557.g940f9e7, )",
+        "resolved": "0.1.0-dev.557.g940f9e7",
+        "contentHash": "y7yw34rs0VS5QfJWvem2a3nNQ/gofB+4tJwQXwRj3s09IvJza5HUCbtqcmYtRV/AkL1C5rX3hzKI+tc4srg4Tg==",
         "dependencies": {
-          "Kombajn.AspNetCore": "0.1.0-dev.551.geed266d",
+          "Kombajn.AspNetCore": "0.1.0-dev.557.g940f9e7",
           "Microsoft.EntityFrameworkCore.Relational": "10.0.1"
         }
       },
@@ -1417,9 +1492,9 @@
       },
       "Ziarno": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-eduedu.39, )",
-        "resolved": "0.1.0-eduedu.39",
-        "contentHash": "PgHI60KPMddQX2+1aTg6hXlyB6dW8El/q9w5ZqOcrH8zW3jJ0mSH4FZW7JU3G8qC1TVS700Cj+KxhHg/JRGATQ==",
+        "requested": "[0.1.0-eduedu.50, )",
+        "resolved": "0.1.0-eduedu.50",
+        "contentHash": "KNjVOWjFki0HleLyr8/PzpLQ44gDtGQs0+uAbTQ7cEcmiox7GkOIGTue3UMLAveIC86jaG66NTKsrPqn6Maa9w==",
         "dependencies": {
           "Microsoft.Extensions.AI": "11.0.0",
           "Microsoft.Extensions.Diagnostics.HealthChecks": "10.0.15",
@@ -1427,13 +1502,97 @@
           "Microsoft.Extensions.Options.ConfigurationExtensions": "10.0.15"
         }
       },
+      "Ziarno.Anthropic": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0-eduedu.50, )",
+        "resolved": "0.1.0-eduedu.50",
+        "contentHash": "QV60ycjPs93LM74s9OZ+g2w2IARwUJOJUslqMRG5V7kk76BTAUKz2HKO4e7WVHHZw2rAQMHVEJG6NbN2jtysgg==",
+        "dependencies": {
+          "Ziarno": "0.1.0-eduedu.50"
+        }
+      },
+      "Ziarno.Blazor": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0-eduedu.50, )",
+        "resolved": "0.1.0-eduedu.50",
+        "contentHash": "bQvL2Rwp+YsyYng1vtbWP5rsFEZxZQVIzOSVw9Viz+E7YeIMxcgZSrV1kgzmCSRimPYn46rrUgDPAT2P3YY/Uw==",
+        "dependencies": {
+          "AGUI.Abstractions": "1.0.1",
+          "AGUI.Client": "1.0.1",
+          "Microsoft.AspNetCore.Components.AI": "0.1.0-preview.1.26466.103",
+          "Microsoft.AspNetCore.Components.Web": "11.0.0",
+          "Ziarno": "0.1.0-eduedu.50"
+        }
+      },
+      "Ziarno.Blazor.Server": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0-eduedu.50, )",
+        "resolved": "0.1.0-eduedu.50",
+        "contentHash": "zBEnoh+ppAe86gKuctwPqZ9PIlGjkZPckLlbKHdVh+MSJYB/Sg3y20lV1Ov93/cfJoU1eWEpAzILPXUQDqnv/Q==",
+        "dependencies": {
+          "AGUI.Abstractions": "1.0.1",
+          "AGUI.Formatting": "1.0.1",
+          "AGUI.Server": "1.0.1",
+          "Ziarno.Blazor": "0.1.0-eduedu.50"
+        }
+      },
+      "Ziarno.Decisions": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0-eduedu.50, )",
+        "resolved": "0.1.0-eduedu.50",
+        "contentHash": "2ZA0UlRXY1bDG/dEVTL8EXV+8EuxFKW/NCJ1z7/TYn+fo8BYs6OyS7lgmw8l6oNc7MUmb9cAiF57kghCKsE37g==",
+        "dependencies": {
+          "Microsoft.Extensions.Http": "10.0.15",
+          "Microsoft.Extensions.Options.ConfigurationExtensions": "10.0.15",
+          "Ziarno": "0.1.0-eduedu.50"
+        }
+      },
+      "Ziarno.Google": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0-eduedu.50, )",
+        "resolved": "0.1.0-eduedu.50",
+        "contentHash": "+MWCLd45VNp9nBw2cmytldDbbEkmV6FRBPh5vc1VE2NDcSuoUD35GeSx3NOcx+POnNffcHDq/LBqE+NbDpHseQ==",
+        "dependencies": {
+          "Ziarno": "0.1.0-eduedu.50"
+        }
+      },
       "Ziarno.OpenAI": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-eduedu.39, )",
-        "resolved": "0.1.0-eduedu.39",
-        "contentHash": "p3Jeniz41VViUNjJ+lXREXBjmgrXtFaV6pHhJu/hwjV0ikg5JT6JDRvEgXT5+/m+igCsd278vd0OdcsAdXRp3A==",
+        "requested": "[0.1.0-eduedu.50, )",
+        "resolved": "0.1.0-eduedu.50",
+        "contentHash": "ADPOr/NxqeRjGhzPODvw2WbNHDcKzAJSviWqIK5JQlvslvGBmgsywm+GxBQB+FykgQKKdWwKWy/q+UolkapPOw==",
         "dependencies": {
-          "Ziarno": "0.1.0-eduedu.39"
+          "Ziarno": "0.1.0-eduedu.50"
+        }
+      },
+      "Ziarno.Realtime.AspNetCore": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0-eduedu.50, )",
+        "resolved": "0.1.0-eduedu.50",
+        "contentHash": "PoO73LmLbRrfqYrPlTFRR27bNKQKAF+V2AWaJM33FWsQKu1OkXcMyFRBaJmEfTsf9lu8ayPf6IMlqxV429NGFg==",
+        "dependencies": {
+          "Ziarno": "0.1.0-eduedu.50"
+        }
+      },
+      "Ziarno.Tokenizers": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0-eduedu.50, )",
+        "resolved": "0.1.0-eduedu.50",
+        "contentHash": "0cUU1UEDWlLLETWkc3TXmknLMWMkKAS6OkMtbKBBa01NIR9INprsZcAngGiI4xA03AlPKAt0olyom3Hy0lrcHg==",
+        "dependencies": {
+          "Microsoft.ML.Tokenizers": "2.0.1",
+          "Microsoft.ML.Tokenizers.Data.O200kBase": "2.0.1",
+          "Ziarno": "0.1.0-eduedu.50"
+        }
+      },
+      "Ziarno.Usage.PostgreSql": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0-eduedu.50, )",
+        "resolved": "0.1.0-eduedu.50",
+        "contentHash": "WDllRqQoxOq0Qt5ZJJ69P8lL/2gpQ9FQEuaGag3mofj/lUpIg8YZvAYwRk5T6OGncK8XLUuXV+BRr3KWz4i+Hg==",
+        "dependencies": {
+          "Npgsql": "10.0.3",
+          "Ziarno": "0.1.0-eduedu.50"
         }
       }
     }
