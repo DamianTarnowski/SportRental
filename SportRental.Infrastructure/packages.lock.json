@@ -4,11 +4,11 @@
     "net11.0": {
       "Kombajn.EntityFrameworkCore": {
         "type": "Direct",
-        "requested": "[0.1.0-dev.551.geed266d, )",
-        "resolved": "0.1.0-dev.551.geed266d",
-        "contentHash": "5aW5th2Wkthn4qvA8KFm5Ci6h6rJM5c8DK8AamGd677wIlsid38rc6Mgy1lFyhJESo2NrKHNcZVHNaH04jO2rg==",
+        "requested": "[0.1.0-dev.557.g940f9e7, )",
+        "resolved": "0.1.0-dev.557.g940f9e7",
+        "contentHash": "y7yw34rs0VS5QfJWvem2a3nNQ/gofB+4tJwQXwRj3s09IvJza5HUCbtqcmYtRV/AkL1C5rX3hzKI+tc4srg4Tg==",
         "dependencies": {
-          "Kombajn.AspNetCore": "0.1.0-dev.551.geed266d",
+          "Kombajn.AspNetCore": "0.1.0-dev.557.g940f9e7",
           "Microsoft.EntityFrameworkCore.Relational": "10.0.1"
         }
       },
@@ -116,9 +116,9 @@
       },
       "Kombajn.AspNetCore": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-dev.551.geed266d, )",
-        "resolved": "0.1.0-dev.551.geed266d",
-        "contentHash": "hB0yVkX7Qm53MgWoxwF5dDtaQOagpnu1xMVQx+VAfHit5FOdK9Oyb/NtKw9rHzKLpGzdsU3CRUCexY8qj9Fs0A==",
+        "requested": "[0.1.0-dev.557.g940f9e7, )",
+        "resolved": "0.1.0-dev.557.g940f9e7",
+        "contentHash": "r5cmvs8CWVGS3aLDt18ikql+zzQRZkucQZXuq/9/GYBVnXjeiEFJ+4/kZdOHD4yIZHWSRMcKJB9OrTzwqQ7Trw==",
         "dependencies": {
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "1.20.1",
           "OpenTelemetry.Extensions.Hosting": "1.20.1",

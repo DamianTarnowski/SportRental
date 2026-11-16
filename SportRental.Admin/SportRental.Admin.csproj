@@ -39,7 +39,19 @@
     <PackageReference Include="Stripe.net" />
     <PackageReference Include="Swashbuckle.AspNetCore" />
     <PackageReference Include="Ziarno" />
+    <PackageReference Include="Ziarno.Anthropic" />
+    <PackageReference Include="Ziarno.Blazor" />
+    <PackageReference Include="Ziarno.Blazor.Server" />
+    <PackageReference Include="Ziarno.Decisions" />
+    <PackageReference Include="Ziarno.Generators">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Ziarno.Google" />
     <PackageReference Include="Ziarno.OpenAI" />
+    <PackageReference Include="Ziarno.Realtime.AspNetCore" />
+    <PackageReference Include="Ziarno.Tokenizers" />
+    <PackageReference Include="Ziarno.Usage.PostgreSql" />
   </ItemGroup>
 
   <ItemGroup>
