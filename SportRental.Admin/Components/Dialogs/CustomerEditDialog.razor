@@ -100,23 +100,24 @@
                         </MudChip>
                     }
                 </MudStack>
-                <MudChipField T="string"
-                              Values="@_tagValues"
-                              ValuesChanged="OnTagValuesChanged"
-                              @bind-Text="_pendingTagInput"
-                              Delimiter=","
-                              Closeable="true"
-                              BackspaceChipRemoval="true"
-                              WrapChips="true"
-                              ChipColor="Color.Primary"
-                              ChipVariant="Variant.Filled"
-                              ChipSize="Size.Small"
-                              Clearable="true"
-                              Label="Wszystkie tagi (wpisz i naciśnij przecinek)"
-                              Variant="Variant.Outlined"
-                              Margin="Margin.Dense"
-                              HelperText="Wpisz tag i zakończ przecinkiem lub wybierz z podpowiedzi powyżej."
-                              data-testid="customer-tags-chipfield" />
+                <div data-testid="customer-tags-chipfield">
+                    <MudChipField T="string"
+                                  Values="@_tagValues"
+                                  ValuesChanged="OnTagValuesChanged"
+                                  @bind-Text="_pendingTagInput"
+                                  Delimiter=","
+                                  Closeable="true"
+                                  BackspaceChipRemoval="true"
+                                  WrapChips="true"
+                                  ChipColor="Color.Primary"
+                                  ChipVariant="Variant.Filled"
+                                  ChipSize="Size.Small"
+                                  Clearable="true"
+                                  Label="Wszystkie tagi (wpisz i naciśnij przecinek)"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  HelperText="Wpisz tag i zakończ przecinkiem lub wybierz z podpowiedzi powyżej." />
+                </div>
             </MudStack>
         </MudForm>
     </DialogContent>

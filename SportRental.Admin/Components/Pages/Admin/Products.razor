@@ -254,29 +254,30 @@ else
                             Class="rounded-lg" />
                     </MudItem>
                     <MudItem xs="12" md="4">
-                        <MudComboBox T="string"
-                                     Label="Kategorie sprzętu"
-                                     Placeholder="Wszystkie kategorie"
-                                     MultiSelection="true"
-                                     SearchBox="true"
-                                     SearchBoxPlaceholder="Szukaj kategorii..."
-                                     SearchBoxClearable="true"
-                                     Clearable="true"
-                                     ChipCloseable="true"
-                                     ChipSize="Size.Small"
-                                     ChipVariant="Variant.Filled"
-                                     Color="Color.Primary"
-                                     InputPresenter="MudExtensions.ValuePresenter.Chip"
-                                     SelectedValues="@_selectedCategories"
-                                     SelectedValuesChanged="OnSelectedCategoriesChanged"
-                                     Margin="Margin.Dense"
-                                     Variant="Variant.Outlined"
-                                     data-testid="admin-products-category-combobox">
-                            @foreach (var cat in AvailableCategories)
-                            {
-                                <MudComboBoxItem T="string" Value="@cat" Text="@cat" />
-                            }
-                        </MudComboBox>
+                        <div data-testid="admin-products-category-combobox">
+                            <MudComboBox T="string"
+                                         Label="Kategorie sprzętu"
+                                         Placeholder="Wszystkie kategorie"
+                                         MultiSelection="true"
+                                         SearchBox="true"
+                                         SearchBoxPlaceholder="Szukaj kategorii..."
+                                         SearchBoxClearable="true"
+                                         Clearable="true"
+                                         ChipCloseable="true"
+                                         ChipSize="Size.Small"
+                                         ChipVariant="Variant.Filled"
+                                         Color="Color.Primary"
+                                         InputPresenter="MudExtensions.ValuePresenter.Chip"
+                                         SelectedValues="@_selectedCategories"
+                                         SelectedValuesChanged="OnSelectedCategoriesChanged"
+                                         Margin="Margin.Dense"
+                                         Variant="Variant.Outlined">
+                                @foreach (var cat in AvailableCategories)
+                                {
+                                    <MudComboBoxItem T="string" Value="@cat" Text="@cat" />
+                                }
+                            </MudComboBox>
+                        </div>
                     </MudItem>
                     <MudItem xs="12" md="5">
                         <MudStack Row="true" Spacing="2" Class="mud-align-center mud-space-between flex-wrap">
