@@ -182,13 +182,19 @@ internal static class PaymentCalculator
         {
             var product = products.Single(p => p.Id == requestItem.ProductId);
             decimal subtotal;
+            decimal effectivePricePerDay = product.DailyPrice;
             if (isHourly)
             {
                 subtotal = product.HourlyPrice!.Value * requestItem.Quantity * req.HoursRented!.Value;
             }
             else
             {
-                var productRules = rules.Where(r => r.ProductId == product.Id);
+                var productRules = rules.Where(r => r.ProductId == product.Id).ToList();
+                effectivePricePerDay = Services.PriceCalculator.CalculateEffectiveDailyPrice(
+                    product.DailyPrice,
+                    firstRentalDay,
+                    rentalDays,
+                    productRules);
                 subtotal = Services.PriceCalculator.CalculateDailySubtotal(
                     product.DailyPrice,
                     requestItem.Quantity,
@@ -200,7 +206,7 @@ internal static class PaymentCalculator
             computedItems.Add((product.TenantId, new ComputedRentalItem(
                 product.Id,
                 requestItem.Quantity,
-                product.DailyPrice,
+                effectivePricePerDay,
                 product.HourlyPrice,
                 Math.Round(subtotal, 2, MidpointRounding.AwayFromZero))));
         }

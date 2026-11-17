@@ -108,7 +108,7 @@
                     <p><strong>@(product.TenantName ?? "Wypożyczalnia")</strong></p>
                     @if (_tenantReviewSummary is { Count: > 0 })
                     {
-                        <p><a href="reviews" data-testid="product-shop-rating-mobile">★ @_tenantReviewSummary.AverageOverall.ToString("0.0")/10 (@_tenantReviewSummary.Count @(_tenantReviewSummary.Count == 1 ? "opinia" : "opinii"))</a></p>
+                        <p><a href="reviews" data-testid="product-shop-rating-mobile">★ @_tenantReviewSummary.AverageOverall.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')/10 (@_tenantReviewSummary.Count @ReviewPlural(_tenantReviewSummary.Count))</a></p>
                     }
                     <p>Odbiór: @ProductPickupDisplay(product)</p>
                     @if (_tenantLocation is not null)
@@ -344,7 +344,7 @@ else
                             @if (_tenantReviewSummary is { Count: > 0 })
                             {
                                 <a href="reviews" class="rs-crumb text-sm font-semibold" data-testid="product-shop-rating">
-                                    ★ @_tenantReviewSummary.AverageOverall.ToString("0.0")/10 (@_tenantReviewSummary.Count @(_tenantReviewSummary.Count == 1 ? "opinia" : "opinii"))
+                                    ★ @_tenantReviewSummary.AverageOverall.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')/10 (@_tenantReviewSummary.Count @ReviewPlural(_tenantReviewSummary.Count))
                                 </a>
                             }
                         </div>
@@ -731,6 +731,14 @@ else
         {
             // Podsumowanie ocen jest pomocnicze.
         }
+    }
+
+    private static string ReviewPlural(int count)
+    {
+        if (count == 1) return "opinia";
+        var mod10 = count % 10;
+        var mod100 = count % 100;
+        return mod10 is >= 2 and <= 4 && (mod100 < 10 || mod100 >= 20) ? "opinie" : "opinii";
     }
 
     private static string RelatedPickupDisplay(ProductDto related) =>

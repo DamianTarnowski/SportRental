@@ -536,6 +536,7 @@ namespace SportRental.Admin.Api
                     .Join(db.Tenants, ci => ci.TenantId, t => t.Id, (ci, t) => new
                     {
                         TenantId = t.Id,
+                        CompanyName = ci.Name,
                         TenantName = t.Name,
                         Lat = ci.Lat,
                         Lon = ci.Lon,
@@ -572,22 +573,28 @@ namespace SportRental.Admin.Api
                     .ToDictionary(group => group.Key, group => (IReadOnlyCollection<BusinessHoursException>)group.ToList());
 
                 var locations = locationRows
-                    .Select(location => new SharedModels.TenantLocationDto
+                    .Select(location =>
                     {
-                        TenantId = location.TenantId,
-                        TenantName = LegacyPublicTextNormalizer.Normalize(location.TenantName) ?? location.TenantName,
-                        Lat = location.Lat,
-                        Lon = location.Lon,
-                        Address = LegacyPublicTextNormalizer.Normalize(location.Address),
-                        City = LegacyPublicTextNormalizer.Normalize(location.City),
-                        Voivodeship = LegacyPublicTextNormalizer.Normalize(location.Voivodeship),
-                        PhoneNumber = location.PhoneNumber,
-                        Email = location.Email,
-                        OpeningHours = FormatPublicBusinessHours(
-                            scheduleByTenant.GetValueOrDefault(location.TenantId),
-                            exceptionsByTenant.GetValueOrDefault(location.TenantId) ?? []),
-                        LogoUrl = location.LogoUrl,
-                        ProductCount = productCounts.GetValueOrDefault(location.TenantId)
+                        var preferredName = !string.IsNullOrWhiteSpace(location.CompanyName)
+                            ? location.CompanyName
+                            : location.TenantName;
+                        return new SharedModels.TenantLocationDto
+                        {
+                            TenantId = location.TenantId,
+                            TenantName = LegacyPublicTextNormalizer.Normalize(preferredName) ?? location.TenantName,
+                            Lat = location.Lat,
+                            Lon = location.Lon,
+                            Address = LegacyPublicTextNormalizer.Normalize(location.Address),
+                            City = LegacyPublicTextNormalizer.Normalize(location.City),
+                            Voivodeship = LegacyPublicTextNormalizer.Normalize(location.Voivodeship),
+                            PhoneNumber = location.PhoneNumber,
+                            Email = location.Email,
+                            OpeningHours = FormatPublicBusinessHours(
+                                scheduleByTenant.GetValueOrDefault(location.TenantId),
+                                exceptionsByTenant.GetValueOrDefault(location.TenantId) ?? []),
+                            LogoUrl = location.LogoUrl,
+                            ProductCount = productCounts.GetValueOrDefault(location.TenantId)
+                        };
                     })
                     .Where(location =>
                         location.ProductCount > 0 ||
@@ -595,7 +602,7 @@ namespace SportRental.Admin.Api
                         !string.IsNullOrWhiteSpace(location.PhoneNumber) ||
                         !string.IsNullOrWhiteSpace(location.Address) ||
                         !string.IsNullOrWhiteSpace(location.City) ||
-                        (location.Lat.HasValue && location.Lon.HasValue))
+                        (location.Lat.HasValue && location.Lon.HasValue && location.Lat != 0 && location.Lon != 0))
                     .ToList();
 
                 return Results.Ok(locations);

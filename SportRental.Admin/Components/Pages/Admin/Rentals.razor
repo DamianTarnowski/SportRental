@@ -1549,8 +1549,28 @@ else
         customTotalPrice = null;
         editItems = Db.RentalItems.Where(i => i.RentalId == r.Id).ToList();
         _manualPriceItemIds.Clear();
+        var editDays = Math.Max(1, (int)Math.Ceiling((localEnd.Date - localStart.Date).TotalDays));
+        var editFirstDay = DateOnly.FromDateTime(localStart.Date);
         foreach (var existingItem in editItems)
-            _manualPriceItemIds.Add(existingItem.Id);
+        {
+            if (r.RentalType == RentalType.Daily && productsDict.TryGetValue(existingItem.ProductId, out var existingProd))
+            {
+                var expectedSeasonalSubtotal = SportRental.Admin.Services.PriceCalculator.CalculateDailySubtotal(
+                    existingProd.DailyPrice,
+                    existingItem.Quantity,
+                    editFirstDay,
+                    editDays,
+                    priceRules.Where(pr => pr.ProductId == existingProd.Id));
+                if (existingItem.Subtotal != expectedSeasonalSubtotal)
+                {
+                    _manualPriceItemIds.Add(existingItem.Id);
+                }
+            }
+            else
+            {
+                _manualPriceItemIds.Add(existingItem.Id);
+            }
+        }
         dialogOpen = true;
         _ = UpdateReservedMap();
         return true;

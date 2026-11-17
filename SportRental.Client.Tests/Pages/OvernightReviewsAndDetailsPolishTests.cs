@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using MudBlazor;
 using MudBlazor.Services;
+using SportRental.Client.Components;
 using SportRental.Client.Pages;
 using SportRental.Client.Services;
 using SportRental.Shared.Models;
@@ -169,6 +170,74 @@ public sealed class OvernightReviewsAndDetailsPolishTests : AsyncBunitContext
             var selectText = cut.Find("#tenant").TextContent;
             selectText.Should().Contain("Surf & SUP Hel");
             selectText.Should().NotContain("AaaPustaWypozyczalnia");
+        });
+    }
+
+    [Fact]
+    public async Task ReviewDialog_PreservesZeroOutOfTenEquipmentRating_AndBlocksCommentWithoutExplicitRating()
+    {
+        CreateRentalReviewRequest? captured = null;
+        var api = new Mock<IApiService>();
+        api.Setup(x => x.PostRentalReviewAsync(It.IsAny<CreateRentalReviewRequest>()))
+            .Callback<CreateRentalReviewRequest>(req => captured = req)
+            .ReturnsAsync(new RentalReviewDto { Id = Guid.NewGuid() });
+        Services.AddSingleton(api.Object);
+
+        var dialogProvider = Render<MudDialogProvider>();
+        Render<MudPopoverProvider>();
+
+        var itemId = Guid.NewGuid();
+        var parameters = new DialogParameters
+        {
+            [nameof(ReviewDialog.RentalId)] = Guid.NewGuid(),
+            [nameof(ReviewDialog.Items)] = new List<MyRentalItemDto>
+            {
+                new()
+                {
+                    RentalItemId = itemId,
+                    ProductId = Guid.NewGuid(),
+                    ProductName = "Wiosło Carbon",
+                    Quantity = 1,
+                    DailyPrice = 30m,
+                    TotalPrice = 60m
+                }
+            }
+        };
+
+        await Services.GetRequiredService<IDialogService>()
+            .ShowAsync<ReviewDialog>("Oceń wypożyczenie", parameters);
+
+        // Rozwiń panel ocen sprzętu
+        var expander = dialogProvider.Find(".mud-expand-panel-header");
+        expander.Click();
+
+        // 1. Wpisanie komentarza do sprzętu bez zaznaczenia checkboxa oceny blokuje wysyłkę (nie podstawia sztucznego 8/10!)
+        var commentFields = dialogProvider.FindComponents<MudTextField<string>>();
+        var itemCommentField = commentFields.Last();
+        await dialogProvider.InvokeAsync(() => itemCommentField.Instance.ValueChanged.InvokeAsync("Pęknięte pióro wiosła."));
+
+        var submitBtn = dialogProvider.FindAll("button").First(b => b.TextContent.Contains("Wyślij opinię", StringComparison.Ordinal));
+        submitBtn.Click();
+        api.Verify(x => x.PostRentalReviewAsync(It.IsAny<CreateRentalReviewRequest>()), Times.Never);
+
+        // 2. Zaznaczenie "Oceń: Wiosło Carbon" i ustawienie suwaka na jawne 0/10 wysyła dokładnie Rating == 0
+        var checkbox = dialogProvider.FindComponent<MudCheckBox<bool>>();
+        await dialogProvider.InvokeAsync(() => checkbox.Instance.ValueChanged.InvokeAsync(true));
+
+        var sliders = dialogProvider.FindComponents<ReviewScoreSlider>();
+        var itemSlider = sliders.Last();
+        await dialogProvider.InvokeAsync(() => itemSlider.Instance.ValueChanged.InvokeAsync(0));
+
+        submitBtn = dialogProvider.FindAll("button").First(b => b.TextContent.Contains("Wyślij opinię", StringComparison.Ordinal));
+        submitBtn.Click();
+
+        dialogProvider.WaitForAssertion(() =>
+        {
+            captured.Should().NotBeNull();
+            captured!.ItemReviews.Should().ContainSingle();
+            captured.ItemReviews[0].RentalItemId.Should().Be(itemId);
+            captured.ItemReviews[0].Rating.Should().Be(0);
+            captured.ItemReviews[0].Comment.Should().Be("Pęknięte pióro wiosła.");
         });
     }
 }

@@ -17,16 +17,13 @@ public sealed class ReadToolService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly ILogger<ReadToolService> _logger;
-    private readonly IPriceCalculator _priceCalculator;
 
     public ReadToolService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
-        ILogger<ReadToolService> logger,
-        IPriceCalculator? priceCalculator = null)
+        ILogger<ReadToolService> logger)
     {
         _dbFactory = dbFactory;
         _logger = logger;
-        _priceCalculator = priceCalculator ?? new PriceCalculator(dbFactory);
     }
 
     /// <summary>
@@ -118,7 +115,12 @@ public sealed class ReadToolService
         var enriched = new List<object>(products.Count);
         foreach (var p in products)
         {
-            var effectiveToday = await _priceCalculator.CalculateDailyPriceAsync(p.id, todayDate, ct);
+            var todayRule = activeRules
+                .Where(r => r.ProductId == p.id && r.FromDate <= todayDate && r.ToDate >= todayDate)
+                .OrderByDescending(r => r.Priority)
+                .ThenByDescending(r => r.CreatedAtUtc)
+                .FirstOrDefault();
+            var effectiveToday = PriceCalculator.ResolveDailyPrice(p.dailyPrice, todayRule);
             var rulesForProduct = activeRules
                 .Where(r => r.ProductId == p.id)
                 .Select(r => new

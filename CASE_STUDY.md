@@ -10,7 +10,7 @@
 |---------|---------|
 | **Stack technologiczny** | .NET 11, Blazor Web App (`InteractiveAuto` + `InteractiveServer` + SSR), MudBlazor 9.14, EF Core 10.0.15, PostgreSQL 17+ |
 | **Liczba projektów w solucji** | 6 projektów (`Admin`, `Client`, `Infrastructure`, `Shared` + 2 projekty testowe) |
-| **Testy automatyczne** | 996 wymaganych testów w bramce Kombajn (`761` Admin/Postgres + `136` Client + `99` Playwright E2E/WCAG AA) |
+| **Testy automatyczne** | 1006 wymaganych testów w bramce Kombajn (`766` Admin/Postgres + `140` Client + `100` Playwright E2E/WCAG AA) |
 | **Linie kodu** | ~50,000+ LOC |
 | **Status** | Production Ready |
 
@@ -108,9 +108,9 @@ SportRentalHybrid.sln
 ├── SportRental.Shared/          # Współdzielone kontrakty DTO, metadane prawne i komponenty Razor
 │
 └── Tests & Quality Gate/
-    ├── SportRental.Admin.Tests/     # 761 wymaganych testów xUnit (prawdziwy PostgreSQL 17, API, Ziarno .53, Kombajn .560)
-    ├── SportRental.Client.Tests/    # 136 testów bUnit i kontraktów UI
-    └── tests/e2e/                   # 99 specyfikacji Playwright + axe-core WCAG 2.1 AA + 320px Reflow (kombajn.toml)
+    ├── SportRental.Admin.Tests/     # 766 wymaganych testów xUnit (prawdziwy PostgreSQL 17, API, Ziarno .53, Kombajn .560)
+    ├── SportRental.Client.Tests/    # 140 testów bUnit i kontraktów UI
+    └── tests/e2e/                   # 100 specyfikacji Playwright + axe-core WCAG 2.1 AA + 320px Reflow (kombajn.toml)
 ```
 
 ---
@@ -474,10 +474,10 @@ public class EmployeePermissions
 ### Strategia Testów
 
 ```
-996 wymaganych testów automatycznych (bramka Kombajn)
-├── SportRental.Client.Tests (136 — bUnit, hydracja SSR/WASM, walidatory NIP, dostępność)
-├── SportRental.Admin.Tests (761 — prawdziwy PostgreSQL 17, faktury VAT B2B/B2C i KSeF FA(3), Ziarno .53, Kombajn .560)
-└── tests/e2e (99 — Playwright E2E, Dark Mode, Mobile 320px Reflow, axe-core WCAG 2.1 AA)
+1006 wymaganych testów automatycznych (bramka Kombajn)
+├── SportRental.Client.Tests (140 — bUnit, hydracja SSR/WASM, walidatory NIP, opinie i rabaty, dostępność)
+├── SportRental.Admin.Tests (766 — prawdziwy PostgreSQL 17, izolacja 28 tabel, spójny cennik sezonowy, faktury VAT B2B/B2C i KSeF FA(3), Ziarno .53, Kombajn .560)
+└── tests/e2e (100 — Playwright E2E, Dark Mode, Mobile 320px Reflow, axe-core WCAG 2.1 AA)
 ```
 
 ### Przykład Testu Integracyjnego
@@ -905,7 +905,7 @@ app.MapGet("/api/products", async (
 1. **Kompletne rozwiązanie SaaS** - od frontendu po deployment
 2. **Skalowalna architektura** - multi-tenant, przygotowana na microservices
 3. **Enterprise-grade security** - Azure Key Vault, zero secrets w kodzie
-4. **Production-ready** - 996 wymaganych testów automatycznych w bramce Kombajn, pełna dokumentacja
+4. **Production-ready** - 1006 wymaganych testów automatycznych w bramce Kombajn, pełna dokumentacja
 5. **Modern tech stack** - .NET 11, Blazor Web App (`InteractiveAuto`), MudBlazor 9.14 + CodeBeam + Heron, Ziarno .53, TailwindCSS
 
 ### Umiejętności Zademonstrowane
