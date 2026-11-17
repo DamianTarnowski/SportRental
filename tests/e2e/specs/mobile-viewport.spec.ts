@@ -18,6 +18,8 @@ test.describe('Mobile viewport — iPhone 14', () => {
     { path: '/admin/products', key: 'products' },
     { path: '/admin/equipment-handling', key: 'equipment-handling' },
     { path: '/admin/schedule', key: 'schedule' },
+    { path: '/admin/company-settings', key: 'company-settings' },
+    { path: '/admin/ai-settings', key: 'ai-settings' },
   ];
 
   for (const { path, key } of pages) {

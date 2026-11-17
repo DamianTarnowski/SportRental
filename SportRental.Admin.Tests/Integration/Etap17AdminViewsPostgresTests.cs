@@ -232,6 +232,8 @@ public sealed class Etap17AdminViewsPostgresTests(PostgresFixture pg)
             c.Services.AddSingleton<IRentalLifecycleService>(lifecycle);
             c.Services.AddSingleton<ISmsSender>(new ConsoleSmsSender());
             c.Services.AddSingleton<IGoogleCalendarService>(gcalService);
+            c.Services.AddSingleton<SportRental.Admin.Services.Calendar.IIcalCalendarFeedService>(
+                new SportRental.Admin.Services.Calendar.IcalCalendarFeedService(factory, dp, auditLogger));
             return c;
         }
 
