@@ -466,6 +466,7 @@ public sealed class DesignSystemRegressionTests
     public void MudBlazor9Ecosystem_UsesSelfHostedAssetsAndZeroRemovedV8Attributes()
     {
         var repoRoot = FindSolutionRoot();
+        typeof(MudBlazor.MudChart<double>).Assembly.GetName().Version!.Major.Should().BeGreaterThanOrEqualTo(9);
         var packagesProps = File.ReadAllText(Path.Combine(repoRoot, "Directory.Packages.props"));
 
         packagesProps.Should().Contain("Include=\"MudBlazor\" Version=\"9.14.0\"");
