@@ -236,7 +236,7 @@ public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
             var inProcessHandler = prerenderScope.ServiceProvider.GetRequiredService<SportRental.Admin.Services.ClientHosting.ServerClientHttpHandler>();
             using var inProcessClient = new HttpClient(inProcessHandler, disposeHandler: false)
             {
-                BaseAddress = new Uri("https://127.0.0.1")
+                BaseAddress = new Uri("https://rentspot.local")
             };
 
             var selfByEmailResp = await inProcessClient.GetAsync("/api/customers/by-email?email=piotr%40firma-b2b.test");

@@ -8,9 +8,9 @@
 
 | Metryka | Wartość |
 |---------|---------|
-| **Stack technologiczny** | .NET 11, Blazor Web App (`InteractiveAuto` + `InteractiveServer` + SSR), EF Core 10.0.15, PostgreSQL 17+ |
+| **Stack technologiczny** | .NET 11, Blazor Web App (`InteractiveAuto` + `InteractiveServer` + SSR), MudBlazor 9.14, EF Core 10.0.15, PostgreSQL 17+ |
 | **Liczba projektów w solucji** | 6 projektów (`Admin`, `Client`, `Infrastructure`, `Shared` + 2 projekty testowe) |
-| **Testy automatyczne** | 971 wymaganych testów w bramce Kombajn (`747` Admin/Postgres + `129` Client + `95` Playwright E2E/WCAG AA) |
+| **Testy automatyczne** | 995 wymaganych testów w bramce Kombajn (`760` Admin/Postgres + `136` Client + `99` Playwright E2E/WCAG AA) |
 | **Linie kodu** | ~50,000+ LOC |
 | **Status** | Production Ready |
 
@@ -108,9 +108,9 @@ SportRentalHybrid.sln
 ├── SportRental.Shared/          # Współdzielone kontrakty DTO, metadane prawne i komponenty Razor
 │
 └── Tests & Quality Gate/
-    ├── SportRental.Admin.Tests/     # 747 wymaganych testów xUnit (prawdziwy PostgreSQL 17, API, Ziarno, Kombajn)
-    ├── SportRental.Client.Tests/    # 129 testów bUnit i kontraktów UI
-    └── tests/e2e/                   # 95 specyfikacji Playwright + axe-core WCAG 2.1 AA (kombajn.toml)
+    ├── SportRental.Admin.Tests/     # 760 wymaganych testów xUnit (prawdziwy PostgreSQL 17, API, Ziarno .53, Kombajn .560)
+    ├── SportRental.Client.Tests/    # 136 testów bUnit i kontraktów UI
+    └── tests/e2e/                   # 99 specyfikacji Playwright + axe-core WCAG 2.1 AA + 320px Reflow (kombajn.toml)
 ```
 
 ---
@@ -474,11 +474,10 @@ public class EmployeePermissions
 ### Strategia Testów
 
 ```
-~315 testów automatycznych
-├── Unit Tests (Services, Validators)
-├── Integration Tests (API Endpoints, Database)
-├── Component Tests (Blazor bUnit)
-└── E2E Tests (WebApplicationFactory)
+995 wymaganych testów automatycznych (bramka Kombajn)
+├── SportRental.Client.Tests (136 — bUnit, hydracja SSR/WASM, walidatory NIP, dostępność)
+├── SportRental.Admin.Tests (760 — prawdziwy PostgreSQL 17, faktury VAT B2B/B2C i KSeF FA(3), Ziarno .53, Kombajn .560)
+└── tests/e2e (99 — Playwright E2E, Dark Mode, Mobile 320px Reflow, axe-core WCAG 2.1 AA)
 ```
 
 ### Przykład Testu Integracyjnego
@@ -523,34 +522,32 @@ public class RentalsEndpointTests : IClassFixture<WebApplicationFactory<Program>
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                     AZURE CLOUD                              │
+├─────────────────────────────────────────────────────────────┤
+│  Azure App Service (Linux — zunifikowany host .NET 11)       │
+│  (SportRental.Admin + SportRental.Client InteractiveAuto)    │
+│  • Static SSR + InteractiveServer + InteractiveWebAssembly   │
+│  • Wbudowane REST API (/api/*) + SignalR (/hubs/rentals)     │
 ├────────────────────────┬────────────────────────────────────┤
-│  Azure App Service     │  Azure Static Web Apps             │
-│  (SportRental.Admin)   │  (SportRental.Client)              │
-│  • Blazor Server       │  • Blazor WASM                     │
-│  • REST API            │  • CDN Distribution                │
-├────────────────────────┼────────────────────────────────────┤
 │  Azure Key Vault       │  Azure Blob Storage                │
-│  • Connection Strings  │  • Product Images                  │
-│  • API Keys            │  • Generated PDFs                  │
-│  • JWT Secrets         │  • Company Logos                   │
+│  • Connection Strings  │  • Warianty zdjęć SkiaSharp        │
+│  • Klucze API          │  • Prywatne umowy i faktury PDF    │
+│  • Sekrety JWT / OAuth │  • Logotypy wypożyczalni           │
 ├────────────────────────┴────────────────────────────────────┤
-│                    PostgreSQL (Managed)                      │
+│            Azure Database for PostgreSQL 17+                 │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 ### Deploy Commands
 
 ```powershell
-# Admin Panel (App Service)
-dotnet publish SportRental.Admin -c Release -o ./publish/admin
-az webapp deployment source config-zip `
-    --resource-group DefaultResourceGroup-PLC `
-    --name sradmin `
-    --src ./publish/admin.zip
-
-# Client WASM jest publikowany bundled pod /_client/ wewnątrz App Service Admina
-# (target MSBuild PublishClientWasmIntoAdmin uruchamiany podczas publish Admina).
-# Osobny deploy przez `swa deploy` do Azure Static Web Apps to legacy — już nieużywany.
+# Zunifikowana publikacja Linux x64 (Marketplace + Panel Partnera + REST API w jednym procesie)
+dotnet publish SportRental.Admin/SportRental.Admin.csproj -c Release -r linux-x64 -o ./publish/app
+Compress-Archive -Path ./publish/app/* -DestinationPath ./publish/app.zip -Force
+az webapp deploy `
+    --resource-group <TWOJA_GRUPA_ZASOBOW> `
+    --name <NAZWA_APP_SERVICE> `
+    --src-path ./publish/app.zip `
+    --type zip --clean true
 ```
 
 ---
@@ -558,99 +555,39 @@ az webapp deployment source config-zip `
 ## 📊 Tech Stack Summary
 
 ### Backend
-- **.NET 10** - najnowsza wersja platformy
-- **C# 14** (net10.0 default) - pattern matching, primary constructors, collection expressions
-- **Entity Framework Core 9.0.9 (on .NET 10 runtime)** - ORM z Query Filters
-- **ASP.NET Core Identity** - autentykacja i autoryzacja
-- **Minimal APIs** - lekkie REST endpoints
-- **SignalR** - real-time updates
+- **.NET 11** (`net11.0`, `LangVersion=latest`) — najnowsza platforma uruchomieniowa
+- **Entity Framework Core 10.0.15 + Npgsql 10.0.2** — izolacja wielodostępności fail-closed (`RequireTenant`) i retry transakcji `40001`
+- **ASP.NET Core Identity + JWT Bearer** — uwierzytelnianie hybrydowe Cookie/JWT z ochroną przed nadpisywaniem sesji
+- **Ziarno 0.1.0-eduedu.53 + Kombajn 0.1.0-dev.560** — asystent AI z budżetami PostgreSQL w `Europe/Warsaw`, polską fleksją i deterministyczną bramką jakości
+- **Minimal APIs + SignalR** — endpointy REST i powiadomienia czasu rzeczywistego z weryfikacją tenanta
 
 ### Frontend
-- **Blazor Server** - panel administracyjny
-- **Blazor WebAssembly** - aplikacja kliencka
-- **MudBlazor** - komponenty Material Design
-- **TailwindCSS** - utility-first styling
-- **Leaflet.js** - mapy interaktywne
+- **Blazor Web App** — Static SSR + `InteractiveServer` (panel partnera) + `InteractiveAuto` (marketplace klienta)
+- **MudBlazor 9.14.0** + `CodeBeam.MudBlazor.Extensions 9.14.0` + `Heron.MudCalendar 4.1.0` + `MudBlazor.Translations 3.7.0` + `MaterialSymbols 1.5.0`
+- **TailwindCSS + RentSpot Design System v2** — Coral `#C83645` + Deep Navy `#1B2350`, pełny WCAG 2.1 AA w trybie jasnym i ciemnym oraz Reflow `320px`
+- **Leaflet.js 1.9.4** — lokalnie wendorowana mapa wypożyczalni (zero zewnętrznych CDN)
 
 ### Cloud & DevOps
-- **Azure App Service** - hosting backend
-- **Azure Static Web Apps** - hosting WASM
-- **Azure Key Vault** - zarządzanie sekretami
-- **Azure Blob Storage** - przechowywanie plików
-- **GitHub** - kontrola wersji
+- **Azure App Service (Linux)** — zunifikowany hosting aplikacji
+- **Azure Key Vault** — zarządzanie sekretami (`DefaultAzureCredential`)
+- **Azure Blob Storage** — przechowywanie mediów i prywatnych dokumentów PDF
+- **Kombajn Gate** — deterministyczna weryfikacja przed wdrożeniem (`0` skip/retry/flaky/egress)
 
 ### Integracje
-- **Stripe** - płatności online
-- **QuestPDF** - generacja dokumentów PDF
-- **SMSAPI.pl / SerwerSMS** - powiadomienia SMS
-- **SMTP** - powiadomienia email
+- **Stripe 49.0** — Checkout Sessions (`card`, `blik`, `p24` w `PLN`), Stripe Connect Express i kaucje
+- **QuestPDF 2025.7** — umowy najmu, faktury VAT B2B/B2C z zamrożonym snapshotem nabywcy oraz eksport **KSeF FA(3) XML** i CSV
+- **BarcodeLib 3.0 + SkiaSharp 2.88** — etykiety i skaner kodów kreskowych **Code 128** (kody QR wyłączone w UI ze względów bezpieczeństwa)
+- **SMSAPI.pl / SerwerSMS + MailKit SMTP** — powiadomienia z twardą blokadą wysyłki w piaskownicy `IsDemo`
 
 ---
 
 ## 🎨 Zaawansowane Komponenty UI
 
-### QR Scanner - Skanowanie Kodów w Przeglądarce
+### Skaner i Generator Etykiet Kodów Kreskowych (Code 128)
 
-Zaimplementowałem komponent do skanowania kodów QR bezpośrednio z kamery urządzenia:
-
-```razor
-<div class="qr-scanner-container">
-    @if (_isScanning)
-    {
-        <div id="@_scannerId" class="qr-scanner-video"></div>
-        <div class="qr-scanner-controls">
-            <MudButton OnClick="ToggleFlash" StartIcon="@Icons.Material.Filled.FlashOn">
-                Latarka
-            </MudButton>
-            <MudButton OnClick="StopScanning" Color="Color.Error">
-                Stop
-            </MudButton>
-        </div>
-    }
-</div>
-```
-
-**Funkcjonalności:**
-- Dostęp do kamery przez WebRTC
-- Obsługa latarki (torch) na urządzeniach mobilnych
-- Automatyczne rozpoznawanie produktów po zeskanowaniu
-- Integracja z html5-qrcode library
-
-### QR Label Generator - Drukowanie Etykiet
-
-Generator etykiet z kodami QR do naklejenia na sprzęt:
-
-```csharp
-public class QrLabelGenerator : IQrLabelGenerator
-{
-    public async Task<byte[]> GenerateLabelsAsync(
-        IEnumerable<(Product Product, int Quantity)> products, 
-        LabelSize labelSize = LabelSize.Medium)
-    {
-        // Trzy rozmiary: Small (30x30mm), Medium (50x50mm), Large (70x70mm)
-        var (labelWidth, labelHeight, columns, rows, qrSize, fontSize) = 
-            GetLabelDimensions(labelSize);
-        
-        // QuestPDF generuje PDF z siatką etykiet
-        return Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4);
-                page.Content().Table(table =>
-                {
-                    // Siatka etykiet: nazwa produktu + kod QR + SKU
-                });
-            });
-        }).GeneratePdf();
-    }
-}
-```
-
-**Formaty etykiet:**
-- **Small** - 45 etykiet/strona (5×9)
-- **Medium** - 15 etykiet/strona (3×5)
-- **Large** - 8 etykiet/strona (2×4)
+Ze względów bezpieczeństwa (ochrona przed złośliwymi URL-ami w kodach QR) w interfejsie użytkownika i na wydrukach stosowane są wyłącznie jednowymiarowe kody kreskowe **Code 128** (`BarcodeGenerator` + `BarcodeScanner`):
+- Skanowanie z kamery urządzenia lub ręczne wprowadzenie kodu przy wydaniu, zwrocie i trybie serwisowym sprzętu (`/admin/barcode-scanner`).
+- Generator arkuszy PDF A4 z etykietami Code 128 w trzech rozmiarach (`Małe` 45/str., `Średnie` 15/str., `Duże` 8/str.) z wyszukiwarką po nazwie i SKU.
 
 ### Interaktywna Mapa Lokalizacji (Leaflet)
 
@@ -968,8 +905,8 @@ app.MapGet("/api/products", async (
 1. **Kompletne rozwiązanie SaaS** - od frontendu po deployment
 2. **Skalowalna architektura** - multi-tenant, przygotowana na microservices
 3. **Enterprise-grade security** - Azure Key Vault, zero secrets w kodzie
-4. **Production-ready** - 945+ testów automatycznych w bramce Kombajn, pełna dokumentacja
-5. **Modern tech stack** - .NET 11, Blazor Web App (`InteractiveAuto`), MudBlazor 8.15, TailwindCSS
+4. **Production-ready** - 995 wymaganych testów automatycznych w bramce Kombajn, pełna dokumentacja
+5. **Modern tech stack** - .NET 11, Blazor Web App (`InteractiveAuto`), MudBlazor 9.14 + CodeBeam + Heron, Ziarno .53, TailwindCSS
 
 ### Umiejętności Zademonstrowane
 

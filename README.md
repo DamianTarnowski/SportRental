@@ -13,7 +13,7 @@
 [![Azure](https://img.shields.io/badge/Azure-Key%20Vault%20%2B%20Blob-0078D4?style=for-the-badge&logo=microsoft-azure&logoColor=white)](https://azure.microsoft.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17%2B-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 
-[![Tests](https://img.shields.io/badge/tests-967%2B%20automated-00C853?style=for-the-badge&logo=checkmarx&logoColor=white)](#-testing--quality)
+[![Tests](https://img.shields.io/badge/tests-995%20automated-00C853?style=for-the-badge&logo=checkmarx&logoColor=white)](#-testing--quality)
 [![License](https://img.shields.io/badge/license-Proprietary-red?style=for-the-badge&logo=bookstack&logoColor=white)](#-license)
 [![Status](https://img.shields.io/badge/status-production%20ready-00C853?style=for-the-badge&logo=statuspage&logoColor=white)](#-project-status)
 
@@ -54,8 +54,8 @@
 - ✅ Signed webhook verification
 
 ### 📄 **Document Generation & Calendars**
-- ✅ Professional PDF contracts & VAT invoices (QuestPDF)
-- ✅ **KSeF FA(3) XML** (`kodSystemowy="FA (3)"`) & UTF-8 BOM accounting CSV export
+- ✅ Professional PDF contracts & B2B/B2C VAT invoices with frozen buyer snapshots (QuestPDF + `Outfit`)
+- ✅ **KSeF FA(3) XML** (`kodSystemowy="FA (3)"`, `<NIP>` / `<BrakID>1</BrakID>`) & UTF-8 BOM accounting CSV export
 - ✅ Signed, revocable **iCal (`.ics`, RFC 5545)** calendar feed per rental shop (`Europe/Warsaw`)
 - ✅ Barcode (Code 128) integration (QR disabled in UI)
 - ✅ Company branding & custom contract templates
@@ -66,7 +66,7 @@
 
 ### 🎨 **Modern UI/UX (RentSpot Design System v2)**
 - ✅ Unified **Blazor Web App** (`InteractiveServer` Admin + `InteractiveAuto` Marketplace + Static SSR)
-- ✅ MudBlazor `8.15` & TailwindCSS (Coral `#C83645` + Deep Navy `#1B2350`, WCAG AA)
+- ✅ **MudBlazor `9.14.0`** + `CodeBeam.MudBlazor.Extensions 9.14.0` + `Heron.MudCalendar 4.1.0` + `MudBlazor.Translations 3.7.0` + `MaterialSymbols 1.5.0` & TailwindCSS (Coral `#C83645` + Deep Navy `#1B2350`, WCAG 2.1 AA + `320px` Reflow)
 - ✅ **📱 Mobile-First Dual UI** - dedykowane widoki mobile/desktop bez przepełnienia poziomego
 - ✅ **🌙 Dark Mode** - pełna spójność Light & Dark w panelu partnera i marketplace
 - ✅ **🗺️ Mapa Leaflet** - interaktywna mapa wypożyczalni
@@ -141,9 +141,9 @@ flowchart TB
 
 | Module | Description | Tech Stack | Status |
 |--------|-------------|------------|--------|
-| **🎨 SportRental.Admin** | Unified Blazor Web App host (Static SSR + InteractiveServer Admin + InteractiveAuto Client + REST API) | .NET 11, Blazor Web App, MudBlazor 8.15, Ziarno, Kombajn | ✅ Production |
+| **🎨 SportRental.Admin** | Unified Blazor Web App host (Static SSR + InteractiveServer Admin + InteractiveAuto Client + REST API) | .NET 11, Blazor Web App, MudBlazor 9.14, Ziarno .53, Kombajn .560 | ✅ Production |
 | **📡 SportRental.Api** | Empty placeholder folder (no code); former standalone API preserved in `_DEPRECATED_SportRental.Api`, excluded from build | — | ⏸️ Disabled |
-| **💻 SportRental.Client** | Public marketplace pages & components (`InteractiveAuto`) | Blazor Auto (Server + WASM), MudBlazor 8.15, TailwindCSS | ✅ Production |
+| **💻 SportRental.Client** | Public marketplace pages & components (`InteractiveAuto`) | Blazor Auto (Server + WASM), MudBlazor 9.14, TailwindCSS | ✅ Production |
 | **📸 Media Storage** | Bezpośredni zapis do Azure Blob Storage / lokalnego magazynu `App_Data` + warianty SkiaSharp | Azure.Storage.Blobs 12.25, SkiaSharp 2.88.9 | ✅ Production |
 | **🔧 SportRental.Infrastructure** | EF Core `ApplicationDbContext` (fail-closed tenancy), domain models, migrations | EF Core 10.0.15 + Npgsql 10.0.2 | ✅ Production |
 | **📦 SportRental.Shared** | Shared DTOs, contracts, legal metadata, reusable Razor components | Razor Class Library | ✅ Production |
@@ -163,7 +163,7 @@ flowchart TB
 
 ### **Frontend**
 ![Blazor](https://img.shields.io/badge/Blazor%20Web%20App-512BD4?style=flat-square&logo=blazor&logoColor=white)
-![MudBlazor](https://img.shields.io/badge/MudBlazor%208.15-594AE2?style=flat-square&logo=blazor&logoColor=white)
+![MudBlazor](https://img.shields.io/badge/MudBlazor%209.14-594AE2?style=flat-square&logo=blazor&logoColor=white)
 ![TailwindCSS](https://img.shields.io/badge/Tailwind-38B2AC?style=flat-square&logo=tailwind-css&logoColor=white)
 ![SignalR](https://img.shields.io/badge/SignalR-512BD4?style=flat-square&logo=.net&logoColor=white)
 
@@ -219,16 +219,16 @@ dotnet run --project SportRental.Admin --urls "http://localhost:5001"
 
 ## 🧪 **Testing & Quality**
 
-### **945+ Automated Tests (`SportRental.Admin.Tests` + `SportRental.Client.Tests` + Playwright E2E)**
+### **995 Required Cases in Kombajn Gate (`SportRental.Admin.Tests` + `SportRental.Client.Tests` + Playwright E2E)**
 
 ```bash
 # Run all .NET tests
 dotnet test SportRentalHybrid.sln
 
 # Results:
-# ✅ SportRental.Admin.Tests:        735+ tests (unit, bUnit, real PostgreSQL 17, Ziarno, Kombajn)
-# ✅ SportRental.Client.Tests:        126 tests (bUnit & UI contract tests)
-# ✅ tests/e2e (Playwright + axe-core): 84 Desktop + Mobile E2E & WCAG AA accessibility specs
+# ✅ SportRental.Admin.Tests:        760 required cases (unit, bUnit, real PostgreSQL 17, Ziarno .53, Kombajn .560)
+# ✅ SportRental.Client.Tests:        136 required cases (bUnit & UI contract tests)
+# ✅ tests/e2e (Playwright + axe-core): 99 Desktop + Mobile + 320px Reflow E2E & WCAG 2.1 AA specs
 ```
 
 ### **Test Coverage**
@@ -332,7 +332,7 @@ This project uses **Azure Key Vault** for all sensitive data:
 | 📸 **File Storage** | ✅ **Production Ready** | Direct Azure Blob Storage (`App_Data` fallback in dev/test) + SkiaSharp image variants |
 | 🤖 **AI & Observability** | ✅ **Production Ready** | Ziarno AI (`gpt-6.1-sol-eu` / `gpt-6-luna-eu`) + Kombajn telemetry & quality gate |
 | 💳 **Payments** | ✅ **Sandbox Ready** | Stripe Checkout & PaymentIntents integrated |
-| 🧪 **Tests** | ✅ **971 Automated** | Admin 747 · Client 129 · Playwright E2E + axe-core WCAG AA 95 (Kombajn Gate) |
+| 🧪 **Tests** | ✅ **995 Automated** | Admin 760 · Client 136 · Playwright E2E + axe-core WCAG AA 99 (Kombajn Gate) |
 | 📚 **Documentation** | ✅ **Complete** | Comprehensive guides & API docs |
 
 ---
