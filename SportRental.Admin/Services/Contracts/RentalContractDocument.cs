@@ -2,7 +2,7 @@ using System.Globalization;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
-using QuestPDF.Drawing;
+using SportRental.Admin.Services.Documents;
 
 namespace SportRental.Admin.Services.Contracts;
 
@@ -47,15 +47,6 @@ internal sealed record RentalContractDocumentModel(
 
 internal static class RentalContractDocument
 {
-    private const string ContractFontFamily = "Outfit";
-    private static readonly string[] ContractFontResources =
-    [
-        "SportRental.Assets.Outfit-Regular.ttf",
-        "SportRental.Assets.Outfit-SemiBold.ttf",
-        "SportRental.Assets.Outfit-Bold.ttf"
-    ];
-    private static readonly object FontRegistrationLock = new();
-    private static bool _fontRegistered;
     private const string Ink = "#182230";
     private const string Muted = "#667085";
     private const string Border = "#D9E0EA";
@@ -63,7 +54,7 @@ internal static class RentalContractDocument
 
     public static byte[] Generate(RentalContractDocumentModel model)
     {
-        EnsureContractFontRegistered();
+        QuestPdfFontRegistrar.EnsureRegistered();
         var pl = CultureInfo.GetCultureInfo("pl-PL");
         using var logo = model.Branding.LogoBytes is { Length: > 0 }
             ? QuestPDF.Infrastructure.Image.FromBinaryData(model.Branding.LogoBytes.ToArray())
@@ -77,7 +68,7 @@ internal static class RentalContractDocument
                 page.MarginHorizontal(1.45f, Unit.Centimetre);
                 page.MarginVertical(1.2f, Unit.Centimetre);
                 page.DefaultTextStyle(style => style
-                    .FontFamily(ContractFontFamily)
+                    .FontFamily(QuestPdfFontRegistrar.FontFamilyName)
                     .FontSize(9)
                     .FontColor(Ink));
 
@@ -320,28 +311,6 @@ internal static class RentalContractDocument
         });
 
         return document.GeneratePdf();
-    }
-
-    private static void EnsureContractFontRegistered()
-    {
-        if (_fontRegistered)
-            return;
-
-        lock (FontRegistrationLock)
-        {
-            if (_fontRegistered)
-                return;
-
-            foreach (var resource in ContractFontResources)
-            {
-                using var stream = typeof(RentalContractDocument).Assembly
-                    .GetManifestResourceStream(resource)
-                    ?? throw new InvalidOperationException(
-                        $"Brak osadzonego fontu umów: {resource}");
-                FontManager.RegisterFont(stream);
-            }
-            _fontRegistered = true;
-        }
     }
 
     private static void ComposeLogo(IContainer container, QuestPDF.Infrastructure.Image? logo)

@@ -22,7 +22,7 @@ else
     <MudStack Spacing="3">
         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
             <MudIcon Icon="@Icons.Material.Filled.PhonelinkLock" Color="Color.Primary" />
-            <MudText Typo="Typo.h5">Konfiguracja aplikacji Authenticator</MudText>
+            <MudText Typo="Typo.h5" HtmlTag="h2">Konfiguracja aplikacji Authenticator</MudText>
         </MudStack>
 
         <StatusMessage Message="@message" />
@@ -37,7 +37,7 @@ else
                     <MudText Typo="Typo.body2" Class="mb-2">
                         <strong>Krok 2.</strong> Dodaj nowe konto w aplikacji i przepisz ręcznie poniższy klucz konfiguracyjny (odstępy oraz wielkość liter nie mają znaczenia):
                     </MudText>
-                    <div style="font-family: var(--rs-font-mono, monospace); font-size: 1.05rem; font-weight: 700; letter-spacing: 0.06em; padding: 0.75rem 1rem; border-radius: 10px; background: var(--mud-palette-background-grey); border: 1px solid var(--mud-palette-lines-default); display: inline-block;">
+                    <div style="font-family: var(--rs-font-mono, monospace); font-size: 1.05rem; font-weight: 700; letter-spacing: 0.06em; padding: 0.75rem 1rem; border-radius: 10px; background: var(--mud-palette-background-grey); border: 1px solid var(--mud-palette-lines-default); display: inline-block; word-break: break-word;">
                         @sharedKey
                     </div>
                 </div>
@@ -52,17 +52,18 @@ else
             <DataAnnotationsValidator />
 
             <MudStack Spacing="3" Style="max-width: 420px;">
-                <div>
-                    <MudTextField @bind-Value="Input.Code"
-                                  Label="Kod weryfikacyjny (6 cyfr)"
-                                  Variant="Variant.Outlined"
-                                  Adornment="Adornment.Start"
-                                  AdornmentIcon="@Icons.Material.Filled.Pin"
-                                  Placeholder="000000" />
+                <div class="rs-manage-field">
+                    <label class="rs-manage-label" for="manage-totp-code">Kod weryfikacyjny (6 cyfr) *</label>
+                    <InputText id="manage-totp-code"
+                               @bind-Value="Input.Code"
+                               class="rs-manage-input"
+                               inputmode="numeric"
+                               autocomplete="one-time-code"
+                               placeholder="000000" />
                     <ValidationMessage For="() => Input.Code" class="mud-input-helper-text" style="color: var(--mud-palette-error);" />
                 </div>
 
-                <MudStack Row="true" Spacing="2">
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                     <MudButton ButtonType="ButtonType.Submit"
                                Variant="Variant.Filled"
                                Color="Color.Primary"
@@ -159,7 +160,7 @@ else
 
     private sealed class InputModel
     {
-        [Required(ErrorMessage = "Kod weryfikacyjny jest wymagany")]
+        [Required(ErrorMessage = "Kod weryfikacyjny jest wymagany.")]
         [StringLength(7, ErrorMessage = "Kod musi mieć od {2} do {1} znaków.", MinimumLength = 6)]
         [DataType(DataType.Text)]
         [Display(Name = "Kod weryfikacyjny")]

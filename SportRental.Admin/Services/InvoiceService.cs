@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using SportRental.Admin.Services.Documents;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Storage;
 using SportRental.Admin.Services.Time;
@@ -295,13 +296,19 @@ public sealed class InvoiceService : IInvoiceService
         var itemDescription = BuildLineItemDescription(inv);
         var statusLabel = FormatStatusPl(inv.Status);
 
+        QuestPDF.Settings.License = LicenseType.Community;
+        QuestPdfFontRegistrar.EnsureRegistered();
+
         var doc = Document.Create(c =>
         {
             c.Page(p =>
             {
                 p.Size(PageSizes.A4);
                 p.Margin(2, Unit.Centimetre);
-                p.DefaultTextStyle(t => t.FontSize(10).FontColor("#0F172A"));
+                p.DefaultTextStyle(t => t
+                    .FontFamily(QuestPdfFontRegistrar.FontFamilyName)
+                    .FontSize(10)
+                    .FontColor("#0F172A"));
 
                 p.Header().Column(col =>
                 {

@@ -122,6 +122,7 @@ builder.Services.Configure<Microsoft.AspNetCore.SignalR.HubOptions>(options =>
 });
 
 builder.Services.AddMudServices(cfg => cfg.PopoverOptions.ThrowOnDuplicateProvider = false);
+SportRental.Shared.Localization.PolishMudLocalizationExtensions.AddPolishMudLocalization(builder.Services);
 builder.Services.AddControllers();
 
 // Configure CORS for WASM Client
@@ -621,6 +622,7 @@ builder.Services.AddIdentityCore<ApplicationUser>(options => {
         options.Password.RequiredUniqueChars = 4;
     })
     .AddRoles<IdentityRole<Guid>>()
+    .AddErrorDescriber<SportRental.Admin.Services.Identity.PolishIdentityErrorDescriber>()
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddSignInManager()
     .AddClaimsPrincipalFactory<SportRental.Admin.Services.Identity.CustomUserClaimsPrincipalFactory>()
@@ -677,7 +679,7 @@ builder.Services.AddResponseCompression(o =>
     o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
     o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
     o.MimeTypes = Microsoft.AspNetCore.ResponseCompression.ResponseCompressionDefaults.MimeTypes
-        .Concat(new[] { "application/json", "text/html", "text/css", "application/javascript", "image/svg+xml" });
+        .Concat(new[] { "application/json", "text/html", "text/css", "application/javascript", "image/svg+xml", "application/wasm" });
 });
 builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o =>
 {
@@ -736,7 +738,8 @@ if (args.Any(a => a.Equals("--seed-demo", StringComparison.OrdinalIgnoreCase)))
         scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>(),
         scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
         scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>(),
-        logger);
+        logger,
+        builder.Configuration["Admin:DevPassword"]);
 
     await seeder.SeedAsync(seedEmail);
     logger.LogInformation("Demo seeding finished. Exiting.");

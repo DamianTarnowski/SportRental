@@ -9,7 +9,7 @@
                 <MudIcon Icon="@Icons.Material.Filled.AccountCircle" Size="Size.Medium" />
             </MudAvatar>
             <MudStack Spacing="0">
-                <MudText Typo="Typo.h5" Class="font-weight-bold">Ustawienia konta</MudText>
+                <MudText Typo="Typo.h5" HtmlTag="h1" Class="font-weight-bold">Ustawienia konta</MudText>
                 <MudText Typo="Typo.body2" Class="mud-text-secondary">Zarządzaj swoim profilem, adresem e-mail i bezpieczeństwem</MudText>
             </MudStack>
         </MudStack>
@@ -17,7 +17,7 @@
 
     <MudGrid Spacing="3">
         <MudItem xs="12" md="3">
-            <MudPaper Class="pa-2" Elevation="0" Outlined="true" Style="border-radius: 12px;">
+            <MudPaper Class="pa-2 rs-manage-nav-card" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                 <ManageNavMenu />
             </MudPaper>
         </MudItem>
@@ -28,3 +28,79 @@
         </MudItem>
     </MudGrid>
 </MudContainer>
+
+<style>
+    .rs-manage-field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+    }
+    .rs-manage-label {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--mud-palette-text-primary, #1C2438);
+    }
+    .rs-manage-input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+    .rs-manage-input {
+        width: 100%;
+        height: 46px;
+        padding: 0.625rem 0.875rem;
+        border-radius: 8px;
+        border: 1px solid var(--mud-palette-lines-inputs, #C3CAD9);
+        background: var(--mud-palette-surface, #FFFFFF);
+        color: var(--mud-palette-text-primary, #1C2438);
+        font-family: inherit;
+        font-size: 0.95rem;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .rs-manage-input-pw {
+        padding-right: 2.75rem;
+    }
+    .rs-manage-input:focus {
+        outline: none;
+        border-color: #C83645;
+        box-shadow: 0 0 0 3px rgba(200, 54, 69, 0.16);
+    }
+    .rs-manage-input:disabled {
+        opacity: 0.72;
+        cursor: not-allowed;
+        background: var(--mud-palette-background-grey, #F4F6FA);
+    }
+    [data-theme="dark"] .rs-manage-input,
+    .mud-theme-dark .rs-manage-input {
+        background: rgba(15, 21, 48, 0.65);
+        border-color: rgba(255, 255, 255, 0.18);
+        color: #E8EBF5;
+    }
+    [data-theme="dark"] .rs-manage-input:disabled,
+    .mud-theme-dark .rs-manage-input:disabled {
+        background: rgba(15, 21, 48, 0.4);
+        color: #A7B0CC;
+    }
+    .rs-manage-pw-toggle {
+        position: absolute;
+        right: 0.5rem;
+        background: transparent;
+        border: none;
+        color: var(--mud-palette-text-secondary, #5B6B82);
+        width: 34px;
+        height: 34px;
+        border-radius: 6px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+    .rs-manage-pw-toggle:hover {
+        color: var(--mud-palette-primary, #C83645);
+        background: rgba(200, 54, 69, 0.08);
+    }
+    .rs-manage-nav-card .mud-nav-link.active:not(.mud-nav-link-disabled) {
+        border-right: none !important;
+        box-shadow: none !important;
+    }
+</style>

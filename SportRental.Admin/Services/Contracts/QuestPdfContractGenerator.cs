@@ -129,7 +129,10 @@ namespace SportRental.Admin.Services.Contracts
             var durationText = FormatRentalDuration(rental.RentalType, billedUnits);
             var usesVariableDailyPrice = rental.RentalType == RentalType.Daily
                 && itemList.Any(item =>
-                    Math.Abs(ResolveDisplayedUnitPrice(rental, item, billedUnits) - item.PricePerDay) >= 0.005m);
+                {
+                    var product = productMap.GetValueOrDefault(item.ProductId);
+                    return Math.Abs(ResolveDisplayedUnitPrice(rental, item, product, billedUnits) - item.PricePerDay) >= 0.005m;
+                });
             var priceUnitLabel = rental.RentalType == RentalType.Hourly
                 ? "CENA / GODZ."
                 : usesVariableDailyPrice ? "ŚR. CENA / DZIEŃ" : "CENA / DZIEŃ";
@@ -147,11 +150,13 @@ namespace SportRental.Admin.Services.Contracts
                 .Select(item =>
                 {
                     var product = productMap.GetValueOrDefault(item.ProductId);
+                    var displayedUnitPrice = ResolveDisplayedUnitPrice(rental, item, product, billedUnits);
+                    var displayedLineTotal = ResolveDisplayedLineTotal(rental, item, displayedUnitPrice, billedUnits);
                     return new RentalContractLine(
                         SanitizePdfText(product?.Name ?? $"Sprzęt {item.ProductId.ToString()[..8]}"),
                         item.Quantity,
-                        ResolveDisplayedUnitPrice(rental, item, billedUnits),
-                        item.Subtotal);
+                        displayedUnitPrice,
+                        displayedLineTotal);
                 })
                 .ToList();
             var regulations = string.IsNullOrWhiteSpace(rental.RegulationsTextSnapshot)
@@ -200,9 +205,10 @@ namespace SportRental.Admin.Services.Contracts
         private static decimal ResolveDisplayedUnitPrice(
             Rental rental,
             RentalItem item,
+            Product? product,
             int billedUnits)
         {
-            if (item.Quantity > 0 && billedUnits > 0 && item.Subtotal >= 0)
+            if (item.Quantity > 0 && billedUnits > 0 && item.Subtotal > 0m)
             {
                 return Math.Round(
                     item.Subtotal / item.Quantity / billedUnits,
@@ -210,9 +216,36 @@ namespace SportRental.Admin.Services.Contracts
                     MidpointRounding.AwayFromZero);
             }
 
-            return rental.RentalType == RentalType.Hourly
-                ? item.PricePerHour ?? item.PricePerDay
-                : item.PricePerDay;
+            if (rental.TotalAmount <= 0m && item.Subtotal == 0m && item.PricePerDay == 0m && (item.PricePerHour ?? 0m) == 0m)
+            {
+                return 0m;
+            }
+
+            if (rental.RentalType == RentalType.Hourly)
+            {
+                var hourly = item.PricePerHour ?? product?.HourlyPrice;
+                if (hourly is > 0m)
+                    return hourly.Value;
+            }
+
+            return item.PricePerDay > 0m
+                ? item.PricePerDay
+                : (product?.DailyPrice ?? 0m);
+        }
+
+        private static decimal ResolveDisplayedLineTotal(
+            Rental rental,
+            RentalItem item,
+            decimal displayedUnitPrice,
+            int billedUnits)
+        {
+            if (item.Subtotal > 0m)
+                return item.Subtotal;
+
+            if (rental.TotalAmount > 0m && displayedUnitPrice > 0m && item.Quantity > 0 && billedUnits > 0)
+                return Math.Round(displayedUnitPrice * item.Quantity * billedUnits, 2, MidpointRounding.AwayFromZero);
+
+            return 0m;
         }
 
         private static string FormatRentalDuration(RentalType rentalType, int billedUnits)
@@ -600,9 +633,10 @@ namespace SportRental.Admin.Services.Contracts
             var itemsLines = string.Join("\n", items.Select(it =>
             {
                 var p = productMap.GetValueOrDefault(it.ProductId);
-                var displayedPrice = ResolveDisplayedUnitPrice(rental, it, billedUnits);
+                var displayedPrice = ResolveDisplayedUnitPrice(rental, it, p, billedUnits);
+                var displayedTotal = ResolveDisplayedLineTotal(rental, it, displayedPrice, billedUnits);
                 return $"- {(p?.Name ?? it.ProductId.ToString())} x{it.Quantity} @ " +
-                       $"{displayedPrice.ToString("N2", pl)} zł/{priceUnit} = {it.Subtotal.ToString("N2", pl)} zł";
+                       $"{displayedPrice.ToString("N2", pl)} zł/{priceUnit} = {displayedTotal.ToString("N2", pl)} zł";
             }));
             var rentalDays = Math.Max(1, (int)Math.Ceiling((endsAt - startsAt).TotalDays));
             var companyAddress = companyInfo == null
@@ -767,13 +801,14 @@ namespace SportRental.Admin.Services.Contracts
             var itemsHtml = string.Join("", items.Select(it =>
             {
                 var p = productMap.GetValueOrDefault(it.ProductId);
-                var displayedPrice = ResolveDisplayedUnitPrice(rental, it, billedUnits);
+                var displayedPrice = ResolveDisplayedUnitPrice(rental, it, p, billedUnits);
+                var displayedTotal = ResolveDisplayedLineTotal(rental, it, displayedPrice, billedUnits);
                 return $@"
                     <tr>
                         <td style='padding: 12px; border-bottom: 1px solid #e5e7eb;'><strong>{HtmlEncode(p?.Name ?? "Produkt")}</strong></td>
                         <td style='padding: 12px; border-bottom: 1px solid #e5e7eb; text-align: center;'>{it.Quantity}</td>
                         <td style='padding: 12px; border-bottom: 1px solid #e5e7eb; text-align: right;'>{displayedPrice:0.00} zł</td>
-                        <td style='padding: 12px; border-bottom: 1px solid #e5e7eb; text-align: right; color: {primaryColor}; font-weight: 600;'>{it.Subtotal:0.00} zł</td>
+                        <td style='padding: 12px; border-bottom: 1px solid #e5e7eb; text-align: right; color: {primaryColor}; font-weight: 600;'>{displayedTotal:0.00} zł</td>
                     </tr>";
             }));
 

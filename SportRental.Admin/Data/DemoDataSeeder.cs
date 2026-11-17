@@ -18,17 +18,20 @@ public class DemoDataSeeder
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole<Guid>> _roleManager;
     private readonly ILogger<DemoDataSeeder> _logger;
+    private readonly string? _configuredPassword;
 
     public DemoDataSeeder(
         IDbContextFactory<ApplicationDbContext> dbFactory,
         UserManager<ApplicationUser> userManager,
         RoleManager<IdentityRole<Guid>> roleManager,
-        ILogger<DemoDataSeeder> logger)
+        ILogger<DemoDataSeeder> logger,
+        string? configuredPassword = null)
     {
         _dbFactory = dbFactory;
         _userManager = userManager;
         _roleManager = roleManager;
         _logger = logger;
+        _configuredPassword = configuredPassword;
     }
 
     public async Task SeedAsync(string userEmail, CancellationToken cancellationToken = default)
@@ -75,8 +78,9 @@ public class DemoDataSeeder
         {
             Id = Guid.NewGuid(),
             Name = "Demo Rental",
-            PrimaryColorHex = "#3949ab",
-            SecondaryColorHex = "#00bcd4",
+            PrimaryColorHex = "#C83645",
+            SecondaryColorHex = "#1B2350",
+            IsDemo = true,
             CreatedAtUtc = DateTime.UtcNow
         };
         await db.Tenants.AddAsync(tenant, ct);
@@ -104,7 +108,10 @@ public class DemoDataSeeder
                 EmailConfirmed = true,
                 TenantId = tenantId
             };
-            var create = await _userManager.CreateAsync(user, "Owner123!");
+            var initialPassword = !string.IsNullOrWhiteSpace(_configuredPassword)
+                ? _configuredPassword
+                : GenerateStrongTemporaryPassword();
+            var create = await _userManager.CreateAsync(user, initialPassword);
             if (!create.Succeeded)
                 throw new InvalidOperationException("Nie udało się utworzyć użytkownika: " +
                                                     string.Join("; ", create.Errors.Select(e => e.Description)));
@@ -233,5 +240,27 @@ public class DemoDataSeeder
 
         rental.TotalAmount = rental.Items.Sum(i => i.Subtotal);
         return rental;
+    }
+
+    private static string GenerateStrongTemporaryPassword()
+    {
+        const string upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        const string lower = "abcdefghijkmnopqrstuvwxyz";
+        const string digits = "23456789";
+        const string special = "!@#$%^&*";
+        const string all = upper + lower + digits + special;
+
+        Span<char> chars = stackalloc char[16];
+        chars[0] = upper[System.Security.Cryptography.RandomNumberGenerator.GetInt32(upper.Length)];
+        chars[1] = lower[System.Security.Cryptography.RandomNumberGenerator.GetInt32(lower.Length)];
+        chars[2] = digits[System.Security.Cryptography.RandomNumberGenerator.GetInt32(digits.Length)];
+        chars[3] = special[System.Security.Cryptography.RandomNumberGenerator.GetInt32(special.Length)];
+        for (var i = 4; i < chars.Length; i++)
+        {
+            chars[i] = all[System.Security.Cryptography.RandomNumberGenerator.GetInt32(all.Length)];
+        }
+
+        System.Security.Cryptography.RandomNumberGenerator.Shuffle(chars);
+        return new string(chars);
     }
 }

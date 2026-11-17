@@ -67,8 +67,14 @@
     {
         Input ??= new();
 
-        user = await SignInManager.GetTwoFactorAuthenticationUserAsync() ??
-            throw new InvalidOperationException("Unable to load two-factor authentication user.");
+        var twoFactorUser = await SignInManager.GetTwoFactorAuthenticationUserAsync();
+        if (twoFactorUser is null)
+        {
+            RedirectManager.RedirectTo("Account/Login", new() { ["ReturnUrl"] = ReturnUrl });
+            return;
+        }
+
+        user = twoFactorUser;
     }
 
     private async Task OnValidSubmitAsync()

@@ -5,27 +5,46 @@
 
 <PageTitle>Wystąpił błąd — RentSpot</PageTitle>
 
-<div class="auth-shell">
+<div class="auth-page">
     <div class="auth-card">
-        <a href="/" class="auth-brand">
-            <span class="auth-brand-mark">R</span>
-            <span class="auth-brand-word">RentSpot<span class="auth-brand-dot">.</span></span>
-        </a>
+        <div class="auth-brand-accent"></div>
 
-        <h1 class="auth-title">Coś poszło nie tak</h1>
-        <p class="auth-sub">
-            Podczas przetwarzania Twojego żądania wystąpił nieoczekiwany błąd. Spróbuj odświeżyć stronę lub wróć do strony głównej.
-        </p>
+        <div class="auth-logo">
+            <div class="auth-logo-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+                </svg>
+            </div>
+            <h1 class="auth-title">Coś poszło nie tak</h1>
+            <p class="auth-subtitle">
+                Podczas przetwarzania Twojego żądania wystąpił nieoczekiwany błąd. Spróbuj odświeżyć stronę lub wróć na stronę główną.
+            </p>
+        </div>
 
         @if (ShowRequestId)
         {
             <div class="auth-alert auth-alert-info" role="status">
-                Identyfikator zgłoszenia: <code>@RequestId</code>
+                <svg class="auth-alert-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/>
+                </svg>
+                <span style="overflow-wrap: anywhere;">
+                    Identyfikator zgłoszenia: <code style="color: #FFE4E6; font-size: 0.85em;">@RequestId</code>
+                </span>
             </div>
         }
 
-        <div class="auth-actions">
-            <a href="/" class="auth-btn auth-btn-primary">Wróć na stronę główną</a>
+        <a href="home" class="auth-submit">
+            Wróć do katalogu RentSpot
+        </a>
+
+        <div class="auth-links">
+            <a href="/" class="auth-link" style="justify-content: center;">
+                Przejdź na stronę powitalną
+            </a>
+        </div>
+
+        <div class="auth-footer">
+            &copy; @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.
         </div>
     </div>
 </div>

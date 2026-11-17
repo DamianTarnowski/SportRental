@@ -9,7 +9,6 @@
     <meta property="og:site_name" content="RentSpot" />
     <meta property="og:locale" content="pl_PL" />
     <meta property="og:type" content="website" />
-    <title>RentSpot</title>
     <base href="/" />
     <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
@@ -68,10 +67,19 @@
         };
         window.rsGetTheme = function () {
             try {
-                return localStorage.getItem('rs-theme-dark') === '1';
+                var stored = localStorage.getItem('rs-theme-dark');
+                return stored === '1' || stored === 'true';
             } catch (e) {
                 return false;
             }
+        };
+        window.rsScrollChatToBottom = function (el) {
+            try {
+                var target = el || document.querySelector('.chat-messages');
+                if (target) {
+                    target.scrollTop = target.scrollHeight;
+                }
+            } catch (e) { /* rozłączony węzeł DOM */ }
         };
         window.rsSetTheme = function (dark) {
             try {
