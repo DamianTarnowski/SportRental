@@ -71,7 +71,7 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
             .FirstOrDefaultAsync(c => c.TenantId == tenantId, ct);
 
         var sellerNip = NormalizeDigits(company?.NIP);
-        if (!PolishIds.IsValidNip(sellerNip))
+        if (!SportRental.Shared.Validation.PolishNipValidator.IsValid(sellerNip))
         {
             throw new InvalidOperationException(
                 "Przed eksportem do KSeF FA(3) uzupełnij poprawny 10-cyfrowy NIP sprzedawcy w Ustawieniach firmy.");
@@ -81,19 +81,24 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
         var sellerAddr1 = SanitizeXmlText(!string.IsNullOrWhiteSpace(company?.Address) ? company.Address : "Brak ulicy");
         var sellerAddr2 = SanitizeXmlText(BuildCityLine(company?.PostalCode, company?.City));
 
-        var customer = invoice.Customer;
-        var buyerNip = NormalizeDigits(customer?.Nip);
-        if (!string.IsNullOrWhiteSpace(customer?.Nip) && !PolishIds.IsValidNip(buyerNip))
+        var hasFrozenBuyer = invoice.BuyerFullName is not null;
+        var rawBuyerFullName = hasFrozenBuyer ? invoice.BuyerFullName : invoice.Customer?.FullName;
+        var rawBuyerCompanyName = hasFrozenBuyer ? invoice.BuyerCompanyName : invoice.Customer?.CompanyName;
+        var rawBuyerNip = hasFrozenBuyer ? invoice.BuyerNip : invoice.Customer?.Nip;
+        var rawBuyerAddress = hasFrozenBuyer ? invoice.BuyerAddress : invoice.Customer?.Address;
+
+        var buyerNip = NormalizeDigits(rawBuyerNip);
+        if (!string.IsNullOrWhiteSpace(rawBuyerNip) && !SportRental.Shared.Validation.PolishNipValidator.IsValid(buyerNip))
         {
             throw new InvalidOperationException(
-                "NIP nabywcy na profilu klienta ma nieprawidłowy format lub sumę kontrolną. Popraw NIP klienta przed eksportem do KSeF FA(3).");
+                "NIP nabywcy na fakturze ma nieprawidłowy format lub sumę kontrolną. Popraw NIP klienta przed eksportem do KSeF FA(3).");
         }
 
-        var buyerDisplayName = !string.IsNullOrWhiteSpace(customer?.CompanyName)
-            ? customer.CompanyName
-            : (!string.IsNullOrWhiteSpace(customer?.FullName) ? customer.FullName : "Nabywca detaliczny");
+        var buyerDisplayName = !string.IsNullOrWhiteSpace(rawBuyerCompanyName)
+            ? rawBuyerCompanyName
+            : (!string.IsNullOrWhiteSpace(rawBuyerFullName) ? rawBuyerFullName : "Nabywca detaliczny");
         var buyerName = SanitizeXmlText(buyerDisplayName);
-        var buyerAddress = SanitizeXmlText(customer?.Address);
+        var buyerAddress = SanitizeXmlText(rawBuyerAddress);
 
         var issuedLocal = PolishTimeZone.FromUtc(invoice.IssuedAtUtc);
         var dueLocal = PolishTimeZone.FromUtc(invoice.DueAtUtc);
@@ -280,24 +285,29 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
                 InvoiceStatus.Draft => "Szkic",
                 _ => inv.Status.ToString()
             };
-            var buyerLabel = !string.IsNullOrWhiteSpace(inv.Customer?.CompanyName)
-                ? inv.Customer.CompanyName
-                : (inv.Customer?.FullName ?? "Nabywca detaliczny");
+            var hasFrozenBuyer = inv.BuyerFullName is not null;
+            var frozenCompany = hasFrozenBuyer ? inv.BuyerCompanyName : inv.Customer?.CompanyName;
+            var frozenFullName = hasFrozenBuyer ? inv.BuyerFullName : inv.Customer?.FullName;
+            var frozenEmail = hasFrozenBuyer ? inv.BuyerEmail : inv.Customer?.Email;
+            var frozenNip = hasFrozenBuyer ? inv.BuyerNip : inv.Customer?.Nip;
+            var buyerLabel = !string.IsNullOrWhiteSpace(frozenCompany)
+                ? frozenCompany
+                : (!string.IsNullOrWhiteSpace(frozenFullName) ? frozenFullName : "Nabywca detaliczny");
 
             sb.Append(EscapeCsvCell(inv.Number)).Append(';')
               .Append(EscapeCsvCell(issuedLocal)).Append(';')
               .Append(EscapeCsvCell(dueLocal)).Append(';')
               .Append(EscapeCsvCell(statusLabel)).Append(';')
               .Append(EscapeCsvCell(buyerLabel)).Append(';')
-              .Append(EscapeCsvCell(inv.Customer?.Email ?? string.Empty)).Append(';')
+              .Append(EscapeCsvCell(frozenEmail ?? string.Empty)).Append(';')
               .Append(EscapeCsvCell(inv.VatRate)).Append(';')
               .Append(FmtMoney(inv.NetAmount)).Append(';')
               .Append(FmtMoney(inv.VatAmount)).Append(';')
               .Append(FmtMoney(inv.GrossAmount)).Append(';')
               .Append(EscapeCsvCell(inv.Rental?.PaymentMethod ?? string.Empty)).Append(';')
               .Append(inv.RentalId.ToString("D")).Append(';')
-              .Append(EscapeCsvCell(NormalizeDigits(inv.Customer?.Nip))).Append(';')
-              .Append(EscapeCsvCell(inv.Customer?.CompanyName ?? string.Empty))
+              .Append(EscapeCsvCell(NormalizeDigits(frozenNip))).Append(';')
+              .Append(EscapeCsvCell(frozenCompany ?? string.Empty))
               .AppendLine();
         }
 

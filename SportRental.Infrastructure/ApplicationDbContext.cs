@@ -625,6 +625,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.Property(i => i.VatAmount).HasPrecision(18, 2);
             entity.Property(i => i.GrossAmount).HasPrecision(18, 2);
             entity.Property(i => i.PdfUrl).HasMaxLength(512);
+            entity.Property(i => i.BuyerFullName).HasMaxLength(200);
+            entity.Property(i => i.BuyerCompanyName).HasMaxLength(256);
+            entity.Property(i => i.BuyerNip).HasMaxLength(16);
+            entity.Property(i => i.BuyerAddress).HasMaxLength(512);
+            entity.Property(i => i.BuyerEmail).HasMaxLength(256);
+            entity.Property(i => i.BuyerPhoneNumber).HasMaxLength(64);
             entity.HasQueryFilter(i => TenantId == null || i.TenantId == TenantId);
         });
 

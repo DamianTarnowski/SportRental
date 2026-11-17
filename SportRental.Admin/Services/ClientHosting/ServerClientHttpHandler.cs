@@ -325,10 +325,13 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
             if (user?.Identity?.IsAuthenticated != true)
                 return new HttpResponseMessage(HttpStatusCode.Unauthorized);
 
+            var isAdmin = user.IsInRole("SuperAdmin") || user.IsInRole("Owner") || user.IsInRole("Employee");
+            var isSuperAdmin = user.IsInRole("SuperAdmin");
+            var tenantId = Guid.TryParse(user.FindFirstValue("tenant-id"), out var tid) ? tid : Guid.Empty;
             var claimedId = Guid.TryParse(user.FindFirstValue("customer-id"), out var cid) && cid != Guid.Empty
                 ? cid
                 : (Guid?)null;
-            var claimedEmail = (user.FindFirstValue(ClaimTypes.Email) ?? user.Identity.Name)?.Trim();
+            var claimedEmail = user.FindFirstValue(ClaimTypes.Email)?.Trim();
 
             await using var db = await dbFactory.CreateDbContextAsync(ct);
             SportRental.Infrastructure.Domain.Customer? entity = null;
@@ -336,28 +339,59 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
             if (string.Equals(path, "/api/customers/by-email", StringComparison.OrdinalIgnoreCase))
             {
                 var requestedEmail = ReadString(query, "email")?.Trim();
-                if (string.IsNullOrWhiteSpace(requestedEmail) ||
-                    string.IsNullOrWhiteSpace(claimedEmail) ||
-                    !string.Equals(requestedEmail, claimedEmail, StringComparison.OrdinalIgnoreCase))
-                {
+                if (string.IsNullOrWhiteSpace(requestedEmail))
                     return new HttpResponseMessage(HttpStatusCode.NotFound);
-                }
 
                 var lower = requestedEmail.ToLowerInvariant();
-                entity = await db.Customers.IgnoreQueryFilters().AsNoTracking()
-                    .OrderByDescending(c => c.TenantId == Guid.Empty)
-                    .ThenByDescending(c => c.CreatedAtUtc)
-                    .FirstOrDefaultAsync(c => c.Email != null && c.Email.ToLower() == lower, ct);
+                if (!isAdmin)
+                {
+                    if (!claimedId.HasValue ||
+                        string.IsNullOrWhiteSpace(claimedEmail) ||
+                        !string.Equals(lower, claimedEmail, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new HttpResponseMessage(HttpStatusCode.NotFound);
+                    }
+
+                    entity = await db.Customers.IgnoreQueryFilters().AsNoTracking()
+                        .FirstOrDefaultAsync(c => c.Id == claimedId.Value, ct);
+                }
+                else
+                {
+                    if (!isSuperAdmin && tenantId == Guid.Empty)
+                        return new HttpResponseMessage(HttpStatusCode.Forbidden);
+
+                    var adminQuery = db.Customers.IgnoreQueryFilters().AsNoTracking()
+                        .Where(c => c.Email != null && c.Email.ToLower() == lower);
+                    if (tenantId != Guid.Empty)
+                    {
+                        adminQuery = adminQuery.Where(c => c.TenantId == tenantId ||
+                            db.Rentals.IgnoreQueryFilters()
+                                .Any(r => r.CustomerId == c.Id && r.TenantId == tenantId));
+                    }
+
+                    entity = await adminQuery.FirstOrDefaultAsync(ct);
+                }
             }
             else if (Guid.TryParse(path["/api/customers/".Length..], out var requestedCustomerId))
             {
-                if (claimedId != requestedCustomerId)
+                if (!isAdmin && claimedId != requestedCustomerId)
                 {
                     return new HttpResponseMessage(HttpStatusCode.NotFound);
                 }
 
-                entity = await db.Customers.IgnoreQueryFilters().AsNoTracking()
-                    .FirstOrDefaultAsync(c => c.Id == requestedCustomerId, ct);
+                if (isAdmin && !isSuperAdmin && tenantId == Guid.Empty)
+                    return new HttpResponseMessage(HttpStatusCode.Forbidden);
+
+                var idQuery = db.Customers.IgnoreQueryFilters().AsNoTracking()
+                    .Where(c => c.Id == requestedCustomerId);
+                if (isAdmin && !isSuperAdmin)
+                {
+                    idQuery = idQuery.Where(c => c.TenantId == tenantId ||
+                        db.Rentals.IgnoreQueryFilters()
+                            .Any(r => r.CustomerId == c.Id && r.TenantId == tenantId));
+                }
+
+                entity = await idQuery.FirstOrDefaultAsync(ct);
             }
 
             if (entity is null)
@@ -373,7 +407,7 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
                 DocumentNumber = entity.DocumentNumber,
                 CompanyName = entity.CompanyName,
                 Nip = entity.Nip,
-                Notes = entity.Notes
+                Notes = isAdmin ? entity.Notes : null
             });
         }
 

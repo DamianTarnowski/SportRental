@@ -35,6 +35,29 @@ public class Invoice
     [MaxLength(512)]
     public string? PdfUrl { get; set; }
 
+    /// <summary>
+    /// Niezmienny snapshot nabywcy zamrożony w chwili wystawienia faktury VAT (art. 106e ustawy o VAT).
+    /// Gdy <c>BuyerFullName</c> jest niepuste, eksport KSeF FA(3), CSV i PDF korzystają wyłącznie z pól <c>Buyer*</c>,
+    /// dzięki czemu późniejsze edycje profilu klienta lub kolejne zamówienia B2C/B2B nie modyfikują wystawionych faktur.
+    /// </summary>
+    [MaxLength(200)]
+    public string? BuyerFullName { get; set; }
+
+    [MaxLength(256)]
+    public string? BuyerCompanyName { get; set; }
+
+    [MaxLength(16)]
+    public string? BuyerNip { get; set; }
+
+    [MaxLength(512)]
+    public string? BuyerAddress { get; set; }
+
+    [MaxLength(256)]
+    public string? BuyerEmail { get; set; }
+
+    [MaxLength(64)]
+    public string? BuyerPhoneNumber { get; set; }
+
     public Rental? Rental { get; set; }
     public Customer? Customer { get; set; }
     public Tenant? Tenant { get; set; }

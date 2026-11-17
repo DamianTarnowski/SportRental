@@ -1839,3 +1839,23 @@ body.mud-theme-dark {
     background: #1B2350;
     color: #F8FAFC;
 }
+[data-theme="dark"] .cart-mobile-empty h2,
+[data-theme="dark"] .cart-mobile-empty h3,
+[data-theme="dark"] .checkout-mobile-empty h2,
+[data-theme="dark"] .checkout-mobile-empty h3,
+[data-theme="dark"] .rentals-mobile-empty h3,
+.mud-theme-dark .cart-mobile-empty h2,
+.mud-theme-dark .cart-mobile-empty h3,
+.mud-theme-dark .checkout-mobile-empty h2,
+.mud-theme-dark .checkout-mobile-empty h3,
+.mud-theme-dark .rentals-mobile-empty h3 {
+    color: #FFFFFF !important;
+}
+[data-theme="dark"] .cart-mobile-empty p,
+[data-theme="dark"] .checkout-mobile-empty p,
+[data-theme="dark"] .rentals-mobile-empty p,
+.mud-theme-dark .cart-mobile-empty p,
+.mud-theme-dark .checkout-mobile-empty p,
+.mud-theme-dark .rentals-mobile-empty p {
+    color: #CBD5E1 !important;
+}

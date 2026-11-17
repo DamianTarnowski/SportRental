@@ -110,7 +110,7 @@ public class DemoTenantSeeder
             Voivodeship = "małopolskie",
             PhoneNumber = "+48 12 555 0123",
             Email = $"kontakt+{shortId}@rentspot.demo",
-            NIP = "5252316343",
+            NIP = "9990000008",
             REGON = "123456785",
             LegalForm = "Działalność gospodarcza",
             OpeningHours = "Pn-Pt 9:00-19:00, Sob 10:00-16:00, Niedz zamknięte"

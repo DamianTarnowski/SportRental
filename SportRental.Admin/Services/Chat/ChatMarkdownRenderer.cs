@@ -1,13 +1,15 @@
 using System.Text.RegularExpressions;
 using System.Web;
 using Markdig;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 
 namespace SportRental.Admin.Services.Chat;
 
 /// <summary>
 /// Bezpieczny renderer Markdown dla wiadomości asystenta AI.
-/// Wyłącza wstrzykiwanie surowego HTML w Markdig (<c>DisableHtml()</c>) oraz blokuje niebezpieczne schematy URI
-/// (<c>javascript:</c>, <c>vbscript:</c>, <c>data:</c>) w wygenerowanych atrybutach <c>href</c>/<c>src</c>.
+/// Wyłącza wstrzykiwanie surowego HTML w Markdig (<c>DisableHtml()</c>), przepisuje niebezpieczne adresy na drzewie AST
+/// (<see cref="LinkInline"/>) oraz filtruje atrybuty <c>href</c>/<c>src</c> w wynikowym HTML.
 /// </summary>
 public static partial class ChatMarkdownRenderer
 {
@@ -16,7 +18,7 @@ public static partial class ChatMarkdownRenderer
         .DisableHtml()
         .Build();
 
-    [GeneratedRegex("""(?<attr>\b(?:href|src)\s*=\s*)(?<q>["'])(?<url>[^"']*)(?:\k<q>)""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex("""(?<attr>\b(?:href|src)\s*=\s*)(?:"(?<dq>[^"]*)"|'(?<sq>[^']*)')""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UrlAttributeRegex();
 
     public static string RenderSafeHtml(string? markdown)
@@ -29,7 +31,21 @@ public static partial class ChatMarkdownRenderer
         string html;
         try
         {
-            html = Markdown.ToHtml(markdown, SafePipeline);
+            var document = Markdown.Parse(markdown, SafePipeline);
+            foreach (var link in document.Descendants<LinkInline>())
+            {
+                if (!string.IsNullOrEmpty(link.Url) && !IsSafeUrl(link.Url))
+                {
+                    link.Url = "#";
+                }
+            }
+
+            using var writer = new StringWriter();
+            var renderer = new Markdig.Renderers.HtmlRenderer(writer);
+            SafePipeline.Setup(renderer);
+            renderer.Render(document);
+            writer.Flush();
+            html = writer.ToString();
         }
         catch
         {
@@ -38,14 +54,16 @@ public static partial class ChatMarkdownRenderer
 
         return UrlAttributeRegex().Replace(html, static match =>
         {
-            var rawUrl = HttpUtility.HtmlDecode(match.Groups["url"].Value).Trim();
+            var isDouble = match.Groups["dq"].Success;
+            var encodedUrl = isDouble ? match.Groups["dq"].Value : match.Groups["sq"].Value;
+            var rawUrl = HttpUtility.HtmlDecode(encodedUrl).Trim();
             if (IsSafeUrl(rawUrl))
             {
                 return match.Value;
             }
 
             var attr = match.Groups["attr"].Value;
-            var quote = match.Groups["q"].Value;
+            var quote = isDouble ? "\"" : "'";
             return $"{attr}{quote}#{quote}";
         });
     }
