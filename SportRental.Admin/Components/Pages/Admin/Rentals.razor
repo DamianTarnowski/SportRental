@@ -39,6 +39,7 @@
         @* Wyszukiwarka mobilna *@
         <MudTextField @bind-Value="searchTerm"
                       Placeholder="Szukaj..." 
+                      aria-label="Wyszukaj wynajem"
                       Immediate="true" 
                       Adornment="Adornment.Start" 
                       AdornmentIcon="@Icons.Material.Filled.Search" 
@@ -273,6 +274,7 @@ else
                         <MudTextField 
                             @bind-Value="searchTerm"
                             Placeholder="Wyszukaj wynajem..." 
+                            aria-label="Wyszukaj wynajem"
                             Immediate="true" 
                             Adornment="Adornment.Start" 
                             AdornmentIcon="@Icons.Material.Filled.Search" 

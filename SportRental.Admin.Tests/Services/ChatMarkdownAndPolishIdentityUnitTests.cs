@@ -1,6 +1,11 @@
+using System.Text;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
+using SportRental.Admin.Services;
 using SportRental.Admin.Services.Chat;
 using SportRental.Admin.Services.Identity;
+using SportRental.Admin.Services.QrCode;
+using SportRental.Infrastructure.Domain;
 
 namespace SportRental.Admin.Tests.Services;
 
@@ -71,6 +76,43 @@ public sealed class ChatMarkdownAndPolishIdentityUnitTests
             msg.Should().NotContainEquivalentOf("is already taken");
             msg.Should().NotContainEquivalentOf("Incorrect password");
             msg.Should().NotContainEquivalentOf("Invalid token");
+        }
+    }
+
+    [Fact]
+    public async Task QrLabelGenerator_GeneratesCode128BarcodeSheetsWithEmbeddedOutfitFont_AcrossAllSizes()
+    {
+        var qrGenerator = new SimpleQrCodeGenerator(NullLogger<SimpleQrCodeGenerator>.Instance);
+        var barcodeGenerator = new BarcodeGenerator(NullLogger<BarcodeGenerator>.Instance);
+        var labelGenerator = new QrLabelGenerator(qrGenerator, barcodeGenerator);
+
+        var products = new (Product Product, int Quantity)[]
+        {
+            (new Product
+            {
+                Id = Guid.Parse("11111111-2222-3333-4444-555555555555"),
+                Name = "Narty biegowe Śnieżka Żółte ĄĘĆŁŃÓŚŹŻ",
+                Sku = "NARTY-SNIEZKA-01"
+            }, 3),
+            (new Product
+            {
+                Id = Guid.Parse("66666666-7777-8888-9999-aaaaaaaaaaaa"),
+                Name = "Kajak górski Łosoś Dwuosobowy",
+                Sku = "KAJAK-LOSOS-02"
+            }, 2)
+        };
+
+        foreach (var size in new[] { LabelSize.Small, LabelSize.Medium, LabelSize.Large })
+        {
+            var pdfBytes = await labelGenerator.GenerateBarcodeLabelAsync(products, size);
+            pdfBytes.Should().NotBeNull();
+            pdfBytes.Length.Should().BeGreaterThan(2_000, $"size {size} should produce a valid multi-label PDF");
+
+            var asciiHeader = Encoding.ASCII.GetString(pdfBytes, 0, Math.Min(pdfBytes.Length, 16));
+            asciiHeader.Should().StartWith("%PDF-1.");
+
+            var pdfLatin1 = Encoding.Latin1.GetString(pdfBytes);
+            pdfLatin1.Should().Contain("Outfit", $"size {size} barcode label sheet must embed Outfit font for Linux Polish glyph support");
         }
     }
 }

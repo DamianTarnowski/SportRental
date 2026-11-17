@@ -87,7 +87,8 @@ dotnet ef migrations list \
 
 ## Zasoby statyczne i CSS
 
-- Biblioteki zewnętrzne (`leaflet@1.9.4`, `croppie@2.6.5`) oraz fonty są wendorowane lokalnie w `SportRental.Admin/wwwroot/lib/` i `SportRental.Admin/Assets/Fonts/` — aplikacja nie wykonuje żadnych połączeń do zewnętrznych serwerów CDN.
+- Biblioteki zewnętrzne (`leaflet@1.9.4`, `croppie@2.6.5`), ekosystem **MudBlazor 9.14** (`MudBlazor.FontIcons.MaterialSymbols`, `CodeBeam.MudBlazor.Extensions`, `Heron.MudCalendar`, `MudBlazor.Translations`) oraz fonty (`Outfit`, `Inter`, `IBM Plex Mono`) są serwowane lokalnie — aplikacja nie wykonuje żadnych połączeń do zewnętrznych serwerów CDN ani Google Fonts.
+- Pakiety **Ziarno `0.1.0-eduedu.53`** (12-pakietowe domknięcie w `ziarno-packages/`) są weryfikowane skrótami SHA-256 w `nuget/pakiety.props` przed każdym `restore`/`build`; przy podbijaniu wydania używaj `tools/dostarcz-paczki.ps1`.
 - Po zmianie klas narzędziowych TailwindCSS w `SportRental.Client`:
   ```bash
   cd SportRental.Client
@@ -102,10 +103,11 @@ dotnet ef migrations list \
 
 1. **Multi-tenancy fail-closed:** W serwisach i komponentach korzystających z `IDbContextFactory<ApplicationDbContext>` zawsze wywołuj `db.RequireTenant(tenantId)` (lub korzystaj z metod pomocniczych fabryki tenanta). `db.EnableSystemCrossTenantAccess()` jest dozwolone wyłącznie dla operacji globalnych (`SuperAdmin`, agregaty marketplace, workery systemowe).
 2. **Strefa czasowa Polski:** Do obliczania „dzisiaj”, północy, początku miesiąca i granic wynajmu zawsze używaj `PolishTimeZone` / `PolishRentalTime` (`Europe/Warsaw`). Nigdy nie wywołuj `.ToLocalTime()` na serwerze.
-3. **Brak kodów QR w UI:** W interfejsie użytkownika i wydrukach używamy wyłącznie kodów kreskowych **Code 128** (`BarcodeGenerator`).
+3. **Brak kodów QR w UI i spójny font PDF:** W interfejsie użytkownika i wydrukach etykiet (`QrLabelGenerator`) używamy wyłącznie kodów kreskowych **Code 128** (`BarcodeGenerator`). Wszystkie dokumenty QuestPDF (umowy, faktury VAT z zamrożonym snapshotem nabywcy oraz arkusze etykiet) rejestrują osadzony font `Outfit` przez `QuestPdfFontRegistrar.EnsureRegistered()`.
 4. **Ochrona trybu Demo:** Nigdy nie omijaj `DemoAwareEmailSender` ani `DemoAwareSmsSender` — wypożyczalnie z `Tenant.IsDemo == true` nie mogą wysyłać prawdziwych e-maili ani SMS-ów.
-5. **Modele AI (`Ziarno`):** Domyślny model czatu i asystenta to `gpt-6.1-sol-eu` (głosowy: `gpt-6-luna-eu`). Dla tej rodziny modeli nie ustawiamy niestandardowego parametru `temperature`.
-6. **Zero ostrzeżeń kompilatora:** Przed commitem upewnij się, że `dotnet build SportRentalHybrid.sln -c Release --no-incremental` kończy się wynikiem `0 Warning(s), 0 Error(s)`.
+5. **Modele AI (`Ziarno`) i kontekst ekranu:** Domyślny model czatu i asystenta to `gpt-6.1-sol-eu` (głosowy: `gpt-6-luna-eu`), bez niestandardowego parametru `temperature`. Każdy routowany widok panelu partnera (`/dashboard`, `/admin/*`) musi deklarować `<ZiarnoPageContext>`.
+6. **MudBlazor 9 i WCAG 2.1 AA:** Dialogi przyjmują `[CascadingParameter] IMudDialogInstance`, kontrolki `<MudProgressCircular>` / `<MudProgressLinear>` mają jawny `aria-label`, a dla poziomego pozycjonowania `flex` opakowujemy `<MudTextField>` / `<MudAutocomplete>` w zewnętrzny `<div>` (nie ustawiamy `Style="flex: ..."` bezpośrednio na kontrolce wejściowej).
+7. **Zero ostrzeżeń kompilatora:** Przed commitem upewnij się, że `dotnet build SportRentalHybrid.sln -c Release --no-incremental` kończy się wynikiem `0 Warning(s), 0 Error(s)`.
 
 ---
 

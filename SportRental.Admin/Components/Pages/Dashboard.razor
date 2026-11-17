@@ -136,7 +136,7 @@
             <div class="rs-todo-card">
                 <div class="rs-section-head">
                     <MudIcon Icon="@Icons.Material.Filled.Today" />
-                    <h3>Dzisiaj do zrobienia</h3>
+                    <h2>Dzisiaj do zrobienia</h2>
                 </div>
                 <div class="rs-todo-list">
                     <a href="/admin/equipment-handling" class="rs-todo-item">
@@ -158,7 +158,7 @@
             <div class="rs-alerts-card">
                 <div class="rs-section-head">
                     <MudIcon Icon="@Icons.Material.Filled.NotificationsActive" />
-                    <h3>Alerty</h3>
+                    <h2>Alerty</h2>
                 </div>
                 <div class="rs-alerts-list">
                     <a href="/admin/equipment-handling" class="rs-alert-row @(metrics?.OverdueReturns > 0 ? "rs-alert-row-active rs-alert-red" : "")">
@@ -187,7 +187,7 @@
         <MudPaper Elevation="0" Outlined="true" Class="pa-4 mt-4 rs-timeline-card" Style="border-radius: 16px;">
             <div class="rs-section-head">
                 <MudIcon Icon="@Icons.Material.Filled.Timeline" />
-                <h3>Oś dnia</h3>
+                <h2>Oś dnia</h2>
                 <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Default">@timelineEvents.Count zdarzeń</MudChip>
             </div>
             <div class="rs-timeline">
@@ -236,7 +236,7 @@
         <MudCardContent Class="pa-5">
             <div Class="d-flex align-center mb-4">
                 <MudIcon Icon="@Icons.Material.Filled.TrendingUp" Color="Color.Primary" Size="Size.Large" Class="mr-3" />
-                <MudText Typo="Typo.h6" Style="font-weight: 600;">Wynajmy w ostatnich 7 dniach</MudText>
+                <MudText Typo="Typo.h6" HtmlTag="h2" Style="font-weight: 600;">Wynajmy w ostatnich 7 dniach</MudText>
             </div>
             <MudChart T="double"
                       ChartType="MudBlazor.ChartType.Line"
@@ -254,7 +254,7 @@
                 <MudCardContent Class="pa-5">
                     <div Class="d-flex align-center mb-4">
                         <MudIcon Icon="@Icons.Material.Filled.Schedule" Color="Color.Warning" Size="Size.Large" Class="mr-3" />
-                        <MudText Typo="Typo.h6" Style="font-weight: 600;">Najbliższe zwroty</MudText>
+                        <MudText Typo="Typo.h6" HtmlTag="h2" Style="font-weight: 600;">Najbliższe zwroty</MudText>
                     </div>
                     <MudTable Items="upcomingReturns" Dense="true" Hover="true" Elevation="0" Class="rounded-lg">
                         <HeaderContent>
@@ -303,7 +303,7 @@
                 <MudCardContent Class="pa-5">
                     <div Class="d-flex align-center mb-4">
                         <MudIcon Icon="@Icons.Material.Filled.PlayCircle" Color="Color.Success" Size="Size.Large" Class="mr-3" />
-                        <MudText Typo="Typo.h6" Style="font-weight: 600;">Aktywne wynajmy</MudText>
+                        <MudText Typo="Typo.h6" HtmlTag="h2" Style="font-weight: 600;">Aktywne wynajmy</MudText>
                     </div>
                     <MudTable Items="activeNow" Dense="true" Hover="true" Elevation="0" Class="rounded-lg">
                         <HeaderContent>
@@ -392,6 +392,7 @@
         gap: 0.5rem;
         margin-bottom: 0.85rem;
     }
+    .rs-section-head h2,
     .rs-section-head h3 {
         font-size: 1rem;
         font-weight: 600;
@@ -593,7 +594,9 @@
         border-color: rgba(255,255,255,0.1);
         color: #E8EBF5;
     }
+    [data-theme="dark"] .rs-section-head h2,
     [data-theme="dark"] .rs-section-head h3,
+    .mud-theme-dark .rs-section-head h2,
     .mud-theme-dark .rs-section-head h3,
     [data-theme="dark"] a.rs-kpi-card,
     .mud-theme-dark a.rs-kpi-card { color: #E8EBF5; }
