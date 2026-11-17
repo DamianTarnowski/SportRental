@@ -584,6 +584,8 @@ public sealed class CheckoutFinalizationService
                     PhoneNumber = payload.Customer.PhoneNumber,
                     Address = payload.Customer.Address,
                     DocumentNumber = payload.Customer.DocumentNumber,
+                    CompanyName = payload.Customer.CompanyName ?? customer.CompanyName,
+                    Nip = payload.Customer.Nip ?? customer.Nip,
                     CreatedAtUtc = customer.CreatedAtUtc
                 };
             }

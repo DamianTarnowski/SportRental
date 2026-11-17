@@ -82,7 +82,17 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
         var sellerAddr2 = SanitizeXmlText(BuildCityLine(company?.PostalCode, company?.City));
 
         var customer = invoice.Customer;
-        var buyerName = SanitizeXmlText(!string.IsNullOrWhiteSpace(customer?.FullName) ? customer.FullName : "Nabywca detaliczny");
+        var buyerNip = NormalizeDigits(customer?.Nip);
+        if (!string.IsNullOrWhiteSpace(customer?.Nip) && !PolishIds.IsValidNip(buyerNip))
+        {
+            throw new InvalidOperationException(
+                "NIP nabywcy na profilu klienta ma nieprawidłowy format lub sumę kontrolną. Popraw NIP klienta przed eksportem do KSeF FA(3).");
+        }
+
+        var buyerDisplayName = !string.IsNullOrWhiteSpace(customer?.CompanyName)
+            ? customer.CompanyName
+            : (!string.IsNullOrWhiteSpace(customer?.FullName) ? customer.FullName : "Nabywca detaliczny");
+        var buyerName = SanitizeXmlText(buyerDisplayName);
         var buyerAddress = SanitizeXmlText(customer?.Address);
 
         var issuedLocal = PolishTimeZone.FromUtc(invoice.IssuedAtUtc);
@@ -95,9 +105,13 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
 
         XNamespace ns = KsefFa3Namespace;
 
-        var podmiot2Ident = new XElement(ns + "DaneIdentyfikacyjne",
-            new XElement(ns + "BrakID", "1"),
-            new XElement(ns + "Nazwa", buyerName));
+        var podmiot2Ident = !string.IsNullOrEmpty(buyerNip)
+            ? new XElement(ns + "DaneIdentyfikacyjne",
+                new XElement(ns + "NIP", buyerNip),
+                new XElement(ns + "Nazwa", buyerName))
+            : new XElement(ns + "DaneIdentyfikacyjne",
+                new XElement(ns + "BrakID", "1"),
+                new XElement(ns + "Nazwa", buyerName));
 
         var podmiot2 = new XElement(ns + "Podmiot2", podmiot2Ident);
         if (!string.IsNullOrWhiteSpace(buyerAddress))
@@ -253,7 +267,7 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
             .ToListAsync(ct);
 
         var sb = new StringBuilder();
-        sb.AppendLine("NumerFaktury;DataWystawienia;TerminPlatnosci;Status;Nabywca;EmailNabywcy;StawkaVAT;KwotaNettoPLN;KwotaVATPLN;KwotaBruttoPLN;MetodaPlatnosci;IdWynajmu");
+        sb.AppendLine("NumerFaktury;DataWystawienia;TerminPlatnosci;Status;Nabywca;EmailNabywcy;StawkaVAT;KwotaNettoPLN;KwotaVATPLN;KwotaBruttoPLN;MetodaPlatnosci;IdWynajmu;NipNabywcy;NazwaFirmyNabywcy");
 
         foreach (var inv in invoices)
         {
@@ -266,19 +280,24 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
                 InvoiceStatus.Draft => "Szkic",
                 _ => inv.Status.ToString()
             };
+            var buyerLabel = !string.IsNullOrWhiteSpace(inv.Customer?.CompanyName)
+                ? inv.Customer.CompanyName
+                : (inv.Customer?.FullName ?? "Nabywca detaliczny");
 
             sb.Append(EscapeCsvCell(inv.Number)).Append(';')
               .Append(EscapeCsvCell(issuedLocal)).Append(';')
               .Append(EscapeCsvCell(dueLocal)).Append(';')
               .Append(EscapeCsvCell(statusLabel)).Append(';')
-              .Append(EscapeCsvCell(inv.Customer?.FullName ?? "Nabywca detaliczny")).Append(';')
+              .Append(EscapeCsvCell(buyerLabel)).Append(';')
               .Append(EscapeCsvCell(inv.Customer?.Email ?? string.Empty)).Append(';')
               .Append(EscapeCsvCell(inv.VatRate)).Append(';')
               .Append(FmtMoney(inv.NetAmount)).Append(';')
               .Append(FmtMoney(inv.VatAmount)).Append(';')
               .Append(FmtMoney(inv.GrossAmount)).Append(';')
               .Append(EscapeCsvCell(inv.Rental?.PaymentMethod ?? string.Empty)).Append(';')
-              .Append(inv.RentalId.ToString("D"))
+              .Append(inv.RentalId.ToString("D")).Append(';')
+              .Append(EscapeCsvCell(NormalizeDigits(inv.Customer?.Nip))).Append(';')
+              .Append(EscapeCsvCell(inv.Customer?.CompanyName ?? string.Empty))
               .AppendLine();
         }
 

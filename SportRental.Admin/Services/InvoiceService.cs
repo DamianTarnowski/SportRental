@@ -372,7 +372,22 @@ public sealed class InvoiceService : IInvoiceService
                 p.Content().PaddingVertical(16).Column(col =>
                 {
                     col.Item().PaddingBottom(6).Text("Nabywca:").Bold().FontSize(11).FontColor(NavyHex);
-                    col.Item().Text(inv.Customer?.FullName ?? "—").Bold();
+                    if (!string.IsNullOrWhiteSpace(inv.Customer?.CompanyName))
+                    {
+                        col.Item().Text(inv.Customer.CompanyName).Bold();
+                        if (!string.IsNullOrWhiteSpace(inv.Customer.FullName) &&
+                            !string.Equals(inv.Customer.CompanyName.Trim(), inv.Customer.FullName.Trim(), StringComparison.OrdinalIgnoreCase))
+                        {
+                            col.Item().Text($"Osoba kontaktowa: {inv.Customer.FullName}").FontColor(MutedHex);
+                        }
+                    }
+                    else
+                    {
+                        col.Item().Text(inv.Customer?.FullName ?? "—").Bold();
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(inv.Customer?.Nip))
+                        col.Item().Text($"NIP: {inv.Customer.Nip}").SemiBold();
                     if (!string.IsNullOrWhiteSpace(inv.Customer?.Address))
                         col.Item().Text(inv.Customer.Address);
                     if (!string.IsNullOrWhiteSpace(inv.Customer?.Email))

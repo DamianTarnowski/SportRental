@@ -4,6 +4,7 @@
 @using System.ComponentModel.DataAnnotations
 @using SportRental.Shared.Models
 @using SportRental.Shared.Legal
+@using SportRental.Shared.Validation
 @using CartModel = SportRental.Shared.Models.Cart
 @using SportRental.Shared.Services
 @using SportRental.Shared.Components
@@ -146,6 +147,33 @@
                             <InputTextArea id="checkout-mobile-address" @bind-Value="_customer.Address" rows="2" placeholder="ul. Sportowa 123" />
                             <ValidationMessage For="@(() => _customer.Address)" />
                         </div>
+                        <div class="form-group">
+                            <label class="checkout-b2b-invoice-ack">
+                                <input type="checkbox"
+                                       data-testid="checkout-b2b-toggle"
+                                       @bind="_customer.WantCompanyInvoice" />
+                                <span>Chcę fakturę VAT na firmę (NIP)</span>
+                            </label>
+                        </div>
+                        @if (_customer.WantCompanyInvoice)
+                        {
+                            <div class="form-group">
+                                <label for="checkout-mobile-company-name">Nazwa firmy *</label>
+                                <InputText id="checkout-mobile-company-name"
+                                           data-testid="checkout-company-name"
+                                           @bind-Value="_customer.CompanyName"
+                                           placeholder="np. Sport Team Sp. z o.o." />
+                                <ValidationMessage For="@(() => _customer.CompanyName)" />
+                            </div>
+                            <div class="form-group">
+                                <label for="checkout-mobile-company-nip">NIP firmy *</label>
+                                <InputText id="checkout-mobile-company-nip"
+                                           data-testid="checkout-company-nip"
+                                           @bind-Value="_customer.Nip"
+                                           placeholder="526-104-08-28" />
+                                <ValidationMessage For="@(() => _customer.Nip)" />
+                            </div>
+                        }
                         <div class="form-group">
                             <label for="checkout-mobile-notes">Uwagi</label>
                             <InputTextArea id="checkout-mobile-notes" @bind-Value="_notes" rows="2" placeholder="Dodatkowe informacje..." />
@@ -520,6 +548,39 @@ else
                                 <ValidationMessage For="@(() => _customer.Address)" />
                             </div>
 
+                            <div class="pt-1">
+                                <label class="checkout-b2b-invoice-ack">
+                                    <input type="checkbox"
+                                           data-testid="checkout-b2b-toggle"
+                                           @bind="_customer.WantCompanyInvoice" />
+                                    <span>Chcę fakturę VAT na firmę (NIP)</span>
+                                </label>
+                            </div>
+
+                            @if (_customer.WantCompanyInvoice)
+                            {
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl border border-gray-200">
+                                    <div>
+                                        <label for="checkout-company-name" class="block text-sm font-medium text-gray-700 mb-1">Nazwa firmy *</label>
+                                        <InputText id="checkout-company-name"
+                                                   data-testid="checkout-company-name"
+                                                   @bind-Value="_customer.CompanyName"
+                                                   class="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
+                                                   placeholder="np. Sport Team Sp. z o.o." />
+                                        <ValidationMessage For="@(() => _customer.CompanyName)" />
+                                    </div>
+                                    <div>
+                                        <label for="checkout-company-nip" class="block text-sm font-medium text-gray-700 mb-1">NIP firmy *</label>
+                                        <InputText id="checkout-company-nip"
+                                                   data-testid="checkout-company-nip"
+                                                   @bind-Value="_customer.Nip"
+                                                   class="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
+                                                   placeholder="526-104-08-28" />
+                                        <ValidationMessage For="@(() => _customer.Nip)" />
+                                    </div>
+                                </div>
+                            }
+
                             <div>
                                 <label for="checkout-notes" class="block text-sm font-medium text-gray-700 mb-1">Uwagi do rezerwacji</label>
                                 <InputTextArea id="checkout-notes" @bind-Value="_notes" rows="2"
@@ -876,14 +937,7 @@ else
 
             if (customer is not null)
             {
-                _existingCustomerId = customer.Id;
-                _customer.FullName = customer.FullName ?? string.Empty;
-                _customer.Email = customer.Email ?? string.Empty;
-                _customer.PhoneNumber = customer.PhoneNumber ?? string.Empty;
-                _customer.Address = customer.Address;
-                _customer.DocumentNumber = customer.DocumentNumber;
-                _customer.Notes = customer.Notes;
-                _lastLookupEmail = _customer.Email;
+                ApplyCustomerDtoToForm(customer);
                 await InvokeAsync(StateHasChanged);
                 return;
             }
@@ -901,13 +955,7 @@ else
                     var existing = await Api.FindCustomerByEmailAsync(email);
                     if (existing is not null)
                     {
-                        _existingCustomerId = existing.Id;
-                        _customer.FullName = existing.FullName ?? string.Empty;
-                        _customer.Email = existing.Email ?? string.Empty;
-                        _customer.PhoneNumber = existing.PhoneNumber ?? string.Empty;
-                        _customer.Address = existing.Address;
-                        _customer.DocumentNumber = existing.DocumentNumber;
-                        _lastLookupEmail = existing.Email;
+                        ApplyCustomerDtoToForm(existing);
                         await Session.SetCustomerAsync(existing);
                     }
                 }
@@ -1311,14 +1359,7 @@ else
                 return;
             }
 
-            _existingCustomerId = existing.Id;
-            _lastLookupEmail = existing.Email;
-            _customer.FullName = existing.FullName;
-            _customer.Email = existing.Email;
-            _customer.PhoneNumber = existing.PhoneNumber;
-            _customer.Address = existing.Address;
-            _customer.DocumentNumber = existing.DocumentNumber;
-            _customer.Notes = existing.Notes;
+            ApplyCustomerDtoToForm(existing);
             await InvokeAsync(StateHasChanged);
 
             if (showFeedback)
@@ -1399,6 +1440,14 @@ else
             }
 
             var normalizedEmail = _customer.Email?.Trim();
+            string? effectiveCompanyName = null;
+            string? effectiveNip = null;
+            if (_customer.WantCompanyInvoice)
+            {
+                effectiveCompanyName = _customer.CompanyName?.Trim();
+                PolishNipValidator.TryNormalize(_customer.Nip, out effectiveNip);
+            }
+
             CustomerDto? customer = null;
 
             if (!string.IsNullOrWhiteSpace(normalizedEmail) &&
@@ -1414,6 +1463,8 @@ else
                         PhoneNumber = _customer.PhoneNumber,
                         Address = _customer.Address,
                         DocumentNumber = _customer.DocumentNumber,
+                        CompanyName = effectiveCompanyName,
+                        Nip = effectiveNip,
                         Notes = _customer.Notes
                     });
                 }
@@ -1444,7 +1495,23 @@ else
                     {
                         var customerClaim = guestAuth.User.FindFirst("customer-id")?.Value;
                         if (Guid.TryParse(customerClaim, out var authenticatedCustomerId))
-                            customer = await Api.GetCustomerAsync(authenticatedCustomerId);
+                        {
+                            var loaded = await Api.GetCustomerAsync(authenticatedCustomerId);
+                            if (loaded is not null)
+                            {
+                                customer = await Api.UpdateCustomerAsync(authenticatedCustomerId, new CreateCustomerRequest
+                                {
+                                    FullName = _customer.FullName,
+                                    Email = loaded.Email,
+                                    PhoneNumber = _customer.PhoneNumber,
+                                    Address = _customer.Address,
+                                    DocumentNumber = _customer.DocumentNumber,
+                                    CompanyName = effectiveCompanyName,
+                                    Nip = effectiveNip,
+                                    Notes = _customer.Notes
+                                }) ?? loaded;
+                            }
+                        }
 
                         if (customer is null)
                         {
@@ -1461,6 +1528,8 @@ else
                             PhoneNumber = _customer.PhoneNumber,
                             Address = _customer.Address,
                             DocumentNumber = _customer.DocumentNumber,
+                            CompanyName = effectiveCompanyName,
+                            Nip = effectiveNip,
                             Notes = _customer.Notes
                         });
                         if (guest is null)
@@ -1482,6 +1551,8 @@ else
                             PhoneNumber = _customer.PhoneNumber ?? string.Empty,
                             Address = _customer.Address,
                             DocumentNumber = _customer.DocumentNumber,
+                            CompanyName = effectiveCompanyName,
+                            Nip = effectiveNip,
                             Notes = _customer.Notes
                         };
                     }
@@ -1501,14 +1572,7 @@ else
             }
 
             var customerId = customer.Id;
-            _existingCustomerId = customer.Id;
-            _lastLookupEmail = customer.Email;
-            _customer.FullName = customer.FullName;
-            _customer.Email = customer.Email;
-            _customer.PhoneNumber = customer.PhoneNumber;
-            _customer.Address = customer.Address;
-            _customer.DocumentNumber = customer.DocumentNumber;
-            _customer.Notes = customer.Notes;
+            ApplyCustomerDtoToForm(customer);
 
             await Session.SetCustomerAsync(customer);
 
@@ -1641,7 +1705,22 @@ else
         _dotNetRef?.Dispose();
     }
 
-    private class CheckoutCustomerModel
+    private void ApplyCustomerDtoToForm(CustomerDto dto)
+    {
+        _existingCustomerId = dto.Id;
+        _lastLookupEmail = dto.Email;
+        _customer.FullName = dto.FullName ?? string.Empty;
+        _customer.Email = dto.Email ?? string.Empty;
+        _customer.PhoneNumber = dto.PhoneNumber ?? string.Empty;
+        _customer.Address = dto.Address;
+        _customer.DocumentNumber = dto.DocumentNumber;
+        _customer.CompanyName = dto.CompanyName;
+        _customer.Nip = dto.Nip;
+        _customer.WantCompanyInvoice = !string.IsNullOrWhiteSpace(dto.Nip) || !string.IsNullOrWhiteSpace(dto.CompanyName);
+        _customer.Notes = dto.Notes;
+    }
+
+    private class CheckoutCustomerModel : IValidatableObject
     {
         [Required(ErrorMessage = "Imię i nazwisko jest wymagane.")]
         [StringLength(100, ErrorMessage = "Imię i nazwisko może mieć maksymalnie {1} znaków.")]
@@ -1661,7 +1740,35 @@ else
         [StringLength(50, ErrorMessage = "Numer dokumentu może mieć maksymalnie {1} znaków.")]
         public string? DocumentNumber { get; set; }
 
+        public bool WantCompanyInvoice { get; set; }
+
+        [StringLength(200, ErrorMessage = "Nazwa firmy może mieć maksymalnie {1} znaków.")]
+        public string? CompanyName { get; set; }
+
+        [StringLength(20, ErrorMessage = "NIP może mieć maksymalnie {1} znaków.")]
+        public string? Nip { get; set; }
+
         public string? Notes { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (!WantCompanyInvoice)
+                yield break;
+
+            if (string.IsNullOrWhiteSpace(CompanyName))
+            {
+                yield return new ValidationResult(
+                    "Podaj nazwę firmy do faktury VAT.",
+                    new[] { nameof(CompanyName) });
+            }
+
+            if (string.IsNullOrWhiteSpace(Nip) || !PolishNipValidator.TryNormalize(Nip, out _))
+            {
+                yield return new ValidationResult(
+                    "Podaj poprawny 10-cyfrowy numer NIP firmy (np. 526-104-08-28).",
+                    new[] { nameof(Nip) });
+            }
+        }
     }
 
     private sealed record CheckoutCartGroup(

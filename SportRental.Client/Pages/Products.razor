@@ -363,13 +363,27 @@ else
                             @onclick="@(() => SelectCategory(string.Empty))">
                         Wszystkie
                     </button>
-                    @foreach (var cat in GetCategoryChips())
+                    @{
+                        var allDesktopChips = GetCategoryChips();
+                        var visibleDesktopChips = GetVisibleDesktopCategoryChips(allDesktopChips);
+                        var hiddenCount = allDesktopChips.Count - visibleDesktopChips.Count;
+                    }
+                    @foreach (var cat in visibleDesktopChips)
                     {
                         <button type="button"
                                 class="filter-chip @(selectedCategory == cat.Name ? "active" : "")"
                                 aria-pressed="@(selectedCategory == cat.Name ? "true" : "false")"
                                 @onclick="@(() => SelectCategory(cat.Name))">
                             @cat.Name
+                        </button>
+                    }
+                    @if (allDesktopChips.Count > MaxCollapsedDesktopCategories)
+                    {
+                        <button type="button"
+                                class="filter-chip filter-chip-more"
+                                aria-expanded="@(_showAllCategories ? "true" : "false")"
+                                @onclick="() => _showAllCategories = !_showAllCategories">
+                            @(_showAllCategories ? "Pokaż mniej" : $"+ Pokaż więcej ({hiddenCount})")
                         </button>
                     }
                 </div>
@@ -745,12 +759,32 @@ else
     private string? _lastCategoryQuery;
     private string? _lastTenantIdQuery;
 
+    private const int MaxCollapsedDesktopCategories = 10;
+    private bool _showAllCategories;
+
     private record CategoryChip(string Name, string Icon);
     private sealed record TenantOption(Guid Id, string Name);
 
     private List<CategoryChip> GetCategoryChips()
     {
         return categories.Select(c => new CategoryChip(c, GetCategoryIcon(c))).ToList();
+    }
+
+    private List<CategoryChip> GetVisibleDesktopCategoryChips(List<CategoryChip> allChips)
+    {
+        if (_showAllCategories || allChips.Count <= MaxCollapsedDesktopCategories)
+            return allChips;
+
+        var visible = allChips.Take(MaxCollapsedDesktopCategories).ToList();
+        if (!string.IsNullOrEmpty(selectedCategory) &&
+            visible.All(c => !string.Equals(c.Name, selectedCategory, StringComparison.Ordinal)))
+        {
+            var activeChip = allChips.FirstOrDefault(c => string.Equals(c.Name, selectedCategory, StringComparison.Ordinal));
+            if (activeChip is not null)
+                visible.Add(activeChip);
+        }
+
+        return visible;
     }
 
     private string GetCategoryIcon(string? category) => category?.ToLower() switch

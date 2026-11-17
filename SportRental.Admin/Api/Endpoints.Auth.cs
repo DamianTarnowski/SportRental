@@ -394,11 +394,15 @@ namespace SportRental.Admin.Api
                     request.PhoneNumber,
                     request.Address,
                     request.DocumentNumber,
-                    request.Notes);
+                    request.Notes,
+                    request.CompanyName,
+                    request.Nip);
                 if (validationError is not null)
                     return Results.BadRequest(new { error = validationError });
 
                 PublicAuthInputValidator.TryNormalizeEmail(request.Email, out var normalizedEmail);
+                SportRental.Shared.Validation.PolishNipValidator.TryNormalize(request.Nip, out var normalizedNip);
+                var normalizedCompanyName = string.IsNullOrWhiteSpace(request.CompanyName) ? null : request.CompanyName.Trim();
 
                 // If user already has a registered account, force login (don't let attacker short-circuit with guest flow).
                 var existingUser = await userManager.FindByEmailAsync(normalizedEmail);
@@ -422,6 +426,8 @@ namespace SportRental.Admin.Api
                     PhoneNumber = request.PhoneNumber?.Trim(),
                     Address = request.Address?.Trim(),
                     DocumentNumber = request.DocumentNumber?.Trim(),
+                    CompanyName = normalizedCompanyName,
+                    Nip = normalizedNip,
                     CreatedAtUtc = DateTime.UtcNow
                 };
                 db.Customers.Add(customer);
@@ -790,7 +796,9 @@ namespace SportRental.Admin.Api
             string? PhoneNumber,
             string? Address,
             string? DocumentNumber,
-            string? Notes);
+            string? Notes,
+            string? CompanyName = null,
+            string? Nip = null);
 
         public sealed record GuestOrderAccessRequest(string Email, string OrderNumber);
         public sealed record GuestOrderAccessRedeemRequest(string Token);

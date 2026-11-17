@@ -1,6 +1,7 @@
 @using SportRental.Infrastructure.Domain
 @using SportRental.Shared.Components
 @using SportRental.Shared.Services
+@using SportRental.Shared.Validation
 @using MudBlazor
 
 <MudDialog>
@@ -53,6 +54,31 @@
                               Variant="Variant.Outlined"
                               Margin="Margin.Dense"
                               HelperText="Pełny adres: ulica i numer, kod pocztowy, miasto (np. ul. Rynek Jeżycki 1, 60-870 Poznań)" />
+
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="7">
+                        <MudTextField @bind-Value="Customer.CompanyName"
+                                      Label="Nazwa firmy (faktura VAT)"
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Filled.Business"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      MaxLength="200"
+                                      HelperText="Opcjonalnie dla klientów B2B" />
+                    </MudItem>
+                    <MudItem xs="12" sm="5">
+                        <MudTextField @bind-Value="Customer.Nip"
+                                      Label="NIP firmy"
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Filled.ReceiptLong"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      MaxLength="16"
+                                      Placeholder="526-104-08-28"
+                                      HelperText="10 cyfr (KSeF FA(3))"
+                                      Validation="@(new Func<string?, string?>(ValidateNip))" />
+                    </MudItem>
+                </MudGrid>
 
                 <MudTextField @bind-Value="Customer.Notes"
                               Label="Notatki"
@@ -129,6 +155,12 @@
         _isSubmitting = true;
         try
         {
+            if (PolishNipValidator.TryNormalize(Customer.Nip, out var normalizedNip))
+            {
+                Customer.Nip = normalizedNip;
+            }
+            Customer.CompanyName = string.IsNullOrWhiteSpace(Customer.CompanyName) ? null : Customer.CompanyName.Trim();
+
             if (OnSaveAsync is not null)
             {
                 await OnSaveAsync(Customer);
@@ -144,6 +176,16 @@
     private void Cancel()
     {
         MudDialog.Cancel();
+    }
+
+    private string? ValidateNip(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        return PolishNipValidator.TryNormalize(value, out _)
+            ? null
+            : "Podaj poprawny 10-cyfrowy NIP (wraz z właściwą cyfrą kontrolną).";
     }
 
     private string? ValidateDocumentNumber(string? value)

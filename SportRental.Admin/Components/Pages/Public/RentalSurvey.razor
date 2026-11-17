@@ -34,8 +34,16 @@
             <MudIcon Icon="@Icons.Material.Filled.LinkOff" Size="Size.Large" Color="Color.Warning" />
             <MudText Typo="Typo.h5" HtmlTag="h1" Class="mt-3" Style="font-weight: 700;">Link wygasł lub jest nieprawidłowy</MudText>
             <MudText Typo="Typo.body1" Class="mt-2 mud-text-secondary">
-                Jeśli chcesz wystawić opinię, zaloguj się i przejdź do zakładki "Moje wypożyczenia".
+                Jeśli chcesz wystawić opinię, zaloguj się i przejdź do zakładki „Moje wypożyczenia”.
             </MudText>
+            <MudStack Row="true" Justify="Justify.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mt-5">
+                <MudButton Href="/my-rentals" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Assignment">
+                    Moje wypożyczenia
+                </MudButton>
+                <MudButton Href="/home" Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Home">
+                    Strona główna
+                </MudButton>
+            </MudStack>
         </MudPaper>
     }
     else if (_state == PageState.AlreadySubmitted)
@@ -53,6 +61,14 @@
                     <MudText>@($"{_existingReviewAverage.Value:F1}/10")</MudText>
                 </div>
             }
+            <MudStack Row="true" Justify="Justify.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mt-5">
+                <MudButton Href="/products" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Storefront">
+                    Katalog sprzętu
+                </MudButton>
+                <MudButton Href="/my-rentals" Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Assignment">
+                    Moje wypożyczenia
+                </MudButton>
+            </MudStack>
         </MudPaper>
     }
     else if (_state == PageState.ThankYou)
@@ -63,6 +79,14 @@
             <MudText Typo="Typo.body1" Class="mt-3">
                 Twój głos pomaga @_companyName i innym klientom.
             </MudText>
+            <MudStack Row="true" Justify="Justify.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mt-5">
+                <MudButton Href="/products" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Storefront">
+                    Przeglądaj sprzęt
+                </MudButton>
+                <MudButton Href="/my-rentals" Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Assignment">
+                    Moje wypożyczenia
+                </MudButton>
+            </MudStack>
         </MudPaper>
     }
     else

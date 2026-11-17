@@ -3,6 +3,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Components.Authorization
+@using SportRental.Shared.Validation
 @inject NavigationManager Navigation
 @inject IApiService Api
 @inject SportRental.Client.Services.ICustomerSessionService Session
@@ -96,7 +97,25 @@
                     <div class="profile-form-group">
                         <label for="document">Dokument tożsamości (opcjonalnie)</label>
                         <InputText id="document" @bind-Value="_model.DocumentNumber" class="profile-input" placeholder="ABC123456" />
+                        <ValidationMessage For="() => _model.DocumentNumber" class="text-red-500 text-sm mt-1" />
                         <p class="text-sm text-gray-500 mt-1">Numer dokumentu przyspieszy proces weryfikacji przy odbiorze sprzętu</p>
+                    </div>
+
+                    <div class="pt-4 mt-4 border-t border-gray-200">
+                        <h2 class="text-base font-semibold text-gray-800 mb-1">Dane do faktury VAT (opcjonalnie)</h2>
+                        <p class="text-sm text-gray-500 mb-4">Uzupełnij dane firmy, aby automatycznie podpowiadały się podczas składania rezerwacji B2B.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="profile-form-group">
+                                <label for="companyName">Nazwa firmy</label>
+                                <InputText id="companyName" @bind-Value="_model.CompanyName" class="profile-input" placeholder="np. Sport Team Sp. z o.o." />
+                                <ValidationMessage For="() => _model.CompanyName" class="text-red-500 text-sm mt-1" />
+                            </div>
+                            <div class="profile-form-group">
+                                <label for="companyNip">NIP firmy</label>
+                                <InputText id="companyNip" @bind-Value="_model.Nip" class="profile-input" placeholder="526-104-08-28" />
+                                <ValidationMessage For="() => _model.Nip" class="text-red-500 text-sm mt-1" />
+                            </div>
+                        </div>
                     </div>
 
                     <div class="flex justify-end mt-6">
@@ -219,7 +238,9 @@
                 Email = customer.Email,
                 PhoneNumber = customer.PhoneNumber,
                 Address = customer.Address,
-                DocumentNumber = customer.DocumentNumber
+                DocumentNumber = customer.DocumentNumber,
+                CompanyName = customer.CompanyName,
+                Nip = customer.Nip
             };
         }
         finally
@@ -240,13 +261,16 @@
         
         try
         {
+            PolishNipValidator.TryNormalize(_model.Nip, out var normalizedNip);
             var request = new CreateCustomerRequest
             {
                 FullName = _model.FullName.Trim(),
                 Email = _model.Email.Trim(),
                 PhoneNumber = _model.PhoneNumber.Trim(),
                 Address = string.IsNullOrWhiteSpace(_model.Address) ? null : _model.Address.Trim(),
-                DocumentNumber = string.IsNullOrWhiteSpace(_model.DocumentNumber) ? null : _model.DocumentNumber.Trim()
+                DocumentNumber = string.IsNullOrWhiteSpace(_model.DocumentNumber) ? null : _model.DocumentNumber.Trim(),
+                CompanyName = string.IsNullOrWhiteSpace(_model.CompanyName) ? null : _model.CompanyName.Trim(),
+                Nip = normalizedNip
             };
 
             var updated = await Api.UpdateCustomerAsync(_customerId.Value, request);
@@ -297,5 +321,12 @@
 
         [StringLength(50, ErrorMessage = "Numer dokumentu może mieć maksymalnie {1} znaków.")]
         public string? DocumentNumber { get; set; }
+
+        [StringLength(200, ErrorMessage = "Nazwa firmy może mieć maksymalnie {1} znaków.")]
+        public string? CompanyName { get; set; }
+
+        [ValidPolishNip]
+        [StringLength(20, ErrorMessage = "NIP może mieć maksymalnie {1} znaków.")]
+        public string? Nip { get; set; }
     }
 }

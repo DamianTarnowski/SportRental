@@ -339,6 +339,8 @@ public class ApiService : IApiService
                 payload.PhoneNumber,
                 payload.Address,
                 payload.DocumentNumber,
+                payload.CompanyName,
+                payload.Nip,
                 payload.Notes
             });
             if (!response.IsSuccessStatusCode)

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using SportRental.Shared.Validation;
 
 namespace SportRental.Shared.Models
 {
@@ -23,6 +24,13 @@ namespace SportRental.Shared.Models
         
         [StringLength(50, ErrorMessage = "Numer dokumentu może mieć maksymalnie {1} znaków.")]
         public string? DocumentNumber { get; set; }
+
+        [StringLength(200, ErrorMessage = "Nazwa firmy może mieć maksymalnie {1} znaków.")]
+        public string? CompanyName { get; set; }
+
+        [ValidPolishNip]
+        [StringLength(20, ErrorMessage = "NIP może mieć maksymalnie {1} znaków.")]
+        public string? Nip { get; set; }
         
         public string? Notes { get; set; }
     }
@@ -46,6 +54,13 @@ namespace SportRental.Shared.Models
         
         [StringLength(50, ErrorMessage = "Numer dokumentu może mieć maksymalnie {1} znaków.")]
         public string? DocumentNumber { get; set; }
+
+        [StringLength(200, ErrorMessage = "Nazwa firmy może mieć maksymalnie {1} znaków.")]
+        public string? CompanyName { get; set; }
+
+        [ValidPolishNip]
+        [StringLength(20, ErrorMessage = "NIP może mieć maksymalnie {1} znaków.")]
+        public string? Nip { get; set; }
         
         public string? Notes { get; set; }
     }

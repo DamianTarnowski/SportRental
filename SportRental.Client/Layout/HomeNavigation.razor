@@ -31,12 +31,12 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 5.25h16.5M3.75 12h16.5m-16.5 6.75h16.5" />
             </svg>
         </button>
-        <a class="text-2xl font-semibold flex items-center gap-2 @(scrolledLight ? "text-gray-900" : "text-white")" href="home">
+        <a class="text-2xl font-semibold flex items-center gap-2 @(scrolledLight ? "text-gray-900" : "text-white")" href="home" aria-label="RentSpot — Strona główna">
             <svg viewBox="0 0 100 100" width="28" height="28" aria-hidden="true">
                 <circle cx="50" cy="50" r="48" fill="#C83645" />
                 <text x="50" y="72" font-family="Inter, system-ui, sans-serif" font-size="64" font-weight="900" text-anchor="middle" fill="#FFFFFF">R</text>
             </svg>
-            <span>RentSpot<span style="@(scrolledLight ? "color:#C83645" : "color:#FA8186")">.</span></span>
+            <span class="hidden sm:inline">RentSpot<span style="@(scrolledLight ? "color:#C83645" : "color:#FA8186")">.</span></span>
         </a>
         <div class="ml-auto flex items-center gap-2">
             <!-- Navigation links (desktop) -->
@@ -104,7 +104,7 @@
                     <a href="login" aria-label="Zaloguj" class="inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-full text-sm font-medium transition-colors @(scrolledLight ? "text-gray-700 hover:bg-gray-100 border border-gray-300" : "text-white border border-white/30 hover:bg-white/10")">
                         <Icon Name="login" Size="16" /> <span class="hidden sm:inline">Zaloguj</span>
                     </a>
-                    <a href="register" aria-label="Zarejestruj się" class="inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-full text-sm font-semibold transition-all shadow-lg @(scrolledLight ? "text-white hover:opacity-90" : "bg-white hover:bg-gray-100")" style="@(scrolledLight ? "background:#C83645" : "color:#1B2350")">
+                    <a href="register" aria-label="Zarejestruj się" class="sr-home-register-cta @(scrolledLight ? "sr-home-register-cta--coral" : "sr-home-register-cta--light") inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-full text-sm font-semibold transition-all shadow-lg @(scrolledLight ? "text-white hover:opacity-90" : "bg-white hover:bg-gray-100")" style="@(scrolledLight ? "background:#C83645;color:#FFFFFF" : "background:#FFFFFF;color:#1B2350")">
                         <Icon Name="register" Size="16" /> <span class="hidden sm:inline">Zarejestruj się</span>
                     </a>
                 </div>

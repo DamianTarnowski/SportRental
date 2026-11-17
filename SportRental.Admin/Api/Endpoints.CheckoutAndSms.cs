@@ -377,7 +377,9 @@ namespace SportRental.Admin.Api
                             Email = customer.Email,
                             PhoneNumber = customer.PhoneNumber,
                             Address = customer.Address,
-                            DocumentNumber = customer.DocumentNumber
+                            DocumentNumber = customer.DocumentNumber,
+                            CompanyName = customer.CompanyName,
+                            Nip = customer.Nip
                         },
                         // Pola globalne są zachowane dla odczytu starszych payloadów;
                         // docelowym źródłem są terminy wewnątrz każdej grupy tenant-a.

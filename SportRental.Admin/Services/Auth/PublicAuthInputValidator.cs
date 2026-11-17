@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using SportRental.Shared.Validation;
 
 namespace SportRental.Admin.Services.Auth;
 
@@ -14,6 +15,7 @@ public static class PublicAuthInputValidator
     public const int MaxPhoneNumberLength = 32;
     public const int MaxAddressLength = 300;
     public const int MaxDocumentNumberLength = 64;
+    public const int MaxCompanyNameLength = 200;
     public const int MaxNotesLength = 1_000;
 
     private static readonly EmailAddressAttribute EmailAddress = new();
@@ -53,7 +55,9 @@ public static class PublicAuthInputValidator
         string? phoneNumber,
         string? address,
         string? documentNumber,
-        string? notes)
+        string? notes,
+        string? companyName = null,
+        string? nip = null)
     {
         var emailError = ValidateEmail(email);
         if (emailError is not null)
@@ -63,7 +67,7 @@ public static class PublicAuthInputValidator
         if (nameError is not null)
             return nameError;
 
-        return ValidateOptionalFields(phoneNumber, address, documentNumber, notes);
+        return ValidateOptionalFields(phoneNumber, address, documentNumber, notes, companyName, nip);
     }
 
     public static bool TryNormalizeEmail(string? email, out string normalizedEmail)
@@ -92,7 +96,9 @@ public static class PublicAuthInputValidator
         string? phoneNumber,
         string? address,
         string? documentNumber,
-        string? notes)
+        string? notes,
+        string? companyName = null,
+        string? nip = null)
     {
         if (!string.IsNullOrWhiteSpace(phoneNumber) && !IsValidPhoneNumber(phoneNumber))
             return "Podaj poprawny numer telefonu.";
@@ -102,6 +108,12 @@ public static class PublicAuthInputValidator
 
         if (!IsValidOptionalText(documentNumber, MaxDocumentNumberLength, allowLineBreaks: false))
             return $"Numer dokumentu może mieć maksymalnie {MaxDocumentNumberLength} znaki.";
+
+        if (!IsValidOptionalText(companyName, MaxCompanyNameLength, allowLineBreaks: false))
+            return $"Nazwa firmy może mieć maksymalnie {MaxCompanyNameLength} znaków.";
+
+        if (!string.IsNullOrWhiteSpace(nip) && !PolishNipValidator.TryNormalize(nip, out _))
+            return "Podaj poprawny 10-cyfrowy numer NIP firmy.";
 
         if (!IsValidOptionalText(notes, MaxNotesLength, allowLineBreaks: true))
             return $"Uwagi mogą mieć maksymalnie {MaxNotesLength} znaków.";
