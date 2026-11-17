@@ -21,7 +21,9 @@
     </div>
     
     <div style="flex: 1 1 auto; min-width: 0;">
-        <MudTextField @bind-Value="_phoneNumber"
+        <MudTextField T="string"
+                      Value="@_phoneNumber"
+                      ValueChanged="OnPhoneNumberChanged"
                       Label="@Label"
                       Placeholder="@GetPlaceholder()"
                       Variant="@Variant"
@@ -30,9 +32,7 @@
                       AdornmentIcon="@Icons.Material.Filled.Phone"
                       Error="@_hasError"
                       ErrorText="@_errorMessage"
-                      DebounceInterval="500"
-                      OnDebounceIntervalElapsed="ValidateAndNotify"
-                      Immediate="false" />
+                      Immediate="true" />
     </div>
 </MudStack>
 
@@ -108,6 +108,12 @@
     private async Task OnCountryChanged(CountryCode newCountry)
     {
         _selectedCountry = newCountry;
+        await ValidateAndNotify();
+    }
+
+    private async Task OnPhoneNumberChanged(string? newPhone)
+    {
+        _phoneNumber = newPhone ?? string.Empty;
         await ValidateAndNotify();
     }
 

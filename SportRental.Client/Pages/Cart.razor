@@ -29,7 +29,14 @@
             </div>
         </div>
 
-        @if (_cart.Items.Count == 0)
+        @if (IsStaticPrerender() && _cart.Items.Count == 0)
+        {
+            <div class="cart-mobile-empty">
+                <div class="w-10 h-10 border-4 rounded-full animate-spin mx-auto mb-3" style="border-color: rgba(200,54,69,0.2); border-top-color: #C83645;"></div>
+                <p>Ładowanie koszyka...</p>
+            </div>
+        }
+        else if (_cart.Items.Count == 0)
         {
             <div class="cart-mobile-empty">
                 <span class="empty-icon"><Icon Name="cart" Size="44" /></span>
@@ -212,7 +219,14 @@ else
             <p>Sprawdź wybrane produkty przed wypożyczeniem</p>
         </div>
 
-        @if (_cart.Items.Count == 0)
+        @if (IsStaticPrerender() && _cart.Items.Count == 0)
+        {
+            <div class="cart-empty">
+                <div class="w-12 h-12 border-4 rounded-full animate-spin mx-auto mb-4" style="border-color: rgba(200,54,69,0.2); border-top-color: #C83645;"></div>
+                <p>Ładowanie koszyka...</p>
+            </div>
+        }
+        else if (_cart.Items.Count == 0)
         {
             <!-- Empty Cart -->
             <div class="cart-empty">
@@ -460,6 +474,18 @@ else
         _cart = CartService.GetCart();
         CartService.CartChanged += OnCartChanged;
         StartRefreshLoop();
+    }
+
+    private bool IsStaticPrerender()
+    {
+        try
+        {
+            return !RendererInfo.IsInteractive;
+        }
+        catch
+        {
+            return false;
+        }
     }
     
     protected override async Task OnAfterRenderAsync(bool firstRender)

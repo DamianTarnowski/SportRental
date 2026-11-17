@@ -37,6 +37,8 @@
                            Style="max-width: 180px;" />
             <MudTextField @bind-Value="_search" Label="Klient / # umowy"
                           Placeholder="Klient / # umowy"
+                          Immediate="true"
+                          Clearable="true"
                           Variant="Variant.Outlined" Margin="Margin.Dense"
                           Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                           Style="max-width: 280px;" />
@@ -74,16 +76,16 @@
                     <MudTd DataLabel="Numer" Style="font-weight: 600;">UM/@row.CreatedAtLocal.Year/@row.SequenceShort</MudTd>
                     <MudTd DataLabel="Klient">@row.CustomerName</MudTd>
                     <MudTd DataLabel="Data utworzenia">@row.CreatedAtLocal.ToString("dd.MM.yyyy")</MudTd>
-                    <MudTd DataLabel="Wynajem">
+                    <MudTd DataLabel="Wynajem" Style="white-space: nowrap;">
                         @row.StartLocal.ToString("dd.MM") – @row.EndLocal.ToString("dd.MM.yyyy")
                     </MudTd>
-                    <MudTd DataLabel="Kwota">@row.Amount.Pln()</MudTd>
+                    <MudTd DataLabel="Kwota" Style="white-space: nowrap;">@row.Amount.Pln()</MudTd>
                     <MudTd DataLabel="Status">
                         <MudChip T="string" Size="Size.Small" Color="@row.StatusColor" Variant="Variant.Filled">
                             @row.StatusText
                         </MudChip>
                     </MudTd>
-                    <MudTd DataLabel="Akcje" Style="text-align: right;">
+                    <MudTd DataLabel="Akcje" Style="text-align: right; white-space: nowrap;">
                         <MudTooltip Text="Otwórz / pobierz PDF">
                             <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Color="Color.Primary"
                                            OnClick="() => OpenPdf(row)" title="Otwórz / pobierz PDF" aria-label="Otwórz / pobierz PDF"

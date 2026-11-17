@@ -122,7 +122,9 @@ builder.Services.Configure<Microsoft.AspNetCore.SignalR.HubOptions>(options =>
 });
 
 builder.Services.AddMudServices(cfg => cfg.PopoverOptions.ThrowOnDuplicateProvider = false);
+MudExtensions.Services.ExtensionServiceCollectionExtensions.AddMudExtensions(builder.Services);
 SportRental.Shared.Localization.PolishMudLocalizationExtensions.AddPolishMudLocalization(builder.Services);
+builder.Services.AddLocalization();
 builder.Services.AddControllers();
 
 // Configure CORS for WASM Client
@@ -528,7 +530,10 @@ builder.Services.AddAuthentication()
         {
             OnMessageReceived = ctx =>
             {
-                if (string.IsNullOrEmpty(ctx.Token) &&
+                var hasBearerHeader = ctx.Request.Headers.Authorization.Any(
+                    h => h is not null && h.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase));
+                if (!hasBearerHeader &&
+                    string.IsNullOrEmpty(ctx.Token) &&
                     ctx.Request.Cookies.TryGetValue(SportRental.Admin.Api.Endpoints.AccessTokenCookieName, out var cookieToken) &&
                     !string.IsNullOrWhiteSpace(cookieToken))
                 {
@@ -797,6 +802,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors(); // Enable CORS before authentication
+app.UseRequestLocalization("pl-PL");
 app.UseAuthentication();
 // Rate limiter jest po Authentication, aby polityka `session` mogła partycjonować
 // żądania po NameIdentifier zamiast wrzucać wszystkich użytkowników do jednego IP.

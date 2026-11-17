@@ -14,6 +14,8 @@
     <PackageReference Include="Azure.Storage.Blobs" />
     <PackageReference Include="BarcodeLib" />
     <PackageReference Include="Blazored.LocalStorage" />
+    <PackageReference Include="CodeBeam.MudBlazor.Extensions" />
+    <PackageReference Include="Heron.MudCalendar" />
     <PackageReference Include="MailKit" />
     <PackageReference Include="Markdig" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" />

@@ -152,14 +152,16 @@
                 </MudGrid>
 
                 <MudStack Row="true" Justify="Justify.FlexEnd" AlignItems="AlignItems.Center" Class="mt-4">
-                    <MudButton Variant="Variant.Filled"
-                               Color="Color.Primary"
-                               StartIcon="@Icons.Material.Filled.Save"
-                               OnClick="SaveTenantGovernanceAsync"
-                               Disabled="@_isSavingTenant"
-                               data-testid="save-tenant-ai-governance">
-                        @(_isSavingTenant ? "Zapisuję…" : "Zapisz politykę i budżet wypożyczalni")
-                    </MudButton>
+                    <MudLoadingButton Variant="Variant.Filled"
+                                      Color="Color.Primary"
+                                      StartIcon="@Icons.Material.Filled.Save"
+                                      Loading="@_isSavingTenant"
+                                      Disabled="@_isSavingTenant"
+                                      OnClick="SaveTenantGovernanceAsync"
+                                      data-testid="save-tenant-ai-governance">
+                        <LoadingContent>Zapisuję…</LoadingContent>
+                        <ChildContent>Zapisz politykę i budżet wypożyczalni</ChildContent>
+                    </MudLoadingButton>
                 </MudStack>
             </MudPaper>
 

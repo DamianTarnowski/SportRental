@@ -30,7 +30,7 @@
                     }
                     else
                     {
-                        <text>@_reviews.Count @(_reviews.Count == 1 ? "opinia" : "opinii") · średnia @_reviews.Average(r => r.AverageScore).ToString("0.0")/10</text>
+                        <text>@_reviews.Count @(_reviews.Count == 1 ? "opinia" : "opinii") · średnia @_reviews.Average(r => r.AverageScore).ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("pl-PL"))/10</text>
                     }
                 </MudText>
             </div>
@@ -43,7 +43,7 @@
             <MudItem xs="12" sm="4">
                 <MudPaper Elevation="0" Outlined="true" Class="pa-3 text-center" Style="border-radius: 12px;">
                     <MudText Typo="Typo.caption" Color="Color.Secondary">Średnia ocena</MudText>
-                    <MudText Typo="Typo.h3" Style="font-weight: 700; color: var(--mud-palette-success);">@_reviews.Average(r => r.AverageScore).ToString("0.0")/10</MudText>
+                    <MudText Typo="Typo.h3" Style="font-weight: 700; color: var(--mud-palette-success);">@_reviews.Average(r => r.AverageScore).ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("pl-PL"))/10</MudText>
                     <MudText Typo="Typo.caption" Color="Color.Secondary">@_reviews.Count opinii</MudText>
                 </MudPaper>
             </MudItem>
@@ -65,6 +65,8 @@
             <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
                 <MudSwitch T="bool" @bind-Value="_showHidden" Color="Color.Warning" Label="Pokaż ukryte" />
                 <MudTextField @bind-Value="_search" Placeholder="Szukaj (imię, komentarz)..."
+                              Immediate="true"
+                              Clearable="true"
                               Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                               Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 240px;" />
             </MudStack>

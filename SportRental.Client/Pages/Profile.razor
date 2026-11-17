@@ -182,9 +182,19 @@
         await LoadProfileAsync();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _model is null)
+        {
+            await LoadProfileAsync();
+            StateHasChanged();
+        }
+    }
+
     private async Task LoadProfileAsync()
     {
         _loading = true;
+        var keepLoadingUntilHydrated = false;
         try
         {
             CustomerDto? customer = null;
@@ -228,6 +238,10 @@
             {
                 _customerId = null;
                 _model = null;
+                if (user.Identity?.IsAuthenticated == true && IsStaticPrerender())
+                {
+                    keepLoadingUntilHydrated = true;
+                }
                 return;
             }
 
@@ -245,7 +259,19 @@
         }
         finally
         {
-            _loading = false;
+            _loading = keepLoadingUntilHydrated;
+        }
+    }
+
+    private bool IsStaticPrerender()
+    {
+        try
+        {
+            return !RendererInfo.IsInteractive;
+        }
+        catch
+        {
+            return false;
         }
     }
 

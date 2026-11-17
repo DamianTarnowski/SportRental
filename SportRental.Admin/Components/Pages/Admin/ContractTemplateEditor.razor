@@ -40,17 +40,20 @@
                                       Label="Treść warunków umowy"
                                       Variant="Variant.Outlined"
                                       Class="rounded-lg"
-                                      Style="font-family: 'Consolas', 'Monaco', monospace; font-size: 14px;" />
+                                      Style="font-family: 'IBM Plex Mono', 'Consolas', monospace; font-size: 14px;" />
 
                         <MudStack Row="true" Spacing="2" Class="mt-2 flex-wrap">
-                            <MudButton Variant="Variant.Filled"
-                                       Color="Color.Primary"
-                                       StartIcon="@Icons.Material.Filled.Save"
-                                       OnClick="Save"
-                                       Size="Size.Large"
-                                       Class="px-6">
-                                Zapisz szablon
-                            </MudButton>
+                            <MudLoadingButton Variant="Variant.Filled"
+                                              Color="Color.Primary"
+                                              StartIcon="@Icons.Material.Filled.Save"
+                                              Loading="@_isSavingTemplate"
+                                              Disabled="@_isSavingTemplate"
+                                              OnClick="Save"
+                                              Size="Size.Large"
+                                              Class="px-6">
+                                <LoadingContent>Zapisuję…</LoadingContent>
+                                <ChildContent>Zapisz szablon</ChildContent>
+                            </MudLoadingButton>
                             <MudButton Variant="Variant.Outlined"
                                        Color="Color.Warning"
                                        StartIcon="@Icons.Material.Filled.Refresh"
@@ -141,6 +144,8 @@
     private readonly Dictionary<string, string> availableVariables = new()
     {
         { "{{CustomerName}}", "Imię i nazwisko klienta" },
+        { "{{CustomerCompanyName}}", "Nazwa firmy klienta (B2B)" },
+        { "{{CustomerNIP}}", "NIP firmy klienta (B2B)" },
         { "{{CustomerDocument}}", "Numer dokumentu klienta" },
         { "{{CustomerPhone}}", "Telefon klienta" },
         { "{{CustomerEmail}}", "Email klienta" },
@@ -181,29 +186,40 @@
         content = tpl == null ? DefaultTemplate() : tpl.Content;
     }
 
+    private bool _isSavingTemplate;
+
     private async Task Save()
     {
+        if (_isSavingTemplate) return;
         if (TenantId == Guid.Empty)
         {
             Snackbar.Add("Brak kontekstu wypożyczalni.", MudBlazor.Severity.Warning);
             return;
         }
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.RequireTenant(TenantId);
-        var tpl = await db.ContractTemplates.FirstOrDefaultAsync(ct => ct.TenantId == TenantId);
-        if (tpl == null)
+        _isSavingTemplate = true;
+        try
         {
-            tpl = new ContractTemplate { Id = Guid.NewGuid(), TenantId = TenantId, Content = content };
-            await db.ContractTemplates.AddAsync(tpl);
+            await using var db = await DbFactory.CreateDbContextAsync();
+            db.RequireTenant(TenantId);
+            var tpl = await db.ContractTemplates.FirstOrDefaultAsync(ct => ct.TenantId == TenantId);
+            if (tpl == null)
+            {
+                tpl = new ContractTemplate { Id = Guid.NewGuid(), TenantId = TenantId, Content = content };
+                await db.ContractTemplates.AddAsync(tpl);
+            }
+            else
+            {
+                tpl.Content = content;
+                tpl.UpdatedAtUtc = DateTime.UtcNow;
+                db.ContractTemplates.Update(tpl);
+            }
+            await db.SaveChangesAsync();
+            Snackbar.Add("Szablon został zapisany", MudBlazor.Severity.Success);
         }
-        else
+        finally
         {
-            tpl.Content = content;
-            tpl.UpdatedAtUtc = DateTime.UtcNow;
-            db.ContractTemplates.Update(tpl);
+            _isSavingTemplate = false;
         }
-        await db.SaveChangesAsync();
-        Snackbar.Add("Szablon został zapisany", MudBlazor.Severity.Success);
     }
 
     private void ResetDefault()

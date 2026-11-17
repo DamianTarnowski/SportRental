@@ -238,8 +238,9 @@
                 <MudIcon Icon="@Icons.Material.Filled.TrendingUp" Color="Color.Primary" Size="Size.Large" Class="mr-3" />
                 <MudText Typo="Typo.h6" Style="font-weight: 600;">Wynajmy w ostatnich 7 dniach</MudText>
             </div>
-            <MudChart ChartType="MudBlazor.ChartType.Line"
-                      XAxisLabels="@weekLabels"
+            <MudChart T="double"
+                      ChartType="MudBlazor.ChartType.Line"
+                      ChartLabels="@weekLabels"
                       ChartSeries="@weekData"
                       Width="100%"
                       Height="280px"
@@ -648,11 +649,15 @@
     private List<ActiveVm> activeNow = new();
     private string tenantName = "RentSpot";
     private string[] weekLabels = Array.Empty<string>();
-    private List<MudBlazor.ChartSeries> weekData = new();
-    private ChartOptions chartOptions = new()
+    private List<MudBlazor.ChartSeries<double>> weekData = new();
+    private LineChartOptions chartOptions = new()
     {
         LineStrokeWidth = 3,
-        ChartPalette = new[] { "#2F3C7E", "#E04850" }
+        ShowDataMarkers = true,
+        ShowToolTips = true,
+        ClampToZero = true,
+        YAxisRequireZeroPoint = true,
+        ChartPalette = new[] { "#C83645", "#2F3C7E" }
     };
 
     protected override async Task OnInitializedAsync()
@@ -742,9 +747,9 @@
             values.Add(countsByLocalDay.GetValueOrDefault(localDay, 0));
         }
         weekLabels = labels.ToArray();
-        weekData = new List<MudBlazor.ChartSeries>
+        weekData = new List<MudBlazor.ChartSeries<double>>
         {
-            new MudBlazor.ChartSeries { Name = "Wynajmy", Data = values.ToArray() }
+            new MudBlazor.ChartSeries<double> { Name = "Wynajmy", Data = values.ToArray() }
         };
 
         activeNow = actives.Select(a =>

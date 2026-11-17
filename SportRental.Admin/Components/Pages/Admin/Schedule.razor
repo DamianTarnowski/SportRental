@@ -174,6 +174,13 @@ else
                                StartIcon="@Icons.Material.Filled.CalendarMonth">
                         Miesiąc
                     </MudButton>
+                    <MudButton OnClick="@(() => SetView(ViewMode.Planner))"
+                               Color="@(_view == ViewMode.Planner ? Color.Primary : Color.Default)"
+                               Variant="@(_view == ViewMode.Planner ? Variant.Filled : Variant.Outlined)"
+                               StartIcon="@MaterialSymbols.Rounded.CalendarViewMonth"
+                               data-testid="schedule-view-planner">
+                        Planer
+                    </MudButton>
                 </MudStack>
                 <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" title="Poprzedni okres" aria-label="Poprzedni okres" OnClick="@(() => ShiftRange(-1))" />
                 <MudButton Variant="Variant.Text" OnClick="SetToday">Dzisiaj</MudButton>
@@ -299,7 +306,39 @@ else
         }
 
         <!-- Calendar Grid -->
-        @if (_view == ViewMode.Month && range.Start.HasValue)
+        @if (_view == ViewMode.Planner)
+        {
+            <MudPaper Elevation="0" Outlined="true" Class="pa-3 rs-planner-card" Style="border-radius: 16px;" data-testid="schedule-planner-surface">
+                <MudCalendar T="RentalCalendarItem"
+                             Items="_calendarItems"
+                             CurrentDay="@_plannerDay"
+                             CurrentDayChanged="OnPlannerDayChanged"
+                             DateRangeChanged="OnPlannerDateRangeChanged"
+                             Culture="@PlCulture"
+                             Use24HourClock="true"
+                             FirstDayOfWeek="DayOfWeek.Monday"
+                             ShowWorkWeek="false"
+                             HighlightToday="true"
+                             Color="Color.Primary"
+                             ButtonVariant="Variant.Outlined"
+                             Elevation="0"
+                             Outlined="false"
+                             MonthCellMinHeight="96"
+                             CellClicked="OnDayClick"
+                             MoreClicked="OnDayClick"
+                             ItemClicked="OnCalendarItemClicked">
+                    <CellTemplate Context="calItem">
+                        <div class="rs-cal-event rs-schedule-day-has-events"
+                             title="@($"{calItem.CustomerName} — {calItem.ItemsSummary} ({calItem.Start:dd.MM HH:mm} – {calItem.End:dd.MM HH:mm})")">
+                            <MudIcon Icon="@TrustIcon(calItem.CustomerTrustLevel)" Size="Size.Small" Class="rs-cal-event-icon" aria-hidden="true" />
+                            <span class="rs-cal-event-time">@calItem.Start.ToString("HH:mm")</span>
+                            <span class="rs-cal-event-title">@calItem.CustomerName (@calItem.ItemsSummary)</span>
+                        </div>
+                    </CellTemplate>
+                </MudCalendar>
+            </MudPaper>
+        }
+        else if (_view == ViewMode.Month && range.Start.HasValue)
         {
             @* Month view — 7×N grid z heat-map intensity per dzień (Maciej: „widać obłożenie dnia") *@
             var monthStart = new DateTime(range.Start.Value.Year, range.Start.Value.Month, 1);
@@ -491,6 +530,53 @@ else
     }
     [data-theme="dark"] .rs-month-dow,
     .mud-theme-dark .rs-month-dow { color: rgba(232,235,245,0.65); }
+
+    /* Heron.MudCalendar Planer — spójna paleta RentSpot DS v2 + kontrast WCAG AA w Light i Dark Mode */
+    .rs-planner-card {
+        background: var(--mud-palette-surface);
+    }
+    .rs-cal-event {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        width: 100%;
+        padding: 3px 6px;
+        border-radius: 6px;
+        background: #1B2350;
+        color: #FFFFFF;
+        font-size: 0.75rem;
+        line-height: 1.25;
+        overflow: hidden;
+        cursor: pointer;
+    }
+    .rs-cal-event:hover {
+        background: #C83645;
+    }
+    .rs-cal-event .rs-cal-event-icon {
+        font-size: 0.9rem !important;
+        color: #FFFFFF !important;
+        flex-shrink: 0;
+    }
+    .rs-cal-event-time {
+        font-weight: 700;
+        flex-shrink: 0;
+    }
+    .rs-cal-event-title {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    [data-theme="dark"] .rs-cal-event,
+    .mud-theme-dark .rs-cal-event {
+        background: #2F3C7E;
+        color: #F8FAFC;
+        border: 1px solid rgba(255,255,255,0.16);
+    }
+    [data-theme="dark"] .rs-cal-event:hover,
+    .mud-theme-dark .rs-cal-event:hover {
+        background: #E04850;
+        color: #FFFFFF;
+    }
 </style>
 
 @code {
@@ -507,32 +593,62 @@ else
 
     // ==================== DATA ====================
     private MudBlazor.DateRange range = new(PolishTimeZone.Today, PolishTimeZone.Today.AddDays(7));
+    private DateTime _plannerDay = PolishTimeZone.Today;
     private Dictionary<DateTime, List<ItemVm>> grouped = new();
+    private List<RentalCalendarItem> _calendarItems = new();
     private ViewMode _view = ViewMode.Week;
 
-    private enum ViewMode { Day, Week, Month }
+    private enum ViewMode { Day, Week, Month, Planner }
 
     private async Task SetView(ViewMode mode)
     {
         _view = mode;
         var today = PolishTimeZone.Today;
+        _plannerDay = today;
         range = mode switch
         {
             ViewMode.Day => new MudBlazor.DateRange(today, today),
             ViewMode.Week => new MudBlazor.DateRange(today, today.AddDays(6)),
             ViewMode.Month => new MudBlazor.DateRange(new DateTime(today.Year, today.Month, 1), new DateTime(today.Year, today.Month, 1).AddMonths(1).AddDays(-1)),
+            ViewMode.Planner => new MudBlazor.DateRange(new DateTime(today.Year, today.Month, 1).AddDays(-7), new DateTime(today.Year, today.Month, 1).AddMonths(1).AddDays(13)),
             _ => range
         };
         await Load();
     }
 
+    private async Task OnPlannerDayChanged(DateTime newDay)
+    {
+        _plannerDay = newDay;
+        if (!range.Start.HasValue || !range.End.HasValue || newDay.Date < range.Start.Value.Date || newDay.Date > range.End.Value.Date)
+        {
+            var monthStart = new DateTime(newDay.Year, newDay.Month, 1);
+            range = new MudBlazor.DateRange(monthStart.AddDays(-7), monthStart.AddMonths(1).AddDays(13));
+            await Load();
+        }
+    }
+
+    private async Task OnPlannerDateRangeChanged(MudBlazor.DateRange newRange)
+    {
+        if (!newRange.Start.HasValue || !newRange.End.HasValue) return;
+        if (range.Start != newRange.Start || range.End != newRange.End)
+        {
+            range = newRange;
+            await Load();
+        }
+    }
+
+    private Task OnCalendarItemClicked(RentalCalendarItem item) => OnDayClick(item.Start.Date);
+
     private async Task ShiftRange(int dir)
     {
         if (!range.Start.HasValue || !range.End.HasValue) return;
-        if (_view == ViewMode.Month)
+        if (_view == ViewMode.Month || _view == ViewMode.Planner)
         {
             var nextMonthStart = new DateTime(range.Start.Value.Year, range.Start.Value.Month, 1).AddMonths(dir);
-            range = new MudBlazor.DateRange(nextMonthStart, nextMonthStart.AddMonths(1).AddDays(-1));
+            _plannerDay = nextMonthStart;
+            range = _view == ViewMode.Planner
+                ? new MudBlazor.DateRange(nextMonthStart.AddDays(-7), nextMonthStart.AddMonths(1).AddDays(13))
+                : new MudBlazor.DateRange(nextMonthStart, nextMonthStart.AddMonths(1).AddDays(-1));
             await Load();
             return;
         }
@@ -731,6 +847,7 @@ else
         if (tid == Guid.Empty)
         {
             grouped = new();
+            _calendarItems = new();
             return;
         }
 
@@ -749,6 +866,7 @@ else
         if (baseQuery.Count == 0)
         {
             grouped = new();
+            _calendarItems = new();
             return;
         }
 
@@ -767,6 +885,7 @@ else
             .ToDictionaryAsync(g => g.Key, g => g.Sum(x => x.Quantity));
 
         var list = new List<ItemVm>();
+        var calList = new List<RentalCalendarItem>(baseQuery.Count);
         foreach (var b in baseQuery)
         {
             var c = customerMap.GetValueOrDefault(b.CustomerId);
@@ -775,6 +894,20 @@ else
             var firstDay = rentalStartLocal.Date < startLocal ? startLocal : rentalStartLocal.Date;
             var lastDay = rentalEndLocal.Date > endLocalDate ? endLocalDate : rentalEndLocal.Date;
             var qty = itemsMap.GetValueOrDefault(b.Id, 0);
+            var customerName = c?.FullName ?? b.CustomerId.ToString();
+            var trustLevel = c?.TrustLevel ?? CustomerTrustLevel.Unverified;
+            var summary = $"{qty} szt.";
+
+            calList.Add(new RentalCalendarItem
+            {
+                RentalId = b.Id,
+                CustomerName = customerName,
+                CustomerTrustLevel = trustLevel,
+                ItemsSummary = summary,
+                Start = rentalStartLocal,
+                End = rentalEndLocal > rentalStartLocal ? rentalEndLocal : rentalStartLocal.AddHours(1),
+                Text = $"{customerName} ({summary})"
+            });
 
             for (var d = firstDay; d <= lastDay; d = d.AddDays(1))
             {
@@ -783,15 +916,17 @@ else
                     RentalId = b.Id,
                     CustomerId = b.CustomerId,
                     Day = d,
-                    CustomerName = c?.FullName ?? b.CustomerId.ToString(),
-                    CustomerTrustLevel = c?.TrustLevel ?? CustomerTrustLevel.Unverified,
+                    CustomerName = customerName,
+                    CustomerTrustLevel = trustLevel,
                     StartLocal = rentalStartLocal,
                     EndLocal = rentalEndLocal,
                     ItemQuantity = qty,
-                    ItemsSummary = $"{qty} szt."
+                    ItemsSummary = summary
                 });
             }
         }
+
+        _calendarItems = calList.OrderBy(x => x.Start).ToList();
 
         grouped = list
             .OrderBy(x => x.Day)
@@ -871,6 +1006,14 @@ else
         public DateTime StartLocal { get; set; }
         public DateTime EndLocal { get; set; }
         public int ItemQuantity { get; set; }
+        public string ItemsSummary { get; set; } = string.Empty;
+    }
+
+    private sealed class RentalCalendarItem : Heron.MudCalendar.CalendarItem
+    {
+        public Guid RentalId { get; set; }
+        public string CustomerName { get; set; } = string.Empty;
+        public CustomerTrustLevel CustomerTrustLevel { get; set; } = CustomerTrustLevel.Unverified;
         public string ItemsSummary { get; set; } = string.Empty;
     }
 }

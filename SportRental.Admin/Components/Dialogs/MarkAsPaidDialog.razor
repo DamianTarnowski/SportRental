@@ -10,7 +10,7 @@
             </MudText>
 
             <MudText Typo="Typo.body2" Color="Color.Default">
-                Kwota: <strong>@Rental.TotalAmount.ToString("0.00") zł</strong> · Wynajem #@Rental.Id.ToString()[..8].ToUpper()
+                Kwota: <strong>@Rental.TotalAmount.Pln()</strong> · Wynajem #@Rental.Id.ToString()[..8].ToUpperInvariant()
             </MudText>
 
             <MudRadioGroup T="string" @bind-Value="_method">

@@ -49,7 +49,7 @@
         }
 
         @* Taby mobilne *@
-        <MudTabs @bind-ActivePanelIndex="_activeTabIndex" MinimumTabWidth="80px" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-2" Style="border-radius: 12px;" Class="rs-handling-tabs rs-handling-tabs-mobile">
+        <MudTabs @bind-ActivePanelIndex="_activeTabIndex" MinimumTabWidth="80px" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-2" Style="border-radius: 12px;" Class="rs-handling-tabs rs-handling-tabs-mobile">
             <MudTabPanel Text="Wydanie" Icon="@Icons.Material.Filled.Output" BadgeData="@_toIssueCount" BadgeColor="Color.Warning">
                 @if (_toIssueRentals == null)
                 {
@@ -225,7 +225,7 @@ else
             </MudAlert>
         }
 
-        <MudTabs @bind-ActivePanelIndex="_activeTabIndex" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-6" Style="border-radius: 12px;" Class="rs-handling-tabs">
+        <MudTabs @bind-ActivePanelIndex="_activeTabIndex" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-6" Style="border-radius: 12px;" Class="rs-handling-tabs">
             <MudTabPanel Text="Do wydania" Icon="@Icons.Material.Filled.Output" BadgeData="@_toIssueCount" BadgeColor="Color.Warning">
                 <MudText Typo="Typo.h6" Class="mb-4">
                     <MudIcon Icon="@Icons.Material.Filled.Output" Class="mr-2" />

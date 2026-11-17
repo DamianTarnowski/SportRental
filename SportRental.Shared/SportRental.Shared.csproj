@@ -12,6 +12,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
     <PackageReference Include="MudBlazor" />
+    <PackageReference Include="MudBlazor.FontIcons.MaterialSymbols" />
+    <PackageReference Include="MudBlazor.Translations" />
     <PackageReference Include="libphonenumber-csharp" />
   </ItemGroup>
 

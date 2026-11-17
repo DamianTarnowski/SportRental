@@ -26,13 +26,13 @@
                     <MudItem xs="6" sm="3">
                         <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                             <MudText Typo="Typo.caption" Color="Color.Secondary">Nowi (ostatnie 30 dni)</MudText>
-                            <MudText Typo="Typo.h5" Style="font-weight: 700; color: var(--coral-600, #C83645);">@_stats.NewLast30Days</MudText>
+                            <MudText Typo="Typo.h5" Color="Color.Primary" Style="font-weight: 700;">@_stats.NewLast30Days</MudText>
                         </MudPaper>
                     </MudItem>
                     <MudItem xs="6" sm="3">
                         <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                             <MudText Typo="Typo.caption" Color="Color.Secondary">Powracający (≥2 wynajmy)</MudText>
-                            <MudText Typo="Typo.h5" Style="font-weight: 700;">@_stats.RepeatCustomers (@_stats.RepeatRatePercent.ToString("0.#")%)</MudText>
+                            <MudText Typo="Typo.h5" Style="font-weight: 700;">@_stats.RepeatCustomers (@_stats.RepeatRatePercent.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("pl-PL"))%)</MudText>
                         </MudPaper>
                     </MudItem>
                     <MudItem xs="6" sm="3">

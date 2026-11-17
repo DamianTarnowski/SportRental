@@ -653,3 +653,16 @@ body:not(.mud-theme-dark):not([data-theme="dark"]) .mud-card.rental-card:not(.ov
     white-space: nowrap;
     border: 0;
 }
+
+/* Dopasowanie długich tytułów banerów (np. Panel SuperAdministratora) na wąskich ekranach 320px–375px */
+@media (max-width: 599px) {
+    .rs-page-banner {
+        padding: 1.15rem !important;
+    }
+    .rs-page-banner h1,
+    .rs-page-banner .mud-typography-h4 {
+        font-size: 1.4rem !important;
+        line-height: 1.25 !important;
+        overflow-wrap: anywhere;
+    }
+}

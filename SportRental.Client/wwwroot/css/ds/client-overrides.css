@@ -1686,3 +1686,37 @@ body.mud-theme-dark {
 .mud-theme-dark .checkout-b2b-invoice-ack {
     color: #F1F5F9;
 }
+
+/* Pastelowe banery statusów w Profile i CheckoutSuccess w Dark Mode */
+[data-theme="dark"] .sr-main .bg-green-50,
+[data-theme="dark"] .sr-main .bg-green-100,
+.mud-theme-dark .sr-main .bg-green-50,
+.mud-theme-dark .sr-main .bg-green-100 {
+    background-color: rgba(5, 150, 105, 0.20) !important;
+    border-color: rgba(110, 231, 183, 0.35) !important;
+    color: #D1FAE5 !important;
+}
+[data-theme="dark"] .sr-main .bg-blue-50,
+.mud-theme-dark .sr-main .bg-blue-50 {
+    background-color: rgba(37, 99, 235, 0.22) !important;
+    border-color: rgba(147, 197, 253, 0.35) !important;
+    color: #DBEAFE !important;
+}
+[data-theme="dark"] .sr-main .bg-yellow-50,
+.mud-theme-dark .sr-main .bg-yellow-50 {
+    background-color: rgba(217, 119, 6, 0.20) !important;
+    border-color: rgba(252, 211, 77, 0.35) !important;
+    color: #FEF3C7 !important;
+}
+
+/* Mobilny nagłówek rozwijanej sekcji produktów w Checkout w Dark Mode (brak białego paska) */
+[data-theme="dark"] .checkout-mobile-section-header,
+.mud-theme-dark .checkout-mobile-section-header {
+    background-color: rgba(255, 255, 255, 0.05) !important;
+    color: #F1F5F9 !important;
+    border-bottom-color: rgba(255, 255, 255, 0.12) !important;
+}
+[data-theme="dark"] .checkout-mobile-section-header .section-toggle,
+.mud-theme-dark .checkout-mobile-section-header .section-toggle {
+    color: #CBD5E1 !important;
+}

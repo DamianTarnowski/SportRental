@@ -680,10 +680,10 @@
       },
       "Microsoft.Extensions.Localization": {
         "type": "Transitive",
-        "resolved": "9.0.1",
-        "contentHash": "UgvX4Yb2T3tEsKT30ktZr0H7kTRPapCgEH0bdTwxiEGSdA39/hAQMvvb+vgHpqmevDU5+puyI9ujRkmmbF946w==",
+        "resolved": "11.0.0",
+        "contentHash": "MX+smARJdqr/vYuVPLnZi7n9jD2liSqh8rf1nFzeCiqhZaOM3Z5K7zpUueY2Xdmu0bQ3I1M9z1hQuyUVq+ByTw==",
         "dependencies": {
-          "Microsoft.Extensions.Localization.Abstractions": "9.0.1"
+          "Microsoft.Extensions.Localization.Abstractions": "11.0.0"
         }
       },
       "Microsoft.Extensions.Localization.Abstractions": {
@@ -1100,12 +1100,14 @@
           "Azure.Storage.Blobs": "[12.25.1, )",
           "BarcodeLib": "[3.0.2, )",
           "Blazored.LocalStorage": "[4.5.0, )",
+          "CodeBeam.MudBlazor.Extensions": "[9.14.0, )",
+          "Heron.MudCalendar": "[4.1.0, )",
           "Kombajn.AI": "[0.1.0-dev.560.gcefe707, )",
           "Kombajn.AspNetCore": "[0.1.0-dev.560.gcefe707, )",
           "Kombajn.Blazor": "[0.1.0-dev.560.gcefe707, )",
           "Kombajn.EntityFrameworkCore": "[0.1.0-dev.560.gcefe707, )",
           "MailKit": "[4.16.0, )",
-          "Markdig": "[0.42.0, )",
+          "Markdig": "[1.6.0, )",
           "Microsoft.AspNetCore.Authentication.Google": "[11.0.0, )",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[11.0.0, )",
           "Microsoft.AspNetCore.Components.WebAssembly.Server": "[11.0.0, )",
@@ -1113,7 +1115,7 @@
           "Microsoft.AspNetCore.SignalR.Client": "[11.0.0, )",
           "Microsoft.Extensions.AI": "[11.0.0, )",
           "Microsoft.Extensions.AI.Abstractions": "[11.0.0, )",
-          "MudBlazor": "[8.15.0, )",
+          "MudBlazor": "[9.14.0, )",
           "QRCoder": "[1.6.0, )",
           "QuestPDF": "[2025.7.2, )",
           "SMSAPI.pl": "[2.2.1, )",
@@ -1144,7 +1146,7 @@
           "Microsoft.AspNetCore.Components.Authorization": "[11.0.0, )",
           "Microsoft.AspNetCore.Components.WebAssembly": "[11.0.0, )",
           "Microsoft.Extensions.Http": "[11.0.0, )",
-          "MudBlazor": "[8.15.0, )",
+          "MudBlazor": "[9.14.0, )",
           "SportRental.Shared": "[1.0.0, )"
         }
       },
@@ -1162,7 +1164,9 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.AspNetCore.Components.Web": "[11.0.0, )",
-          "MudBlazor": "[8.15.0, )",
+          "MudBlazor": "[9.14.0, )",
+          "MudBlazor.FontIcons.MaterialSymbols": "[1.5.0, )",
+          "MudBlazor.Translations": "[3.7.0, )",
           "libphonenumber-csharp": "[8.13.50, )"
         }
       },
@@ -1215,6 +1219,27 @@
         "contentHash": "6nZuJwA7zNIKx83IsObiHXZb09ponJOpCClU3en+hI8ZFvrOKXeOw+H7TegQZQrvdR1n9fkrVkEBQZg8vx6ZTw==",
         "dependencies": {
           "Microsoft.AspNetCore.Components.Web": "8.0.0"
+        }
+      },
+      "CodeBeam.MudBlazor.Extensions": {
+        "type": "CentralTransitive",
+        "requested": "[9.14.0, )",
+        "resolved": "9.14.0",
+        "contentHash": "Xe95ljYZI6NQZejyUIoGn0nl7Fo9kSZRPjGWHPVTUS+pZ0/RBdUq3dmXXfO82VjQ3eCJLqIJwcBrnzCQxjAHUA==",
+        "dependencies": {
+          "MudBlazor": "9.14.0"
+        }
+      },
+      "Heron.MudCalendar": {
+        "type": "CentralTransitive",
+        "requested": "[4.1.0, )",
+        "resolved": "4.1.0",
+        "contentHash": "7820GNpM3Fw9dzIB3G2u9IbIUnDE0ma/UzBrgfMrI5eBf48cstIaGdekytRK56cdMMSpZP0037ezC65joDueRQ==",
+        "dependencies": {
+          "Microsoft.AspNetCore.Components": "10.0.1",
+          "Microsoft.AspNetCore.Components.Web": "10.0.1",
+          "Microsoft.Extensions.Localization": "10.0.1",
+          "MudBlazor": "9.0.0"
         }
       },
       "Kombajn.AI": {
@@ -1276,9 +1301,9 @@
       },
       "Markdig": {
         "type": "CentralTransitive",
-        "requested": "[0.42.0, )",
-        "resolved": "0.42.0",
-        "contentHash": "tINdftVfbTujqfPXrQOSl9/6XCS2Y4Zwz+i7UPBgxRNnDtI1CjyQ5UA/5sKoSOmfECyWkTztY/vbcc/u1DA8nA=="
+        "requested": "[1.6.0, )",
+        "resolved": "1.6.0",
+        "contentHash": "rJEpDfPM8wrfXUgkNejjg2bJN9bciy44uVyRwKUI+92CnSmbaLeJTLPYcCdvgM4RFsKrhs8d2H2hO78yZpMl3g=="
       },
       "Microsoft.AspNetCore.Authentication.Google": {
         "type": "CentralTransitive",
@@ -1422,13 +1447,31 @@
       },
       "MudBlazor": {
         "type": "CentralTransitive",
-        "requested": "[8.15.0, )",
-        "resolved": "8.15.0",
-        "contentHash": "iOJEnQ6tYGQPfPJaUazyC8H6pcczgaMX7vhUzrJPpB0WqEXNozwMfSzoOe2/JZmVWJcUfYZgKBeBU2Z27XY7Sw==",
+        "requested": "[9.14.0, )",
+        "resolved": "9.14.0",
+        "contentHash": "VmMM/u4upqpc0lJoXmo30Zj1d/Zq3BjdS11+q/eB/+p20pV1WXbLS0C17WbV4xqLM1i9Kpco6emt6M4s2R/BUA==",
         "dependencies": {
-          "Microsoft.AspNetCore.Components": "9.0.1",
-          "Microsoft.AspNetCore.Components.Web": "9.0.1",
-          "Microsoft.Extensions.Localization": "9.0.1"
+          "Microsoft.AspNetCore.Components": "11.0.0",
+          "Microsoft.AspNetCore.Components.Web": "11.0.0",
+          "Microsoft.Extensions.Localization": "11.0.0"
+        }
+      },
+      "MudBlazor.FontIcons.MaterialSymbols": {
+        "type": "CentralTransitive",
+        "requested": "[1.5.0, )",
+        "resolved": "1.5.0",
+        "contentHash": "ypkcJ1T3uSCTQdmr/Z7esnIP8BT7piAQt2qNeQMO9j4WYOZX1FmnxuhaTJM5uiXlqUHFgkyU1LPW4HaInVXLgg==",
+        "dependencies": {
+          "Microsoft.AspNetCore.Components.Web": "8.0.29"
+        }
+      },
+      "MudBlazor.Translations": {
+        "type": "CentralTransitive",
+        "requested": "[3.7.0, )",
+        "resolved": "3.7.0",
+        "contentHash": "Bw17raBixG6YBHT5BEA8iNJlSRBs6gznJJWBJZ0PORNbcYN+wy2q6+xDh18a6MrBeyH+hAmnvABtw5VEH2zWYA==",
+        "dependencies": {
+          "MudBlazor": "9.0.0"
         }
       },
       "Npgsql": {

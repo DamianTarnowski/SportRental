@@ -80,11 +80,11 @@
                             <td>
                                 @if (Product.IsActive)
                                 {
-                                    <MudChip T="string" Size="Size.Small" Color="Color.Success">✓ Aktywny</MudChip>
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Icon="@Icons.Material.Filled.CheckCircle">Aktywny</MudChip>
                                 }
                                 else
                                 {
-                                    <MudChip T="string" Size="Size.Small" Color="Color.Error">✗ Nieaktywny</MudChip>
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.Cancel">Nieaktywny</MudChip>
                                 }
                             </td>
                         </tr>
@@ -113,32 +113,34 @@
         }
     </DialogContent>
     <DialogActions>
-        @if (Product != null)
-        {
-            <MudButton Variant="Variant.Text" OnClick="Cancel">Zamknij</MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Success" 
-                       OnClick="() => SelectAction(QrAction.IssueEquipment)"
-                       StartIcon="@Icons.Material.Filled.Output">
-                Wydaj sprzęt
-            </MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Info"
-                       OnClick="() => SelectAction(QrAction.ReturnEquipment)"
-                       StartIcon="@Icons.Material.Filled.Input">
-                Przyjmij zwrot
-            </MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                       OnClick="() => SelectAction(QrAction.ViewDetails)"
-                       StartIcon="@Icons.Material.Filled.Visibility">
-                Szczegóły
-            </MudButton>
-        }
-        else
-        {
-            <MudButton Variant="Variant.Text" OnClick="Cancel">Zamknij</MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ScanAgain">
-                Skanuj ponownie
-            </MudButton>
-        }
+        <div class="d-flex flex-wrap gap-2 justify-end w-100">
+            @if (Product != null)
+            {
+                <MudButton Variant="Variant.Text" OnClick="Cancel">Zamknij</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Success" 
+                           OnClick="() => SelectAction(QrAction.IssueEquipment)"
+                           StartIcon="@Icons.Material.Filled.Output">
+                    Wydaj sprzęt
+                </MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Info"
+                           OnClick="() => SelectAction(QrAction.ReturnEquipment)"
+                           StartIcon="@Icons.Material.Filled.Input">
+                    Przyjmij zwrot
+                </MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                           OnClick="() => SelectAction(QrAction.ViewDetails)"
+                           StartIcon="@Icons.Material.Filled.Visibility">
+                    Szczegóły
+                </MudButton>
+            }
+            else
+            {
+                <MudButton Variant="Variant.Text" OnClick="Cancel">Zamknij</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ScanAgain">
+                    Skanuj ponownie
+                </MudButton>
+            }
+        </div>
     </DialogActions>
 </MudDialog>
 

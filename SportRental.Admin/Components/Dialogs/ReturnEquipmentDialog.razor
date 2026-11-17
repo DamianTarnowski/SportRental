@@ -45,7 +45,7 @@
                     @foreach (var item in Rental.Items)
                     {
                         <div class="d-flex align-center gap-2 pa-1" style="background: var(--mud-palette-background-grey); border-radius: 6px;">
-                            <MudIcon Icon="@Icons.Material.Filled.SportsSoccer" Size="Size.Small" Color="Color.Primary" />
+                            <MudIcon Icon="@SportEquipmentIcons.ForCategoryOrName(item.Product?.Category, item.Product?.Name)" Size="Size.Small" Color="Color.Primary" />
                             <MudText Typo="Typo.body2">@(item.Product?.Name ?? "Produkt")</MudText>
                             <MudChip T="string" Size="Size.Small" Color="Color.Primary">×@item.Quantity</MudChip>
                         </div>

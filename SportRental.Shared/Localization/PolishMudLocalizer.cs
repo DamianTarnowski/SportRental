@@ -4,14 +4,18 @@ using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using MudBlazor;
 using MudBlazor.Services;
+using MudBlazor.Translations;
 
 namespace SportRental.Shared.Localization;
 
 /// <summary>
-/// Polska lokalizacja komunikatów, paginacji, filtrów i etykiet dostępności komponentów MudBlazor.
+/// Polska lokalizacja komunikatów, paginacji, filtrów i etykiet dostępności komponentów MudBlazor 9
+/// (własne dopracowane etykiety RentSpot + pełny zasób <see cref="LanguageResource"/> pl-PL z MudBlazor.Translations).
 /// </summary>
 public sealed class PolishMudLocalizer : MudLocalizer
 {
+    private static readonly CultureInfo PolishCulture = CultureInfo.GetCultureInfo("pl-PL");
+
     private static readonly Dictionary<string, string> Translations = new(StringComparer.Ordinal)
     {
         ["Converter_ConversionError"] = "Błąd konwersji: {0}",
@@ -85,6 +89,7 @@ public sealed class PolishMudLocalizer : MudLocalizer
         ["MudDataGrid_Loading"] = "Ładowanie...",
         ["MudDataGrid_MoveDown"] = "Przesuń w dół",
         ["MudDataGrid_MoveUp"] = "Przesuń w górę",
+        ["MudDataGrid_NoRecords"] = "Brak pasujących rekordów",
         ["MudDataGrid_NotContains"] = "nie zawiera",
         ["MudDataGrid_NotEquals"] = "różne od",
         ["MudDataGrid_OpenFilters"] = "Otwórz filtry",
@@ -135,9 +140,11 @@ public sealed class PolishMudLocalizer : MudLocalizer
         ["MudStepper_Skip"] = "Pomiń",
 
         ["MudTablePager_FirstPage"] = "Pierwsza strona",
+        ["MudTablePager_InfoFormat"] = "{first_item}–{last_item} z {all_items}",
         ["MudTablePager_LastPage"] = "Ostatnia strona",
         ["MudTablePager_NextPage"] = "Następna strona",
         ["MudTablePager_PreviousPage"] = "Poprzednia strona",
+        ["MudTablePager_RowsPerPage"] = "Wierszy na stronę:",
 
         ["MudTreeView_CollapseItem"] = "Zwiń",
         ["MudTreeView_ExpandItem"] = "Rozwiń",
@@ -147,7 +154,7 @@ public sealed class PolishMudLocalizer : MudLocalizer
     {
         get
         {
-            if (Translations.TryGetValue(key, out var translated))
+            if (TryResolveTemplate(key, out var translated))
             {
                 return new LocalizedString(key, translated, resourceNotFound: false);
             }
@@ -160,16 +167,35 @@ public sealed class PolishMudLocalizer : MudLocalizer
     {
         get
         {
-            if (Translations.TryGetValue(key, out var template))
+            if (TryResolveTemplate(key, out var template))
             {
                 var formatted = arguments is { Length: > 0 }
-                    ? string.Format(CultureInfo.GetCultureInfo("pl-PL"), template, arguments)
+                    ? string.Format(PolishCulture, template, arguments)
                     : template;
                 return new LocalizedString(key, formatted, resourceNotFound: false);
             }
 
             return new LocalizedString(key, key, resourceNotFound: true);
         }
+    }
+
+    private static bool TryResolveTemplate(string key, out string translated)
+    {
+        if (Translations.TryGetValue(key, out var custom) && !string.IsNullOrWhiteSpace(custom))
+        {
+            translated = custom;
+            return true;
+        }
+
+        var communityPl = LanguageResource.ResourceManager.GetString(key, PolishCulture);
+        if (!string.IsNullOrWhiteSpace(communityPl))
+        {
+            translated = communityPl;
+            return true;
+        }
+
+        translated = key;
+        return false;
     }
 }
 
@@ -186,6 +212,7 @@ public static class PolishMudLocalizationExtensions
 {
     public static IServiceCollection AddPolishMudLocalization(this IServiceCollection services)
     {
+        services.AddMudTranslations();
         services.AddTransient<MudLocalizer, PolishMudLocalizer>();
         services.AddLocalizationInterceptor<PolishLocalizationInterceptor>();
         return services;
