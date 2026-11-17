@@ -1,0 +1,274 @@
+{
+  "Version": "0.1.0-eduedu.53",
+  "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+  "Count": 24,
+  "ExpectedRuntimeFrameworks": [
+    "net10.0",
+    "net11.0"
+  ],
+  "ExpectedGeneratorFramework": "netstandard2.0",
+  "SymbolCount": 23,
+  "Packages": [
+    {
+      "Id": "Ziarno",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.0.1.0-eduedu.53.nupkg",
+      "SHA256": "459a6d2cb71c799f43570c43fed5a0374d993d9d0c5033c64aae9519893881cc",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Anthropic",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Anthropic.0.1.0-eduedu.53.nupkg",
+      "SHA256": "1df2a340f9369e86d529cf1465db7b7a0d93ca39e3ac84d47b0d8d94d98d81bd",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Anthropic.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Blazor",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Blazor.0.1.0-eduedu.53.nupkg",
+      "SHA256": "be92f9bd7f81548f6275f01ce1f50e0fee845019f73bbd464ff8b1e48f95580f",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Blazor.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Blazor.Server",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Blazor.Server.0.1.0-eduedu.53.nupkg",
+      "SHA256": "47c1eda02a437603de331ab5e217e1d515fac77ab36b31c91838bd43bb34fbcd",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Blazor.Server.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Decisions",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Decisions.0.1.0-eduedu.53.nupkg",
+      "SHA256": "0b39e8cfe795d076b403351ce9710fa0e316314ea8e984e238cc745f9244b127",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Decisions.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Generators",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Generators.0.1.0-eduedu.53.nupkg",
+      "SHA256": "9c0ef47bb8eecae0ed572501440013cf1da8e46d0a160703c6cbfc04419cd467",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "netstandard2.0"
+      ],
+      "SymbolFile": null
+    },
+    {
+      "Id": "Ziarno.Google",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Google.0.1.0-eduedu.53.nupkg",
+      "SHA256": "562bbc44134f36b936003cae75dd2a9c068bb5a2ce0b74af7f17acbca6088180",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Google.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Graph",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Graph.0.1.0-eduedu.53.nupkg",
+      "SHA256": "f8b254b5bd24283fe469749746521ed1e889f7e1294f870780b700daff5f77fb",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Graph.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Mcp",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Mcp.0.1.0-eduedu.53.nupkg",
+      "SHA256": "f84c6c50a8473dd2627274df98521df78308e636459fa360547a5c5e51b86ec0",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Mcp.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Memory",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Memory.0.1.0-eduedu.53.nupkg",
+      "SHA256": "4264b86a962bf8db82b1933ddcc3d6453080213af01dae6c7eb486b3e40f5b95",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Memory.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Memory.Neo4j",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Memory.Neo4j.0.1.0-eduedu.53.nupkg",
+      "SHA256": "f8e49659e9a067d94137e5da2c1391219013111d1c23e1120031d40e4a4c7ab9",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Memory.Neo4j.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Memory.PostgreSql",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Memory.PostgreSql.0.1.0-eduedu.53.nupkg",
+      "SHA256": "62f893315eef4930effb23deea0cd596885952b7f4ac7248e5ec46220473e873",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Memory.PostgreSql.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Memory.Qdrant",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Memory.Qdrant.0.1.0-eduedu.53.nupkg",
+      "SHA256": "ce3cabec2dd440a2c5ae3b5db8d606e388c724d6bfa53a39d2d1e60099834aaa",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Memory.Qdrant.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Ollama",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Ollama.0.1.0-eduedu.53.nupkg",
+      "SHA256": "9dff31ff03706027be27c2632040f1768c448afb97b1770e9c04caeb0454eb9b",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Ollama.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.OpenAI",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.OpenAI.0.1.0-eduedu.53.nupkg",
+      "SHA256": "8b29c49570c38c62b10b81f789bc4f1eb30a64414d3f5bfa6e507845eee0a02a",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.OpenAI.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Rag",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Rag.0.1.0-eduedu.53.nupkg",
+      "SHA256": "e3396edbc727dca2709cf6a55e19347f44520ffd835a0a338af82c4e5a43d688",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Rag.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Rag.Pdf",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Rag.Pdf.0.1.0-eduedu.53.nupkg",
+      "SHA256": "2b6be32fa08c68b2cea84a692f1dea16549b9ddf6903a79ed0eaf9bd0e659361",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Rag.Pdf.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Rag.PostgreSql",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Rag.PostgreSql.0.1.0-eduedu.53.nupkg",
+      "SHA256": "c0c5f5c3115b74410f4c21134c7f3edb21c7ba775a3b62693bf39bfbb1f2db12",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Rag.PostgreSql.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Rag.Qdrant",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Rag.Qdrant.0.1.0-eduedu.53.nupkg",
+      "SHA256": "bd0cd86746e6a2b5ecf03357a08d68eeb65d62881e678b7c6e07200b7593edf4",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Rag.Qdrant.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Realtime.AspNetCore",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Realtime.AspNetCore.0.1.0-eduedu.53.nupkg",
+      "SHA256": "87d013054c7528a6b4c742ab75a08bd8f3eb1eb12428010c66a0a4d600457de1",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Realtime.AspNetCore.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Sandbox",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Sandbox.0.1.0-eduedu.53.nupkg",
+      "SHA256": "b3f2f7bf1dd0d5132ae707f190701b0b7735647d1c0da1c78e635b66d0634133",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Sandbox.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Testing",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Testing.0.1.0-eduedu.53.nupkg",
+      "SHA256": "262f922b040f472acb271b96a99d4c93ec243f1b5f87bf5ddb280c06d614123d",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Testing.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Tokenizers",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Tokenizers.0.1.0-eduedu.53.nupkg",
+      "SHA256": "00ee30498bb2102c63adab85064dce473558296f97386fb39a1ae4d611ac9dca",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Tokenizers.0.1.0-eduedu.53.snupkg"
+    },
+    {
+      "Id": "Ziarno.Usage.PostgreSql",
+      "File": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Usage.PostgreSql.0.1.0-eduedu.53.nupkg",
+      "SHA256": "d166c186a7c0a838e46c0254628109fe9629afcba3cb49087eabbbafb270d021",
+      "RepositoryCommit": "335fc9c3638e9ab88bd010a9823c480be90ddce2",
+      "ExpectedFrameworks": [
+        "net10.0",
+        "net11.0"
+      ],
+      "SymbolFile": "/mnt/ssd/tmp/ziarno-pakiety/d326-20261117/source/artifacts/package-staging/0.1.0-eduedu.53-4f78cffba4174619b71fc661f2b6e62b/Ziarno.Usage.PostgreSql.0.1.0-eduedu.53.snupkg"
+    }
+  ]
+}
