@@ -122,6 +122,20 @@
                 }
             });
         }
+        (function () {
+            var patchPickerDots = function (root) {
+                if (!root || !root.querySelectorAll) return;
+                var dots = root.querySelectorAll('.mud-picker-color-dot[aria-label]:not([role])');
+                for (var i = 0; i < dots.length; i++) {
+                    dots[i].setAttribute('role', 'button');
+                }
+            };
+            if (typeof MutationObserver === 'function' && document.body) {
+                patchPickerDots(document.body);
+                new MutationObserver(function () { patchPickerDots(document.body); })
+                    .observe(document.body, { childList: true, subtree: true });
+            }
+        })();
     </script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="_content/CodeBeam.MudBlazor.Extensions/MudExtensions.min.js"></script>
