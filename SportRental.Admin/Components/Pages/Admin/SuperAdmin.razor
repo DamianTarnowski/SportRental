@@ -67,7 +67,7 @@
                                        Size="Size.Large">
                                 @if (isSending)
                                 {
-                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" aria-label="Ładowanie..." />
                                     <span>Wysyłanie...</span>
                                 }
                                 else
@@ -95,7 +95,7 @@
 
                     @if (invitations == null)
                     {
-                        <MudProgressLinear Indeterminate="true" />
+                        <MudProgressLinear Indeterminate="true" aria-label="Ładowanie..." />
                     }
                     else if (!invitations.Any())
                     {
@@ -198,7 +198,7 @@
 
                 @if (tenants == null)
                 {
-                    <MudProgressLinear Indeterminate="true" />
+                    <MudProgressLinear Indeterminate="true" aria-label="Ładowanie..." />
                 }
                 else if (!tenants.Any())
                 {
@@ -333,7 +333,7 @@
 
                 @if (users == null)
                 {
-                    <MudProgressLinear Indeterminate="true" />
+                    <MudProgressLinear Indeterminate="true" aria-label="Ładowanie..." />
                 }
                 else
                 {

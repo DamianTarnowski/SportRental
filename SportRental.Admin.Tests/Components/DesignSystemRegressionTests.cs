@@ -513,6 +513,30 @@ public sealed class DesignSystemRegressionTests
 
         flexBasisViolations.Should().BeEmpty(
             "MudBlazor 9 input controls forward Style onto inner column-flex elements where flex-basis stretches height vertically; wrap the input in a <div> for horizontal flex sizing");
+
+        var mudProgressRegex = new Regex(
+            @"<MudProgress(?:Circular|Linear)\b(?<attrs>[^>]*?)(?:>|/>)",
+            RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        var progressViolations = new List<string>();
+        foreach (var path in projectRoots
+                     .SelectMany(root => Directory.EnumerateFiles(root, "*.razor", SearchOption.AllDirectories))
+                     .Where(path => !IsExcludedBuildOrVendorPath(path)))
+        {
+            var content = File.ReadAllText(path);
+            foreach (Match match in mudProgressRegex.Matches(content))
+            {
+                var attrs = match.Groups["attrs"].Value;
+                if (!attrs.Contains("aria-label=", StringComparison.OrdinalIgnoreCase)
+                    && !attrs.Contains("aria-labelledby=", StringComparison.OrdinalIgnoreCase))
+                {
+                    var line = content[..match.Index].Count(ch => ch == '\n') + 1;
+                    progressViolations.Add($"{Path.GetRelativePath(repoRoot, path)}:{line}");
+                }
+            }
+        }
+
+        progressViolations.Should().BeEmpty(
+            "every <MudProgressCircular> and <MudProgressLinear> renders role='progressbar' in MudBlazor 9 and requires aria-label or aria-labelledby for WCAG 2.1 AA");
     }
 
     [Fact]

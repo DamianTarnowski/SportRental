@@ -40,7 +40,7 @@
         
         @if (tenant == null)
         {
-            <MudProgressLinear Indeterminate="true" />
+            <MudProgressLinear Indeterminate="true" aria-label="Ładowanie..." />
         }
         else
         {
@@ -67,6 +67,7 @@
                             </MudAlert>
                             <MudColorPicker Text="@tenant.PrimaryColorHex"
                                             TextChanged="@(v => tenant.PrimaryColorHex = BrandColorPalette.NormalizePickerText(v))"
+                                            ColorPickerView="ColorPickerView.Palette"
                                             ColorPickerMode="ColorPickerMode.HEX"
                                             ShowAlpha="false"
                                             Editable="true"
@@ -78,6 +79,7 @@
                                             Variant="Variant.Outlined" />
                             <MudColorPicker Text="@tenant.SecondaryColorHex"
                                             TextChanged="@(v => tenant.SecondaryColorHex = BrandColorPalette.NormalizePickerText(v))"
+                                            ColorPickerView="ColorPickerView.Palette"
                                             ColorPickerMode="ColorPickerMode.HEX"
                                             ShowAlpha="false"
                                             Editable="true"
@@ -210,7 +212,7 @@
                 <MudStack Row="true" Spacing="2" Class="mud-justify-end mt-4 mb-4">
                     <MudButton Href="/admin/owner" Variant="Variant.Outlined" Size="Size.Small">Anuluj</MudButton>
                     <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Save" Disabled="@isSaving" Size="Size.Small">
-                        @if (isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-1" /> }
+                        @if (isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-1" aria-label="Ładowanie..." /> }
                         Zapisz
                     </MudButton>
                 </MudStack>
@@ -234,7 +236,7 @@ else
         
         @if (tenant == null)
         {
-            <MudProgressLinear Indeterminate="true" />
+            <MudProgressLinear Indeterminate="true" aria-label="Ładowanie..." />
         }
         else
         {
@@ -273,6 +275,7 @@ else
                             <div data-testid="company-primary-colorpicker">
                                 <MudColorPicker Text="@tenant.PrimaryColorHex"
                                                 TextChanged="@(v => tenant.PrimaryColorHex = BrandColorPalette.NormalizePickerText(v))"
+                                                ColorPickerView="ColorPickerView.Palette"
                                                 ColorPickerMode="ColorPickerMode.HEX"
                                                 ShowAlpha="false"
                                                 Editable="true"
@@ -285,6 +288,7 @@ else
                             <div data-testid="company-secondary-colorpicker">
                                 <MudColorPicker Text="@tenant.SecondaryColorHex"
                                                 TextChanged="@(v => tenant.SecondaryColorHex = BrandColorPalette.NormalizePickerText(v))"
+                                                ColorPickerView="ColorPickerView.Palette"
                                                 ColorPickerMode="ColorPickerMode.HEX"
                                                 ShowAlpha="false"
                                                 Editable="true"
@@ -588,7 +592,7 @@ else
                         <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Save" Disabled="@isSaving">
                             @if (isSaving)
                             {
-                                <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" aria-label="Ładowanie..." />
                                 <MudText Class="ml-2">Zapisywanie...</MudText>
                             }
                             else

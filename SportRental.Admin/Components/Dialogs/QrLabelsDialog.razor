@@ -52,18 +52,19 @@
                 }
                 else
                 {
-                    <MudList T="string" Dense="true">
+                    <div role="group" aria-label="Lista produktów do wydruku etykiet" class="d-flex flex-column gap-1">
                         @foreach (var product in FilteredProducts)
                         {
                             var isSelected = _selectedProducts.ContainsKey(product.Id);
-                            <MudListItem @key="product.Id">
-                                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Style="width: 100%;">
-                                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                            <div @key="product.Id" class="py-1 px-2 rounded" style="border-bottom: 1px solid var(--mud-palette-lines-default);">
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="1" Style="width: 100%;">
+                                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Style="min-width: 0; flex: 1;">
                                         <MudCheckBox T="bool" Value="isSelected"
                                                      ValueChanged="(val) => ToggleProduct(product, val)"
-                                                     Color="Color.Primary" />
-                                        <MudStack Spacing="0">
-                                            <MudText Typo="Typo.body2" Class="fw-bold">@product.Name</MudText>
+                                                     Color="Color.Primary"
+                                                     aria-label="@($"Wybierz produkt {product.Name}")" />
+                                        <MudStack Spacing="0" Style="min-width: 0;">
+                                            <MudText Typo="Typo.body2" Class="fw-bold" Style="overflow-wrap: anywhere;">@product.Name</MudText>
                                             <MudText Typo="Typo.caption" Color="Color.Secondary">
                                                 @(product.Sku ?? "Brak SKU")
                                             </MudText>
@@ -71,15 +72,18 @@
                                     </MudStack>
                                     @if (isSelected)
                                     {
-                                        <MudNumericField T="int" @bind-Value="_selectedProducts[product.Id]"
-                                                         Label="Ilość" Variant="Variant.Outlined"
-                                                         Min="1" Max="100" Style="width: 80px;"
-                                                         Margin="Margin.Dense" />
+                                        <div style="width: 84px;">
+                                            <MudNumericField T="int" @bind-Value="_selectedProducts[product.Id]"
+                                                             Label="Ilość" Variant="Variant.Outlined"
+                                                             Min="1" Max="100"
+                                                             Margin="Margin.Dense"
+                                                             aria-label="@($"Liczba etykiet dla {product.Name}")" />
+                                        </div>
                                     }
                                 </MudStack>
-                            </MudListItem>
+                            </div>
                         }
-                    </MudList>
+                    </div>
                 }
             </MudPaper>
 

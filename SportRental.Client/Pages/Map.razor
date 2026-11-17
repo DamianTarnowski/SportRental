@@ -106,7 +106,7 @@
                     
                     @if (isLoading)
                     {
-                        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+                        <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Ładowanie..." />
                         <MudText Typo="Typo.body2" Class="mt-2" Color="Color.Secondary">Ładowanie wypożyczalni...</MudText>
                     }
                     else if (!filteredLocations.Any())

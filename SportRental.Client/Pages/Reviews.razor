@@ -17,7 +17,7 @@
     @if (_isLoading)
     {
         <MudPaper Class="pa-6 text-center" Elevation="0">
-            <MudProgressCircular Indeterminate="true" Size="Size.Large" />
+            <MudProgressCircular Indeterminate="true" Size="Size.Large" aria-label="Ładowanie..." />
         </MudPaper>
     }
     else if (_loadError is not null)

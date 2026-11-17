@@ -25,7 +25,7 @@
     @if (_state == PageState.Loading)
     {
         <div class="d-flex justify-center py-8">
-            <MudProgressCircular Color="Color.Primary" Indeterminate />
+            <MudProgressCircular Color="Color.Primary" Indeterminate aria-label="Ładowanie..." />
         </div>
     }
     else if (_state == PageState.InvalidToken)
