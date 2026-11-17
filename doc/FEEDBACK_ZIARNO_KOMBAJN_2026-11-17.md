@@ -1,16 +1,16 @@
-# Raport inżynierski (Dogfooding): Integracja `Ziarno 0.1.0-eduedu.50` oraz `Kombajn 0.1.0-dev.557` w SportRental (RentSpot)
+# Raport inżynierski (Dogfooding): Integracja `Ziarno 0.1.0-eduedu.53`, `Kombajn 0.1.0-dev.560` oraz `MudBlazor 9.14` w SportRental (RentSpot)
 
 **Data:** 2026-11-17  
-**Aplikacja:** SportRental / RentSpot (wielotenantowy SaaS `.NET 11`, Blazor Web App `Static SSR` + `InteractiveServer` + `InteractiveAuto`, EF Core `10.0.15`, PostgreSQL `17`)  
+**Aplikacja:** SportRental / RentSpot (wielotenantowy SaaS `.NET 11`, Blazor Web App `Static SSR` + `InteractiveServer` + `InteractiveAuto`, MudBlazor `9.14.0` + `CodeBeam 9.14.0` + `Heron 4.1.0`, EF Core `10.0.15`, PostgreSQL `17`)  
 **Testowane wersje SDK:**
-- **`Ziarno`:** `0.1.0-eduedu.50` (pełna rodzina 24 paczek `.nupkg` przypięta przez SHA-256 w `nuget/pakiety.props`)
-- **`Kombajn`:** `0.1.0-dev.557.g940f9e7` (`Kombajn.AspNetCore`, `Kombajn.EntityFrameworkCore`, `Kombajn.Blazor`, `Kombajn.Blazor.WebAssembly`, `Kombajn.AI`, `fixture_protocol = 2`)
+- **`Ziarno`:** `0.1.0-eduedu.50` → `0.1.0-eduedu.51` → **`0.1.0-eduedu.53`** (`D324` / `D327` / `D329` — domknięty zbiór 12 paczek `.nupkg` dostarczony skryptem `tools/dostarcz-paczki.ps1` wraz z `AUDIT-0.1.0-eduedu.53.json` i `CONSUMER-SHA256SUMS-0.1.0-eduedu.53.txt`, przypięty SHA-256 w `nuget/pakiety.props`)
+- **`Kombajn`:** `0.1.0-dev.557` → **`0.1.0-dev.560.gcefe707`** (`N17.9` — `Kombajn.AspNetCore`, `Kombajn.EntityFrameworkCore`, `Kombajn.Blazor`, `Kombajn.Blazor.WebAssembly`, `Kombajn.AI`, `fixture_protocol = 2`)
 
 ---
 
 ## 1. Zakres wdrożenia produkcyjnego (100% ścieżek runtime, zero martwego kodu)
 
-### 1.1. `Ziarno 0.1.0-eduedu.50`
+### 1.1. `Ziarno 0.1.0-eduedu.53`
 1. **Wieloinstancyjny ledger i budżety kosztów w PostgreSQL (`Ziarno.Usage.PostgreSql`):**
    - `PostgresUsageSink` + `PostgresLlmBudget` w strefie `Europe/Warsaw` (`SportRentalZiarnoBudgetAndUsage.cs`), schemat `ziarno_usage` zakładany idempotentnie w `--kombajn-migrate` oraz na starcie aplikacji.
    - Konfigurowalne limity dzienne i miesięczne per wypożyczalnia (`Tenant.AiDailyBudgetUsd`, `Tenant.AiMonthlyBudgetUsd`) ładowane przez `SubjectLimits` z natychmiastową inwalidacją `InvalidateLimits(new BudgetSubject(tenantId))` po zapisie w `/admin/ai-settings` (`PUT /api/chat/tenant-budget`).
@@ -23,10 +23,13 @@
    - Trzy narzędzia generowane źródłowo w `SportRentalGeneratedTools` (`validate_polish_identifiers`, `get_ai_budget_status`, `find_customer_by_polish_name`) połączone z 18 narzędziami domenowymi (`21` narzędzi łącznie) pod wspólnym `Toolbox` (`SportRentalZiarnoToolbox.cs`).
    - Znakowanie danych niezweryfikowanych `UntrustedData.Wrap(...)` + instrukcja systemowa `UntrustedData.Instructions`, deterministyczny bezsieciowy strażnik `SportRentalHeuristicInjectionGuard : IInjectionGuard` z polityką `InjectionResponse.WarnAndHoldWrites` (wpięty domyślnie w DI dla `ChatEndpoints`, `FloatingChat` oraz `RealtimeEndpoints`) oraz most audytowy `SportRentalToolAuditSink : IToolAuditSink` zapisujący wywołania narzędzi i ostrzeżenia strażnika (`AiTool.InjectionWarning`) do tabeli `AuditLogs`.
 4. **Świadomość bieżącego ekranu (`Ziarno.Blazor`) oraz polska fleksja i identyfikatory (`Ziarno.Polish`):**
-   - `AddZiarnoBlazor()` + deklaracje `<ZiarnoPageContext>` na widokach `Dashboard`, `Rentals`, `Products`, `Customers`, `Payments`, `Schedule`, `CompanySettings` oraz `AiChatSettings`, z automatyczną redakcją sekretów w URL i renderowaniem kontekstu przez `AssistantContextText.RenderAsync` (ze sprawdzeniem `IInjectionGuard`) w `FloatingChat.razor`, `ChatEndpoints.cs` i `RealtimeEndpoints.cs`.
-   - `PolishNames.Terms`, `PolishNames.Prefilter`, `PolishNames.Matches` oraz `PolishNames.Find` (wyszukiwanie klientów i produktów po odmienionych formach, np. *„Marka Kaczmarka”* → *„Marek Kaczmarek”*, *„Oli Kowalskiej”* → *„Ola Kowalska”*, z eskejpowaniem znaków `%`, `_`, `\` w SQL `ILIKE`), `PolishNames.PhoneKey` (normalizacja numerów `+48 501-234-567` ↔ `501234567`), `PolishStyle.All` / `PolishStyle.GenderNeutral` w promptach systemowych oraz `PolishIds.IsValidNip`, `PolishIds.IsValidRegon` i `PolishIds.IsValidIban` w narzędziach AI i walidacji eksportera KSeF FA(3).
+   - `AddZiarnoBlazor()` + deklaracje `<ZiarnoPageContext>` na **100% widoków panelu partnera** (`/dashboard` oraz wszystkie widoki `/admin/*` — egzekwowane testem regresyjnym `PartnerAdminRoutedPages_AllExposeZiarnoPageContext`), z automatyczną redakcją sekretów w URL i renderowaniem kontekstu przez `AssistantContextText.RenderAsync` (ze sprawdzeniem `IInjectionGuard`) w `FloatingChat.razor`, `ChatEndpoints.cs` i `RealtimeEndpoints.cs`.
+   - `PolishNames.Terms`, `PolishNames.Prefilter`, `PolishNames.Matches` oraz `PolishNames.Find` (wyszukiwanie klientów i produktów po odmienionych formach, np. *„Marka Kaczmarka”* → *„Marek Kaczmarek”*, *„Oli Kowalskiej”* → *„Ola Kowalska”*, z eskejpowaniem znaków `%`, `_`, `\` w SQL `ILIKE`), `PolishNames.PhoneKey` (normalizacja numerów `+48 501-234-567` ↔ `501234567`), `PolishStyle.All` / `PolishStyle.GenderNeutral` w promptach systemowych oraz `PolishIds.IsValidNip`, `PolishIds.IsValidRegon` i `PolishIds.IsValidIban` w narzędziach AI.
+5. **Nowości zweryfikowane przy przejściu na `.51` i `.53` (`D324`, `D327`, `D329`):**
+   - **`LlmUsageRecord.ModelTransportAttempts` (`D324`):** natywne odróżnienie lokalnej odmowy przed lotem (`ModelTransportAttempts == 0` przy `BudgetExceeded`) od rzeczywistych prób połączenia z dostawcą LLM w `KombajnAiUsageBridge` (przekazywane bezpośrednio do `KombajnAiLedger.RecordExternalAsync(..., transportAttempts: record.ModelTransportAttempts)`).
+   - **Oficjalna dostawa domknięcia paczek `tools/dostarcz-paczki.ps1` (`D329`):** zredukowanie lokalnego katalogu `ziarno-packages/` z 24 pełnych paczek SDK do dokładnie 12 paczek domknięcia referencji projektu wraz z plikiem dowodowym `AUDIT-0.1.0-eduedu.53.json` i `CONSUMER-SHA256SUMS-0.1.0-eduedu.53.txt`.
 
-### 1.2. `Kombajn 0.1.0-dev.557`
+### 1.2. `Kombajn 0.1.0-dev.560`
 1. **Odbiornik poczty przebiegu (`[instance] mail = "sink"` + `[suites.e2e] mail = "read"`):**
    - Przekierowanie `SmtpEmailSender` w instancji bramki na pętli zwrotnej `127.0.0.1:{mail_smtp_port}` i niezależna weryfikacja dostarczonych wiadomości przez `GET $KOMBAJN_MAIL_URL/messages` (potwierdzenie konta klienta trafia do odbiornika, a formularz kontaktowy tenanta `IsDemo = true` nie generuje żadnej wiadomości SMTP).
 2. **Niezależna wyrocznia SQL tylko do odczytu (`[suites.e2e] database = "read"`, `KOMBAJN_ORACLE_*`):**
@@ -56,10 +59,9 @@
 - **Obserwacja:** Klasy z `Ziarno.Usage.PostgreSql` implementują wyłącznie `IAsyncDisposable`. Gdy test jednostkowy walidujący konfigurację DI używa synchronicznego `using var sp = services.BuildServiceProvider();`, kontener `Microsoft.Extensions.DependencyInjection` przy zamykaniu rzuca `InvalidOperationException: '...' type only implements IAsyncDisposable. Use DisposeAsync to dispose the container.` nawet wtedy, gdy żaden timer ani połączenie Npgsql nie zostały użyte.
 - **Rekomendacja dla SDK `Ziarno`:** Dodać implementację `IDisposable` obok `IAsyncDisposable` (z atomowym strażnikiem jednokrotnego zwolnienia `Interlocked.Exchange`).
 
-### `Z-SR4` — Emisja `LlmUsageRecord` dla lokalnej odmowy `BudgetExceeded` a strażnik `Kombajn.AI` (`ai_calls = "forbid"`)
-- **Obserwacja:** Gdy `ILlmBudget.ReserveAsync` odrzuca wywołanie przed wyjściem sieciowym (`LlmErrorKind.BudgetExceeded`), do dostawcy LLM nie wychodzi żadne połączenie HTTP (`FaultyProvider.Connections` bez zmian), ale `Ziarno` słusznie emituje rekord porażki `LlmUsageRecord` (`Success = false`, `Error = BudgetExceeded`, `InputTokens = 0`, `TokenSource = Estimate`) do `ILlmUsageSink`. Jeżeli most `KombajnAiUsageBridge` przekazuje każdy `LlmUsageRecord` wprost do `KombajnAiLedger.RecordExternalAsync`, lokalna odmowa budżetowa `429` zostaje policzona jako zewnętrzne wywołanie API LLM, co w bramce Kombajnu z polityką `ai_calls = "forbid"` niesłusznie czerwieni przebieg!
-- **Rozwiązanie w SportRental:** Odfiltrowanie `!record.Success && record.Error == LlmErrorKind.BudgetExceeded` w `KombajnAiUsageBridge` (rekord nadal trafia do `AggregateUsageSink` i `PostgresUsageSink`, ale nie do księgi wywołań zewnętrznych `KombajnAiLedger`).
-- **Rekomendacja dla SDK `Ziarno` / `Kombajn.AI`:** Dodać na `LlmUsageRecord` właściwość `bool ProviderCallAttempted` (lub `UsageFailureStage = LocalPreFlight | Provider`), aby mosty telemetryczne odróżniały lokalne odmowy przed lotem od faktycznych zapytań sieciowych bez ręcznego dopasowywania `LlmErrorKind`.
+### `Z-SR4` (ROZWIĄZANE w `.51`/`.53` przez `D324` + `N17.9`) — `LlmUsageRecord.ModelTransportAttempts` a strażnik `Kombajn.AI` (`ai_calls = "forbid"`)
+- **Obserwacja pierwotna (w `.50`):** Gdy `ILlmBudget.ReserveAsync` odrzucał wywołanie przed wyjściem sieciowym (`LlmErrorKind.BudgetExceeded`), do dostawcy LLM nie wychodziło żadne połączenie HTTP, ale rekord porażki `LlmUsageRecord` trafiał do `ILlmUsageSink` bez jawnego licznika prób transportowych.
+- **Potwierdzenie rozwiązania w `Ziarno 0.1.0-eduedu.53` + `Kombajn 0.1.0-dev.560`:** Wprowadzona właściwość `LlmUsageRecord.ModelTransportAttempts` (`0` przy odmowie lokalnej przed lotem, `>= 1` przy rzeczywistej próbie wywołania dostawcy) oraz parametr `transportAttempts` w `KombajnAiLedger.RecordExternalAsync` wyeliminowały potrzebę ręcznego dopasowywania `LlmErrorKind` w `KombajnAiUsageBridge`.
 
 ### `Z-SR5` — Diagnostyki `[Experimental]` (`ZIARNO012`, `ZIARNO014`, `ZIARNO016`)
 - **Obserwacja:** Moduły `Ziarno.Polish` (`ZIARNO012`), `AiOperationScope` (`ZIARNO014`) oraz `Ziarno.Blazor` (`ZIARNO016`) działają stabilnie i przewidywalnie pod obciążeniem w `.NET 11` (`0` błędów w testach integracyjnych na PostgreSQL 17 i w E2E). Warto utrzymać w changelogu Ziarna krótką tabelę statusu stabilizacji poszczególnych kodów `ZIARNO0xx`, aby aplikacje konsumenckie wiedziały, kiedy mogą usunąć wpisy z `<NoWarn>`.
@@ -93,3 +95,16 @@
 
 ### `K-SR5` — Dyscyplina parowania `ReportRefusal` i `expectRefusal('<kod>')`
 - **Obserwacja:** Ścisła weryfikacja `refusal_mismatch` w bramce Kombajnu świetnie wymusza jawność oczekiwanych odmów biznesowych, ale wymaga świadomego doboru miejsc wywołania `ReportRefusal`: dodanie `ReportRefusal` do niskopoziomowego endpointu walidacyjnego odpytywanego negatywnie w starszych testach dymnych powoduje natychmiastowe wykrycie niesparowanego zgłoszenia. Najlepiej sprawdzają się dedykowane kody odmów domenowych (`invoice.create.cancelled_rental`, `ai.budget.exceeded`) parowane 1:1 z `expectRefusal` w scenariuszach biznesowych.
+
+---
+
+## 4. Wnioski z aktualizacji ekosystemu `MudBlazor 9.14` w ścisłej bramce WCAG 2.1 AA (`M-SR1 … M-SR4`)
+
+1. **`M-SR1` — Przekazywanie `Style="flex: ..."` na kontrolkach wejściowych MudBlazor 9 (`MudTextField`, `MudNumericField`, `MudAutocomplete`):**
+   - W MudBlazor 9 parametr `Style` jest przekazywany do wewnętrznego kontenera umieszczonego w rodzicu `flex-direction: column`. Ustawienie `Style="flex: 1 1 240px;"` bezpośrednio na `<MudTextField>` interpretuje `flex-basis: 240px` w osi pionowej (rozciągając wysokość pola do `240px`). Kontrolki elastyczne w wierszu należy opakowywać w `<div style="flex: 1 1 240px; min-width: 0;">` z `FullWidth="true"` (zabezpieczone testem regresyjnym w `DesignSystemRegressionTests`).
+2. **`M-SR2` — `data-testid` na komponentach `CodeBeam.MudBlazor.Extensions` (`MudComboBox`, `MudChipField`):**
+   - `MudComboBox` przekazuje dodatkowe atrybuty `UserAttributes` do wewnętrznego `<input type="hidden">`, przez co `expect(page.getByTestId(...)).toBeVisible()` w Playwright widzi ukryty element. Atrybuty `data-testid` należy umieszczać na widocznym elemencie opakowującym `<div data-testid="...">`.
+3. **`M-SR3` — Dostępność WAI-ARIA 1.2 w `MudProgressCircular`, `MudProgressLinear` i `MudColorPicker`:**
+   - W MudBlazor 9 paski i kółka ładowania renderują `role="progressbar"` bez domyślnej etykiety dostępności (wymagany jawny `aria-label`), a próbki kolorów `.mud-picker-color-dot[aria-label]` w `MudColorPicker` nie posiadają domyślnie `role="button"` (uzupełnione globalnym `MutationObserver` w `App.razor` i widokiem `ColorPickerView.Palette`).
+4. **`M-SR4` — Kontrast `Heron.MudCalendar 4.1.0`:**
+   - Domyślny styl `.mud-cal-month-outside` (`#9f9f9f` na `#ffffff`, kontrast `2.64:1`) nie spełnia WCAG 2.1 AA — wymaga nadpisania w arkuszu motywu (`#526077` w trybie jasnym i `#A7B0CC` w ciemnym, kontrast `>= 6.0:1`).

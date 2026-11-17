@@ -30,7 +30,10 @@ public sealed class ChatMarkdownAndPolishIdentityUnitTests
         html.Should().Contain("<strong>Podsumowanie:</strong>");
         html.Should().NotContain("<script", "raw <script> tags must be escaped by DisableHtml()");
         html.Should().NotContain("<img", "raw <img> tags with onerror must not be emitted as HTML elements");
-        html.Should().NotContain("javascript:", "javascript: URIs must be neutralized");
+        html.Should().NotContain("href=\"javascript:", "double-quoted javascript: URIs (including single-quote payloads) must be neutralized");
+        html.Should().NotContain("href='javascript:", "single-quoted javascript: URIs must be neutralized");
+        html.Should().Contain("<a href=\"#\">Zły JS z apostrofem</a>");
+        html.Should().Contain("<a href=\"#\">javascript:alert('autolink')</a>");
         html.Should().NotContain("vbscript:", "vbscript: URIs must be neutralized");
         html.Should().NotContain("data:text/html", "data: URIs must be neutralized");
         html.Should().NotContain("href=\"//evil.example/phish\"", "protocol-relative external URLs must be blocked");

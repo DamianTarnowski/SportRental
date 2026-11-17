@@ -718,6 +718,7 @@ else
                     </MudStack>
                     
                     <MudStack Row="true" Spacing="1" Class="mud-align-center">
+                        <div style="flex: 1; min-width: 0;">
                         <MudAutocomplete T="Customer"
                                          Label="Wybierz klienta"
                                          Placeholder="Zacznij pisać imię lub email..."
@@ -728,8 +729,8 @@ else
                                          Variant="Variant.Outlined"
                                          Adornment="Adornment.Start"
                                          AdornmentIcon="@Icons.Material.Filled.PersonSearch"
-                                         Class="rounded-lg"
-                                         Style="flex: 1;">
+                                         FullWidth="true"
+                                         Class="rounded-lg">
                             <ItemTemplate>
                                 <MudStack Row="true" Spacing="2" Class="mud-align-center pa-1">
                                     <MudAvatar Color="Color.Primary" Size="Size.Small" aria-hidden="true">
@@ -744,6 +745,7 @@ else
                                 </MudStack>
                             </ItemTemplate>
                         </MudAutocomplete>
+                        </div>
                         <MudTooltip Text="Dodaj nowego klienta">
                             <MudIconButton Icon="@Icons.Material.Filled.PersonAdd"
                                            Color="Color.Primary"
@@ -1097,6 +1099,7 @@ else
                                 </MudStack>
                                 <MudStack Row="true" Class="mud-align-center" Spacing="2">
                                     @* Bug fix: usunięte Clearable — kolidował z spinnerem i adornmentem (× zł mush) *@
+                                    <div style="flex: 1; min-width: 0;">
                                     <MudNumericField T="decimal?" @bind-Value="customTotalPrice"
                                                      Label="Cena indywidualna (opcjonalnie)"
                                                      Placeholder="@total.ToString("0.00")"
@@ -1105,8 +1108,9 @@ else
                                                      Min="0"
                                                      Step="1"
                                                      Format="0.00"
-                                                     HideSpinButtons="true"
-                                                     Style="flex: 1;" />
+                                                     FullWidth="true"
+                                                     HideSpinButtons="true" />
+                                    </div>
                                     @if (customTotalPrice.HasValue)
                                     {
                                         <MudStack Spacing="0">

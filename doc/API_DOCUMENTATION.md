@@ -57,13 +57,13 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `POST` | `/api/auth/logout` | `session` (Publiczny) | Usunięcie ciasteczka JWT i wylogowanie sesji Identity. |
 | `GET` | `/api/auth/me` | `session` (Bearer JWT) | Odczyt tożsamości zalogowanego klienta (`401` przy braku tokenu). |
 | `GET` | `/api/auth/status` | `session` (Publiczny) | Bezszumowy odczyt stanu sesji klienta (`200 OK` `{ authenticated: false, user: null }` dla gości lub `{ authenticated: true, user }` z automatycznym odświeżeniem cookie JWT przy aktywnej i niezablokowanej sesji Identity). |
-| `POST` | `/api/auth/guest-session` | `auth` (Publiczny) | Utworzenie krótkotrwałej sesji zakupowej gościa na czas finalizacji koszyka. |
+| `POST` | `/api/auth/guest-session` | `auth` (Publiczny) | Utworzenie krótkotrwałej sesji zakupowej gościa na czas finalizacji koszyka (z walidacją opcjonalnego 10-cyfrowego numeru NIP firmy `PolishNipValidator`). |
 | `POST` | `/api/auth/guest-order-access/request` | `auth` (Publiczny) | Wysłanie jednorazowego tokenu dostępu do zamówienia gościa na zweryfikowany adres e-mail. |
 | `POST` | `/api/auth/guest-order-access/redeem` | `auth` (Publiczny) | Wymiana jednorazowego tokenu na sesję wglądu w zamówienie gościa (`/guest-access`). |
 | `GET` | `/api/auth/client-preview` | `session` (`Owner` / `SuperAdmin`) | Wystawienie klientowego cookie JWT do podglądu sklepu z perspektywy klienta. |
-| `GET` | `/api/customers/{id:guid}` | JWT / Cookie | Pobranie profilu klienta (weryfikacja własności `customer-id` lub roli administracyjnej tenanta). |
-| `GET` | `/api/customers/by-email` | JWT / Cookie | Pobranie profilu po własnym adresie e-mail (lub przez personel tenanta). |
-| `POST/PUT` | `/api/customers`, `/api/customers/{id:guid}` | JWT / Cookie | Utworzenie lub aktualizacja danych kontaktowych i dokumentowych klienta. |
+| `GET` | `/api/customers/{id:guid}` | JWT / Cookie | Pobranie profilu klienta (weryfikacja własności `customer-id` lub roli administracyjnej tenanta; notatki wewnętrzne CRM `Notes` są zwracane wyłącznie personelowi). |
+| `GET` | `/api/customers/by-email` | JWT / Cookie | Pobranie profilu po własnym `customer-id` i adresie e-mail (lub przez personel tenanta; identyczna autoryzacja obowiązuje w `ServerClientHttpHandler`). |
+| `POST/PUT` | `/api/customers`, `/api/customers/{id:guid}` | JWT / Cookie | Utworzenie lub aktualizacja danych kontaktowych, dokumentowych oraz danych faktury B2B (`companyName`, `nip` z walidacją sumy kontrolnej wag `6-5-7-2-3-4-5-6-7 mod 11`). |
 | `GET` | `/api/customers/me/trust` | JWT / Cookie | Poziom zaufania (`TrustLevel`) zalogowanego klienta. |
 | `GET/POST` | `/api/reviews`, `/api/reviews/summary`, `/api/tenants/{tenantId:guid}/reviews` | Publiczny / JWT | Publiczne opinie klientów, podsumowania ocen oraz dodawanie opinii po zakończonym wypożyczeniu (`POST /api/reviews` wymaga autoryzacji; wypis z próśb: `POST /api/reviews/opt-out`). |
 | `GET/PUT/DELETE/POST` | `/api/admin/reviews*`, `/api/admin/customer-reviews`, `/api/admin/customers/{id:guid}/trust-summary` | Personel tenanta | Moderacja opinii, wystawianie ocen klientom po zwrocie oraz podsumowanie zaufania w panelu partnera. |
@@ -80,10 +80,10 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `GET` | `/api/my-rentals` | JWT / Cookie | Historia i aktywne wypożyczenia zalogowanego klienta lub sesji gościa (z informacją o płatnościach, kaucji, umowach PDF i możliwości anulowania). |
 | `POST` | `/api/rentals` | `Owner` / `Employee` / `SuperAdmin` | Utworzenie wypożyczenia stacjonarnego/operatorskiego w transakcji `Serializable` z obsługą klucza idempotentności, rabatów i voucherów. |
 | `DELETE` | `/api/rentals/{id:guid}` | JWT / Cookie | Anulowanie wypożyczenia zgodnie z regułami `RentalGuards` i `RentalLifecycleService` (ze zwrotem sald voucherów i kodów rabatowych). |
-| `POST` | `/api/rentals/{id:guid}/invoice` | `Owner` / `Employee` / `SuperAdmin` | Atomowe wystawienie faktury VAT (`FV/{RRRR}/{NNNN}`) dla wypożyczenia (dla anulowanego wypożyczenia zwraca `409 Conflict` z odmową `invoice.create.cancelled_rental`). |
-| `GET` | `/api/invoices/{id:guid}/pdf` | JWT / Cookie | Pobranie wygenerowanego dokumentu PDF faktury VAT (weryfikacja przynależności do tenanta). |
-| `GET` | `/api/invoices/{id:guid}/ksef-xml` | `Owner` / `Employee` / `SuperAdmin` | Eksport faktury VAT do ustrukturyzowanego formatu **KSeF FA(3) XML** (`kodSystemowy="FA (3)"`, walidacja NIP sprzedawcy — `422` przy błędnym NIP). |
-| `GET` | `/api/invoices/export-csv` | `Owner` / `Employee` / `SuperAdmin` | Pobranie okresowego rejestru sprzedaży faktur VAT (`?from=RRRR-MM-DD&to=RRRR-MM-DD`, UTF-8 z BOM, ochrona przed CSV formula injection). |
+| `POST` | `/api/rentals/{id:guid}/invoice` | `Owner` / `Employee` / `SuperAdmin` | Atomowe wystawienie faktury VAT (`FV/{RRRR}/{NNNN}`) z zamrożeniem niezmiennego snapshotu danych nabywcy B2B/B2C (`BuyerFullName`, `BuyerCompanyName`, `BuyerNip`, `BuyerAddress`, `BuyerEmail`; dla anulowanego wypożyczenia zwraca `409 Conflict` z odmową `invoice.create.cancelled_rental`). |
+| `GET` | `/api/invoices/{id:guid}/pdf` | JWT / Cookie | Pobranie wygenerowanego dokumentu PDF faktury VAT (weryfikacja przynależności do tenanta, osadzone fonty `Outfit`, kwoty pozycji uzgodnione z nagłówkiem). |
+| `GET` | `/api/invoices/{id:guid}/ksef-xml` | `Owner` / `Employee` / `SuperAdmin` | Eksport faktury VAT do ustrukturyzowanego formatu **KSeF FA(3) XML** (`kodSystemowy="FA (3)"`, `<Podmiot2>` z `<NIP>` dla B2B lub `<BrakID>1</BrakID>` dla B2C z zamrożonego snapshotu faktury; walidacja sumy kontrolnej NIP sprzedawcy i nabywcy — `422` przy błędnym NIP). |
+| `GET` | `/api/invoices/export-csv` | `Owner` / `Employee` / `SuperAdmin` | Pobranie okresowego rejestru sprzedaży faktur VAT (`?from=RRRR-MM-DD&to=RRRR-MM-DD`, UTF-8 z BOM, kolumny `NipNabywcy` i `NazwaFirmyNabywcy`, ochrona przed CSV formula injection). |
 | `GET` | `/api/calendar/ical/{token}.ics` | Podpisany token | Podpisany, odwoływalny kanał kalendarza iCalendar (RFC 5545, strefa `Europe/Warsaw`, minimalizacja PII klienta; po rotacji klucza poprzedni token zwraca `404`). |
 | `GET` | `/api/contracts/{id:guid}` i `/c/{token}` | Auth / Podpisany token | Pobranie umowy najmu PDF przez personel lub z krótkotrwałego linku klienta. |
 | `GET` | `/api/private-files/{token}` | Podpisany token | Pobranie prywatnego dokumentu PDF na podstawie tokenu `ITimeLimitedDataProtector` (`200 application/pdf`, `Cache-Control: private, no-store` lub `403 Forbidden`). |
