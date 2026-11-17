@@ -104,13 +104,14 @@ public class DemoTenantSeeder
             TenantId = tenant.Id,
             Tenant = tenant,
             Name = tenant.Name,
-            Address = "Rynek Główny 15, 31-008 Kraków",
+            Address = "Rynek Główny 15",
+            PostalCode = "31-008",
             City = "Kraków",
             Voivodeship = "małopolskie",
             PhoneNumber = "+48 12 555 0123",
             Email = $"kontakt+{shortId}@rentspot.demo",
-            NIP = "5252316345",
-            REGON = "12345678901234",
+            NIP = "5252316343",
+            REGON = "123456785",
             LegalForm = "Działalność gospodarcza",
             OpeningHours = "Pn-Pt 9:00-19:00, Sob 10:00-16:00, Niedz zamknięte"
         };

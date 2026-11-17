@@ -781,6 +781,13 @@ else
             return;
         }
 
+        if (!SportRental.Shared.Validation.PolishNipValidator.TryNormalize(companyInfo.NIP, out var normalizedCompanyNip))
+        {
+            Snackbar.Add("Podaj poprawny 10-cyfrowy numer NIP firmy (sprawdź cyfrę kontrolną).", Severity.Warning);
+            return;
+        }
+        companyInfo.NIP = normalizedCompanyNip;
+
         isSaving = true;
         try
         {
