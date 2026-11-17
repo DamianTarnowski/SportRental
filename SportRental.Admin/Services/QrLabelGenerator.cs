@@ -1,6 +1,7 @@
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using SportRental.Admin.Services.Documents;
 using SportRental.Admin.Services.QrCode;
 using SportRental.Infrastructure.Domain;
 
@@ -45,6 +46,9 @@ public class QrLabelGenerator : IQrLabelGenerator
     
     public async Task<byte[]> GenerateLabelsAsync(IEnumerable<(Product Product, int Quantity)> products, LabelSize labelSize = LabelSize.Medium)
     {
+        QuestPDF.Settings.License = LicenseType.Community;
+        QuestPdfFontRegistrar.EnsureRegistered();
+
         var (labelWidth, labelHeight, columns, rows, qrSize, fontSize) = GetLabelDimensions(labelSize);
         
         // Flatten products into individual labels
@@ -60,6 +64,7 @@ public class QrLabelGenerator : IQrLabelGenerator
                 container.Page(page =>
                 {
                     page.Size(PageSizes.A4);
+                    page.DefaultTextStyle(t => t.FontFamily(QuestPdfFontRegistrar.FontFamilyName));
                     page.Content().AlignCenter().AlignMiddle().Text("Brak etykiet do wygenerowania").FontSize(14);
                 });
             }).GeneratePdf();
@@ -86,6 +91,7 @@ public class QrLabelGenerator : IQrLabelGenerator
                 container.Page(page =>
                 {
                     page.Size(PageSizes.A4);
+                    page.DefaultTextStyle(t => t.FontFamily(QuestPdfFontRegistrar.FontFamilyName));
                     page.MarginTop(10, Unit.Millimetre);
                     page.MarginBottom(10, Unit.Millimetre);
                     page.MarginLeft(10, Unit.Millimetre);
@@ -153,6 +159,9 @@ public class QrLabelGenerator : IQrLabelGenerator
     
     public async Task<byte[]> GenerateBarcodeLabelAsync(IEnumerable<(Product Product, int Quantity)> products, LabelSize labelSize = LabelSize.Medium)
     {
+        QuestPDF.Settings.License = LicenseType.Community;
+        QuestPdfFontRegistrar.EnsureRegistered();
+
         var (labelWidth, labelHeight, columns, rows, _, fontSize) = GetLabelDimensions(labelSize);
         var barcodeHeight = labelSize switch { LabelSize.Small => 12f, LabelSize.Medium => 20f, LabelSize.Large => 28f, _ => 20f };
         
@@ -167,6 +176,7 @@ public class QrLabelGenerator : IQrLabelGenerator
                 container.Page(page =>
                 {
                     page.Size(PageSizes.A4);
+                    page.DefaultTextStyle(t => t.FontFamily(QuestPdfFontRegistrar.FontFamilyName));
                     page.Content().AlignCenter().AlignMiddle().Text("Brak etykiet do wygenerowania").FontSize(14);
                 });
             }).GeneratePdf();
@@ -193,6 +203,7 @@ public class QrLabelGenerator : IQrLabelGenerator
                 container.Page(page =>
                 {
                     page.Size(PageSizes.A4);
+                    page.DefaultTextStyle(t => t.FontFamily(QuestPdfFontRegistrar.FontFamilyName));
                     page.MarginTop(10, Unit.Millimetre);
                     page.MarginBottom(10, Unit.Millimetre);
                     page.MarginLeft(10, Unit.Millimetre);

@@ -71,6 +71,7 @@
         @* Wyszukiwarka mobilna *@
         <MudTextField @bind-Value="search"
                       Placeholder="Szukaj..." 
+                      aria-label="Wyszukaj produkt"
                       Immediate="true" 
                       Adornment="Adornment.Start" 
                       AdornmentIcon="@Icons.Material.Filled.Search" 
@@ -245,6 +246,7 @@ else
                         <MudTextField 
                             @bind-Value="search"
                             Placeholder="Wyszukaj produkt..." 
+                            aria-label="Wyszukaj produkt"
                             Immediate="true" 
                             Adornment="Adornment.Start" 
                             AdornmentIcon="@Icons.Material.Filled.Search" 
@@ -320,7 +322,7 @@ else
             <MudCard Elevation="0" Outlined="true" Class="text-center pa-8" Style="border-radius: 12px;">
                 <MudCardContent>
                     <MudIcon Icon="@Icons.Material.Filled.SearchOff" Size="Size.Large" Color="Color.Default" Class="mb-3" />
-                    <MudText Typo="Typo.h6" Color="Color.Default">Brak produktów do wyświetlenia</MudText>
+                    <MudText Typo="Typo.h6" HtmlTag="h2" Color="Color.Default">Brak produktów do wyświetlenia</MudText>
                     <MudText Typo="Typo.body2" Color="Color.Default">Zmień filtry lub dodaj nowy produkt</MudText>
                 </MudCardContent>
             </MudCard>
@@ -349,7 +351,7 @@ else
                                 <MudCardContent Class="pa-4" Style="flex: 1 1 auto;">
                                     <MudStack Spacing="2">
                                         <div>
-                                            <MudText Typo="Typo.h6" Style="font-weight: 600;" Class="mb-1">@product.Name</MudText>
+                                            <MudText Typo="Typo.h6" HtmlTag="h2" Style="font-weight: 600;" Class="mb-1">@product.Name</MudText>
                                             <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Text">@product.Sku</MudChip>
                                         </div>
                                         
@@ -365,7 +367,7 @@ else
                                         
                                         <MudStack Row="true" Class="mud-space-between mud-align-center" Spacing="2" Wrap="Wrap.Wrap">
                                             <MudStack Spacing="0">
-                                                <MudText Typo="Typo.h6" Color="Color.Primary" Style="font-weight: 700; white-space: nowrap;">
+                                                <MudText Typo="Typo.h6" HtmlTag="div" Color="Color.Primary" Style="font-weight: 700; white-space: nowrap;">
                                                     @product.DailyPrice.Pln()/dzień
                                                 </MudText>
                                                 @if (product.HourlyPrice.HasValue && product.HourlyPrice.Value > 0)
@@ -518,7 +520,7 @@ else
                                                 </MudAvatar>
                                             }
                                             <MudStack Spacing="1">
-                                                <MudText Typo="Typo.h6" Style="font-weight: 600;">@product.Name</MudText>
+                                                <MudText Typo="Typo.h6" HtmlTag="h2" Style="font-weight: 600;">@product.Name</MudText>
                                                 <MudStack Row="true" Spacing="2" Class="mud-align-center" Wrap="Wrap.Wrap">
                                                     <MudChip T="string" Size="Size.Small" Color="Color.Default">@product.Sku</MudChip>
                                                     <MudChip T="string" Size="Size.Small" Color="Color.Info" Icon="@Icons.Material.Filled.Category">@(product.Category ?? "Brak")</MudChip>

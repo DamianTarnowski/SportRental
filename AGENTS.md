@@ -71,8 +71,8 @@ dotnet run --project SportRental.Admin --urls http://localhost:5001  # unified B
 dotnet test SportRental.Client.Tests                                 # Client bUnit & contract tests
 dotnet test SportRental.Admin.Tests                                  # Admin/API/Postgres/Ziarno/Kombajn xUnit tests
 ```
-- The 2 in-sln xUnit projects total **896+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
-  and the Kombajn quality gate enforces **995 required cases** (`136` Client + `760` Admin/Postgres + `99`
+- The 2 in-sln xUnit projects total **897+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
+  and the Kombajn quality gate enforces **996 required cases** (`136` Client + `761` Admin/Postgres + `99`
   Playwright E2E + `@axe-core/playwright` WCAG AA in `tests/e2e`, defined in `kombajn.toml`).
 - **Environment for tests/dev (never hardcode these):**
   - `SR_TEST_DB` — connection string for live-DB integration tests (PostgreSQL).
