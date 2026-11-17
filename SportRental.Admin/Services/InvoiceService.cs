@@ -89,6 +89,7 @@ public sealed class InvoiceService : IInvoiceService
         var net = Math.Round(gross / (1 + VatRate), 2, MidpointRounding.AwayFromZero);
         var vat = Math.Round(gross - net, 2, MidpointRounding.AwayFromZero);
         var status = RentalGuards.IsRentalPaid(rental) ? InvoiceStatus.Paid : InvoiceStatus.Issued;
+        var buyerSnapshot = await ResolveBuyerSnapshotForRentalAsync(db, rental, ct);
 
         if (db.Database.IsRelational())
         {
@@ -120,7 +121,13 @@ public sealed class InvoiceService : IInvoiceService
                 VatAmount = vat,
                 GrossAmount = gross,
                 VatRate = VatLabel,
-                Status = status
+                Status = status,
+                BuyerFullName = buyerSnapshot.FullName,
+                BuyerCompanyName = buyerSnapshot.CompanyName,
+                BuyerNip = buyerSnapshot.Nip,
+                BuyerAddress = buyerSnapshot.Address,
+                BuyerEmail = buyerSnapshot.Email,
+                BuyerPhoneNumber = buyerSnapshot.PhoneNumber
             };
 
             db.Invoices.Add(invoice);
@@ -171,7 +178,13 @@ public sealed class InvoiceService : IInvoiceService
                 VatAmount = vat,
                 GrossAmount = gross,
                 VatRate = VatLabel,
-                Status = status
+                Status = status,
+                BuyerFullName = buyerSnapshot.FullName,
+                BuyerCompanyName = buyerSnapshot.CompanyName,
+                BuyerNip = buyerSnapshot.Nip,
+                BuyerAddress = buyerSnapshot.Address,
+                BuyerEmail = buyerSnapshot.Email,
+                BuyerPhoneNumber = buyerSnapshot.PhoneNumber
             };
 
             db.Invoices.Add(invoice);
@@ -371,29 +384,37 @@ public sealed class InvoiceService : IInvoiceService
 
                 p.Content().PaddingVertical(16).Column(col =>
                 {
+                    var hasFrozenBuyer = inv.BuyerFullName is not null;
+                    var buyerFullName = hasFrozenBuyer ? inv.BuyerFullName : inv.Customer?.FullName;
+                    var buyerCompanyName = hasFrozenBuyer ? inv.BuyerCompanyName : inv.Customer?.CompanyName;
+                    var buyerNip = hasFrozenBuyer ? inv.BuyerNip : inv.Customer?.Nip;
+                    var buyerAddress = hasFrozenBuyer ? inv.BuyerAddress : inv.Customer?.Address;
+                    var buyerEmail = hasFrozenBuyer ? inv.BuyerEmail : inv.Customer?.Email;
+                    var buyerPhone = hasFrozenBuyer ? inv.BuyerPhoneNumber : inv.Customer?.PhoneNumber;
+
                     col.Item().PaddingBottom(6).Text("Nabywca:").Bold().FontSize(11).FontColor(NavyHex);
-                    if (!string.IsNullOrWhiteSpace(inv.Customer?.CompanyName))
+                    if (!string.IsNullOrWhiteSpace(buyerCompanyName))
                     {
-                        col.Item().Text(inv.Customer.CompanyName).Bold();
-                        if (!string.IsNullOrWhiteSpace(inv.Customer.FullName) &&
-                            !string.Equals(inv.Customer.CompanyName.Trim(), inv.Customer.FullName.Trim(), StringComparison.OrdinalIgnoreCase))
+                        col.Item().Text(buyerCompanyName).Bold();
+                        if (!string.IsNullOrWhiteSpace(buyerFullName) &&
+                            !string.Equals(buyerCompanyName.Trim(), buyerFullName.Trim(), StringComparison.OrdinalIgnoreCase))
                         {
-                            col.Item().Text($"Osoba kontaktowa: {inv.Customer.FullName}").FontColor(MutedHex);
+                            col.Item().Text($"Osoba kontaktowa: {buyerFullName}").FontColor(MutedHex);
                         }
                     }
                     else
                     {
-                        col.Item().Text(inv.Customer?.FullName ?? "—").Bold();
+                        col.Item().Text(buyerFullName ?? "—").Bold();
                     }
 
-                    if (!string.IsNullOrWhiteSpace(inv.Customer?.Nip))
-                        col.Item().Text($"NIP: {inv.Customer.Nip}").SemiBold();
-                    if (!string.IsNullOrWhiteSpace(inv.Customer?.Address))
-                        col.Item().Text(inv.Customer.Address);
-                    if (!string.IsNullOrWhiteSpace(inv.Customer?.Email))
-                        col.Item().Text($"E-mail: {inv.Customer.Email}");
-                    if (!string.IsNullOrWhiteSpace(inv.Customer?.PhoneNumber))
-                        col.Item().Text($"Tel.: {inv.Customer.PhoneNumber}");
+                    if (!string.IsNullOrWhiteSpace(buyerNip))
+                        col.Item().Text($"NIP: {buyerNip}").SemiBold();
+                    if (!string.IsNullOrWhiteSpace(buyerAddress))
+                        col.Item().Text(buyerAddress);
+                    if (!string.IsNullOrWhiteSpace(buyerEmail))
+                        col.Item().Text($"E-mail: {buyerEmail}");
+                    if (!string.IsNullOrWhiteSpace(buyerPhone))
+                        col.Item().Text($"Tel.: {buyerPhone}");
 
                     col.Item().PaddingTop(20);
 
@@ -487,4 +508,84 @@ public sealed class InvoiceService : IInvoiceService
         InvoiceStatus.Cancelled => "Anulowana",
         _ => "Wystawiona"
     };
+
+    private sealed record FrozenBuyerSnapshot(
+        string FullName,
+        string? CompanyName,
+        string? Nip,
+        string? Address,
+        string? Email,
+        string? PhoneNumber);
+
+    private static async Task<FrozenBuyerSnapshot> ResolveBuyerSnapshotForRentalAsync(
+        ApplicationDbContext db,
+        Rental rental,
+        CancellationToken ct)
+    {
+        var customer = rental.Customer!;
+        var fullName = customer.FullName;
+        var companyName = customer.CompanyName;
+        var nip = customer.Nip;
+        var address = customer.Address;
+        var email = customer.Email;
+        var phone = customer.PhoneNumber;
+
+        if (!string.IsNullOrWhiteSpace(rental.IdempotencyKey))
+        {
+            var payloadJson = await db.CheckoutSessions
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(cs => cs.IdempotencyKey == rental.IdempotencyKey)
+                .Select(cs => cs.PayloadJson)
+                .FirstOrDefaultAsync(ct);
+
+            if (!string.IsNullOrWhiteSpace(payloadJson))
+            {
+                try
+                {
+                    var payload = System.Text.Json.JsonSerializer.Deserialize<Payments.CheckoutRentalPayload>(payloadJson);
+                    if (payload?.Customer.CustomerId == customer.Id &&
+                        !string.IsNullOrWhiteSpace(payload.Customer.FullName))
+                    {
+                        fullName = payload.Customer.FullName;
+                        email = payload.Customer.Email;
+                        phone = payload.Customer.PhoneNumber;
+                        address = payload.Customer.Address;
+                        companyName = payload.SchemaVersion >= 3
+                            ? payload.Customer.CompanyName
+                            : payload.Customer.CompanyName ?? customer.CompanyName;
+                        nip = payload.SchemaVersion >= 3
+                            ? payload.Customer.Nip
+                            : payload.Customer.Nip ?? customer.Nip;
+                    }
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    // Uszkodzony historyczny payload nie blokuje wystawienia faktury z rekordu Customer.
+                }
+            }
+        }
+
+        string? normalizedNip = null;
+        if (!string.IsNullOrWhiteSpace(nip))
+        {
+            normalizedNip = SportRental.Shared.Validation.PolishNipValidator.TryNormalize(nip, out var parsed)
+                ? parsed
+                : Truncate(nip.Trim(), 16);
+        }
+
+        return new FrozenBuyerSnapshot(
+            FullName: Truncate(string.IsNullOrWhiteSpace(fullName) ? "Nabywca detaliczny" : fullName.Trim(), 200)!,
+            CompanyName: Truncate(TrimOrNull(companyName), 256),
+            Nip: normalizedNip,
+            Address: Truncate(TrimOrNull(address), 512),
+            Email: Truncate(TrimOrNull(email), 256),
+            PhoneNumber: Truncate(TrimOrNull(phone), 64));
+    }
+
+    private static string? TrimOrNull(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string? Truncate(string? value, int maxLength) =>
+        value is null || value.Length <= maxLength ? value : value[..maxLength];
 }

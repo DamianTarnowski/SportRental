@@ -369,7 +369,7 @@ namespace SportRental.Admin.Api
 
                     var checkoutPayload = new Payments.CheckoutRentalPayload
                     {
-                        SchemaVersion = 2,
+                        SchemaVersion = 3,
                         Customer = new Payments.CheckoutCustomerSnapshot
                         {
                             CustomerId = customer.Id,

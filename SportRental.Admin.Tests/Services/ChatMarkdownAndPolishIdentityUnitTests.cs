@@ -13,6 +13,9 @@ public sealed class ChatMarkdownAndPolishIdentityUnitTests
             **Podsumowanie:** <script>window.__pwned = 1;</script>
             <img src="x" onerror="alert(1)">
             [Zły JS](javascript:alert(1))
+            [Zły JS z apostrofem](javascript:alert('1'))
+            [Zły JS z cudzysłowem](javascript:alert("1"))
+            <javascript:alert('autolink')>
             [Zły tab JS](java	script:alert(2))
             [Zły VB](vbscript:msgbox(1))
             [Zły Data](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==)

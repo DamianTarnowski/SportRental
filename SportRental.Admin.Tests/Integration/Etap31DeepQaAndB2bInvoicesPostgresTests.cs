@@ -207,6 +207,57 @@ public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
         guestBody.Should().NotBeNull();
         var b2bCustomerId = guestBody!.CustomerId;
 
+        await using (var seedNotesDb = pg.CreateDbContext())
+        {
+            seedNotesDb.EnableSystemCrossTenantAccess();
+            var b2bCustEntity = await seedNotesDb.Customers.IgnoreQueryFilters().SingleAsync(c => c.Id == b2bCustomerId);
+            b2bCustEntity.Notes = "Poufna notatka personelu CRM — nigdy nie wysyłać klientowi";
+            await seedNotesDb.SaveChangesAsync();
+        }
+
+        // 2B. ServerClientHttpHandler (prerender in-process): ukrywa notatki CRM przed klientem i odrzuca odczyt bez customer-id claim
+        using (var prerenderScope = factory.Services.CreateScope())
+        {
+            var httpContextAccessor = prerenderScope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>();
+            var customerPrincipal = new ClaimsPrincipal(new ClaimsIdentity(
+                new[]
+                {
+                    new Claim(ClaimTypes.NameIdentifier, b2bCustomerId.ToString("D")),
+                    new Claim(ClaimTypes.Email, "piotr@firma-b2b.test"),
+                    new Claim("customer-id", b2bCustomerId.ToString("D"))
+                },
+                "TestCookie"));
+            httpContextAccessor.HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+            {
+                RequestServices = prerenderScope.ServiceProvider,
+                User = customerPrincipal
+            };
+
+            var inProcessHandler = prerenderScope.ServiceProvider.GetRequiredService<SportRental.Admin.Services.ClientHosting.ServerClientHttpHandler>();
+            using var inProcessClient = new HttpClient(inProcessHandler, disposeHandler: false)
+            {
+                BaseAddress = new Uri("https://127.0.0.1")
+            };
+
+            var selfByEmailResp = await inProcessClient.GetAsync("/api/customers/by-email?email=piotr%40firma-b2b.test");
+            selfByEmailResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            var selfDto = await selfByEmailResp.Content.ReadFromJsonAsync<CustomerDto>();
+            selfDto.Should().NotBeNull();
+            selfDto!.Nip.Should().Be("5252344078");
+            selfDto.Notes.Should().BeNull("notatki wewnętrzne CRM nie mogą wyciekać do sesji klienta w przeglądarce");
+
+            // Brak claimu customer-id (np. niezweryfikowany e-mail) nie może pozwolić na pobranie cudzego rekordu po samym adresie e-mail
+            httpContextAccessor.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+                new[]
+                {
+                    new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString("D")),
+                    new Claim(ClaimTypes.Email, "anna.b2c@klient.test")
+                },
+                "TestCookie"));
+            var unverifiedEmailResp = await inProcessClient.GetAsync("/api/customers/by-email?email=anna.b2c%40klient.test");
+            unverifiedEmailResp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
+
         await using (var seedRentalsDb = pg.CreateDbContext())
         {
             var persistedB2b = await seedRentalsDb.Customers.IgnoreQueryFilters().SingleAsync(c => c.Id == b2bCustomerId);
@@ -315,11 +366,41 @@ public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
         csvText.Should().Contain(";NipNabywcy;NazwaFirmyNabywcy");
         csvText.Should().Contain(";5252344078;Górska Akademia Narciarska Sp. z o.o.");
 
-        // 8. Fail-closed: nieprawidłowy NIP nabywcy zapisany historycznie w bazie zwraca 422 UnprocessableEntity przy eksporcie KSeF
+        // 8A. Niezmienność wystawionych faktur VAT (art. 106e): późniejsza zmiana lub wyczyszczenie NIP na profilu Customer
+        //     nie może wstecznie zmienić wystawionej faktury B2B ani zamienić wystawionej faktury B2C w B2B.
+        await using (var mutateCustomerDb = pg.CreateDbContext())
+        {
+            var b2bCustomer = await mutateCustomerDb.Customers.IgnoreQueryFilters().SingleAsync(x => x.Id == b2bCustomerId);
+            b2bCustomer.CompanyName = null;
+            b2bCustomer.Nip = null;
+
+            var b2cCustomer = await mutateCustomerDb.Customers.IgnoreQueryFilters().SingleAsync(x => x.Id == b2cCustomerId);
+            b2cCustomer.CompanyName = "Późniejsza Firma Sp. z o.o.";
+            b2cCustomer.Nip = "5252344078";
+
+            await mutateCustomerDb.SaveChangesAsync();
+        }
+
+        var frozenB2bXmlResp = await client.GetAsync($"/api/invoices/{b2bInvoiceId}/ksef-xml");
+        frozenB2bXmlResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var frozenB2bIdent = XDocument.Parse(await frozenB2bXmlResp.Content.ReadAsStringAsync())
+            .Root!.Element(ns + "Podmiot2")!.Element(ns + "DaneIdentyfikacyjne")!;
+        frozenB2bIdent.Element(ns + "NIP")!.Value.Should().Be("5252344078");
+        frozenB2bIdent.Element(ns + "Nazwa")!.Value.Should().Be("Górska Akademia Narciarska Sp. z o.o.");
+
+        var frozenB2cXmlResp = await client.GetAsync($"/api/invoices/{b2cInvoiceId}/ksef-xml");
+        frozenB2cXmlResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var frozenB2cIdent = XDocument.Parse(await frozenB2cXmlResp.Content.ReadAsStringAsync())
+            .Root!.Element(ns + "Podmiot2")!.Element(ns + "DaneIdentyfikacyjne")!;
+        frozenB2cIdent.Element(ns + "BrakID")!.Value.Should().Be("1");
+        frozenB2cIdent.Element(ns + "NIP").Should().BeNull();
+        frozenB2cIdent.Element(ns + "Nazwa")!.Value.Should().Be("Anna Konsument");
+
+        // 8B. Fail-closed: nieprawidłowy NIP nabywcy zapisany historycznie na fakturze / kliencie zwraca 422 UnprocessableEntity przy eksporcie KSeF
         await using (var corruptDb = pg.CreateDbContext())
         {
-            var c = await corruptDb.Customers.IgnoreQueryFilters().SingleAsync(x => x.Id == b2bCustomerId);
-            c.Nip = "1234567890";
+            var inv = await corruptDb.Invoices.IgnoreQueryFilters().SingleAsync(x => x.Id == b2bInvoiceId);
+            inv.BuyerNip = "1234567890";
             await corruptDb.SaveChangesAsync();
         }
 
