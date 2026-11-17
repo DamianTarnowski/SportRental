@@ -25,6 +25,7 @@ public sealed class Round3MudBlazor9AndZiarno53Tests
 
         var record = new LlmUsageRecord
         {
+            Task = "chat.primary",
             Operation = "chat",
             Provider = "azure-openai",
             Model = "gpt-6.1-sol-eu",
