@@ -101,6 +101,8 @@
         </MudStack>
         <MudTextField @bind-Value="_search" Placeholder="Szukaj klient / # wynajmu"
                       aria-label="Szukaj płatności po kliencie lub numerze wynajmu"
+                      Immediate="true"
+                      Clearable="true"
                       Variant="Variant.Outlined" Margin="Margin.Dense"
                       Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                       FullWidth="true" Class="mb-3" Style="max-width: 100%;" />
@@ -248,6 +250,14 @@
     .mud-theme-dark .rs-pay-kpi-label,
     [data-theme="dark"] .rs-pay-kpi-sub,
     .mud-theme-dark .rs-pay-kpi-sub { color: rgba(232,235,245,0.72); }
+    [data-theme="dark"] .rs-pay-kpi-pending .rs-pay-kpi-value,
+    .mud-theme-dark .rs-pay-kpi-pending .rs-pay-kpi-value { color: #FBBF24; }
+    [data-theme="dark"] .rs-pay-kpi-overdue .rs-pay-kpi-value,
+    .mud-theme-dark .rs-pay-kpi-overdue .rs-pay-kpi-value { color: #F87171; }
+    [data-theme="dark"] .rs-pay-kpi-paid .rs-pay-kpi-value,
+    .mud-theme-dark .rs-pay-kpi-paid .rs-pay-kpi-value { color: #34D399; }
+    [data-theme="dark"] .rs-pay-kpi-month .rs-pay-kpi-value,
+    .mud-theme-dark .rs-pay-kpi-month .rs-pay-kpi-value { color: #F1F5F9; }
     [data-theme="dark"] .rs-pay-kpi-pending .rs-pay-kpi-value,
     .mud-theme-dark .rs-pay-kpi-pending .rs-pay-kpi-value { color: #FBBF24; }
     [data-theme="dark"] .rs-pay-kpi-overdue .rs-pay-kpi-value,

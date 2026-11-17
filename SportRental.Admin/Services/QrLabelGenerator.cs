@@ -183,12 +183,12 @@ public class QrLabelGenerator : IQrLabelGenerator
         }
         
         // Pre-generate all barcodes
-        var barcodes = new Dictionary<Guid, byte[]>();
+        var barcodes = new Dictionary<Guid, (byte[] Bytes, string Data)>();
         foreach (var product in labels.DistinctBy(p => p.Id))
         {
             var barcodeData = _barcodeGenerator.GenerateProductBarcodeData(product.Id, product.Sku);
             var barcodeBytes = await _barcodeGenerator.GenerateBarcodeBytesAsync(barcodeData, 300, 80);
-            barcodes[product.Id] = barcodeBytes;
+            barcodes[product.Id] = (barcodeBytes, barcodeData);
         }
         
         var labelsPerPage = columns * rows;
@@ -220,7 +220,12 @@ public class QrLabelGenerator : IQrLabelGenerator
                             for (int col = 0; col < columns && labelIndex < pageLabels.Count; col++)
                             {
                                 var product = pageLabels[labelIndex];
-                                var barcodeBytes = barcodes[product.Id];
+                                var (barcodeBytes, barcodeData) = barcodes[product.Id];
+                                var showExtraSkuLine = !string.IsNullOrWhiteSpace(product.Sku) &&
+                                                       !string.Equals(product.Sku.Trim(), barcodeData, StringComparison.OrdinalIgnoreCase);
+                                var cellBarcodeHeight = showExtraSkuLine
+                                    ? barcodeHeight
+                                    : labelSize switch { LabelSize.Small => 14f, LabelSize.Medium => 22f, LabelSize.Large => 32f, _ => 22f };
                                 
                                 table.Cell()
                                     .Row((uint)(row + 1))
@@ -243,19 +248,22 @@ public class QrLabelGenerator : IQrLabelGenerator
                                         
                                         column.Item()
                                             .AlignCenter()
-                                            .Height(barcodeHeight, Unit.Millimetre)
+                                            .Height(cellBarcodeHeight, Unit.Millimetre)
                                             .Image(barcodeBytes)
                                             .FitArea();
                                         
-                                        column.Item()
-                                            .AlignCenter()
-                                            .Text(text =>
-                                            {
-                                                text.ClampLines(1);
-                                                text.Line(TruncateName(product.Sku ?? "", labelSize))
-                                                    .FontSize(Math.Max(5f, fontSize - 1))
-                                                    .FontColor(Colors.Grey.Darken1);
-                                            });
+                                        if (showExtraSkuLine)
+                                        {
+                                            column.Item()
+                                                .AlignCenter()
+                                                .Text(text =>
+                                                {
+                                                    text.ClampLines(1);
+                                                    text.Line(TruncateName(product.Sku ?? "", labelSize))
+                                                        .FontSize(Math.Max(5f, fontSize - 1))
+                                                        .FontColor(Colors.Grey.Darken1);
+                                                });
+                                        }
                                     });
                                 
                                 labelIndex++;

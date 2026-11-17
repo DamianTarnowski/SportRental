@@ -195,7 +195,8 @@
             {
                 var s = _search.Trim();
                 q = q.Where(r => r.CustomerName.Contains(s, StringComparison.OrdinalIgnoreCase)
-                              || r.SequenceShort.Contains(s, StringComparison.OrdinalIgnoreCase));
+                              || r.SequenceShort.Contains(s, StringComparison.OrdinalIgnoreCase)
+                              || $"UM/{r.CreatedAtLocal.Year}/{r.SequenceShort}".Contains(s, StringComparison.OrdinalIgnoreCase));
             }
             return q.ToList();
         }

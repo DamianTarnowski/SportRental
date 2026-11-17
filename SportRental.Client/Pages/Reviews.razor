@@ -60,8 +60,16 @@
                 @foreach (var r in _reviews)
                 {
                     <MudPaper Class="pa-4 rounded-xl" Elevation="0" Outlined="true">
-                        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-2">
-                            <MudText Typo="Typo.subtitle1" Class="fw-bold">@r.CustomerName</MudText>
+                        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Start" Class="mb-2" Wrap="Wrap.Wrap" Spacing="1">
+                            <MudStack Spacing="0">
+                                <MudText Typo="Typo.subtitle1" Class="fw-bold">@r.CustomerName</MudText>
+                                @if (!string.IsNullOrWhiteSpace(r.TenantName))
+                                {
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary" data-testid="review-tenant-name">
+                                        <MudIcon Icon="@Icons.Material.Filled.Storefront" Size="Size.Small" Class="mr-1" Style="vertical-align: text-bottom; font-size: 0.95rem;" />@r.TenantName
+                                    </MudText>
+                                }
+                            </MudStack>
                             <MudText Typo="Typo.caption" Color="Color.Secondary">
                                 @PolishRentalTime.FromUtc(r.CreatedAtUtc).ToString("dd.MM.yyyy")
                             </MudText>
@@ -75,6 +83,37 @@
                         @if (!string.IsNullOrWhiteSpace(r.Comment))
                         {
                             <MudText Typo="Typo.body2">@r.Comment</MudText>
+                        }
+                        @if (r.ItemReviews is { Count: > 0 })
+                        {
+                            <div class="rs-review-items mt-2" data-testid="review-item-ratings">
+                                @foreach (var itemReview in r.ItemReviews)
+                                {
+                                    <div class="rs-review-item-row">
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ColorFor(itemReview.Rating)">
+                                            @itemReview.ProductName: @itemReview.Rating/10
+                                        </MudChip>
+                                        @if (!string.IsNullOrWhiteSpace(itemReview.Comment))
+                                        {
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@itemReview.Comment</MudText>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(r.OwnerReply))
+                        {
+                            <div class="rs-public-owner-reply mt-3" data-testid="review-owner-reply">
+                                <div class="rs-public-owner-reply-header">
+                                    <MudIcon Icon="@Icons.Material.Filled.Reply" Size="Size.Small" Class="mr-1" Style="vertical-align: text-bottom; font-size: 1rem;" />
+                                    <span>Odpowiedź wypożyczalni@(string.IsNullOrWhiteSpace(r.TenantName) ? "" : $" ({r.TenantName})")</span>
+                                    @if (r.OwnerReplyAtUtc.HasValue)
+                                    {
+                                        <span class="rs-public-owner-reply-date"> · @PolishRentalTime.FromUtc(r.OwnerReplyAtUtc.Value).ToString("dd.MM.yyyy")</span>
+                                    }
+                                </div>
+                                <div class="rs-public-owner-reply-body">@r.OwnerReply</div>
+                            </div>
                         }
                     </MudPaper>
                 }
@@ -186,3 +225,58 @@
         return many;
     }
 }
+
+<style>
+    .rs-review-items {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+    }
+    .rs-review-item-row {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+    }
+    .rs-public-owner-reply {
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: #FFF5F6;
+        border-left: 3px solid #C83645;
+        color: #1B2350;
+    }
+    .rs-public-owner-reply-header {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #9E2730;
+        margin-bottom: 4px;
+    }
+    .rs-public-owner-reply-date {
+        font-weight: 500;
+        color: #526077;
+    }
+    .rs-public-owner-reply-body {
+        font-size: 0.875rem;
+        line-height: 1.5;
+        color: #1B2350;
+    }
+    [data-theme="dark"] .rs-public-owner-reply,
+    .mud-theme-dark .rs-public-owner-reply {
+        background: rgba(200, 54, 69, 0.14);
+        border-left-color: #F87171;
+        color: #F1F5F9;
+    }
+    [data-theme="dark"] .rs-public-owner-reply-header,
+    .mud-theme-dark .rs-public-owner-reply-header {
+        color: #FCA5A5;
+    }
+    [data-theme="dark"] .rs-public-owner-reply-date,
+    .mud-theme-dark .rs-public-owner-reply-date {
+        color: #CBD5E1;
+    }
+    [data-theme="dark"] .rs-public-owner-reply-body,
+    .mud-theme-dark .rs-public-owner-reply-body {
+        color: #F1F5F9;
+    }
+</style>

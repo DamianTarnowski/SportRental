@@ -474,6 +474,7 @@ namespace SportRental.Admin.Api
                     "Jeżeli dane pasują do zamówienia gościa, wysłaliśmy jednorazowy link dostępu.";
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
                 var order = await db.MarketplaceOrders
+                    .IgnoreQueryFilters()
                     .AsNoTracking()
                     .Include(candidate => candidate.Customer)
                     .Include(candidate => candidate.CheckoutSession)
@@ -526,6 +527,7 @@ namespace SportRental.Admin.Api
 
                 var nowUtc = DateTime.UtcNow;
                 var activeTokens = await db.GuestOrderAccessTokens
+                    .IgnoreQueryFilters()
                     .Where(token => token.CustomerId == order.CustomerId &&
                                     token.UsedAtUtc == null &&
                                     token.ExpiresAtUtc > nowUtc)
@@ -594,6 +596,7 @@ namespace SportRental.Admin.Api
                     async (txDb, _, innerCt) =>
                     {
                         var accessToken = await txDb.GuestOrderAccessTokens
+                            .IgnoreQueryFilters()
                             .Include(token => token.Customer)
                             .Include(token => token.MarketplaceOrder)
                             .FirstOrDefaultAsync(token => token.TokenHash == tokenHash, innerCt);

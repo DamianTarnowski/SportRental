@@ -212,10 +212,24 @@
                                 @RentalPresentation.PaymentStatusText(_rental)
                             </MudChip>
                         </MudStack>
+                        @if (_rental.DiscountAmount > 0m)
+                        {
+                            <MudStack Row="true" Justify="Justify.SpaceBetween" data-testid="rental-details-discount">
+                                <MudText Typo="Typo.subtitle2">Rabat@(string.IsNullOrWhiteSpace(_rental.AppliedDiscountCode) ? "" : $" ({_rental.AppliedDiscountCode})"):</MudText>
+                                <MudText Typo="Typo.body1" Color="Color.Success">−@RentalPresentation.Money(_rental.DiscountAmount)</MudText>
+                            </MudStack>
+                        }
                         <MudStack Row="true" Justify="Justify.SpaceBetween">
                             <MudText Typo="Typo.subtitle2">Wartość wynajmu:</MudText>
                             <MudText Typo="Typo.body1">@RentalPresentation.Money(_rental.TotalAmount)</MudText>
                         </MudStack>
+                        @if (_rental.VoucherAmount > 0m)
+                        {
+                            <MudStack Row="true" Justify="Justify.SpaceBetween" data-testid="rental-details-voucher">
+                                <MudText Typo="Typo.subtitle2">Pokryte voucherem@(string.IsNullOrWhiteSpace(_rental.AppliedVoucherCode) ? "" : $" ({_rental.AppliedVoucherCode})"):</MudText>
+                                <MudText Typo="Typo.body1" Color="Color.Success">@RentalPresentation.Money(_rental.VoucherAmount)</MudText>
+                            </MudStack>
+                        }
                         <MudStack Row="true" Justify="Justify.SpaceBetween">
                             <MudText Typo="Typo.subtitle2">Opłacono za wynajem:</MudText>
                             <MudText Typo="Typo.body1" Color="Color.Success">@RentalPresentation.Money(RentalPresentation.PaidAmount(_rental))</MudText>
@@ -359,12 +373,30 @@
                         </NoRecordsContent>
                         <FooterContent>
                             <MudTh colspan="3" class="text-right">
-                                <MudText Typo="Typo.h6">Suma:</MudText>
+                                @if (_rental.DiscountAmount > 0m)
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">Suma pozycji:</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Success">Rabat@(string.IsNullOrWhiteSpace(_rental.AppliedDiscountCode) ? "" : $" ({_rental.AppliedDiscountCode})"):</MudText>
+                                    <MudText Typo="Typo.h6">Suma po rabacie:</MudText>
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.h6">Suma:</MudText>
+                                }
                             </MudTh>
                             <MudTh class="text-right">
-                                <MudText Typo="Typo.h6" Color="Color.Primary">
-                                    @RentalPresentation.Money(_rental.Items.Sum(i => i.TotalPrice))
-                                </MudText>
+                                @if (_rental.DiscountAmount > 0m)
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@RentalPresentation.Money(_rental.Items.Sum(i => i.TotalPrice))</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Success">−@RentalPresentation.Money(_rental.DiscountAmount)</MudText>
+                                    <MudText Typo="Typo.h6" Color="Color.Primary">@RentalPresentation.Money(_rental.TotalAmount)</MudText>
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.h6" Color="Color.Primary">
+                                        @RentalPresentation.Money(_rental.Items.Sum(i => i.TotalPrice))
+                                    </MudText>
+                                }
                             </MudTh>
                         </FooterContent>
                     </MudTable>
@@ -512,6 +544,7 @@
         var parameters = new DialogParameters
         {
             [nameof(ReviewDialog.RentalId)] = _rental.Id,
+            [nameof(ReviewDialog.Items)] = _rental.Items,
             [nameof(ReviewDialog.OnSubmittedAsync)] = (Func<Task>)(async () =>
             {
                 await LoadRentalAsync();

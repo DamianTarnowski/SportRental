@@ -17,16 +17,21 @@ public sealed class ReadToolService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly ILogger<ReadToolService> _logger;
+    private readonly IPriceCalculator _priceCalculator;
 
-    public ReadToolService(IDbContextFactory<ApplicationDbContext> dbFactory, ILogger<ReadToolService> logger)
+    public ReadToolService(
+        IDbContextFactory<ApplicationDbContext> dbFactory,
+        ILogger<ReadToolService> logger,
+        IPriceCalculator? priceCalculator = null)
     {
         _dbFactory = dbFactory;
         _logger = logger;
+        _priceCalculator = priceCalculator ?? new PriceCalculator(dbFactory);
     }
 
     /// <summary>
     /// Wynajmy do wydania dzisiaj (StartDate ≤ tomorrow) i do zwrotu dziś
-    /// (EndDate ≤ tomorrow), tylko Active/Confirmed/Issued. Sortowane po EndDate.
+    /// (EndDate ≤ tomorrow), tylko Active/Confirmed/Pending/Draft. Sortowane po EndDate.
     /// </summary>
     public async Task<string> GetTodayRentalsAsync(Guid tenantId, CancellationToken ct = default)
     {
@@ -42,6 +47,7 @@ public sealed class ReadToolService
             .Include(r => r.Items)
             .Where(r => r.Status == RentalStatus.Active
                      || r.Status == RentalStatus.Confirmed
+                     || r.Status == RentalStatus.Pending
                      || r.Status == RentalStatus.Draft)
             .Where(r => r.StartDateUtc <= tomorrowEodUtc && r.EndDateUtc >= nowUtc)
             .OrderBy(r => r.EndDateUtc)
@@ -101,7 +107,47 @@ public sealed class ReadToolService
         if (products.Count == 0)
             return JsonSerializer.Serialize(new { count = 0, message = "Brak produktów dla zapytania '" + skuOrName + "'" });
 
-        return JsonSerializer.Serialize(new { count = products.Count, products });
+        var todayDate = DateOnly.FromDateTime(PolishTimeZone.Today);
+        var productIds = products.Select(p => p.id).ToList();
+        var activeRules = await db.PriceRules
+            .AsNoTracking()
+            .Where(r => productIds.Contains(r.ProductId) && r.IsActive && r.ToDate >= todayDate)
+            .OrderByDescending(r => r.Priority)
+            .ToListAsync(ct);
+
+        var enriched = new List<object>(products.Count);
+        foreach (var p in products)
+        {
+            var effectiveToday = await _priceCalculator.CalculateDailyPriceAsync(p.id, todayDate, ct);
+            var rulesForProduct = activeRules
+                .Where(r => r.ProductId == p.id)
+                .Select(r => new
+                {
+                    name = r.Name,
+                    fromDate = r.FromDate.ToString("yyyy-MM-dd"),
+                    toDate = r.ToDate.ToString("yyyy-MM-dd"),
+                    type = r.Type.ToString(),
+                    value = r.Value,
+                    priority = r.Priority
+                })
+                .ToList();
+
+            enriched.Add(new
+            {
+                p.id,
+                p.sku,
+                p.name,
+                p.available,
+                p.availableQuantity,
+                p.dailyPrice,
+                effectiveDailyPriceToday = effectiveToday,
+                p.hourlyPrice,
+                p.category,
+                seasonalRules = rulesForProduct
+            });
+        }
+
+        return JsonSerializer.Serialize(new { count = enriched.Count, products = enriched });
     }
 
     /// <summary>

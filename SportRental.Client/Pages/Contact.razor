@@ -206,6 +206,12 @@
         try
         {
             _locations = (await ApiService.GetTenantLocationsAsync())
+                .Where(location =>
+                    location.ProductCount > 0 ||
+                    !string.IsNullOrWhiteSpace(location.Email) ||
+                    !string.IsNullOrWhiteSpace(location.PhoneNumber) ||
+                    !string.IsNullOrWhiteSpace(location.Address) ||
+                    !string.IsNullOrWhiteSpace(location.City))
                 .GroupBy(location => location.TenantId)
                 .Select(group => group.First())
                 .OrderBy(location => location.TenantName)

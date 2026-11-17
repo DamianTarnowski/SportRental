@@ -24,6 +24,30 @@
                           Lines="4"
                           MaxLength="2000"
                           Variant="Variant.Outlined" />
+
+            @if (_itemRatings.Count > 0)
+            {
+                <MudExpansionPanels Elevation="0">
+                    <MudExpansionPanel Text="Oceń poszczególne sprzęty (opcjonalnie)">
+                        <MudStack Spacing="2">
+                            @foreach (var item in _itemRatings)
+                            {
+                                <div>
+                                    <MudText Typo="Typo.subtitle2" Class="mb-1">@item.ProductName</MudText>
+                                    <ReviewScoreSlider Label="Ocena sprzętu" @bind-Value="item.Rating" />
+                                    <MudTextField T="string"
+                                                  Label="Uwagi do sprzętu (opcjonalnie)"
+                                                  @bind-Value="item.Comment"
+                                                  Lines="2"
+                                                  MaxLength="1000"
+                                                  Margin="Margin.Dense"
+                                                  Variant="Variant.Outlined" />
+                                </div>
+                            }
+                        </MudStack>
+                    </MudExpansionPanel>
+                </MudExpansionPanels>
+            }
         </MudStack>
     </DialogContent>
     <DialogActions>
@@ -43,13 +67,31 @@
     // rzucała NullReferenceException w Close() i blokowała zamknięcie dialogu po submit.
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter, EditorRequired] public Guid RentalId { get; set; }
+    [Parameter] public List<MyRentalItemDto>? Items { get; set; }
     [Parameter] public Func<Task>? OnSubmittedAsync { get; set; }
 
     private int _quality = 8;
     private int _price = 8;
     private int _service = 8;
     private string _comment = string.Empty;
+    private List<ItemRatingDraft> _itemRatings = new();
     private bool _submitting;
+
+    protected override void OnParametersSet()
+    {
+        if (_itemRatings.Count == 0 && Items is { Count: > 0 })
+        {
+            _itemRatings = Items
+                .Where(i => i.RentalItemId != Guid.Empty)
+                .Select(i => new ItemRatingDraft
+                {
+                    RentalItemId = i.RentalItemId,
+                    ProductName = string.IsNullOrWhiteSpace(i.ProductName) ? "Sprzęt" : i.ProductName,
+                    Rating = 0
+                })
+                .ToList();
+        }
+    }
 
     private void Cancel() => MudDialog.Cancel();
 
@@ -58,13 +100,24 @@
         _submitting = true;
         try
         {
+            var itemReviews = _itemRatings
+                .Where(i => i.Rating > 0 || !string.IsNullOrWhiteSpace(i.Comment))
+                .Select(i => new CreateRentalItemReviewRequest
+                {
+                    RentalItemId = i.RentalItemId,
+                    Rating = i.Rating > 0 ? i.Rating : 8,
+                    Comment = string.IsNullOrWhiteSpace(i.Comment) ? null : i.Comment.Trim()
+                })
+                .ToList();
+
             var result = await Api.PostRentalReviewAsync(new CreateRentalReviewRequest
             {
                 RentalId = RentalId,
                 QualityScore = _quality,
                 PriceScore = _price,
                 ServiceScore = _service,
-                Comment = string.IsNullOrWhiteSpace(_comment) ? null : _comment.Trim()
+                Comment = string.IsNullOrWhiteSpace(_comment) ? null : _comment.Trim(),
+                ItemReviews = itemReviews
             });
 
             if (result == null)
@@ -89,5 +142,13 @@
         {
             _submitting = false;
         }
+    }
+
+    private sealed class ItemRatingDraft
+    {
+        public Guid RentalItemId { get; set; }
+        public string ProductName { get; set; } = string.Empty;
+        public int Rating { get; set; }
+        public string? Comment { get; set; }
     }
 }

@@ -257,8 +257,10 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     marketplaceOrder = isPostgres
                         ? await db.MarketplaceOrders
                             .FromSqlInterpolated($"SELECT * FROM \"MarketplaceOrders\" WHERE \"Id\" = {rental.MarketplaceOrderId.Value} FOR UPDATE")
+                            .IgnoreQueryFilters()
                             .FirstOrDefaultAsync(innerCt)
                         : await db.MarketplaceOrders
+                            .IgnoreQueryFilters()
                             .FirstOrDefaultAsync(o => o.Id == rental.MarketplaceOrderId.Value, innerCt);
                 }
 
@@ -589,8 +591,10 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     marketplaceOrder = isPostgres
                         ? await db.MarketplaceOrders
                             .FromSqlInterpolated($"SELECT * FROM \"MarketplaceOrders\" WHERE \"Id\" = {rental.MarketplaceOrderId.Value} FOR UPDATE")
+                            .IgnoreQueryFilters()
                             .FirstOrDefaultAsync(innerCt)
                         : await db.MarketplaceOrders
+                            .IgnoreQueryFilters()
                             .FirstOrDefaultAsync(o => o.Id == rental.MarketplaceOrderId.Value, innerCt);
                 }
 
@@ -864,8 +868,10 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     marketplaceOrder = isPostgres
                         ? await db.MarketplaceOrders
                             .FromSqlInterpolated($"SELECT * FROM \"MarketplaceOrders\" WHERE \"Id\" = {rental.MarketplaceOrderId.Value} FOR UPDATE")
+                            .IgnoreQueryFilters()
                             .FirstOrDefaultAsync(innerCt)
                         : await db.MarketplaceOrders
+                            .IgnoreQueryFilters()
                             .FirstOrDefaultAsync(o => o.Id == rental.MarketplaceOrderId.Value, innerCt);
                 }
 

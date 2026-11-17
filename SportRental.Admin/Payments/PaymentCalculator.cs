@@ -188,17 +188,13 @@ internal static class PaymentCalculator
             }
             else
             {
-                subtotal = 0m;
-                for (var dayOffset = 0; dayOffset < rentalDays; dayOffset++)
-                {
-                    var day = firstRentalDay.AddDays(dayOffset);
-                    var dayRule = rules
-                        .Where(r => r.ProductId == product.Id && r.FromDate <= day && r.ToDate >= day)
-                        .OrderByDescending(r => r.Priority)
-                        .ThenByDescending(r => r.CreatedAtUtc)
-                        .FirstOrDefault();
-                    subtotal += ResolveDailyPrice(product.DailyPrice, dayRule) * requestItem.Quantity;
-                }
+                var productRules = rules.Where(r => r.ProductId == product.Id);
+                subtotal = Services.PriceCalculator.CalculateDailySubtotal(
+                    product.DailyPrice,
+                    requestItem.Quantity,
+                    firstRentalDay,
+                    rentalDays,
+                    productRules);
             }
 
             computedItems.Add((product.TenantId, new ComputedRentalItem(
@@ -389,20 +385,5 @@ internal static class PaymentCalculator
             .Where(r => productIds.Contains(r.ProductId) && r.IsActive &&
                         r.FromDate <= lastDay && r.ToDate >= firstDay)
             .ToListAsync(ct);
-    }
-
-    private static decimal ResolveDailyPrice(decimal basePrice, PriceRule? rule)
-    {
-        if (rule is null)
-            return basePrice;
-
-        var resolved = rule.Type switch
-        {
-            PriceRuleType.Multiplier => basePrice * rule.Value,
-            PriceRuleType.FixedAdd => basePrice + rule.Value,
-            PriceRuleType.FixedReplace => rule.Value,
-            _ => basePrice
-        };
-        return Math.Max(0m, Math.Round(resolved, 2, MidpointRounding.AwayFromZero));
     }
 }

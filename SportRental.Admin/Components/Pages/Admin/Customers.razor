@@ -468,7 +468,7 @@ else
                 Snackbar.Add("Nie można edytować wspólnego konta klienta marketplace.", Severity.Error);
                 return;
             }
-            var isSharedIdentity = await Db.MarketplaceOrders
+            var isSharedIdentity = await Db.MarketplaceOrders.IgnoreQueryFilters()
                 .AnyAsync(order => order.CustomerId == existing.Id) ||
                 await Db.Rentals.IgnoreQueryFilters()
                     .AnyAsync(rental => rental.CustomerId == existing.Id && rental.TenantId != tenantId);
@@ -632,7 +632,7 @@ else
                     Snackbar.Add("Nie można usunąć wspólnego konta klienta marketplace.", Severity.Error);
                     return;
                 }
-                var isSharedIdentity = await Db.MarketplaceOrders
+                var isSharedIdentity = await Db.MarketplaceOrders.IgnoreQueryFilters()
                     .AnyAsync(order => order.CustomerId == existing.Id) ||
                     await Db.Rentals.IgnoreQueryFilters()
                         .AnyAsync(rental => rental.CustomerId == existing.Id && rental.TenantId != tenantId);
@@ -684,7 +684,7 @@ else
             .Take(500)
             .ToListAsync();
         var visibleCustomerIds = customers.Select(customer => customer.Id).ToList();
-        var marketplaceCustomerIds = await Db.MarketplaceOrders.AsNoTracking()
+        var marketplaceCustomerIds = await Db.MarketplaceOrders.IgnoreQueryFilters().AsNoTracking()
             .Where(order => visibleCustomerIds.Contains(order.CustomerId))
             .Select(order => order.CustomerId)
             .Distinct()

@@ -231,6 +231,7 @@ public sealed class CheckoutFinalizationService
             return PersistResult.Failed("Checkout payload contains duplicate tenants.", canAutoRefund: true);
 
         var marketplaceOrder = await db.MarketplaceOrders
+            .IgnoreQueryFilters()
             .FirstOrDefaultAsync(order => order.CheckoutSessionId == checkoutSessionId, ct);
         var existingRentals = marketplaceOrder is not null
             ? await db.Rentals.IgnoreQueryFilters()
