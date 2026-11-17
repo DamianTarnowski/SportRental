@@ -32,7 +32,7 @@ public class CartServiceTests
             .ReturnsAsync(new List<ProductDto>());
 
         var service = await CreateServiceAsync(js.Object, api.Object);
-        var start = DateTime.Today.AddDays(2);
+        var start = PolishRentalTime.TodayLocal.AddDays(2);
         var end = start.AddDays(3);
         var product = new ProductDto
         {
@@ -101,15 +101,15 @@ public class CartServiceTests
         await service.AddToCartAsync(
             product,
             1,
-            DateTime.Today.AddDays(1),
-            DateTime.Today.AddDays(3));
+            PolishRentalTime.TodayLocal.AddDays(1).AddHours(10),
+            PolishRentalTime.TodayLocal.AddDays(3).AddHours(10));
         await service.EnsureHoldsAsync();
         var item = service.GetCart().Items.Single();
         var initialHold = item.HoldId;
         initialHold.Should().NotBeNull();
 
         // Act
-        var newStart = DateTime.Today.AddDays(5);
+        var newStart = PolishRentalTime.TodayLocal.AddDays(5).AddHours(10);
         var newEnd = newStart.AddDays(2);
         await service.UpdateDatesAsync(product.Id, newStart, newEnd);
 
@@ -151,7 +151,7 @@ public class CartServiceTests
             IsAvailable = true,
             AvailableQuantity = 5
         };
-        var start = DateTime.Today.AddDays(1);
+        var start = PolishRentalTime.TodayLocal.AddDays(1).AddHours(10);
         var end = start.AddDays(2);
         await service.AddToCartAsync(product, 1, start, end);
 
@@ -183,7 +183,7 @@ public class CartServiceTests
         var service = await CreateServiceAsync(js.Object, api.Object);
         var firstTenantId = Guid.NewGuid();
         var secondTenantId = Guid.NewGuid();
-        var firstStart = DateTime.Today.AddDays(2).AddHours(9);
+        var firstStart = PolishRentalTime.TodayLocal.AddDays(2).AddHours(9);
         var firstEnd = firstStart.AddDays(2);
         var differentRequestedStart = firstStart.AddDays(8);
         var secondTenantStart = firstStart.AddDays(4);
@@ -242,7 +242,7 @@ public class CartServiceTests
 
         var service = await CreateServiceAsync(js.Object, api.Object);
         var tenantId = Guid.NewGuid();
-        var canonicalStart = DateTime.Today.AddDays(2).AddHours(10);
+        var canonicalStart = PolishRentalTime.TodayLocal.AddDays(2).AddHours(10);
         var canonicalEnd = canonicalStart.AddHours(4);
         var firstProduct = CreateProduct(tenantId, "Narty");
         var secondProduct = CreateProduct(tenantId, "Kask");
@@ -312,8 +312,8 @@ public class CartServiceTests
         await service.AddToCartAsync(
             product,
             1,
-            DateTime.Today.AddDays(1),
-            DateTime.Today.AddDays(2));
+            PolishRentalTime.TodayLocal.AddDays(1).AddHours(10),
+            PolishRentalTime.TodayLocal.AddDays(2).AddHours(10));
 
         await service.RefreshHoldsIfNeededAsync(TimeSpan.FromMinutes(2));
 
@@ -350,8 +350,8 @@ public class CartServiceTests
                 AvailableQuantity = 2
             },
             1,
-            DateTime.Today.AddDays(1),
-            DateTime.Today.AddDays(2));
+            PolishRentalTime.TodayLocal.AddDays(1).AddHours(10),
+            PolishRentalTime.TodayLocal.AddDays(2).AddHours(10));
         var extendedUntil = DateTime.UtcNow.AddMinutes(40);
 
         await service.UpdateHoldExpirationsAsync([holdId], extendedUntil);
