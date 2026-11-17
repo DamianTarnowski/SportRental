@@ -58,7 +58,7 @@ test.describe.serial('Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy
     // 2. Wypożyczalnia Demo (IsDemo = true) nigdy nie wysyła wiadomości SMTP nawet przy aktywnym mail = "sink"
     await signInAsDemo(page);
     const demoTenantRows = await queryOracleJson<{ Id: string; Name: string }>(
-      `SELECT "Id", "Name" FROM public."Tenants" WHERE "IsDemo" = true ORDER BY "CreatedAt" DESC LIMIT 1`,
+      `SELECT "Id", "Name" FROM public."Tenants" WHERE "IsDemo" = true ORDER BY "CreatedAtUtc" DESC LIMIT 1`,
     );
     expect(demoTenantRows.length).toBe(1);
     const demoTenantId = demoTenantRows[0].Id;
@@ -126,15 +126,15 @@ test.describe.serial('Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy
 
     await signInAsDemo(page);
 
-    // Pobieramy z wyroczni SQL najnowsze nieopłacone wypożyczenie utworzonego właśnie tenanta Demo, anulujemy je i próbujemy wystawić fakturę VAT
+    // Pobieramy z wyroczni SQL najnowsze nieopłacone wypożyczenie (Status = 1 = Pending) utworzonego właśnie tenanta Demo,
+    // anulujemy je (Status = 5 = Cancelled) i próbujemy wystawić fakturę VAT -> oczekiwana odmowa 409 invoice.create.cancelled_rental
     const candidateRows = await queryOracleJson<{ Id: string; TenantId: string }>(
       `SELECT r."Id", r."TenantId"
        FROM public."Rentals" r
        JOIN public."Tenants" t ON t."Id" = r."TenantId"
        WHERE t."IsDemo" = true
-         AND r."Status" IN ('Pending', 'Confirmed')
-         AND r."PaymentStatus" = 'Pending'
-       ORDER BY t."CreatedAt" DESC, r."CreatedAtUtc" DESC
+         AND r."Status" = 1
+       ORDER BY t."CreatedAtUtc" DESC, r."CreatedAtUtc" DESC
        LIMIT 1`,
     );
     expect(candidateRows.length).toBe(1);
@@ -144,9 +144,9 @@ test.describe.serial('Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy
     expect(cancelResp.status()).toBe(200);
 
     const statusInDb = await queryOracleScalar(
-      `SELECT "Status" FROM public."Rentals" WHERE "Id" = '${rentalId}'`,
+      `SELECT "Status"::text FROM public."Rentals" WHERE "Id" = '${rentalId}'`,
     );
-    expect(statusInDb).toBe('Cancelled');
+    expect(statusInDb).toBe('5');
 
     const invoiceResp = await page.request.post(`/api/rentals/${rentalId}/invoice`);
     expect(invoiceResp.status()).toBe(409);
