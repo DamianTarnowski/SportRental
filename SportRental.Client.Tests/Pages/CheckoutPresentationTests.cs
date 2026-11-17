@@ -54,8 +54,8 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
                     PickupCity = "Zakopane",
                     DailyPrice = 100m,
                     Quantity = 2,
-                    StartDate = DateTime.Today.AddDays(1).AddHours(9),
-                    EndDate = DateTime.Today.AddDays(2).AddHours(9)
+                    StartDate = PolishRentalTime.TodayLocal.AddDays(1).AddHours(9),
+                    EndDate = PolishRentalTime.TodayLocal.AddDays(2).AddHours(9)
                 }
             ]
         };

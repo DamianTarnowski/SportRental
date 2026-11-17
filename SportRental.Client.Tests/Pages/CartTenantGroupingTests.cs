@@ -5,6 +5,7 @@ using Moq;
 using MudBlazor.Services;
 using SportRental.Shared.Models;
 using SportRental.Shared.Services;
+using SportRental.Shared.Time;
 using CartPage = SportRental.Client.Pages.Cart;
 
 namespace SportRental.Client.Tests.Pages;
@@ -22,7 +23,7 @@ public sealed class CartTenantGroupingTests : AsyncBunitContext
         var productA1 = Guid.NewGuid();
         var productA2 = Guid.NewGuid();
         var productB = Guid.NewGuid();
-        var start = DateTime.Today.AddDays(2).AddHours(9);
+        var start = PolishRentalTime.TodayLocal.AddDays(2).AddHours(9);
         var end = start.AddDays(2);
         var cart = new Cart
         {

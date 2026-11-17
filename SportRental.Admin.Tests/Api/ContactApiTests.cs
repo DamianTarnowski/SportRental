@@ -13,6 +13,7 @@ using SportRental.Admin.Services.Email;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Shared.Models;
+using SportRental.Shared.Time;
 
 namespace SportRental.Admin.Tests.Api;
 
@@ -122,7 +123,7 @@ public sealed class ContactApiTests : IClassFixture<WebApplicationFactory<Progra
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var tomorrow = DateOnly.FromDateTime(DateTime.Today.AddDays(1));
+            var tomorrow = DateOnly.FromDateTime(PolishRentalTime.TodayLocal.AddDays(1));
             db.Products.Add(new Product
             {
                 Id = Guid.NewGuid(),

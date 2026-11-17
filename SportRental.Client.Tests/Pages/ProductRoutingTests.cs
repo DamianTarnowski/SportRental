@@ -11,6 +11,7 @@ using SportRental.Client.Pages;
 using SportRental.Client.Services;
 using SportRental.Shared.Models;
 using SportRental.Shared.Services;
+using SportRental.Shared.Time;
 
 namespace SportRental.Client.Tests.Pages;
 
@@ -131,8 +132,8 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         capturedEnd.Should().NotBeNull();
         capturedStart!.Value.TimeOfDay.Should().Be(TimeSpan.FromHours(9));
         capturedEnd!.Value.TimeOfDay.Should().Be(TimeSpan.FromHours(17));
-        capturedStart.Value.Date.Should().Be(DateTime.Today.AddDays(1));
-        capturedEnd.Value.Date.Should().Be(DateTime.Today.AddDays(2));
+        capturedStart.Value.Date.Should().Be(PolishRentalTime.TodayLocal.AddDays(1));
+        capturedEnd.Value.Date.Should().Be(PolishRentalTime.TodayLocal.AddDays(2));
     }
 
     [Fact]
@@ -435,7 +436,7 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     public void ProductDetails_AddingSecondProductKeepsExistingTenantTerms()
     {
         var tenantId = Guid.NewGuid();
-        var canonicalStart = DateTime.Today.AddDays(3).AddHours(10);
+        var canonicalStart = PolishRentalTime.TodayLocal.AddDays(3).AddHours(10);
         var canonicalEnd = canonicalStart.AddHours(4);
         var existingProduct = new ProductDto
         {
