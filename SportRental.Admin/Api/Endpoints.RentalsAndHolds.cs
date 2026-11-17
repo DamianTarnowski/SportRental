@@ -641,6 +641,7 @@ namespace SportRental.Admin.Api
                 Guid id,
                 IDbContextFactory<ApplicationDbContext> dbFactory,
                 SportRental.Admin.Services.IInvoiceService invoices,
+                Kombajn.AspNetCore.KombajnErrorReporter errorReporter,
                 ClaimsPrincipal user) =>
             {
                 var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
@@ -654,6 +655,13 @@ namespace SportRental.Admin.Api
                 var existing = await db.Invoices.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.RentalId == id);
                 if (existing != null)
                     return Results.Ok(new { id = existing.Id, number = existing.Number, status = existing.Status.ToString() });
+
+                if (rental.Status == RentalStatus.Cancelled)
+                {
+                    const string msg = "Nie można wystawić faktury VAT dla anulowanego wypożyczenia.";
+                    errorReporter.ReportRefusal("invoice.create.cancelled_rental", msg);
+                    return Results.Conflict(new { error = msg, code = "invoice.create.cancelled_rental" });
+                }
 
                 var inv = await invoices.CreateForRentalAsync(id, rental.TenantId);
                 return Results.Created($"/api/invoices/{inv.Id}", new { id = inv.Id, number = inv.Number, status = inv.Status.ToString() });

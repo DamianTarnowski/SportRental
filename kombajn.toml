@@ -31,12 +31,33 @@ template = "scripts/qa/baza.toml"
 connection_env = "ConnectionStrings__DefaultConnection"
 connection_options = "Maximum Pool Size=40"
 
+[database.upgrade]
+commands = [
+  ["/usr/bin/dotnet", "SportRental.dll", "--kombajn-migrate"],
+]
+cwd = "."
+timeout_seconds = 600
+history_table = "public.__EFMigrationsHistory"
+history_column = "MigrationId"
+
+[database.upgrade.env]
+ASPNETCORE_ENVIRONMENT = "Testing"
+DataProtection__KeysDirectory = "/tmp/sportrental-upgrade-dpkeys"
+Storage__Provider = "AppData"
+Storage__RootPath = "/tmp/sportrental-upgrade-files"
+BackgroundServices__Enabled = "false"
+Email__Smtp__Enabled = "false"
+Sms__Provider = "Console"
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+DOTNET_NOLOGO = "1"
+
 [instance]
 command = ["/usr/bin/dotnet", "SportRental.dll"]
 cwd = "."
 ready_path = "/health"
 start_timeout_seconds = 300
 port = "assign"
+mail = "sink"
 memory_max = "4G"
 
 [instance.env]
@@ -48,7 +69,12 @@ DataProtection__KeysDirectory = "{instance_dir}/dpkeys"
 Storage__Provider = "AppData"
 Storage__RootPath = "{instance_dir}/files"
 BackgroundServices__Enabled = "false"
-Email__Smtp__Enabled = "false"
+Email__Smtp__Enabled = "true"
+Email__Smtp__Host = "127.0.0.1"
+Email__Smtp__Port = "{mail_smtp_port}"
+Email__Smtp__UseSsl = "false"
+Email__Smtp__SenderEmail = "powiadomienia@rentspot.test"
+Email__Smtp__SenderName = "RentSpot"
 Sms__Provider = "Console"
 Kombajn__OfflineMapTiles = "true"
 Kombajn__Blazor__ReadyMarker = "true"
@@ -109,6 +135,8 @@ DOTNET_NOLOGO = "1"
 
 [suites.e2e]
 adapter = "playwright"
+database = "read"
+mail = "read"
 results = "playwright/results.json"
 required_cases = "scripts/qa/e2e-required.txt"
 artifacts = ["playwright/html/index.html"]

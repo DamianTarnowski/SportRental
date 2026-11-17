@@ -74,6 +74,9 @@ public sealed class InvoiceService : IInvoiceService
         if (rental.Customer == null)
             throw new InvalidOperationException("Wynajem musi być powiązany z klientem, aby wystawić fakturę.");
 
+        if (rental.Status == RentalStatus.Cancelled)
+            throw new InvalidOperationException("Nie można wystawić faktury VAT dla anulowanego wypożyczenia.");
+
         var existing = await db.Invoices
             .FirstOrDefaultAsync(i => i.RentalId == rentalId, ct);
         if (existing != null)

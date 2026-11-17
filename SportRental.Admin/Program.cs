@@ -71,10 +71,25 @@ if (!builder.Environment.IsEnvironment("Testing") && !string.IsNullOrWhiteSpace(
 }
 
 // Test hosts must never use real outbound providers, even when Key Vault is available.
+// Loopback SMTP (127.0.0.1 / ::1 / localhost) remains allowed when explicitly enabled for Kombajn's isolated mail = "sink".
 if (builder.Environment.IsEnvironment("Testing"))
 {
     builder.WebHost.UseStaticWebAssets();
-    builder.Configuration["Email:Smtp:Enabled"] = "false";
+    var smtpEnabled = builder.Configuration.GetValue<bool?>("Email:Smtp:Enabled") ?? false;
+    var smtpHost = builder.Configuration["Email:Smtp:Host"]?.Trim();
+    var isLoopbackSmtp = string.Equals(smtpHost, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(smtpHost, "::1", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(smtpHost, "localhost", StringComparison.OrdinalIgnoreCase);
+    if (!smtpEnabled || !isLoopbackSmtp)
+    {
+        builder.Configuration["Email:Smtp:Enabled"] = "false";
+    }
+    else if (!(builder.Configuration.GetValue<bool?>("Email:Smtp:UseSsl") ?? false))
+    {
+        builder.Configuration["Email:Smtp:Username"] = string.Empty;
+        builder.Configuration["Email:Smtp:Password"] = string.Empty;
+    }
+
     builder.Configuration["Sms:Provider"] = "Console";
     builder.Configuration["BackgroundServices:Enabled"] = "false";
     builder.Configuration["Kombajn:Blazor:ReadyMarker"] = "true";
