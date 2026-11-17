@@ -16,6 +16,10 @@
 @inject UserManager<ApplicationUser> UserManager
 
 <PageTitle>Opinie klientów — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.reviews"
+                   Title="Opinie i oceny klientów"
+                   Summary="@($"Opinie klientów wypożyczalni: łącznie {_reviews.Count}, widocznych po filtrze {Filtered.Count}.")"
+                   EntityType="review" />
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">

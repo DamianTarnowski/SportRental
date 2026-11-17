@@ -474,6 +474,7 @@ public sealed class DesignSystemRegressionTests
         packagesProps.Should().Contain("Include=\"Heron.MudCalendar\" Version=\"4.1.0\"");
         packagesProps.Should().Contain("Include=\"MudBlazor.Translations\" Version=\"3.7.0\"");
         packagesProps.Should().Contain("Include=\"MudBlazor.FontIcons.MaterialSymbols\" Version=\"1.5.0\"");
+        packagesProps.Should().Contain("Include=\"Ziarno\" Version=\"0.1.0-eduedu.53\"");
 
         var appRazor = File.ReadAllText(Path.Combine(repoRoot, "SportRental.Admin", "Components", "App.razor"));
         appRazor.Should().Contain("_content/MudBlazor.FontIcons.MaterialSymbols/css/font.min.css");
@@ -499,6 +500,30 @@ public sealed class DesignSystemRegressionTests
             .ToList();
 
         violations.Should().BeEmpty("MudBlazor 9 replaced PanelClass on <MudTabs> with TabPanelsClass");
+    }
+
+    [Fact]
+    public void PartnerAdminRoutedPages_AllExposeZiarnoPageContext()
+    {
+        var repoRoot = FindSolutionRoot();
+        var adminPagesDir = Path.Combine(repoRoot, "SportRental.Admin", "Components", "Pages", "Admin");
+        var dashboardPage = Path.Combine(repoRoot, "SportRental.Admin", "Components", "Pages", "Dashboard.razor");
+
+        var routedAdminFiles = Directory.EnumerateFiles(adminPagesDir, "*.razor", SearchOption.AllDirectories)
+            .Append(dashboardPage)
+            .Where(path => !IsExcludedBuildOrVendorPath(path))
+            .Where(path => Regex.IsMatch(File.ReadAllText(path), @"(?m)^@page\s+""", RegexOptions.CultureInvariant))
+            .ToList();
+
+        routedAdminFiles.Should().HaveCountGreaterThanOrEqualTo(20);
+
+        var missing = routedAdminFiles
+            .Where(path => !File.ReadAllText(path).Contains("<ZiarnoPageContext", StringComparison.Ordinal))
+            .Select(path => Path.GetRelativePath(repoRoot, path))
+            .ToList();
+
+        missing.Should().BeEmpty(
+            "every routed partner/admin view must declare <ZiarnoPageContext> so the Ziarno AI assistant knows the active screen context");
     }
 
     private static IEnumerable<string> EnumerateUiSourceFiles(string projectRoot)

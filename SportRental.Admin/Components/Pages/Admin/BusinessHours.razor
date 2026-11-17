@@ -8,6 +8,10 @@
 @inject ILogger<BusinessHours> Logger
 
 <PageTitle>Godziny pracy — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.business-hours"
+                   Title="Godziny pracy i wyjątki świąteczne"
+                   Summary="@($"Tygodniowy harmonogram otwarcia wypożyczalni oraz {_exceptions.Count} zdefiniowanych wyjątków kalendarzowych (strefa Europe/Warsaw).")"
+                   EntityType="business-hours" />
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-4 mb-8">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">

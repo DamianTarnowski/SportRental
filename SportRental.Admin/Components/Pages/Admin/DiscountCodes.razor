@@ -9,13 +9,18 @@
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject IJSRuntime JS
 @inject ILogger<DiscountCodes> Logger
 
 <PageTitle>Kody rabatowe — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.discount-codes"
+                   Title="Kody rabatowe i promocje"
+                   Summary="@BuildPageSummary()"
+                   EntityType="discount-code" />
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
-        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
             <MudStack Row="true" Class="mud-align-center" Spacing="3">
                 <MudIcon Icon="@Icons.Material.Filled.LocalOffer" Size="Size.Large" />
                 <div>
@@ -45,58 +50,141 @@
     }
     else
     {
-        <MudPaper Elevation="0" Outlined="true" Class="mt-3" Style="border-radius: 16px;">
-            <MudTable Items="@_codes" Hover="true" Dense="true" Elevation="0" data-testid="discount-codes-table">
-                <HeaderContent>
-                    <MudTh>Kod</MudTh>
-                    <MudTh>Wartość</MudTh>
-                    <MudTh>Okres</MudTh>
-                    <MudTh>Użycia</MudTh>
-                    <MudTh>Min. kwota</MudTh>
-                    <MudTh>Status</MudTh>
-                    <MudTh>Akcje</MudTh>
-                </HeaderContent>
-                <RowTemplate Context="c">
-                    <MudTd DataLabel="Kod">
-                        <MudText Style="font-family: 'IBM Plex Mono', monospace; font-weight: 600;">@c.Code</MudText>
-                        @if (!string.IsNullOrWhiteSpace(c.Description))
-                        {
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">@c.Description</MudText>
-                        }
-                    </MudTd>
-                    <MudTd DataLabel="Wartość" Style="white-space: nowrap;">@FormatValue(c)</MudTd>
-                    <MudTd DataLabel="Okres">@FormatPeriod(c)</MudTd>
-                    <MudTd DataLabel="Użycia" Style="white-space: nowrap;">
-                        @c.UsedCount @(c.MaxUses.HasValue ? $"/ {c.MaxUses.Value}" : "/ ∞")
-                    </MudTd>
-                    <MudTd DataLabel="Min. kwota" Style="white-space: nowrap;">@(c.MinOrderAmount.HasValue ? $"{c.MinOrderAmount.Value.ToString("N2", PlCulture)} zł" : "—")</MudTd>
-                    <MudTd DataLabel="Status">
-                        @if (c.IsActive)
-                        {
-                            <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">aktywny</MudChip>
-                        }
-                        else
-                        {
-                            <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Filled">wyłączony</MudChip>
-                        }
-                    </MudTd>
-                    <MudTd DataLabel="Akcje" Style="white-space: nowrap;">
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edytuj kod" aria-label="Edytuj kod"
-                                       data-testid="@($"discount-edit-{c.Code}")" OnClick="() => OpenEditDialog(c)" />
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" title="Usuń kod" aria-label="Usuń kod"
-                                       data-testid="@($"discount-delete-{c.Code}")" OnClick="() => Delete(c)" />
-                    </MudTd>
-                </RowTemplate>
-            </MudTable>
+        <MudPaper Elevation="0" Outlined="true" Class="pa-3 mb-3" Style="border-radius: 12px;">
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+                <MudTextField @bind-Value="_search"
+                              Placeholder="Szukaj po kodzie lub opisie promocji..."
+                              Immediate="true"
+                              Clearable="true"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Style="min-width: 240px; flex: 1 1 240px;"
+                              data-testid="discount-search-input" />
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Size="Size.Small"
+                             Color="@(_activeFilter is null ? Color.Primary : Color.Default)"
+                             Variant="@(_activeFilter is null ? Variant.Filled : Variant.Outlined)"
+                             OnClick="@(() => _activeFilter = null)">
+                        Wszystkie (@_codes.Count)
+                    </MudChip>
+                    <MudChip T="string" Size="Size.Small"
+                             Color="@(_activeFilter == true ? Color.Success : Color.Default)"
+                             Variant="@(_activeFilter == true ? Variant.Filled : Variant.Outlined)"
+                             OnClick="@(() => _activeFilter = true)">
+                        Aktywne (@_codes.Count(c => c.IsActive))
+                    </MudChip>
+                    <MudChip T="string" Size="Size.Small"
+                             Color="@(_activeFilter == false ? Color.Warning : Color.Default)"
+                             Variant="@(_activeFilter == false ? Variant.Filled : Variant.Outlined)"
+                             OnClick="@(() => _activeFilter = false)">
+                        Wyłączone (@_codes.Count(c => !c.IsActive))
+                    </MudChip>
+                </MudStack>
+            </MudStack>
         </MudPaper>
+
+        @if (!FilteredCodes.Any())
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                Brak kodów rabatowych pasujących do filtra.
+            </MudAlert>
+        }
+        else
+        {
+            <MudPaper Elevation="0" Outlined="true" Class="mt-3" Style="border-radius: 16px;">
+                <MudTable Items="@FilteredCodes" Hover="true" Dense="true" Elevation="0" data-testid="discount-codes-table">
+                    <HeaderContent>
+                        <MudTh>Kod</MudTh>
+                        <MudTh>Wartość</MudTh>
+                        <MudTh>Okres</MudTh>
+                        <MudTh>Użycia</MudTh>
+                        <MudTh>Min. kwota</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh>Akcje</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="c">
+                        <MudTd DataLabel="Kod">
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                                <MudText Style="font-family: 'IBM Plex Mono', monospace; font-weight: 600;">@c.Code</MudText>
+                                <MudTooltip Text="Kopiuj kod rabatowy">
+                                    <MudIconButton Icon="@Icons.Material.Filled.ContentCopy"
+                                                   Size="Size.Small"
+                                                   title="Kopiuj kod rabatowy"
+                                                   aria-label="@($"Kopiuj kod rabatowy {c.Code}")"
+                                                   data-testid="@($"discount-copy-{c.Code}")"
+                                                   OnClick="@(() => CopyCodeAsync(c.Code))" />
+                                </MudTooltip>
+                            </MudStack>
+                            @if (!string.IsNullOrWhiteSpace(c.Description))
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@c.Description</MudText>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Wartość" Style="white-space: nowrap;">@FormatValue(c)</MudTd>
+                        <MudTd DataLabel="Okres">@FormatPeriod(c)</MudTd>
+                        <MudTd DataLabel="Użycia" Style="white-space: nowrap;">
+                            @c.UsedCount @(c.MaxUses.HasValue ? $"/ {c.MaxUses.Value}" : "/ ∞")
+                        </MudTd>
+                        <MudTd DataLabel="Min. kwota" Style="white-space: nowrap;">@(c.MinOrderAmount.HasValue ? $"{c.MinOrderAmount.Value.ToString("N2", PlCulture)} zł" : "—")</MudTd>
+                        <MudTd DataLabel="Status">
+                            @if (c.IsActive)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">aktywny</MudChip>
+                            }
+                            else
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Filled">wyłączony</MudChip>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Akcje" Style="white-space: nowrap;">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edytuj kod" aria-label="Edytuj kod"
+                                           data-testid="@($"discount-edit-{c.Code}")" OnClick="() => OpenEditDialog(c)" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" title="Usuń kod" aria-label="Usuń kod"
+                                           data-testid="@($"discount-delete-{c.Code}")" OnClick="() => Delete(c)" />
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        }
     }
 </MudContainer>
 
 @code {
     private bool _loading = true;
     private List<DiscountCode> _codes = new();
+    private string? _search;
+    private bool? _activeFilter;
+
+    private IReadOnlyList<DiscountCode> FilteredCodes => _codes
+        .Where(c => !_activeFilter.HasValue || c.IsActive == _activeFilter.Value)
+        .Where(c => string.IsNullOrWhiteSpace(_search)
+                    || c.Code.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)
+                    || (c.Description?.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) ?? false))
+        .ToList();
 
     protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private string BuildPageSummary()
+    {
+        var active = _codes.Count(c => c.IsActive);
+        var totalUses = _codes.Sum(c => c.UsedCount);
+        return $"Kodów rabatowych: {_codes.Count}, aktywnych: {active}, łącznie zrealizowanych użyć: {totalUses}.";
+    }
+
+    private async Task CopyCodeAsync(string code)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", code);
+            Snackbar.Add($"Skopiowano kod {code}.", Severity.Success);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException or JSException)
+        {
+            Snackbar.Add($"Kod rabatowy: {code}", Severity.Info);
+        }
+    }
 
     private async Task ReloadAsync()
     {
@@ -144,7 +232,8 @@
                 await InvokeAsync(StateHasChanged);
             })
         };
-        await DialogService.ShowAsync<DiscountCodeDialog>("Nowy kod rabatowy", p);
+        var opts = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<DiscountCodeDialog>("Nowy kod rabatowy", p, opts);
     }
 
     private async Task OpenEditDialog(DiscountCode code)
@@ -175,7 +264,8 @@
                 await InvokeAsync(StateHasChanged);
             })
         };
-        await DialogService.ShowAsync<DiscountCodeDialog>("Edycja kodu", p);
+        var opts = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<DiscountCodeDialog>("Edycja kodu", p, opts);
     }
 
     private Task Delete(DiscountCode code)

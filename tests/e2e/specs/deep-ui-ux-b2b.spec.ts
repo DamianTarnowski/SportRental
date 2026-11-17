@@ -215,4 +215,92 @@ test.describe.serial('Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3)', ()
       expect(darkBlocking, `Naruszenia WCAG 2.1 AA w Dark Mode na ${route}`).toEqual([]);
     }
   });
+
+  test('mudblazor9-promotions-colorpicker-and-reflow320: MudColorPicker brandingu, wyszukiwarki/kopiowanie w Voucherach, MudComboBox w Cennikach oraz Reflow 320px (Zoom 200%)', async ({
+    page,
+  }) => {
+    await signInAsDemo(page);
+
+    // 1. Panel właściciela (/admin/owner) — okno Branding z próbnikiem MudColorPicker i podglądem na żywo + WCAG 2.1 AA
+    await page.goto('/admin/owner', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    const openBrandingBtn = page.getByTestId('owner-open-branding-btn');
+    await expect(openBrandingBtn).toBeVisible({ timeout: 15_000 });
+    await act(page, () => openBrandingBtn.click());
+
+    const brandingDialog = page.locator('.mud-dialog').first();
+    await expect(brandingDialog).toBeVisible({ timeout: 10_000 });
+    await expect(brandingDialog.getByTestId('owner-primary-colorpicker')).toBeVisible();
+    await expect(brandingDialog.getByTestId('owner-secondary-colorpicker')).toBeVisible();
+
+    const ownerDarkAxe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(
+      ownerDarkAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious'),
+    ).toEqual([]);
+    await act(page, () => brandingDialog.getByRole('button', { name: /Anuluj/i }).click());
+    await expect(brandingDialog).toBeHidden({ timeout: 10_000 });
+
+    // 2. Vouchery (/admin/vouchers) — generowanie z przyciskiem Kopiuj kod w Dark Mode + wyszukiwarka live
+    await setDarkMode(page, true);
+    await page.goto('/admin/vouchers', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+
+    await act(page, () => page.getByTestId('voucher-add-btn').click());
+    const vDialog = page.locator('.mud-dialog').first();
+    await expect(vDialog).toBeVisible({ timeout: 10_000 });
+    await vDialog.getByTestId('voucher-recipient-name-input').fill('Piotr Promocyjny');
+    await settle(page).catch(() => {});
+    await act(page, () => vDialog.getByTestId('voucher-dialog-generate').click());
+
+    await expect(vDialog.getByTestId('voucher-created-code')).toBeVisible({ timeout: 10_000 });
+    await expect(vDialog.getByTestId('voucher-dialog-copy')).toBeVisible();
+    const generatedCode = (await vDialog.getByTestId('voucher-created-code').innerText()).trim();
+
+    const voucherDarkAxe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(
+      voucherDarkAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious'),
+    ).toEqual([]);
+
+    await act(page, () => vDialog.getByTestId('voucher-dialog-ok').click());
+    await expect(vDialog).toBeHidden({ timeout: 10_000 });
+
+    const vSearch = page.getByTestId('vouchers-search-input');
+    await expect(vSearch).toBeVisible();
+    await vSearch.fill('Piotr Promocyjny');
+    await settle(page).catch(() => {});
+    await expect(page.getByTestId(`voucher-copy-${generatedCode}`)).toBeVisible();
+
+    // 3. Ceny sezonowe (/admin/pricing) — okno Nowa reguła z wyszukiwalnym MudComboBox produktu
+    await page.goto('/admin/pricing', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    await act(page, () => page.getByTestId('price-rule-add-btn').click());
+    const prDialog = page.locator('.mud-dialog').first();
+    await expect(prDialog).toBeVisible({ timeout: 10_000 });
+    await expect(prDialog.getByTestId('price-rule-product-select')).toBeVisible();
+    await act(page, () => prDialog.getByTestId('price-rule-dialog-cancel').click());
+    await expect(prDialog).toBeHidden({ timeout: 10_000 });
+
+    // 4. Reflow 320px (odpowiednik WCAG 1.4.10 Zoom 400% / 200% na mobile) — zero poziomego rozpychania dokumentu
+    await setDarkMode(page, false);
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const reflowRoute of ['/products', '/cart', '/admin/discount-codes']) {
+      await page.goto(reflowRoute, { waitUntil: 'domcontentloaded' });
+      if (reflowRoute.startsWith('/admin')) {
+        await waitForBlazorReady(page);
+      } else {
+        await waitForCustomerPageReady(page);
+      }
+      const overflowPx = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(
+        overflowPx,
+        `Poziomy overflow na szerokości 320px dla trasy ${reflowRoute}`,
+      ).toBeLessThanOrEqual(2);
+    }
+  });
 });

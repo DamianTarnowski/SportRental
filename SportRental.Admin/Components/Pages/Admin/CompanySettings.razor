@@ -3,6 +3,7 @@
 @attribute [Authorize(Roles = "Owner,SuperAdmin")]
 @using SportRental.Shared.Legal
 @using SportRental.Shared.Branding
+@using SportRental.Admin.Services.UI
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject SportRental.Admin.Services.Cache.IAppCache AppCache
@@ -64,8 +65,28 @@
                                 w umowach PDF i e-mailach potwierdzających rezerwację.
                                 SMS pozostaje wiadomością tekstową i korzysta z osobnych szablonów.
                             </MudAlert>
-                            <MudTextField @bind-Value="tenant.PrimaryColorHex" Label="Kolor główny (#RRGGBB)" HelperText="Np. #2F3C7E" Margin="Margin.Dense" Variant="Variant.Outlined" />
-                            <MudTextField @bind-Value="tenant.SecondaryColorHex" Label="Kolor dodatkowy (#RRGGBB)" HelperText="Np. #F96167" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                            <MudColorPicker Text="@tenant.PrimaryColorHex"
+                                            TextChanged="@(v => tenant.PrimaryColorHex = BrandColorPalette.NormalizePickerText(v))"
+                                            ColorPickerMode="ColorPickerMode.HEX"
+                                            ShowAlpha="false"
+                                            Editable="true"
+                                            Clearable="true"
+                                            Palette="@BrandColorPalette.Swatches"
+                                            Label="Kolor główny (#RRGGBB)"
+                                            HelperText="Np. #2F3C7E"
+                                            Margin="Margin.Dense"
+                                            Variant="Variant.Outlined" />
+                            <MudColorPicker Text="@tenant.SecondaryColorHex"
+                                            TextChanged="@(v => tenant.SecondaryColorHex = BrandColorPalette.NormalizePickerText(v))"
+                                            ColorPickerMode="ColorPickerMode.HEX"
+                                            ShowAlpha="false"
+                                            Editable="true"
+                                            Clearable="true"
+                                            Palette="@BrandColorPalette.Swatches"
+                                            Label="Kolor dodatkowy (#RRGGBB)"
+                                            HelperText="Np. #C83645"
+                                            Margin="Margin.Dense"
+                                            Variant="Variant.Outlined" />
                             <MudText Typo="Typo.caption">Logo firmy (PNG/JPG/WebP)</MudText>
                             <div class="d-flex align-center gap-2 flex-wrap">
                                 <label class="rs-file-upload-label">
@@ -249,8 +270,30 @@ else
                                 w umowach PDF i e-mailach potwierdzających rezerwację.
                                 SMS nie obsługuje grafiki ani kolorów — jego treść ustawisz w sekcji „Ustawienia SMS”.
                             </MudAlert>
-                            <MudTextField @bind-Value="tenant.PrimaryColorHex" Label="Kolor główny (#RRGGBB)" HelperText="Np. #2F3C7E" Variant="Variant.Outlined" />
-                            <MudTextField @bind-Value="tenant.SecondaryColorHex" Label="Kolor dodatkowy (#RRGGBB)" HelperText="Np. #F96167" Variant="Variant.Outlined" />
+                            <div data-testid="company-primary-colorpicker">
+                                <MudColorPicker Text="@tenant.PrimaryColorHex"
+                                                TextChanged="@(v => tenant.PrimaryColorHex = BrandColorPalette.NormalizePickerText(v))"
+                                                ColorPickerMode="ColorPickerMode.HEX"
+                                                ShowAlpha="false"
+                                                Editable="true"
+                                                Clearable="true"
+                                                Palette="@BrandColorPalette.Swatches"
+                                                Label="Kolor główny (#RRGGBB)"
+                                                HelperText="Np. #2F3C7E"
+                                                Variant="Variant.Outlined" />
+                            </div>
+                            <div data-testid="company-secondary-colorpicker">
+                                <MudColorPicker Text="@tenant.SecondaryColorHex"
+                                                TextChanged="@(v => tenant.SecondaryColorHex = BrandColorPalette.NormalizePickerText(v))"
+                                                ColorPickerMode="ColorPickerMode.HEX"
+                                                ShowAlpha="false"
+                                                Editable="true"
+                                                Clearable="true"
+                                                Palette="@BrandColorPalette.Swatches"
+                                                Label="Kolor dodatkowy (#RRGGBB)"
+                                                HelperText="Np. #C83645"
+                                                Variant="Variant.Outlined" />
+                            </div>
                             <MudText Typo="Typo.caption">Logo firmy (PNG/JPG/WebP)</MudText>
                             <div class="d-flex align-center gap-2 flex-wrap">
                                 <label class="rs-file-upload-label">

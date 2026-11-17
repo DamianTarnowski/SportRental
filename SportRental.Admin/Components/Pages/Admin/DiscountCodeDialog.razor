@@ -9,10 +9,10 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3">
-            <MudTextField @bind-Value="Code.Code" Label="Kod (UPPERCASE)" Required="true" Variant="Variant.Outlined"
+            <MudTextField @bind-Value="Code.Code" Label="Kod (UPPERCASE)" Required="true" Immediate="true" Variant="Variant.Outlined"
                           HelperText="Np. LATO2026, PARTNER20, BLACKFRIDAY" data-testid="discount-code-input" />
 
-            <MudTextField @bind-Value="Code.Description" Label="Opis (opcjonalnie)" Variant="Variant.Outlined"
+            <MudTextField @bind-Value="Code.Description" Label="Opis (opcjonalnie)" Immediate="true" Variant="Variant.Outlined"
                           data-testid="discount-description-input" />
 
             <MudSelect T="DiscountType" Value="Code.Type" ValueChanged="@(v => Code.Type = v)" Label="Typ" Variant="Variant.Outlined">
@@ -23,25 +23,37 @@
             <MudNumericField @bind-Value="Code.Value" Label="@ValueLabel(Code.Type)" Min="0" Step="1" Format="N2" Variant="Variant.Outlined"
                              data-testid="discount-value-input" />
 
-            <MudStack Row="true" Spacing="2">
-                <MudDatePicker @bind-Date="_validFrom" Label="Ważny od (opcjonalnie)" Variant="Variant.Outlined" />
-                <MudDatePicker @bind-Date="_validTo" Label="Ważny do (opcjonalnie)" Variant="Variant.Outlined" />
-            </MudStack>
-
-            <MudStack Row="true" Spacing="2">
-                <MudNumericField @bind-Value="Code.MaxUses" Label="Max użyć (puste = bez limitu)" Min="1" Step="1" Variant="Variant.Outlined"
-                                 data-testid="discount-maxuses-input" />
-                <MudNumericField @bind-Value="Code.MinOrderAmount" Label="Min. kwota zamówienia (PLN)" Min="0" Step="10" Format="N2" Variant="Variant.Outlined" />
-            </MudStack>
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker @bind-Date="_validFrom" Label="Ważny od (opcjonalnie)" DateFormat="dd.MM.yyyy" Clearable="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker @bind-Date="_validTo" Label="Ważny do (opcjonalnie)" DateFormat="dd.MM.yyyy" Clearable="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Code.MaxUses" Label="Max użyć (puste = bez limitu)" Min="1" Step="1" Variant="Variant.Outlined"
+                                     data-testid="discount-maxuses-input" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Code.MinOrderAmount" Label="Min. kwota zamówienia (PLN)" Min="0" Step="10" Format="N2" Variant="Variant.Outlined" />
+                </MudItem>
+            </MudGrid>
 
             <MudSwitch @bind-Value="Code.IsActive" Label="Aktywny" Color="Color.Primary" />
         </MudStack>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel" data-testid="discount-dialog-cancel">Anuluj</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@_saving" data-testid="discount-dialog-save">
-            @(_saving ? "Zapisywanie…" : (IsNew ? "Utwórz" : "Zapisz"))
-        </MudButton>
+        <MudLoadingButton Variant="Variant.Filled"
+                          Color="Color.Primary"
+                          Loading="@_saving"
+                          Disabled="@_saving"
+                          StartIcon="@Icons.Material.Filled.Save"
+                          OnClick="SaveAsync"
+                          data-testid="discount-dialog-save">
+            <LoadingContent>Zapisywanie…</LoadingContent>
+            <ChildContent>@(IsNew ? "Utwórz" : "Zapisz")</ChildContent>
+        </MudLoadingButton>
     </DialogActions>
 </MudDialog>
 

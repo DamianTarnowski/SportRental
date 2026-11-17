@@ -12,6 +12,10 @@
 @inject ISnackbar Snackbar
 
 <PageTitle>Zgłoszenia — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.feedback"
+                   Title="Zgłoszenia i sugestie użytkowników"
+                   Summary="@($"Zgłoszenia użytkowników: łącznie {_feedbacks.Count}, otwartych {_feedbacks.Count(f => !f.IsResolved)}.")"
+                   EntityType="feedback" />
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">

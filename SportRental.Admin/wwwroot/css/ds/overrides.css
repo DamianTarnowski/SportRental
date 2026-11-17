@@ -726,3 +726,47 @@ body:not(.mud-theme-dark):not([data-theme="dark"]) .mud-card.rental-card:not(.ov
 .mud-theme-dark .mud-cal-week-link:hover {
     background-color: rgba(255, 255, 255, 0.06) !important;
 }
+
+/* Karta wygenerowanego kodu vouchera oraz kafelki ikon w Panelu właściciela (Light + Dark WCAG AA) */
+.rs-voucher-created-box {
+    border-radius: 16px !important;
+    background-color: var(--surface-brand-tint, #FEF2F2) !important;
+    border-color: var(--coral-200, #FBC8CA) !important;
+    color: var(--navy-900, #1B2350) !important;
+}
+[data-theme="dark"] .rs-voucher-created-box,
+.mud-theme-dark .rs-voucher-created-box {
+    background-color: rgba(200, 54, 69, 0.14) !important;
+    border-color: rgba(255, 138, 144, 0.35) !important;
+    color: #F8FAFC !important;
+}
+[data-theme="dark"] .rs-owner-icon-navy,
+.mud-theme-dark .rs-owner-icon-navy {
+    background: rgba(157, 170, 210, 0.18) !important;
+    color: #C7D2FE !important;
+}
+[data-theme="dark"] .rs-owner-icon-coral,
+.mud-theme-dark .rs-owner-icon-coral {
+    background: rgba(249, 97, 103, 0.18) !important;
+    color: #FDA4AF !important;
+}
+[data-theme="dark"] .rs-owner-icon-emerald,
+.mud-theme-dark .rs-owner-icon-emerald {
+    background: rgba(52, 211, 153, 0.16) !important;
+    color: #6EE7B7 !important;
+}
+[data-theme="dark"] .rs-owner-icon-amber,
+.mud-theme-dark .rs-owner-icon-amber {
+    background: rgba(251, 191, 36, 0.16) !important;
+    color: #FCD34D !important;
+}
+[data-theme="dark"] .rs-owner-icon-blue,
+.mud-theme-dark .rs-owner-icon-blue {
+    background: rgba(96, 165, 250, 0.18) !important;
+    color: #93C5FD !important;
+}
+[data-theme="dark"] .rs-owner-icon-violet,
+.mud-theme-dark .rs-owner-icon-violet {
+    background: rgba(167, 139, 250, 0.18) !important;
+    color: #DDD6FE !important;
+}

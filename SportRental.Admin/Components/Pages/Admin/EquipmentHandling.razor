@@ -19,6 +19,10 @@
 @inject NavigationManager Navigation
 
 <PageTitle>Obsługa sprzętu — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.equipment-handling"
+                   Title="Wydania i zwroty sprzętu"
+                   Summary="@($"Kolejka operacyjna punktu: do wydania {_toIssueCount}, do zwrotu {_toReturnCount}.")"
+                   EntityType="rental" />
 
 @if (_isMobile)
 {

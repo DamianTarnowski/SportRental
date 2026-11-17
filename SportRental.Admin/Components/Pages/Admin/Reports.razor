@@ -11,6 +11,10 @@
 @inject ISnackbar Snackbar
 
 <PageTitle>Raporty i analityka — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.reports"
+                   Title="Raporty i analityka wypożyczalni"
+                   Summary="@(reportData is null ? "Analityka przychodów, obłożenia sprzętu i konwersji wynajmów." : $"Wynajmów w okresie: {reportData.TotalRentals}, przychód: {reportData.TotalRevenue.Pln()}, unikalnych klientów: {reportData.UniqueCustomers}.")"
+                   EntityType="report" />
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">

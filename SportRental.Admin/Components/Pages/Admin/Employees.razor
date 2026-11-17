@@ -16,6 +16,10 @@
 @inject IJSRuntime JS
 
 <PageTitle>Pracownicy — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.employees"
+                   Title="Zespół i uprawnienia pracowników"
+                   Summary="@($"Aktywni pracownicy wypożyczalni: {_employees.Count}, oczekujące zaproszenia: {_pendingInvitations.Count}.")"
+                   EntityType="employee" />
 
 @if (_isMobile)
 {

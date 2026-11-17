@@ -2,6 +2,7 @@
 @inject SportRental.Admin.Services.IVoucherService VoucherSvc
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
+@inject IJSRuntime JS
 @inject ILogger<VoucherCreateDialog> Logger
 
 <MudDialog>
@@ -11,11 +12,11 @@
             <MudStack Spacing="3">
                 <MudNumericField @bind-Value="_balance" Label="Wartość vouchera (PLN)" Required="true" Min="1" Step="50" Format="N2" Variant="Variant.Outlined"
                                  data-testid="voucher-balance-input" />
-                <MudTextField @bind-Value="_toName" Label="Dla kogo (opcjonalnie)" Variant="Variant.Outlined"
+                <MudTextField @bind-Value="_toName" Label="Dla kogo (opcjonalnie)" Immediate="true" Variant="Variant.Outlined"
                               data-testid="voucher-recipient-name-input" />
-                <MudTextField @bind-Value="_toEmail" Label="Email odbiorcy (opcjonalnie)" InputType="InputType.Email" Variant="Variant.Outlined"
+                <MudTextField @bind-Value="_toEmail" Label="Email odbiorcy (opcjonalnie)" Immediate="true" InputType="InputType.Email" Variant="Variant.Outlined"
                               data-testid="voucher-recipient-email-input" />
-                <MudDatePicker @bind-Date="_expires" Label="Data wygaśnięcia (opcjonalnie)" Variant="Variant.Outlined" />
+                <MudDatePicker @bind-Date="_expires" Label="Data wygaśnięcia (opcjonalnie)" DateFormat="dd.MM.yyyy" Clearable="true" Variant="Variant.Outlined" />
             </MudStack>
         }
         else
@@ -24,13 +25,22 @@
                 <MudAlert Severity="Severity.Success" Variant="Variant.Outlined">
                     Voucher wygenerowany. Skopiuj kod i przekaż odbiorcy.
                 </MudAlert>
-                <MudPaper Class="pa-4 text-center" Outlined="true" Style="border-radius: 16px; background: var(--surface-brand-tint);">
-                    <MudText Typo="Typo.h5" Style="font-family: 'IBM Plex Mono', monospace; letter-spacing: 0.05em;" data-testid="voucher-created-code">
+                <MudPaper Class="pa-4 text-center rs-voucher-created-box" Outlined="true" Elevation="0">
+                    <MudText Typo="Typo.h5" Style="font-family: 'IBM Plex Mono', monospace; letter-spacing: 0.05em; overflow-wrap: anywhere;" data-testid="voucher-created-code">
                         @_created.Code
                     </MudText>
                     <MudText Typo="Typo.body1" Class="mt-2" Style="font-weight: 600;">
                         Saldo: @_created.InitialBalance.Pln()
                     </MudText>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               Size="Size.Small"
+                               Class="mt-3"
+                               StartIcon="@Icons.Material.Filled.ContentCopy"
+                               OnClick="CopyCreatedCodeAsync"
+                               data-testid="voucher-dialog-copy">
+                        Kopiuj kod
+                    </MudButton>
                 </MudPaper>
             </MudStack>
         }
@@ -39,9 +49,16 @@
         @if (_created == null)
         {
             <MudButton OnClick="Cancel" data-testid="voucher-dialog-cancel">Anuluj</MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync" Disabled="@_saving" data-testid="voucher-dialog-generate">
-                @(_saving ? "Generowanie…" : "Wygeneruj")
-            </MudButton>
+            <MudLoadingButton Variant="Variant.Filled"
+                              Color="Color.Primary"
+                              Loading="@_saving"
+                              Disabled="@_saving"
+                              StartIcon="@Icons.Material.Filled.CardGiftcard"
+                              OnClick="CreateAsync"
+                              data-testid="voucher-dialog-generate">
+                <LoadingContent>Generowanie…</LoadingContent>
+                <ChildContent>Wygeneruj</ChildContent>
+            </MudLoadingButton>
         }
         else
         {
@@ -60,6 +77,20 @@
     private string? _toEmail;
     private DateTime? _expires = PolishTimeZone.Today.AddYears(1);
     private Voucher? _created;
+
+    private async Task CopyCreatedCodeAsync()
+    {
+        if (_created is null) return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _created.Code);
+            Snackbar.Add($"Skopiowano kod {_created.Code}.", Severity.Success);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException or JSException)
+        {
+            Snackbar.Add($"Kod vouchera: {_created.Code}", Severity.Info);
+        }
+    }
 
     private async Task CreateAsync()
     {
