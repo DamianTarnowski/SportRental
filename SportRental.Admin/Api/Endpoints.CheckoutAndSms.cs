@@ -284,10 +284,19 @@ namespace SportRental.Admin.Api
                         ct);
 
                     var checkoutTenantIds = computation.Tenants.Select(group => group.TenantId).Distinct().ToList();
-                    var checkoutTenantNames = await db.Tenants.IgnoreQueryFilters()
+                    var checkoutTenants = await db.Tenants.IgnoreQueryFilters()
                         .AsNoTracking()
                         .Where(tenant => checkoutTenantIds.Contains(tenant.Id))
-                        .ToDictionaryAsync(tenant => tenant.Id, tenant => tenant.Name, ct);
+                        .Select(tenant => new
+                        {
+                            tenant.Id,
+                            tenant.Name,
+                            tenant.IsDemo,
+                            tenant.StripeConnectedAccountId,
+                            tenant.PlatformFeePercent
+                        })
+                        .ToDictionaryAsync(tenant => tenant.Id, ct);
+                    var checkoutTenantNames = checkoutTenants.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Name);
                     var checkoutCompanyInfos = await db.CompanyInfos.IgnoreQueryFilters()
                         .AsNoTracking()
                         .Where(info => checkoutTenantIds.Contains(info.TenantId))
@@ -546,21 +555,30 @@ namespace SportRental.Admin.Api
                         });
                     }
 
-                    var sessionOptions = new Stripe.Checkout.SessionCreateOptions
-                    {
-                        SuccessUrl = successUrl + (successUrl.Contains('?') ? "&" : "?") + "session_id={CHECKOUT_SESSION_ID}",
-                        CancelUrl = cancelUrl,
-                        Mode = "payment",
-                        CustomerEmail = customerEmail,
-                        ExpiresAt = DateTime.UtcNow.AddMinutes(35),
-                        PaymentIntentData = new Stripe.Checkout.SessionPaymentIntentDataOptions
+                    var connectRoutings = tenantIds
+                        .Where(id => checkoutTenants.ContainsKey(id))
+                        .Select(id =>
                         {
-                            Metadata = metadata,
-                            CaptureMethod = "automatic"
-                        },
-                        LineItems = stripeLineItems,
-                        Metadata = metadata
-                    };
+                            var t = checkoutTenants[id];
+                            return new Payments.TenantStripeConnectRouting(
+                                t.Id,
+                                t.IsDemo,
+                                t.StripeConnectedAccountId,
+                                t.PlatformFeePercent);
+                        })
+                        .ToList();
+
+                    var sessionOptions = Payments.StripeCheckoutOptionsBuilder.BuildSessionCreateOptions(
+                        successUrl: successUrl,
+                        cancelUrl: cancelUrl,
+                        customerEmail: customerEmail,
+                        currency: stripe.Currency,
+                        enablePolishPaymentMethods: stripe.EnablePolishPaymentMethods,
+                        lineItems: stripeLineItems,
+                        metadata: metadata,
+                        totalMinorUnits: depositUnitAmount,
+                        tenantRoutings: connectRoutings,
+                        expiresAtUtc: DateTime.UtcNow.AddMinutes(35));
 
                     var session = await sessionService.CreateAsync(
                         sessionOptions,

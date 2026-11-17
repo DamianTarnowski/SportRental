@@ -14,6 +14,10 @@
 @inject ILogger<CompanySettings> Logger
 
 <PageTitle>Ustawienia firmy — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.company-settings"
+                   Title="Ustawienia wypożyczalni i płatności Stripe Connect"
+                   Summary="Dane rejestrowe firmy (NIP/REGON), kolory i logo, szablony powiadomień oraz konfiguracja płatności online (BLIK, Przelewy24, Stripe Connect Express)."
+                   EntityType="tenant" />
 
 @if (_isMobile)
 {
@@ -129,6 +133,38 @@
                         </MudStack>
                     </MudExpansionPanel>
                     
+                    <MudExpansionPanel Text="Płatności online (BLIK / P24 / Stripe Connect)" Style="border-radius: 10px;">
+                        <MudStack Spacing="2" data-testid="stripe-connect-mobile-card">
+                            <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
+                                Płatności w PLN obsługują karty, <strong>BLIK</strong> oraz <strong>Przelewy24</strong>.
+                                Po podpięciu konta Stripe Connect Express wypłaty trafiają bezpośrednio na rachunek wypożyczalni.
+                            </MudAlert>
+                            <MudTextField @bind-Value="tenant.StripeConnectedAccountId"
+                                          Label="Konto Stripe Connect (acct_...)"
+                                          Placeholder="acct_1PqR2sT3uV4wX5yZ"
+                                          HelperText="Opcjonalne konto połączone Stripe Connect Express"
+                                          Margin="Margin.Dense"
+                                          Variant="Variant.Outlined" />
+                            @if (_isSuperAdmin)
+                            {
+                                <MudNumericField T="decimal?"
+                                                 @bind-Value="tenant.PlatformFeePercent"
+                                                 Label="Prowizja platformy (%)"
+                                                 Min="0m"
+                                                 Max="50m"
+                                                 Step="0.5m"
+                                                 Margin="Margin.Dense"
+                                                 Variant="Variant.Outlined" />
+                            }
+                            else if (tenant.PlatformFeePercent is > 0m)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">
+                                    Prowizja platformy: @tenant.PlatformFeePercent.Value.ToString("0.##")%
+                                </MudChip>
+                            }
+                        </MudStack>
+                    </MudExpansionPanel>
+
                     <MudExpansionPanel Text="Dodatkowe" Style="border-radius: 10px;">
                         <MudStack Spacing="2">
                             <MudTextField @bind-Value="companyInfo.LegalForm" Label="Forma prawna" Margin="Margin.Dense" Variant="Variant.Outlined" />
@@ -313,6 +349,53 @@ else
                 </MudItem>
                 
                 <MudItem xs="12">
+                    <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;" data-testid="stripe-connect-card">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3" Style="flex-wrap: wrap; gap: 8px;">
+                            <MudText Typo="Typo.h6" HtmlTag="h2">Płatności online (BLIK, Przelewy24 i Stripe Connect Express)</MudText>
+                            <MudStack Row="true" Spacing="1">
+                                <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">Karta</MudChip>
+                                <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">BLIK</MudChip>
+                                <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">Przelewy24</MudChip>
+                            </MudStack>
+                        </MudStack>
+                        <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-3">
+                            Sesje Stripe Checkout w walucie PLN udostępniają klientom płatność kartą, kodem BLIK oraz szybkim przelewem Przelewy24.
+                            Jeżeli podasz identyfikator konta <code>acct_...</code> ze Stripe Connect Express, depozyty pojedynczej rezerwacji są rozliczane bezpośrednio na rzecz Twojej wypożyczalni.
+                        </MudAlert>
+                        <MudGrid Spacing="3">
+                            <MudItem xs="12" md="7">
+                                <MudTextField @bind-Value="tenant.StripeConnectedAccountId"
+                                              Label="Identyfikator konta Stripe Connect (acct_...)"
+                                              Placeholder="acct_1PqR2sT3uV4wX5yZ"
+                                              HelperText="Zostaw puste, jeśli wypożyczalnia rozlicza się przez główny rachunek operatora"
+                                              Variant="Variant.Outlined" />
+                            </MudItem>
+                            <MudItem xs="12" md="5">
+                                @if (_isSuperAdmin)
+                                {
+                                    <MudNumericField T="decimal?"
+                                                     @bind-Value="tenant.PlatformFeePercent"
+                                                     Label="Prowizja platformy (%)"
+                                                     Min="0m"
+                                                     Max="50m"
+                                                     Step="0.5m"
+                                                     HelperText="0–50% (potrącane jako ApplicationFeeAmount w Stripe Connect)"
+                                                     Variant="Variant.Outlined" />
+                                }
+                                else
+                                {
+                                    <MudTextField Value="@(tenant.PlatformFeePercent is > 0m ? $"{tenant.PlatformFeePercent.Value:0.##}%" : "0% (brak prowizji)")"
+                                                  Label="Prowizja platformy RentSpot"
+                                                  ReadOnly="true"
+                                                  HelperText="Ustalana w umowie partnerskiej przez operatora platformy"
+                                                  Variant="Variant.Outlined" />
+                                }
+                            </MudItem>
+                        </MudGrid>
+                    </MudPaper>
+                </MudItem>
+
+                <MudItem xs="12">
                     <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Regulamin wypożyczalni</MudText>
                         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
@@ -488,20 +571,22 @@ else
     };
     
     private Guid _tenantId = Guid.Empty;
+    private bool _isSuperAdmin;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            _tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
-            
-            if (_tenantId == Guid.Empty) {
 #pragma warning disable BL0013
-                var authState = AuthStateTask is not null
-                    ? await AuthStateTask
-                    : await AuthStateProvider.GetAuthenticationStateAsync();
+            var authState = AuthStateTask is not null
+                ? await AuthStateTask
+                : await AuthStateProvider.GetAuthenticationStateAsync();
 #pragma warning restore BL0013
-                var userPrincipal = authState.User;
+            var userPrincipal = authState.User;
+            _isSuperAdmin = userPrincipal?.IsInRole("SuperAdmin") == true;
+            _tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
+
+            if (_tenantId == Guid.Empty) {
                 if (userPrincipal?.Identity?.IsAuthenticated == true)
                 {
                     var user = await UserManager.GetUserAsync(userPrincipal);
@@ -634,6 +719,27 @@ else
         tenant.PrimaryColorHex = normalizedPrimary;
         tenant.SecondaryColorHex = normalizedSecondary;
 
+        var trimmedConnectedAccount = string.IsNullOrWhiteSpace(tenant.StripeConnectedAccountId)
+            ? null
+            : tenant.StripeConnectedAccountId.Trim();
+        if (trimmedConnectedAccount is not null &&
+            !SportRental.Admin.Payments.StripeCheckoutOptionsBuilder.IsValidConnectedAccountId(trimmedConnectedAccount))
+        {
+            Snackbar.Add("Identyfikator konta Stripe Connect musi zaczynać się od 'acct_' i zawierać 8–48 znaków alfanumerycznych.", Severity.Warning);
+            return;
+        }
+        tenant.StripeConnectedAccountId = trimmedConnectedAccount;
+
+        if (_isSuperAdmin && tenant.PlatformFeePercent.HasValue)
+        {
+            if (tenant.PlatformFeePercent.Value is < 0m or > SportRental.Admin.Payments.StripeCheckoutOptionsBuilder.MaxPlatformFeePercent)
+            {
+                Snackbar.Add("Prowizja platformy musi mieścić się w przedziale 0–50%.", Severity.Warning);
+                return;
+            }
+            tenant.PlatformFeePercent = Math.Round(tenant.PlatformFeePercent.Value, 2, MidpointRounding.AwayFromZero);
+        }
+
         if (selectedLogoFile is not null && GetLogoValidationError(selectedLogoFile) is { } logoError)
         {
             Snackbar.Add(logoError, Severity.Error);
@@ -657,6 +763,15 @@ else
         {
             if (_tenantId == Guid.Empty) { Snackbar.Add("Nie znaleziono kontekstu wypożyczalni", Severity.Error); return; }
         await using var Db = await DbFactory.CreateTenantDbContextAsync(_tenantId);
+            if (!_isSuperAdmin)
+            {
+                var persistedFee = await Db.Tenants
+                    .AsNoTracking()
+                    .Where(t => t.Id == _tenantId)
+                    .Select(t => t.PlatformFeePercent)
+                    .FirstOrDefaultAsync();
+                tenant.PlatformFeePercent = persistedFee;
+            }
             
             Db.Tenants.Update(tenant);
             

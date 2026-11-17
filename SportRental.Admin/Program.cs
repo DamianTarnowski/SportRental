@@ -346,6 +346,8 @@ builder.Services.AddScoped<SportRental.Admin.Payments.CheckoutFinalizationServic
 builder.Services.AddScoped<SportRental.Admin.Services.IBusinessHoursService, SportRental.Admin.Services.BusinessHoursService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IPriceCalculator, SportRental.Admin.Services.PriceCalculator>();
 builder.Services.AddScoped<SportRental.Admin.Services.IInvoiceService, SportRental.Admin.Services.InvoiceService>();
+builder.Services.AddScoped<SportRental.Admin.Services.Invoices.IKsefInvoiceExportService, SportRental.Admin.Services.Invoices.KsefInvoiceExportService>();
+builder.Services.AddScoped<SportRental.Admin.Services.Calendar.IIcalCalendarFeedService, SportRental.Admin.Services.Calendar.IcalCalendarFeedService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IDiscountService, SportRental.Admin.Services.DiscountService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IVoucherService, SportRental.Admin.Services.VoucherService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IGoogleCalendarService, SportRental.Admin.Services.GoogleCalendarService>();

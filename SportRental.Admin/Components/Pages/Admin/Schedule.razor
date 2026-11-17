@@ -5,6 +5,10 @@
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IDialogService DialogService
+@inject SportRental.Admin.Services.Calendar.IIcalCalendarFeedService IcalFeedService
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
 
 <PageTitle>Kalendarz rezerwacji — RentSpot</PageTitle>
 <ZiarnoPageContext Screen="admin.schedule"
@@ -50,6 +54,19 @@
                     @UniqueCustomerCount klientów
                 </MudChip>
             </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_icalFeedUrl))
+        {
+            <MudPaper Elevation="0" Outlined="true" Class="pa-2 mb-2" Style="border-radius: 10px;" data-testid="schedule-ical-mobile-card">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Style="flex-wrap: wrap; gap: 6px;">
+                    <MudText Typo="Typo.caption" Style="font-weight: 600;">Kanał iCal (.ics)</MudText>
+                    <MudStack Row="true" Spacing="1">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="CopyIcalUrl">Kopiuj link</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Href="@_icalFeedRelativePath" Target="_blank">Pobierz .ics</MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
         }
 
         @if (!grouped.Any())
@@ -154,6 +171,64 @@ else
                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Primary" title="Odśwież" aria-label="Odśwież" OnClick="Reload" />
             </MudStack>
         </MudPaper>
+
+        @if (!string.IsNullOrWhiteSpace(_icalFeedUrl))
+        {
+            <MudPaper Elevation="0" Outlined="true" Class="pa-3 mb-4" Style="border-radius: 16px;" data-testid="schedule-ical-card">
+                <MudGrid Spacing="2" Class="align-center">
+                    <MudItem xs="12" md="7">
+                        <MudStack Spacing="0">
+                            <MudText Typo="Typo.subtitle2" Style="font-weight: 700;">
+                                <MudIcon Icon="@Icons.Material.Filled.RssFeed" Size="Size.Small" Class="mr-1" />
+                                Subskrypcja kalendarza iCal (.ics — Google Calendar, Apple Calendar, Outlook)
+                            </MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                Podpisany adres tylko do odczytu w strefie Europe/Warsaw (z minimalizacją danych osobowych klientów).
+                            </MudText>
+                        </MudStack>
+                        <MudTextField Value="@_icalFeedUrl"
+                                      Label="Adres kanału iCal (.ics)"
+                                      ReadOnly="true"
+                                      Margin="Margin.Dense"
+                                      Variant="Variant.Outlined"
+                                      Class="mt-2" />
+                    </MudItem>
+                    <MudItem xs="12" md="5">
+                        <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd" Wrap="Wrap.Wrap">
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Primary"
+                                       Size="Size.Small"
+                                       StartIcon="@Icons.Material.Filled.ContentCopy"
+                                       OnClick="CopyIcalUrl"
+                                       data-testid="schedule-copy-ical">
+                                Kopiuj adres
+                            </MudButton>
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Secondary"
+                                       Size="Size.Small"
+                                       StartIcon="@Icons.Material.Filled.Download"
+                                       Href="@_icalFeedRelativePath"
+                                       Target="_blank"
+                                       data-testid="schedule-download-ical">
+                                Pobierz .ics
+                            </MudButton>
+                            @if (_canRotateIcal)
+                            {
+                                <MudButton Variant="Variant.Text"
+                                           Color="Color.Warning"
+                                           Size="Size.Small"
+                                           StartIcon="@Icons.Material.Filled.Autorenew"
+                                           Disabled="@_rotatingIcal"
+                                           OnClick="RotateIcalTokenAsync"
+                                           data-testid="schedule-rotate-ical">
+                                    Odwołaj i wygeneruj nowy klucz
+                                </MudButton>
+                            }
+                        </MudStack>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        }
 
         <!-- Statistics Cards -->
         @if (grouped.Any())
@@ -464,6 +539,12 @@ else
 
     private static readonly System.Globalization.CultureInfo PlCulture = new("pl-PL");
     private Guid _cachedTenantId = Guid.Empty;
+    private string? _icalFeedUrl;
+    private string? _icalFeedRelativePath;
+    private bool _canRotateIcal;
+    private bool _rotatingIcal;
+    private Guid? _actorUserId;
+    private string? _actorName;
     
     private async Task<Guid> GetTenantIdAsync()
     {
@@ -496,8 +577,91 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+#pragma warning disable BL0013
+        var authState = AuthStateTask is not null
+            ? await AuthStateTask
+            : await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
+        var principal = authState.User;
+        if (principal?.Identity?.IsAuthenticated == true)
+        {
+            _canRotateIcal = principal.IsInRole("Owner") || principal.IsInRole("SuperAdmin");
+            _actorName = principal.Identity.Name;
+            var idClaim = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (Guid.TryParse(idClaim, out var uid))
+            {
+                _actorUserId = uid;
+            }
+        }
+
         await GetTenantIdAsync();
+        await LoadIcalUrlAsync();
         await Load();
+    }
+
+    private async Task LoadIcalUrlAsync()
+    {
+        if (_cachedTenantId == Guid.Empty)
+        {
+            _icalFeedUrl = null;
+            _icalFeedRelativePath = null;
+            return;
+        }
+
+        try
+        {
+            var token = await IcalFeedService.GetSubscriptionTokenAsync(_cachedTenantId);
+            _icalFeedRelativePath = $"/api/calendar/ical/{token}.ics";
+            _icalFeedUrl = Navigation.ToAbsoluteUri(_icalFeedRelativePath).ToString();
+        }
+        catch
+        {
+            _icalFeedUrl = null;
+            _icalFeedRelativePath = null;
+        }
+    }
+
+    private async Task CopyIcalUrl()
+    {
+        if (string.IsNullOrWhiteSpace(_icalFeedUrl))
+        {
+            return;
+        }
+
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _icalFeedUrl);
+            Snackbar.Add("Skopiowano adres kanału iCal do schowka.", Severity.Success);
+        }
+        catch
+        {
+            Snackbar.Add("Skopiuj adres ręcznie z pola tekstowego.", Severity.Info);
+        }
+    }
+
+    private async Task RotateIcalTokenAsync()
+    {
+        if (_cachedTenantId == Guid.Empty || !_canRotateIcal || _rotatingIcal)
+        {
+            return;
+        }
+
+        _rotatingIcal = true;
+        try
+        {
+            var newToken = await IcalFeedService.RotateSubscriptionTokenAsync(_cachedTenantId, _actorUserId, _actorName);
+            _icalFeedRelativePath = $"/api/calendar/ical/{newToken}.ics";
+            _icalFeedUrl = Navigation.ToAbsoluteUri(_icalFeedRelativePath).ToString();
+            Snackbar.Add("Poprzednie linki iCal zostały unieważnione. Wygenerowano nowy adres subskrypcji.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Nie udało się zrotować klucza iCal: {ex.Message}", Severity.Warning);
+        }
+        finally
+        {
+            _rotatingIcal = false;
+        }
     }
 
     private async Task Reload() => await Load();

@@ -130,6 +130,7 @@
                                         <MudMenuItem Icon="@Icons.Material.Filled.Description" Href="@($"/api/contracts/{rental.Id}")" Target="_blank">Umowa</MudMenuItem>
                                     }
                                     <MudMenuItem Icon="@Icons.Material.Filled.ReceiptLong" OnClick="() => IssueInvoice(rental)">Wystaw fakturę VAT</MudMenuItem>
+                                    <MudMenuItem Icon="@Icons.Material.Filled.Code" OnClick="() => ExportKsefXml(rental)">Eksport KSeF FA(3) XML</MudMenuItem>
                                     <MudMenuItem Icon="@Icons.Material.Filled.Email" OnClick="() => SendContractByEmail(rental)">Email</MudMenuItem>
                                     <MudMenuItem Icon="@Icons.Material.Filled.Sms" OnClick="() => OpenCustomSmsDialog(rental)">SMS</MudMenuItem>
                                     @if (CanSendReturnReminder(rental))
@@ -578,6 +579,14 @@ else
                                                                Variant="Variant.Outlined"
                                                                OnClick="() => IssueInvoice(rental)"
                                                                aria-label="Wystaw fakturę VAT"
+                                                               Size="Size.Medium" />
+                                            </MudTooltip>
+                                            <MudTooltip Text="Eksport KSeF FA(3) XML">
+                                                <MudIconButton Icon="@Icons.Material.Filled.Code"
+                                                               Color="Color.Secondary"
+                                                               Variant="Variant.Outlined"
+                                                               OnClick="() => ExportKsefXml(rental)"
+                                                               aria-label="Eksport KSeF FA(3) XML"
                                                                Size="Size.Medium" />
                                             </MudTooltip>
                                             <MudTooltip Text="Wyślij email z umową">
@@ -2994,6 +3003,26 @@ else
         {
             Logger.LogError(ex, "Failed to issue invoice for rental {RentalId}", rental.Id);
             Snackbar.Add($"Błąd wystawiania faktury: {ex.Message}", MudBlazor.Severity.Error);
+        }
+    }
+
+    private async Task ExportKsefXml(Rental rental)
+    {
+        try
+        {
+            await using var db = await DbFactory.CreateTenantDbContextAsync(CurrentTenantId());
+            var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.RentalId == rental.Id)
+                          ?? await InvoiceService.CreateForRentalAsync(rental.Id, CurrentTenantId());
+
+            if (_jsReady)
+            {
+                await JS.InvokeVoidAsync("open", $"/api/invoices/{invoice.Id}/ksef-xml", "_blank");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to export KSeF XML for rental {RentalId}", rental.Id);
+            Snackbar.Add($"Błąd eksportu KSeF XML: {ex.Message}", MudBlazor.Severity.Warning);
         }
     }
 }

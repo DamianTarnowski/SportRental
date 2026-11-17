@@ -25,14 +25,18 @@ tenants (rental shops); each tenant is isolated via EF Core global query filters
 - **Data:** **EF Core `10.0.15`** + **Npgsql `10.0.2`** / **`Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.1`** →
   **PostgreSQL**. `ApplicationDbContext` enforces fail-closed multi-tenancy (`RequireTenant`, or explicit
   `EnableSystemCrossTenantAccess` for system-wide operations).
-- **AI & Quality Gate:** **Ziarno `0.1.0-eduedu.39`** (pinned SHA-256 local feed in `nuget/pakiety.props`;
-  chat, product assistant, and voice realtime on `gpt-6.1-sol-eu` / `gpt-6-luna-eu` without custom `temperature`;
-  per-tenant `AiWriteMode.Suggest` vs `AutoExecute` with audit logging) + **Kombajn** (`Kombajn.AspNetCore`,
+- **AI & Quality Gate:** **Ziarno `0.1.0-eduedu.50`** (pinned SHA-256 local feed in `nuget/pakiety.props`;
+  chat, typed `ExtractAsync<T>` product assistant, `[ZiarnoTool]` / `Toolbox` with `UntrustedData`, `Ziarno.Blazor`
+  `<ZiarnoPageContext>`, `Ziarno.Polish`, `Ziarno.Usage.PostgreSql` multi-instance ledger & budgets in `Europe/Warsaw`,
+  and voice realtime on `gpt-6.1-sol-eu` / `gpt-6-luna-eu` without custom `temperature`; per-tenant `AiWriteMode.Suggest`
+  vs `AutoExecute` with audit logging) + **Kombajn `0.1.0-dev.557.g940f9e7`** (`Kombajn.AspNetCore`,
   `Kombajn.EntityFrameworkCore`, `Kombajn.Blazor`, `Kombajn.Blazor.WebAssembly`, `Kombajn.AI` bridged via
-  `KombajnAiUsageBridge`).
-- **Integrations:** Stripe.net `49.0.0` (Checkout Sessions + PaymentIntents; external Stripe HTTP calls run
+  `KombajnAiUsageBridge`, `mail = "sink"`, `_ro` SQL oracle, `ReportRefusal`, and `[database.upgrade]`).
+- **Integrations:** Stripe.net `49.0.0` (Checkout Sessions with `card` + `blik` + `p24` for `PLN`, optional Stripe Connect
+  Express per-tenant `TransferData` + `ApplicationFeeAmount`, and PaymentIntents; external Stripe HTTP calls run
   outside `Serializable` DB transactions with `PostgresSerializationRetry` on `40001`/`40P01`), QuestPDF
-  `2025.7.2` (contracts/invoices), SMSAPI.pl `2.2.1` (SMS), MailKit `4.16.0` (SMTP email), Azure.Identity
+  `2025.7.2` (contracts/invoices + KSeF FA(3) XML & UTF-8 BOM CSV export), signed revocable iCal `.ics` (RFC 5545) calendar feeds,
+  SMSAPI.pl `2.2.1` (SMS), MailKit `4.16.0` (SMTP email), Azure.Identity
   `1.16.0` + Azure.Storage.Blobs `12.25.1` + Key Vault config provider `1.4.0`, BarcodeLib `3.0.2` +
   SkiaSharp `2.88.9` (MIT — image variants & Code 128 barcodes).
 - **Tests:** xUnit `2.9.3` + bUnit `2.15.2` + FluentAssertions `8.7.1` + Testcontainers.PostgreSql `4.16.0` +
@@ -51,8 +55,8 @@ tenants (rental shops); each tenant is isolated via EF Core global query filters
   (with full server/WASM DI parity via `ServerClientHttpHandler` + `window.srBrowserFetch`).
 - **`SportRental.Infrastructure`** = EF Core `ApplicationDbContext`, domain entities, tenancy guards, migrations.
 - **`SportRental.Shared`** = shared DTOs, contracts, legal metadata, and reusable Razor components.
-- **`SportRental.Api/`** (empty placeholder) and **`_DEPRECATED_SportRental.Api/`** are legacy/excluded; retired
-  `MediaStorage` and `Backend` projects were removed from the solution (files go straight to Azure Blob or local storage).
+- **`_DEPRECATED_SportRental.Api/`** is legacy/gitignored; retired `SportRental.Api`, `MediaStorage`, and `Backend`
+  projects were removed from the solution and workspace (files go straight to Azure Blob or local storage).
 - Loose folders `SportRental.DbTool/`, `DbQuery/`, `TempHasher/`, `SportRental.E2ETests/`, and `Sport Rental old project/`
   are **not** in the sln — utilities/legacy, don't build them as part of the solution.
 
@@ -63,8 +67,8 @@ dotnet run --project SportRental.Admin --urls http://localhost:5001  # unified B
 dotnet test SportRental.Client.Tests                                 # Client bUnit & contract tests
 dotnet test SportRental.Admin.Tests                                  # Admin/API/Postgres/Ziarno/Kombajn xUnit tests
 ```
-- The 2 in-sln xUnit projects total **860+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
-  and the Kombajn quality gate enforces **945 required cases** (`126` Client + `735` Admin/Postgres + `84`
+- The 2 in-sln xUnit projects total **870+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
+  and the Kombajn quality gate enforces **965 required cases** (`128` Client + `744` Admin/Postgres + `93`
   Playwright E2E + `@axe-core/playwright` WCAG AA in `tests/e2e`, defined in `kombajn.toml`).
 - **Environment for tests/dev (never hardcode these):**
   - `SR_TEST_DB` — connection string for live-DB integration tests (PostgreSQL).
@@ -115,7 +119,7 @@ dotnet test SportRental.Admin.Tests                                  # Admin/API
 
 ## Where to look next
 `README.md` (overview) · `doc/ARCHITECTURE.md` · `doc/DEVELOPER_GUIDE.md` · `doc/API_DOCUMENTATION.md` ·
-`doc/TESTING_GUIDE.md` · `CASE_STUDY.md` · `doc/setup/*` (Key Vault, Blob, SMTP, Stripe).
+`doc/TESTING_GUIDE.md` · `doc/FEEDBACK_ZIARNO_KOMBAJN_2026-11-17.md` · `CASE_STUDY.md` · `doc/setup/*` (Key Vault, Blob, SMTP, Stripe).
 
 <!-- kombajn:begin agent-docs Kombajn agent-docs 1, szablon 9ff9ee3eee48 (zarządza kombajn sync; zmiany ręczne zostaną nadpisane) -->
 ## Kombajn: testy E2E i bramka

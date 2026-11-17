@@ -55,7 +55,8 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `POST` | `/api/auth/login` | `auth` (Publiczny) | Logowanie klienta i wystawienie pary tokenów JWT + `RefreshToken`. |
 | `POST` | `/api/auth/refresh` | `session` (Publiczny) | Rotacja tokenu odświeżania i wystawienie nowego krótkotrwałego JWT. |
 | `POST` | `/api/auth/logout` | Publiczny | Unieważnienie tokenu odświeżania i wylogowanie sesji. |
-| `GET` | `/api/auth/me` | Bearer JWT | Odczyt tożsamości zalogowanego klienta. |
+| `GET` | `/api/auth/me` | Bearer JWT | Odczyt tożsamości zalogowanego klienta (`401` przy braku tokenu). |
+| `GET` | `/api/auth/status` | `session` (Publiczny) | Bezszumowy odczyt stanu sesji klienta (`200 OK` `{ authenticated: false, user: null }` dla gości lub `{ authenticated: true, user }` z automatycznym odświeżeniem cookie JWT przy aktywnej sesji Identity). |
 | `POST` | `/api/auth/guest-session` | `session` (Publiczny) | Utworzenie krótkotrwałej sesji zakupowej gościa na czas finalizacji koszyka. |
 | `POST` | `/api/auth/guest-order-access/request` | `auth` (Publiczny) | Wysłanie jednorazowego tokenu dostępu do zamówienia gościa na zweryfikowany adres e-mail. |
 | `POST` | `/api/auth/guest-order-access/redeem` | `auth` (Publiczny) | Wymiana jednorazowego tokenu na sesję wglądu w zamówienie gościa (`/guest-access`). |
@@ -79,8 +80,11 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `GET` | `/api/my-rentals` | JWT / Cookie | Historia i aktywne wypożyczenia zalogowanego klienta lub sesji gościa (z informacją o płatnościach, kaucji, umowach PDF i możliwości anulowania). |
 | `POST` | `/api/rentals` | `Owner` / `Employee` / `SuperAdmin` | Utworzenie wypożyczenia stacjonarnego/operatorskiego w transakcji `Serializable` z obsługą klucza idempotentności, rabatów i voucherów. |
 | `DELETE` | `/api/rentals/{id:guid}` | JWT / Cookie | Anulowanie wypożyczenia zgodnie z regułami `RentalGuards` i `RentalLifecycleService` (ze zwrotem sald voucherów i kodów rabatowych). |
-| `POST` | `/api/rentals/{id:guid}/invoice` | `Owner` / `SuperAdmin` | Atomowe wystawienie faktury VAT (`FV/{RRRR}/{NNNN}`) dla wypożyczenia — bezpieczne przy równoległych żądaniach (indeks unikalny `(TenantId, RentalId)` + blokada doradcza transakcji). |
-| `GET` | `/api/invoices/{id:guid}/pdf` | JWT / Cookie | Pobranie wygenerowanego dokumentu PDF faktury VAT (weryfikacja przynależności do tenanta lub klienta). |
+| `POST` | `/api/rentals/{id:guid}/invoice` | `Owner` / `SuperAdmin` | Atomowe wystawienie faktury VAT (`FV/{RRRR}/{NNNN}`) dla wypożyczenia (dla anulowanego wypożyczenia zwraca `409 Conflict` z odmową `invoice.create.cancelled_rental`). |
+| `GET` | `/api/invoices/{id:guid}/pdf` | JWT / Cookie | Pobranie wygenerowanego dokumentu PDF faktury VAT (weryfikacja przynależności do tenanta). |
+| `GET` | `/api/invoices/{id:guid}/ksef-xml` | `Owner` / `Employee` / `SuperAdmin` | Eksport faktury VAT do ustrukturyzowanego formatu **KSeF FA(3) XML** (`kodSystemowy="FA (3)"`, walidacja NIP sprzedawcy — `422` przy błędnym NIP). |
+| `GET` | `/api/invoices/export-csv` | `Owner` / `Employee` / `SuperAdmin` | Pobranie okresowego rejestru sprzedaży faktur VAT (`?from=RRRR-MM-DD&to=RRRR-MM-DD`, UTF-8 z BOM, ochrona przed CSV formula injection). |
+| `GET` | `/api/calendar/ical/{token}.ics` | Podpisany token | Podpisany, odwoływalny kanał kalendarza iCalendar (RFC 5545, strefa `Europe/Warsaw`, minimalizacja PII klienta; po rotacji klucza poprzedni token zwraca `404`). |
 | `GET` | `/api/contracts/{id:guid}` i `/c/{token}` | Auth / Podpisany token | Pobranie umowy najmu PDF przez personel lub z krótkotrwałego linku klienta. |
 | `GET` | `/api/private-files/{token}` | Podpisany token | Pobranie prywatnego dokumentu PDF na podstawie tokenu `ITimeLimitedDataProtector` (`200 application/pdf`, `Cache-Control: private, no-store` lub `403 Forbidden`). |
 | `POST` | `/api/products/{id:guid}/image` | `Owner` / `SuperAdmin` | Przesłanie zdjęcia produktu (`JPEG`/`PNG`/`WebP`) i wygenerowanie responsywnych wariantów `w400`, `w800`, `w1280` przez `SkiaSharp` do Azure Blob Storage lub `AppDataFileStorage`. |
@@ -107,6 +111,7 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `POST` | `/api/chat/clear` | Personel (`ai` limit) | Wyczyszczenie historii rozmowy w bieżącej sesji. |
 | `GET/PUT` | `/api/chat/settings` | Personel / `SuperAdmin` | Odczyt i aktualizacja globalnej konfiguracji modeli asystenta AI. |
 | `GET/PUT` | `/api/chat/tenant-mode` | Personel / `Owner` | Odczyt i zmiana trybu akcji zapisu AI (`Suggest` vs `AutoExecute`) z wpisem w `IAuditLogger`. |
+| `GET/PUT` | `/api/chat/tenant-budget` | `Owner` / `SuperAdmin` | Odczyt i konfiguracja dziennego oraz miesięcznego budżetu kosztów AI wypożyczalni (`PostgresLlmBudget`, natychmiastowa inwalidacja limitów, rozbicie zużycia z `ziarno_usage.llm_usage` oraz statusy modeli `IZiarno.ModelStatuses()`). |
 | `POST` | `/api/chat/feedback` | Personel (`ai` limit) | Bezpośrednie zapisanie zgłoszenia błędu lub sugestii (`UserFeedback`) z walidacją rozmiaru i składni `ContextJson`. |
 | `POST` | `/api/realtime/session` | Personel (`ai` limit) | Wystawienie krótkotrwałego sekretu WebRTC przez `IZiarno.RealtimeBrowser` (dla `IsDemo` zwraca `403 Forbidden`). |
 | `POST` | `/api/realtime/function/{name}` | Personel (`ai` limit) | Wykonanie narzędzia wywołanego przez kanał danych WebRTC z limitem rozmiaru ładunku i blokadą `IsDemo`. |
