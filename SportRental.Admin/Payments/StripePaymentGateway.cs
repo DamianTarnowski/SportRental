@@ -229,21 +229,7 @@ public sealed class StripePaymentGateway : IPaymentGateway
                 return false; // Can only refund succeeded payments
             }
 
-            var refundOptions = new RefundCreateOptions
-            {
-                PaymentIntent = id,
-                Reason = reason switch
-                {
-                    "duplicate" => "duplicate",
-                    "fraudulent" => "fraudulent",
-                    _ => "requested_by_customer"
-                }
-            };
-
-            if (amount.HasValue)
-            {
-                refundOptions.Amount = (long)(amount.Value * 100);
-            }
+            var refundOptions = StripeCheckoutOptionsBuilder.BuildRefundCreateOptions(paymentIntent, amount, reason);
 
             var requestOptions = string.IsNullOrWhiteSpace(idempotencyKey)
                 ? null

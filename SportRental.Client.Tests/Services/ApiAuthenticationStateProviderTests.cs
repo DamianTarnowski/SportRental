@@ -222,6 +222,69 @@ public class ApiAuthenticationStateProviderTests
         state.User.FindFirst("customer-id")?.Value.Should().Be(customerId.ToString());
     }
 
+    [Fact]
+    public async Task GetAuthenticationState_WhenPersistentStateAuthenticatedWithoutCustomerId_CallsSilentStatusToMintCustomerJwt()
+    {
+        var mintedCustomerId = Guid.NewGuid();
+        var handler = new AuthenticatedStatusWithCustomerHandler(mintedCustomerId);
+        var httpClient = new HttpClient(handler);
+        var localStorage = new Mock<ILocalStorageService>();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Api:BaseUrl"] = "https://app.example.test",
+                ["Api:UseSilentAuthStatus"] = "true"
+            })
+            .Build();
+
+        // Użytkownik zalogowany ciasteczkiem Identity (np. Owner wchodzący na /products) ma Authenticated=true, ale CustomerId=null
+        var payloadBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+            new SportRental.Shared.Models.AuthStatusResponse(
+                Authenticated: true,
+                User: new SportRental.Shared.Models.AuthStatusUserDto(
+                    Id: "owner-user-1",
+                    Email: "owner@example.test",
+                    TenantId: Guid.NewGuid(),
+                    CustomerId: null,
+                    Roles: ["Owner"])));
+
+        var manager = new Microsoft.AspNetCore.Components.Infrastructure.ComponentStatePersistenceManager(
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Microsoft.AspNetCore.Components.Infrastructure.ComponentStatePersistenceManager>.Instance);
+        await manager.RestoreStateAsync(new DictionaryReadOnlyStore(new Dictionary<string, byte[]>
+        {
+            [SportRental.Shared.Models.AuthStatusResponse.PersistentStateKey] = payloadBytes
+        }));
+
+        var sut = new ApiAuthenticationStateProvider(httpClient, localStorage.Object, configuration, manager.State);
+        var state = await sut.GetAuthenticationStateAsync();
+
+        handler.RequestCount.Should().Be(1, "brak CustomerId w stanie SSR musi wyzwolić GET /api/auth/status, aby wystawić klientowe cookie JWT");
+        state.User.Identity!.IsAuthenticated.Should().BeTrue();
+        state.User.FindFirst("customer-id")?.Value.Should().Be(mintedCustomerId.ToString());
+    }
+
+    private sealed class AuthenticatedStatusWithCustomerHandler(Guid customerId) : HttpMessageHandler
+    {
+        public int RequestCount { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestCount++;
+            var body = new SportRental.Shared.Models.AuthStatusResponse(
+                Authenticated: true,
+                User: new SportRental.Shared.Models.AuthStatusUserDto(
+                    Id: "owner-user-1",
+                    Email: "owner@example.test",
+                    TenantId: null,
+                    CustomerId: customerId,
+                    Roles: ["Owner"]));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(body)
+            });
+        }
+    }
+
     private sealed class SilentStatusSequenceHandler : HttpMessageHandler
     {
         public List<string> Requests { get; } = new();

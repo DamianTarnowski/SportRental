@@ -41,6 +41,15 @@ async function pickFirstAutocompleteItem(
   const itemText = (await listItem.innerText()).trim();
   await listItem.click();
   await settle(page).catch(() => {});
+
+  // W MudBlazor 8.x warstwa .mud-popover-provider .mud-overlay potrafi pozostać zamontowana przez ułamek sekundy
+  // po kliknięciu opcji Autocomplete i przechwycić kolejne kliknięcie w sąsiednie pole formularza.
+  const popoverOverlay = page.locator('.mud-popover-provider .mud-overlay').first();
+  if (await popoverOverlay.isVisible().catch(() => false)) {
+    await page.keyboard.press('Escape').catch(() => {});
+    await expect(popoverOverlay).toBeHidden({ timeout: 5_000 }).catch(() => {});
+  }
+
   return itemText;
 }
 

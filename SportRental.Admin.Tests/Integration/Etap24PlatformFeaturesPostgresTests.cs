@@ -510,6 +510,146 @@ public sealed class Etap24PlatformFeaturesPostgresTests(PostgresFixture pg)
         (await anonClient.GetAsync($"/api/calendar/ical/{rotatedToken}.ics")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task StripeConnectRefund_SetsReverseTransferOnlyForDestinationCharges_AndKsefExemptAndUnevenMultiUnitReconcile()
+    {
+        // 1. Zwrot dla Destination Charge Stripe Connect ustawia ReverseTransfer = true; zwykła płatność bez transferu nie ustawia tej flagi
+        var connectPi = new Stripe.PaymentIntent
+        {
+            Id = "pi_connect_test_123",
+            Status = "succeeded",
+            TransferData = new Stripe.PaymentIntentTransferData
+            {
+                DestinationId = "acct_1PqR2sT3uV4wX5yZ"
+            }
+        };
+        var connectRefundOpts = StripeCheckoutOptionsBuilder.BuildRefundCreateOptions(connectPi, amount: 123.45m, reason: "requested_by_customer");
+        connectRefundOpts.PaymentIntent.Should().Be("pi_connect_test_123");
+        connectRefundOpts.Amount.Should().Be(12_345L);
+        connectRefundOpts.ReverseTransfer.Should().BeTrue();
+
+        var directPi = new Stripe.PaymentIntent
+        {
+            Id = "pi_direct_test_456",
+            Status = "succeeded"
+        };
+        var directRefundOpts = StripeCheckoutOptionsBuilder.BuildRefundCreateOptions(directPi, amount: 50.00m, reason: "duplicate");
+        directRefundOpts.ReverseTransfer.Should().BeNull();
+        directRefundOpts.Reason.Should().Be("duplicate");
+
+        // 2. Faktura zwolniona z VAT ('zw') z niepodzielną kwotą 100.00 PLN dla 3 szt. generuje <P_19> + <P_19A> oraz spójne P_8B * P_9B == 100.00,
+        //    a rola Employee może wystawić fakturę przez POST /api/rentals/{id}/invoice
+        await pg.ResetDataAsync();
+
+        var tenantId = Guid.NewGuid();
+        var employeeId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var rentalId = Guid.NewGuid();
+
+        await using (var seedDb = pg.CreateDbContext())
+        {
+            seedDb.Tenants.Add(new Tenant
+            {
+                Id = tenantId,
+                Name = "Wypożyczalnia Zwolniona z VAT",
+                IsDemo = false
+            });
+            seedDb.CompanyInfos.Add(new CompanyInfo
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                Name = "Wypożyczalnia Zwolniona z VAT",
+                NIP = "5261040828",
+                Address = "ul. Kajakowa 5",
+                PostalCode = "34-460",
+                City = "Szczawnica",
+                Voivodeship = "małopolskie"
+            });
+            seedDb.Customers.Add(new Customer
+            {
+                Id = customerId,
+                TenantId = tenantId,
+                FullName = "Katarzyna Nowak",
+                Email = "katarzyna@nowak.test"
+            });
+            seedDb.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Sku = "SUP-03",
+                Name = "Deska SUP Touring",
+                Category = "SUP",
+                DailyPrice = 35m,
+                AvailableQuantity = 5,
+                IsActive = true
+            });
+            seedDb.Rentals.Add(new Rental
+            {
+                Id = rentalId,
+                TenantId = tenantId,
+                CustomerId = customerId,
+                Status = RentalStatus.Completed,
+                StartDateUtc = DateTime.UtcNow.AddDays(-2),
+                EndDateUtc = DateTime.UtcNow.AddDays(-1),
+                TotalAmount = 100.00m,
+                PaidAtUtc = DateTime.UtcNow.AddDays(-2),
+                PaymentMethod = "Karta"
+            });
+            seedDb.RentalItems.Add(new RentalItem
+            {
+                Id = Guid.NewGuid(),
+                RentalId = rentalId,
+                ProductId = productId,
+                Quantity = 3,
+                PricePerDay = 33.33m,
+                Subtotal = 100.00m
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        await using var factory = new Etap24WebAppFactory(pg.ConnectionString);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://127.0.0.1"),
+            AllowAutoRedirect = false
+        });
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", MintStaffToken(employeeId, tenantId, RoleNames.Employee));
+        var createResp = await client.PostAsync($"/api/rentals/{rentalId}/invoice", null);
+        createResp.StatusCode.Should().Be(HttpStatusCode.Created, "pracownik obsługi na ladzie (Employee) musi móc wystawić fakturę VAT dla wynajmu");
+
+        Guid invoiceId;
+        await using (var updateDb = pg.CreateDbContext())
+        {
+            var inv = await updateDb.Invoices.IgnoreQueryFilters().SingleAsync(i => i.RentalId == rentalId);
+            invoiceId = inv.Id;
+            inv.VatRate = "zw";
+            inv.NetAmount = 100.00m;
+            inv.VatAmount = 0.00m;
+            inv.GrossAmount = 100.00m;
+            await updateDb.SaveChangesAsync();
+        }
+
+        var xmlResp = await client.GetAsync($"/api/invoices/{invoiceId}/ksef-xml");
+        xmlResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var doc = XDocument.Parse(await xmlResp.Content.ReadAsStringAsync());
+        XNamespace ns = KsefInvoiceExportService.KsefFa3Namespace;
+
+        var fa = doc.Root!.Element(ns + "Fa")!;
+        fa.Element(ns + "P_13_7")!.Value.Should().Be("100.00");
+        var zwolnienie = fa.Element(ns + "Adnotacje")!.Element(ns + "Zwolnienie")!;
+        zwolnienie.Element(ns + "P_19")!.Value.Should().Be("1");
+        zwolnienie.Element(ns + "P_19A")!.Value.Should().Contain("art. 113");
+
+        var wiersz = fa.Element(ns + "FaWiersz")!;
+        wiersz.Element(ns + "P_7")!.Value.Should().Contain("(3 szt.)");
+        wiersz.Element(ns + "P_8A")!.Value.Should().Be("usł.");
+        wiersz.Element(ns + "P_8B")!.Value.Should().Be("1");
+        wiersz.Element(ns + "P_9B")!.Value.Should().Be("100.00");
+        wiersz.Element(ns + "P_12")!.Value.Should().Be("zw");
+    }
+
     private static async Task SeedConfirmedClientAsync(IServiceProvider rootServices, string email, string password)
     {
         using var scope = rootServices.CreateScope();

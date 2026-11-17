@@ -332,7 +332,7 @@ This project uses **Azure Key Vault** for all sensitive data:
 | 📸 **File Storage** | ✅ **Production Ready** | Direct Azure Blob Storage (`App_Data` fallback in dev/test) + SkiaSharp image variants |
 | 🤖 **AI & Observability** | ✅ **Production Ready** | Ziarno AI (`gpt-6.1-sol-eu` / `gpt-6-luna-eu`) + Kombajn telemetry & quality gate |
 | 💳 **Payments** | ✅ **Sandbox Ready** | Stripe Checkout & PaymentIntents integrated |
-| 🧪 **Tests** | ✅ **945+ Automated** | Admin 735+ · Client 126 · Playwright E2E + axe-core WCAG AA 84 (Kombajn Gate) |
+| 🧪 **Tests** | ✅ **971 Automated** | Admin 747 · Client 129 · Playwright E2E + axe-core WCAG AA 95 (Kombajn Gate) |
 | 📚 **Documentation** | ✅ **Complete** | Comprehensive guides & API docs |
 
 ---

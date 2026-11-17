@@ -17,6 +17,7 @@ public sealed class ChatToolHandler
     private readonly ReadToolService _read;
     private readonly WriteToolService _write;
     private readonly SportRentalZiarnoToolbox? _toolbox;
+    private readonly IInjectionGuard? _defaultGuard;
     private readonly ILogger<ChatToolHandler> _logger;
 
     public ChatToolHandler(
@@ -24,12 +25,14 @@ public sealed class ChatToolHandler
         ReadToolService read,
         WriteToolService write,
         ILogger<ChatToolHandler> logger,
-        SportRentalZiarnoToolbox? toolbox = null)
+        SportRentalZiarnoToolbox? toolbox = null,
+        IInjectionGuard? defaultGuard = null)
     {
         _feedback = feedback;
         _read = read;
         _write = write;
         _toolbox = toolbox;
+        _defaultGuard = defaultGuard;
         _logger = logger;
     }
 
@@ -47,11 +50,12 @@ public sealed class ChatToolHandler
             return (name, rawArgs) => HandleAsync(name, rawArgs, context, ct);
         }
 
+        var effectiveGuard = guard ?? _defaultGuard;
         var bound = _toolbox.BuildBoundFunctions(
             context,
             (name, rawArgs) => HandleAsync(name, rawArgs, context, ct),
             ToolWriteMode.AutoExecute,
-            guard);
+            effectiveGuard);
 
         return async (name, rawArgs) =>
         {
@@ -117,7 +121,7 @@ public sealed class ChatToolHandler
                 "send_reminder_sms" => await HandleSendSms(argsJson, context, ct),
                 // Narzędzia Ziarno.Generators ([ZiarnoTool]) wywoływane np. z kanału Realtime /function/{name}
                 "validate_polish_identifiers" or "get_ai_budget_status" or "find_customer_by_polish_name" when _toolbox is not null =>
-                    await ExecuteWithToolboxAsync(functionName, argsJson, context, guard: null, ct),
+                    await ExecuteWithToolboxAsync(functionName, argsJson, context, guard: _defaultGuard, ct),
                 _ => JsonSerializer.Serialize(new { error = $"Unknown tool: {functionName}" })
             };
         }

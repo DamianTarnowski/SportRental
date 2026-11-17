@@ -209,10 +209,42 @@ namespace SportRental.Admin.Services.Email
             string.Equals(host, "::1", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
 
-        private static string HtmlToPlainText(string html)
+        internal static string HtmlToPlainText(string html)
         {
-            var withBreaks = Regex.Replace(
+            if (string.IsNullOrWhiteSpace(html))
+            {
+                return string.Empty;
+            }
+
+            var withoutBlocks = Regex.Replace(
                 html,
+                @"<\s*(style|script)\b[^>]*>[\s\S]*?<\s*/\s*\1\s*>",
+                string.Empty,
+                RegexOptions.IgnoreCase);
+
+            var withLinks = Regex.Replace(
+                withoutBlocks,
+                @"<\s*a\b[^>]*\bhref\s*=\s*[""']([^""']+)[""'][^>]*>([\s\S]*?)<\s*/\s*a\s*>",
+                static match =>
+                {
+                    var href = WebUtility.HtmlDecode(match.Groups[1].Value).Trim();
+                    var innerText = WebUtility.HtmlDecode(Regex.Replace(match.Groups[2].Value, @"<[^>]+>", string.Empty)).Trim();
+                    if (string.IsNullOrEmpty(href))
+                    {
+                        return innerText;
+                    }
+
+                    if (string.IsNullOrEmpty(innerText) || string.Equals(innerText, href, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return href;
+                    }
+
+                    return $"{innerText} ({href})";
+                },
+                RegexOptions.IgnoreCase);
+
+            var withBreaks = Regex.Replace(
+                withLinks,
                 @"<\s*(br|/p|/div|/h[1-6]|/li)\b[^>]*>",
                 "\n",
                 RegexOptions.IgnoreCase);

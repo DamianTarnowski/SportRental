@@ -23,8 +23,11 @@ window.realtimeVoice = (function () {
             const sessionResp = await fetch('/api/realtime/session', {
                 method: 'POST',
                 credentials: 'include',
-                headers: { 'Content-Type': 'application/json' },
-                body: '{}'
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Current-Page': currentPageHeader
+                },
+                body: JSON.stringify({ currentPage: currentPageHeader })
             });
 
             if (!sessionResp.ok) {

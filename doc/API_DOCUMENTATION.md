@@ -23,10 +23,10 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 
 | Polityka | Limit | Zastosowanie |
 |---|---|---|
-| `api` | `120` żądań / 1 min (kolejka: 10) | Ogólne endpointy katalogowe i operacyjne `/api/*` |
-| `auth` | `5` żądań / 1 min (kolejka: 0) | Logowanie, rejestracja i wrażliwe operacje uwierzytelniania (`429 Too Many Requests` przy przekroczeniu) |
-| `session` | `30` żądań / 1 min | Odświeżanie sesji i weryfikacja dostępu gościa |
-| `ai` | Osobny limit per IP/użytkownik | Czat AI (`/api/chat/*`) oraz sesje głosowe Realtime (`/api/realtime/*`) |
+| `api` | `300` żądań / 1 min (kolejka: `0`, per IP) | Ogólne endpointy katalogowe i operacyjne `/api/*` |
+| `auth` | `5` żądań / 1 min (kolejka: `0`, per IP) | Logowanie, rejestracja, sesja gościa i wrażliwe operacje uwierzytelniania (`429 Too Many Requests` przy przekroczeniu) |
+| `session` | `60` żądań / 1 min (kolejka: `0`, per użytkownik lub IP) | Odczyt stanu sesji (`/status`, `/me`), odświeżanie JWT z sesji Identity, wylogowanie i hand-off Admin -> Client |
+| `ai` | `20` żądań / 1 min (kolejka: `0`, per użytkownik lub IP) | Czat AI (`/api/chat/*`) oraz sesje głosowe Realtime (`/api/realtime/*`) |
 
 ---
 
@@ -53,14 +53,14 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `POST` | `/api/auth/register` | `auth` (Publiczny) | Rejestracja konta klienta bez ujawniania istnienia adresu e-mail (ochrona przed enumeracją kont). |
 | `POST` | `/api/auth/resend-confirmation` | `auth` (Publiczny) | Ponowna wysyłka linku potwierdzającego adres e-mail. |
 | `POST` | `/api/auth/login` | `auth` (Publiczny) | Logowanie klienta i wystawienie pary tokenów JWT + `RefreshToken`. |
-| `POST` | `/api/auth/refresh` | `session` (Publiczny) | Rotacja tokenu odświeżania i wystawienie nowego krótkotrwałego JWT. |
-| `POST` | `/api/auth/logout` | Publiczny | Unieważnienie tokenu odświeżania i wylogowanie sesji. |
-| `GET` | `/api/auth/me` | Bearer JWT | Odczyt tożsamości zalogowanego klienta (`401` przy braku tokenu). |
-| `GET` | `/api/auth/status` | `session` (Publiczny) | Bezszumowy odczyt stanu sesji klienta (`200 OK` `{ authenticated: false, user: null }` dla gości lub `{ authenticated: true, user }` z automatycznym odświeżeniem cookie JWT przy aktywnej sesji Identity). |
-| `POST` | `/api/auth/guest-session` | `session` (Publiczny) | Utworzenie krótkotrwałej sesji zakupowej gościa na czas finalizacji koszyka. |
+| `POST` | `/api/auth/refresh` | `session` (Cookie Identity) | Wystawienie świeżego krótkotrwałego cookie JWT na podstawie aktywnej, niezablokowanej sesji Identity. |
+| `POST` | `/api/auth/logout` | `session` (Publiczny) | Usunięcie ciasteczka JWT i wylogowanie sesji Identity. |
+| `GET` | `/api/auth/me` | `session` (Bearer JWT) | Odczyt tożsamości zalogowanego klienta (`401` przy braku tokenu). |
+| `GET` | `/api/auth/status` | `session` (Publiczny) | Bezszumowy odczyt stanu sesji klienta (`200 OK` `{ authenticated: false, user: null }` dla gości lub `{ authenticated: true, user }` z automatycznym odświeżeniem cookie JWT przy aktywnej i niezablokowanej sesji Identity). |
+| `POST` | `/api/auth/guest-session` | `auth` (Publiczny) | Utworzenie krótkotrwałej sesji zakupowej gościa na czas finalizacji koszyka. |
 | `POST` | `/api/auth/guest-order-access/request` | `auth` (Publiczny) | Wysłanie jednorazowego tokenu dostępu do zamówienia gościa na zweryfikowany adres e-mail. |
 | `POST` | `/api/auth/guest-order-access/redeem` | `auth` (Publiczny) | Wymiana jednorazowego tokenu na sesję wglądu w zamówienie gościa (`/guest-access`). |
-| `GET` | `/api/auth/client-preview` | `Owner` / `Employee` / `SuperAdmin` | Token podglądu sklepu z perspektywy klienta dla zalogowanego personelu wypożyczalni. |
+| `GET` | `/api/auth/client-preview` | `session` (`Owner` / `SuperAdmin`) | Wystawienie klientowego cookie JWT do podglądu sklepu z perspektywy klienta. |
 | `GET` | `/api/customers/{id:guid}` | JWT / Cookie | Pobranie profilu klienta (weryfikacja własności `customer-id` lub roli administracyjnej tenanta). |
 | `GET` | `/api/customers/by-email` | JWT / Cookie | Pobranie profilu po własnym adresie e-mail (lub przez personel tenanta). |
 | `POST/PUT` | `/api/customers`, `/api/customers/{id:guid}` | JWT / Cookie | Utworzenie lub aktualizacja danych kontaktowych i dokumentowych klienta. |
@@ -80,7 +80,7 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `GET` | `/api/my-rentals` | JWT / Cookie | Historia i aktywne wypożyczenia zalogowanego klienta lub sesji gościa (z informacją o płatnościach, kaucji, umowach PDF i możliwości anulowania). |
 | `POST` | `/api/rentals` | `Owner` / `Employee` / `SuperAdmin` | Utworzenie wypożyczenia stacjonarnego/operatorskiego w transakcji `Serializable` z obsługą klucza idempotentności, rabatów i voucherów. |
 | `DELETE` | `/api/rentals/{id:guid}` | JWT / Cookie | Anulowanie wypożyczenia zgodnie z regułami `RentalGuards` i `RentalLifecycleService` (ze zwrotem sald voucherów i kodów rabatowych). |
-| `POST` | `/api/rentals/{id:guid}/invoice` | `Owner` / `SuperAdmin` | Atomowe wystawienie faktury VAT (`FV/{RRRR}/{NNNN}`) dla wypożyczenia (dla anulowanego wypożyczenia zwraca `409 Conflict` z odmową `invoice.create.cancelled_rental`). |
+| `POST` | `/api/rentals/{id:guid}/invoice` | `Owner` / `Employee` / `SuperAdmin` | Atomowe wystawienie faktury VAT (`FV/{RRRR}/{NNNN}`) dla wypożyczenia (dla anulowanego wypożyczenia zwraca `409 Conflict` z odmową `invoice.create.cancelled_rental`). |
 | `GET` | `/api/invoices/{id:guid}/pdf` | JWT / Cookie | Pobranie wygenerowanego dokumentu PDF faktury VAT (weryfikacja przynależności do tenanta). |
 | `GET` | `/api/invoices/{id:guid}/ksef-xml` | `Owner` / `Employee` / `SuperAdmin` | Eksport faktury VAT do ustrukturyzowanego formatu **KSeF FA(3) XML** (`kodSystemowy="FA (3)"`, walidacja NIP sprzedawcy — `422` przy błędnym NIP). |
 | `GET` | `/api/invoices/export-csv` | `Owner` / `Employee` / `SuperAdmin` | Pobranie okresowego rejestru sprzedaży faktur VAT (`?from=RRRR-MM-DD&to=RRRR-MM-DD`, UTF-8 z BOM, ochrona przed CSV formula injection). |
@@ -110,7 +110,7 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `POST` | `/api/chat/send` | Personel (`ai` limit) | Konwersacyjny asystent `Ziarno` (`gpt-6.1-sol-eu` / `gpt-6-luna-eu`) z narzędziami odczytu i per-tenant trybem zapisu (`AiWriteMode.Suggest` / `AutoExecute`); zablokowany w piaskownicy `IsDemo`. |
 | `POST` | `/api/chat/clear` | Personel (`ai` limit) | Wyczyszczenie historii rozmowy w bieżącej sesji. |
 | `GET/PUT` | `/api/chat/settings` | Personel / `SuperAdmin` | Odczyt i aktualizacja globalnej konfiguracji modeli asystenta AI. |
-| `GET/PUT` | `/api/chat/tenant-mode` | Personel / `Owner` | Odczyt i zmiana trybu akcji zapisu AI (`Suggest` vs `AutoExecute`) z wpisem w `IAuditLogger`. |
+| `GET/PUT` | `/api/chat/tenant-mode` | Personel (`GET`) / `Owner`, `SuperAdmin` (`PUT`) | Odczyt i zmiana trybu akcji zapisu AI (`Suggest` vs `AutoExecute`) z wpisem w `IAuditLogger`. |
 | `GET/PUT` | `/api/chat/tenant-budget` | `Owner` / `SuperAdmin` | Odczyt i konfiguracja dziennego oraz miesięcznego budżetu kosztów AI wypożyczalni (`PostgresLlmBudget`, natychmiastowa inwalidacja limitów, rozbicie zużycia z `ziarno_usage.llm_usage` oraz statusy modeli `IZiarno.ModelStatuses()`). |
 | `POST` | `/api/chat/feedback` | Personel (`ai` limit) | Bezpośrednie zapisanie zgłoszenia błędu lub sugestii (`UserFeedback`) z walidacją rozmiaru i składni `ContextJson`. |
 | `POST` | `/api/realtime/session` | Personel (`ai` limit) | Wystawienie krótkotrwałego sekretu WebRTC przez `IZiarno.RealtimeBrowser` (dla `IsDemo` zwraca `403 Forbidden`). |

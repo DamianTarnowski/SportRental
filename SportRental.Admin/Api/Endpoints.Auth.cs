@@ -329,7 +329,7 @@ namespace SportRental.Admin.Api
                 }
 
                 var user = await userManager.GetUserAsync(identityAuthentication.Principal);
-                if (user is null || !await userManager.IsEmailConfirmedAsync(user))
+                if (user is null || !await userManager.IsEmailConfirmedAsync(user) || await userManager.IsLockedOutAsync(user))
                     return Results.Forbid();
 
                 var roles = await userManager.GetRolesAsync(user);
@@ -363,7 +363,7 @@ namespace SportRental.Admin.Api
                 HttpContext httpContext) =>
             {
                 var user = await userManager.GetUserAsync(httpContext.User);
-                if (user is null || !await userManager.IsEmailConfirmedAsync(user))
+                if (user is null || !await userManager.IsEmailConfirmedAsync(user) || await userManager.IsLockedOutAsync(user))
                     return Results.Forbid();
 
                 var roles = await userManager.GetRolesAsync(user);
@@ -658,7 +658,7 @@ namespace SportRental.Admin.Api
                 string? returnUrl) =>
             {
                 var user = await userManager.GetUserAsync(httpContext.User);
-                if (user is null || string.IsNullOrWhiteSpace(user.Email))
+                if (user is null || string.IsNullOrWhiteSpace(user.Email) || await userManager.IsLockedOutAsync(user))
                     return Results.Redirect("/login");
 
                 var roles = await userManager.GetRolesAsync(user);
@@ -744,7 +744,8 @@ namespace SportRental.Admin.Api
                     var user = await userManager.GetUserAsync(identityAuth.Principal);
                     if (user is not null &&
                         !string.IsNullOrWhiteSpace(user.Email) &&
-                        await userManager.IsEmailConfirmedAsync(user))
+                        await userManager.IsEmailConfirmedAsync(user) &&
+                        !await userManager.IsLockedOutAsync(user))
                     {
                         var roles = await userManager.GetRolesAsync(user);
                         if (CanUseClientApplication(roles))

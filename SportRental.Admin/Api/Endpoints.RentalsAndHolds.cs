@@ -636,8 +636,8 @@ namespace SportRental.Admin.Api
             });
 
             // Faza 8c — faktury VAT
-            // POST /api/rentals/{id}/invoice — wystawia fakturę dla wynajmu (idempotent przez unikalny (TenantId, RentalId) i transakcję)
-            api.MapPost("/rentals/{id:guid}/invoice", [Authorize(Roles = "Owner,SuperAdmin")] async (
+            // POST /api/rentals/{id}/invoice — wystawia fakturę dla wynajmu (idempotent przez aktywną fakturę (TenantId, RentalId) i transakcję)
+            api.MapPost("/rentals/{id:guid}/invoice", [Authorize(Roles = "Owner,Employee,SuperAdmin")] async (
                 Guid id,
                 IDbContextFactory<ApplicationDbContext> dbFactory,
                 SportRental.Admin.Services.IInvoiceService invoices,
@@ -652,7 +652,8 @@ namespace SportRental.Admin.Api
                 if (rental == null) return Results.NotFound();
                 if (!callerIsSuperAdmin && rental.TenantId != callerTenant) return Results.NotFound();
 
-                var existing = await db.Invoices.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.RentalId == id);
+                var existing = await db.Invoices.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(i => i.RentalId == id && i.Status != InvoiceStatus.Cancelled);
                 if (existing != null)
                     return Results.Ok(new { id = existing.Id, number = existing.Number, status = existing.Status.ToString() });
 

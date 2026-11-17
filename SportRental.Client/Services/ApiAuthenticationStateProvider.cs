@@ -55,8 +55,17 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClie
                 ? BuildAuthenticatedState(user)
                 : _anonymous;
             _lastKnownState = initialState;
-            _cachedAuthenticationState = Task.FromResult(initialState);
-            _cacheExpiresAtUtc = DateTimeOffset.UtcNow.Add(StateCacheDuration);
+
+            // Buforujemy stan na 30 s dla gości (Authenticated == false — zero żądań sieciowych i zero błędów 401)
+            // oraz dla użytkowników posiadających już CustomerId (aktywny klientowy cookie JWT).
+            // Dla personelu przechodzącego z samym cookie Identity (Authenticated == true && CustomerId == null)
+            // pomijamy bufor, aby pierwsze GetAuthenticationStateAsync() wywołało GET /api/auth/status (200 OK)
+            // i wystawiło cookie __Host-sr_access_token z docelowym CustomerId.
+            if (!persisted.Authenticated || persisted.User?.CustomerId is not null)
+            {
+                _cachedAuthenticationState = Task.FromResult(initialState);
+                _cacheExpiresAtUtc = DateTimeOffset.UtcNow.Add(StateCacheDuration);
+            }
         }
     }
 

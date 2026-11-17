@@ -1236,6 +1236,40 @@ else
 
     private async Task RunAiAutofillAsync()
     {
+        var tenantId = await GetTenantIdAsync();
+        if (tenantId == Guid.Empty)
+        {
+            Snackbar.Add("Brak kontekstu wypożyczalni.", Severity.Warning);
+            return;
+        }
+
+        string? callerUserId = null;
+        try
+        {
+#pragma warning disable BL0013
+            var authState = AuthStateTask != null
+                ? await AuthStateTask
+                : await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
+            callerUserId = authState.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        }
+        catch { }
+
+        await using (var checkDb = await DbFactory.CreateDbContextAsync())
+        {
+            var isDemo = await checkDb.Tenants
+                .AsNoTracking()
+                .IgnoreQueryFilters()
+                .Where(t => t.Id == tenantId)
+                .Select(t => (bool?)t.IsDemo)
+                .FirstOrDefaultAsync() ?? true;
+            if (isDemo)
+            {
+                Snackbar.Add("Tryb demo: automatyczna analiza zdjęć AI jest wyłączona w piaskownicy demonstracyjnej.", Severity.Info);
+                return;
+            }
+        }
+
         // Wczytaj bajty zdjęcia: priorytet _croppedBase64Image (świeże), fallback download z ImageUrl.
         byte[]? bytes = null;
         string contentType = "image/jpeg";
@@ -1293,7 +1327,9 @@ else
         {
             var suggestion = await ProductAi.GenerateFromImagesAsync(
                 new[] { (Data: bytes, ContentType: contentType) },
-                userHint: _aiHint);
+                userHint: _aiHint,
+                callerTenantId: tenantId,
+                callerUserId: callerUserId);
 
             // Wypełnij pola — tylko gdy puste albo user nie wpisał ręcznie.
             if (string.IsNullOrWhiteSpace(model.Name)) model.Name = suggestion.Name;

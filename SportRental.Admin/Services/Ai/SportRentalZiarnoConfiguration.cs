@@ -7,6 +7,7 @@ using SportRental.Admin.Services.Chat;
 using Ziarno;
 using Ziarno.Blazor;
 using Ziarno.Budgets;
+using Ziarno.Tools;
 
 namespace SportRental.Admin.Services.Ai;
 
@@ -66,7 +67,8 @@ public static class SportRentalZiarnoConfiguration
         services.TryAddSingleton<ILlmBudget, SportRentalBudgetAdapter>();
         services.TryAddSingleton(new BudgetOptions { RequireSubject = false });
 
-        // Audyt wywołań narzędzi oraz zestaw Toolbox (Ziarno.Generators + UntrustedData)
+        // Audyt wywołań narzędzi, strażnik prompt injection oraz zestaw Toolbox (Ziarno.Generators + UntrustedData)
+        services.TryAddSingleton<IInjectionGuard, SportRentalHeuristicInjectionGuard>();
         services.TryAddSingleton<SportRentalToolAuditSink>();
         services.TryAddSingleton<SportRentalZiarnoToolbox>();
 

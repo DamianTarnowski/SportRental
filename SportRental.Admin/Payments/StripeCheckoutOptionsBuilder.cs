@@ -137,4 +137,42 @@ public static partial class StripeCheckoutOptionsBuilder
             createOptions.Metadata["platform_fee_grosze"] = feeMinor.ToString(CultureInfo.InvariantCulture);
         }
     }
+
+    /// <summary>
+    /// Buduje opcje zwrotu (<see cref="RefundCreateOptions"/>) dla opłaconego <see cref="PaymentIntent"/>.
+    /// Gdy płatność była rozliczona w modelu Destination Charge Stripe Connect (<c>TransferData.Destination</c>),
+    /// automatycznie ustawia <c>ReverseTransfer = true</c>, aby zwrot obciążył proporcjonalnie konto połączonej
+    /// wypożyczalni zamiast salda platformy.
+    /// </summary>
+    public static RefundCreateOptions BuildRefundCreateOptions(
+        PaymentIntent paymentIntent,
+        decimal? amount = null,
+        string? reason = null)
+    {
+        ArgumentNullException.ThrowIfNull(paymentIntent);
+
+        var options = new RefundCreateOptions
+        {
+            PaymentIntent = paymentIntent.Id,
+            Reason = reason switch
+            {
+                "duplicate" => "duplicate",
+                "fraudulent" => "fraudulent",
+                _ => "requested_by_customer"
+            }
+        };
+
+        if (amount.HasValue)
+        {
+            options.Amount = (long)Math.Round(amount.Value * 100m, MidpointRounding.AwayFromZero);
+        }
+
+        if (!string.IsNullOrWhiteSpace(paymentIntent.TransferData?.DestinationId) ||
+            !string.IsNullOrWhiteSpace(paymentIntent.TransferData?.Destination?.Id))
+        {
+            options.ReverseTransfer = true;
+        }
+
+        return options;
+    }
 }

@@ -2977,9 +2977,9 @@ else
     {
         try
         {
-            // Idempotent: jeśli faktura już istnieje, otwiera istniejącą zamiast tworzyć duplikat
+            // Idempotent: jeśli aktywna faktura już istnieje, otwiera istniejącą zamiast tworzyć duplikat
             await using var db = await DbFactory.CreateTenantDbContextAsync(CurrentTenantId());
-            var existing = await db.Invoices.FirstOrDefaultAsync(i => i.RentalId == rental.Id);
+            var existing = await db.Invoices.FirstOrDefaultAsync(i => i.RentalId == rental.Id && i.Status != InvoiceStatus.Cancelled);
 
             SportRental.Infrastructure.Domain.Invoice invoice;
             if (existing != null)
@@ -3011,7 +3011,7 @@ else
         try
         {
             await using var db = await DbFactory.CreateTenantDbContextAsync(CurrentTenantId());
-            var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.RentalId == rental.Id)
+            var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.RentalId == rental.Id && i.Status != InvoiceStatus.Cancelled)
                           ?? await InvoiceService.CreateForRentalAsync(rental.Id, CurrentTenantId());
 
             if (_jsReady)
