@@ -19,7 +19,7 @@
     height: 54px;
     border-radius: 50%;
     border: 1px solid rgba(255, 255, 255, 0.14);
-    background: linear-gradient(135deg, #E04850 0%, #C83645 100%);
+    background: linear-gradient(135deg, #C83645 0%, #9E2730 100%);
     color: #FFFFFF;
     cursor: pointer;
     box-shadow: 0 8px 24px rgba(200, 54, 69, 0.38);
@@ -372,7 +372,7 @@
 }
 
 .chat-send-btn {
-    background: linear-gradient(135deg, #E04850 0%, #C83645 100%);
+    background: linear-gradient(135deg, #C83645 0%, #9E2730 100%);
     color: #FFFFFF;
     border: none;
     border-radius: 50%;

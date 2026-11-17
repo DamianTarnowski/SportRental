@@ -182,7 +182,8 @@ test.describe.serial('Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3)', ()
     // 2. Strona błędu (/Error) — spójny układ RentSpot i 0 błędów dostępności WCAG 2.1 AA
     const errResp = await page.goto('/Error', { waitUntil: 'domcontentloaded' });
     expect(errResp?.status()).toBe(200);
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Wystąpił nieoczekiwany błąd/i);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Coś poszło nie tak/i);
+    await expect(page.locator('.auth-subtitle')).toContainText(/wystąpił nieoczekiwany błąd/i);
     const errAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze();

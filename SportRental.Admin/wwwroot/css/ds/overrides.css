@@ -211,21 +211,21 @@ fieldset.mud-input-outlined-border {
     background: rgba(255, 255, 255, 0.16) !important;
 }
 
-/* Primary Filled CTA buttons inside page banners keep high-contrast Coral CTA styling */
+/* Primary Filled CTA buttons inside page banners keep high-contrast Coral CTA styling (>= 5.14:1 WCAG AA) */
 .rs-page-banner .mud-button.mud-button-filled-primary,
 .rs-page-banner-sm .mud-button.mud-button-filled-primary,
 [data-theme="dark"] .rs-page-banner .mud-button.mud-button-filled-primary,
 .mud-theme-dark .rs-page-banner .mud-button.mud-button-filled-primary {
-    background: #E04850 !important;
-    border-color: #E04850 !important;
+    background: #C83645 !important;
+    border-color: #C83645 !important;
     color: #FFFFFF !important;
 }
 .rs-page-banner .mud-button.mud-button-filled-primary:hover,
 .rs-page-banner-sm .mud-button.mud-button-filled-primary:hover,
 [data-theme="dark"] .rs-page-banner .mud-button.mud-button-filled-primary:hover,
 .mud-theme-dark .rs-page-banner .mud-button.mud-button-filled-primary:hover {
-    background: #C83645 !important;
-    border-color: #C83645 !important;
+    background: #9E2730 !important;
+    border-color: #9E2730 !important;
 }
 .rs-page-banner .mud-button .mud-icon-root,
 .rs-page-banner-sm .mud-button .mud-icon-root {
@@ -665,4 +665,26 @@ body:not(.mud-theme-dark):not([data-theme="dark"]) .mud-card.rental-card:not(.ov
         line-height: 1.25 !important;
         overflow-wrap: anywhere;
     }
+}
+
+/* Heron.MudCalendar — kontrast WCAG 2.1 AA dla dni spoza bieżącego miesiąca oraz powierzchni Dark Mode */
+.mud-cal-month-cell-title.mud-cal-month-outside {
+    color: #526077 !important;
+    background-color: rgba(27, 35, 80, 0.025);
+}
+[data-theme="dark"] .mud-calendar,
+.mud-theme-dark .mud-calendar {
+    background-color: rgba(255, 255, 255, 0.03) !important;
+    color: #E8EBF5 !important;
+}
+[data-theme="dark"] .mud-cal-month-cell-title.mud-cal-month-outside,
+.mud-theme-dark .mud-cal-month-cell-title.mud-cal-month-outside {
+    color: #A7B0CC !important;
+    background-color: rgba(255, 255, 255, 0.02);
+}
+[data-theme="dark"] .mud-cal-month-link:hover,
+.mud-theme-dark .mud-cal-month-link:hover,
+[data-theme="dark"] .mud-cal-week-link:hover,
+.mud-theme-dark .mud-cal-week-link:hover {
+    background-color: rgba(255, 255, 255, 0.06) !important;
 }

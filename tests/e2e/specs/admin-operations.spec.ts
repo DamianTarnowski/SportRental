@@ -89,7 +89,7 @@ test.describe.serial('admin-operations', () => {
       .replace(/^\uFEFF/, '')
       .trim()
       .split(/\r?\n/);
-    expect(csvLines[0]).toBe('Imię i nazwisko;E-mail;Telefon;Adres;Tagi;Data utworzenia');
+    expect(csvLines[0]).toBe('Imię i nazwisko;E-mail;Telefon;Adres;Tagi;Data utworzenia;Firma;NIP');
     expect(csvLines.length).toBeGreaterThanOrEqual(2);
   });
 

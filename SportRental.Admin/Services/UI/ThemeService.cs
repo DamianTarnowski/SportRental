@@ -77,6 +77,7 @@ namespace SportRental.Admin.Services.UI
                 ActionDefault = "#CBD5E1",
                 LinesDefault = "rgba(255,255,255,0.12)",
                 LinesInputs = "rgba(255,255,255,0.22)",
+                TableLines = "rgba(255,255,255,0.10)",
                 Divider = "rgba(255,255,255,0.08)",
                 Success = "#5BD79D",
                 SuccessContrastText = "#052E16",
