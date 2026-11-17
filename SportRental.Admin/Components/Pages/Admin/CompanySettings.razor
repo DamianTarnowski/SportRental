@@ -67,7 +67,16 @@
                             <MudTextField @bind-Value="tenant.PrimaryColorHex" Label="Kolor główny (#RRGGBB)" HelperText="Np. #2F3C7E" Margin="Margin.Dense" Variant="Variant.Outlined" />
                             <MudTextField @bind-Value="tenant.SecondaryColorHex" Label="Kolor dodatkowy (#RRGGBB)" HelperText="Np. #F96167" Margin="Margin.Dense" Variant="Variant.Outlined" />
                             <MudText Typo="Typo.caption">Logo firmy (PNG/JPG/WebP)</MudText>
-                            <InputFile OnChange="OnLogoSelected" accept="image/png,image/jpeg,image/webp" aria-label="Logo firmy" />
+                            <div class="d-flex align-center gap-2 flex-wrap">
+                                <label class="rs-file-upload-label">
+                                    <MudIcon Icon="@Icons.Material.Filled.UploadFile" Size="Size.Small" aria-hidden="true" />
+                                    <span>@(selectedLogoFile is not null ? "Zmień plik logo" : "Wybierz plik logo")</span>
+                                    <InputFile OnChange="OnLogoSelected" accept="image/png,image/jpeg,image/webp" aria-label="Logo firmy" class="rs-visually-hidden-file" />
+                                </label>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    @(selectedLogoFile?.Name ?? "Nie wybrano nowego pliku")
+                                </MudText>
+                            </div>
                             @if (!string.IsNullOrWhiteSpace(tenant.LogoUrl))
                             {
                                 <img src="@tenant.LogoUrl" alt="Logo" style="max-height: 60px; max-width: 150px;" />
@@ -243,7 +252,16 @@ else
                             <MudTextField @bind-Value="tenant.PrimaryColorHex" Label="Kolor główny (#RRGGBB)" HelperText="Np. #2F3C7E" Variant="Variant.Outlined" />
                             <MudTextField @bind-Value="tenant.SecondaryColorHex" Label="Kolor dodatkowy (#RRGGBB)" HelperText="Np. #F96167" Variant="Variant.Outlined" />
                             <MudText Typo="Typo.caption">Logo firmy (PNG/JPG/WebP)</MudText>
-                            <InputFile OnChange="OnLogoSelected" accept="image/png,image/jpeg,image/webp" aria-label="Logo firmy" />
+                            <div class="d-flex align-center gap-2 flex-wrap">
+                                <label class="rs-file-upload-label">
+                                    <MudIcon Icon="@Icons.Material.Filled.UploadFile" Size="Size.Small" aria-hidden="true" />
+                                    <span>@(selectedLogoFile is not null ? "Zmień plik logo" : "Wybierz plik logo")</span>
+                                    <InputFile OnChange="OnLogoSelected" accept="image/png,image/jpeg,image/webp" aria-label="Logo firmy" class="rs-visually-hidden-file" />
+                                </label>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    @(selectedLogoFile?.Name ?? "Nie wybrano nowego pliku")
+                                </MudText>
+                            </div>
                             @if (!string.IsNullOrWhiteSpace(tenant.LogoUrl))
                             {
                                 <div>
@@ -783,6 +801,7 @@ else
                     var url = await ImageVariantService.SaveTenantLogoAsync(_tenantId, selectedLogoFile.Name, stream);
                     tenant.LogoUrl = url;
                     existingTenant.LogoUrl = url;
+                    selectedLogoFile = null;
                     Snackbar.Add("Logo zapisane!", Severity.Success);
                 }
                 catch (InvalidDataException ex)

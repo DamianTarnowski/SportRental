@@ -116,7 +116,7 @@
                                         </MudAvatar>
                                         <div class="flex-1 overflow-hidden">
                                             <MudText Typo="Typo.body2" Style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                                @TrustEmoji(item.CustomerTrustLevel) @item.CustomerName
+                                                <MudIcon Icon="@TrustIcon(item.CustomerTrustLevel)" Color="@TrustColor(item.CustomerTrustLevel)" Size="Size.Small" Class="mr-1" Style="vertical-align: text-bottom;" aria-hidden="true" />@item.CustomerName
                                             </MudText>
                                             <div class="d-flex align-center gap-2">
                                                 <MudText Typo="Typo.caption" Color="Color.Success">@item.StartLocal.ToString("HH:mm")</MudText>
@@ -376,7 +376,10 @@ else
                                                     <MudAvatar Size="Size.Small" Color="Color.Primary" aria-hidden="true">
                                                         <MudIcon Icon="@Icons.Material.Filled.Person" />
                                                     </MudAvatar>
-                                                    <MudText Typo="Typo.subtitle2" Class="fw-bold">@TrustEmoji(item.CustomerTrustLevel) @item.CustomerName</MudText>
+                                                    <MudText Typo="Typo.subtitle2" Class="fw-bold d-inline-flex align-center gap-1">
+                                                        <MudIcon Icon="@TrustIcon(item.CustomerTrustLevel)" Color="@TrustColor(item.CustomerTrustLevel)" Size="Size.Small" aria-hidden="true" />
+                                                        <span>@item.CustomerName</span>
+                                                    </MudText>
                                                 </MudStack>
                                                 <MudStack Row="true" Spacing="4">
                                                     <MudStack Row="true" Spacing="1" Class="mud-align-center">
@@ -842,12 +845,20 @@ else
         return $"{duration.Minutes}min";
     }
 
-    private static string TrustEmoji(CustomerTrustLevel level) => level switch
+    private static string TrustIcon(CustomerTrustLevel level) => level switch
     {
-        CustomerTrustLevel.Good => "🟢",
-        CustomerTrustLevel.Watch => "🟡",
-        CustomerTrustLevel.Restricted => "🔴",
-        _ => "✅"
+        CustomerTrustLevel.Good => Icons.Material.Filled.VerifiedUser,
+        CustomerTrustLevel.Watch => Icons.Material.Filled.ErrorOutline,
+        CustomerTrustLevel.Restricted => Icons.Material.Filled.Block,
+        _ => Icons.Material.Filled.CheckCircleOutline
+    };
+
+    private static Color TrustColor(CustomerTrustLevel level) => level switch
+    {
+        CustomerTrustLevel.Good => Color.Success,
+        CustomerTrustLevel.Watch => Color.Warning,
+        CustomerTrustLevel.Restricted => Color.Error,
+        _ => Color.Info
     };
 
     private sealed class ItemVm

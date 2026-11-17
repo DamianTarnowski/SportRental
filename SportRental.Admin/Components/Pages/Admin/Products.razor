@@ -14,6 +14,7 @@
 @inject IJSRuntime JS
 @inject SportRental.Admin.Services.Ai.IProductAiAssistant ProductAi
 @inject IHttpClientFactory HttpClientFactory
+@inject NavigationManager Navigation
 
 <PageTitle>Produkty — RentSpot</PageTitle>
 <ZiarnoPageContext Screen="admin.products"
@@ -25,6 +26,36 @@
 {
     @* ==================== MOBILE UI ==================== *@
     <MudContainer MaxWidth="MaxWidth.Large" Class="mt-2 px-2">
+        @if (HighlightedProduct is { } highlightedMobile)
+        {
+            <MudAlert Severity="@(IsServiceTab ? Severity.Warning : Severity.Info)" Dense="true" Class="mb-2" data-testid="product-highlight-banner">
+                <div class="d-flex align-center justify-space-between gap-2 flex-wrap">
+                    <span>@(IsServiceTab ? "Tryb serwisowy:" : "Zeskanowano:") <strong>@highlightedMobile.Name</strong> (@highlightedMobile.Sku)</span>
+                    <div class="d-flex align-center gap-1">
+                        @if (IsServiceTab)
+                        {
+                            <MudButton Variant="Variant.Filled"
+                                       Color="@(highlightedMobile.IsActive ? Color.Warning : Color.Success)"
+                                       Size="Size.Small"
+                                       OnClick="() => ToggleActive(highlightedMobile)">
+                                @(highlightedMobile.IsActive ? "Zdejmij do serwisu" : "Przywróć z serwisu")
+                            </MudButton>
+                        }
+                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ClearHighlight">Wyczyść</MudButton>
+                    </div>
+                </div>
+            </MudAlert>
+        }
+        else if (IsServiceTab)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2" data-testid="products-context-filter">
+                <div class="d-flex align-center justify-space-between gap-2 flex-wrap">
+                    <span>Widok serwisowy (produkty nieaktywne)</span>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ClearHighlight">Pokaż wszystkie</MudButton>
+                </div>
+            </MudAlert>
+        }
+
         @* Nagłówek mobilny - kompaktowy *@
         <MudPaper Class="rs-page-banner-sm pa-3 mb-2" Elevation="0">
             <div class="d-flex align-center justify-space-between">
@@ -166,6 +197,47 @@ else
             </MudStack>
         </MudPaper>
         
+        @if (HighlightedProduct is { } highlightedDesktop)
+        {
+            <MudAlert Severity="@(IsServiceTab ? Severity.Warning : Severity.Info)" Variant="Variant.Outlined" Dense="true" Class="mb-4" data-testid="product-highlight-banner">
+                <div class="d-flex align-center justify-space-between gap-3 flex-wrap">
+                    <span>
+                        @(IsServiceTab ? "Tryb serwisowy sprzętu ze skanera:" : "Podświetlony sprzęt ze skanera:")
+                        <strong>@highlightedDesktop.Name</strong> (<code>@highlightedDesktop.Sku</code>)
+                    </span>
+                    <div class="d-flex align-center gap-2 flex-wrap">
+                        @if (IsServiceTab)
+                        {
+                            <MudButton Variant="Variant.Filled"
+                                       Color="@(highlightedDesktop.IsActive ? Color.Warning : Color.Success)"
+                                       Size="Size.Small"
+                                       StartIcon="@(highlightedDesktop.IsActive ? Icons.Material.Filled.Build : Icons.Material.Filled.CheckCircle)"
+                                       OnClick="() => ToggleActive(highlightedDesktop)">
+                                @(highlightedDesktop.IsActive ? "Zdejmij z oferty (serwis)" : "Przywróć do oferty po serwisie")
+                            </MudButton>
+                        }
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Edit" OnClick="async () => await Edit(highlightedDesktop)">
+                            Edytuj kartę
+                        </MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Default" Size="Size.Small" OnClick="ClearHighlight">
+                            Wyczyść
+                        </MudButton>
+                    </div>
+                </div>
+            </MudAlert>
+        }
+        else if (IsServiceTab)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mb-4" data-testid="products-context-filter">
+                <div class="d-flex align-center justify-space-between gap-3 flex-wrap">
+                    <span>Widok serwisowy: wyświetlane są produkty wyłączone z aktywnej oferty.</span>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="ClearHighlight">
+                        Pokaż cały katalog
+                    </MudButton>
+                </div>
+            </MudAlert>
+        }
+
         <MudCard Elevation="0" Outlined="true" Class="mb-4" Style="border-radius: 12px;">
             <MudCardContent Class="pa-4">
                 <MudGrid Class="mud-align-end" Spacing="3">
@@ -233,8 +305,9 @@ else
                 <MudGrid Spacing="3">
                     @foreach (var product in filtered)
                     {
+                        var isHighlighted = HighlightProductId.HasValue && product.Id == HighlightProductId.Value;
                         <MudItem xs="12" sm="6" md="4" lg="3">
-                            <MudCard Elevation="0" Outlined="true" Class="product-card h-100" Style="@($"border-radius: 12px;{(IsCurrentlyRented(product.Id) ? " border: 2px solid #D97706;" : "")}")">
+                            <MudCard Elevation="0" Outlined="true" Class="product-card h-100 d-flex flex-column" Style="@($"border-radius: 12px;{(isHighlighted ? " border: 2px solid #C83645; box-shadow: 0 0 0 3px rgba(200,54,69,0.16);" : IsCurrentlyRented(product.Id) ? " border: 2px solid #D97706;" : "")}")">
                                 @if (!string.IsNullOrEmpty(product.ImageUrl))
                                 {
                                     <MudCardMedia Image="@product.ImageUrl" Height="200" Style="border-radius: 12px 12px 0 0;" />
@@ -246,7 +319,7 @@ else
                                     </MudPaper>
                                 }
                                 
-                                <MudCardContent Class="pa-4">
+                                <MudCardContent Class="pa-4" Style="flex: 1 1 auto;">
                                     <MudStack Spacing="2">
                                         <div>
                                             <MudText Typo="Typo.h6" Style="font-weight: 600;" Class="mb-1">@product.Name</MudText>
@@ -263,14 +336,14 @@ else
                                             </MudAlert>
                                         }
                                         
-                                        <MudStack Row="true" Class="mud-space-between" Spacing="3">
+                                        <MudStack Row="true" Class="mud-space-between mud-align-center" Spacing="2" Wrap="Wrap.Wrap">
                                             <MudStack Spacing="0">
-                                                <MudText Typo="Typo.h6" Color="Color.Primary" Style="font-weight: 700;">
+                                                <MudText Typo="Typo.h6" Color="Color.Primary" Style="font-weight: 700; white-space: nowrap;">
                                                     @product.DailyPrice.Pln()/dzień
                                                 </MudText>
                                                 @if (product.HourlyPrice.HasValue && product.HourlyPrice.Value > 0)
                                                 {
-                                                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                                    <MudText Typo="Typo.body2" Color="Color.Secondary" Style="white-space: nowrap;">
                                                         @product.HourlyPrice.Value.Pln()/godz.
                                                     </MudText>
                                                 }
@@ -539,6 +612,7 @@ else
                                           Label="Nazwa produktu" 
                                           Placeholder="np. Narty Atomic Redster X9"
                                           Required="true"
+                                          Immediate="true"
                                           Variant="Variant.Outlined"
                                           Adornment="Adornment.Start"
                                           AdornmentIcon="@Icons.Material.Filled.Label"
@@ -549,6 +623,7 @@ else
                                           Label="Kod SKU" 
                                           Placeholder="np. NAR-001"
                                           Required="true"
+                                          Immediate="true"
                                           Variant="Variant.Outlined"
                                           Adornment="Adornment.Start"
                                           AdornmentIcon="@Icons.Material.Filled.ViewWeek"
@@ -836,6 +911,20 @@ else
             _jsReady = true;
     }
 
+    // ==================== QUERY DEEP-LINKS (Skaner kodów) ====================
+    [Parameter] [SupplyParameterFromQuery(Name = "highlight")] public Guid? HighlightProductId { get; set; }
+    [Parameter] [SupplyParameterFromQuery(Name = "tab")] public string? TabQuery { get; set; }
+
+    private bool IsServiceTab => string.Equals(TabQuery, "service", StringComparison.OrdinalIgnoreCase);
+    private Product? HighlightedProduct => HighlightProductId.HasValue
+        ? products.FirstOrDefault(p => p.Id == HighlightProductId.Value)
+        : null;
+
+    private void ClearHighlight()
+    {
+        Navigation.NavigateTo("/admin/products", replace: true);
+    }
+
     // ==================== DATA ====================
     private List<Product> products = new();
     private IEnumerable<Product> filtered => FilteredProducts();
@@ -855,6 +944,11 @@ else
     private IEnumerable<Product> FilteredProducts()
     {
         var query = products.AsEnumerable();
+
+        if (IsServiceTab && !HighlightProductId.HasValue)
+        {
+            query = query.Where(p => !p.IsActive);
+        }
         
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -872,6 +966,9 @@ else
         else if (!cbAvailable && cbRented)
             query = query.Where(p => IsCurrentlyRented(p.Id));
         
+        if (HighlightProductId.HasValue)
+            return query.OrderByDescending(p => p.Id == HighlightProductId.Value);
+
         return query;
     }
 

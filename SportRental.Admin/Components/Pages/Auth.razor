@@ -14,9 +14,18 @@
                     Zalogowano jako <strong>@context.User.Identity?.Name</strong>
                 </MudText>
             </AuthorizeView>
-            <MudButton Href="/dashboard" Variant="Variant.Filled" Color="Color.Primary" Class="mt-2">
-                Przejdź do panelu
-            </MudButton>
+            <AuthorizeView Roles="Owner,Employee,SuperAdmin">
+                <Authorized>
+                    <MudButton Href="/dashboard" Variant="Variant.Filled" Color="Color.Primary" Class="mt-2">
+                        Przejdź do panelu
+                    </MudButton>
+                </Authorized>
+                <NotAuthorized>
+                    <MudButton Href="/home" Variant="Variant.Filled" Color="Color.Primary" Class="mt-2">
+                        Przejdź do katalogu
+                    </MudButton>
+                </NotAuthorized>
+            </AuthorizeView>
         </MudStack>
     </MudPaper>
 </MudContainer>

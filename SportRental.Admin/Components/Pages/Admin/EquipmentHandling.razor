@@ -16,6 +16,7 @@
 @inject ITenantProvider TenantProvider
 @inject AuthenticationStateProvider AuthStateProvider
 @inject UserManager<ApplicationUser> UserManager
+@inject NavigationManager Navigation
 
 <PageTitle>Obsługa sprzętu — RentSpot</PageTitle>
 
@@ -35,8 +36,20 @@
             </div>
         </MudPaper>
 
+        @if (HasContextFilter)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2" NoIcon="false">
+                <div class="d-flex align-center justify-space-between gap-2 flex-wrap">
+                    <span>Filtr aktywny: <strong>@ActiveFilterLabel</strong></span>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="ClearContextFilter">
+                        Pokaż wszystkie
+                    </MudButton>
+                </div>
+            </MudAlert>
+        }
+
         @* Taby mobilne *@
-        <MudTabs Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-2" Style="border-radius: 12px;" Class="rs-handling-tabs">
+        <MudTabs @bind-ActivePanelIndex="_activeTabIndex" MinimumTabWidth="80px" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-2" Style="border-radius: 12px;" Class="rs-handling-tabs rs-handling-tabs-mobile">
             <MudTabPanel Text="Wydanie" Icon="@Icons.Material.Filled.Output" BadgeData="@_toIssueCount" BadgeColor="Color.Warning">
                 @if (_toIssueRentals == null)
                 {
@@ -200,7 +213,19 @@ else
             </MudStack>
         </MudPaper>
 
-        <MudTabs Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-6" Style="border-radius: 12px;" Class="rs-handling-tabs">
+        @if (HasContextFilter)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-4" data-testid="handling-context-filter">
+                <div class="d-flex align-center justify-space-between gap-3 flex-wrap">
+                    <span>Widok zawężony do: <strong>@ActiveFilterLabel</strong></span>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="ClearContextFilter">
+                        Pokaż wszystkie wypożyczenia
+                    </MudButton>
+                </div>
+            </MudAlert>
+        }
+
+        <MudTabs @bind-ActivePanelIndex="_activeTabIndex" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-6" Style="border-radius: 12px;" Class="rs-handling-tabs">
             <MudTabPanel Text="Do wydania" Icon="@Icons.Material.Filled.Output" BadgeData="@_toIssueCount" BadgeColor="Color.Warning">
                 <MudText Typo="Typo.h6" Class="mb-4">
                     <MudIcon Icon="@Icons.Material.Filled.Output" Class="mr-2" />
@@ -538,6 +563,33 @@ else
         _isMobile = breakpoint < Breakpoint.Md;
     }
 
+    // ==================== QUERY DEEP-LINKS (Skaner / Wynajmy) ====================
+    [Parameter] [SupplyParameterFromQuery(Name = "productId")] public Guid? ProductId { get; set; }
+    [Parameter] [SupplyParameterFromQuery(Name = "rentalId")] public Guid? RentalId { get; set; }
+    [Parameter] [SupplyParameterFromQuery(Name = "action")] public string? Action { get; set; }
+
+    private int _activeTabIndex;
+    private string? _filteredProductName;
+    private string? _lastActionParam;
+    private Guid? _lastProductParam;
+    private Guid? _lastRentalParam;
+
+    private bool HasContextFilter => ProductId.HasValue || RentalId.HasValue;
+
+    private string ActiveFilterLabel =>
+        !string.IsNullOrWhiteSpace(_filteredProductName)
+            ? _filteredProductName!
+            : RentalId.HasValue
+                ? $"Wynajem #{RentalId.Value.ToString("N")[..8].ToUpperInvariant()}"
+                : ProductId.HasValue
+                    ? $"Produkt #{ProductId.Value.ToString("N")[..8].ToUpperInvariant()}"
+                    : string.Empty;
+
+    private void ClearContextFilter()
+    {
+        Navigation.NavigateTo("/admin/equipment-handling", replace: true);
+    }
+
     // ==================== DATA ====================
     private List<Rental>? _toIssueRentals;
     private List<Rental>? _toReturnRentals;
@@ -552,9 +604,23 @@ else
     private int _toReturnCount;
     private Guid _tenantId;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        await LoadData();
+        if (!string.Equals(_lastActionParam, Action, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastActionParam = Action;
+            if (string.Equals(Action, "return", StringComparison.OrdinalIgnoreCase))
+                _activeTabIndex = 1;
+            else if (string.Equals(Action, "issue", StringComparison.OrdinalIgnoreCase))
+                _activeTabIndex = 0;
+        }
+
+        if (_lastProductParam != ProductId || _lastRentalParam != RentalId || _toIssueRentals is null)
+        {
+            _lastProductParam = ProductId;
+            _lastRentalParam = RentalId;
+            await LoadData();
+        }
     }
 
     private async Task LoadData()
@@ -593,28 +659,45 @@ else
         
         var now = DateTime.UtcNow;
         
-        var candidateToIssue = await db.Rentals
+        _filteredProductName = ProductId.HasValue
+            ? await db.Products.AsNoTracking().Where(p => p.Id == ProductId.Value).Select(p => p.Name).FirstOrDefaultAsync()
+            : null;
+
+        var candidateToIssueQuery = db.Rentals
             .AsNoTracking()
             .Include(r => r.Customer)
             .Include(r => r.Items).ThenInclude(i => i.Product)
             .Where(r => r.TenantId == _tenantId)
             .Where(r => r.Status == RentalStatus.Confirmed || r.Status == RentalStatus.Pending)
-            .Where(r => r.IssuedAtUtc == null)
-            .ToListAsync();
+            .Where(r => r.IssuedAtUtc == null);
+
+        if (RentalId.HasValue)
+            candidateToIssueQuery = candidateToIssueQuery.Where(r => r.Id == RentalId.Value);
+        if (ProductId.HasValue)
+            candidateToIssueQuery = candidateToIssueQuery.Where(r => r.Items.Any(i => i.ProductId == ProductId.Value));
+
+        var candidateToIssue = await candidateToIssueQuery.ToListAsync();
         _toIssueRentals = candidateToIssue
             .OrderByDescending(SportRental.Admin.Services.Guards.RentalGuards.CanIssue)
             .ThenBy(r => r.StartDateUtc)
             .ToList();
         _toIssueCount = _toIssueRentals.Count(SportRental.Admin.Services.Guards.RentalGuards.CanIssue);
         
-        _toReturnRentals = await db.Rentals
+        var toReturnQuery = db.Rentals
             .AsNoTracking()
             .Include(r => r.Customer)
             .Include(r => r.Items).ThenInclude(i => i.Product)
             .Where(r => r.TenantId == _tenantId)
             .Where(r => r.Status == RentalStatus.Active)
             .Where(r => r.IssuedAtUtc != null)
-            .Where(r => r.ReturnedAtUtc == null)
+            .Where(r => r.ReturnedAtUtc == null);
+
+        if (RentalId.HasValue)
+            toReturnQuery = toReturnQuery.Where(r => r.Id == RentalId.Value);
+        if (ProductId.HasValue)
+            toReturnQuery = toReturnQuery.Where(r => r.Items.Any(i => i.ProductId == ProductId.Value));
+
+        _toReturnRentals = await toReturnQuery
             .OrderBy(r => r.EndDateUtc)
             .ToListAsync();
         _toReturnCount = _toReturnRentals.Count;

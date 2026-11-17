@@ -74,12 +74,18 @@ namespace SportRental.Admin.Services.UI
                 Surface = Navy900,                    // --surface-card (dark)
                 TextPrimary = "#E8EBF5",
                 TextSecondary = "#A7B0CC",
-                LinesDefault = "rgba(255,255,255,0.10)",
-                Divider = "rgba(255,255,255,0.06)",
+                ActionDefault = "#CBD5E1",
+                LinesDefault = "rgba(255,255,255,0.12)",
+                LinesInputs = "rgba(255,255,255,0.22)",
+                Divider = "rgba(255,255,255,0.08)",
                 Success = "#5BD79D",
+                SuccessContrastText = "#052E16",
                 Warning = "#F0B05E",
+                WarningContrastText = "#2D1600",
                 Error = "#F2918A",
+                ErrorContrastText = "#380808",
                 Info = "#8AB2F2",
+                InfoContrastText = "#0A1933",
             },
             LayoutProperties = new LayoutProperties
             {

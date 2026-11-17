@@ -63,7 +63,7 @@
                     <MudTd DataLabel="Produkt">@(_productNames.TryGetValue(r.ProductId, out var n) ? n : r.ProductId.ToString()[..8])</MudTd>
                     <MudTd DataLabel="Okres">@r.FromDate.ToString("dd.MM") – @r.ToDate.ToString("dd.MM.yyyy")</MudTd>
                     <MudTd DataLabel="Typ">@TypeLabel(r.Type)</MudTd>
-                    <MudTd DataLabel="Wartość">@FormatValue(r.Type, r.Value)</MudTd>
+                    <MudTd DataLabel="Wartość" Style="white-space: nowrap;">@FormatValue(r.Type, r.Value)</MudTd>
                     <MudTd DataLabel="Priorytet">@r.Priority</MudTd>
                     <MudTd DataLabel="Status">
                         @if (r.IsActive)
@@ -75,7 +75,7 @@
                             <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Filled">wyłączona</MudChip>
                         }
                     </MudTd>
-                    <MudTd DataLabel="Akcje">
+                    <MudTd DataLabel="Akcje" Style="white-space: nowrap;">
                         <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edytuj regułę" aria-label="Edytuj regułę"
                                        data-testid="@($"price-rule-edit-{r.Id}")" OnClick="() => OpenEditDialog(r)" />
                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" title="Usuń regułę" aria-label="Usuń regułę"
@@ -223,11 +223,13 @@
         _ => t.ToString()
     };
 
+    private static readonly System.Globalization.CultureInfo PlCulture = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+
     private static string FormatValue(PriceRuleType t, decimal v) => t switch
     {
-        PriceRuleType.Multiplier => $"×{v:0.00}",
-        PriceRuleType.FixedAdd => $"+{v:0.00} zł",
-        PriceRuleType.FixedReplace => $"{v:0.00} zł/dzień",
-        _ => v.ToString("0.00")
+        PriceRuleType.Multiplier => $"×{v.ToString("0.00", PlCulture)}",
+        PriceRuleType.FixedAdd => $"+{v.ToString("0.00", PlCulture)} zł",
+        PriceRuleType.FixedReplace => $"{v.ToString("0.00", PlCulture)} zł/dzień",
+        _ => v.ToString("0.00", PlCulture)
     };
 }

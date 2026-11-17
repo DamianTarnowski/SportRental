@@ -1,3 +1,6 @@
+@using Microsoft.AspNetCore.Components.Endpoints
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 <!DOCTYPE html>
 <html lang="pl">
@@ -100,7 +103,7 @@
     </script>
     <script src="/js/browser-fetch.js"></script>
     <script src="@Assets["js/barcode-scanner.js"]"></script>
-    <HeadOutlet />
+    <HeadOutlet @rendermode="HeadRenderMode" />
 </head>
 
 <body>
@@ -132,3 +135,13 @@
 </body>
 
 </html>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private IComponentRenderMode? HeadRenderMode =>
+        HttpContext?.AcceptsInteractiveRouting() == true
+            ? HttpContext.GetEndpoint()?.Metadata.GetMetadata<RenderModeAttribute>()?.Mode
+            : null;
+}
