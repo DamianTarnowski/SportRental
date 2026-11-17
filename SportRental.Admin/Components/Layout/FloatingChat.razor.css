@@ -59,7 +59,8 @@
 
 @media (max-width: 480px) {
     .chat-window {
-        width: calc(100vw - 32px);
+        width: calc(100vw - 40px);
+        max-width: calc(100vw - 40px);
         height: calc(100vh - 110px);
     }
 }
@@ -122,13 +123,16 @@
     background: rgba(255, 255, 255, 0.12);
     border: 1px solid rgba(255, 255, 255, 0.22);
     color: #FFFFFF;
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
     border-radius: 50%;
     cursor: pointer;
     font-size: 14px;
     line-height: 1;
     padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     transition: background 0.15s, transform 0.12s;
 }
 
@@ -284,13 +288,17 @@
     background: transparent;
     border: 1px solid var(--mud-palette-lines-default, #CBD5E1);
     color: var(--mud-palette-text-secondary, #64748B);
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     border-radius: 50%;
     cursor: pointer;
     font-size: 12px;
     line-height: 1;
-    transition: background-color 0.15s, border-color 0.15s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 
 .floating-feedback-btn:hover {
@@ -386,4 +394,13 @@
 .chat-send-btn:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+}
+
+.chat-toggle-btn:focus-visible,
+.chat-model-toggle:focus-visible,
+.quick-action-btn:focus-visible,
+.floating-feedback-btn:focus-visible,
+.chat-send-btn:focus-visible {
+    outline: 2px solid #F96167;
+    outline-offset: 2px;
 }

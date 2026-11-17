@@ -33,6 +33,7 @@ builder.Services.AddScoped<AuthenticationStateProvider, ApiAuthenticationStatePr
 builder.Services.AddScoped<AuthService>();
 
 builder.Services.AddMudServices(cfg => cfg.PopoverOptions.ThrowOnDuplicateProvider = false);
+SportRental.Shared.Localization.PolishMudLocalizationExtensions.AddPolishMudLocalization(builder.Services);
 
 builder.Services.AddScoped<TenantService>();
 builder.Services.AddScoped<IApiService>(sp =>

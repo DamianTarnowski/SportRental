@@ -13,12 +13,12 @@
 @inject IdentityUserAccessor UserAccessor
 @inject NavigationManager NavigationManager
 
-<PageTitle>Email — RentSpot</PageTitle>
+<PageTitle>Adres e-mail — RentSpot</PageTitle>
 
 <MudStack Spacing="3">
     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
         <MudIcon Icon="@Icons.Material.Filled.Email" Color="Color.Primary" />
-        <MudText Typo="Typo.h5">Adres email</MudText>
+        <MudText Typo="Typo.h5" HtmlTag="h2">Adres e-mail</MudText>
     </MudStack>
 
     <StatusMessage Message="@message" />
@@ -32,24 +32,25 @@
 
         <MudGrid Spacing="3">
             <MudItem xs="12" sm="6">
-                <MudTextField Value="@email"
-                              Label="Obecny email"
-                              Variant="Variant.Outlined"
-                              Disabled="true"
-                              Adornment="Adornment.Start"
-                              AdornmentIcon="@Icons.Material.Filled.Email"
-                              AdornmentColor="@(isEmailConfirmed ? Color.Success : Color.Warning)" />
+                <div class="rs-manage-field">
+                    <label class="rs-manage-label" for="manage-current-email">Obecny adres e-mail</label>
+                    <input id="manage-current-email"
+                           type="email"
+                           class="rs-manage-input"
+                           value="@email"
+                           disabled />
+                </div>
                 @if (isEmailConfirmed)
                 {
-                    <MudText Typo="Typo.caption" Color="Color.Success" Class="mt-1">
-                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> Email zweryfikowany
+                    <MudText Typo="Typo.caption" Color="Color.Success" Class="mt-1 d-block">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> Adres e-mail zweryfikowany
                     </MudText>
                 }
                 else
                 {
                     <MudStack Row="true" AlignItems="AlignItems.Center" Class="mt-1">
                         <MudText Typo="Typo.caption" Color="Color.Warning">
-                            <MudIcon Icon="@Icons.Material.Filled.Warning" Size="Size.Small" /> Email niezweryfikowany
+                            <MudIcon Icon="@Icons.Material.Filled.Warning" Size="Size.Small" /> Adres e-mail niezweryfikowany
                         </MudText>
                         <MudButton Variant="Variant.Text"
                                    Color="Color.Primary"
@@ -63,14 +64,16 @@
             </MudItem>
 
             <MudItem xs="12" sm="6">
-                <MudTextField @bind-Value="Input.NewEmail"
-                              Label="Nowy adres email"
-                              Variant="Variant.Outlined"
-                              Placeholder="Wprowadź nowy email"
-                              Adornment="Adornment.Start"
-                              AdornmentIcon="@Icons.Material.Filled.AlternateEmail"
-                              InputType="InputType.Email" />
-                <ValidationMessage For="() => Input.NewEmail" class="mud-input-helper-text" style="color: var(--mud-palette-error);" />
+                <div class="rs-manage-field">
+                    <label class="rs-manage-label" for="manage-new-email">Nowy adres e-mail *</label>
+                    <InputText id="manage-new-email"
+                               @bind-Value="Input.NewEmail"
+                               class="rs-manage-input"
+                               type="email"
+                               autocomplete="email"
+                               placeholder="nowy@email.pl" />
+                    <ValidationMessage For="() => Input.NewEmail" class="mud-input-helper-text" style="color: var(--mud-palette-error);" />
+                </div>
             </MudItem>
 
             <MudItem xs="12">
@@ -78,7 +81,7 @@
                            Variant="Variant.Filled"
                            Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.Save">
-                    Zmień email
+                    Zmień adres e-mail
                 </MudButton>
             </MudItem>
         </MudGrid>
@@ -105,27 +108,31 @@
         email = await UserManager.GetEmailAsync(user);
         isEmailConfirmed = await UserManager.IsEmailConfirmedAsync(user);
 
-        Input.NewEmail ??= email;
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            Input.NewEmail ??= email;
+        }
     }
 
     private async Task OnValidSubmitAsync()
     {
-        if (Input.NewEmail is null || Input.NewEmail == email)
+        var trimmed = Input.NewEmail?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) || string.Equals(trimmed, email, StringComparison.OrdinalIgnoreCase))
         {
-            message = "Adres email jest taki sam.";
+            message = "Nowy adres e-mail jest taki sam jak obecny.";
             return;
         }
 
         var userId = await UserManager.GetUserIdAsync(user);
-        var code = await UserManager.GenerateChangeEmailTokenAsync(user, Input.NewEmail);
+        var code = await UserManager.GenerateChangeEmailTokenAsync(user, trimmed);
         code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
         var callbackUrl = NavigationManager.GetUriWithQueryParameters(
             NavigationManager.ToAbsoluteUri("Account/ConfirmEmailChange").AbsoluteUri,
-            new Dictionary<string, object?> { ["userId"] = userId, ["email"] = Input.NewEmail, ["code"] = code });
+            new Dictionary<string, object?> { ["userId"] = userId, ["email"] = trimmed, ["code"] = code });
 
-        await EmailSender.SendConfirmationLinkAsync(user, Input.NewEmail, HtmlEncoder.Default.Encode(callbackUrl));
+        await EmailSender.SendConfirmationLinkAsync(user, trimmed, HtmlEncoder.Default.Encode(callbackUrl));
 
-        message = "Link potwierdzający został wysłany. Sprawdź swoją skrzynkę email.";
+        message = "Link potwierdzający został wysłany. Sprawdź swoją skrzynkę e-mail.";
     }
 
     private async Task OnSendEmailVerificationAsync()
@@ -144,14 +151,15 @@
 
         await EmailSender.SendConfirmationLinkAsync(user, email, HtmlEncoder.Default.Encode(callbackUrl));
 
-        message = "Email weryfikacyjny został wysłany. Sprawdź swoją skrzynkę.";
+        message = "E-mail weryfikacyjny został wysłany. Sprawdź swoją skrzynkę.";
     }
 
     private sealed class InputModel
     {
-        [Required(ErrorMessage = "Email jest wymagany")]
-        [EmailAddress(ErrorMessage = "Nieprawidłowy format adresu email")]
-        [Display(Name = "Nowy email")]
+        [Required(ErrorMessage = "Nowy adres e-mail jest wymagany.")]
+        [EmailAddress(ErrorMessage = "Nieprawidłowy format adresu e-mail.")]
+        [StringLength(256, ErrorMessage = "Adres e-mail nie może przekraczać {1} znaków.")]
+        [Display(Name = "Nowy adres e-mail")]
         public string? NewEmail { get; set; }
     }
 }

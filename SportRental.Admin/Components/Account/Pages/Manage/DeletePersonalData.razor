@@ -17,7 +17,7 @@
 <MudStack Spacing="3">
     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
         <MudIcon Icon="@Icons.Material.Filled.DeleteForever" Color="Color.Error" />
-        <MudText Typo="Typo.h5" Color="Color.Error">Trwałe usunięcie konta i danych</MudText>
+        <MudText Typo="Typo.h5" HtmlTag="h2" Color="Color.Error">Trwałe usunięcie konta i danych</MudText>
     </MudStack>
 
     <StatusMessage Message="@message" />
@@ -32,19 +32,25 @@
         <MudStack Spacing="3" Style="max-width: 460px;">
             @if (requirePassword)
             {
-                <div>
-                    <MudTextField @bind-Value="Input.Password"
-                                  Label="Potwierdź hasłem"
-                                  Variant="Variant.Outlined"
-                                  InputType="InputType.Password"
-                                  Adornment="Adornment.Start"
-                                  AdornmentIcon="@Icons.Material.Filled.Lock"
-                                  Placeholder="Wprowadź obecne hasło" />
+                <div class="rs-manage-field">
+                    <label class="rs-manage-label" for="manage-delete-pw">Potwierdź hasłem *</label>
+                    <div class="rs-manage-input-wrap">
+                        <InputText id="manage-delete-pw"
+                                   @bind-Value="Input.Password"
+                                   type="password"
+                                   class="rs-manage-input rs-manage-input-pw"
+                                   autocomplete="current-password"
+                                   placeholder="Wprowadź obecne hasło" />
+                        <button type="button" class="rs-manage-pw-toggle" aria-label="Pokaż lub ukryj hasło"
+                                onclick="(function(b){var i=document.getElementById('manage-delete-pw');if(i)i.type=i.type==='password'?'text':'password';})(this)">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </button>
+                    </div>
                     <ValidationMessage For="() => Input.Password" class="mud-input-helper-text" style="color: var(--mud-palette-error);" />
                 </div>
             }
 
-            <MudStack Row="true" Spacing="2">
+            <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                 <MudButton ButtonType="ButtonType.Submit"
                            Variant="Variant.Filled"
                            Color="Color.Error"
@@ -81,7 +87,7 @@
 
     private async Task OnValidSubmitAsync()
     {
-        if (requirePassword && !await UserManager.CheckPasswordAsync(user, Input.Password))
+        if (requirePassword && (string.IsNullOrEmpty(Input.Password) || !await UserManager.CheckPasswordAsync(user, Input.Password)))
         {
             message = "Błąd: nieprawidłowe hasło.";
             return;
@@ -91,7 +97,8 @@
         var result = await UserManager.DeleteAsync(user);
         if (!result.Succeeded)
         {
-            throw new InvalidOperationException("Unexpected error occurred deleting user.");
+            message = $"Błąd: {string.Join(" ", result.Errors.Select(e => e.Description))}";
+            return;
         }
 
         // RODO (Ziarno D123 pkt 9b / D124): anonimizacja user_id w ziarno_usage.llm_usage oraz usunięcie liczników osoby z budżetu.
@@ -108,7 +115,7 @@
 
         Logger.LogInformation("User with ID '{UserId}' deleted themselves.", userId);
 
-        RedirectManager.RedirectToCurrentPage();
+        RedirectManager.RedirectTo("/");
     }
 
     private sealed class InputModel

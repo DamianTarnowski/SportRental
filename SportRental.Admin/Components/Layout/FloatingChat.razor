@@ -1,9 +1,11 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Kombajn.AspNetCore
 @using Microsoft.AspNetCore.Components.Authorization
-@using Markdig
+@using SportRental.Admin.Services.Ai
 @using SportRental.Admin.Services.Chat
 @using SportRental.Infrastructure.Domain
 @using System.Security.Claims
+@using Ziarno
 @using Ziarno.Assistant
 @using Ziarno.Blazor
 @using Ziarno.Budgets
@@ -21,6 +23,7 @@
 @inject ChatSettingsService SettingsService
 @inject ZiarnoPageContextService PageContext
 @inject SportRental.Admin.Services.Demo.IDemoGuard DemoGuard
+@inject KombajnErrorReporter ErrorReporter
 @inject IJSRuntime JS
 
 <AuthorizeView Roles="Owner,Employee,SuperAdmin">
@@ -42,8 +45,12 @@
                         <div class="d-flex align-center gap-1">
                             @if (_allowUserModelChoice)
                             {
-                                <button class="chat-model-toggle" @onclick="ToggleModel" title="@($"Model: {ModelLabel(_selectedModel)} (klik = przełącz)")">
-                                    @ModelIcon(_selectedModel)
+                                <button type="button"
+                                        class="chat-model-toggle"
+                                        @onclick="ToggleModel"
+                                        title="@($"Model: {ModelLabel(_selectedModel)} (kliknij, aby przełączyć)")"
+                                        aria-label="@($"Model AI: {ModelLabel(_selectedModel)}. Kliknij, aby przełączyć")">
+                                    <MudIcon Icon="@ModelIcon(_selectedModel)" Size="Size.Small" />
                                 </button>
                             }
                             <MudIconButton Icon="@(_voiceStatus == "disconnected" ? Icons.Material.Filled.Mic : Icons.Material.Filled.MicOff)"
@@ -78,13 +85,13 @@
                                 <p>Jestem asystentem RentSpot. Mogę wyjaśnić jak działa ta strona, przyjąć zgłoszenie błędu albo Twoją sugestię.</p>
 
                                 <div class="quick-actions">
-                                    <button class="quick-action-btn" @onclick='() => SendQuickMessage("Jak działa ta strona?")'>
+                                    <button type="button" class="quick-action-btn" @onclick='() => SendQuickMessage("Jak działa ta strona?")'>
                                         Jak działa ta strona?
                                     </button>
-                                    <button class="quick-action-btn" @onclick='() => SendQuickMessage("Chcę zgłosić błąd")'>
+                                    <button type="button" class="quick-action-btn" @onclick='() => SendQuickMessage("Chcę zgłosić błąd")'>
                                         Zgłoś błąd
                                     </button>
-                                    <button class="quick-action-btn" @onclick='() => SendQuickMessage("Mam sugestię")'>
+                                    <button type="button" class="quick-action-btn" @onclick='() => SendQuickMessage("Mam sugestię")'>
                                         Mam sugestię
                                     </button>
                                 </div>
@@ -108,14 +115,22 @@
                                         }
                                         else
                                         {
-                                            @((MarkupString)RenderMarkdown(msg.Content))
+                                            @((MarkupString)ChatMarkdownRenderer.RenderSafeHtml(msg.Content))
                                             <div class="floating-feedback-row">
-                                                <button class="floating-feedback-btn @(msg.Feedback == "positive" ? "active-positive" : "")"
+                                                <button type="button"
+                                                        class="floating-feedback-btn @(msg.Feedback == "positive" ? "active-positive" : "")"
                                                         title="Dobra odpowiedź"
-                                                        @onclick="() => Rate(msg, true)">👍</button>
-                                                <button class="floating-feedback-btn @(msg.Feedback == "negative" ? "active-negative" : "")"
+                                                        aria-label="Dobra odpowiedź"
+                                                        @onclick="() => Rate(msg, true)">
+                                                    <MudIcon Icon="@Icons.Material.Outlined.ThumbUp" Style="font-size: 14px;" />
+                                                </button>
+                                                <button type="button"
+                                                        class="floating-feedback-btn @(msg.Feedback == "negative" ? "active-negative" : "")"
                                                         title="Zła odpowiedź"
-                                                        @onclick="() => Rate(msg, false)">👎</button>
+                                                        aria-label="Zła odpowiedź"
+                                                        @onclick="() => Rate(msg, false)">
+                                                    <MudIcon Icon="@Icons.Material.Outlined.ThumbDown" Style="font-size: 14px;" />
+                                                </button>
                                             </div>
                                         }
                                     </div>
@@ -141,12 +156,16 @@
                     <div class="chat-input-area">
                         <textarea class="chat-input"
                                   placeholder="Napisz wiadomość..."
+                                  aria-label="Wiadomość do asystenta RentSpot"
                                   @bind="_userInput"
                                   @bind:event="oninput"
                                   @onkeydown="HandleKeyDown"
                                   rows="2"
                                   disabled="@_isThinking"></textarea>
-                        <button class="chat-send-btn"
+                        <button type="button"
+                                class="chat-send-btn"
+                                title="Wyślij wiadomość"
+                                aria-label="Wyślij wiadomość"
                                 @onclick="SendMessage"
                                 disabled="@(_isThinking || string.IsNullOrWhiteSpace(_userInput))">
                             <MudIcon Icon="@Icons.Material.Filled.Send" Size="Size.Small" />
@@ -155,7 +174,7 @@
                 </div>
             }
 
-            <button class="chat-toggle-btn @(_isOpen ? "open" : "")" @onclick="ToggleChat" title="Asystent RentSpot" aria-label="Asystent RentSpot">
+            <button type="button" class="chat-toggle-btn @(_isOpen ? "open" : "")" @onclick="ToggleChat" title="Asystent RentSpot" aria-label="Asystent RentSpot">
                 @if (_isOpen)
                 {
                     <MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Medium" />
@@ -175,9 +194,6 @@
     private string _userInput = string.Empty;
     private ElementReference _messagesContainer;
     private string? _currentUserEmail;
-    private static readonly MarkdownPipeline _markdownPipeline = new MarkdownPipelineBuilder()
-        .UseAdvancedExtensions()
-        .Build();
 
     private string _voiceStatus = "disconnected";
     private DotNetObjectReference<FloatingChat>? _voiceDotNetRef;
@@ -261,8 +277,8 @@
 
     private static string ModelIcon(string m) => m switch
     {
-        OpenAiChatService.FastModel => "🚀",
-        _ => "🧠"
+        OpenAiChatService.FastModel => Icons.Material.Filled.Bolt,
+        _ => Icons.Material.Filled.Psychology
     };
 
     private static string ModelLabel(string m) => m switch
@@ -282,11 +298,11 @@
     private string VoiceStatusText() => _voiceStatus switch
     {
         "connecting" => "Łączę głos…",
-        "connected" => "🎙️ Głos online",
-        "listening" => "🎤 Słucham…",
-        "thinking" => "💭 Myślę…",
-        "speaking" => "🔊 Mówię…",
-        "error" => "⚠️ Błąd głosu",
+        "connected" => "Głos online",
+        "listening" => "Słucham…",
+        "thinking" => "Myślę…",
+        "speaking" => "Mówię…",
+        "error" => "Błąd głosu",
         _ => _isThinking ? "Myślę…" : "Online"
     };
 
@@ -296,7 +312,7 @@
         {
             if (await DemoGuard.IsCurrentTenantDemoAsync())
             {
-                ChatService.AddAssistantMessage("🧪 Tryb demo: połączenia głosowe z zewnętrznym modelem AI są wyłączone w piaskownicy demonstracyjnej.");
+                ChatService.AddAssistantMessage("Tryb demo: połączenia głosowe z zewnętrznym modelem AI są wyłączone w piaskownicy demonstracyjnej.");
                 return;
             }
 
@@ -310,7 +326,7 @@
             catch
             {
                 _voiceStatus = "error";
-                ChatService.AddAssistantMessage("⚠️ Nie udało się włączyć trybu głosowego.");
+                ChatService.AddAssistantMessage("Nie udało się włączyć trybu głosowego.");
             }
         }
         else
@@ -329,7 +345,7 @@
     [JSInvokable] public Task OnVoiceError(string message)
     {
         _voiceStatus = "error";
-        ChatService.AddAssistantMessage($"⚠️ Voice: {message}");
+        ChatService.AddAssistantMessage($"Błąd trybu głosowego: {message}");
         return InvokeAsync(StateHasChanged);
     }
 
@@ -405,7 +421,7 @@
         {
             if (await DemoGuard.IsCurrentTenantDemoAsync())
             {
-                ChatService.AddAssistantMessage("🧪 Tryb demo: połączenia z zewnętrznym modelem AI są wyłączone w piaskownicy demonstracyjnej.");
+                ChatService.AddAssistantMessage("Tryb demo: połączenia z zewnętrznym modelem AI są wyłączone w piaskownicy demonstracyjnej.");
                 return;
             }
 
@@ -457,6 +473,11 @@
                 budgetSubject: new BudgetSubject(_tenantId.ToString("D"), _userId),
                 operationName: "blazor-floating-chat");
 
+            if (result.IsBudgetExceeded)
+            {
+                ErrorReporter.ReportRefusal("ai.budget.exceeded", result.Content);
+            }
+
             ChatService.AddAssistantMessage(result.Content);
 
             var toolCallsJson = result.ToolCallsExecuted.Count > 0
@@ -464,9 +485,15 @@
                 : null;
             await ChatPersistence.SaveMessageAsync(_conversationId, _tenantId, "assistant", result.Content, currentPage, toolCallsJson);
         }
+        catch (LlmException ex) when (ex.Kind == LlmErrorKind.BudgetExceeded)
+        {
+            var budgetMessage = ZiarnoBudgetMessages.FormatPolishMessage(ex);
+            ErrorReporter.ReportRefusal("ai.budget.exceeded", budgetMessage);
+            ChatService.AddAssistantMessage(budgetMessage);
+        }
         catch
         {
-            ChatService.AddAssistantMessage("⚠️ Wystąpił nieoczekiwany błąd podczas komunikacji z asystentem.");
+            ChatService.AddAssistantMessage("Wystąpił nieoczekiwany błąd podczas komunikacji z asystentem.");
         }
         finally
         {
@@ -490,7 +517,7 @@
                     UserRole = _userRole,
                     CurrentPage = PageContext.CurrentRoute,
                     Type = FeedbackType.Bug,
-                    Message = $"👎 Niepoprawna odpowiedź asystenta:\n\n{msg.Content}",
+                    Message = $"Niepoprawna odpowiedź asystenta:\n\n{msg.Content}",
                     ContextJson = System.Text.Json.JsonSerializer.Serialize(new
                     {
                         flagged_message_index = msg.Index,
@@ -506,15 +533,8 @@
     {
         try
         {
-            await JS.InvokeVoidAsync("eval",
-                "(() => { const c = document.querySelector('.chat-messages'); if (c) c.scrollTop = c.scrollHeight; })()");
+            await JS.InvokeVoidAsync("rsScrollChatToBottom", _messagesContainer);
         }
         catch { }
-    }
-
-    private string RenderMarkdown(string content)
-    {
-        try { return Markdown.ToHtml(content ?? string.Empty, _markdownPipeline); }
-        catch { return System.Web.HttpUtility.HtmlEncode(content ?? string.Empty); }
     }
 }
