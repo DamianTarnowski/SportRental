@@ -245,7 +245,7 @@ namespace SportRental.Admin.Api
                     if (customer.TenantId != tenantId)
                         return Results.NotFound();
 
-                    var isSharedIdentity = await db.MarketplaceOrders
+                    var isSharedIdentity = await db.MarketplaceOrders.IgnoreQueryFilters()
                         .AnyAsync(order => order.CustomerId == customer.Id, ct) ||
                         await db.Rentals.IgnoreQueryFilters()
                             .AnyAsync(rental => rental.CustomerId == customer.Id && rental.TenantId != tenantId, ct);
@@ -483,11 +483,14 @@ namespace SportRental.Admin.Api
                     {
                         r.Id,
                         r.RentalId,
+                        r.TenantId,
                         CustomerName = r.Customer != null ? r.Customer.FullName : "Klient",
                         r.QualityScore,
                         r.PriceScore,
                         r.ServiceScore,
                         r.Comment,
+                        r.OwnerReply,
+                        r.OwnerReplyAtUtc,
                         r.CreatedAtUtc,
                         ItemReviews = r.ItemReviews.Select(ir => new SharedModels.RentalItemReviewDto
                         {
@@ -501,16 +504,35 @@ namespace SportRental.Admin.Api
                     })
                     .ToListAsync(ct);
 
+                string? resolvedTenantName = null;
+                if (items.Count > 0)
+                {
+                    var companyName = await db.CompanyInfos.IgnoreQueryFilters().AsNoTracking()
+                        .Where(ci => ci.TenantId == tenantId)
+                        .Select(ci => ci.Name)
+                        .FirstOrDefaultAsync(ct);
+                    var rawTenantName = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
+                        .Where(t => t.Id == tenantId)
+                        .Select(t => t.Name)
+                        .FirstOrDefaultAsync(ct);
+                    resolvedTenantName = LegacyPublicTextNormalizer.Normalize(
+                        !string.IsNullOrWhiteSpace(companyName) ? companyName : rawTenantName);
+                }
+
                 var result = items.Select(r => new SharedModels.RentalReviewDto
                 {
                     Id = r.Id,
                     RentalId = r.RentalId,
+                    TenantId = r.TenantId,
+                    TenantName = resolvedTenantName,
                     CustomerName = AnonymizeName(r.CustomerName),
                     QualityScore = r.QualityScore,
                     PriceScore = r.PriceScore,
                     ServiceScore = r.ServiceScore,
                     AverageScore = (r.QualityScore + r.PriceScore + r.ServiceScore) / 3.0,
                     Comment = r.Comment,
+                    OwnerReply = r.OwnerReply,
+                    OwnerReplyAtUtc = r.OwnerReplyAtUtc,
                     CreatedAtUtc = r.CreatedAtUtc,
                     ItemReviews = r.ItemReviews
                 }).ToList();
@@ -582,11 +604,14 @@ namespace SportRental.Admin.Api
                     {
                         r.Id,
                         r.RentalId,
+                        r.TenantId,
                         CustomerName = r.Customer != null ? r.Customer.FullName : "Klient",
                         r.QualityScore,
                         r.PriceScore,
                         r.ServiceScore,
                         r.Comment,
+                        r.OwnerReply,
+                        r.OwnerReplyAtUtc,
                         r.CreatedAtUtc,
                         ItemReviews = r.ItemReviews.Select(ir => new SharedModels.RentalItemReviewDto
                         {
@@ -600,16 +625,40 @@ namespace SportRental.Admin.Api
                     })
                     .ToListAsync(ct);
 
+                var tenantNamesById = new Dictionary<Guid, string?>();
+                if (items.Count > 0)
+                {
+                    var distinctTenantIds = items.Select(i => i.TenantId).Distinct().ToList();
+                    var companyNames = await db.CompanyInfos.IgnoreQueryFilters().AsNoTracking()
+                        .Where(ci => distinctTenantIds.Contains(ci.TenantId))
+                        .ToDictionaryAsync(ci => ci.TenantId, ci => ci.Name, ct);
+                    var rawTenantNames = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
+                        .Where(t => distinctTenantIds.Contains(t.Id))
+                        .ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+
+                    foreach (var tid in distinctTenantIds)
+                    {
+                        var preferred = companyNames.TryGetValue(tid, out var cName) && !string.IsNullOrWhiteSpace(cName)
+                            ? cName
+                            : rawTenantNames.GetValueOrDefault(tid);
+                        tenantNamesById[tid] = LegacyPublicTextNormalizer.Normalize(preferred);
+                    }
+                }
+
                 var result = items.Select(r => new SharedModels.RentalReviewDto
                 {
                     Id = r.Id,
                     RentalId = r.RentalId,
+                    TenantId = r.TenantId,
+                    TenantName = tenantNamesById.GetValueOrDefault(r.TenantId),
                     CustomerName = AnonymizeName(r.CustomerName),
                     QualityScore = r.QualityScore,
                     PriceScore = r.PriceScore,
                     ServiceScore = r.ServiceScore,
                     AverageScore = (r.QualityScore + r.PriceScore + r.ServiceScore) / 3.0,
                     Comment = r.Comment,
+                    OwnerReply = r.OwnerReply,
+                    OwnerReplyAtUtc = r.OwnerReplyAtUtc,
                     CreatedAtUtc = r.CreatedAtUtc,
                     ItemReviews = r.ItemReviews
                 }).ToList();
@@ -712,8 +761,9 @@ namespace SportRental.Admin.Api
                 var skip = Math.Max(0, ((page ?? 1) - 1) * take);
 
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
+                db.RequireTenant(tenantId);
 
-                var items = await db.RentalReviews.IgnoreQueryFilters()
+                var items = await db.RentalReviews
                     .AsNoTracking()
                     .Where(r => r.TenantId == tenantId)
                     .OrderByDescending(r => r.CreatedAtUtc)
@@ -730,6 +780,8 @@ namespace SportRental.Admin.Api
                         ServiceScore = r.ServiceScore,
                         AverageScore = (r.QualityScore + r.PriceScore + r.ServiceScore) / 3.0,
                         Comment = r.Comment,
+                        OwnerReply = r.OwnerReply,
+                        OwnerReplyAtUtc = r.OwnerReplyAtUtc,
                         IsHidden = r.IsHidden,
                         CreatedAtUtc = r.CreatedAtUtc
                     })
@@ -753,8 +805,9 @@ namespace SportRental.Admin.Api
                 if (tenantId == Guid.Empty) return Results.BadRequest(new { error = "Tenant context required." });
 
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
+                db.RequireTenant(tenantId);
 
-                var review = await db.RentalReviews.IgnoreQueryFilters()
+                var review = await db.RentalReviews
                     .FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenantId, ct);
 
                 if (review is null) return Results.NotFound();
@@ -778,11 +831,20 @@ namespace SportRental.Admin.Api
                 if (tenantId == Guid.Empty) return Results.BadRequest(new { error = "Tenant context required." });
 
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
+                db.RequireTenant(tenantId);
 
-                var review = await db.RentalReviews.IgnoreQueryFilters()
+                var review = await db.RentalReviews
                     .FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenantId, ct);
 
                 if (review is null) return Results.NotFound();
+
+                var itemReviews = await db.RentalItemReviews
+                    .Where(ir => ir.RentalReviewId == review.Id)
+                    .ToListAsync(ct);
+                if (itemReviews.Count > 0)
+                {
+                    db.RentalItemReviews.RemoveRange(itemReviews);
+                }
 
                 db.RentalReviews.Remove(review);
                 await db.SaveChangesAsync(ct);
@@ -794,12 +856,15 @@ namespace SportRental.Admin.Api
         {
             Id = r.Id,
             RentalId = r.RentalId,
+            TenantId = r.TenantId,
             CustomerName = customerAnonymized ?? (r.Customer != null ? AnonymizeName(r.Customer.FullName) : "Klient"),
             QualityScore = r.QualityScore,
             PriceScore = r.PriceScore,
             ServiceScore = r.ServiceScore,
             AverageScore = r.AverageScore,
             Comment = r.Comment,
+            OwnerReply = r.OwnerReply,
+            OwnerReplyAtUtc = r.OwnerReplyAtUtc,
             CreatedAtUtc = r.CreatedAtUtc
         };
 

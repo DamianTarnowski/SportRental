@@ -63,10 +63,17 @@ public record ConfirmationPageData(
     List<ConfirmationItemData> Items,
     string? RegulationsText,
     bool IsAlreadyConfirmed,
-    bool IsExpired
+    bool IsExpired,
+    bool IsHourly = false,
+    int? HoursRented = null
 );
 
-public record ConfirmationItemData(string ProductName, int Quantity, decimal PricePerDay, decimal Subtotal);
+public record ConfirmationItemData(
+    string ProductName,
+    int Quantity,
+    decimal PricePerDay,
+    decimal Subtotal,
+    decimal? PricePerHour = null);
 
 public record ConfirmationResult(bool Success, string Message);
 
@@ -240,8 +247,14 @@ public class RentalConfirmationService : IRentalConfirmationService
             i.Product?.Name ?? "Produkt",
             i.Quantity,
             i.PricePerDay,
-            i.Subtotal
+            i.Subtotal,
+            i.PricePerHour
         )).ToList();
+
+        var isHourly = rental.RentalType == RentalType.Hourly;
+        var hoursRented = isHourly
+            ? (rental.HoursRented ?? Math.Max(1, (int)Math.Ceiling((rental.EndDateUtc - rental.StartDateUtc).TotalHours)))
+            : (int?)null;
 
         return new ConfirmationPageData(
             rental.Id,
@@ -258,7 +271,9 @@ public class RentalConfirmationService : IRentalConfirmationService
                 ? rental.RegulationsTextSnapshot
                 : company?.RegulationsText,
             confirmation.IsConfirmed,
-            confirmation.ExpiresAt < DateTime.UtcNow
+            confirmation.ExpiresAt < DateTime.UtcNow,
+            isHourly,
+            hoursRented
         );
     }
 

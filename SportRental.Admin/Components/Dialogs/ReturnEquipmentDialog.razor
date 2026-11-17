@@ -62,7 +62,9 @@
 
             <MudGrid Spacing="2">
                 <MudItem xs="6">
-                    <MudNumericField @bind-Value="_depositRefund"
+                    <MudNumericField T="decimal"
+                                     Value="@_depositRefund"
+                                     ValueChanged="OnDepositRefundChanged"
                                      Label="Do zwrotu"
                                      Variant="Variant.Outlined"
                                      Adornment="Adornment.End"
@@ -72,7 +74,9 @@
                                      Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="6">
-                    <MudNumericField @bind-Value="_damageCharge"
+                    <MudNumericField T="decimal"
+                                     Value="@_damageCharge"
+                                     ValueChanged="OnDamageChargeChanged"
                                      Label="Za uszkodzenia"
                                      Variant="Variant.Outlined"
                                      Adornment="Adornment.End"
@@ -161,6 +165,7 @@
     private string? _returnNotes;
     private decimal _depositRefund;
     private decimal _damageCharge;
+    private bool _depositRefundManuallyEdited;
     private string? _equipmentCondition = "good";
     private bool _isProcessing;
 
@@ -171,7 +176,23 @@
 
     protected override void OnParametersSet()
     {
+        _depositRefundManuallyEdited = false;
         _depositRefund = CollectedDepositAmount;
+    }
+
+    private void OnDepositRefundChanged(decimal value)
+    {
+        _depositRefundManuallyEdited = true;
+        _depositRefund = Math.Clamp(value, 0m, CollectedDepositAmount);
+    }
+
+    private void OnDamageChargeChanged(decimal value)
+    {
+        _damageCharge = Math.Max(0m, value);
+        if (!_depositRefundManuallyEdited)
+        {
+            _depositRefund = Math.Clamp(CollectedDepositAmount - _damageCharge, 0m, CollectedDepositAmount);
+        }
     }
 
     private decimal CollectedDepositAmount => Rental is not null && RentalGuards.IsDepositCollected(Rental)

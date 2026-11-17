@@ -106,7 +106,7 @@ public static class ChatEndpoints
                 RequestId = Guid.NewGuid().ToString("N")
             };
 
-            var turnDispatcher = toolHandler.CreateTurnDispatcher(context, guard: null, ct);
+            var turnDispatcher = toolHandler.CreateTurnDispatcher(context, guard: injectionGuard, ct);
 
             var result = await openAi.ChatAsync(
                 systemPrompt: systemPrompt,

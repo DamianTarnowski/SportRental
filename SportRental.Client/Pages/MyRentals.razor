@@ -636,6 +636,7 @@ else
         var parameters = new DialogParameters
         {
             [nameof(ReviewDialog.RentalId)] = rental.Id,
+            [nameof(ReviewDialog.Items)] = rental.Items,
             [nameof(ReviewDialog.OnSubmittedAsync)] = (Func<Task>)(async () =>
             {
                 await LoadRentalsAsync();

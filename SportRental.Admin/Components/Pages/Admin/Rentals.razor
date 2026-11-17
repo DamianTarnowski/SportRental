@@ -10,6 +10,7 @@
 @inject SportRental.Admin.Services.Sms.ISmsSender SmsSender
 @inject SportRental.Admin.Services.IRentalConfirmationService RentalConfirmationService
 @inject SportRental.Admin.Services.IInvoiceService InvoiceService
+@inject SportRental.Admin.Services.IPriceCalculator PriceCalculator
 @inject SportRental.Admin.Hubs.IRentalNotificationService RentalNotifications
 @inject ILogger<Rentals> Logger
 @inject NavigationManager NavigationManager
@@ -1052,11 +1053,16 @@ else
                                     </MudStack>
                                 </MudTd>
                                 <MudTd Style="text-align: center;">
-                                    <MudNumericField T="int" @bind-Value="context.Quantity" Min="1" Variant="Variant.Text" Style="width: 60px; text-align: center;" />
+                                    <MudNumericField T="int"
+                                                     Value="@context.Quantity"
+                                                     ValueChanged="@(v => { context.Quantity = Math.Max(1, v); Recalculate(); })"
+                                                     Min="1"
+                                                     Variant="Variant.Text"
+                                                     Style="width: 60px; text-align: center;" />
                                 </MudTd>
                                 <MudTd Style="text-align: right;">
                                     <MudNumericField T="decimal" Value="@context.PricePerDay"
-                                                     ValueChanged="@(v => { context.PricePerDay = v; Recalculate(); })"
+                                                     ValueChanged="@(v => { context.PricePerDay = v; _manualPriceItemIds.Add(context.Id); Recalculate(); })"
                                                      Min="0" Format="0.00"
                                                      Variant="Variant.Text"
                                                      Adornment="Adornment.End" AdornmentText="zł"
@@ -1373,10 +1379,12 @@ else
 
     private List<Rental> rentals = new();
     private List<Product> products = new();
+    private List<PriceRule> priceRules = new();
     private List<Customer> customers = new();
     private Dictionary<Guid, Customer> customersDict = new();
     private Dictionary<Guid, Product> productsDict = new();
     private Dictionary<Guid, int> reservedByProduct = new();
+    private readonly HashSet<Guid> _manualPriceItemIds = new();
 
     private bool dialogOpen;
     private readonly DialogOptions rentalDialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
@@ -1433,6 +1441,7 @@ else
             Db.RequireTenant(tenantId);
             products = await Db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
             productsDict = products.ToDictionary(p => p.Id, p => p);
+            priceRules = await Db.PriceRules.AsNoTracking().Where(r => r.IsActive).ToListAsync();
             customers = await Db.Customers.AsNoTracking().OrderBy(c => c.FullName).ToListAsync();
             customersDict = customers.ToDictionary(c => c.Id, c => c);
             rentals = await Db.Rentals.Include(r => r.Items).Include(r => r.MarketplaceOrder).AsNoTracking().OrderByDescending(r => r.CreatedAtUtc).Take(200).ToListAsync();
@@ -1492,6 +1501,7 @@ else
             Status = RentalStatus.Draft
         };
         editItems = new();
+        _manualPriceItemIds.Clear();
         startDate = PolishTimeZone.Today;
         endDate = PolishTimeZone.Today.AddDays(1);
         startTime = TimeSpan.FromHours(9);
@@ -1538,6 +1548,9 @@ else
         endTime = localEnd.TimeOfDay;
         customTotalPrice = null;
         editItems = Db.RentalItems.Where(i => i.RentalId == r.Id).ToList();
+        _manualPriceItemIds.Clear();
+        foreach (var existingItem in editItems)
+            _manualPriceItemIds.Add(existingItem.Id);
         dialogOpen = true;
         _ = UpdateReservedMap();
         return true;
@@ -1716,6 +1729,7 @@ else
     private void RemoveItem(RentalItem item)
     {
         editItems.Remove(item);
+        _manualPriceItemIds.Remove(item.Id);
         Recalculate();
     }
 
@@ -1724,6 +1738,7 @@ else
         var start = startDate ?? PolishTimeZone.Today;
         var end = endDate ?? PolishTimeZone.Today.AddDays(1);
         var days = Math.Max(1, (int)Math.Ceiling((end - start).TotalDays));
+        var firstDay = DateOnly.FromDateTime(start);
         var hours = editModel.HoursRented ?? 1;
         
         foreach (var item in editItems)
@@ -1734,13 +1749,29 @@ else
             {
                 item.PricePerHour ??= product.HourlyPrice;
                 if (item.PricePerDay == 0) item.PricePerDay = product.DailyPrice;
-                item.Subtotal = (item.PricePerHour ?? product.HourlyPrice.Value) * item.Quantity * hours;
+                item.Subtotal = Math.Round((item.PricePerHour ?? product.HourlyPrice.Value) * item.Quantity * hours, 2, MidpointRounding.AwayFromZero);
+            }
+            else if (product is not null && !_manualPriceItemIds.Contains(item.Id))
+            {
+                var productRules = priceRules.Where(r => r.ProductId == product.Id);
+                item.PricePerHour ??= product.HourlyPrice;
+                item.PricePerDay = SportRental.Admin.Services.PriceCalculator.CalculateEffectiveDailyPrice(
+                    product.DailyPrice,
+                    firstDay,
+                    days,
+                    productRules);
+                item.Subtotal = SportRental.Admin.Services.PriceCalculator.CalculateDailySubtotal(
+                    product.DailyPrice,
+                    item.Quantity,
+                    firstDay,
+                    days,
+                    productRules);
             }
             else
             {
                 if (item.PricePerDay == 0) item.PricePerDay = product?.DailyPrice ?? 0;
                 item.PricePerHour ??= product?.HourlyPrice;
-                item.Subtotal = item.PricePerDay * item.Quantity * days;
+                item.Subtotal = Math.Round(item.PricePerDay * item.Quantity * days, 2, MidpointRounding.AwayFromZero);
             }
         }
     }
@@ -2894,7 +2925,7 @@ else
         await using (var checkDb = await DbFactory.CreateDbContextAsync())
         {
             checkDb.RequireTenant(tenantId);
-            var isShared = await checkDb.MarketplaceOrders.AnyAsync(o => o.CustomerId == existing.Id)
+            var isShared = await checkDb.MarketplaceOrders.IgnoreQueryFilters().AnyAsync(o => o.CustomerId == existing.Id)
                 || await checkDb.Rentals.IgnoreQueryFilters().AnyAsync(r => r.CustomerId == existing.Id && r.TenantId != tenantId);
             if (isShared)
             {
@@ -2981,7 +3012,7 @@ else
                     return;
                 }
                 if (tracked.TenantId != tenantId
-                    || await Db.MarketplaceOrders.AnyAsync(o => o.CustomerId == tracked.Id)
+                    || await Db.MarketplaceOrders.IgnoreQueryFilters().AnyAsync(o => o.CustomerId == tracked.Id)
                     || await Db.Rentals.IgnoreQueryFilters().AnyAsync(r => r.CustomerId == tracked.Id && r.TenantId != tenantId))
                 {
                     Snackbar.Add("Nie można edytować wspólnego konta klienta marketplace.", MudBlazor.Severity.Error);

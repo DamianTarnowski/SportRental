@@ -106,6 +106,10 @@
                 <div class="product-mobile-description">
                     <h3>Wypożyczalnia i odbiór</h3>
                     <p><strong>@(product.TenantName ?? "Wypożyczalnia")</strong></p>
+                    @if (_tenantReviewSummary is { Count: > 0 })
+                    {
+                        <p><a href="reviews" data-testid="product-shop-rating-mobile">★ @_tenantReviewSummary.AverageOverall.ToString("0.0")/10 (@_tenantReviewSummary.Count @(_tenantReviewSummary.Count == 1 ? "opinia" : "opinii"))</a></p>
+                    }
                     <p>Odbiór: @ProductPickupDisplay(product)</p>
                     @if (_tenantLocation is not null)
                     {
@@ -335,7 +339,15 @@ else
                     </div>
 
                     <div class="mt-4 p-4 bg-gray-50 border border-gray-200 rounded-xl">
-                        <div class="font-semibold text-gray-900">@(product.TenantName ?? "Wypożyczalnia")</div>
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="font-semibold text-gray-900">@(product.TenantName ?? "Wypożyczalnia")</div>
+                            @if (_tenantReviewSummary is { Count: > 0 })
+                            {
+                                <a href="reviews" class="rs-crumb text-sm font-semibold" data-testid="product-shop-rating">
+                                    ★ @_tenantReviewSummary.AverageOverall.ToString("0.0")/10 (@_tenantReviewSummary.Count @(_tenantReviewSummary.Count == 1 ? "opinia" : "opinii"))
+                                </a>
+                            }
+                        </div>
                         <div class="text-sm text-gray-600 mt-1">Odbiór: @ProductPickupDisplay(product)</div>
                         @if (_tenantLocation is not null)
                         {
@@ -550,6 +562,7 @@ else
     private ProductDto? product;
     private List<ProductDto> relatedProducts = new();
     private TenantLocationDto? _tenantLocation;
+    private ReviewSummaryDto? _tenantReviewSummary;
     private bool isLoading = true;
     private bool notFound;
     private string? _loadError;
@@ -575,6 +588,7 @@ else
         _loadError = null;
         product = null;
         _tenantLocation = null;
+        _tenantReviewSummary = null;
         relatedProducts.Clear();
 
         try
@@ -604,6 +618,7 @@ else
             }
 
             await LoadTenantLocationAsync(product.TenantId);
+            await LoadTenantReviewSummaryAsync(product.TenantId);
             await LoadRelatedProductsAsync(product);
         }
         catch (Exception ex)
@@ -696,6 +711,25 @@ else
         catch
         {
             // Dane punktu są pomocnicze; produkt nadal pozostaje możliwy do obejrzenia.
+        }
+    }
+
+    private async Task LoadTenantReviewSummaryAsync(Guid tenantId)
+    {
+        if (tenantId == Guid.Empty)
+            return;
+
+        try
+        {
+            var summary = await ApiService.GetTenantReviewSummaryAsync(tenantId);
+            if (summary is { Count: > 0 })
+            {
+                _tenantReviewSummary = summary;
+            }
+        }
+        catch
+        {
+            // Podsumowanie ocen jest pomocnicze.
         }
     }
 

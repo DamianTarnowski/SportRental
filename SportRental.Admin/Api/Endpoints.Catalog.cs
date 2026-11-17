@@ -474,23 +474,42 @@ namespace SportRental.Admin.Api
                     .Where(ci => tenantIdsWithProducts.Contains(ci.TenantId))
                     .ToDictionaryAsync(ci => ci.TenantId, ct);
 
-                // Zlicz produkty dla każdego tenanta
-                var productCounts = await db.Products
+                // Zlicz produkty i wyciągnij fallback miasta dla każdego tenanta
+                var productTenantRows = await db.Products
                     .IgnoreQueryFilters()
+                    .AsNoTracking()
                     .Where(p => p.IsActive && !p.Disabled && !p.IsDeleted && tenantIdsWithProducts.Contains(p.TenantId))
-                    .GroupBy(p => p.TenantId)
-                    .Select(g => new { TenantId = g.Key, Count = g.Count() })
-                    .ToDictionaryAsync(x => x.TenantId, x => x.Count, ct);
+                    .Select(p => new { p.TenantId, p.City })
+                    .ToListAsync(ct);
 
-                var result = tenants.Select(t => new
+                var productCounts = productTenantRows
+                    .GroupBy(p => p.TenantId)
+                    .ToDictionary(g => g.Key, g => g.Count());
+
+                var fallbackProductCities = productTenantRows
+                    .Where(p => !string.IsNullOrWhiteSpace(p.City))
+                    .GroupBy(p => p.TenantId)
+                    .ToDictionary(g => g.Key, g => g.Select(x => x.City).FirstOrDefault());
+
+                var result = tenants.Select(t =>
                 {
-                    t.Id,
-                    Name = companyInfos.TryGetValue(t.Id, out var ci) && !string.IsNullOrEmpty(ci.Name) ? ci.Name : t.Name,
-                    t.LogoUrl,
-                    PrimaryColor = BrandColor.NormalizeHex(t.PrimaryColorHex),
-                    SecondaryColor = BrandColor.NormalizeHex(t.SecondaryColorHex),
-                    ProductCount = productCounts.GetValueOrDefault(t.Id, 0),
-                    City = companyInfos.TryGetValue(t.Id, out var ci2) ? ci2.City : null
+                    var rawName = companyInfos.TryGetValue(t.Id, out var ci) && !string.IsNullOrWhiteSpace(ci.Name)
+                        ? ci.Name
+                        : t.Name;
+                    var rawCity = companyInfos.TryGetValue(t.Id, out var ci2) && !string.IsNullOrWhiteSpace(ci2.City)
+                        ? ci2.City
+                        : fallbackProductCities.GetValueOrDefault(t.Id);
+
+                    return new
+                    {
+                        t.Id,
+                        Name = LegacyPublicTextNormalizer.Normalize(rawName) ?? t.Name,
+                        t.LogoUrl,
+                        PrimaryColor = BrandColor.NormalizeHex(t.PrimaryColorHex),
+                        SecondaryColor = BrandColor.NormalizeHex(t.SecondaryColorHex),
+                        ProductCount = productCounts.GetValueOrDefault(t.Id, 0),
+                        City = LegacyPublicTextNormalizer.Normalize(rawCity)
+                    };
                 }).ToList();
 
                 return Results.Ok(result);
@@ -552,23 +571,32 @@ namespace SportRental.Admin.Api
                     .GroupBy(exception => exception.TenantId)
                     .ToDictionary(group => group.Key, group => (IReadOnlyCollection<BusinessHoursException>)group.ToList());
 
-                var locations = locationRows.Select(location => new SharedModels.TenantLocationDto
-                {
-                    TenantId = location.TenantId,
-                    TenantName = location.TenantName,
-                    Lat = location.Lat,
-                    Lon = location.Lon,
-                    Address = LegacyPublicTextNormalizer.Normalize(location.Address),
-                    City = LegacyPublicTextNormalizer.Normalize(location.City),
-                    Voivodeship = LegacyPublicTextNormalizer.Normalize(location.Voivodeship),
-                    PhoneNumber = location.PhoneNumber,
-                    Email = location.Email,
-                    OpeningHours = FormatPublicBusinessHours(
-                        scheduleByTenant.GetValueOrDefault(location.TenantId),
-                        exceptionsByTenant.GetValueOrDefault(location.TenantId) ?? []),
-                    LogoUrl = location.LogoUrl,
-                    ProductCount = productCounts.GetValueOrDefault(location.TenantId)
-                }).ToList();
+                var locations = locationRows
+                    .Select(location => new SharedModels.TenantLocationDto
+                    {
+                        TenantId = location.TenantId,
+                        TenantName = LegacyPublicTextNormalizer.Normalize(location.TenantName) ?? location.TenantName,
+                        Lat = location.Lat,
+                        Lon = location.Lon,
+                        Address = LegacyPublicTextNormalizer.Normalize(location.Address),
+                        City = LegacyPublicTextNormalizer.Normalize(location.City),
+                        Voivodeship = LegacyPublicTextNormalizer.Normalize(location.Voivodeship),
+                        PhoneNumber = location.PhoneNumber,
+                        Email = location.Email,
+                        OpeningHours = FormatPublicBusinessHours(
+                            scheduleByTenant.GetValueOrDefault(location.TenantId),
+                            exceptionsByTenant.GetValueOrDefault(location.TenantId) ?? []),
+                        LogoUrl = location.LogoUrl,
+                        ProductCount = productCounts.GetValueOrDefault(location.TenantId)
+                    })
+                    .Where(location =>
+                        location.ProductCount > 0 ||
+                        !string.IsNullOrWhiteSpace(location.Email) ||
+                        !string.IsNullOrWhiteSpace(location.PhoneNumber) ||
+                        !string.IsNullOrWhiteSpace(location.Address) ||
+                        !string.IsNullOrWhiteSpace(location.City) ||
+                        (location.Lat.HasValue && location.Lon.HasValue))
+                    .ToList();
 
                 return Results.Ok(locations);
             }

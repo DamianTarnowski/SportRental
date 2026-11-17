@@ -210,6 +210,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(ri => ri.ProductId);
             entity.HasIndex(ri => ri.RentalId);
+            entity.HasQueryFilter(ri => TenantId == null || ri.Rental!.TenantId == TenantId);
         });
 
         modelBuilder.Entity<RentalReminderDelivery>(entity =>
@@ -479,6 +480,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
                 .OnDelete(DeleteBehavior.Restrict);
             // Nie można dwa razy ocenić tego samego itemu w ramach jednej opinii
             entity.HasIndex(ir => new { ir.RentalReviewId, ir.RentalItemId }).IsUnique();
+            entity.HasQueryFilter(ir => TenantId == null || ir.RentalReview!.TenantId == TenantId);
         });
 
         modelBuilder.Entity<CustomerReview>(entity =>
@@ -545,6 +547,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
                 .WithOne()
                 .HasForeignKey<MarketplaceOrder>(o => o.CheckoutSessionId)
                 .OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(o => TenantId == null || o.Rentals.Any(r => r.TenantId == TenantId));
         });
 
         modelBuilder.Entity<GuestOrderAccessToken>(entity =>
@@ -564,6 +567,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
                 .WithMany()
                 .HasForeignKey(token => token.MarketplaceOrderId)
                 .OnDelete(DeleteBehavior.Cascade);
+            entity.HasQueryFilter(token => TenantId == null || token.MarketplaceOrder!.Rentals.Any(r => r.TenantId == TenantId));
         });
 
         // Faza 8a — BusinessHours per tenant
@@ -584,6 +588,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.ToTable("BusinessHoursDays");
             entity.HasKey(d => d.Id);
             entity.HasIndex(d => new { d.ScheduleId, d.DayOfWeek }).IsUnique();
+            entity.HasQueryFilter(d => TenantId == null || d.Schedule!.TenantId == TenantId);
         });
 
         modelBuilder.Entity<BusinessHoursException>(entity =>

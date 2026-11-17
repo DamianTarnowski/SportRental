@@ -195,6 +195,19 @@ namespace SportRental.Admin.Api
                             IdempotencyKey = string.IsNullOrWhiteSpace(req.IdempotencyKey) ? null : req.IdempotencyKey
                         };
 
+                        var firstRentalDay = DateOnly.FromDateTime(startLocal);
+                        var lastRentalDay = firstRentalDay.AddDays(days - 1);
+                        var txPriceRules = req.RentalType == SharedModels.RentalTypeDto.Hourly
+                            ? new List<PriceRule>()
+                            : await txDb.PriceRules
+                                .AsNoTracking()
+                                .Where(r => r.TenantId == tid
+                                            && productIds.Contains(r.ProductId)
+                                            && r.IsActive
+                                            && r.FromDate <= lastRentalDay
+                                            && r.ToDate >= firstRentalDay)
+                                .ToListAsync(innerCt);
+
                         var items = new List<RentalItem>();
                         decimal subtotalBeforeDiscount = 0;
 
@@ -202,7 +215,6 @@ namespace SportRental.Admin.Api
                         {
                             var product = txProducts[it.ProductId];
                             var isHourly = req.RentalType == SharedModels.RentalTypeDto.Hourly && product.HourlyPrice.HasValue && req.HoursRented.HasValue;
-                            var price = isHourly ? product.HourlyPrice!.Value : product.DailyPrice;
 
                             var overlappingReservedQty = await txDb.RentalItems
                                 .Where(ri => ri.ProductId == it.ProductId)
@@ -230,19 +242,20 @@ namespace SportRental.Admin.Api
                                 return ((conflict, null, null, 0m, 0m), false);
                             }
 
-                            var subtotal = Math.Round(
-                                isHourly
-                                    ? price * it.Quantity * req.HoursRented!.Value
-                                    : price * it.Quantity * days,
-                                2,
-                                MidpointRounding.AwayFromZero);
+                            var productRules = txPriceRules.Where(r => r.ProductId == product.Id).ToList();
+                            var effectivePricePerDay = isHourly
+                                ? product.DailyPrice
+                                : Services.PriceCalculator.CalculateEffectiveDailyPrice(product.DailyPrice, firstRentalDay, days, productRules);
+                            var subtotal = isHourly
+                                ? Math.Round(product.HourlyPrice!.Value * it.Quantity * req.HoursRented!.Value, 2, MidpointRounding.AwayFromZero)
+                                : Services.PriceCalculator.CalculateDailySubtotal(product.DailyPrice, it.Quantity, firstRentalDay, days, productRules);
                             items.Add(new RentalItem
                             {
                                 Id = Guid.NewGuid(),
                                 RentalId = rental.Id,
                                 ProductId = product.Id,
                                 Quantity = it.Quantity,
-                                PricePerDay = product.DailyPrice,
+                                PricePerDay = effectivePricePerDay,
                                 PricePerHour = product.HourlyPrice,
                                 Subtotal = subtotal
                             });
@@ -1069,12 +1082,45 @@ namespace SportRental.Admin.Api
                             .GroupBy(r => r.MarketplaceOrderId!.Value)
                             .ToDictionaryAsync(g => g.Key, g => g.Count());
 
-                    var voucherSums = list.Any(r => r.PaidAmount > 0m)
-                        ? await db.VoucherRedemptions.IgnoreQueryFilters().AsNoTracking()
-                            .Where(vr => rentalIds.Contains(vr.RentalId))
-                            .GroupBy(vr => vr.RentalId)
-                            .ToDictionaryAsync(g => g.Key, g => g.Sum(vr => vr.Amount))
-                        : new Dictionary<Guid, decimal>();
+                    var voucherRows = await db.VoucherRedemptions.IgnoreQueryFilters().AsNoTracking()
+                        .Where(vr => rentalIds.Contains(vr.RentalId))
+                        .Select(vr => new
+                        {
+                            vr.RentalId,
+                            vr.Amount,
+                            Code = vr.Voucher != null ? vr.Voucher.Code : null
+                        })
+                        .ToListAsync();
+
+                    var voucherSums = voucherRows
+                        .GroupBy(vr => vr.RentalId)
+                        .ToDictionary(g => g.Key, g => g.Sum(vr => vr.Amount));
+
+                    var voucherCodes = voucherRows
+                        .GroupBy(vr => vr.RentalId)
+                        .ToDictionary(
+                            g => g.Key,
+                            g => g.Select(x => x.Code).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)));
+
+                    var discountRows = await db.DiscountRedemptions.IgnoreQueryFilters().AsNoTracking()
+                        .Where(dr => rentalIds.Contains(dr.RentalId))
+                        .Select(dr => new
+                        {
+                            dr.RentalId,
+                            dr.AppliedAmount,
+                            Code = dr.DiscountCode != null ? dr.DiscountCode.Code : null
+                        })
+                        .ToListAsync();
+
+                    var discountSums = discountRows
+                        .GroupBy(dr => dr.RentalId)
+                        .ToDictionary(g => g.Key, g => g.Sum(dr => dr.AppliedAmount));
+
+                    var discountCodes = discountRows
+                        .GroupBy(dr => dr.RentalId)
+                        .ToDictionary(
+                            g => g.Key,
+                            g => g.Select(x => x.Code).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)));
 
                     var unrefundableDepositIds = voucherSums.Count == 0
                         ? new HashSet<Guid>()
@@ -1104,6 +1150,18 @@ namespace SportRental.Admin.Api
                             rental.PaymentStatus != "succeeded")
                         {
                             rental.CanCancel = true;
+                        }
+
+                        if (discountSums.TryGetValue(rental.Id, out var discSum) && discSum > 0m)
+                        {
+                            rental.DiscountAmount = discSum;
+                            rental.AppliedDiscountCode = discountCodes.GetValueOrDefault(rental.Id);
+                        }
+
+                        if (voucherSums.TryGetValue(rental.Id, out var vouchSum) && vouchSum > 0m)
+                        {
+                            rental.VoucherAmount = vouchSum;
+                            rental.AppliedVoucherCode = voucherCodes.GetValueOrDefault(rental.Id);
                         }
 
                         rental.TenantName = tenantNames.GetValueOrDefault(rental.TenantId) ?? string.Empty;

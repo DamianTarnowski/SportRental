@@ -55,11 +55,14 @@ public static class ConfirmationEndpoints
         var itemsHtml = new StringBuilder();
         foreach (var item in data.Items)
         {
+            var unitPriceLabel = data.IsHourly && item.PricePerHour.HasValue
+                ? $"{item.PricePerHour.Value:F2} zł/godz."
+                : $"{item.PricePerDay:F2} zł/dzień";
             itemsHtml.Append($@"
                 <tr>
                     <td>{System.Net.WebUtility.HtmlEncode(item.ProductName)}</td>
                     <td class=""number quantity"">{item.Quantity}</td>
-                    <td class=""number"">{item.PricePerDay:F2} zł/dzień</td>
+                    <td class=""number"">{unitPriceLabel}</td>
                     <td class=""number"">{item.Subtotal:F2} zł</td>
                 </tr>");
         }
@@ -70,7 +73,7 @@ public static class ConfirmationEndpoints
             var escapedRegulations = System.Net.WebUtility.HtmlEncode(data.RegulationsText).Replace("\n", "<br>");
             regulationsSection = $@"
                 <div style=""margin:24px 0"">
-                    <h2 style=""color:#1f2937;margin-bottom:12px;font-size:16px"">📋 Regulamin wypożyczalni</h2>
+                    <h2 style=""color:#1f2937;margin-bottom:12px;font-size:16px"">Regulamin wypożyczalni</h2>
                     <div style=""max-height:300px;overflow-y:auto;padding:16px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;font-size:13px;line-height:1.6;color:#374151"">
                         {escapedRegulations}
                     </div>
@@ -85,8 +88,11 @@ public static class ConfirmationEndpoints
 
         var startLocal = PolishTimeZone.FromUtc(data.StartDate);
         var endLocal = PolishTimeZone.FromUtc(data.EndDate);
-        var encodedCompanyName = System.Net.WebUtility.HtmlEncode(data.CompanyName ?? "SportRental");
+        var encodedCompanyName = System.Net.WebUtility.HtmlEncode(data.CompanyName ?? "RentSpot");
         var encodedToken = System.Net.WebUtility.HtmlEncode(token);
+        var rentalModeRow = data.IsHourly && data.HoursRented.HasValue
+            ? $@"<div class=""info-row""><span class=""info-label"">Tryb najmu</span><span class=""info-value"">Godzinowy ({data.HoursRented.Value} godz.)</span></div>"
+            : @"<div class=""info-row""><span class=""info-label"">Tryb najmu</span><span class=""info-value"">Dzienny</span></div>";
 
         return $@"<!DOCTYPE html>
 <html lang=""pl"">
@@ -133,7 +139,7 @@ public static class ConfirmationEndpoints
     <div class=""container"">
         <main class=""card"">
             <div class=""logo"">
-                <h1>🏂 {encodedCompanyName}</h1>
+                <h1>{encodedCompanyName}</h1>
                 <p>Potwierdzenie wynajmu sprzętu</p>
             </div>
 
@@ -145,6 +151,7 @@ public static class ConfirmationEndpoints
             </div>
 
             <div style=""margin-bottom:20px"">
+                {rentalModeRow}
                 <div class=""info-row"">
                     <span class=""info-label"">Data od</span>
                     <span class=""info-value"">{startLocal:dd.MM.yyyy HH:mm}</span>
@@ -183,14 +190,14 @@ public static class ConfirmationEndpoints
 
             <form method=""post"" action=""/confirm/{encodedToken}"" id=""confirmForm"" style=""margin-top:24px"">
                 <button type=""submit"" class=""btn"" id=""confirmBtn"" {(string.IsNullOrEmpty(data.RegulationsText) ? "" : "disabled")}>
-                    ✅ Potwierdzam wynajem
+                    Potwierdzam wynajem
                 </button>
             </form>
         </main>
 
         <footer class=""footer"">
-            {(data.CompanyPhone != null ? $"📞 {System.Net.WebUtility.HtmlEncode(data.CompanyPhone)}" : "")}
-            {(data.CompanyEmail != null ? $" · ✉️ {System.Net.WebUtility.HtmlEncode(data.CompanyEmail)}" : "")}
+            {(data.CompanyPhone != null ? $"Tel.: {System.Net.WebUtility.HtmlEncode(data.CompanyPhone)}" : "")}
+            {(data.CompanyEmail != null ? $" · E-mail: {System.Net.WebUtility.HtmlEncode(data.CompanyEmail)}" : "")}
             <br>© {PolishTimeZone.Now.Year} {encodedCompanyName}
         </footer>
     </div>
@@ -204,7 +211,7 @@ public static class ConfirmationEndpoints
         document.getElementById('confirmForm').addEventListener('submit', function(e) {{
             var btn = document.getElementById('confirmBtn');
             btn.disabled = true;
-            btn.textContent = '⏳ Potwierdzanie...';
+            btn.textContent = 'Potwierdzanie...';
         }});
     </script>
 </body>
@@ -213,7 +220,7 @@ public static class ConfirmationEndpoints
 
     private static string RenderSuccessPage(ConfirmationPageData? data)
     {
-        var companyName = data?.CompanyName ?? "SportRental";
+        var companyName = data?.CompanyName ?? "RentSpot";
         return $@"<!DOCTYPE html>
 <html lang=""pl"">
 <head>
@@ -224,7 +231,7 @@ public static class ConfirmationEndpoints
         * {{ margin:0; padding:0; box-sizing:border-box; }}
         body {{ font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#f3f4f6; color:#1f2937; display:flex; align-items:center; justify-content:center; min-height:100vh; }}
         .card {{ background:white; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.1); padding:32px 24px; text-align:center; max-width:480px; margin:20px; overflow-wrap:anywhere; }}
-        .icon {{ font-size:64px; margin-bottom:16px; }}
+        .icon {{ width:56px; height:56px; margin:0 auto 16px; border-radius:50%; background:#D1FAE5; color:#047857; display:flex; align-items:center; justify-content:center; }}
         h1 {{ color:#047857; font-size:24px; margin-bottom:8px; }}
         p {{ color:#4b5563; font-size:15px; line-height:1.6; }}
         .home-link {{ display:inline-block; margin-top:20px; padding:10px 20px; background:#C83645; color:#ffffff; text-decoration:none; border-radius:8px; font-weight:600; font-size:14px; }}
@@ -232,13 +239,13 @@ public static class ConfirmationEndpoints
 </head>
 <body>
     <main class=""card"">
-        <div class=""icon"" aria-hidden=""true"">✅</div>
+        <div class=""icon"" aria-hidden=""true""><svg width=""28"" height=""28"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""2.5"" stroke-linecap=""round"" stroke-linejoin=""round""><polyline points=""20 6 9 17 4 12""/></svg></div>
         <h1>Wynajem potwierdzony!</h1>
         <p>Dziękujemy za potwierdzenie warunków wynajmu.</p>
         <p style=""margin-top:12px;color:#374151"">
             Do zobaczenia w <strong>{System.Net.WebUtility.HtmlEncode(companyName)}</strong>!
         </p>
-        {(data?.CompanyPhone != null ? $"<p style=\"margin-top:16px;font-size:13px;color:#4b5563\">W razie pytań: 📞 {System.Net.WebUtility.HtmlEncode(data.CompanyPhone)}</p>" : "")}
+        {(data?.CompanyPhone != null ? $"<p style=\"margin-top:16px;font-size:13px;color:#4b5563\">W razie pytań: {System.Net.WebUtility.HtmlEncode(data.CompanyPhone)}</p>" : "")}
         <a href=""/home"" class=""home-link"">Przejdź do RentSpot</a>
     </main>
 </body>
@@ -257,7 +264,7 @@ public static class ConfirmationEndpoints
         * {{ margin:0; padding:0; box-sizing:border-box; }}
         body {{ font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#f3f4f6; color:#1f2937; display:flex; align-items:center; justify-content:center; min-height:100vh; }}
         .card {{ background:white; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.1); padding:32px 24px; text-align:center; max-width:480px; margin:20px; overflow-wrap:anywhere; }}
-        .icon {{ font-size:64px; margin-bottom:16px; }}
+        .icon {{ width:56px; height:56px; margin:0 auto 16px; border-radius:50%; background:#FEE2E2; color:#B91C1C; display:flex; align-items:center; justify-content:center; }}
         h1 {{ color:#b91c1c; font-size:24px; margin-bottom:8px; }}
         p {{ color:#4b5563; font-size:15px; line-height:1.6; }}
         .home-link {{ display:inline-block; margin-top:20px; padding:10px 20px; background:#C83645; color:#ffffff; text-decoration:none; border-radius:8px; font-weight:600; font-size:14px; }}
@@ -265,7 +272,7 @@ public static class ConfirmationEndpoints
 </head>
 <body>
     <main class=""card"">
-        <div class=""icon"" aria-hidden=""true"">⚠️</div>
+        <div class=""icon"" aria-hidden=""true""><svg width=""28"" height=""28"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""2.5"" stroke-linecap=""round"" stroke-linejoin=""round""><circle cx=""12"" cy=""12"" r=""10""/><line x1=""12"" y1=""8"" x2=""12"" y2=""12""/><line x1=""12"" y1=""16"" x2=""12.01"" y2=""16""/></svg></div>
         <h1>{System.Net.WebUtility.HtmlEncode(title)}</h1>
         <p>{System.Net.WebUtility.HtmlEncode(message)}</p>
         <a href=""/home"" class=""home-link"">Wróć do strony głównej</a>

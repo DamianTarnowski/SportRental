@@ -47,7 +47,7 @@ public sealed class PriceCalculator : IPriceCalculator
             .ThenByDescending(r => r.CreatedAtUtc)
             .FirstOrDefaultAsync(ct);
 
-        return ApplyRule(product.DailyPrice, rule);
+        return ResolveDailyPrice(product.DailyPrice, rule);
     }
 
     public async Task<decimal> CalculateRentalTotalAsync(Guid productId, int quantity, DateTime startUtc, DateTime endUtc, CancellationToken ct = default)
@@ -76,22 +76,49 @@ public sealed class PriceCalculator : IPriceCalculator
                        && r.FromDate <= lastDay && r.ToDate >= firstDay)
             .ToListAsync(ct);
 
-        decimal total = 0m;
+        return CalculateDailySubtotal(product.DailyPrice, quantity, firstDay, rentalDays, rules);
+    }
+
+    public static decimal CalculateDailySubtotal(
+        decimal baseDailyPrice,
+        int quantity,
+        DateOnly firstDay,
+        int rentalDays,
+        IEnumerable<PriceRule> productRules)
+    {
+        if (quantity <= 0 || rentalDays <= 0)
+            return 0m;
+
+        var rulesList = productRules as IReadOnlyList<PriceRule> ?? productRules.ToList();
+        decimal perUnitTotal = 0m;
         for (var offset = 0; offset < rentalDays; offset++)
         {
             var day = firstDay.AddDays(offset);
-            var dayRule = rules
-                .Where(r => r.FromDate <= day && r.ToDate >= day)
+            var dayRule = rulesList
+                .Where(r => r.IsActive && r.FromDate <= day && r.ToDate >= day)
                 .OrderByDescending(r => r.Priority)
                 .ThenByDescending(r => r.CreatedAtUtc)
                 .FirstOrDefault();
-            total += ApplyRule(product.DailyPrice, dayRule);
+            perUnitTotal += ResolveDailyPrice(baseDailyPrice, dayRule);
         }
 
-        return Math.Round(total * quantity, 2, MidpointRounding.AwayFromZero);
+        return Math.Round(perUnitTotal * quantity, 2, MidpointRounding.AwayFromZero);
     }
 
-    private static decimal ApplyRule(decimal basePrice, PriceRule? rule)
+    public static decimal CalculateEffectiveDailyPrice(
+        decimal baseDailyPrice,
+        DateOnly firstDay,
+        int rentalDays,
+        IEnumerable<PriceRule> productRules)
+    {
+        if (rentalDays <= 0)
+            return baseDailyPrice;
+
+        var unitSubtotal = CalculateDailySubtotal(baseDailyPrice, 1, firstDay, rentalDays, productRules);
+        return Math.Round(unitSubtotal / rentalDays, 2, MidpointRounding.AwayFromZero);
+    }
+
+    public static decimal ResolveDailyPrice(decimal basePrice, PriceRule? rule)
     {
         if (rule == null) return basePrice;
 

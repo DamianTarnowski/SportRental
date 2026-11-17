@@ -22,6 +22,10 @@ namespace SportRental.Shared.Models
         public decimal TotalAmount { get; set; }
         public decimal DepositAmount { get; set; }
         public decimal PaidAmount { get; set; }
+        public decimal DiscountAmount { get; set; }
+        public string? AppliedDiscountCode { get; set; }
+        public decimal VoucherAmount { get; set; }
+        public string? AppliedVoucherCode { get; set; }
         public DateTime? DepositPaidAtUtc { get; set; }
         public string PaymentStatus { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;

@@ -39,12 +39,16 @@ namespace SportRental.Shared.Models
     {
         public Guid Id { get; set; }
         public Guid RentalId { get; set; }
+        public Guid TenantId { get; set; }
+        public string? TenantName { get; set; }
         public string CustomerName { get; set; } = string.Empty;
         public int QualityScore { get; set; }
         public int PriceScore { get; set; }
         public int ServiceScore { get; set; }
         public double AverageScore { get; set; }
         public string? Comment { get; set; }
+        public string? OwnerReply { get; set; }
+        public DateTime? OwnerReplyAtUtc { get; set; }
         public DateTime CreatedAtUtc { get; set; }
         public List<RentalItemReviewDto> ItemReviews { get; set; } = new();
     }
@@ -80,6 +84,8 @@ namespace SportRental.Shared.Models
         public int ServiceScore { get; set; }
         public double AverageScore { get; set; }
         public string? Comment { get; set; }
+        public string? OwnerReply { get; set; }
+        public DateTime? OwnerReplyAtUtc { get; set; }
         public bool IsHidden { get; set; }
         public DateTime CreatedAtUtc { get; set; }
     }
