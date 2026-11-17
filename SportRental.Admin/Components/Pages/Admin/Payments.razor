@@ -16,7 +16,7 @@
 @inject IDialogService DialogService
 @inject SportRental.Admin.Services.Sms.ISmsSender SmsSender
 @inject SportRental.Admin.Services.IGoogleCalendarService GoogleCalendar
-@inject SportRental.Admin.Services.IInvoiceService InvoiceService
+@inject IServiceProvider Services
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
@@ -397,9 +397,12 @@
 
     private async Task IssueInvoiceFromPayments(PaymentRow row)
     {
+        var invoiceSvc = Services.GetService<SportRental.Admin.Services.IInvoiceService>();
+        if (invoiceSvc is null) return;
+
         try
         {
-            var inv = await InvoiceService.CreateForRentalAsync(row.RentalId, row.TenantId);
+            var inv = await invoiceSvc.CreateForRentalAsync(row.RentalId, row.TenantId);
             Snackbar.Add($"Wystawiono fakturę {inv.Number} ({inv.GrossAmount.Pln()} brutto).", Severity.Success);
             await Load();
         }

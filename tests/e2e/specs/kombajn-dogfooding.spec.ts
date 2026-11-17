@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, expectRefusal, act, interactive, settle } from '../kombajn-fixture.mjs';
-import { signInAsDemo, waitForBlazorReady } from '../helpers/demo';
+import { signInAsDemo, waitForBlazorReady, waitForCustomerPageReady } from '../helpers/demo';
 import {
   fetchMailSinkMessages,
   queryOracleJson,
@@ -52,7 +52,7 @@ test.describe.serial('Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy
     const delivered = afterReg.messages.find((m) =>
       m.to.some((addr) => addr.toLowerCase() === customerEmail),
     )!;
-    expect(delivered.subject).toMatch(/potwierdz/i);
+    expect(delivered.subject).toMatch(/potwierd[zź]/i);
     expect(delivered.text.length).toBeGreaterThan(20);
 
     // 2. Wypożyczalnia Demo (IsDemo = true) nigdy nie wysyła wiadomości SMTP nawet przy aktywnym mail = "sink"
@@ -159,7 +159,7 @@ test.describe.serial('Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy
     page,
   }) => {
     await page.goto('/products', { waitUntil: 'domcontentloaded' });
-    await waitForBlazorReady(page);
+    await waitForCustomerPageReady(page);
 
     // W Blazor InteractiveAuto pierwsza wizyta w świeżym kontekście może wystartować na obwodzie Server,
     // podczas gdy w tle pobierany jest runtime .NET WebAssembly do CacheStorage ('dotnet-resources*').
@@ -195,7 +195,7 @@ test.describe.serial('Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy
       });
       await interactive(page, { timeout: 20_000 });
     } else {
-      await waitForBlazorReady(page);
+      await waitForCustomerPageReady(page);
     }
   });
 });

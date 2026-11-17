@@ -57,6 +57,8 @@ chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no ho
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on products
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on equipment-handling
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on schedule
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on company-settings
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on ai-settings
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › CustomerEditDialog renders cleanly on mobile
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-home
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-products

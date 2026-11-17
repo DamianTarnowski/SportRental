@@ -1,5 +1,5 @@
 import { test, expect, act } from '../kombajn-fixture.mjs';
-import { signInAsDemo, waitForBlazorReady } from '../helpers/demo';
+import { signInAsDemo, waitForBlazorReady, waitForCustomerPageReady } from '../helpers/demo';
 
 /**
  * Zestaw E2E dla funkcji platformowych Etapu 24:
@@ -30,7 +30,7 @@ test.describe.serial('Platform features Etap 24 — silent auth, iCal, KSeF/CSV 
     for (const route of ['/home', '/products', '/contact', '/reviews']) {
       const navResp = await page.goto(route, { waitUntil: 'domcontentloaded' });
       expect(navResp?.status(), `Oczekiwano 200 na ${route}`).toBe(200);
-      await waitForBlazorReady(page);
+      await waitForCustomerPageReady(page);
     }
 
     expect(unauthorizedUrls).toEqual([]);

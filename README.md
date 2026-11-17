@@ -13,7 +13,7 @@
 [![Azure](https://img.shields.io/badge/Azure-Key%20Vault%20%2B%20Blob-0078D4?style=for-the-badge&logo=microsoft-azure&logoColor=white)](https://azure.microsoft.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17%2B-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 
-[![Tests](https://img.shields.io/badge/tests-965%2B%20automated-00C853?style=for-the-badge&logo=checkmarx&logoColor=white)](#-testing--quality)
+[![Tests](https://img.shields.io/badge/tests-967%2B%20automated-00C853?style=for-the-badge&logo=checkmarx&logoColor=white)](#-testing--quality)
 [![License](https://img.shields.io/badge/license-Proprietary-red?style=for-the-badge&logo=bookstack&logoColor=white)](#-license)
 [![Status](https://img.shields.io/badge/status-production%20ready-00C853?style=for-the-badge&logo=statuspage&logoColor=white)](#-project-status)
 

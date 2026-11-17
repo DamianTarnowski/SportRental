@@ -80,6 +80,31 @@ export async function waitForBlazorReady(page: Page): Promise<void> {
 }
 
 /**
+ * Czeka deterministycznie na wyrenderowanie i hydrację publicznego widoku klienta (Static SSR lub InteractiveAuto),
+ * bez oczekiwania na pasek administracyjny `.rs-appbar`.
+ */
+export async function waitForCustomerPageReady(page: Page): Promise<void> {
+  await page.locator('main, body').first().waitFor({ state: 'visible', timeout: 20_000 });
+  const hasClientMarker =
+    (await page.locator('[data-sr-interactive], [data-sr-nav-interactive]').count()) > 0;
+  if (hasClientMarker) {
+    await page
+      .locator('[data-sr-interactive="true"], [data-sr-nav-interactive="true"]')
+      .first()
+      .waitFor({ state: 'attached', timeout: 15_000 });
+  }
+  if ((await page.locator('[data-kombajn-ready]').count()) > 0) {
+    try {
+      await interactive(page, { timeout: 15_000 });
+    } catch (err) {
+      if (!(err instanceof KombajnReadyError && (err.code === 'no-marker' || err.code === 'disabled'))) {
+        throw err;
+      }
+    }
+  }
+}
+
+/**
  * Przełącza motyw ciemny/jasny w localStorage i przeładowuje stronę z pełną barierą gotowości (bez networkidle).
  */
 export async function setDarkMode(page: Page, dark: boolean): Promise<void> {

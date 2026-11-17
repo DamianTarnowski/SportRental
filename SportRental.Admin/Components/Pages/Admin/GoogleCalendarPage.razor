@@ -10,6 +10,10 @@
 @inject ILogger<GoogleCalendarPage> Logger
 
 <PageTitle>Google Calendar — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.google-calendar"
+                   Title="Integracja z Google Calendar i kanał iCal"
+                   Summary="Dwukierunkowa integracja OAuth2 z Google Calendar oraz podpisany kanał subskrypcji iCal (.ics) dla zewnętrznych kalendarzy."
+                   EntityType="calendar" />
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-4">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
@@ -95,6 +99,22 @@
             </MudStack>
         </MudPaper>
     }
+    <MudPaper Class="pa-4 mt-4" Elevation="0" Outlined="true" Style="border-radius: 16px;">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Style="flex-wrap: wrap; gap: 12px;">
+            <div>
+                <MudText Typo="Typo.subtitle1" Style="font-weight: 700;">
+                    <MudIcon Icon="@Icons.Material.Filled.RssFeed" Size="Size.Small" Class="mr-1" />
+                    Alternatywa bez OAuth: podpisany kanał iCal (.ics)
+                </MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Możesz też zasubskrybować harmonogram rezerwacji w Google Calendar, Apple Calendar lub Outlooku za pomocą odwoływalnego linku <code>.ics</code>.
+                </MudText>
+            </div>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="/admin/schedule" StartIcon="@Icons.Material.Filled.CalendarMonth">
+                Otwórz kanał iCal w Kalendarzu
+            </MudButton>
+        </MudStack>
+    </MudPaper>
 </MudContainer>
 
 @code {

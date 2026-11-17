@@ -5,7 +5,7 @@
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IDialogService DialogService
-@inject SportRental.Admin.Services.Calendar.IIcalCalendarFeedService IcalFeedService
+@inject IServiceProvider Services
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -32,13 +32,25 @@
             </div>
         </MudPaper>
         
-        @* Data picker mobilny *@
-        <MudDateRangePicker @bind-DateRange="range" 
-                            Label="Zakres dat" 
-                            DateFormat="dd.MM.yyyy"
-                            Variant="Variant.Outlined"
-                            Margin="Margin.Dense"
-                            Class="mb-2" />
+        @* Zakres dat mobilny (dwa osobne pola z jawnym <label for> dla WCAG 2.1 AA) *@
+        <MudGrid Spacing="2" Class="mb-2">
+            <MudItem xs="6">
+                <MudDatePicker Date="@range.Start"
+                               DateChanged="OnStartDateChanged"
+                               Label="Data od"
+                               DateFormat="dd.MM.yyyy"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="6">
+                <MudDatePicker Date="@range.End"
+                               DateChanged="OnEndDateChanged"
+                               Label="Data do"
+                               DateFormat="dd.MM.yyyy"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense" />
+            </MudItem>
+        </MudGrid>
         
         @* Statystyki mobilne - kompaktowe *@
         @if (grouped.Any())
@@ -87,7 +99,7 @@
                                     <MudText Typo="Typo.body1" Style="font-weight: 600; color: white;">@GetDayName(group.Key)</MudText>
                                     <MudText Typo="Typo.caption" Style="color: rgba(255,255,255,0.8);">@group.Key.ToString("dd.MM")</MudText>
                                 </div>
-                                <MudChip T="string" Size="Size.Small" Style="background: rgba(255,255,255,0.2); color: white;">
+                                <MudChip T="string" Size="Size.Small" Style="background-color: #1B2350; color: #FFFFFF; font-weight: 600;">
                                     @group.Value.Count
                                 </MudChip>
                             </div>
@@ -167,7 +179,20 @@ else
                 <MudButton Variant="Variant.Text" OnClick="SetToday">Dzisiaj</MudButton>
                 <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" title="Następny okres" aria-label="Następny okres" OnClick="@(() => ShiftRange(1))" />
                 <MudSpacer />
-                <MudDateRangePicker @bind-DateRange="range" Label="Zakres" DateFormat="dd.MM.yyyy" Variant="Variant.Outlined" Style="max-width: 320px;" />
+                <MudDatePicker Date="@range.Start"
+                               DateChanged="OnStartDateChanged"
+                               Label="Data od"
+                               DateFormat="dd.MM.yyyy"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Style="max-width: 165px;" />
+                <MudDatePicker Date="@range.End"
+                               DateChanged="OnEndDateChanged"
+                               Label="Data do"
+                               DateFormat="dd.MM.yyyy"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Style="max-width: 165px;" />
                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Primary" title="Odśwież" aria-label="Odśwież" OnClick="Reload" />
             </MudStack>
         </MudPaper>
@@ -334,7 +359,7 @@ else
                                         <MudText Typo="Typo.h6" Class="white-text fw-bold">@GetDayName(group.Key)</MudText>
                                         <MudText Typo="Typo.body2" Class="white-text" Style="opacity: 0.9;">@group.Key.ToString("dd MMMM yyyy", PlCulture)</MudText>
                                     </div>
-                                    <MudChip T="string" Color="Color.Default" Size="Size.Small" Style="background-color: rgba(255,255,255,0.2); color: white;">
+                                    <MudChip T="string" Color="Color.Primary" Size="Size.Small" Style="background-color: #1B2350; color: #FFFFFF; font-weight: 600;">
                                         @group.Value.Count rezerwacji
                                     </MudChip>
                                 </MudStack>
@@ -601,7 +626,8 @@ else
 
     private async Task LoadIcalUrlAsync()
     {
-        if (_cachedTenantId == Guid.Empty)
+        var icalService = Services.GetService<SportRental.Admin.Services.Calendar.IIcalCalendarFeedService>();
+        if (_cachedTenantId == Guid.Empty || icalService is null)
         {
             _icalFeedUrl = null;
             _icalFeedRelativePath = null;
@@ -610,7 +636,7 @@ else
 
         try
         {
-            var token = await IcalFeedService.GetSubscriptionTokenAsync(_cachedTenantId);
+            var token = await icalService.GetSubscriptionTokenAsync(_cachedTenantId);
             _icalFeedRelativePath = $"/api/calendar/ical/{token}.ics";
             _icalFeedUrl = Navigation.ToAbsoluteUri(_icalFeedRelativePath).ToString();
         }
@@ -641,7 +667,8 @@ else
 
     private async Task RotateIcalTokenAsync()
     {
-        if (_cachedTenantId == Guid.Empty || !_canRotateIcal || _rotatingIcal)
+        var icalService = Services.GetService<SportRental.Admin.Services.Calendar.IIcalCalendarFeedService>();
+        if (_cachedTenantId == Guid.Empty || !_canRotateIcal || _rotatingIcal || icalService is null)
         {
             return;
         }
@@ -649,7 +676,7 @@ else
         _rotatingIcal = true;
         try
         {
-            var newToken = await IcalFeedService.RotateSubscriptionTokenAsync(_cachedTenantId, _actorUserId, _actorName);
+            var newToken = await icalService.RotateSubscriptionTokenAsync(_cachedTenantId, _actorUserId, _actorName);
             _icalFeedRelativePath = $"/api/calendar/ical/{newToken}.ics";
             _icalFeedUrl = Navigation.ToAbsoluteUri(_icalFeedRelativePath).ToString();
             Snackbar.Add("Poprzednie linki iCal zostały unieważnione. Wygenerowano nowy adres subskrypcji.", Severity.Success);
@@ -662,6 +689,22 @@ else
         {
             _rotatingIcal = false;
         }
+    }
+
+    private async Task OnStartDateChanged(DateTime? newStart)
+    {
+        if (!newStart.HasValue) return;
+        var end = range.End is { } e && e >= newStart.Value ? e : newStart.Value.AddDays(6);
+        range = new MudBlazor.DateRange(newStart.Value.Date, end.Date);
+        await Load();
+    }
+
+    private async Task OnEndDateChanged(DateTime? newEnd)
+    {
+        if (!newEnd.HasValue) return;
+        var start = range.Start is { } s && s <= newEnd.Value ? s : newEnd.Value.AddDays(-6);
+        range = new MudBlazor.DateRange(start.Date, newEnd.Value.Date);
+        await Load();
     }
 
     private async Task Reload() => await Load();
