@@ -279,6 +279,8 @@ namespace SportRental.Admin.Services.Contracts
         private static IReadOnlyList<string> BuildCustomerDetails(Customer customer)
         {
             var details = new List<string>();
+            AddDetail(details, "Firma", customer.CompanyName);
+            AddDetail(details, "NIP", customer.Nip);
             AddDetail(details, "Dokument", customer.DocumentNumber);
             AddDetail(details, "Adres", customer.Address);
             AddDetail(details, "Telefon", customer.PhoneNumber);
@@ -646,6 +648,8 @@ namespace SportRental.Admin.Services.Contracts
             var variables = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["{{CustomerName}}"] = customer.FullName,
+                ["{{CustomerCompanyName}}"] = customer.CompanyName ?? "",
+                ["{{CustomerNIP}}"] = customer.Nip ?? "",
                 ["{{CustomerDocument}}"] = customer.DocumentNumber ?? "",
                 ["{{CustomerEmail}}"] = customer.Email ?? "",
                 ["{{CustomerPhone}}"] = customer.PhoneNumber ?? "",

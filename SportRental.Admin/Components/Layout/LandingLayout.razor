@@ -5,7 +5,7 @@
 
 <header class="rs-static-landing-bar">
     <div class="rs-static-landing-bar-inner">
-        <a href="/" class="rs-static-brand">
+        <a href="/" class="rs-static-brand" aria-label="RentSpot — Strona powitalna">
             <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true">
                 <circle cx="50" cy="50" r="48" fill="#F96167" />
                 <text x="50" y="72" font-family="Outfit, Inter, system-ui, sans-serif" font-size="64" font-weight="900" text-anchor="middle" fill="#FFFFFF">R</text>
@@ -13,8 +13,20 @@
             <span class="rs-static-brand-word">RentSpot<span class="rs-static-brand-dot">.</span></span>
         </a>
         <nav class="rs-static-landing-actions" aria-label="Nawigacja główna">
-            <a href="/home" class="rs-static-link rs-static-link-secondary">Katalog sprzętu</a>
-            <a href="/Account/Login" class="rs-static-link rs-topbar-login">Zaloguj się</a>
+            <a href="/home" class="rs-static-link rs-static-link-secondary"><span class="rs-label-desktop">Katalog sprzętu</span><span class="rs-label-mobile">Katalog</span></a>
+            <button type="button"
+                    class="rs-static-theme-btn"
+                    aria-label="Przełącz motyw"
+                    title="Przełącz motyw jasny/ciemny"
+                    onclick="if(window.rsSetTheme&&window.rsGetTheme){window.rsSetTheme(!window.rsGetTheme());}">
+                <svg class="rs-theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M9.528 1.718a.75.75 0 0 1 .162.819A8.97 8.97 0 0 0 9 6a9 9 0 0 0 9 9 8.97 8.97 0 0 0 3.463-.69.75.75 0 0 1 .981.98 10.503 10.503 0 0 1-9.694 6.46c-5.799 0-10.5-4.7-10.5-10.5 0-4.368 2.667-8.112 6.46-9.694a.75.75 0 0 1 .818.162Z" clip-rule="evenodd" />
+                </svg>
+                <svg class="rs-theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M12 2.25a.75.75 0 0 1 .75.75v2.25a.75.75 0 0 1-1.5 0V3a.75.75 0 0 1 .75-.75ZM7.5 12a4.5 4.5 0 1 1 9 0 4.5 4.5 0 0 1-9 0ZM18.894 6.166a.75.75 0 0 0-1.06-1.06l-1.591 1.59a.75.75 0 1 0 1.06 1.061l1.591-1.59ZM21.75 12a.75.75 0 0 1-.75.75h-2.25a.75.75 0 0 1 0-1.5H21a.75.75 0 0 1 .75.75ZM17.834 18.894a.75.75 0 0 0 1.06-1.06l-1.59-1.591a.75.75 0 1 0-1.061 1.06l1.59 1.591ZM12 18a.75.75 0 0 1 .75.75V21a.75.75 0 0 1-1.5 0v-2.25A.75.75 0 0 1 12 18ZM7.758 17.303a.75.75 0 0 0-1.061-1.06l-1.591 1.59a.75.75 0 0 0 1.06 1.061l1.591-1.59ZM6 12a.75.75 0 0 1-.75.75H3a.75.75 0 0 1 0-1.5h2.25A.75.75 0 0 1 6 12ZM6.697 7.757a.75.75 0 0 0 1.06-1.06l-1.59-1.591a.75.75 0 0 0-1.061 1.06l1.59 1.591Z" />
+                </svg>
+            </button>
+            <a href="/Account/Login" class="rs-static-link rs-topbar-login"><span class="rs-label-desktop">Zaloguj się</span><span class="rs-label-mobile">Zaloguj</span></a>
             <a href="/Account/Register" class="rs-static-cta rs-topbar-register">Załóż konto</a>
         </nav>
     </div>
@@ -76,10 +88,41 @@
         font-size: 0.92rem;
         padding: 0.4rem 0.65rem;
         border-radius: 8px;
+        white-space: nowrap;
     }
     .rs-static-link:hover { background: rgba(27, 35, 80, 0.06); }
     [data-theme="dark"] .rs-static-link,
     .mud-theme-dark .rs-static-link { color: #E8EBF5; }
+    [data-theme="dark"] .rs-static-link:hover,
+    .mud-theme-dark .rs-static-link:hover { background: rgba(255, 255, 255, 0.08); }
+    .rs-static-theme-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 999px;
+        border: 1px solid rgba(27, 35, 80, 0.14);
+        background: transparent;
+        color: var(--navy-900, #1B2350);
+        cursor: pointer;
+        padding: 0;
+        flex-shrink: 0;
+    }
+    .rs-static-theme-btn:hover { background: rgba(27, 35, 80, 0.06); }
+    [data-theme="dark"] .rs-static-theme-btn,
+    .mud-theme-dark .rs-static-theme-btn {
+        color: #E8EBF5;
+        border-color: rgba(255, 255, 255, 0.18);
+    }
+    [data-theme="dark"] .rs-static-theme-btn:hover,
+    .mud-theme-dark .rs-static-theme-btn:hover { background: rgba(255, 255, 255, 0.08); }
+    .rs-theme-icon-sun { display: none; }
+    [data-theme="dark"] .rs-theme-icon-moon,
+    .mud-theme-dark .rs-theme-icon-moon { display: none; }
+    [data-theme="dark"] .rs-theme-icon-sun,
+    .mud-theme-dark .rs-theme-icon-sun { display: block; }
+    .rs-label-mobile { display: none; }
     .rs-static-cta {
         background: #C83645;
         color: #FFFFFF !important;
@@ -93,6 +136,13 @@
     .rs-static-cta:hover { background: #A82836; text-decoration: none; }
     .rs-static-landing-main { padding: 1rem 0.5rem 0; }
     @@media (max-width: 640px) {
-        .rs-static-link-secondary { display: none; }
+        .rs-static-landing-bar-inner { padding: 0 0.75rem; gap: 0.4rem; }
+        .rs-static-brand-word { display: none; }
+        .rs-static-landing-actions { gap: 0.35rem; }
+        .rs-label-desktop { display: none; }
+        .rs-label-mobile { display: inline; }
+        .rs-static-link { font-size: 0.84rem; padding: 0.35rem 0.5rem; }
+        .rs-static-cta { font-size: 0.84rem; padding: 0.4rem 0.75rem; }
+        .rs-static-theme-btn { width: 32px; height: 32px; }
     }
 </style>

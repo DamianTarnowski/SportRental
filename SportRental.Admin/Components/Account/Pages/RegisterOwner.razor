@@ -97,8 +97,10 @@
                 </div>
 
                 <div class="auth-field">
-                    <label class="auth-label" for="email">Email</label>
+                    <label class="auth-label" for="email">Email *</label>
                     <InputText id="email" @bind-Value="Input.Email" class="auth-input no-icon" type="email"
+                               placeholder="wlasciciel@twojawypozyczalnia.pl"
+                               autocomplete="email"
                                readonly="@(!RegistrationFlags.AllowOwnerSelfRegistration)" />
                     <ValidationMessage For="() => Input.Email" />
                 </div>

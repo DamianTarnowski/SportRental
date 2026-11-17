@@ -59,4 +59,6 @@ internal sealed record CheckoutCustomerSnapshot
     public string? PhoneNumber { get; init; }
     public string? Address { get; init; }
     public string? DocumentNumber { get; init; }
+    public string? CompanyName { get; init; }
+    public string? Nip { get; init; }
 }

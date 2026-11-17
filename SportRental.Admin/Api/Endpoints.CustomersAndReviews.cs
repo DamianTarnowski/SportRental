@@ -169,6 +169,8 @@ namespace SportRental.Admin.Api
                     }
                 }
 
+                SportRental.Shared.Validation.PolishNipValidator.TryNormalize(req.Nip, out var normalizedNip);
+
                 var customer = new Customer
                 {
                     Id = Guid.NewGuid(),
@@ -178,6 +180,8 @@ namespace SportRental.Admin.Api
                     PhoneNumber = req.PhoneNumber?.Trim(),
                     Address = req.Address?.Trim(),
                     DocumentNumber = req.DocumentNumber?.Trim(),
+                    CompanyName = string.IsNullOrWhiteSpace(req.CompanyName) ? null : req.CompanyName.Trim(),
+                    Nip = normalizedNip,
                     // Publiczny klient nie może wpisywać wewnętrznych notatek CRM.
                     Notes = null,
                     CreatedAtUtc = DateTime.UtcNow
@@ -276,11 +280,15 @@ namespace SportRental.Admin.Api
                     }
                 }
 
+                SportRental.Shared.Validation.PolishNipValidator.TryNormalize(req.Nip, out var normalizedNip);
+
                 customer.FullName = req.FullName.Trim();
                 customer.Email = normalizedEmail;
                 customer.PhoneNumber = req.PhoneNumber?.Trim();
                 customer.Address = req.Address?.Trim();
                 customer.DocumentNumber = req.DocumentNumber?.Trim();
+                customer.CompanyName = string.IsNullOrWhiteSpace(req.CompanyName) ? null : req.CompanyName.Trim();
+                customer.Nip = normalizedNip;
                 if (user.IsAdmin())
                     customer.Notes = req.Notes;
 
@@ -298,6 +306,8 @@ namespace SportRental.Admin.Api
             PhoneNumber = c.PhoneNumber ?? string.Empty,
             Address = c.Address,
             DocumentNumber = c.DocumentNumber,
+            CompanyName = c.CompanyName,
+            Nip = c.Nip,
             // Notatki są wewnętrznym polem CRM i nie mogą trafiać do publicznego klienta.
             Notes = includeNotes ? c.Notes : null
         };

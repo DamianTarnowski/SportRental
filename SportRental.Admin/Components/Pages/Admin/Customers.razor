@@ -259,6 +259,15 @@ else
                                                 <MudText Typo="Typo.body2" Class="customer-card-text">@customer.DocumentNumber</MudText>
                                             </div>
                                         }
+                                        @if (!string.IsNullOrEmpty(customer.CompanyName) || !string.IsNullOrEmpty(customer.Nip))
+                                        {
+                                            <div Class="d-flex align-center customer-contact-row">
+                                                <MudIcon Icon="@Icons.Material.Filled.Business" Color="Color.Primary" Size="Size.Small" Class="mr-2" />
+                                                <MudText Typo="Typo.body2" Class="customer-card-text">
+                                                    @(string.IsNullOrWhiteSpace(customer.CompanyName) ? $"NIP: {customer.Nip}" : (string.IsNullOrWhiteSpace(customer.Nip) ? customer.CompanyName : $"{customer.CompanyName} · NIP {customer.Nip}"))
+                                                </MudText>
+                                            </div>
+                                        }
                                     </MudStack>
 
                                     @if (!string.IsNullOrWhiteSpace(customer.Tags))
@@ -334,7 +343,9 @@ else
         ? customers
         : customers.Where(c => (c.FullName?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
                              || (c.Email?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
-                             || (c.PhoneNumber?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false));
+                             || (c.PhoneNumber?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
+                             || (c.CompanyName?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
+                             || (c.Nip?.Contains(search.Replace("-", ""), StringComparison.OrdinalIgnoreCase) ?? false));
 
     private string? search;
 
@@ -406,6 +417,8 @@ else
         PhoneNumber = source.PhoneNumber,
         DocumentNumber = source.DocumentNumber,
         Address = source.Address,
+        CompanyName = source.CompanyName,
+        Nip = source.Nip,
         Notes = source.Notes,
         Tags = source.Tags,
         CreatedAtUtc = source.CreatedAtUtc
@@ -425,6 +438,9 @@ else
         model.Email = model.Email?.Trim();
         model.Address = model.Address?.Trim();
         model.DocumentNumber = model.DocumentNumber?.Trim();
+        model.CompanyName = string.IsNullOrWhiteSpace(model.CompanyName) ? null : model.CompanyName.Trim();
+        SportRental.Shared.Validation.PolishNipValidator.TryNormalize(model.Nip, out var normalizedNip);
+        model.Nip = normalizedNip;
         model.Notes = model.Notes?.Trim();
         model.Tags = model.Tags?.Trim();
 
@@ -467,6 +483,8 @@ else
             existing.PhoneNumber = model.PhoneNumber;
             existing.DocumentNumber = model.DocumentNumber;
             existing.Address = model.Address;
+            existing.CompanyName = model.CompanyName;
+            existing.Nip = model.Nip;
             existing.Notes = model.Notes;
             existing.Tags = model.Tags;
             Db.Customers.Update(existing);
@@ -525,7 +543,7 @@ else
 
         var sb = new StringBuilder();
         sb.Append('\uFEFF'); // UTF-8 BOM dla poprawnego otwarcia polskich znaków w Excelu
-        sb.AppendLine("Imię i nazwisko;E-mail;Telefon;Adres;Tagi;Data utworzenia");
+        sb.AppendLine("Imię i nazwisko;E-mail;Telefon;Adres;Tagi;Data utworzenia;Firma;NIP");
 
         foreach (var c in rows)
         {
@@ -534,7 +552,9 @@ else
               .Append(EscapeCsvField(c.PhoneNumber)).Append(';')
               .Append(EscapeCsvField(c.Address)).Append(';')
               .Append(EscapeCsvField(c.Tags)).Append(';')
-              .Append(EscapeCsvField(c.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm")))
+              .Append(EscapeCsvField(c.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm"))).Append(';')
+              .Append(EscapeCsvField(c.CompanyName)).Append(';')
+              .Append(EscapeCsvField(c.Nip))
               .AppendLine();
         }
 

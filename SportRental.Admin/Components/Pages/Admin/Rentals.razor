@@ -1925,6 +1925,7 @@ else
                             ProductId = item.ProductId,
                             Quantity = item.Quantity,
                             PricePerDay = item.PricePerDay,
+                            PricePerHour = item.PricePerHour,
                             Subtotal = item.Subtotal
                         };
                         await txDb.RentalItems.AddAsync(newItem, innerCt);
@@ -2841,6 +2842,8 @@ else
             PhoneNumber = existing.PhoneNumber,
             DocumentNumber = existing.DocumentNumber,
             Address = existing.Address,
+            CompanyName = existing.CompanyName,
+            Nip = existing.Nip,
             Notes = existing.Notes,
             Tags = existing.Tags,
             CreatedAtUtc = existing.CreatedAtUtc
@@ -2880,6 +2883,9 @@ else
         model.PhoneNumber = NormalizePhone(model.PhoneNumber);
         model.Address = model.Address?.Trim();
         model.DocumentNumber = model.DocumentNumber?.Trim();
+        model.CompanyName = string.IsNullOrWhiteSpace(model.CompanyName) ? null : model.CompanyName.Trim();
+        SportRental.Shared.Validation.PolishNipValidator.TryNormalize(model.Nip, out var normalizedNip);
+        model.Nip = normalizedNip;
         model.Notes = model.Notes?.Trim();
         model.Tags = string.IsNullOrWhiteSpace(model.Tags) ? null : model.Tags.Trim();
 
@@ -2916,6 +2922,8 @@ else
                 tracked.PhoneNumber = model.PhoneNumber;
                 tracked.DocumentNumber = model.DocumentNumber;
                 tracked.Address = model.Address;
+                tracked.CompanyName = model.CompanyName;
+                tracked.Nip = model.Nip;
                 tracked.Notes = model.Notes;
                 tracked.Tags = model.Tags;
                 Snackbar.Add($"Klient {model.FullName} zaktualizowany", MudBlazor.Severity.Success);

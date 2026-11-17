@@ -18,9 +18,14 @@
 }
 
 .sr-hero-tagline {
+    display: inline-flex !important;
+    align-items: center !important;
+    width: fit-content !important;
     background: rgba(249, 97, 103, 0.15) !important;
     color: var(--coral-400, #FA8186) !important;
     border: 1px solid rgba(249, 97, 103, 0.3) !important;
+    padding: 0.35rem 0.9rem !important;
+    border-radius: 9999px !important;
 }
 
 .sr-hero-title {
@@ -458,11 +463,19 @@ body.mud-theme-dark {
     background: rgba(15, 21, 48, 0.96) !important;
     box-shadow: 0 2px 18px rgba(0, 0, 0, 0.45) !important;
 }
-[data-theme="dark"] .sr-home-header--scrolled a:not([style*="background:#C83645"]),
-.mud-theme-dark .sr-home-header--scrolled a:not([style*="background:#C83645"]),
+[data-theme="dark"] .sr-home-header--scrolled a:not([style*="background:#C83645"]):not(.sr-home-register-cta--light),
+.mud-theme-dark .sr-home-header--scrolled a:not([style*="background:#C83645"]):not(.sr-home-register-cta--light),
 [data-theme="dark"] .sr-home-header--scrolled button,
 .mud-theme-dark .sr-home-header--scrolled button {
     color: #F8FAFC !important;
+}
+.sr-home-header .sr-home-register-cta--light,
+.sr-home-header .sr-home-register-cta--light svg {
+    color: #1B2350 !important;
+}
+.sr-home-header .sr-home-register-cta--coral,
+.sr-home-header .sr-home-register-cta--coral svg {
+    color: #FFFFFF !important;
 }
 [data-theme="dark"] #home-mobile-drawer,
 .mud-theme-dark #home-mobile-drawer {
@@ -1641,4 +1654,35 @@ body.mud-theme-dark {
 [data-theme="dark"] .products-mobile-stats .mobile-stat span,
 .mud-theme-dark .products-mobile-stats .mobile-stat span {
     color: #E2E8F0 !important;
+}
+
+.filter-chip.filter-chip-more {
+    border-style: dashed !important;
+    font-weight: 600 !important;
+}
+[data-theme="dark"] .not-found-back-btn,
+.mud-theme-dark .not-found-back-btn {
+    border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+.checkout-b2b-invoice-ack {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    cursor: pointer;
+    font-size: 0.92rem;
+    font-weight: 500;
+    color: var(--text-body, #1C2438);
+    user-select: none;
+}
+.checkout-b2b-invoice-ack input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: #C83645;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+[data-theme="dark"] .checkout-b2b-invoice-ack,
+.mud-theme-dark .checkout-b2b-invoice-ack {
+    color: #F1F5F9;
 }

@@ -24,6 +24,12 @@ namespace SportRental.Infrastructure.Domain
         [MaxLength(512)]
         public string? Address { get; set; }
 
+        [MaxLength(256)]
+        public string? CompanyName { get; set; }
+
+        [MaxLength(16)]
+        public string? Nip { get; set; }
+
         [MaxLength(1024)]
         public string? Notes { get; set; }
 
