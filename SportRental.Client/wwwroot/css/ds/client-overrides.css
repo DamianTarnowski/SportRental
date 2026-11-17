@@ -1744,8 +1744,32 @@ body.mud-theme-dark {
     background-color: rgba(255, 138, 144, 0.14) !important;
 }
 [data-theme="dark"] .mud-button-text.mud-button-text-primary,
-.mud-theme-dark .mud-button-text.mud-button-text-primary {
+[data-theme="dark"] .mud-button-text-primary,
+[data-theme="dark"] .mud-button-text-primary .mud-button-label,
+[data-theme="dark"] .products-reset-filter-button,
+[data-theme="dark"] .products-reset-filter-button .mud-button-label,
+[data-theme="dark"] .products-reset-filter-button .mud-icon-root,
+.mud-theme-dark .mud-button-text.mud-button-text-primary,
+.mud-theme-dark .mud-button-text-primary,
+.mud-theme-dark .mud-button-text-primary .mud-button-label,
+.mud-theme-dark .products-reset-filter-button,
+.mud-theme-dark .products-reset-filter-button .mud-button-label,
+.mud-theme-dark .products-reset-filter-button .mud-icon-root {
     color: #FF8A90 !important;
+}
+[data-theme="dark"] .products-empty-text,
+[data-theme="dark"] .products-mobile-empty p,
+[data-theme="dark"] .products-mobile-loading,
+[data-theme="dark"] .products-mobile-loading span,
+[data-theme="dark"] .rentals-mobile-loading,
+[data-theme="dark"] .rentals-mobile-loading span,
+.mud-theme-dark .products-empty-text,
+.mud-theme-dark .products-mobile-empty p,
+.mud-theme-dark .products-mobile-loading,
+.mud-theme-dark .products-mobile-loading span,
+.mud-theme-dark .rentals-mobile-loading,
+.mud-theme-dark .rentals-mobile-loading span {
+    color: #CBD5E1 !important;
 }
 
 /* Dark Mode WCAG 2.1 AA dla /checkout/success, /select-tenant i /contact */
