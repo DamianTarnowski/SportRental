@@ -1,17 +1,44 @@
 using System.Reflection;
+using Bunit;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using MudBlazor;
+using MudBlazor.Extensions;
+using MudBlazor.Services;
 using MudBlazor.Utilities;
 using SportRental.Admin.Components.Dialogs;
+using SportRental.Admin.Services;
 using SportRental.Admin.Services.Ai;
+using SportRental.Admin.Services.Email;
+using SportRental.Admin.Services.Rentals;
 using SportRental.Admin.Services.UI;
+using SportRental.Infrastructure.Data;
+using SportRental.Infrastructure.Domain;
+using SportRental.Infrastructure.Tenancy;
 using SportRental.Shared.Branding;
 using Xunit;
 using Ziarno;
 
 namespace SportRental.Admin.Tests.Components;
 
-public sealed class Round3MudBlazor9AndZiarno53Tests
+public sealed class Round3MudBlazor9AndZiarno53Tests : AsyncBunitContext
 {
+    public Round3MudBlazor9AndZiarno53Tests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddMudServices();
+        Services.AddDataProtection();
+        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        Services.AddSingleton(Mock.Of<IDbContextFactory<ApplicationDbContext>>());
+        Services.AddSingleton(Mock.Of<IRentalLifecycleService>());
+        Services.AddSingleton(Mock.Of<ITenantProvider>());
+        Services.AddSingleton(Mock.Of<IEmailSender>());
+        Services.AddSingleton(Mock.Of<IReviewSurveyTokenService>());
+    }
     [Fact]
     public void Ziarno53_LoadedAssemblyMatchesD327Commit_AndSupportsModelTransportAttempts()
     {
@@ -89,5 +116,56 @@ public sealed class Round3MudBlazor9AndZiarno53Tests
             .Should().Be(0.01m);
         BulkPriceDialog.CalculateAdjustedPrice(BulkPriceDialog.PriceMode.AbsoluteChange, 25.5m, 100m)
             .Should().Be(125.50m);
+    }
+
+    [Fact]
+    public async Task ReturnEquipmentDialog_AutoDeductsDamageFromCollectedDeposit_AndPreservesManualRefundOverride()
+    {
+        var dialogProvider = Render<MudDialogProvider>();
+        Render<MudPopoverProvider>();
+
+        var rental = new Rental
+        {
+            Id = Guid.NewGuid(),
+            TenantId = Guid.NewGuid(),
+            DepositAmount = 200m,
+            DepositPaidAtUtc = DateTime.UtcNow.AddDays(-1),
+            PaymentStatus = "DepositPaid",
+            Customer = new Customer { Id = Guid.NewGuid(), FullName = "Jan Testowy" },
+            Items =
+            [
+                new RentalItem
+                {
+                    Id = Guid.NewGuid(),
+                    Quantity = 1,
+                    Product = new Product { Id = Guid.NewGuid(), Name = "Narty Atomic", Category = "Narty" }
+                }
+            ]
+        };
+
+        var parameters = new DialogParameters<ReturnEquipmentDialog>
+        {
+            { x => x.Rental, rental }
+        };
+        await Services.GetRequiredService<IDialogService>()
+            .ShowAsync<ReturnEquipmentDialog>("Przyjęcie zwrotu", parameters);
+
+        var numericFields = dialogProvider.FindComponents<MudNumericField<decimal>>();
+        numericFields.Should().HaveCount(2);
+        var refundField = numericFields[0];
+        var damageField = numericFields[1];
+
+        refundField.Instance.GetState(x => x.Value).Should().Be(200m);
+
+        // 1. Wpisanie szkody 60 zł automatycznie zmniejsza kwotę "Do zwrotu" z 200 zł na 140 zł
+        await dialogProvider.InvokeAsync(() => damageField.Instance.ValueChanged.InvokeAsync(60m));
+        numericFields = dialogProvider.FindComponents<MudNumericField<decimal>>();
+        numericFields[0].Instance.GetState(x => x.Value).Should().Be(140m);
+
+        // 2. Ręczna korekta "Do zwrotu" na 110 zł blokuje dalsze automatyczne nadpisywanie przy zmianie szkody
+        await dialogProvider.InvokeAsync(() => numericFields[0].Instance.ValueChanged.InvokeAsync(110m));
+        numericFields = dialogProvider.FindComponents<MudNumericField<decimal>>();
+        await dialogProvider.InvokeAsync(() => numericFields[1].Instance.ValueChanged.InvokeAsync(80m));
+        dialogProvider.FindComponents<MudNumericField<decimal>>()[0].Instance.GetState(x => x.Value).Should().Be(110m);
     }
 }

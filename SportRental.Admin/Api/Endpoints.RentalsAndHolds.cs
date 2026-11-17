@@ -125,6 +125,14 @@ namespace SportRental.Admin.Api
                     return Results.BadRequest($"Nie znaleziono produktów: {string.Join(", ", missing)}");
                 }
 
+                if (req.RentalType == SharedModels.RentalTypeDto.Hourly)
+                {
+                    if (req.HoursRented is not (>= 1 and <= 24))
+                        return Results.BadRequest("Wynajem godzinowy musi trwać od 1 do 24 godzin.");
+                    if (productMap.Values.Any(p => !p.HourlyPrice.HasValue || p.HourlyPrice.Value <= 0m))
+                        return Results.BadRequest("Co najmniej jeden produkt nie jest dostępny w wynajmie godzinowym.");
+                }
+
                 var startLocal = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(req.StartDateUtc);
                 var endLocal = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(req.EndDateUtc);
                 var days = Math.Max(1, (int)Math.Ceiling((endLocal - startLocal).TotalDays));

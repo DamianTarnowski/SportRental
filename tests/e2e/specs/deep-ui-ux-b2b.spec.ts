@@ -342,19 +342,18 @@ test.describe.serial('Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3)', ()
     await waitForBlazorReady(page);
 
     const replyExpander = page.getByText('Dodaj odpowiedź właściciela').first();
-    if ((await replyExpander.count()) > 0) {
-      await act(page, () => replyExpander.click());
-      const replyInput = page.getByLabel('Twoja odpowiedź').first();
-      await expect(replyInput).toBeVisible({ timeout: 10_000 });
-      await replyInput.fill('Dziękujemy za opinię i zapraszamy na kolejny weekend!');
-      await settle(page).catch(() => {});
-      await act(page, () =>
-        page.getByRole('button', { name: /Opublikuj odpowiedź/i }).first().click(),
-      );
-      await expect(page.getByText(/Dziękujemy za opinię i zapraszamy na kolejny weekend!/i)).toBeVisible({
-        timeout: 10_000,
-      });
-    }
+    await expect(replyExpander).toBeVisible({ timeout: 15_000 });
+    await act(page, () => replyExpander.click());
+    const replyInput = page.getByLabel('Twoja odpowiedź').first();
+    await expect(replyInput).toBeVisible({ timeout: 10_000 });
+    await replyInput.fill('Dziękujemy za opinię i zapraszamy na kolejny weekend!');
+    await settle(page).catch(() => {});
+    await act(page, () =>
+      page.getByRole('button', { name: /Opublikuj odpowiedź/i }).first().click(),
+    );
+    await expect(page.getByText(/Dziękujemy za opinię i zapraszamy na kolejny weekend!/i)).toBeVisible({
+      timeout: 10_000,
+    });
 
     const reviewsDarkAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -363,19 +362,23 @@ test.describe.serial('Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3)', ()
       reviewsDarkAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious'),
     ).toEqual([]);
 
-    // 4. Zwrot sprzętu (/admin/equipment-handling?action=return) — wpisanie szkody automatycznie pomniejsza kaucję do zwrotu
+    // 4. Zwrot sprzętu (/admin/equipment-handling?action=return) — przyjęcie zwrotu ze szkodą 45 zł end-to-end
     await setDarkMode(page, false);
     await page.goto('/admin/equipment-handling?action=return', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
     const returnBtn = page.getByRole('button', { name: /Przyjmij zwrot/i }).first();
-    if ((await returnBtn.count()) > 0) {
-      await act(page, () => returnBtn.click());
-      const retDialog = page.locator('.mud-dialog').first();
-      await expect(retDialog).toBeVisible({ timeout: 10_000 });
-      await expect(retDialog.getByLabel('Do zwrotu')).toBeVisible();
-      await expect(retDialog.getByLabel('Za uszkodzenia')).toBeVisible();
-      await act(page, () => retDialog.getByRole('button', { name: /Anuluj/i }).click());
-      await expect(retDialog).toBeHidden({ timeout: 10_000 });
-    }
+    await expect(returnBtn).toBeVisible({ timeout: 15_000 });
+    await act(page, () => returnBtn.click());
+    const retDialog = page.locator('.mud-dialog').first();
+    await expect(retDialog).toBeVisible({ timeout: 10_000 });
+    await expect(retDialog.getByLabel('Do zwrotu')).toBeVisible();
+    const damageInput = retDialog.getByLabel('Za uszkodzenia');
+    await expect(damageInput).toBeVisible();
+    await damageInput.fill('45');
+    await settle(page).catch(() => {});
+    await act(page, () => retDialog.locator('.mud-chip').filter({ hasText: /^Drobne$/ }).click());
+    await act(page, () => retDialog.getByRole('button', { name: /Potwierdź/i }).click());
+    await expect(retDialog).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByText(/Zwrot został przyjęty/i)).toBeVisible({ timeout: 10_000 });
   });
 });

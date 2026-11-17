@@ -163,9 +163,9 @@ public sealed class Etap36OvernightHardeningPostgresTests(PostgresFixture pg)
                 new RentalItemReview { Id = Guid.NewGuid(), RentalReviewId = reviewB, RentalItemId = itemB, ProductId = prodB, Rating = 7, CreatedAtUtc = now });
 
             var schedA = new BusinessHoursSchedule { Id = Guid.NewGuid(), TenantId = tenantA };
-            schedA.Days.Add(new BusinessHoursDay { Id = Guid.NewGuid(), ScheduleId = schedA.Id, DayOfWeek = DayOfWeek.Monday, OpenTime = new TimeOnly(9, 0), CloseTime = new TimeOnly(17, 0) });
+            schedA.Days.Add(new BusinessHoursDay { Id = Guid.NewGuid(), ScheduleId = schedA.Id, DayOfWeek = DayOfWeek.Monday, OpenFrom = new TimeOnly(9, 0), OpenTo = new TimeOnly(17, 0) });
             var schedB = new BusinessHoursSchedule { Id = Guid.NewGuid(), TenantId = tenantB };
-            schedB.Days.Add(new BusinessHoursDay { Id = Guid.NewGuid(), ScheduleId = schedB.Id, DayOfWeek = DayOfWeek.Tuesday, OpenTime = new TimeOnly(10, 0), CloseTime = new TimeOnly(18, 0) });
+            schedB.Days.Add(new BusinessHoursDay { Id = Guid.NewGuid(), ScheduleId = schedB.Id, DayOfWeek = DayOfWeek.Tuesday, OpenFrom = new TimeOnly(10, 0), OpenTo = new TimeOnly(18, 0) });
             seedDb.BusinessHoursSchedules.AddRange(schedA, schedB);
 
             seedDb.GuestOrderAccessTokens.AddRange(
@@ -185,6 +185,11 @@ public sealed class Etap36OvernightHardeningPostgresTests(PostgresFixture pg)
             (await dbA.BusinessHoursDays.Select(x => x.DayOfWeek).ToListAsync()).Should().Equal(DayOfWeek.Monday);
             (await dbA.MarketplaceOrders.Select(x => x.Id).ToListAsync()).Should().Equal(orderA);
             (await dbA.GuestOrderAccessTokens.Select(x => x.MarketplaceOrderId).ToListAsync()).Should().Equal(orderA);
+
+            // Bez IgnoreQueryFilters() Tenant A nie widzi zamówienia custSharedInA zrealizowanego w Tenant B,
+            // natomiast z jawnym .IgnoreQueryFilters() ochrona współdzielonej tożsamości wykrywa je natychmiast.
+            (await dbA.MarketplaceOrders.AnyAsync(o => o.CustomerId == custSharedInA)).Should().BeFalse();
+            (await dbA.MarketplaceOrders.IgnoreQueryFilters().AnyAsync(o => o.CustomerId == custSharedInA)).Should().BeTrue();
         }
 
         // 3. Mimo filtru na MarketplaceOrders, PUT /api/customers/{id} w Tenant A wykrywa międzytenantowe zamówienie w Tenant B (.IgnoreQueryFilters())
@@ -324,7 +329,7 @@ public sealed class Etap36OvernightHardeningPostgresTests(PostgresFixture pg)
             RentalType = RentalTypeDto.Daily,
             DiscountCode = "LATO10",
             VoucherCode = "VCH-ETAP36-100",
-            Items = [new PaymentQuoteItem { ProductId = productId, Quantity = 1 }]
+            Items = [new CreateRentalItem { ProductId = productId, Quantity = 1 }]
         });
         quoteResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var quote = await quoteResp.Content.ReadFromJsonAsync<PaymentQuoteResponse>();
@@ -335,9 +340,20 @@ public sealed class Etap36OvernightHardeningPostgresTests(PostgresFixture pg)
         quote.VoucherAmount.Should().Be(100m);
         quote.AmountDueAtPickup.Should().Be(368m);
 
-        // 3. POST /api/rentals nalicza identyczną cenę sezonową 520 zł -> po rabacie 468 zł i PaidAmount = 100 zł z vouchera
+        // 3. POST /api/rentals odrzuca niekompletny najem godzinowy (400), a dla dziennego nalicza identyczną cenę sezonową 520 zł -> po rabacie 468 zł i PaidAmount = 100 zł z vouchera
         using var ownerClient = factory.CreateClient();
         ownerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", MintStaffToken(Guid.NewGuid(), tenantId, RoleNames.Owner));
+
+        var invalidHourlyResp = await ownerClient.PostAsJsonAsync("/api/rentals", new CreateRentalRequest
+        {
+            CustomerId = customerId,
+            StartDateUtc = startUtc,
+            EndDateUtc = startUtc.AddHours(2),
+            RentalType = RentalTypeDto.Hourly,
+            HoursRented = null,
+            Items = [new CreateRentalItem { ProductId = productId, Quantity = 1 }]
+        });
+        invalidHourlyResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var createResp = await ownerClient.PostAsJsonAsync("/api/rentals", new CreateRentalRequest
         {

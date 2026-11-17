@@ -33,8 +33,15 @@
                             @foreach (var item in _itemRatings)
                             {
                                 <div>
-                                    <MudText Typo="Typo.subtitle2" Class="mb-1">@item.ProductName</MudText>
-                                    <ReviewScoreSlider Label="Ocena sprzętu" @bind-Value="item.Rating" />
+                                    <MudCheckBox T="bool"
+                                                 @bind-Value="item.IncludeRating"
+                                                 Label="@($"Oceń: {item.ProductName}")"
+                                                 Color="Color.Primary"
+                                                 Dense="true" />
+                                    @if (item.IncludeRating)
+                                    {
+                                        <ReviewScoreSlider Label="Ocena sprzętu" @bind-Value="item.Rating" />
+                                    }
                                     <MudTextField T="string"
                                                   Label="Uwagi do sprzętu (opcjonalnie)"
                                                   @bind-Value="item.Comment"
@@ -87,7 +94,8 @@
                 {
                     RentalItemId = i.RentalItemId,
                     ProductName = string.IsNullOrWhiteSpace(i.ProductName) ? "Sprzęt" : i.ProductName,
-                    Rating = 0
+                    IncludeRating = false,
+                    Rating = 8
                 })
                 .ToList();
         }
@@ -97,15 +105,23 @@
 
     private async Task Submit()
     {
+        var uncommentedWithoutRating = _itemRatings
+            .FirstOrDefault(i => !i.IncludeRating && !string.IsNullOrWhiteSpace(i.Comment));
+        if (uncommentedWithoutRating is not null)
+        {
+            Snackbar.Add($"Zaznacz ocenę (0–10) dla sprzętu „{uncommentedWithoutRating.ProductName}”, do którego dodano uwagi.", Severity.Warning);
+            return;
+        }
+
         _submitting = true;
         try
         {
             var itemReviews = _itemRatings
-                .Where(i => i.Rating > 0 || !string.IsNullOrWhiteSpace(i.Comment))
+                .Where(i => i.IncludeRating)
                 .Select(i => new CreateRentalItemReviewRequest
                 {
                     RentalItemId = i.RentalItemId,
-                    Rating = i.Rating > 0 ? i.Rating : 8,
+                    Rating = Math.Clamp(i.Rating, 0, 10),
                     Comment = string.IsNullOrWhiteSpace(i.Comment) ? null : i.Comment.Trim()
                 })
                 .ToList();
@@ -148,7 +164,8 @@
     {
         public Guid RentalItemId { get; set; }
         public string ProductName { get; set; } = string.Empty;
-        public int Rating { get; set; }
+        public bool IncludeRating { get; set; }
+        public int Rating { get; set; } = 8;
         public string? Comment { get; set; }
     }
 }

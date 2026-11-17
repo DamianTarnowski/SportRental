@@ -65,7 +65,7 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `GET` | `/api/customers/by-email` | JWT / Cookie | Pobranie profilu po własnym `customer-id` i adresie e-mail (lub przez personel tenanta; identyczna autoryzacja obowiązuje w `ServerClientHttpHandler`). |
 | `POST/PUT` | `/api/customers`, `/api/customers/{id:guid}` | JWT / Cookie | Utworzenie lub aktualizacja danych kontaktowych, dokumentowych oraz danych faktury B2B (`companyName`, `nip` z walidacją sumy kontrolnej wag `6-5-7-2-3-4-5-6-7 mod 11`). |
 | `GET` | `/api/customers/me/trust` | JWT / Cookie | Poziom zaufania (`TrustLevel`) zalogowanego klienta. |
-| `GET/POST` | `/api/reviews`, `/api/reviews/summary`, `/api/tenants/{tenantId:guid}/reviews` | Publiczny / JWT | Publiczne opinie klientów, podsumowania ocen oraz dodawanie opinii po zakończonym wypożyczeniu (`POST /api/reviews` wymaga autoryzacji; wypis z próśb: `POST /api/reviews/opt-out`). |
+| `GET/POST` | `/api/reviews`, `/api/reviews/summary`, `/api/tenants/{tenantId:guid}/reviews` | Publiczny / JWT | Publiczne opinie klientów (wraz z `tenantName`, ocenami poszczególnych pozycji `itemReviews` oraz publiczną odpowiedzią wypożyczalni `ownerReply` / `ownerReplyAtUtc`), podsumowania ocen oraz dodawanie opinii po zakończonym wypożyczeniu (`POST /api/reviews` wymaga autoryzacji; wypis z próśb: `POST /api/reviews/opt-out`). |
 | `GET/PUT/DELETE/POST` | `/api/admin/reviews*`, `/api/admin/customer-reviews`, `/api/admin/customers/{id:guid}/trust-summary` | Personel tenanta | Moderacja opinii, wystawianie ocen klientom po zwrocie oraz podsumowanie zaufania w panelu partnera. |
 
 ### 3. Blokady koszyka (Holds), wypożyczenia, faktury i media (`Endpoints.RentalsAndHolds.cs`, `Endpoints.cs`)
@@ -77,8 +77,8 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `DELETE` | `/api/holds/{id:guid}` | Publiczny | Zwolnienie blokady koszyka. |
 | `POST` | `/api/discount-codes/validate` | Publiczny | Walidacja kodu rabatowego (`DiscountCode`) dla podanego tenanta i kwoty koszyka. |
 | `POST` | `/api/vouchers/validate` | Publiczny | Walidacja salda i ważności karty podarunkowej (`Voucher`). |
-| `GET` | `/api/my-rentals` | JWT / Cookie | Historia i aktywne wypożyczenia zalogowanego klienta lub sesji gościa (z informacją o płatnościach, kaucji, umowach PDF i możliwości anulowania). |
-| `POST` | `/api/rentals` | `Owner` / `Employee` / `SuperAdmin` | Utworzenie wypożyczenia stacjonarnego/operatorskiego w transakcji `Serializable` z obsługą klucza idempotentności, rabatów i voucherów. |
+| `GET` | `/api/my-rentals` | JWT / Cookie | Historia i aktywne wypożyczenia zalogowanego klienta lub sesji gościa (z informacją o płatnościach, zastosowanych kodach rabatowych `discountAmount`/`appliedDiscountCode`, kartach podarunkowych `voucherAmount`/`appliedVoucherCode`, kaucji, umowach PDF i możliwości anulowania). |
+| `POST` | `/api/rentals` | `Owner` / `Employee` / `SuperAdmin` | Utworzenie wypożyczenia stacjonarnego/operatorskiego w transakcji `Serializable` z wyceną zgodną z regułami sezonowymi `PriceRule`, walidacją najmu godzinowego (`RentalTypeDto.Hourly` + `HoursRented`), obsługą klucza idempotentności, rabatów i voucherów. |
 | `DELETE` | `/api/rentals/{id:guid}` | JWT / Cookie | Anulowanie wypożyczenia zgodnie z regułami `RentalGuards` i `RentalLifecycleService` (ze zwrotem sald voucherów i kodów rabatowych). |
 | `POST` | `/api/rentals/{id:guid}/invoice` | `Owner` / `Employee` / `SuperAdmin` | Atomowe wystawienie faktury VAT (`FV/{RRRR}/{NNNN}`) z zamrożeniem niezmiennego snapshotu danych nabywcy B2B/B2C (`BuyerFullName`, `BuyerCompanyName`, `BuyerNip`, `BuyerAddress`, `BuyerEmail`; dla anulowanego wypożyczenia zwraca `409 Conflict` z odmową `invoice.create.cancelled_rental`). |
 | `GET` | `/api/invoices/{id:guid}/pdf` | JWT / Cookie | Pobranie wygenerowanego dokumentu PDF faktury VAT (weryfikacja przynależności do tenanta, osadzone fonty `Outfit`, kwoty pozycji uzgodnione z nagłówkiem). |
@@ -99,7 +99,7 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `POST` | `/api/payments/webhook` | Odbiór podpisanych zdarzeń Stripe (`Stripe-Signature` weryfikowany kluczem `Stripe:WebhookSecret`), finalizacja `MarketplaceOrder`, generowanie umów PDF i wysyłka powiadomień. |
 | `GET/POST` | `/api/sms/incoming`, `/api/sms/callback` | Webhooki przychodzących odpowiedzi i raportów doręczeń SMS (SMSAPI.pl / SerwerSMS). |
 | `POST` | `/api/sms/send-confirmation/{rentalId:guid}` | Wysłanie linku potwierdzenia warunków najmu SMS-em przez personel wypożyczalni. |
-| `GET/POST` | `/confirm/{token}` | Strona potwierdzenia warunków najmu i regulaminu przez klienta z linku SMS/e-mail (w stylistyce RentSpot DS v2, ze znacznikami czasu w `Europe/Warsaw`). |
+| `GET/POST` | `/confirm/{token}` | Strona potwierdzenia warunków najmu (dobowego `zł/dzień` i godzinowego `zł/godz.`) oraz regulaminu przez klienta z linku SMS/e-mail (w stylistyce RentSpot DS v2, z czystymi ikonami SVG i znacznikami czasu w `Europe/Warsaw`). |
 
 ### 5. Google Calendar OAuth2, asystent AI (`Ziarno`) i SEO (`Endpoints.RentalsAndHolds.cs`, `ChatEndpoints.cs`, `RealtimeEndpoints.cs`, `Program.cs`)
 

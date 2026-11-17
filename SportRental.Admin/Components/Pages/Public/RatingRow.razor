@@ -15,10 +15,7 @@
     private async Task OnStarChanged(int stars)
     {
         var v = Math.Clamp(stars * 2, 0, 10);
-        if (v != Value)
-        {
-            Value = v;
-            await ValueChanged.InvokeAsync(v);
-        }
+        Value = v;
+        await ValueChanged.InvokeAsync(v);
     }
 }

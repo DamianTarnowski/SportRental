@@ -129,7 +129,7 @@
                         <div class="mb-4">
                             <MudText Typo="Typo.body1" Class="mb-1"><b>@item.ProductName</b></MudText>
                             <RatingRow Label="Ocena" Value="item.Rating"
-                                       ValueChanged="v => item.Rating = v" />
+                                       ValueChanged="@(v => { item.Rating = v; item.IsRated = true; })" />
                             <MudTextField Label="Uwagi (opcjonalnie)" @bind-Value="item.Comment"
                                           Variant="Variant.Outlined" Lines="2" MaxLength="1000" />
                         </div>
@@ -259,6 +259,13 @@
             return;
         }
 
+        var missingItemRating = _items.FirstOrDefault(i => !i.IsRated && !string.IsNullOrWhiteSpace(i.Comment));
+        if (missingItemRating is not null)
+        {
+            _errorMessage = $"Wybierz ocenę dla sprzętu „{missingItemRating.ProductName}”, do którego dodano uwagi.";
+            return;
+        }
+
         _isSubmitting = true;
         try
         {
@@ -297,10 +304,8 @@
                 CreatedAtUtc = DateTime.UtcNow
             };
 
-            foreach (var item in _items.Where(i => i.Rating > 0 || !string.IsNullOrWhiteSpace(i.Comment)))
+            foreach (var item in _items.Where(i => i.IsRated))
             {
-                if (item.Rating <= 0 && string.IsNullOrWhiteSpace(item.Comment)) continue;
-
                 var rentalItem = await db.RentalItems.IgnoreQueryFilters().AsNoTracking()
                     .Where(ri => ri.Id == item.RentalItemId && ri.RentalId == RentalId)
                     .Select(ri => new { ri.Id, ri.ProductId })
@@ -340,6 +345,7 @@
     {
         public Guid RentalItemId { get; set; }
         public string ProductName { get; set; } = string.Empty;
+        public bool IsRated { get; set; }
         public int Rating { get; set; }
         public string? Comment { get; set; }
     }

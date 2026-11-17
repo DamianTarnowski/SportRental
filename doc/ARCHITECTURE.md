@@ -30,8 +30,8 @@ Rozwiązanie zawiera dokładnie **6 projektów**:
 | `SportRental.Client` | Komponenty, strony, układy i serwisy klienckie marketplace'u renderowane w trybie `InteractiveAuto` (z pełną parzystością DI na serwerze przez `ServerClientHttpHandler` i w przeglądarce WASM przez `BrowserCredentialsHandler` / `window.srBrowserFetch`). |
 | `SportRental.Infrastructure` | `ApplicationDbContext`, encje domenowe, strażniki izolacji tenantów (`ITenantProvider`, globalne `HasQueryFilter`), migracje EF Core. |
 | `SportRental.Shared` | Współdzielone kontrakty DTO, walidatory, metadane dokumentów prawnych, formatowanie walut/dat oraz reużywalne komponenty Razor. |
-| `SportRental.Admin.Tests` | Testy integracyjne i jednostkowe xUnit dla hosta, API, PostgreSQL 17, `Ziarno`, `Kombajn`, PDF/faktur B2B/B2C/KSeF, arkuszy etykiet Code 128 (`Outfit`), iCal, płatności i wielodostępności (`761` wymaganych przypadków w bramce bez mockowania bazy). |
-| `SportRental.Client.Tests` | Testy komponentów bUnit oraz kontraktów klienckich (`136` wymaganych przypadków w bramce). |
+| `SportRental.Admin.Tests` | Testy integracyjne i jednostkowe xUnit dla hosta, API, PostgreSQL 17, `Ziarno`, `Kombajn`, PDF/faktur B2B/B2C/KSeF, arkuszy etykiet Code 128 (`Outfit`), iCal, cennika sezonowego (`PriceRules`), płatności i wielodostępności (`766` wymaganych przypadków w bramce bez mockowania bazy). |
+| `SportRental.Client.Tests` | Testy komponentów bUnit oraz kontraktów klienckich (`140` wymaganych przypadków w bramce). |
 
 > [!NOTE]
 > Historyczne katalogi poza `.sln` (`_DEPRECATED_SportRental.Api/`, `SportRental.DbTool/`, `DbQuery/`, `TempHasher/`, `SportRental.E2ETests/`, `Sport Rental old project/`) to wycofane prototypy lub narzędzia pomocnicze — nie uczestniczą w kompilacji ani wdrożeniu. Wycofane projekty `SportRental.Api`, `MediaStorage` i `Backend` zostały trwale usunięte.
@@ -90,7 +90,7 @@ flowchart LR
 ## Kluczowe mechanizmy bezpieczeństwa i domeny
 
 ### 1. Wielodostępność (Multi-tenancy fail-closed)
-- Każda encja należąca do wypożyczalni (`Product`, `Customer`, `Rental`, `ReservationHold`, `CompanyInfo`, `PricingRule`, `DiscountCode`, `Voucher`, `Invoice`, `InvoiceCounter`, `GoogleCalendarConfig`, `GoogleCalendarEvent`, `AuditLog` itd.) posiada globalny filtr `HasQueryFilter` w `ApplicationDbContext`.
+- Każda encja należąca do wypożyczalni oraz powiązane tabele zależne (`Product`, `Customer`, `Rental`, `RentalItem`, `RentalReview`, `RentalItemReview`, `ReservationHold`, `CompanyInfo`, `BusinessHoursDay`, `PricingRule`, `DiscountCode`, `Voucher`, `Invoice`, `InvoiceCounter`, `MarketplaceOrder`, `GuestOrderAccessToken`, `GoogleCalendarConfig`, `GoogleCalendarEvent`, `AuditLog` itd.) posiadają globalny filtr `HasQueryFilter` w `ApplicationDbContext` (`0` ostrzeżeń EF Core `10622`).
 - Odczyt i zapis bez ustawionego kontekstu tenanta (`RequireTenant(tenantId)`) lub bez jawnego przełączenia w tryb administracyjny/systemowy (`EnableSystemCrossTenantAccess()`) kończy się natychmiastowym wyjątkiem — eliminuje to ryzyko przypadkowego wycieku między wypożyczalniami.
 - Publiczne żądania API identyfikują wypożyczalnię nagłówkiem `X-Tenant-Id` (weryfikowanym przez middleware), a połączenia SignalR (`/hubs/rentals`) weryfikują przynależność zalogowanego użytkownika do `tenant-id` przed dołączeniem do grupy.
 
