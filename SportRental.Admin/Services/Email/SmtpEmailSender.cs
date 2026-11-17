@@ -1,10 +1,9 @@
 using System.Net;
 using System.Net.Mail;
+using System.Text.RegularExpressions;
 using MimeKit;
 using MailKit.Net.Smtp;
 using SmtpClient = MailKit.Net.Smtp.SmtpClient;
-using MailMessage = System.Net.Mail.MailMessage;
-using SportRental.Admin.Services.Email;
 
 namespace SportRental.Admin.Services.Email
 {
@@ -26,7 +25,6 @@ namespace SportRental.Admin.Services.Email
 
         public async Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath = null)
         {
-            // Walidacja parametrów
             if (string.IsNullOrWhiteSpace(email))
                 throw new ArgumentException("Email address cannot be null or empty.", nameof(email));
             if (string.IsNullOrWhiteSpace(subject))
@@ -39,25 +37,28 @@ namespace SportRental.Admin.Services.Email
             try
             {
                 var smtpSettings = GetSmtpSettings();
-                
+
                 var message = new MimeMessage();
                 message.From.Add(new MailboxAddress(smtpSettings.SenderName, smtpSettings.SenderEmail));
                 message.To.Add(new MailboxAddress("", email));
                 message.Subject = subject;
 
                 var bodyBuilder = new BodyBuilder();
-                
-                // Sprawdź czy htmlMessage zawiera HTML
-                if (htmlMessage.Contains("<html>") || htmlMessage.Contains("<p>") || htmlMessage.Contains("<br"))
+
+                if (htmlMessage.Contains("<html>", StringComparison.OrdinalIgnoreCase) ||
+                    htmlMessage.Contains("<p>", StringComparison.OrdinalIgnoreCase) ||
+                    htmlMessage.Contains("<br", StringComparison.OrdinalIgnoreCase) ||
+                    htmlMessage.Contains("<h", StringComparison.OrdinalIgnoreCase) ||
+                    htmlMessage.Contains("<div", StringComparison.OrdinalIgnoreCase))
                 {
                     bodyBuilder.HtmlBody = htmlMessage;
+                    bodyBuilder.TextBody = HtmlToPlainText(htmlMessage);
                 }
                 else
                 {
                     bodyBuilder.TextBody = htmlMessage;
                 }
 
-                // Dołącz załącznik jeśli istnieje
                 if (!string.IsNullOrEmpty(attachmentPath) && File.Exists(attachmentPath))
                 {
                     bodyBuilder.Attachments.Add(attachmentPath);
@@ -66,12 +67,9 @@ namespace SportRental.Admin.Services.Email
                 message.Body = bodyBuilder.ToMessageBody();
 
                 using var client = new SmtpClient();
-                // Port 587 = STARTTLS, Port 465 = SSL
-                var secureOption = smtpSettings.Port == 587 
-                    ? MailKit.Security.SecureSocketOptions.StartTls 
-                    : (smtpSettings.UseSsl ? MailKit.Security.SecureSocketOptions.SslOnConnect : MailKit.Security.SecureSocketOptions.Auto);
+                var secureOption = ResolveSecureSocketOptions(smtpSettings);
                 await client.ConnectAsync(smtpSettings.Host, smtpSettings.Port, secureOption);
-                
+
                 await AuthenticateIfConfiguredAsync(client, smtpSettings);
 
                 await client.SendAsync(message);
@@ -88,7 +86,6 @@ namespace SportRental.Admin.Services.Email
 
         public async Task SendRentalContractAsync(string email, string customerName, byte[] contractPdf)
         {
-            // Walidacja parametrów
             if (string.IsNullOrWhiteSpace(email))
                 throw new ArgumentException("Email address cannot be null or empty.", nameof(email));
             if (string.IsNullOrWhiteSpace(customerName))
@@ -101,7 +98,7 @@ namespace SportRental.Admin.Services.Email
             try
             {
                 var smtpSettings = GetSmtpSettings();
-                
+
                 var message = new MimeMessage();
                 message.From.Add(new MailboxAddress(smtpSettings.SenderName, smtpSettings.SenderEmail));
                 message.To.Add(new MailboxAddress(customerName, email));
@@ -115,19 +112,15 @@ namespace SportRental.Admin.Services.Email
                     <br>
                     <p>Pozdrawiamy,<br>
                     Zespół SportRental</p>";
-
-                // Dołącz PDF jako załącznik
+                bodyBuilder.TextBody = HtmlToPlainText(bodyBuilder.HtmlBody);
                 bodyBuilder.Attachments.Add("umowa_najmu.pdf", contractPdf, ContentType.Parse("application/pdf"));
 
                 message.Body = bodyBuilder.ToMessageBody();
 
                 using var client = new SmtpClient();
-                // Port 587 = STARTTLS, Port 465 = SSL
-                var secureOption = smtpSettings.Port == 587 
-                    ? MailKit.Security.SecureSocketOptions.StartTls 
-                    : (smtpSettings.UseSsl ? MailKit.Security.SecureSocketOptions.SslOnConnect : MailKit.Security.SecureSocketOptions.Auto);
+                var secureOption = ResolveSecureSocketOptions(smtpSettings);
                 await client.ConnectAsync(smtpSettings.Host, smtpSettings.Port, secureOption);
-                
+
                 await AuthenticateIfConfiguredAsync(client, smtpSettings);
 
                 await client.SendAsync(message);
@@ -144,7 +137,6 @@ namespace SportRental.Admin.Services.Email
 
         public async Task SendReminderAsync(string email, string customerName, string reminderText)
         {
-            // Walidacja parametrów
             if (string.IsNullOrWhiteSpace(email))
                 throw new ArgumentException("Email address cannot be null or empty.", nameof(email));
             if (string.IsNullOrWhiteSpace(customerName))
@@ -200,6 +192,38 @@ namespace SportRental.Admin.Services.Email
             await SendEmailAsync(email, subject, htmlBody);
         }
 
+        private static MailKit.Security.SecureSocketOptions ResolveSecureSocketOptions(SmtpSettings smtpSettings)
+        {
+            if (!smtpSettings.UseSsl && IsLoopbackHost(smtpSettings.Host))
+            {
+                return MailKit.Security.SecureSocketOptions.None;
+            }
+
+            return smtpSettings.Port == 587
+                ? MailKit.Security.SecureSocketOptions.StartTls
+                : (smtpSettings.UseSsl ? MailKit.Security.SecureSocketOptions.SslOnConnect : MailKit.Security.SecureSocketOptions.Auto);
+        }
+
+        private static bool IsLoopbackHost(string? host) =>
+            string.Equals(host, "127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(host, "::1", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
+
+        private static string HtmlToPlainText(string html)
+        {
+            var withBreaks = Regex.Replace(
+                html,
+                @"<\s*(br|/p|/div|/h[1-6]|/li)\b[^>]*>",
+                "\n",
+                RegexOptions.IgnoreCase);
+            var stripped = Regex.Replace(withBreaks, @"<[^>]+>", string.Empty);
+            var decoded = WebUtility.HtmlDecode(stripped);
+            var lines = decoded
+                .Split('\n', StringSplitOptions.TrimEntries)
+                .Where(static l => l.Length > 0);
+            return string.Join("\n", lines);
+        }
+
         private static void EnsureValidEmail(string email)
         {
             if (!MailAddress.TryCreate(email, out _))
@@ -250,4 +274,3 @@ namespace SportRental.Admin.Services.Email
         }
     }
 }
-
