@@ -8,7 +8,7 @@
         <MudStack Spacing="3" data-testid="customer-stats-dialog">
             @if (_loading)
             {
-                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Ładowanie..." />
             }
             else if (_error is not null)
             {

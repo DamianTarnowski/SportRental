@@ -57,7 +57,7 @@
             <MudTabPanel Text="Wydanie" Icon="@Icons.Material.Filled.Output" BadgeData="@_toIssueCount" BadgeColor="Color.Warning">
                 @if (_toIssueRentals == null)
                 {
-                    <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+                    <MudProgressCircular Indeterminate="true" Size="Size.Small" aria-label="Ładowanie..." />
                 }
                 else if (!_toIssueRentals.Any())
                 {
@@ -112,7 +112,7 @@
             <MudTabPanel Text="Zwrot" Icon="@Icons.Material.Filled.Input" BadgeData="@_toReturnCount" BadgeColor="Color.Error">
                 @if (_toReturnRentals == null)
                 {
-                    <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+                    <MudProgressCircular Indeterminate="true" Size="Size.Small" aria-label="Ładowanie..." />
                 }
                 else if (!_toReturnRentals.Any())
                 {
@@ -165,7 +165,7 @@
             <MudTabPanel Text="Historia" Icon="@Icons.Material.Filled.History">
                 @if (_historyRentals == null)
                 {
-                    <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+                    <MudProgressCircular Indeterminate="true" Size="Size.Small" aria-label="Ładowanie..." />
                 }
                 else if (!_historyRentals.Any())
                 {
@@ -238,7 +238,7 @@ else
                 
                 @if (_toIssueRentals == null)
                 {
-                    <MudProgressCircular Indeterminate="true" />
+                    <MudProgressCircular Indeterminate="true" aria-label="Ładowanie..." />
                 }
                 else if (!_toIssueRentals.Any())
                 {
@@ -352,7 +352,7 @@ else
                 
                 @if (_toReturnRentals == null)
                 {
-                    <MudProgressCircular Indeterminate="true" />
+                    <MudProgressCircular Indeterminate="true" aria-label="Ładowanie..." />
                 }
                 else if (!_toReturnRentals.Any())
                 {
@@ -454,7 +454,7 @@ else
                 
                 @if (_historyRentals == null)
                 {
-                    <MudProgressCircular Indeterminate="true" />
+                    <MudProgressCircular Indeterminate="true" aria-label="Ładowanie..." />
                 }
                 else if (!_historyRentals.Any())
                 {

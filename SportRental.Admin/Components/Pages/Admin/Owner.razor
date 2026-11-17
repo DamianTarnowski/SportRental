@@ -184,6 +184,7 @@
                 <div data-testid="owner-primary-colorpicker">
                     <MudColorPicker Text="@primaryHex"
                                     TextChanged="@(v => primaryHex = BrandColorPalette.NormalizePickerText(v))"
+                                    ColorPickerView="ColorPickerView.Palette"
                                     ColorPickerMode="ColorPickerMode.HEX"
                                     ShowAlpha="false"
                                     Editable="true"
@@ -197,6 +198,7 @@
                 <div data-testid="owner-secondary-colorpicker">
                     <MudColorPicker Text="@secondaryHex"
                                     TextChanged="@(v => secondaryHex = BrandColorPalette.NormalizePickerText(v))"
+                                    ColorPickerView="ColorPickerView.Palette"
                                     ColorPickerMode="ColorPickerMode.HEX"
                                     ShowAlpha="false"
                                     Editable="true"

@@ -56,7 +56,7 @@
     <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 16px;">
         @if (_loading)
         {
-            <MudProgressLinear Indeterminate="true" />
+            <MudProgressLinear Indeterminate="true" aria-label="Ładowanie..." />
         }
         else if (FilteredRows.Count == 0)
         {

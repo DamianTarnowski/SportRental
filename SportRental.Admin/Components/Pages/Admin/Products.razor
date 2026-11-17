@@ -167,7 +167,7 @@ else
     @* ==================== DESKTOP UI ==================== *@
     <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
         <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
-            <MudStack Row="true" Class="mud-space-between">
+            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
                 <MudStack Row="true" Class="mud-align-center" Spacing="3">
                     <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Large" />
                     <div>
@@ -175,7 +175,7 @@ else
                         <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Zarządzaj sprzętem sportowym</MudText>
                     </div>
                 </MudStack>
-                <MudStack Row="true" Spacing="2">
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                     <MudButton Variant="Variant.Outlined" 
                                Color="Color.Inherit" 
                                StartIcon="@Icons.Material.Filled.ViewWeek"

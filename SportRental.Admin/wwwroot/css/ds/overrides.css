@@ -770,3 +770,39 @@ body:not(.mud-theme-dark):not([data-theme="dark"]) .mud-card.rental-card:not(.ov
     background: rgba(167, 139, 250, 0.18) !important;
     color: #DDD6FE !important;
 }
+
+/* Dark Mode WCAG 2.1 AA (>= 6.87:1) dla MudChip Variant.Text Color.Primary oraz aktywnych linków podmenu (/Account/Manage) */
+[data-theme="dark"] .mud-chip-text.mud-chip-color-primary,
+[data-theme="dark"] .mud-chip-text.mud-chip-color-primary .mud-chip-content,
+.mud-theme-dark .mud-chip-text.mud-chip-color-primary,
+.mud-theme-dark .mud-chip-text.mud-chip-color-primary .mud-chip-content {
+    color: #FF8A90 !important;
+}
+[data-theme="dark"] .mud-chip-text.mud-chip-color-primary,
+.mud-theme-dark .mud-chip-text.mud-chip-color-primary {
+    background-color: rgba(255, 138, 144, 0.14) !important;
+}
+[data-theme="dark"] .mud-navmenu:not(.rs-nav-drawer .mud-navmenu) .mud-nav-link.active,
+[data-theme="dark"] .mud-navmenu:not(.rs-nav-drawer .mud-navmenu) .mud-nav-link.active .mud-nav-link-text,
+[data-theme="dark"] .mud-navmenu:not(.rs-nav-drawer .mud-navmenu) .mud-nav-link.active .mud-nav-link-icon,
+.mud-theme-dark .mud-navmenu:not(.rs-nav-drawer .mud-navmenu) .mud-nav-link.active,
+.mud-theme-dark .mud-navmenu:not(.rs-nav-drawer .mud-navmenu) .mud-nav-link.active .mud-nav-link-text,
+.mud-theme-dark .mud-navmenu:not(.rs-nav-drawer .mud-navmenu) .mud-nav-link.active .mud-nav-link-icon {
+    color: #FF8A90 !important;
+}
+
+/* Snackbar WCAG 2.1 AA (>= 7.2:1) bez półprzezroczystości obniżającej kontrast w trakcie animacji */
+.mud-snackbar {
+    opacity: 1 !important;
+    color: #FFFFFF !important;
+}
+.mud-snackbar .mud-snackbar-content-message,
+.mud-snackbar .mud-snackbar-icon,
+.mud-snackbar .mud-icon-button {
+    color: #FFFFFF !important;
+}
+.mud-snackbar.mud-alert-filled-success { background-color: #065F46 !important; }
+.mud-snackbar.mud-alert-filled-error { background-color: #991B1B !important; }
+.mud-snackbar.mud-alert-filled-warning { background-color: #92400E !important; }
+.mud-snackbar.mud-alert-filled-info { background-color: #1E40AF !important; }
+.mud-snackbar.mud-alert-filled-normal { background-color: #1B2350 !important; }

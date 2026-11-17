@@ -1,5 +1,5 @@
 @page "/reviews/opt-out"
-@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+@rendermode InteractiveAuto
 @using MudBlazor
 @inject HttpClient Http
 
@@ -7,10 +7,10 @@
 <ClientMudProviders />
 
 <MudContainer MaxWidth="MaxWidth.Small" Class="mt-8">
-    <MudPaper Class="pa-6 text-center rounded-xl" Elevation="0" Outlined="true">
+    <MudPaper Class="pa-4 pa-sm-6 text-center rounded-xl" Elevation="0" Outlined="true">
         @if (_isLoading)
         {
-            <MudProgressCircular Indeterminate="true" Size="Size.Large" Class="mb-3" />
+            <MudProgressCircular Indeterminate="true" Size="Size.Large" Class="mb-3" aria-label="Przetwarzanie rezygnacji..." />
             <MudText Typo="Typo.body1">Przetwarzanie...</MudText>
         }
         else if (_success)
@@ -49,11 +49,18 @@
     private bool _isLoading = true;
     private bool _success;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnParametersSet()
     {
         if (string.IsNullOrWhiteSpace(Token))
         {
             _isLoading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || string.IsNullOrWhiteSpace(Token))
+        {
             return;
         }
 
@@ -69,6 +76,7 @@
         finally
         {
             _isLoading = false;
+            StateHasChanged();
         }
     }
 }
