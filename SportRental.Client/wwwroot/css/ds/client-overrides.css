@@ -1737,3 +1737,71 @@ body.mud-theme-dark {
 .mud-theme-dark .mud-button-text.mud-button-text-primary {
     color: #FF8A90 !important;
 }
+
+/* Dark Mode WCAG 2.1 AA dla /checkout/success, /select-tenant i /contact */
+[data-theme="dark"] .success-container,
+.mud-theme-dark .success-container {
+    background: #0F1530 !important;
+}
+[data-theme="dark"] .success-card h2,
+[data-theme="dark"] .success-order-summary strong,
+[data-theme="dark"] .success-rental-group h2,
+[data-theme="dark"] .contact-card .text-gray-900,
+.mud-theme-dark .success-card h2,
+.mud-theme-dark .success-order-summary strong,
+.mud-theme-dark .success-rental-group h2,
+.mud-theme-dark .contact-card .text-gray-900 {
+    color: #FFFFFF !important;
+}
+[data-theme="dark"] .success-subtitle,
+[data-theme="dark"] .success-card .text-gray-500,
+[data-theme="dark"] .select-tenant-state-card p,
+[data-theme="dark"] .select-tenant-state-card .text-gray-700,
+[data-theme="dark"] .contact-card .text-gray-500,
+[data-theme="dark"] .contact-card .text-gray-600,
+[data-theme="dark"] .contact-card .text-gray-700,
+.mud-theme-dark .success-subtitle,
+.mud-theme-dark .success-card .text-gray-500,
+.mud-theme-dark .select-tenant-state-card p,
+.mud-theme-dark .select-tenant-state-card .text-gray-700,
+.mud-theme-dark .contact-card .text-gray-500,
+.mud-theme-dark .contact-card .text-gray-600,
+.mud-theme-dark .contact-card .text-gray-700 {
+    color: #CBD5E1 !important;
+}
+[data-theme="dark"] .success-order-summary > div,
+[data-theme="dark"] .success-rental-group,
+[data-theme="dark"] .success-rental-group > header,
+[data-theme="dark"] .success-rental-amounts,
+[data-theme="dark"] .contact-empty-hint,
+.mud-theme-dark .success-order-summary > div,
+.mud-theme-dark .success-rental-group,
+.mud-theme-dark .success-rental-group > header,
+.mud-theme-dark .success-rental-amounts,
+.mud-theme-dark .contact-empty-hint {
+    background: #141B3D !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    color: #CBD5E1 !important;
+}
+[data-theme="dark"] .success-rental-sequence,
+.mud-theme-dark .success-rental-sequence {
+    color: #FF8A90 !important;
+}
+[data-theme="dark"] .success-rental-period,
+[data-theme="dark"] .success-rental-products > div,
+.mud-theme-dark .success-rental-period,
+.mud-theme-dark .success-rental-products > div {
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    color: #E2E8F0 !important;
+}
+[data-theme="dark"] .contact-input,
+.mud-theme-dark .contact-input {
+    background: rgba(255, 255, 255, 0.06) !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+    color: #F8FAFC !important;
+}
+[data-theme="dark"] .contact-input option,
+.mud-theme-dark .contact-input option {
+    background: #1B2350;
+    color: #F8FAFC;
+}

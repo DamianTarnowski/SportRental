@@ -3534,12 +3534,13 @@ html.dark .checkout-promo-feedback,
     }
 
     .success-title {
-    font-family: var(--font-sans);
-    font-size: 2.5rem;
-    font-weight: 700;
-    color: #1B2350;
-    margin-bottom: 1rem;
-}
+        font-family: var(--font-sans);
+        font-size: clamp(1.45rem, 6vw, 2.25rem);
+        font-weight: 700;
+        color: #1B2350;
+        margin-bottom: 1rem;
+        overflow-wrap: anywhere;
+    }
 
     .success-order-summary {
         grid-template-columns: 1fr;
