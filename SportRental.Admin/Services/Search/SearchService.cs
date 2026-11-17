@@ -41,24 +41,46 @@ public class SearchService
             return new List<SearchHit>();
 
         var trimmed = query.Trim();
-        var pattern = $"%{trimmed}%";
+        var escaped = EscapeLikePattern(trimmed);
+        var pattern = $"%{escaped}%";
         var terms = PolishNames.Terms(trimmed);
         var prefilter = PolishNames.Prefilter(terms);
         var prefilterPattern = !string.IsNullOrWhiteSpace(prefilter) && prefilter.All(static c => c < 128)
-            ? $"%{prefilter}%"
+            ? $"%{EscapeLikePattern(prefilter)}%"
             : null;
         var phoneKey = PolishNames.PhoneKey(trimmed);
 
-        // 1. Klienci — dopasowanie ILIKE + fleksja polska (np. „Marka Kaczmarka”, „Oli”) + 9-cyfrowy klucz telefonu
+        // 1. Klienci — dopasowanie ILIKE (z eskejpowaniem %, _, \) + fleksja polska + osobna ścieżka 9-cyfrowego klucza telefonu
         var customerRows = await db.Customers.AsNoTracking()
-            .Where(c => EF.Functions.ILike(c.FullName, pattern)
-                || (prefilterPattern != null && EF.Functions.ILike(c.FullName, prefilterPattern))
-                || (c.Email != null && EF.Functions.ILike(c.Email, pattern))
-                || (c.PhoneNumber != null && (EF.Functions.ILike(c.PhoneNumber, pattern) || phoneKey.Length >= 6)))
+            .Where(c => EF.Functions.ILike(c.FullName, pattern, "\\")
+                || (prefilterPattern != null && EF.Functions.ILike(c.FullName, prefilterPattern, "\\"))
+                || (c.Email != null && EF.Functions.ILike(c.Email, pattern, "\\"))
+                || (c.PhoneNumber != null && EF.Functions.ILike(c.PhoneNumber, pattern, "\\")))
             .OrderBy(c => c.FullName)
             .Take(Math.Max(max * 12, 80))
             .Select(c => new { c.Id, c.FullName, c.Email, c.PhoneNumber })
             .ToListAsync(ct);
+
+        if (phoneKey.Length >= 6)
+        {
+            var tail3 = phoneKey[^3..];
+            var phoneRows = await db.Customers.AsNoTracking()
+                .Where(c => c.PhoneNumber != null)
+                .OrderBy(c => c.PhoneNumber!.Contains(tail3) ? 0 : 1)
+                .ThenBy(c => c.FullName)
+                .Take(250)
+                .Select(c => new { c.Id, c.FullName, c.Email, c.PhoneNumber })
+                .ToListAsync(ct);
+
+            var existingIds = customerRows.Select(c => c.Id).ToHashSet();
+            foreach (var row in phoneRows)
+            {
+                if (existingIds.Add(row.Id))
+                {
+                    customerRows.Add(row);
+                }
+            }
+        }
 
         if (customerRows.Count == 0 && terms.Count > 0)
         {
@@ -87,10 +109,10 @@ public class SearchService
         // 2. Produkty — nazwa, SKU, kategoria + polska fleksja (np. „rowerów górskich” -> „Rower górski”)
         var productRows = await db.Products.AsNoTracking()
             .Where(p => !p.IsDeleted
-                && (EF.Functions.ILike(p.Name, pattern)
-                    || (prefilterPattern != null && EF.Functions.ILike(p.Name, prefilterPattern))
-                    || EF.Functions.ILike(p.Sku, pattern)
-                    || (p.Category != null && EF.Functions.ILike(p.Category, pattern))))
+                && (EF.Functions.ILike(p.Name, pattern, "\\")
+                    || (prefilterPattern != null && EF.Functions.ILike(p.Name, prefilterPattern, "\\"))
+                    || EF.Functions.ILike(p.Sku, pattern, "\\")
+                    || (p.Category != null && EF.Functions.ILike(p.Category, pattern, "\\"))))
             .OrderBy(p => p.Name)
             .Take(Math.Max(max * 8, 60))
             .Select(p => new { p.Id, p.Name, p.Sku, p.Category })
@@ -118,8 +140,8 @@ public class SearchService
 
         var rentalRows = await db.Rentals.AsNoTracking()
             .Include(r => r.Customer)
-            .Where(r => EF.Functions.ILike(r.Id.ToString(), pattern)
-                || (r.Customer != null && EF.Functions.ILike(r.Customer.FullName, pattern))
+            .Where(r => EF.Functions.ILike(r.Id.ToString(), pattern, "\\")
+                || (r.Customer != null && EF.Functions.ILike(r.Customer.FullName, pattern, "\\"))
                 || (matchedCustomerIds.Count > 0 && matchedCustomerIds.Contains(r.CustomerId)))
             .OrderByDescending(r => r.CreatedAtUtc)
             .Take(max)
@@ -140,4 +162,10 @@ public class SearchService
 
         return customers.Concat(products).Concat(rentals).Take(max * 2).ToList();
     }
+
+    internal static string EscapeLikePattern(string input) =>
+        input
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 }

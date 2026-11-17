@@ -3,8 +3,12 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
+using SportRental.Admin.Services.Demo;
+using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Tenancy;
 using Ziarno;
 using Ziarno.Budgets;
@@ -30,6 +34,17 @@ public interface IProductAiAssistant
         IReadOnlyList<(byte[] Data, string ContentType)> images,
         string? userHint = null,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Zwraca propozycję wypełnienia formularza produktu z jawnym podmiotem rozliczeniowym (np. z obwodu Blazor Server).
+    /// </summary>
+    Task<ProductSuggestion> GenerateFromImagesAsync(
+        IReadOnlyList<(byte[] Data, string ContentType)> images,
+        string? userHint,
+        Guid? callerTenantId,
+        string? callerUserId,
+        CancellationToken ct = default) =>
+        GenerateFromImagesAsync(images, userHint, ct);
 }
 
 public record ProductSuggestion(
@@ -104,19 +119,28 @@ public class ProductAiAssistant : IProductAiAssistant
     private readonly ILogger<ProductAiAssistant> _logger;
     private readonly ITenantProvider? _tenantProvider;
     private readonly IHttpContextAccessor? _httpContextAccessor;
+    private readonly IDemoGuard? _demoGuard;
+    private readonly IDbContextFactory<ApplicationDbContext>? _dbFactory;
+    private readonly AuthenticationStateProvider? _authStateProvider;
 
     public ProductAiAssistant(
         IZiarno ziarno,
         ZiarnoAiAvailability availability,
         ILogger<ProductAiAssistant> logger,
         ITenantProvider? tenantProvider = null,
-        IHttpContextAccessor? httpContextAccessor = null)
+        IHttpContextAccessor? httpContextAccessor = null,
+        IDemoGuard? demoGuard = null,
+        IDbContextFactory<ApplicationDbContext>? dbFactory = null,
+        AuthenticationStateProvider? authStateProvider = null)
     {
         _ziarno = ziarno;
         _availability = availability;
         _logger = logger;
         _tenantProvider = tenantProvider;
         _httpContextAccessor = httpContextAccessor;
+        _demoGuard = demoGuard;
+        _dbFactory = dbFactory;
+        _authStateProvider = authStateProvider;
     }
 
     public static List<AiChatMessage> BuildMessages(
@@ -215,18 +239,35 @@ public class ProductAiAssistant : IProductAiAssistant
         }
     }
 
-    public async Task<ProductSuggestion> GenerateFromImagesAsync(
+    public Task<ProductSuggestion> GenerateFromImagesAsync(
         IReadOnlyList<(byte[] Data, string ContentType)> images,
         string? userHint = null,
+        CancellationToken ct = default) =>
+        GenerateFromImagesAsync(images, userHint, callerTenantId: null, callerUserId: null, ct);
+
+    public async Task<ProductSuggestion> GenerateFromImagesAsync(
+        IReadOnlyList<(byte[] Data, string ContentType)> images,
+        string? userHint,
+        Guid? callerTenantId,
+        string? callerUserId,
         CancellationToken ct = default)
     {
         if (images.Count == 0)
             throw new ArgumentException("Co najmniej jedno zdjęcie wymagane.", nameof(images));
 
+        var resolvedSubject = LlmBudget.Subject ?? await TryResolveAmbientSubjectAsync(callerTenantId, callerUserId).ConfigureAwait(false);
+        var effectiveTenantId = callerTenantId is { } explicitTid && explicitTid != Guid.Empty
+            ? explicitTid
+            : (Guid.TryParse(resolvedSubject?.Tenant, out var parsedTid) ? parsedTid : (Guid?)null);
+
+        if (await IsDemoTenantFailClosedAsync(effectiveTenantId, ct).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("Tryb demo: automatyczna analiza zdjęć AI jest wyłączona w piaskownicy demonstracyjnej.");
+        }
+
         if (!_availability.IsConfigured)
             throw new InvalidOperationException("Asystent AI nie jest skonfigurowany dla tego środowiska.");
 
-        var resolvedSubject = LlmBudget.Subject ?? TryResolveAmbientSubject();
         using var budgetScope = LlmBudget.Subject is null && resolvedSubject is not null
             ? LlmBudget.For(resolvedSubject)
             : null;
@@ -322,15 +363,89 @@ public class ProductAiAssistant : IProductAiAssistant
             ? null
             : value.Trim();
 
-    private BudgetSubject? TryResolveAmbientSubject()
+    private async Task<bool> IsDemoTenantFailClosedAsync(Guid? tenantId, CancellationToken ct)
     {
-        var tenantId = _tenantProvider?.GetCurrentTenantId();
+        if (_demoGuard is not null)
+        {
+            try
+            {
+                if (await _demoGuard.IsCurrentTenantDemoAsync().ConfigureAwait(false))
+                    return true;
+            }
+            catch
+            {
+                // Kontynuujemy weryfikację po ID tenanta w bazie poniżej.
+            }
+        }
+
+        if (_dbFactory is not null && tenantId is { } tid && tid != Guid.Empty)
+        {
+            try
+            {
+                await using var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+                var isDemo = await db.Tenants
+                    .AsNoTracking()
+                    .IgnoreQueryFilters()
+                    .Where(t => t.Id == tid)
+                    .Select(t => (bool?)t.IsDemo)
+                    .FirstOrDefaultAsync(ct)
+                    .ConfigureAwait(false);
+                if (isDemo == true)
+                    return true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "ProductAi: nie udało się zweryfikować flagi IsDemo dla tenanta {TenantId} — blokada fail-closed", tid);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private async Task<BudgetSubject?> TryResolveAmbientSubjectAsync(Guid? callerTenantId, string? callerUserId)
+    {
+        var tenantId = callerTenantId is { } explicitTid && explicitTid != Guid.Empty
+            ? explicitTid
+            : _tenantProvider?.GetCurrentTenantId();
+        var userId = !string.IsNullOrWhiteSpace(callerUserId)
+            ? callerUserId
+            : _httpContextAccessor?.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if ((tenantId is null || tenantId == Guid.Empty || string.IsNullOrWhiteSpace(userId)) && _authStateProvider is not null)
+        {
+            try
+            {
+#pragma warning disable BL0013
+                var authState = await _authStateProvider.GetAuthenticationStateAsync().ConfigureAwait(false);
+#pragma warning restore BL0013
+                var principal = authState.User;
+                if (principal?.Identity?.IsAuthenticated == true)
+                {
+                    if (string.IsNullOrWhiteSpace(userId))
+                    {
+                        userId = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                    }
+
+                    if ((tenantId is null || tenantId == Guid.Empty) &&
+                        Guid.TryParse(principal.FindFirst("tenant-id")?.Value, out var claimTid) &&
+                        claimTid != Guid.Empty)
+                    {
+                        tenantId = claimTid;
+                    }
+                }
+            }
+            catch
+            {
+                // Brak aktywnego kontekstu uwierzytelniania (np. wywołanie z testu jednostkowego).
+            }
+        }
+
         if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
         {
             return null;
         }
 
-        var userId = _httpContextAccessor?.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         return new BudgetSubject(tenantId.Value.ToString("D"), userId);
     }
 }

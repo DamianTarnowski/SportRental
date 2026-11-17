@@ -7,6 +7,7 @@
 @using Ziarno.Assistant
 @using Ziarno.Blazor
 @using Ziarno.Budgets
+@using Ziarno.Tools
 @implements IAsyncDisposable
 
 @inject NavigationManager Nav
@@ -14,6 +15,7 @@
 @inject FloatingChatService ChatService
 @inject OpenAiChatService OpenAi
 @inject ChatToolHandler ToolHandler
+@inject IInjectionGuard InjectionGuard
 @inject FeedbackService Feedback
 @inject ChatPersistenceService ChatPersistence
 @inject ChatSettingsService SettingsService
@@ -408,7 +410,7 @@
             }
 
             var currentPage = PageContext.CurrentRoute;
-            var screenContext = await AssistantContextText.RenderAsync(PageContext.BuildServerSnapshot(), guard: null);
+            var screenContext = await AssistantContextText.RenderAsync(PageContext.BuildServerSnapshot(), guard: InjectionGuard);
 
             if (_conversationId == Guid.Empty)
                 _conversationId = await ChatPersistence.GetOrCreateConversationAsync(

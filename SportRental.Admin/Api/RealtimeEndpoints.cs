@@ -9,8 +9,10 @@ using SportRental.Admin.Services.Ai;
 using SportRental.Admin.Services.Chat;
 using SportRental.Infrastructure.Data;
 using Ziarno;
+using Ziarno.Assistant;
 using Ziarno.Blazor;
 using Ziarno.Budgets;
+using Ziarno.Tools;
 
 namespace SportRental.Admin.Api;
 
@@ -23,6 +25,9 @@ public static class RealtimeEndpoints
 {
     private const string ApiAuthSchemes = $"{JwtBearerDefaults.AuthenticationScheme},Identity.Application";
     private const string StaffRoles = "Owner,Employee,SuperAdmin";
+    private const decimal EstimatedVoiceSessionUsd = 0.05m;
+
+    public sealed record RealtimeSessionRequest(string? CurrentPage = null);
 
     public static void MapRealtimeEndpoints(this IEndpointRouteBuilder app)
     {
@@ -31,9 +36,11 @@ public static class RealtimeEndpoints
             .RequireRateLimiting("ai");
 
         rt.MapPost("/session", [Authorize(AuthenticationSchemes = ApiAuthSchemes, Roles = StaffRoles)] async (
+            HttpRequest request,
             IZiarno ziarno,
             ZiarnoAiAvailability availability,
             SportRentalZiarnoStoreHolder ziarnoStore,
+            IInjectionGuard injectionGuard,
             KombajnErrorReporter errorReporter,
             IDbContextFactory<ApplicationDbContext> dbFactory,
             IConfiguration config,
@@ -54,13 +61,33 @@ public static class RealtimeEndpoints
             if (await IsDemoTenantAsync(dbFactory, tenantId, ct))
                 return Results.Problem("Sesje głosowe AI są wyłączone w piaskownicy demonstracyjnej.", statusCode: StatusCodes.Status403Forbidden);
 
+            string? requestedPage = request.Headers["X-Current-Page"].FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(requestedPage) && request.ContentLength is > 0 and <= 4096)
+            {
+                try
+                {
+                    var bodyReq = await request.ReadFromJsonAsync<RealtimeSessionRequest>(cancellationToken: ct);
+                    requestedPage = bodyReq?.CurrentPage;
+                }
+                catch
+                {
+                    // Puste lub nieistotne ciało żądania — używamy bezpiecznego fallbacku /admin.
+                }
+            }
+
+            using var pageCtx = new ZiarnoPageContextService();
+            pageCtx.SetRoute(string.IsNullOrWhiteSpace(requestedPage) ? "/admin" : requestedPage);
+            var safeRoute = pageCtx.CurrentRoute;
+            var screenContext = await AssistantContextText.RenderAsync(pageCtx.BuildServerSnapshot(), guard: injectionGuard, cancellationToken: ct);
+
             var deployment = SportRentalZiarnoConfiguration.NormalizeRealtimeDeployment(config["OpenAI:RealtimeDeployment"]);
             var taskName = SportRentalZiarnoConfiguration.RealtimeTask(deployment);
             var instructions = SystemPromptBuilder.Build(
                 userEmail: email,
                 userRole: role,
-                currentPage: "/admin",
-                chatHistory: null);
+                currentPage: safeRoute,
+                chatHistory: null,
+                screenContext: screenContext);
 
             var subject = new BudgetSubject(tenantId.ToString("D"), userId);
             using var budgetScope = LlmBudget.For(subject);
@@ -68,9 +95,9 @@ public static class RealtimeEndpoints
 
             try
             {
-                // Weryfikacja budżetu wypożyczalni przed otwarciem sesji WebRTC (rezerwacja minimalna 0 USD blokuje wyczerpany limit).
+                // Weryfikacja minimalnego zapasu budżetu wypożyczalni ($0.05 USD na sesję głosową WebRTC) przed wystawieniem klucza klienta.
                 var probeReservation = await ziarnoStore.ActiveBudget.ReserveAsync(
-                    new BudgetRequest(subject, taskName, deployment, 0m, "USD"),
+                    new BudgetRequest(subject, taskName, deployment, EstimatedVoiceSessionUsd, "USD"),
                     ct);
                 await ziarnoStore.ActiveBudget.SettleAsync(probeReservation, 0m, CancellationToken.None);
 

@@ -126,6 +126,33 @@ public sealed class SmtpEmailSenderTests
             .Should().ThrowAsync<ArgumentException>();
     }
 
+    [Fact]
+    public void HtmlToPlainText_PreservesAnchorHrefsAndStripsStyleAndScriptBlocks()
+    {
+        const string html = """
+            <html>
+            <head>
+                <style>.btn { color: #C83645; font-weight: 700; }</style>
+                <script>window.alert('ignore');</script>
+            </head>
+            <body>
+                <h2>Potwierdzenie rezerwacji</h2>
+                <p>Kliknij <a href="https://rentspot.test/confirm/tok-123">Potwierdź umowę</a> aby zaakceptować warunki.</p>
+                <p>Bezpośredni adres: <a href="https://rentspot.test/guest-access">https://rentspot.test/guest-access</a></p>
+            </body>
+            </html>
+            """;
+
+        var plain = SmtpEmailSender.HtmlToPlainText(html);
+
+        plain.Should().NotContain(".btn");
+        plain.Should().NotContain("window.alert");
+        plain.Should().Contain("Potwierdzenie rezerwacji");
+        plain.Should().Contain("Potwierdź umowę (https://rentspot.test/confirm/tok-123)");
+        plain.Should().Contain("Bezpośredni adres: https://rentspot.test/guest-access");
+        plain.Should().NotContain("https://rentspot.test/guest-access (https://rentspot.test/guest-access)");
+    }
+
     private static SmtpEmailSender CreateSender(int port)
     {
         var config = new ConfigurationBuilder()

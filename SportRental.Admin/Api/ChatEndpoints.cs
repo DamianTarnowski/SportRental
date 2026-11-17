@@ -11,6 +11,7 @@ using Ziarno;
 using Ziarno.Assistant;
 using Ziarno.Blazor;
 using Ziarno.Budgets;
+using Ziarno.Tools;
 
 namespace SportRental.Admin.Api;
 
@@ -33,6 +34,7 @@ public static class ChatEndpoints
             FloatingChatService session,
             OpenAiChatService openAi,
             ChatToolHandler toolHandler,
+            IInjectionGuard injectionGuard,
             IDbContextFactory<ApplicationDbContext> dbFactory,
             KombajnErrorReporter errorReporter,
             ILogger<OpenAiChatService> logger,
@@ -72,7 +74,7 @@ public static class ChatEndpoints
             }
 
             var safeRoute = pageCtx.CurrentRoute;
-            var screenContext = await AssistantContextText.RenderAsync(pageCtx.BuildServerSnapshot(), guard: null, cancellationToken: ct);
+            var screenContext = await AssistantContextText.RenderAsync(pageCtx.BuildServerSnapshot(), guard: injectionGuard, cancellationToken: ct);
 
             // Dolewamy user message do session history (in-memory per scope) — Blazor Server scoped
             // kontekst ma TĘ SAMĄ instancję FloatingChatService dla całej sesji circuit.

@@ -141,7 +141,11 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
                 new XElement(ns + "P_18A", "2"),
                 new XElement(ns + "Zwolnienie",
                     vatCode == "zw"
-                        ? new XElement(ns + "P_19", "1")
+                        ? new object[]
+                        {
+                            new XElement(ns + "P_19", "1"),
+                            new XElement(ns + "P_19A", "Zwolnienie ze względu na nieprzekroczenie limitu wartości sprzedaży (art. 113 ust. 1 i 9 ustawy o VAT)")
+                        }
                         : new XElement(ns + "P_19N", "1")),
                 new XElement(ns + "NoweSrodkiTransportu",
                     new XElement(ns + "P_22N", "1")),
@@ -347,17 +351,21 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
             }
 
             var unitGross = Math.Round(lineGross / qty, 2, MidpointRounding.AwayFromZero);
+            var exactUnitReconciles = unitGross * qty == lineGross;
+            var baseTitle = !string.IsNullOrWhiteSpace(item.Product?.Name)
+                ? $"Najem: {item.Product.Name}"
+                : "Usługa wypożyczenia sprzętu sportowego";
             var itemName = SanitizeXmlText(
-                !string.IsNullOrWhiteSpace(item.Product?.Name)
-                    ? $"Najem: {item.Product.Name}"
-                    : "Usługa wypożyczenia sprzętu sportowego");
+                !exactUnitReconciles && qty > 1
+                    ? $"{baseTitle} ({qty.ToString(CultureInfo.InvariantCulture)} szt.)"
+                    : baseTitle);
 
             lines.Add(new XElement(ns + "FaWiersz",
                 new XElement(ns + "NrWierszaFa", (idx + 1).ToString(CultureInfo.InvariantCulture)),
                 new XElement(ns + "P_7", itemName),
-                new XElement(ns + "P_8A", "szt."),
-                new XElement(ns + "P_8B", qty.ToString(CultureInfo.InvariantCulture)),
-                new XElement(ns + "P_9B", FmtMoney(unitGross)),
+                new XElement(ns + "P_8A", exactUnitReconciles ? "szt." : "usł."),
+                new XElement(ns + "P_8B", exactUnitReconciles ? qty.ToString(CultureInfo.InvariantCulture) : "1"),
+                new XElement(ns + "P_9B", FmtMoney(exactUnitReconciles ? unitGross : lineGross)),
                 new XElement(ns + "P_11", FmtMoney(lineNet)),
                 new XElement(ns + "P_11Vat", FmtMoney(lineVat)),
                 new XElement(ns + "P_12", vatCode)));

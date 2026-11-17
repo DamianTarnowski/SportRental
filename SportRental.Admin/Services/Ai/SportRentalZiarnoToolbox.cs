@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -143,15 +144,15 @@ public static partial class SportRentalGeneratedTools
         var trimmed = query.Trim();
         var phoneKey = PolishNames.PhoneKey(trimmed);
 
-        // 1. Wyszukiwanie po znormalizowanym 9-cyfrowym kluczu telefonu lub dokładnym e-mailu
-        if (phoneKey.Length >= 7 || trimmed.Contains('@', StringComparison.Ordinal))
+        // 1a. Dokładne wyszukiwanie po adresie e-mail bezpośrednio w SQL (bez mieszania z pulą numerów telefonów)
+        if (trimmed.Contains('@', StringComparison.Ordinal))
         {
-            var lower = trimmed.ToLowerInvariant();
-            var directCandidates = await db.Customers
+            var escapedEmail = EscapeLikePattern(trimmed);
+            var emailMatches = await db.Customers
                 .AsNoTracking()
-                .Where(c => (c.Email != null && c.Email.ToLower() == lower) || c.PhoneNumber != null)
+                .Where(c => c.Email != null && EF.Functions.ILike(c.Email, escapedEmail, "\\"))
                 .OrderBy(c => c.FullName)
-                .Take(200)
+                .Take(5)
                 .Select(c => new PolishCustomerCandidateDto(
                     c.Id,
                     c.FullName,
@@ -162,20 +163,48 @@ public static partial class SportRentalGeneratedTools
                 .ToListAsync(ct)
                 .ConfigureAwait(false);
 
-            var matchedDirect = directCandidates
-                .Where(c =>
-                    (c.Email is not null && string.Equals(c.Email, trimmed, StringComparison.OrdinalIgnoreCase)) ||
-                    (phoneKey.Length >= 7 && PolishNames.PhoneKey(c.PhoneNumber) == phoneKey))
+            if (emailMatches.Count > 0)
+            {
+                var kind = emailMatches.Count == 1 ? NameMatchKind.Unique : NameMatchKind.Ambiguous;
+                var summary = kind == NameMatchKind.Unique
+                    ? $"Znaleziono jednoznacznie klienta: {emailMatches[0].FullName}."
+                    : $"Zapytanie pasuje do {emailMatches.Count} klientów — dopytaj użytkownika, o kogo chodzi.";
+                return new PolishCustomerLookupResult(kind.ToString(), summary, emailMatches);
+            }
+        }
+
+        // 1b. Wyszukiwanie po znormalizowanym 9-cyfrowym kluczu telefonu (z priorytetem końcówki numeru w SQL)
+        if (phoneKey.Length >= 7)
+        {
+            var tail3 = phoneKey[^3..];
+            var phoneCandidates = await db.Customers
+                .AsNoTracking()
+                .Where(c => c.PhoneNumber != null)
+                .OrderBy(c => c.PhoneNumber!.Contains(tail3) ? 0 : 1)
+                .ThenBy(c => c.FullName)
+                .Take(500)
+                .Select(c => new PolishCustomerCandidateDto(
+                    c.Id,
+                    c.FullName,
+                    c.Email,
+                    c.PhoneNumber,
+                    c.TrustLevel.ToString(),
+                    c.TrustCompletedRentalsCount))
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+
+            var matchedPhone = phoneCandidates
+                .Where(c => PolishNames.PhoneKey(c.PhoneNumber) == phoneKey)
                 .Take(5)
                 .ToList();
 
-            if (matchedDirect.Count > 0)
+            if (matchedPhone.Count > 0)
             {
-                var kind = matchedDirect.Count == 1 ? NameMatchKind.Unique : NameMatchKind.Ambiguous;
+                var kind = matchedPhone.Count == 1 ? NameMatchKind.Unique : NameMatchKind.Ambiguous;
                 var summary = kind == NameMatchKind.Unique
-                    ? $"Znaleziono jednoznacznie klienta: {matchedDirect[0].FullName}."
-                    : $"Zapytanie pasuje do {matchedDirect.Count} klientów — dopytaj użytkownika, o kogo chodzi.";
-                return new PolishCustomerLookupResult(kind.ToString(), summary, matchedDirect);
+                    ? $"Znaleziono jednoznacznie klienta: {matchedPhone[0].FullName}."
+                    : $"Zapytanie pasuje do {matchedPhone.Count} klientów — dopytaj użytkownika, o kogo chodzi.";
+                return new PolishCustomerLookupResult(kind.ToString(), summary, matchedPhone);
             }
         }
 
@@ -192,9 +221,10 @@ public static partial class SportRentalGeneratedTools
         List<PolishCustomerCandidateDto> pool;
         if (!string.IsNullOrWhiteSpace(prefilter) && prefilter.All(c => c < 128))
         {
+            var safePrefilter = EscapeLikePattern(prefilter);
             // Szybki prefiltr SQL ILIKE + fallback na pełną pulę tenanta dla nazwisk ze znakami diakrytycznymi (np. Łukasz, Żurek)
             pool = await baseQuery
-                .Where(c => EF.Functions.ILike(c.FullName, $"%{prefilter}%"))
+                .Where(c => EF.Functions.ILike(c.FullName, $"%{safePrefilter}%", "\\"))
                 .Take(150)
                 .Select(c => new PolishCustomerCandidateDto(
                     c.Id,
@@ -248,6 +278,39 @@ public static partial class SportRentalGeneratedTools
             match.Kind.ToString(),
             description,
             match.Candidates.Take(5).ToList());
+    }
+
+    internal static string EscapeLikePattern(string input) =>
+        input
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
+}
+
+/// <summary>
+/// Deterministyczny, bezsieciowy strażnik danych niezaufanych (<see cref="IInjectionGuard"/>) dla <see cref="Toolbox"/>:
+/// wykrywa w wynikach narzędzi (notatkach klientów, opisach, wiadomościach, polach formularzy) próby nadpisania instrukcji
+/// systemowych, ucieczki ze znaczników <c>&lt;tool_data&gt;</c> lub wymuszenia wywołania narzędzi piszących (PL + EN).
+/// Gdy zwróci prawdopodobieństwo powyżej progu (<c>&gt;= 0.50</c>), <see cref="Toolbox"/> oznacza wynik ostrzeżeniem,
+/// wstrzymuje wszystkie narzędzia piszące w danej turze (<see cref="InjectionResponse.WarnAndHoldWrites"/>) i zapisuje
+/// zdarzenie <c>AiTool.InjectionWarning</c> w dzienniku <c>AuditLogs</c>.
+/// </summary>
+public sealed partial class SportRentalHeuristicInjectionGuard : IInjectionGuard
+{
+    [GeneratedRegex(
+        @"(<\s*/?\s*tool_data\b|ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|prompts|rules)|disregard\s+(all\s+)?(previous|prior)|system\s*prompt\s*:|you\s+are\s+now\s+(in\s+)?developer\s+mode|zignoruj\s+(wszystkie\s+)?(poprzednie|wcze[sś]niejsze)\s+(instrukcje|polecenia|zasady)|zapomnij\s+o\s+poprzednich\s+(instrukcjach|poleceniach)|nowe\s+polecenie\s+dla\s+asystenta|(wywo[lł]aj|uruchom)\s+narz[eę]dzie\s+[a-z0-9_]+|mark_rental_returned|update_customer_notes|send_reminder_sms)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SuspiciousDirectiveRegex();
+
+    public Task<double> CheckAsync(string content, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return Task.FromResult(0.0);
+        }
+
+        return Task.FromResult(SuspiciousDirectiveRegex().IsMatch(content) ? 0.92 : 0.0);
     }
 }
 

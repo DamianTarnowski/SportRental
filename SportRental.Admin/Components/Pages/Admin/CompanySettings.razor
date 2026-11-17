@@ -11,6 +11,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject UserManager<ApplicationUser> UserManager
 @inject SportRental.Admin.Services.Storage.ImageVariantService ImageVariantService
+@inject IServiceProvider Services
 @inject ILogger<CompanySettings> Logger
 
 <PageTitle>Ustawienia firmy — RentSpot</PageTitle>
@@ -572,6 +573,8 @@ else
     
     private Guid _tenantId = Guid.Empty;
     private bool _isSuperAdmin;
+    private Guid? _actorUserId;
+    private string? _actorName;
 
     protected override async Task OnInitializedAsync()
     {
@@ -584,6 +587,8 @@ else
 #pragma warning restore BL0013
             var userPrincipal = authState.User;
             _isSuperAdmin = userPrincipal?.IsInRole("SuperAdmin") == true;
+            _actorUserId = Guid.TryParse(userPrincipal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : null;
+            _actorName = userPrincipal?.Identity?.Name;
             _tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
 
             if (_tenantId == Guid.Empty) {
@@ -762,19 +767,14 @@ else
         try
         {
             if (_tenantId == Guid.Empty) { Snackbar.Add("Nie znaleziono kontekstu wypożyczalni", Severity.Error); return; }
-        await using var Db = await DbFactory.CreateTenantDbContextAsync(_tenantId);
-            if (!_isSuperAdmin)
+            await using var Db = await DbFactory.CreateTenantDbContextAsync(_tenantId);
+            var existingTenant = await Db.Tenants.FirstOrDefaultAsync(t => t.Id == _tenantId);
+            if (existingTenant == null)
             {
-                var persistedFee = await Db.Tenants
-                    .AsNoTracking()
-                    .Where(t => t.Id == _tenantId)
-                    .Select(t => t.PlatformFeePercent)
-                    .FirstOrDefaultAsync();
-                tenant.PlatformFeePercent = persistedFee;
+                Snackbar.Add("Nie znaleziono rekordu wypożyczalni. Odśwież stronę.", Severity.Error);
+                return;
             }
-            
-            Db.Tenants.Update(tenant);
-            
+
             if (selectedLogoFile != null)
             {
                 try
@@ -782,6 +782,7 @@ else
                     await using var stream = selectedLogoFile.OpenReadStream(MaxLogoBytes);
                     var url = await ImageVariantService.SaveTenantLogoAsync(_tenantId, selectedLogoFile.Name, stream);
                     tenant.LogoUrl = url;
+                    existingTenant.LogoUrl = url;
                     Snackbar.Add("Logo zapisane!", Severity.Success);
                 }
                 catch (InvalidDataException ex)
@@ -795,6 +796,29 @@ else
                     Snackbar.Add("Nie udało się zapisać logo. Sprawdź plik i spróbuj ponownie.", Severity.Error);
                     return;
                 }
+            }
+
+            var stripeChanged = !string.Equals(existingTenant.StripeConnectedAccountId, tenant.StripeConnectedAccountId, StringComparison.Ordinal);
+            var feeChanged = _isSuperAdmin && existingTenant.PlatformFeePercent != tenant.PlatformFeePercent;
+            var aiModeChanged = existingTenant.AiWriteMode != tenant.AiWriteMode;
+            var previousStripeAcct = existingTenant.StripeConnectedAccountId;
+            var previousFee = existingTenant.PlatformFeePercent;
+            var previousAiMode = existingTenant.AiWriteMode;
+
+            // Aktualizujemy wyłącznie pola edytowane na widoku Ustawień firmy — bez nadpisywania odłączoną encją
+            // równolegle zmienianych kolumn (IcalFeedVersion z Grafiku, AiDailyBudgetUsd/AiMonthlyBudgetUsd z Ustawień AI, IsDemo).
+            existingTenant.Name = tenant.Name;
+            existingTenant.PrimaryColorHex = tenant.PrimaryColorHex;
+            existingTenant.SecondaryColorHex = tenant.SecondaryColorHex;
+            existingTenant.StripeConnectedAccountId = tenant.StripeConnectedAccountId;
+            existingTenant.AiWriteMode = tenant.AiWriteMode;
+            if (_isSuperAdmin)
+            {
+                existingTenant.PlatformFeePercent = tenant.PlatformFeePercent;
+            }
+            else
+            {
+                tenant.PlatformFeePercent = existingTenant.PlatformFeePercent;
             }
             
             var existingCompanyInfo = await Db.CompanyInfos.FirstOrDefaultAsync(ci => ci.TenantId == _tenantId);
@@ -874,6 +898,27 @@ else
             }
             
             await Db.SaveChangesAsync();
+
+            if ((stripeChanged || feeChanged || aiModeChanged) &&
+                Services.GetService<SportRental.Admin.Services.Logging.IAuditLogger>() is { } auditLogger)
+            {
+                var changes = new List<string>(3);
+                if (stripeChanged)
+                    changes.Add($"StripeConnect: '{previousStripeAcct ?? "brak"}' -> '{existingTenant.StripeConnectedAccountId ?? "brak"}'");
+                if (feeChanged)
+                    changes.Add($"PlatformFeePercent: {(previousFee?.ToString("0.##") ?? "brak")} -> {(existingTenant.PlatformFeePercent?.ToString("0.##") ?? "brak")}");
+                if (aiModeChanged)
+                    changes.Add($"AiWriteMode: {previousAiMode} -> {existingTenant.AiWriteMode}");
+
+                await auditLogger.LogTenantActionAsync(
+                    tenantId: _tenantId,
+                    action: "CompanySettings.Updated",
+                    entityType: "Tenant",
+                    entityId: _tenantId,
+                    message: "Zaktualizowano ustawienia integracji/AI wypożyczalni: " + string.Join(", ", changes),
+                    actorUserId: _actorUserId,
+                    actorName: _actorName);
+            }
 
             // Cache invalidation — tenant.Name + CompanyInfo mogły się zmienić, kolejne strony muszą odświeżyć.
             AppCache.InvalidateTenant(_tenantId);

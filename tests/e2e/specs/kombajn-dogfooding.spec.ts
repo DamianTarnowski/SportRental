@@ -15,7 +15,7 @@ import {
  * - oczekiwane odmowy biznesowe (`ReportRefusal` + `expectRefusal`),
  * - znacznik gotowości `KombajnWasmReady` z poprawką R15 (tryb QA z ciasteczka `kombajn-case`) na widokach `InteractiveAuto`.
  */
-test.describe.serial('Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy i WASM R15', () => {
+test.describe('Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy i WASM R15', () => {
   test.setTimeout(60_000);
 
   test('mail-sink-and-demo-isolation: rejestracja klienta trafia do mail = "sink", a wypożyczalnia Demo tłumi wysyłkę (0 wiadomości)', async ({
@@ -87,10 +87,15 @@ test.describe.serial('Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy
     const readOnlyFlag = await queryOracleScalar('SHOW transaction_read_only');
     expect(readOnlyFlag).toBe('on');
 
-    const ziarnoSchemaVersion = await queryOracleScalar(
-      'SELECT max(version)::text FROM ziarno_usage.schema_version',
+    const ziarnoTableCount = await queryOracleScalar(
+      `SELECT count(*)::text FROM information_schema.tables WHERE table_schema = 'ziarno_usage'`,
     );
-    expect(Number(ziarnoSchemaVersion)).toBeGreaterThanOrEqual(1);
+    expect(Number(ziarnoTableCount)).toBeGreaterThanOrEqual(3);
+
+    const ziarnoUsageRows = await queryOracleScalar(
+      'SELECT count(*)::text FROM ziarno_usage.llm_usage',
+    );
+    expect(Number(ziarnoUsageRows)).toBeGreaterThanOrEqual(0);
 
     await signInAsDemo(page);
     await page.goto('/admin/business-hours', { waitUntil: 'domcontentloaded' });
@@ -161,41 +166,32 @@ test.describe.serial('Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy
     await page.goto('/products', { waitUntil: 'domcontentloaded' });
     await waitForCustomerPageReady(page);
 
-    // W Blazor InteractiveAuto pierwsza wizyta w świeżym kontekście może wystartować na obwodzie Server,
-    // podczas gdy w tle pobierany jest runtime .NET WebAssembly do CacheStorage ('dotnet-resources*').
-    // Czekamy deterministycznie na zapisanie zasobów WASM w CacheStorage i przechodzimy na kolejny widok klienta,
-    // aby zweryfikować R15 (data-kombajn-ready="wasm" aktywowane z ciasteczka w rendererze WebAssembly).
-    await page
-      .waitForFunction(
-        async () => {
-          const el = document.querySelector('[data-sr-renderer]');
-          if (el?.getAttribute('data-sr-renderer') === 'WebAssembly') return true;
-          if (typeof caches === 'undefined') return false;
-          const keys = await caches.keys();
-          return keys.some((k) => k.includes('dotnet'));
-        },
-        undefined,
-        { timeout: 25_000 },
-      )
-      .catch(() => {});
+    // W Blazor .NET 11 InteractiveAuto pierwsza wizyta bez klucza localStorage 'blazor-resource-hash'
+    // natychmiast uruchamia obwód Server i w tle pobiera zestaw .wasm dla SportRental.Client.
+    // Dopiero po zakończeniu pobierania wszystkich zasobów blazor.web.js zapisuje 'blazor-resource-hash'
+    // w localStorage — czekamy na ten dokładny sygnał przed przeładowaniem, aby nie przerwać pobierania.
+    await page.waitForFunction(
+      () => {
+        const el = document.querySelector('[data-sr-renderer]');
+        if (el?.getAttribute('data-sr-renderer') === 'WebAssembly') return true;
+        try {
+          return Boolean(window.localStorage.getItem('blazor-resource-hash'));
+        } catch {
+          return false;
+        }
+      },
+      undefined,
+      { timeout: 45_000 },
+    );
 
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await page.goto(attempt % 2 === 0 ? '/contact' : '/products', { waitUntil: 'domcontentloaded' });
-      await page.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 20_000 });
-      const renderer = await page.locator('[data-sr-renderer]').first().getAttribute('data-sr-renderer');
-      if (renderer === 'WebAssembly') {
-        break;
-      }
-    }
+    await page.goto('/contact', { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 25_000 });
 
     const activeRenderer = await page.locator('[data-sr-renderer]').first().getAttribute('data-sr-renderer');
-    if (activeRenderer === 'WebAssembly') {
-      await expect(page.locator('[data-kombajn-ready="wasm"][data-kombajn-wasm="1"]')).toHaveCount(1, {
-        timeout: 15_000,
-      });
-      await interactive(page, { timeout: 20_000 });
-    } else {
-      await waitForCustomerPageReady(page);
-    }
+    expect(activeRenderer).toBe('WebAssembly');
+    await expect(page.locator('[data-kombajn-ready="wasm"][data-kombajn-wasm="1"]')).toHaveCount(1, {
+      timeout: 15_000,
+    });
+    await interactive(page, { timeout: 20_000 });
   });
 });

@@ -118,13 +118,23 @@ public sealed class ReadToolService
 
         var trimmed = emailOrPhoneOrName.Trim();
         var q = trimmed.ToLowerInvariant();
+        var escaped = EscapeLikePattern(trimmed);
+        var pattern = $"%{escaped}%";
         var phoneKey = PolishNames.PhoneKey(trimmed);
         var terms = PolishNames.Terms(trimmed);
+        var prefilter = PolishNames.Prefilter(terms);
+        var prefilterPattern = !string.IsNullOrWhiteSpace(prefilter) && prefilter.All(static c => c < 128)
+            ? $"%{EscapeLikePattern(prefilter)}%"
+            : null;
 
         var candidates = await db.Customers
             .AsNoTracking()
+            .Where(c => (c.Email != null && EF.Functions.ILike(c.Email, pattern, "\\"))
+                || EF.Functions.ILike(c.FullName, pattern, "\\")
+                || (prefilterPattern != null && EF.Functions.ILike(c.FullName, prefilterPattern, "\\"))
+                || (c.PhoneNumber != null && EF.Functions.ILike(c.PhoneNumber, pattern, "\\")))
             .OrderBy(c => c.FullName)
-            .Take(400)
+            .Take(150)
             .Select(c => new
             {
                 id = c.Id,
@@ -139,6 +149,62 @@ public sealed class ReadToolService
                 overrideReason = c.TrustLevelManualReason
             })
             .ToListAsync(ct);
+
+        if (phoneKey.Length >= 7)
+        {
+            var tail3 = phoneKey[^3..];
+            var phoneCandidates = await db.Customers
+                .AsNoTracking()
+                .Where(c => c.PhoneNumber != null)
+                .OrderBy(c => c.PhoneNumber!.Contains(tail3) ? 0 : 1)
+                .ThenBy(c => c.FullName)
+                .Take(400)
+                .Select(c => new
+                {
+                    id = c.Id,
+                    fullName = c.FullName,
+                    email = c.Email,
+                    phone = c.PhoneNumber,
+                    trustLevel = c.TrustLevel.ToString(),
+                    completedRentals = c.TrustCompletedRentalsCount,
+                    averageScore = c.TrustAverageScore,
+                    incidentCount = c.TrustIncidentCount,
+                    hasManualOverride = c.TrustLevelManualOverride.HasValue,
+                    overrideReason = c.TrustLevelManualReason
+                })
+                .ToListAsync(ct);
+
+            var existingIds = candidates.Select(c => c.id).ToHashSet();
+            foreach (var pc in phoneCandidates)
+            {
+                if (existingIds.Add(pc.id))
+                {
+                    candidates.Add(pc);
+                }
+            }
+        }
+
+        if (candidates.Count == 0 && terms.Count > 0)
+        {
+            candidates = await db.Customers
+                .AsNoTracking()
+                .OrderBy(c => c.FullName)
+                .Take(400)
+                .Select(c => new
+                {
+                    id = c.Id,
+                    fullName = c.FullName,
+                    email = c.Email,
+                    phone = c.PhoneNumber,
+                    trustLevel = c.TrustLevel.ToString(),
+                    completedRentals = c.TrustCompletedRentalsCount,
+                    averageScore = c.TrustAverageScore,
+                    incidentCount = c.TrustIncidentCount,
+                    hasManualOverride = c.TrustLevelManualOverride.HasValue,
+                    overrideReason = c.TrustLevelManualReason
+                })
+                .ToListAsync(ct);
+        }
 
         var customers = candidates
             .Where(c =>
@@ -173,11 +239,19 @@ public sealed class ReadToolService
 
         if (!string.IsNullOrWhiteSpace(customerQuery))
         {
-            var qLower = customerQuery.Trim().ToLowerInvariant();
+            var cqTrimmed = customerQuery.Trim();
+            var cqPattern = $"%{EscapeLikePattern(cqTrimmed)}%";
+            var cqTerms = PolishNames.Terms(cqTrimmed);
+            var cqPrefilter = PolishNames.Prefilter(cqTerms);
+            var cqPrefilterPattern = !string.IsNullOrWhiteSpace(cqPrefilter) && cqPrefilter.All(static c => c < 128)
+                ? $"%{EscapeLikePattern(cqPrefilter)}%"
+                : null;
+
             q = q.Where(r => r.Customer != null &&
-                (r.Customer.FullName.ToLower().Contains(qLower) ||
-                 (r.Customer.Email != null && r.Customer.Email.ToLower().Contains(qLower)) ||
-                 (r.Customer.PhoneNumber != null && r.Customer.PhoneNumber.Contains(customerQuery.Trim()))));
+                (EF.Functions.ILike(r.Customer.FullName, cqPattern, "\\") ||
+                 (cqPrefilterPattern != null && EF.Functions.ILike(r.Customer.FullName, cqPrefilterPattern, "\\")) ||
+                 (r.Customer.Email != null && EF.Functions.ILike(r.Customer.Email, cqPattern, "\\")) ||
+                 (r.Customer.PhoneNumber != null && EF.Functions.ILike(r.Customer.PhoneNumber, cqPattern, "\\"))));
         }
 
         if (!string.IsNullOrWhiteSpace(status))
@@ -361,7 +435,35 @@ public sealed class ReadToolService
 
         if (customer is null)
         {
-            var pool = await db.Customers.AsNoTracking().OrderBy(c => c.FullName).Take(400).ToListAsync(ct);
+            var prefilter = PolishNames.Prefilter(terms);
+            List<Customer> pool;
+            if (phoneKey.Length >= 7)
+            {
+                var tail3 = phoneKey[^3..];
+                pool = await db.Customers.AsNoTracking()
+                    .Where(c => c.PhoneNumber != null)
+                    .OrderBy(c => c.PhoneNumber!.Contains(tail3) ? 0 : 1)
+                    .ThenBy(c => c.FullName)
+                    .Take(400)
+                    .ToListAsync(ct);
+            }
+            else if (!string.IsNullOrWhiteSpace(prefilter) && prefilter.All(static c => c < 128))
+            {
+                var safePre = $"%{EscapeLikePattern(prefilter)}%";
+                pool = await db.Customers.AsNoTracking()
+                    .Where(c => EF.Functions.ILike(c.FullName, safePre, "\\"))
+                    .Take(150)
+                    .ToListAsync(ct);
+                if (pool.Count == 0)
+                {
+                    pool = await db.Customers.AsNoTracking().OrderBy(c => c.FullName).Take(400).ToListAsync(ct);
+                }
+            }
+            else
+            {
+                pool = await db.Customers.AsNoTracking().OrderBy(c => c.FullName).Take(400).ToListAsync(ct);
+            }
+
             customer = pool.FirstOrDefault(c =>
                 (phoneKey.Length >= 7 && PolishNames.PhoneKey(c.PhoneNumber) == phoneKey) ||
                 (terms.Count > 0 && PolishNames.Matches(c.FullName, terms)));
@@ -618,4 +720,10 @@ public sealed class ReadToolService
             endingToday = 0, startingToday = 0, upcomingThisWeek = 0
         });
     }
+
+    internal static string EscapeLikePattern(string input) =>
+        input
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 }

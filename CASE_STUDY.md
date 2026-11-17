@@ -10,7 +10,7 @@
 |---------|---------|
 | **Stack technologiczny** | .NET 11, Blazor Web App (`InteractiveAuto` + `InteractiveServer` + SSR), EF Core 10.0.15, PostgreSQL 17+ |
 | **Liczba projektów w solucji** | 6 projektów (`Admin`, `Client`, `Infrastructure`, `Shared` + 2 projekty testowe) |
-| **Testy automatyczne** | 967+ testów w bramce Kombajn (`744` Admin/Postgres + `128` Client + `95` Playwright E2E/WCAG AA) |
+| **Testy automatyczne** | 971 wymaganych testów w bramce Kombajn (`747` Admin/Postgres + `129` Client + `95` Playwright E2E/WCAG AA) |
 | **Linie kodu** | ~50,000+ LOC |
 | **Status** | Production Ready |
 
@@ -108,9 +108,9 @@ SportRentalHybrid.sln
 ├── SportRental.Shared/          # Współdzielone kontrakty DTO, metadane prawne i komponenty Razor
 │
 └── Tests & Quality Gate/
-    ├── SportRental.Admin.Tests/     # 735+ testów xUnit (prawdziwy PostgreSQL 17, API, Ziarno, Kombajn)
-    ├── SportRental.Client.Tests/    # 126 testów bUnit i kontraktów UI
-    └── tests/e2e/                   # 84 specyfikacje Playwright + axe-core WCAG 2.1 AA (kombajn.toml)
+    ├── SportRental.Admin.Tests/     # 747 wymaganych testów xUnit (prawdziwy PostgreSQL 17, API, Ziarno, Kombajn)
+    ├── SportRental.Client.Tests/    # 129 testów bUnit i kontraktów UI
+    └── tests/e2e/                   # 95 specyfikacji Playwright + axe-core WCAG 2.1 AA (kombajn.toml)
 ```
 
 ---
@@ -122,22 +122,25 @@ SportRentalHybrid.sln
 Zaimplementowałem izolację danych na poziomie EF Core używając Global Query Filters:
 
 ```csharp
-public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
+public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
 {
     private Guid? _tenantId;
+    private bool _systemCrossTenantAccess;
 
-    public void SetTenant(Guid? tenantId) => _tenantId = tenantId;
+    public void RequireTenant(Guid tenantId) => _tenantId = tenantId != Guid.Empty
+        ? tenantId
+        : throw new InvalidOperationException("Wymagany niepusty kontekst wypożyczalni (TenantId).");
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // Automatyczna filtracja po tenancie
+        // Fail-closed: bez jawnego RequireTenant lub EnableSystemCrossTenantAccess filtr zwraca 0 wierszy
         modelBuilder.Entity<Product>()
-            .HasQueryFilter(p => _tenantId == null || p.TenantId == _tenantId);
+            .HasQueryFilter(p => _systemCrossTenantAccess || (_tenantId != null && p.TenantId == _tenantId));
         
         modelBuilder.Entity<Rental>()
-            .HasQueryFilter(r => _tenantId == null || r.TenantId == _tenantId);
+            .HasQueryFilter(r => _systemCrossTenantAccess || (_tenantId != null && r.TenantId == _tenantId));
         
-        // ... pozostałe encje
+        // ... pozostałe encje tenantowe
     }
 }
 ```
