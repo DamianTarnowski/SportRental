@@ -53,7 +53,7 @@ public sealed class Etap3ZiarnoKombajnPostgresTests(PostgresFixture pg)
         root.GetProperty("service").GetString().Should().Be("sportrental");
         root.GetProperty("qaMode").GetBoolean().Should().BeFalse();
         root.GetProperty("qaProtocol").GetInt32().Should().Be(1);
-        root.GetProperty("sdk").GetString().Should().StartWith("0.1.0-dev.557");
+        root.GetProperty("sdk").GetString().Should().StartWith("0.1.0-dev.560");
 
         var capabilities = root.GetProperty("capabilities")
             .EnumerateArray()

@@ -1,0 +1,471 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Web;
+using System.Xml.Linq;
+using FluentAssertions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Tokens;
+using SportRental.Admin.Services.Invoices;
+using SportRental.Admin.Tests.Integration.Infrastructure;
+using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Identity;
+using SportRental.Shared.Legal;
+using SportRental.Shared.Models;
+using SportRental.Shared.Services;
+using Xunit;
+
+namespace SportRental.Admin.Tests.Integration;
+
+[Collection("postgres")]
+[Trait("Category", "KombajnIntegration")]
+public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
+{
+    private const string TestSigningKey = "etap31-deep-qa-b2b-invoices-jwt-signing-key-32b!!";
+
+    [Fact]
+    public async Task StaticSsrAccountRoutes_PersistManagePhoneAndPasswordPost_AndHandleMalformedTokensAndMissing2faWithout500()
+    {
+        await pg.ResetDataAsync();
+
+        await using var factory = new Etap31WebAppFactory(pg.ConnectionString);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://127.0.0.1"),
+            AllowAutoRedirect = false,
+            HandleCookies = true
+        });
+
+        const string email = "owner.ssr.etap31@rentspot.test";
+        const string oldPassword = "StareHaslo!2026Etap31";
+        const string newPassword = "NoweHaslo!2026Zmienione9";
+        var userId = await SeedConfirmedOwnerAsync(factory.Services, email, oldPassword);
+
+        // 1. Brak ciasteczka 2FA na /Account/LoginWith2fa i /Account/LoginWithRecoveryCode -> 302 do /Account/Login (nigdy 500)
+        var twoFaResp = await client.GetAsync("/Account/LoginWith2fa");
+        twoFaResp.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        twoFaResp.Headers.Location!.ToString().Should().Contain("/Account/Login");
+
+        var recoveryResp = await client.GetAsync("/Account/LoginWithRecoveryCode");
+        recoveryResp.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        recoveryResp.Headers.Location!.ToString().Should().Contain("/Account/Login");
+
+        // 2. Uszkodzony ciąg Base64Url w ResetPassword / ConfirmEmail / ConfirmEmailChange -> brak FormatException (500)
+        var badResetResp = await client.GetAsync("/Account/ResetPassword?code=!!!NOT_VALID_BASE64!!!");
+        ((int)badResetResp.StatusCode).Should().BeLessThan(500);
+
+        var badConfirmResp = await client.GetAsync($"/Account/ConfirmEmail?userId={userId:D}&code=!!!NOT_VALID_BASE64!!!");
+        ((int)badConfirmResp.StatusCode).Should().BeLessThan(500);
+
+        var badEmailChangeResp = await client.GetAsync($"/Account/ConfirmEmailChange?userId={userId:D}&email=nowy@rentspot.test&code=!!!NOT_VALID_BASE64!!!");
+        ((int)badEmailChangeResp.StatusCode).Should().BeLessThan(500);
+
+        // 3. Logowanie formularzem Static SSR /Account/Login
+        var loginGet = await client.GetAsync("/Account/Login");
+        loginGet.StatusCode.Should().Be(HttpStatusCode.OK);
+        var loginFields = ExtractFormHiddenFields(await loginGet.Content.ReadAsStringAsync(), "login");
+        loginFields["Input.Email"] = email;
+        loginFields["Input.Password"] = oldPassword;
+
+        var loginPost = await client.PostAsync("/Account/Login", new FormUrlEncodedContent(loginFields));
+        loginPost.StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        // 4. Zapis numeru telefonu na Static SSR POST /Account/Manage (Input.PhoneNumber musi przetrwać bindowanie!)
+        var manageGet = await client.GetAsync("/Account/Manage");
+        manageGet.StatusCode.Should().Be(HttpStatusCode.OK);
+        var manageHtml = await manageGet.Content.ReadAsStringAsync();
+        manageHtml.Should().Contain("name=\"Input.PhoneNumber\"");
+
+        var profileFields = ExtractFormHiddenFields(manageHtml, "profile");
+        profileFields["Input.PhoneNumber"] = "+48 509 408 307";
+
+        var managePost = await client.PostAsync("/Account/Manage", new FormUrlEncodedContent(profileFields));
+        managePost.StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        await using (var verifyDb = pg.CreateDbContext())
+        {
+            var persistedUser = await verifyDb.Users.SingleAsync(u => u.Id == userId);
+            persistedUser.PhoneNumber.Should().Be("+48 509 408 307");
+        }
+
+        // 5. Zmiana hasła na Static SSR POST /Account/Manage/ChangePassword
+        var pwGet = await client.GetAsync("/Account/Manage/ChangePassword");
+        pwGet.StatusCode.Should().Be(HttpStatusCode.OK);
+        var pwHtml = await pwGet.Content.ReadAsStringAsync();
+        pwHtml.Should().Contain("name=\"Input.OldPassword\"");
+        pwHtml.Should().Contain("name=\"Input.NewPassword\"");
+
+        var pwFields = ExtractFormHiddenFields(pwHtml, "change-password");
+        pwFields["Input.OldPassword"] = oldPassword;
+        pwFields["Input.NewPassword"] = newPassword;
+        pwFields["Input.ConfirmPassword"] = newPassword;
+
+        var pwPost = await client.PostAsync("/Account/Manage/ChangePassword", new FormUrlEncodedContent(pwFields));
+        pwPost.StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var reloaded = await userManager.FindByIdAsync(userId.ToString("D"));
+            reloaded.Should().NotBeNull();
+            (await userManager.CheckPasswordAsync(reloaded!, newPassword)).Should().BeTrue();
+        }
+    }
+
+    [Fact]
+    public async Task B2bCustomerFlow_GuestSessionAndCustomerApi_GenerateVatInvoicePdf_AndKsefFa3XmlWithBuyerNip_AndFailClosedOnInvalidDbNip()
+    {
+        await pg.ResetDataAsync();
+
+        var tenantId = Guid.NewGuid();
+        var ownerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var b2bRentalId = Guid.NewGuid();
+        var b2cCustomerId = Guid.NewGuid();
+        var b2cRentalId = Guid.NewGuid();
+
+        await using (var seedDb = pg.CreateDbContext())
+        {
+            seedDb.Tenants.Add(new Tenant
+            {
+                Id = tenantId,
+                Name = "Tatry Ski B2B Sp. z o.o.",
+                IsDemo = false
+            });
+            seedDb.CompanyInfos.Add(new CompanyInfo
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                Name = "Tatry Ski B2B Sp. z o.o.",
+                NIP = "5261040828",
+                Address = "ul. Krupówki 15",
+                PostalCode = "34-500",
+                City = "Zakopane",
+                Voivodeship = "małopolskie"
+            });
+            seedDb.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Name = "Narty Skiturowe Dynafit Radical",
+                Sku = "SKITOUR-01",
+                Category = "Narty",
+                DailyPrice = 123.00m,
+                AvailableQuantity = 5,
+                IsActive = true
+            });
+            seedDb.Customers.Add(new Customer
+            {
+                Id = b2cCustomerId,
+                TenantId = tenantId,
+                FullName = "Anna Konsument",
+                Email = "anna.b2c@klient.test",
+                PhoneNumber = "+48501111222"
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        await using var factory = new Etap31WebAppFactory(pg.ConnectionString);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://127.0.0.1"),
+            AllowAutoRedirect = false
+        });
+
+        // 1. POST /api/auth/guest-session odrzuca błędny NIP (fail-closed 400)
+        var invalidNipResp = await client.PostAsJsonAsync("/api/auth/guest-session", new GuestSessionPayload
+        {
+            FullName = "Piotr Przedsiębiorca",
+            Email = "piotr@firma-b2b.test",
+            PhoneNumber = "+48600800900",
+            CompanyName = "Górska Akademia Narciarska Sp. z o.o.",
+            Nip = "1234567890"
+        });
+        invalidNipResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // 2. POST /api/auth/guest-session akceptuje i normalizuje poprawny NIP z prefiksem PL i myślnikami
+        var validB2bResp = await client.PostAsJsonAsync("/api/auth/guest-session", new GuestSessionPayload
+        {
+            FullName = "Piotr Przedsiębiorca",
+            Email = "piotr@firma-b2b.test",
+            PhoneNumber = "+48600800900",
+            Address = "ul. Przemysłowa 8, 30-701 Kraków",
+            CompanyName = "  Górska Akademia Narciarska Sp. z o.o.  ",
+            Nip = "PL 525-234-40-78"
+        });
+        validB2bResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var guestBody = await validB2bResp.Content.ReadFromJsonAsync<GuestSessionResult>();
+        guestBody.Should().NotBeNull();
+        var b2bCustomerId = guestBody!.CustomerId;
+
+        await using (var seedRentalsDb = pg.CreateDbContext())
+        {
+            var persistedB2b = await seedRentalsDb.Customers.IgnoreQueryFilters().SingleAsync(c => c.Id == b2bCustomerId);
+            persistedB2b.CompanyName.Should().Be("Górska Akademia Narciarska Sp. z o.o.");
+            persistedB2b.Nip.Should().Be("5252344078");
+
+            var nowUtc = DateTime.UtcNow;
+            seedRentalsDb.Rentals.AddRange(
+                new Rental
+                {
+                    Id = b2bRentalId,
+                    TenantId = tenantId,
+                    CustomerId = b2bCustomerId,
+                    Status = RentalStatus.Completed,
+                    StartDateUtc = nowUtc.AddDays(-3),
+                    EndDateUtc = nowUtc.AddDays(-1),
+                    TotalAmount = 246.00m,
+                    PaidAmount = 246.00m,
+                    PaidAtUtc = nowUtc.AddDays(-3),
+                    PaymentMethod = "Przelew"
+                },
+                new Rental
+                {
+                    Id = b2cRentalId,
+                    TenantId = tenantId,
+                    CustomerId = b2cCustomerId,
+                    Status = RentalStatus.Completed,
+                    StartDateUtc = nowUtc.AddDays(-2),
+                    EndDateUtc = nowUtc.AddDays(-1),
+                    TotalAmount = 123.00m,
+                    PaidAmount = 123.00m,
+                    PaidAtUtc = nowUtc.AddDays(-2),
+                    PaymentMethod = "BLIK"
+                });
+            seedRentalsDb.RentalItems.AddRange(
+                new RentalItem
+                {
+                    Id = Guid.NewGuid(),
+                    RentalId = b2bRentalId,
+                    ProductId = productId,
+                    Quantity = 1,
+                    PricePerDay = 123.00m,
+                    Subtotal = 246.00m
+                },
+                new RentalItem
+                {
+                    Id = Guid.NewGuid(),
+                    RentalId = b2cRentalId,
+                    ProductId = productId,
+                    Quantity = 1,
+                    PricePerDay = 123.00m,
+                    Subtotal = 123.00m
+                });
+            await seedRentalsDb.SaveChangesAsync();
+        }
+
+        // 3. Wystawienie faktury VAT dla klienta B2B oraz konsumenta B2C
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", MintOwnerToken(ownerId, tenantId));
+
+        var createB2bInv = await client.PostAsync($"/api/rentals/{b2bRentalId}/invoice", null);
+        createB2bInv.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var createB2cInv = await client.PostAsync($"/api/rentals/{b2cRentalId}/invoice", null);
+        createB2cInv.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        Guid b2bInvoiceId;
+        Guid b2cInvoiceId;
+        await using (var invDb = pg.CreateDbContext())
+        {
+            b2bInvoiceId = (await invDb.Invoices.IgnoreQueryFilters().SingleAsync(i => i.RentalId == b2bRentalId)).Id;
+            b2cInvoiceId = (await invDb.Invoices.IgnoreQueryFilters().SingleAsync(i => i.RentalId == b2cRentalId)).Id;
+        }
+
+        // 4. Pobranie PDF faktury B2B z osadzoną rodziną czcionek Outfit
+        var pdfResp = await client.GetAsync($"/api/invoices/{b2bInvoiceId}/pdf");
+        pdfResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        pdfResp.Content.Headers.ContentType!.MediaType.Should().Be("application/pdf");
+        var pdfBytes = await pdfResp.Content.ReadAsByteArrayAsync();
+        pdfBytes.Should().StartWith(new byte[] { 0x25, 0x50, 0x44, 0x46 });
+        pdfBytes.Length.Should().BeGreaterThan(2_000);
+
+        // 5. Eksport KSeF FA(3) XML dla B2B: <Podmiot2><DaneIdentyfikacyjne><NIP>5252344078</NIP><Nazwa>Firma...</Nazwa>
+        XNamespace ns = KsefInvoiceExportService.KsefFa3Namespace;
+        var b2bXmlResp = await client.GetAsync($"/api/invoices/{b2bInvoiceId}/ksef-xml");
+        b2bXmlResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var b2bDoc = XDocument.Parse(await b2bXmlResp.Content.ReadAsStringAsync());
+        var podmiot2B2b = b2bDoc.Root!.Element(ns + "Podmiot2")!.Element(ns + "DaneIdentyfikacyjne")!;
+        podmiot2B2b.Element(ns + "NIP")!.Value.Should().Be("5252344078");
+        podmiot2B2b.Element(ns + "BrakID").Should().BeNull();
+        podmiot2B2b.Element(ns + "Nazwa")!.Value.Should().Be("Górska Akademia Narciarska Sp. z o.o.");
+
+        // 6. Eksport KSeF FA(3) XML dla B2C: <Podmiot2><DaneIdentyfikacyjne><BrakID>1</BrakID><Nazwa>Anna Konsument</Nazwa>
+        var b2cXmlResp = await client.GetAsync($"/api/invoices/{b2cInvoiceId}/ksef-xml");
+        b2cXmlResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var b2cDoc = XDocument.Parse(await b2cXmlResp.Content.ReadAsStringAsync());
+        var podmiot2B2c = b2cDoc.Root!.Element(ns + "Podmiot2")!.Element(ns + "DaneIdentyfikacyjne")!;
+        podmiot2B2c.Element(ns + "BrakID")!.Value.Should().Be("1");
+        podmiot2B2c.Element(ns + "NIP").Should().BeNull();
+        podmiot2B2c.Element(ns + "Nazwa")!.Value.Should().Be("Anna Konsument");
+
+        // 7. Eksport rejestru CSV zawiera kolumny NipNabywcy i NazwaFirmyNabywcy
+        var csvResp = await client.GetAsync("/api/invoices/export-csv");
+        csvResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var csvText = await csvResp.Content.ReadAsStringAsync();
+        csvText.Should().Contain("NumerFaktury;DataWystawienia;TerminPlatnosci");
+        csvText.Should().Contain(";NipNabywcy;NazwaFirmyNabywcy");
+        csvText.Should().Contain(";5252344078;Górska Akademia Narciarska Sp. z o.o.");
+
+        // 8. Fail-closed: nieprawidłowy NIP nabywcy zapisany historycznie w bazie zwraca 422 UnprocessableEntity przy eksporcie KSeF
+        await using (var corruptDb = pg.CreateDbContext())
+        {
+            var c = await corruptDb.Customers.IgnoreQueryFilters().SingleAsync(x => x.Id == b2bCustomerId);
+            c.Nip = "1234567890";
+            await corruptDb.SaveChangesAsync();
+        }
+
+        var corruptedXmlResp = await client.GetAsync($"/api/invoices/{b2bInvoiceId}/ksef-xml");
+        corruptedXmlResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+    }
+
+    private static Dictionary<string, string> ExtractFormHiddenFields(string html, string handlerName)
+    {
+        var formPattern = new Regex(
+            @"<form\b[^>]*>(?<body>.*?)</form>",
+            RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
+        foreach (Match formMatch in formPattern.Matches(html))
+        {
+            var body = formMatch.Groups["body"].Value;
+            if (!body.Contains($"value=\"{handlerName}\"", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+            var inputPattern = new Regex(
+                @"<input\b(?<attrs>[^>]*?)/?>",
+                RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
+            foreach (Match inp in inputPattern.Matches(body))
+            {
+                var attrs = inp.Groups["attrs"].Value;
+                var type = ExtractAttr(attrs, "type");
+                if (!string.Equals(type, "hidden", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var name = ExtractAttr(attrs, "name");
+                var val = ExtractAttr(attrs, "value") ?? string.Empty;
+                if (!string.IsNullOrEmpty(name))
+                {
+                    fields[name] = HttpUtility.HtmlDecode(val);
+                }
+            }
+
+            return fields;
+        }
+
+        throw new InvalidOperationException($"Nie znaleziono formularza SSR z _handler='{handlerName}'.");
+    }
+
+    private static string? ExtractAttr(string attrs, string attrName)
+    {
+        var m = Regex.Match(
+            attrs,
+            $@"\b{Regex.Escape(attrName)}\s*=\s*(?:""(?<v>[^""]*)""|'(?<v>[^']*)')",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return m.Success ? m.Groups["v"].Value : null;
+    }
+
+    private static async Task<Guid> SeedConfirmedOwnerAsync(IServiceProvider rootServices, string email, string password)
+    {
+        var tenantId = Guid.NewGuid();
+        using var scope = rootServices.CreateScope();
+        var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        await Program.EnsureIdentityRolesAsync(roleManager);
+
+        var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<SportRental.Infrastructure.Data.ApplicationDbContext>>();
+        await using (var db = await dbFactory.CreateDbContextAsync())
+        {
+            db.EnableSystemCrossTenantAccess();
+            db.Tenants.Add(new Tenant
+            {
+                Id = tenantId,
+                Name = "Wypożyczalnia SSR Etap 31",
+                IsDemo = false
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            TenantId = tenantId,
+            AcceptedTermsVersion = LegalDocumentVersions.Terms,
+            AcknowledgedPrivacyVersion = LegalDocumentVersions.Privacy,
+            LegalAcceptedAtUtc = DateTime.UtcNow
+        };
+        var res = await userManager.CreateAsync(user, password);
+        res.Succeeded.Should().BeTrue();
+        await userManager.AddToRoleAsync(user, RoleNames.Owner);
+        await userManager.AddClaimAsync(user, new Claim("tenant-id", tenantId.ToString("D")));
+        return user.Id;
+    }
+
+    private static string MintOwnerToken(Guid userId, Guid tenantId)
+    {
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestSigningKey));
+        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, userId.ToString("D")),
+            new Claim(ClaimTypes.Email, "owner@etap31.test"),
+            new Claim(ClaimTypes.Name, "owner@etap31.test"),
+            new Claim(ClaimTypes.Role, RoleNames.Owner),
+            new Claim("tenant-id", tenantId.ToString("D"))
+        };
+
+        var token = new JwtSecurityToken(
+            issuer: "SportRental",
+            audience: "SportRental.Client",
+            claims: claims,
+            expires: DateTime.UtcNow.AddMinutes(30),
+            signingCredentials: creds);
+
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    private sealed class Etap31WebAppFactory(string connectionString) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:DefaultConnection"] = connectionString,
+                    ["Kombajn:RunId"] = "etap31-deep-qa-run",
+                    ["Kombajn:QaMode"] = "false",
+                    ["Jwt:SigningKey"] = TestSigningKey,
+                    ["Jwt:Issuer"] = "SportRental",
+                    ["Jwt:Audience"] = "SportRental.Client",
+                    ["Email:Smtp:Enabled"] = "false",
+                    ["Sms:Provider"] = "Console",
+                    ["BackgroundServices:Enabled"] = "false",
+                    ["Legal:OperatorName"] = "RentSpot Operator Test Sp. z o.o.",
+                    ["Legal:OperatorAddress"] = "ul. Testowa 1, 00-001 Warszawa",
+                    ["Legal:OperatorNip"] = "PL5250000000",
+                    ["Legal:OperatorEmail"] = "kontakt@rentspot.example.test",
+                    ["Legal:OperatorPhone"] = "+48 22 000 00 00",
+                    ["Legal:PrivacyEmail"] = "iod@rentspot.example.test"
+                });
+            });
+        }
+    }
+}

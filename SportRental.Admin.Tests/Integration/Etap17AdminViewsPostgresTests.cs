@@ -224,6 +224,9 @@ public sealed class Etap17AdminViewsPostgresTests(PostgresFixture pg)
             var c = new BunitContext();
             c.JSInterop.Mode = JSRuntimeMode.Loose;
             c.Services.AddMudServices();
+            MudExtensions.Services.ExtensionServiceCollectionExtensions.AddMudExtensions(c.Services);
+            SportRental.Shared.Localization.PolishMudLocalizationExtensions.AddPolishMudLocalization(c.Services);
+            c.Services.AddLocalization();
             c.Services.AddAuthorizationCore();
             c.Services.AddSingleton<IDbContextFactory<ApplicationDbContext>>(factory);
             c.Services.AddSingleton<ITenantProvider>(tenantProvider);
@@ -289,6 +292,17 @@ public sealed class Etap17AdminViewsPostgresTests(PostgresFixture pg)
         scheduleCut.WaitForAssertion(() =>
         {
             scheduleCut.FindAll(".rs-month-cell-count").Should().HaveCountGreaterThanOrEqualTo(1);
+        }, TimeSpan.FromSeconds(5));
+
+        var plannerBtn = scheduleCut.Find("[data-testid='schedule-view-planner']");
+        await plannerBtn.ClickAsync(new MouseEventArgs());
+
+        scheduleCut.WaitForAssertion(() =>
+        {
+            var plannerHtml = scheduleCut.Find("[data-testid='schedule-planner-surface']").InnerHtml;
+            plannerHtml.Should().Contain("Karolina Marketplace");
+            plannerHtml.Should().NotContain("Anulowany Klient");
+            plannerHtml.Should().NotContain("Obcy Klient Inny Tenant");
         }, TimeSpan.FromSeconds(5));
 
         // 2. Payments.razor: prezentuje polską etykietę "Voucher podarunkowy", otwiera MarkAsPaidDialog,
