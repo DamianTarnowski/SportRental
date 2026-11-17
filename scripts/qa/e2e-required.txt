@@ -98,3 +98,4 @@ chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS err
 chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke business-hours (/admin/business-hours)
 chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke barcode-scanner (/admin/barcode-scanner)
 chromium › smoke.spec.ts › Demo flow — fresh /Account/Demo daje nowy tenant › dwa fresh contexty = dwa różne demo emaile
+chromium › deep-ui-ux-b2b.spec.ts › Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3) › overnight-payments-contracts-reviews-and-damage-return: wyszukiwarka UM/RRRR w Umowach, Dark Mode KPI w Płatnościach, odpowiedź właściciela w Opiniach oraz potrącenie kaucji w zwrocie

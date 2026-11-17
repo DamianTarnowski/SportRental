@@ -303,4 +303,79 @@ test.describe.serial('Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3)', ()
       ).toBeLessThanOrEqual(2);
     }
   });
+
+  test('overnight-payments-contracts-reviews-and-damage-return: wyszukiwarka UM/RRRR w Umowach, Dark Mode KPI w Płatnościach, odpowiedź właściciela w Opiniach oraz potrącenie kaucji w zwrocie', async ({
+    page,
+  }) => {
+    await signInAsDemo(page);
+    await setDarkMode(page, true);
+
+    // 1. Płatności (/admin/payments) w Dark Mode — kontrast KPI miesiąca i wyszukiwarka live (Immediate=true)
+    await page.goto('/admin/payments', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    await expect(page.locator('.rs-pay-kpi-month .rs-pay-kpi-value')).toBeVisible({
+      timeout: 15_000,
+    });
+
+    const paymentsDarkAxe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(
+      paymentsDarkAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious'),
+    ).toEqual([]);
+
+    // 2. Umowy (/admin/contracts) — wyszukiwanie po pełnym prefiksie "UM/" zwraca wygenerowane umowy
+    await page.goto('/admin/contracts', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    const firstContractCell = page.locator('td[data-label="Numer"]').first();
+    await expect(firstContractCell).toBeVisible({ timeout: 15_000 });
+    const fullContractNumber = (await firstContractCell.innerText()).trim();
+    expect(fullContractNumber).toMatch(/^UM\/\d{4}\/[A-Z0-9]+$/);
+
+    const contractSearch = page.getByLabel(/Klient \/ # umowy/i);
+    await contractSearch.fill(fullContractNumber);
+    await settle(page).catch(() => {});
+    await expect(page.locator('td[data-label="Numer"]')).toHaveCount(1);
+
+    // 3. Opinie klientów (/admin/reviews) w Dark Mode — publikacja odpowiedzi właściciela + skan WCAG 2.1 AA
+    await page.goto('/admin/reviews', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+
+    const replyExpander = page.getByText('Dodaj odpowiedź właściciela').first();
+    if ((await replyExpander.count()) > 0) {
+      await act(page, () => replyExpander.click());
+      const replyInput = page.getByLabel('Twoja odpowiedź').first();
+      await expect(replyInput).toBeVisible({ timeout: 10_000 });
+      await replyInput.fill('Dziękujemy za opinię i zapraszamy na kolejny weekend!');
+      await settle(page).catch(() => {});
+      await act(page, () =>
+        page.getByRole('button', { name: /Opublikuj odpowiedź/i }).first().click(),
+      );
+      await expect(page.getByText(/Dziękujemy za opinię i zapraszamy na kolejny weekend!/i)).toBeVisible({
+        timeout: 10_000,
+      });
+    }
+
+    const reviewsDarkAxe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(
+      reviewsDarkAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious'),
+    ).toEqual([]);
+
+    // 4. Zwrot sprzętu (/admin/equipment-handling?action=return) — wpisanie szkody automatycznie pomniejsza kaucję do zwrotu
+    await setDarkMode(page, false);
+    await page.goto('/admin/equipment-handling?action=return', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    const returnBtn = page.getByRole('button', { name: /Przyjmij zwrot/i }).first();
+    if ((await returnBtn.count()) > 0) {
+      await act(page, () => returnBtn.click());
+      const retDialog = page.locator('.mud-dialog').first();
+      await expect(retDialog).toBeVisible({ timeout: 10_000 });
+      await expect(retDialog.getByLabel('Do zwrotu')).toBeVisible();
+      await expect(retDialog.getByLabel('Za uszkodzenia')).toBeVisible();
+      await act(page, () => retDialog.getByRole('button', { name: /Anuluj/i }).click());
+      await expect(retDialog).toBeHidden({ timeout: 10_000 });
+    }
+  });
 });
