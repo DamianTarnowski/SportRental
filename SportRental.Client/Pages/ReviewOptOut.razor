@@ -20,12 +20,25 @@
             <MudText Typo="Typo.body1">
                 Nie będziemy więcej wysyłać Ci e-maili z prośbą o opinię.
             </MudText>
+            <MudStack Row="true" Justify="Justify.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mt-5">
+                <MudButton Href="home" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Home">
+                    Strona główna
+                </MudButton>
+                <MudButton Href="products" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Storefront">
+                    Katalog sprzętu
+                </MudButton>
+            </MudStack>
         }
         else
         {
             <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Color="Color.Error" Size="Size.Large" Class="mb-3" />
             <MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-2">Link nieprawidłowy</MudText>
             <MudText Typo="Typo.body1">Nie udało się zrealizować żądania. Link mógł wygasnąć.</MudText>
+            <MudStack Row="true" Justify="Justify.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mt-5">
+                <MudButton Href="home" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Home">
+                    Strona główna
+                </MudButton>
+            </MudStack>
         }
     </MudPaper>
 </MudContainer>

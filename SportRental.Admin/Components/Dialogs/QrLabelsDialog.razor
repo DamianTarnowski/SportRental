@@ -23,17 +23,37 @@
             </MudSelect>
 
             <!-- Product Selection -->
-            <MudText Typo="Typo.subtitle2" Class="mt-2">Wybierz produkty:</MudText>
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mt-2">
+                <MudText Typo="Typo.subtitle2">Wybierz produkty:</MudText>
+                @if (Products != null && Products.Any())
+                {
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary" OnClick="SelectAllFiltered">
+                        Zaznacz widoczne
+                    </MudButton>
+                }
+            </MudStack>
+            <MudTextField @bind-Value="_productSearch"
+                          Placeholder="Szukaj produktu po nazwie lub SKU..."
+                          Immediate="true"
+                          Clearable="true"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense" />
 
             <MudPaper Elevation="0" Outlined="true" Class="pa-2" Style="max-height: 300px; overflow-y: auto; border-radius: 8px;">
                 @if (Products == null || !Products.Any())
                 {
                     <MudText Color="Color.Secondary" Class="pa-2">Brak produktów</MudText>
                 }
+                else if (!FilteredProducts.Any())
+                {
+                    <MudText Color="Color.Secondary" Class="pa-2">Brak produktów pasujących do wyszukiwania.</MudText>
+                }
                 else
                 {
                     <MudList T="string" Dense="true">
-                        @foreach (var product in Products)
+                        @foreach (var product in FilteredProducts)
                         {
                             var isSelected = _selectedProducts.ContainsKey(product.Id);
                             <MudListItem @key="product.Id">
@@ -105,19 +125,15 @@
     </DialogContent>
     <DialogActions>
         <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_isGenerating">Anuluj</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                   OnClick="GenerateLabels" Disabled="!_selectedProducts.Any() || _isGenerating"
-                   StartIcon="@(_isGenerating ? null : Icons.Material.Filled.Download)">
-            @if (_isGenerating)
-            {
-                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
-                <span>Generowanie...</span>
-            }
-            else
-            {
-                <span>Pobierz PDF</span>
-            }
-        </MudButton>
+        <MudLoadingButton Variant="Variant.Filled"
+                          Color="Color.Primary"
+                          Loading="@_isGenerating"
+                          Disabled="@(!_selectedProducts.Any() || _isGenerating)"
+                          StartIcon="@Icons.Material.Filled.Download"
+                          OnClick="GenerateLabels">
+            <LoadingContent>Generowanie…</LoadingContent>
+            <ChildContent>Pobierz PDF</ChildContent>
+        </MudLoadingButton>
     </DialogActions>
 </MudDialog>
 
@@ -166,7 +182,6 @@
         background: rgba(255, 255, 255, 0.12);
         color: #E8EBF5;
     }
-    }
 
     .label-preview-text {
         font-size: 0.875rem;
@@ -184,11 +199,29 @@
 
     private LabelSize _selectedSize = LabelSize.Medium;
     private Dictionary<Guid, int> _selectedProducts = new();
+    private string? _productSearch;
     private bool _isGenerating;
     private bool _previewExpanded;
     private Product? _previewProduct;
     private string? _previewBarcodeImage;
     private string? _previewBarcodeData;
+
+    private IEnumerable<Product> FilteredProducts => (Products ?? Enumerable.Empty<Product>())
+        .Where(p => string.IsNullOrWhiteSpace(_productSearch)
+                    || p.Name.Contains(_productSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+                    || (p.Sku?.Contains(_productSearch.Trim(), StringComparison.OrdinalIgnoreCase) ?? false));
+
+    private async Task SelectAllFiltered()
+    {
+        foreach (var p in FilteredProducts)
+        {
+            if (!_selectedProducts.ContainsKey(p.Id))
+            {
+                _selectedProducts[p.Id] = 1;
+            }
+        }
+        await RefreshPreviewAsync();
+    }
 
     protected override async Task OnParametersSetAsync()
     {

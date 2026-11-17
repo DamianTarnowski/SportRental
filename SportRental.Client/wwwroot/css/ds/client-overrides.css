@@ -1720,3 +1720,20 @@ body.mud-theme-dark {
 .mud-theme-dark .checkout-mobile-section-header .section-toggle {
     color: #CBD5E1 !important;
 }
+
+/* Dark Mode WCAG 2.1 AA (>= 6.87:1) dla tekstu i przycisków konturowych Color.Primary na stronach klienta MudBlazor */
+[data-theme="dark"] .mud-primary-text,
+.mud-theme-dark .mud-primary-text {
+    color: #FF8A90 !important;
+}
+[data-theme="dark"] .mud-button-outlined.mud-button-outlined-primary,
+.mud-theme-dark .mud-button-outlined.mud-button-outlined-primary,
+[data-theme="dark"] .mud-chip-outlined.mud-chip-color-primary,
+.mud-theme-dark .mud-chip-outlined.mud-chip-color-primary {
+    color: #FF8A90 !important;
+    border-color: rgba(255, 138, 144, 0.48) !important;
+}
+[data-theme="dark"] .mud-button-text.mud-button-text-primary,
+.mud-theme-dark .mud-button-text.mud-button-text-primary {
+    color: #FF8A90 !important;
+}
