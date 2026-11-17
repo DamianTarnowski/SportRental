@@ -10,7 +10,7 @@
 |---------|---------|
 | **Stack technologiczny** | .NET 11, Blazor Web App (`InteractiveAuto` + `InteractiveServer` + SSR), EF Core 10.0.15, PostgreSQL 17+ |
 | **Liczba projektów w solucji** | 6 projektów (`Admin`, `Client`, `Infrastructure`, `Shared` + 2 projekty testowe) |
-| **Testy automatyczne** | 945+ testów w bramce Kombajn (`735` Admin/Postgres + `126` Client + `84` Playwright E2E/WCAG AA) |
+| **Testy automatyczne** | 965+ testów w bramce Kombajn (`744` Admin/Postgres + `128` Client + `93` Playwright E2E/WCAG AA) |
 | **Linie kodu** | ~50,000+ LOC |
 | **Status** | Production Ready |
 

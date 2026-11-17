@@ -1,17 +1,20 @@
 using System.Net.Http.Json;
 using System.Security.Claims;
 using Blazored.LocalStorage;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
+using SportRental.Shared.Models;
 using SportRental.Shared.Services;
 
 namespace SportRental.Client.Services;
 
 // SEC-009: po migracji tokena do HttpOnly cookie (`__Host-sr_access_token`) ten provider
-// nie zna już samego JWT — stan uwierzytelnienia pytamy serwera przez GET /api/auth/me.
-// Nie utrwalamy tożsamości ani PII w localStorage; źródłem prawdy jest wyłącznie
-// chronione HttpOnly cookie i odpowiedź serwera.
+// nie zna samego JWT — podczas hydracji WASM odczytuje stan z PersistentComponentState (zero mignięcia i zero żądań 401),
+// a po wygaśnięciu krótkiego cache'u pyta serwer przez bezszumowe GET /api/auth/status (200 OK dla gości i zalogowanych)
+// lub klasyczne GET /api/auth/me -> POST /api/auth/refresh w starszych scenariuszach.
 public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClientAuthStateNotifier
 {
     private readonly HttpClient _httpClient;
@@ -24,15 +27,43 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClie
     private DateTimeOffset _cacheExpiresAtUtc;
     private static readonly TimeSpan StateCacheDuration = TimeSpan.FromSeconds(30);
 
-    public ApiAuthenticationStateProvider(HttpClient httpClient, ILocalStorageService localStorage, IConfiguration configuration)
+    public ApiAuthenticationStateProvider(
+        HttpClient httpClient,
+        ILocalStorageService localStorage,
+        IConfiguration configuration)
+        : this(httpClient, localStorage, configuration, persistentState: null)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public ApiAuthenticationStateProvider(
+        HttpClient httpClient,
+        ILocalStorageService localStorage,
+        IConfiguration configuration,
+        PersistentComponentState? persistentState = null)
     {
         _httpClient = httpClient;
         _localStorage = localStorage;
         _configuration = configuration;
         _lastKnownState = _anonymous;
+
+        if (persistentState is not null &&
+            persistentState.TryTakeFromJson<AuthStatusResponse>(AuthStatusResponse.PersistentStateKey, out var persisted) &&
+            persisted is not null)
+        {
+            var initialState = persisted is { Authenticated: true, User: { } user } && !string.IsNullOrWhiteSpace(user.Email)
+                ? BuildAuthenticatedState(user)
+                : _anonymous;
+            _lastKnownState = initialState;
+            _cachedAuthenticationState = Task.FromResult(initialState);
+            _cacheExpiresAtUtc = DateTimeOffset.UtcNow.Add(StateCacheDuration);
+        }
     }
 
     private string ApiBaseUrl => (_configuration["Api:BaseUrl"] ?? string.Empty).TrimEnd('/');
+
+    private bool UseSilentStatusEndpoint =>
+        string.Equals(_configuration["Api:UseSilentAuthStatus"], "true", StringComparison.OrdinalIgnoreCase);
 
     public override Task<AuthenticationState> GetAuthenticationStateAsync()
     {
@@ -50,6 +81,57 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClie
     }
 
     private async Task<AuthenticationState> LoadAuthenticationStateAsync()
+    {
+        if (UseSilentStatusEndpoint)
+        {
+            return await LoadViaSilentStatusAsync();
+        }
+
+        return await LoadViaLegacyMeEndpointAsync();
+    }
+
+    private async Task<AuthenticationState> LoadViaSilentStatusAsync()
+    {
+        try
+        {
+            using var response = await _httpClient.GetAsync($"{ApiBaseUrl}/api/auth/status");
+            if (!response.IsSuccessStatusCode)
+            {
+                if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized
+                    or System.Net.HttpStatusCode.Forbidden)
+                {
+                    await ClearLocalUserInfoAsync();
+                    SetLastKnownState(_anonymous);
+                    return _anonymous;
+                }
+
+                return GetLastKnownState();
+            }
+
+            var status = await response.Content.ReadFromJsonAsync<AuthStatusResponse>();
+            if (status is null)
+            {
+                return GetLastKnownState();
+            }
+
+            await ClearLocalUserInfoAsync();
+            if (!status.Authenticated || status.User is null || string.IsNullOrWhiteSpace(status.User.Email))
+            {
+                SetLastKnownState(_anonymous);
+                return _anonymous;
+            }
+
+            var authenticated = BuildAuthenticatedState(status.User);
+            SetLastKnownState(authenticated);
+            return authenticated;
+        }
+        catch
+        {
+            return GetLastKnownState();
+        }
+    }
+
+    private async Task<AuthenticationState> LoadViaLegacyMeEndpointAsync()
     {
         try
         {
@@ -88,7 +170,7 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClie
                     return GetLastKnownState();
                 }
 
-                var me = await response.Content.ReadFromJsonAsync<MeResponse>();
+                var me = await response.Content.ReadFromJsonAsync<AuthStatusUserDto>();
                 if (me is null || string.IsNullOrEmpty(me.Email))
                 {
                     return GetLastKnownState();
@@ -96,27 +178,7 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClie
 
                 await ClearLocalUserInfoAsync();
 
-                var claims = new List<Claim>
-                {
-                    new(ClaimTypes.NameIdentifier, me.Id ?? ""),
-                    new(ClaimTypes.Email, me.Email),
-                    new(ClaimTypes.Name, me.Email)
-                };
-                foreach (var role in me.Roles ?? Array.Empty<string>())
-                {
-                    claims.Add(new Claim(ClaimTypes.Role, role));
-                }
-                if (me.TenantId is { } tenantId && tenantId != Guid.Empty)
-                {
-                    claims.Add(new Claim("tenant-id", tenantId.ToString()));
-                }
-                if (me.CustomerId is { } customerId && customerId != Guid.Empty)
-                {
-                    claims.Add(new Claim("customer-id", customerId.ToString()));
-                }
-
-                var identity = new ClaimsIdentity(claims, "cookie-jwt");
-                var authenticated = new AuthenticationState(new ClaimsPrincipal(identity));
+                var authenticated = BuildAuthenticatedState(me);
                 SetLastKnownState(authenticated);
                 return authenticated;
             }
@@ -125,6 +187,31 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClie
         {
             return GetLastKnownState();
         }
+    }
+
+    private static AuthenticationState BuildAuthenticatedState(AuthStatusUserDto me)
+    {
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, me.Id ?? string.Empty),
+            new(ClaimTypes.Email, me.Email!),
+            new(ClaimTypes.Name, me.Email!)
+        };
+        foreach (var role in me.Roles ?? Array.Empty<string>())
+        {
+            claims.Add(new Claim(ClaimTypes.Role, role));
+        }
+        if (me.TenantId is { } tenantId && tenantId != Guid.Empty)
+        {
+            claims.Add(new Claim("tenant-id", tenantId.ToString()));
+        }
+        if (me.CustomerId is { } customerId && customerId != Guid.Empty)
+        {
+            claims.Add(new Claim("customer-id", customerId.ToString()));
+        }
+
+        var identity = new ClaimsIdentity(claims, "cookie-jwt");
+        return new AuthenticationState(new ClaimsPrincipal(identity));
     }
 
     public Task MarkUserAsAuthenticatedAsync(string? userId = null, string? email = null)
@@ -202,6 +289,4 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClie
         {
         }
     }
-
-    private sealed record MeResponse(string? Id, string? Email, Guid? TenantId, Guid? CustomerId, string[]? Roles);
 }

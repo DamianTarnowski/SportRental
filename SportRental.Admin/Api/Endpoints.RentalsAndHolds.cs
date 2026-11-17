@@ -686,6 +686,114 @@ namespace SportRental.Admin.Api
                 return Results.File(pdf, "application/pdf", fileDownloadName: $"{inv.Number.Replace('/', '_')}.pdf");
             });
 
+            // GET /api/invoices/{id}/ksef-xml — eksport faktury VAT do ustrukturyzowanego formatu KSeF FA(3) XML
+            api.MapGet("/invoices/{id:guid}/ksef-xml", [Authorize(Roles = "Owner,Employee,SuperAdmin")] async (
+                Guid id,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                SportRental.Admin.Services.Invoices.IKsefInvoiceExportService ksefExport,
+                SportRental.Admin.Services.Logging.IAuditLogger auditLogger,
+                ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                if (callerTenant == Guid.Empty && !callerIsSuperAdmin) return Results.Forbid();
+
+                await using var db = await dbFactory.CreateDbContextAsync(ct);
+                var inv = await db.Invoices.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == id, ct);
+                if (inv == null) return Results.NotFound();
+                if (!callerIsSuperAdmin && inv.TenantId != callerTenant) return Results.NotFound();
+
+                try
+                {
+                    var (xmlBytes, fileName, number) = await ksefExport.GenerateKsefFa3XmlAsync(id, inv.TenantId, ct);
+                    Guid? actorId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null;
+                    await auditLogger.LogTenantActionAsync(
+                        tenantId: inv.TenantId,
+                        action: "Invoice.ExportedKsefXml",
+                        entityType: "Invoice",
+                        entityId: id,
+                        message: $"Wyeksportowano fakturę {number} do KSeF FA(3) XML",
+                        actorUserId: actorId,
+                        actorName: user.Identity?.Name,
+                        cancellationToken: ct);
+
+                    return Results.File(xmlBytes, "application/xml; charset=utf-8", fileDownloadName: fileName);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return Results.UnprocessableEntity(new { error = ex.Message });
+                }
+            });
+
+            // GET /api/invoices/export-csv — okresowy rejestr sprzedaży faktur VAT (CSV UTF-8 z BOM dla księgowości)
+            api.MapGet("/invoices/export-csv", [Authorize(Roles = "Owner,Employee,SuperAdmin")] async (
+                string? from,
+                string? to,
+                Guid? tenantId,
+                SportRental.Admin.Services.Invoices.IKsefInvoiceExportService ksefExport,
+                SportRental.Admin.Services.Logging.IAuditLogger auditLogger,
+                ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                var targetTenant = callerIsSuperAdmin && tenantId is { } explicitTid && explicitTid != Guid.Empty
+                    ? explicitTid
+                    : callerTenant;
+                if (targetTenant == Guid.Empty) return Results.Forbid();
+
+                DateOnly? fromDate = null;
+                if (!string.IsNullOrWhiteSpace(from))
+                {
+                    if (!DateOnly.TryParseExact(from.Trim(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedFrom))
+                        return Results.BadRequest(new { error = "Parametr 'from' musi mieć format RRRR-MM-DD." });
+                    fromDate = parsedFrom;
+                }
+
+                DateOnly? toDate = null;
+                if (!string.IsNullOrWhiteSpace(to))
+                {
+                    if (!DateOnly.TryParseExact(to.Trim(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedTo))
+                        return Results.BadRequest(new { error = "Parametr 'to' musi mieć format RRRR-MM-DD." });
+                    toDate = parsedTo;
+                }
+
+                if (fromDate.HasValue && toDate.HasValue && fromDate.Value > toDate.Value)
+                {
+                    return Results.BadRequest(new { error = "Data początkowa nie może być późniejsza niż końcowa." });
+                }
+
+                var (csvBytes, fileName, rowCount) = await ksefExport.ExportInvoicesCsvAsync(targetTenant, fromDate, toDate, ct);
+                Guid? actorId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null;
+                await auditLogger.LogTenantActionAsync(
+                    tenantId: targetTenant,
+                    action: "Invoice.ExportedAccountingCsv",
+                    entityType: "Invoice",
+                    entityId: null,
+                    message: $"Wyeksportowano rejestr CSV faktur VAT ({rowCount} pozycji, zakres: {from ?? "*"}..{to ?? "*"})",
+                    actorUserId: actorId,
+                    actorName: user.Identity?.Name,
+                    cancellationToken: ct);
+
+                return Results.File(csvBytes, "text/csv; charset=utf-8", fileDownloadName: fileName);
+            });
+
+            // GET /api/calendar/ical/{token}.ics — podpisany, odwoływalny kanał subskrypcji iCalendar (RFC 5545)
+            api.MapGet("/calendar/ical/{token}.ics", [AllowAnonymous] async (
+                string token,
+                HttpContext httpContext,
+                SportRental.Admin.Services.Calendar.IIcalCalendarFeedService icalFeed,
+                CancellationToken ct) =>
+            {
+                var rendered = await icalFeed.RenderFeedByTokenAsync(token, ct);
+                if (rendered is null)
+                {
+                    return Results.NotFound();
+                }
+
+                httpContext.Response.Headers.CacheControl = "private, no-store, max-age=0";
+                return Results.File(rendered.Value.IcsBytes, "text/calendar; charset=utf-8", fileDownloadName: rendered.Value.FileName);
+            }).RequireRateLimiting("api");
+
             // Upload zdjęcia produktu
             api.MapPost("/products/{id:guid}/image", [Authorize(Roles = "Owner,SuperAdmin")] async (Guid id, HttpRequest request, IDbContextFactory<ApplicationDbContext> dbFactory, ImageVariantService images, IConfiguration config, ClaimsPrincipal user) =>
             {

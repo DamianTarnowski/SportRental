@@ -16,6 +16,9 @@
 @inject IDialogService DialogService
 @inject SportRental.Admin.Services.Sms.ISmsSender SmsSender
 @inject SportRental.Admin.Services.IGoogleCalendarService GoogleCalendar
+@inject SportRental.Admin.Services.IInvoiceService InvoiceService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <PageTitle>Płatności — RentSpot</PageTitle>
 <ZiarnoPageContext Screen="admin.payments"
@@ -68,23 +71,34 @@
     </MudGrid>
 
     <MudPaper Elevation="0" Outlined="true" Class="pa-3 rs-payments-table-wrap" Style="border-radius: 16px;">
-        <div class="rs-payments-filters">
-            <MudChip T="string" Variant="@(_filter == Filter.All ? Variant.Filled : Variant.Outlined)"
-                     Color="@(_filter == Filter.All ? Color.Primary : Color.Default)"
-                     OnClick="@(() => SetFilter(Filter.All))">Wszystkie · @AllCount</MudChip>
-            <MudChip T="string" Variant="@(_filter == Filter.Pending ? Variant.Filled : Variant.Outlined)"
-                     Color="Color.Warning"
-                     OnClick="@(() => SetFilter(Filter.Pending))">Oczekujące · @PendingCount</MudChip>
-            <MudChip T="string" Variant="@(_filter == Filter.Overdue ? Variant.Filled : Variant.Outlined)"
-                     Color="Color.Error"
-                     OnClick="@(() => SetFilter(Filter.Overdue))">Zaległe · @OverdueCount</MudChip>
-            <MudChip T="string" Variant="@(_filter == Filter.Paid ? Variant.Filled : Variant.Outlined)"
-                     Color="Color.Success"
-                     OnClick="@(() => SetFilter(Filter.Paid))">Opłacone · @PaidCount</MudChip>
-            <MudChip T="string" Variant="@(_filter == Filter.Cancelled ? Variant.Filled : Variant.Outlined)"
-                     Color="Color.Default"
-                     OnClick="@(() => SetFilter(Filter.Cancelled))">Anulowane · @CancelledCount</MudChip>
-        </div>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-2" Style="flex-wrap: wrap; gap: 8px;">
+            <div class="rs-payments-filters" style="margin-bottom: 0;">
+                <MudChip T="string" Variant="@(_filter == Filter.All ? Variant.Filled : Variant.Outlined)"
+                         Color="@(_filter == Filter.All ? Color.Primary : Color.Default)"
+                         OnClick="@(() => SetFilter(Filter.All))">Wszystkie · @AllCount</MudChip>
+                <MudChip T="string" Variant="@(_filter == Filter.Pending ? Variant.Filled : Variant.Outlined)"
+                         Color="Color.Warning"
+                         OnClick="@(() => SetFilter(Filter.Pending))">Oczekujące · @PendingCount</MudChip>
+                <MudChip T="string" Variant="@(_filter == Filter.Overdue ? Variant.Filled : Variant.Outlined)"
+                         Color="Color.Error"
+                         OnClick="@(() => SetFilter(Filter.Overdue))">Zaległe · @OverdueCount</MudChip>
+                <MudChip T="string" Variant="@(_filter == Filter.Paid ? Variant.Filled : Variant.Outlined)"
+                         Color="Color.Success"
+                         OnClick="@(() => SetFilter(Filter.Paid))">Opłacone · @PaidCount</MudChip>
+                <MudChip T="string" Variant="@(_filter == Filter.Cancelled ? Variant.Filled : Variant.Outlined)"
+                         Color="Color.Default"
+                         OnClick="@(() => SetFilter(Filter.Cancelled))">Anulowane · @CancelledCount</MudChip>
+            </div>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Primary"
+                       Size="Size.Small"
+                       StartIcon="@Icons.Material.Filled.TableView"
+                       Href="/api/invoices/export-csv"
+                       Target="_blank"
+                       data-testid="payments-export-invoices-csv">
+                Eksport CSV faktur
+            </MudButton>
+        </MudStack>
         <MudTextField @bind-Value="_search" Placeholder="Szukaj klient / # wynajmu"
                       Variant="Variant.Outlined" Margin="Margin.Dense"
                       Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
@@ -159,6 +173,31 @@
                                 <MudIconButton Icon="@Icons.Material.Filled.Undo" Color="Color.Error"
                                                title="Zwrot płatności" aria-label="Zwrot płatności"
                                                OnClick="() => RefundPayment(row)" Size="Size.Small" />
+                            </MudTooltip>
+                        }
+                        @if (row.InvoiceId.HasValue)
+                        {
+                            <MudTooltip Text="@($"Pobierz PDF ({row.InvoiceNumber})")">
+                                <MudIconButton Icon="@Icons.Material.Filled.PictureAsPdf" Color="Color.Primary"
+                                               Href="@($"/api/invoices/{row.InvoiceId.Value}/pdf")" Target="_blank"
+                                               title="Pobierz fakturę PDF" aria-label="Pobierz fakturę PDF"
+                                               Size="Size.Small" />
+                            </MudTooltip>
+                            <MudTooltip Text="@($"Eksport KSeF FA(3) XML ({row.InvoiceNumber})")">
+                                <MudIconButton Icon="@Icons.Material.Filled.Code" Color="Color.Secondary"
+                                               Href="@($"/api/invoices/{row.InvoiceId.Value}/ksef-xml")" Target="_blank"
+                                               title="Eksportuj KSeF FA(3) XML" aria-label="Eksportuj KSeF FA(3) XML"
+                                               data-testid="payments-download-ksef-xml"
+                                               Size="Size.Small" />
+                            </MudTooltip>
+                        }
+                        else if (row.Status != RentalStatus.Cancelled)
+                        {
+                            <MudTooltip Text="Wystaw fakturę VAT">
+                                <MudIconButton Icon="@Icons.Material.Filled.ReceiptLong" Color="Color.Default"
+                                               title="Wystaw fakturę VAT" aria-label="Wystaw fakturę VAT"
+                                               data-testid="payments-issue-invoice"
+                                               OnClick="() => IssueInvoiceFromPayments(row)" Size="Size.Small" />
                             </MudTooltip>
                         }
                     </MudTd>
@@ -244,7 +283,7 @@
         decimal PaidAmount, decimal OutstandingAmount, DateTime DueDate,
         DateTime? PaidAtUtc, DateTime? DepositPaidAtUtc,
         RentalStatus Status, bool IsFullyPaid, bool HasPayment, bool HasDeposit, bool IsOverdue, string? Method,
-        string StatusText, Color StatusColor);
+        string StatusText, Color StatusColor, Guid? InvoiceId, string? InvoiceNumber);
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
@@ -301,6 +340,17 @@
             .Take(500)
             .ToListAsync();
 
+        var rentalIds = rentals.Select(r => r.Id).ToList();
+        var invoicesByRental = rentalIds.Count == 0
+            ? new Dictionary<Guid, (Guid Id, string Number)>()
+            : (await db.Invoices
+                .AsNoTracking()
+                .Where(i => rentalIds.Contains(i.RentalId) && i.Status != InvoiceStatus.Cancelled)
+                .Select(i => new { i.RentalId, i.Id, i.Number })
+                .ToListAsync())
+                .GroupBy(i => i.RentalId)
+                .ToDictionary(g => g.Key, g => (g.First().Id, g.First().Number));
+
         _rows = rentals.Select(r =>
         {
             var paidAmount = RentalGuards.GetPaidAmount(r);
@@ -337,10 +387,26 @@
                 IsOverdue: overdue,
                 Method: r.PaymentMethod,
                 StatusText: txt,
-                StatusColor: col);
+                StatusColor: col,
+                InvoiceId: invoicesByRental.TryGetValue(r.Id, out var invMeta) ? invMeta.Id : null,
+                InvoiceNumber: invoicesByRental.TryGetValue(r.Id, out var invMeta2) ? invMeta2.Number : null);
         }).ToList();
 
         _loading = false;
+    }
+
+    private async Task IssueInvoiceFromPayments(PaymentRow row)
+    {
+        try
+        {
+            var inv = await InvoiceService.CreateForRentalAsync(row.RentalId, row.TenantId);
+            Snackbar.Add($"Wystawiono fakturę {inv.Number} ({inv.GrossAmount.Pln()} brutto).", Severity.Success);
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Nie udało się wystawić faktury: {ex.Message}", Severity.Warning);
+        }
     }
 
     private static string FormatMethod(string? method)

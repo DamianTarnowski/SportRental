@@ -154,6 +154,108 @@ public class ApiAuthenticationStateProviderTests
         handler.RequestCount.Should().Be(2);
     }
 
+    [Fact]
+    public async Task GetAuthenticationState_WhenUseSilentAuthStatusEnabled_ReturnsAnonymousAndAuthenticatedWith200AndZero401()
+    {
+        var handler = new SilentStatusSequenceHandler();
+        var httpClient = new HttpClient(handler);
+        var localStorage = new Mock<ILocalStorageService>();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Api:BaseUrl"] = "https://app.example.test",
+                ["Api:UseSilentAuthStatus"] = "true"
+            })
+            .Build();
+        var sut = new ApiAuthenticationStateProvider(httpClient, localStorage.Object, configuration);
+
+        var guestState = await sut.GetAuthenticationStateAsync();
+        guestState.User.Identity?.IsAuthenticated.Should().BeFalse();
+        handler.Requests.Should().Equal("GET /api/auth/status");
+
+        await sut.MarkUserAsAuthenticated();
+        var authState = await sut.GetAuthenticationStateAsync();
+        authState.User.Identity!.IsAuthenticated.Should().BeTrue();
+        authState.User.Identity.Name.Should().Be("klient.silent@example.test");
+        authState.User.IsInRole("Client").Should().BeTrue();
+        handler.Requests.Should().Equal("GET /api/auth/status", "GET /api/auth/status");
+    }
+
+    [Fact]
+    public async Task GetAuthenticationState_WhenPersistentStatePresent_HydratesWithZeroHttpRequests()
+    {
+        var handler = new CountingUnauthorizedHandler();
+        var httpClient = new HttpClient(handler);
+        var localStorage = new Mock<ILocalStorageService>();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Api:BaseUrl"] = "https://app.example.test",
+                ["Api:UseSilentAuthStatus"] = "true"
+            })
+            .Build();
+
+        var customerId = Guid.NewGuid();
+        var payloadBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+            new SportRental.Shared.Models.AuthStatusResponse(
+                Authenticated: true,
+                User: new SportRental.Shared.Models.AuthStatusUserDto(
+                    Id: "ssr-user-1",
+                    Email: "ssr@example.test",
+                    TenantId: null,
+                    CustomerId: customerId,
+                    Roles: ["Client"])));
+
+        var manager = new Microsoft.AspNetCore.Components.Infrastructure.ComponentStatePersistenceManager(
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Microsoft.AspNetCore.Components.Infrastructure.ComponentStatePersistenceManager>.Instance);
+        await manager.RestoreStateAsync(new DictionaryReadOnlyStore(new Dictionary<string, byte[]>
+        {
+            [SportRental.Shared.Models.AuthStatusResponse.PersistentStateKey] = payloadBytes
+        }));
+
+        var sut = new ApiAuthenticationStateProvider(httpClient, localStorage.Object, configuration, manager.State);
+        var state = await sut.GetAuthenticationStateAsync();
+
+        handler.RequestCount.Should().Be(0, "hydracja z PersistentComponentState nie może wykonywać dodatkowego żądania HTTP");
+        state.User.Identity!.IsAuthenticated.Should().BeTrue();
+        state.User.Identity.Name.Should().Be("ssr@example.test");
+        state.User.FindFirst("customer-id")?.Value.Should().Be(customerId.ToString());
+    }
+
+    private sealed class SilentStatusSequenceHandler : HttpMessageHandler
+    {
+        public List<string> Requests { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            Requests.Add($"{request.Method} {request.RequestUri!.AbsolutePath}");
+            var body = Requests.Count == 1
+                ? new SportRental.Shared.Models.AuthStatusResponse(false, null)
+                : new SportRental.Shared.Models.AuthStatusResponse(
+                    true,
+                    new SportRental.Shared.Models.AuthStatusUserDto(
+                        "u-silent",
+                        "klient.silent@example.test",
+                        null,
+                        Guid.NewGuid(),
+                        ["Client"]));
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(body)
+            });
+        }
+    }
+
+    private sealed class DictionaryReadOnlyStore(IDictionary<string, byte[]> data)
+        : Microsoft.AspNetCore.Components.IPersistentComponentStateStore
+    {
+        public Task<IDictionary<string, byte[]>> GetPersistedStateAsync() => Task.FromResult(data);
+        public Task PersistStateAsync(IReadOnlyDictionary<string, byte[]> state) => Task.CompletedTask;
+    }
+
     private sealed class CountingUnauthorizedHandler : HttpMessageHandler
     {
         private int _requestCount;

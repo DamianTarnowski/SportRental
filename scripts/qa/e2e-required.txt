@@ -12,6 +12,9 @@ chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: PricingRules (/admin/pricing)
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: GoogleCalendar (/admin/google-calendar)
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: BarcodeScanner (/admin/barcode-scanner)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Schedule (/admin/schedule)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CompanySettings (/admin/company-settings)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: AiChatSettings (/admin/ai-settings)
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Login (unauthenticated)
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Public Home (/home)
 chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerCatalog (/products)
@@ -63,6 +66,8 @@ chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no ho
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-register
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-guest-access
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on customer-cart
+chromium › platform-features-etap24.spec.ts › Platform features Etap 24 — silent auth, iCal, KSeF/CSV & Stripe Connect › silent-guest-session: publiczne widoki klienta ładują się z 0 odpowiedzi 401 i GET /api/auth/status zwraca 200 OK
+chromium › platform-features-etap24.spec.ts › Platform features Etap 24 — silent auth, iCal, KSeF/CSV & Stripe Connect › admin-ical-ksef-stripe-connect-and-ai-governance: widoki Schedule (.ics), Payments (CSV/KSeF), CompanySettings i AiChatSettings działają end-to-end
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › seo-endpoints: /robots.txt oraz /sitemap.xml zwracają poprawne metadane bez wycieku demo
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › static-ssr-pages: /home, /terms i /privacy renderują się z meta tagami OpenGraph
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › client-marketplace-routes: /products, /reviews, /contact, /guest-access i /map działają bez zewnętrznych CDN

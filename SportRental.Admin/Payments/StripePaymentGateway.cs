@@ -1,5 +1,8 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Stripe;
+using SportRental.Infrastructure.Data;
 using SportRental.Shared.Models;
 
 namespace SportRental.Admin.Payments;
@@ -7,13 +10,17 @@ namespace SportRental.Admin.Payments;
 public sealed class StripePaymentGateway : IPaymentGateway
 {
     private readonly StripeOptions _options;
+    private readonly IServiceScopeFactory? _scopeFactory;
     private readonly object _sync = new();
     private PaymentIntentService? _paymentIntentService;
     private RefundService? _refundService;
 
-    public StripePaymentGateway(IOptions<StripeOptions> options)
+    public StripePaymentGateway(
+        IOptions<StripeOptions> options,
+        IServiceScopeFactory? scopeFactory = null)
     {
         _options = options.Value;
+        _scopeFactory = scopeFactory;
         if (!string.IsNullOrWhiteSpace(_options.SecretKey))
         {
             InitializeServices(_options.SecretKey);
@@ -88,6 +95,27 @@ public sealed class StripePaymentGateway : IPaymentGateway
             foreach (var (key, value) in metadata)
             {
                 createOptions.Metadata[key] = value;
+            }
+        }
+
+        if (_scopeFactory is not null && tenantId != Guid.Empty)
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var dbFactory = scope.ServiceProvider.GetService<IDbContextFactory<ApplicationDbContext>>();
+            if (dbFactory is not null)
+            {
+                await using var db = await dbFactory.CreateDbContextAsync();
+                var tenantRouting = await db.Tenants
+                    .AsNoTracking()
+                    .IgnoreQueryFilters()
+                    .Where(t => t.Id == tenantId)
+                    .Select(t => new TenantStripeConnectRouting(
+                        t.Id,
+                        t.IsDemo,
+                        t.StripeConnectedAccountId,
+                        t.PlatformFeePercent))
+                    .FirstOrDefaultAsync();
+                StripeCheckoutOptionsBuilder.ApplyConnectRoutingToPaymentIntent(createOptions, amountInCents, tenantRouting);
             }
         }
 

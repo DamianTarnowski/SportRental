@@ -705,6 +705,72 @@ namespace SportRental.Admin.Api
                     Roles = roles
                 });
             }).RequireRateLimiting("session");
+
+            // Bezszumowy endpoint stanu sesji (200 OK dla gości i zalogowanych):
+            // 1) sprawdza HttpOnly JWT cookie bez rzucania 401 w konsoli przeglądarki,
+            // 2) przy wygasłym/brakującym JWT i aktywnej sesji Identity odnawia cookie JWT w tym samym żądaniu.
+            auth.MapGet("/status", [AllowAnonymous] async (
+                HttpContext httpContext,
+                UserManager<ApplicationUser> userManager,
+                JwtTokenService jwt,
+                CustomerIdentityService customerIdentity) =>
+            {
+                var jwtAuth = await httpContext.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
+                if (jwtAuth.Succeeded && jwtAuth.Principal?.Identity?.IsAuthenticated == true)
+                {
+                    var p = jwtAuth.Principal;
+                    var email = p.FindFirst(ClaimTypes.Email)?.Value;
+                    if (!string.IsNullOrWhiteSpace(email))
+                    {
+                        var id = p.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                        var tenantIdStr = p.FindFirst("tenant-id")?.Value;
+                        var customerIdStr = p.FindFirst("customer-id")?.Value;
+                        var roles = p.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray();
+
+                        return Results.Ok(new SportRental.Shared.Models.AuthStatusResponse(
+                            Authenticated: true,
+                            User: new SportRental.Shared.Models.AuthStatusUserDto(
+                                Id: id,
+                                Email: email,
+                                TenantId: Guid.TryParse(tenantIdStr, out var tid) && tid != Guid.Empty ? tid : null,
+                                CustomerId: Guid.TryParse(customerIdStr, out var cid) && cid != Guid.Empty ? cid : null,
+                                Roles: roles)));
+                    }
+                }
+
+                var identityAuth = await httpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+                if (identityAuth.Succeeded && identityAuth.Principal?.Identity?.IsAuthenticated == true)
+                {
+                    var user = await userManager.GetUserAsync(identityAuth.Principal);
+                    if (user is not null &&
+                        !string.IsNullOrWhiteSpace(user.Email) &&
+                        await userManager.IsEmailConfirmedAsync(user))
+                    {
+                        var roles = await userManager.GetRolesAsync(user);
+                        if (CanUseClientApplication(roles))
+                        {
+                            var customer = await customerIdentity.GetOrCreateAsync(user);
+                            var refreshed = jwt.CreateUserToken(
+                                user,
+                                user.TenantId ?? Guid.Empty,
+                                roles,
+                                customer.Id);
+                            WriteAccessTokenCookie(httpContext, refreshed.AccessToken, refreshed.ExpiresAtUtc);
+
+                            return Results.Ok(new SportRental.Shared.Models.AuthStatusResponse(
+                                Authenticated: true,
+                                User: new SportRental.Shared.Models.AuthStatusUserDto(
+                                    Id: user.Id.ToString(),
+                                    Email: user.Email,
+                                    TenantId: user.TenantId is { } tid && tid != Guid.Empty ? tid : null,
+                                    CustomerId: customer.Id != Guid.Empty ? customer.Id : null,
+                                    Roles: roles.ToArray())));
+                        }
+                    }
+                }
+
+                return Results.Ok(new SportRental.Shared.Models.AuthStatusResponse(false, null));
+            }).RequireRateLimiting("session");
         }
 
         internal static async Task<IResult> GetAuthProvidersResultAsync(SignInManager<ApplicationUser> signInManager)

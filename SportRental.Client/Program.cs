@@ -12,6 +12,7 @@ var apiBaseUrl = ApiBaseUrlResolver.Resolve(
     builder.HostEnvironment.BaseAddress,
     builder.Configuration["Api:BaseUrl"]);
 builder.Configuration["Api:BaseUrl"] = apiBaseUrl;
+builder.Configuration["Api:UseSilentAuthStatus"] = "true";
 
 builder.Services.AddKombajnWasm(o => o.ReportErrors = true);
 
