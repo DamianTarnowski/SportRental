@@ -807,17 +807,17 @@ body:not(.mud-theme-dark):not([data-theme="dark"]) .mud-card.rental-card:not(.ov
 .mud-snackbar.mud-alert-filled-info { background-color: #1E40AF !important; }
 .mud-snackbar.mud-alert-filled-normal { background-color: #1B2350 !important; }
 
-.leaflet-control-attribution a {
+.leaflet-container .leaflet-control-attribution a {
     text-decoration: underline !important;
     color: #0B4F6C !important;
 }
-[data-theme="dark"] .leaflet-control-attribution,
-.mud-theme-dark .leaflet-control-attribution {
+[data-theme="dark"] .leaflet-container .leaflet-control-attribution,
+.mud-theme-dark .leaflet-container .leaflet-control-attribution {
     background: rgba(15, 21, 48, 0.88) !important;
     color: #CBD5E1 !important;
 }
-[data-theme="dark"] .leaflet-control-attribution a,
-.mud-theme-dark .leaflet-control-attribution a {
+[data-theme="dark"] .leaflet-container .leaflet-control-attribution a,
+.mud-theme-dark .leaflet-container .leaflet-control-attribution a {
     color: #93C5FD !important;
     text-decoration: underline !important;
 }
