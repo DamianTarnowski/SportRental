@@ -593,4 +593,7 @@ tmp/
 !nuget/*.nupkg
 !ziarno-packages/
 !ziarno-packages/*.nupkg
+!ziarno-packages/*.json
+!ziarno-packages/*.txt
+!ziarno-packages/*.md
 
