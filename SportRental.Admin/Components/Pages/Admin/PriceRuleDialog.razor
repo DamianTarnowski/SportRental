@@ -9,21 +9,36 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3">
-            <MudTextField @bind-Value="Rule.Name" Label="Nazwa (np. Wysoki sezon, Ferie)" Required="true" Variant="Variant.Outlined"
+            <MudTextField @bind-Value="Rule.Name" Label="Nazwa (np. Wysoki sezon, Ferie)" Required="true" Immediate="true" Variant="Variant.Outlined"
                           data-testid="price-rule-name-input" />
 
-            <MudSelect T="Guid" Value="Rule.ProductId" ValueChanged="@(v => Rule.ProductId = v)" Label="Produkt" Required="true" Variant="Variant.Outlined"
-                       data-testid="price-rule-product-select">
-                @foreach (var p in Products)
-                {
-                    <MudSelectItem T="Guid" Value="@p.Id">@p.Name (bazowa @p.DailyPrice.Pln()/dzień)</MudSelectItem>
-                }
-            </MudSelect>
+            <div data-testid="price-rule-product-select">
+                <MudComboBox T="Guid"
+                             Value="Rule.ProductId"
+                             ValueChanged="@(v => Rule.ProductId = v)"
+                             Label="Produkt"
+                             Required="true"
+                             SearchBox="true"
+                             SearchBoxPlaceholder="Szukaj produktu..."
+                             SearchBoxClearable="true"
+                             Highlight="true"
+                             ToStringFunc="@FormatProductLabel"
+                             Variant="Variant.Outlined">
+                    @foreach (var p in Products)
+                    {
+                        <MudComboBoxItem T="Guid" Value="@p.Id" Text="@FormatProductLabel(p.Id)" />
+                    }
+                </MudComboBox>
+            </div>
 
-            <MudStack Row="true" Spacing="2">
-                <MudDatePicker @bind-Date="_fromDate" Label="Od" Required="true" Variant="Variant.Outlined" />
-                <MudDatePicker @bind-Date="_toDate" Label="Do" Required="true" Variant="Variant.Outlined" />
-            </MudStack>
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker @bind-Date="_fromDate" Label="Od" DateFormat="dd.MM.yyyy" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker @bind-Date="_toDate" Label="Do" DateFormat="dd.MM.yyyy" Required="true" Variant="Variant.Outlined" />
+                </MudItem>
+            </MudGrid>
 
             <MudSelect T="PriceRuleType" Value="Rule.Type" ValueChanged="@(v => Rule.Type = v)" Label="Typ modyfikatora" Variant="Variant.Outlined">
                 <MudSelectItem T="PriceRuleType" Value="@PriceRuleType.Multiplier">Mnożnik (np. ×1.5 = +50%)</MudSelectItem>
@@ -34,17 +49,28 @@
             <MudNumericField @bind-Value="Rule.Value" Label="@ValueLabel(Rule.Type)" Min="0.01m" Step="0.1m" Format="N2" Variant="Variant.Outlined"
                              data-testid="price-rule-value-input" />
 
-            <MudStack Row="true" Spacing="2">
-                <MudNumericField @bind-Value="Rule.Priority" Label="Priorytet (wyższy = wygrywa)" Min="0" Step="1" Variant="Variant.Outlined" />
-                <MudSwitch @bind-Value="Rule.IsActive" Label="Aktywna" Color="Color.Primary" />
-            </MudStack>
+            <MudGrid Spacing="2" Class="mud-align-center">
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Rule.Priority" Label="Priorytet (wyższy = wygrywa)" Min="0" Step="1" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSwitch @bind-Value="Rule.IsActive" Label="Aktywna" Color="Color.Primary" />
+                </MudItem>
+            </MudGrid>
         </MudStack>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel" data-testid="price-rule-dialog-cancel">Anuluj</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@_saving" data-testid="price-rule-dialog-save">
-            @(_saving ? "Zapisywanie…" : (IsNew ? "Utwórz" : "Zapisz"))
-        </MudButton>
+        <MudLoadingButton Variant="Variant.Filled"
+                          Color="Color.Primary"
+                          Loading="@_saving"
+                          Disabled="@_saving"
+                          StartIcon="@Icons.Material.Filled.Save"
+                          OnClick="SaveAsync"
+                          data-testid="price-rule-dialog-save">
+            <LoadingContent>Zapisywanie…</LoadingContent>
+            <ChildContent>@(IsNew ? "Utwórz" : "Zapisz")</ChildContent>
+        </MudLoadingButton>
     </DialogActions>
 </MudDialog>
 
@@ -59,12 +85,23 @@
     private bool _saving;
     private DateTime? _fromDate;
     private DateTime? _toDate;
+    private Dictionary<Guid, Product> _productsById = new();
+
+    protected override void OnParametersSet()
+    {
+        _productsById = Products.ToDictionary(p => p.Id);
+    }
 
     protected override void OnInitialized()
     {
         _fromDate = Rule.FromDate.ToDateTime(TimeOnly.MinValue);
         _toDate = Rule.ToDate.ToDateTime(TimeOnly.MinValue);
     }
+
+    private string FormatProductLabel(Guid id) =>
+        _productsById.TryGetValue(id, out var p)
+            ? $"{p.Name} (bazowa {p.DailyPrice.Pln()}/dzień)"
+            : (id == Guid.Empty ? "Wybierz produkt" : id.ToString()[..8]);
 
     private static string ValueLabel(PriceRuleType t) => t switch
     {

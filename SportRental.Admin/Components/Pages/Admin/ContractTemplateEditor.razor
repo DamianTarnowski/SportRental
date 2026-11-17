@@ -7,6 +7,10 @@
 @inject ISnackbar Snackbar
 
 <PageTitle>Postanowienia umowy — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.contract-template"
+                   Title="Szablon postanowień umowy najmu"
+                   Summary="@($"Edytor warunków umowy PDF z {availableVariables.Count} dynamicznymi zmiennymi (w tym danymi B2B klienta).")"
+                   EntityType="contract-template" />
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">

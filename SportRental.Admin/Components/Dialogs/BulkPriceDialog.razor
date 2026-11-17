@@ -12,24 +12,36 @@
             <MudText Typo="Typo.body2">
                 Wybranych produktów: <strong>@ProductIds.Count</strong>
             </MudText>
-            <MudRadioGroup T="PriceMode" @bind-Value="_mode">
+            <MudRadioGroup T="PriceMode" Value="_mode" ValueChanged="OnModeChanged">
                 <MudRadio T="PriceMode" Value="@(PriceMode.SetExact)">Ustaw na konkretną kwotę</MudRadio>
                 <MudRadio T="PriceMode" Value="@(PriceMode.PercentChange)">Zmień procentowo (%)</MudRadio>
                 <MudRadio T="PriceMode" Value="@(PriceMode.AbsoluteChange)">Dodaj/odejmij kwotę (zł)</MudRadio>
             </MudRadioGroup>
             <MudNumericField @bind-Value="_value" Label="@LabelForMode()" Variant="Variant.Outlined"
-                             Min="@(_mode == PriceMode.SetExact ? 0m : (_mode == PriceMode.PercentChange ? -90m : -10000m))"
+                             Min="@(_mode == PriceMode.SetExact ? 0.01m : (_mode == PriceMode.PercentChange ? -90m : -10000m))"
+                             Max="@(_mode == PriceMode.PercentChange ? 500m : 100000m)"
                              Step="@(_mode == PriceMode.SetExact ? 1m : 5m)"
+                             Format="N2"
                              Adornment="Adornment.End"
-                             AdornmentText="@(_mode == PriceMode.PercentChange ? "%" : "zł")" />
-            <MudCheckBox T="bool" @bind-Value="_alsoHourly" Label="Zaktualizuj też cenę godzinową (jeśli ustawiona)" />
+                             AdornmentText="@(_mode == PriceMode.PercentChange ? "%" : "zł")"
+                             HelperText="@($"Przykład dla 100,00 zł/dzień: {CalculateAdjustedPrice(_mode, _value, 100m).Pln()}/dzień")" />
+            @if (_mode == PriceMode.PercentChange)
+            {
+                <MudCheckBox T="bool" @bind-Value="_alsoHourly" Label="Przeskaluj procentowo także cenę godzinową (jeśli ustawiona)" Color="Color.Primary" />
+            }
         </MudStack>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Anuluj</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyAsync" Disabled="@_saving">
-            @(_saving ? "Zapisywanie…" : $"Zastosuj do {ProductIds.Count}")
-        </MudButton>
+        <MudLoadingButton Variant="Variant.Filled"
+                          Color="Color.Primary"
+                          Loading="@_saving"
+                          Disabled="@_saving"
+                          StartIcon="@Icons.Material.Filled.Sell"
+                          OnClick="ApplyAsync">
+            <LoadingContent>Zapisywanie…</LoadingContent>
+            <ChildContent>@($"Zastosuj do {ProductIds.Count}")</ChildContent>
+        </MudLoadingButton>
     </DialogActions>
 </MudDialog>
 
@@ -38,11 +50,24 @@
     [Parameter, EditorRequired] public List<Guid> ProductIds { get; set; } = new();
     [Parameter] public Func<Task>? OnCompletedAsync { get; set; }
 
-    private enum PriceMode { SetExact, PercentChange, AbsoluteChange }
+    public enum PriceMode { SetExact, PercentChange, AbsoluteChange }
     private PriceMode _mode = PriceMode.PercentChange;
     private decimal _value = 10m;
-    private bool _alsoHourly = false;
+    private bool _alsoHourly;
     private bool _saving;
+
+    private void OnModeChanged(PriceMode next)
+    {
+        _mode = next;
+        if (_mode != PriceMode.PercentChange)
+        {
+            _alsoHourly = false;
+        }
+        if (_mode == PriceMode.SetExact && _value <= 0m)
+        {
+            _value = 50m;
+        }
+    }
 
     private string LabelForMode() => _mode switch
     {
@@ -56,6 +81,17 @@
 
     private async Task ApplyAsync()
     {
+        if (_mode == PriceMode.SetExact && _value <= 0m)
+        {
+            Snackbar.Add("Nowa cena dzienna musi być większa od 0,00 zł.", Severity.Warning);
+            return;
+        }
+        if (_mode == PriceMode.PercentChange && (_value <= -100m || _value > 500m))
+        {
+            Snackbar.Add("Zmiana procentowa musi mieścić się w przedziale od -99% do +500%.", Severity.Warning);
+            return;
+        }
+
         _saving = true;
         try
         {
@@ -65,10 +101,10 @@
 
             foreach (var p in products)
             {
-                p.DailyPrice = ApplyToPrice(p.DailyPrice);
-                if (_alsoHourly && p.HourlyPrice.HasValue && p.HourlyPrice.Value > 0)
+                p.DailyPrice = CalculateAdjustedPrice(_mode, _value, p.DailyPrice);
+                if (_mode == PriceMode.PercentChange && _alsoHourly && p.HourlyPrice.HasValue && p.HourlyPrice.Value > 0)
                 {
-                    p.HourlyPrice = ApplyToPrice(p.HourlyPrice.Value);
+                    p.HourlyPrice = CalculateAdjustedPrice(PriceMode.PercentChange, _value, p.HourlyPrice.Value);
                 }
                 p.UpdatedAtUtc = DateTime.UtcNow;
             }
@@ -88,11 +124,11 @@
         finally { _saving = false; }
     }
 
-    private decimal ApplyToPrice(decimal current) => _mode switch
+    public static decimal CalculateAdjustedPrice(PriceMode mode, decimal value, decimal current) => mode switch
     {
-        PriceMode.SetExact => Math.Max(0, _value),
-        PriceMode.PercentChange => Math.Max(0, Math.Round(current * (1m + _value / 100m), 2)),
-        PriceMode.AbsoluteChange => Math.Max(0, Math.Round(current + _value, 2)),
+        PriceMode.SetExact => Math.Max(0.01m, Math.Round(value, 2, MidpointRounding.AwayFromZero)),
+        PriceMode.PercentChange => Math.Max(0.01m, Math.Round(current * (1m + value / 100m), 2, MidpointRounding.AwayFromZero)),
+        PriceMode.AbsoluteChange => Math.Max(0.01m, Math.Round(current + value, 2, MidpointRounding.AwayFromZero)),
         _ => current
     };
 }

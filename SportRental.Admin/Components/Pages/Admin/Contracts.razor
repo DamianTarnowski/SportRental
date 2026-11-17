@@ -13,6 +13,10 @@
 @inject NavigationManager Nav
 
 <PageTitle>Umowy — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.contracts"
+                   Title="Rejestr umów najmu PDF"
+                   Summary="@($"Wygenerowane umowy najmu wypożyczalni: {FilteredRows.Count} dokumentów w wybranym okresie.")"
+                   EntityType="contract" />
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-3">
     <MudPaper Class="pa-4 mb-3 rs-page-banner rs-contracts-banner" Elevation="0">

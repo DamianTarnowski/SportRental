@@ -41,6 +41,7 @@ chromium › dark-mode.spec.ts › dark-mode › customer-theme-toggle-and-dark-
 chromium › deep-ui-ux-b2b.spec.ts › Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3) › mudblazor9-schedule-planner-and-products-combobox: planer Heron.MudCalendar, filtr MudComboBox i deep-linki skanera działają end-to-end
 chromium › deep-ui-ux-b2b.spec.ts › Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3) › mudblazor9-customer-chipfield-b2b-invoice-and-ksef-xml: edycja tagów MudChipField i NIP firmy generuje fakturę B2B z <NIP> w KSeF FA(3)
 chromium › deep-ui-ux-b2b.spec.ts › Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3) › customer-responsive-nav-error-page-and-dark-a11y: nawigacja md:flex, tytuły stron, /Error oraz wykresy MudChart 9 w Dark Mode spełniają WCAG 2.1 AA
+chromium › deep-ui-ux-b2b.spec.ts › Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3) › mudblazor9-promotions-colorpicker-and-reflow320: MudColorPicker brandingu, wyszukiwarki/kopiowanie w Voucherach, MudComboBox w Cennikach oraz Reflow 320px (Zoom 200%)
 chromium › demo-signin.spec.ts › demo signin flow › demo-signin: GET /Account/Demo → /dashboard (200)
 chromium › demo-signin.spec.ts › demo signin flow › drawer-visible: sidebar widoczny po signin
 chromium › demo-signin.spec.ts › demo signin flow › topbar-demo-chip: chip TRYB DEMO obecny i klikalny

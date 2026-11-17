@@ -7,13 +7,18 @@
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject IJSRuntime JS
 @inject ILogger<Vouchers> Logger
 
 <PageTitle>Vouchery — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.vouchers"
+                   Title="Vouchery i karty podarunkowe"
+                   Summary="@BuildPageSummary()"
+                   EntityType="voucher" />
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
-        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
             <MudStack Row="true" Class="mud-align-center" Spacing="3">
                 <MudIcon Icon="@Icons.Material.Filled.CardGiftcard" Size="Size.Large" />
                 <div>
@@ -43,69 +48,186 @@
     }
     else
     {
-        <MudPaper Elevation="0" Outlined="true" Class="mt-3" Style="border-radius: 16px;">
-            <MudTable Items="@_vouchers" Hover="true" Dense="true" Elevation="0" data-testid="vouchers-table">
-                <HeaderContent>
-                    <MudTh>Kod</MudTh>
-                    <MudTh>Dla kogo</MudTh>
-                    <MudTh>Saldo początkowe</MudTh>
-                    <MudTh>Saldo pozostałe</MudTh>
-                    <MudTh>Wygasa</MudTh>
-                    <MudTh>Status</MudTh>
-                    <MudTh Style="text-align: right;">Akcje</MudTh>
-                </HeaderContent>
-                <RowTemplate Context="v">
-                    <MudTd DataLabel="Kod">
-                        <MudText Style="font-family: 'IBM Plex Mono', monospace; font-size: 0.85rem;">@v.Code</MudText>
-                    </MudTd>
-                    <MudTd DataLabel="Dla kogo">
-                        <span class="d-block">@(v.IssuedToName ?? "—")</span>
-                        @if (!string.IsNullOrWhiteSpace(v.IssuedToEmail))
-                        {
-                            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">@v.IssuedToEmail</MudText>
-                        }
-                    </MudTd>
-                    <MudTd DataLabel="Saldo początkowe">@v.InitialBalance.Pln()</MudTd>
-                    <MudTd DataLabel="Saldo pozostałe">
-                        <MudText Class="@(v.RemainingBalance > 0 ? "rs-voucher-balance-positive" : "")"
-                                 Color="@(v.RemainingBalance > 0 ? Color.Default : Color.Secondary)">
-                            @v.RemainingBalance.Pln()
-                        </MudText>
-                    </MudTd>
-                    <MudTd DataLabel="Wygasa">@(v.ExpiresAt?.ToString("dd.MM.yyyy") ?? "bezterminowo")</MudTd>
-                    <MudTd DataLabel="Status">
-                        @{
-                            (string label, Color color) = v.Status switch
-                            {
-                                VoucherStatus.Active => ("aktywny", Color.Success),
-                                VoucherStatus.FullyRedeemed => ("wykorzystany", Color.Default),
-                                VoucherStatus.Expired => ("wygasł", Color.Warning),
-                                VoucherStatus.Cancelled => ("anulowany", Color.Error),
-                                _ => (v.Status.ToString(), Color.Default)
-                            };
-                        }
-                        <MudChip T="string" Size="Size.Small" Color="@color" Variant="Variant.Filled">@label</MudChip>
-                    </MudTd>
-                    <MudTd DataLabel="Akcje" Style="text-align: right;">
-                        @if (v.Status == VoucherStatus.Active)
-                        {
-                            <MudIconButton Icon="@Icons.Material.Filled.Cancel" Size="Size.Small" Color="Color.Error"
-                                           title="Anuluj voucher" aria-label="Anuluj voucher"
-                                           data-testid="@($"voucher-cancel-{v.Code}")"
-                                           OnClick="() => CancelVoucher(v)" />
-                        }
-                    </MudTd>
-                </RowTemplate>
-            </MudTable>
+        <MudGrid Spacing="2" Class="mb-3">
+            <MudItem xs="12" sm="4">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 12px;">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Aktywne vouchery</MudText>
+                    <MudText Typo="Typo.h5" Style="font-weight: 700;" Color="Color.Success">
+                        @_vouchers.Count(v => v.Status == VoucherStatus.Active)
+                    </MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 12px;">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Łączne saldo do wykorzystania</MudText>
+                    <MudText Typo="Typo.h5" Style="font-weight: 700;">
+                        @_vouchers.Where(v => v.Status == VoucherStatus.Active).Sum(v => v.RemainingBalance).Pln()
+                    </MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 12px;">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Wykorzystane / anulowane</MudText>
+                    <MudText Typo="Typo.h5" Style="font-weight: 700;">
+                        @_vouchers.Count(v => v.Status != VoucherStatus.Active)
+                    </MudText>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        <MudPaper Elevation="0" Outlined="true" Class="pa-3 mb-3" Style="border-radius: 12px;">
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+                <MudTextField @bind-Value="_search"
+                              Placeholder="Szukaj po kodzie, imieniu lub e-mailu..."
+                              Immediate="true"
+                              Clearable="true"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Style="min-width: 240px; flex: 1 1 240px;"
+                              data-testid="vouchers-search-input" />
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Size="Size.Small"
+                             Color="@(_statusFilter is null ? Color.Primary : Color.Default)"
+                             Variant="@(_statusFilter is null ? Variant.Filled : Variant.Outlined)"
+                             OnClick="@(() => _statusFilter = null)">
+                        Wszystkie (@_vouchers.Count)
+                    </MudChip>
+                    <MudChip T="string" Size="Size.Small"
+                             Color="@(_statusFilter == VoucherStatus.Active ? Color.Success : Color.Default)"
+                             Variant="@(_statusFilter == VoucherStatus.Active ? Variant.Filled : Variant.Outlined)"
+                             OnClick="@(() => _statusFilter = VoucherStatus.Active)">
+                        Aktywne (@_vouchers.Count(v => v.Status == VoucherStatus.Active))
+                    </MudChip>
+                    <MudChip T="string" Size="Size.Small"
+                             Color="@(_statusFilter == VoucherStatus.FullyRedeemed ? Color.Info : Color.Default)"
+                             Variant="@(_statusFilter == VoucherStatus.FullyRedeemed ? Variant.Filled : Variant.Outlined)"
+                             OnClick="@(() => _statusFilter = VoucherStatus.FullyRedeemed)">
+                        Wykorzystane (@_vouchers.Count(v => v.Status == VoucherStatus.FullyRedeemed))
+                    </MudChip>
+                    <MudChip T="string" Size="Size.Small"
+                             Color="@(_statusFilter == VoucherStatus.Cancelled ? Color.Error : Color.Default)"
+                             Variant="@(_statusFilter == VoucherStatus.Cancelled ? Variant.Filled : Variant.Outlined)"
+                             OnClick="@(() => _statusFilter = VoucherStatus.Cancelled)">
+                        Anulowane (@_vouchers.Count(v => v.Status == VoucherStatus.Cancelled))
+                    </MudChip>
+                </MudStack>
+            </MudStack>
         </MudPaper>
+
+        @if (!FilteredVouchers.Any())
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                Brak voucherów pasujących do wybranych filtrów.
+            </MudAlert>
+        }
+        else
+        {
+            <MudPaper Elevation="0" Outlined="true" Class="mt-3" Style="border-radius: 16px;">
+                <MudTable Items="@FilteredVouchers" Hover="true" Dense="true" Elevation="0" data-testid="vouchers-table">
+                    <HeaderContent>
+                        <MudTh>Kod</MudTh>
+                        <MudTh>Dla kogo</MudTh>
+                        <MudTh>Saldo początkowe</MudTh>
+                        <MudTh>Saldo pozostałe</MudTh>
+                        <MudTh>Wygasa</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh Style="text-align: right;">Akcje</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="v">
+                        <MudTd DataLabel="Kod">
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                                <MudText Style="font-family: 'IBM Plex Mono', monospace; font-size: 0.85rem;">@v.Code</MudText>
+                                <MudTooltip Text="Kopiuj kod vouchera">
+                                    <MudIconButton Icon="@Icons.Material.Filled.ContentCopy"
+                                                   Size="Size.Small"
+                                                   title="Kopiuj kod vouchera"
+                                                   aria-label="@($"Kopiuj kod vouchera {v.Code}")"
+                                                   data-testid="@($"voucher-copy-{v.Code}")"
+                                                   OnClick="@(() => CopyCodeAsync(v.Code))" />
+                                </MudTooltip>
+                            </MudStack>
+                        </MudTd>
+                        <MudTd DataLabel="Dla kogo">
+                            <span class="d-block">@(v.IssuedToName ?? "—")</span>
+                            @if (!string.IsNullOrWhiteSpace(v.IssuedToEmail))
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">@v.IssuedToEmail</MudText>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Saldo początkowe">@v.InitialBalance.Pln()</MudTd>
+                        <MudTd DataLabel="Saldo pozostałe">
+                            <MudText Class="@(v.RemainingBalance > 0 ? "rs-voucher-balance-positive" : "")"
+                                     Color="@(v.RemainingBalance > 0 ? Color.Default : Color.Secondary)">
+                                @v.RemainingBalance.Pln()
+                            </MudText>
+                        </MudTd>
+                        <MudTd DataLabel="Wygasa">@(v.ExpiresAt?.ToString("dd.MM.yyyy") ?? "bezterminowo")</MudTd>
+                        <MudTd DataLabel="Status">
+                            @{
+                                (string label, Color color) = v.Status switch
+                                {
+                                    VoucherStatus.Active => ("aktywny", Color.Success),
+                                    VoucherStatus.FullyRedeemed => ("wykorzystany", Color.Default),
+                                    VoucherStatus.Expired => ("wygasł", Color.Warning),
+                                    VoucherStatus.Cancelled => ("anulowany", Color.Error),
+                                    _ => (v.Status.ToString(), Color.Default)
+                                };
+                            }
+                            <MudChip T="string" Size="Size.Small" Color="@color" Variant="Variant.Filled">@label</MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Akcje" Style="text-align: right;">
+                            @if (v.Status == VoucherStatus.Active)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Cancel" Size="Size.Small" Color="Color.Error"
+                                               title="Anuluj voucher" aria-label="Anuluj voucher"
+                                               data-testid="@($"voucher-cancel-{v.Code}")"
+                                               OnClick="() => CancelVoucher(v)" />
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        }
     }
 </MudContainer>
 
 @code {
     private bool _loading = true;
     private List<Voucher> _vouchers = new();
+    private string? _search;
+    private VoucherStatus? _statusFilter;
+
+    private IReadOnlyList<Voucher> FilteredVouchers => _vouchers
+        .Where(v => !_statusFilter.HasValue || v.Status == _statusFilter.Value)
+        .Where(v => string.IsNullOrWhiteSpace(_search)
+                    || v.Code.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)
+                    || (v.IssuedToName?.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (v.IssuedToEmail?.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) ?? false))
+        .ToList();
 
     protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private string BuildPageSummary()
+    {
+        var active = _vouchers.Count(v => v.Status == VoucherStatus.Active);
+        var remaining = _vouchers.Where(v => v.Status == VoucherStatus.Active).Sum(v => v.RemainingBalance);
+        return $"Łącznie voucherów: {_vouchers.Count}, aktywnych: {active}, saldo do wykorzystania: {remaining.Pln()}.";
+    }
+
+    private async Task CopyCodeAsync(string code)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", code);
+            Snackbar.Add($"Skopiowano kod {code}.", Severity.Success);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException or JSException)
+        {
+            Snackbar.Add($"Kod vouchera: {code}", Severity.Info);
+        }
+    }
 
     private async Task ReloadAsync()
     {
@@ -134,7 +256,8 @@
                 await InvokeAsync(StateHasChanged);
             })
         };
-        await DialogService.ShowAsync<VoucherCreateDialog>("Nowy voucher", p);
+        var opts = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<VoucherCreateDialog>("Nowy voucher", p, opts);
     }
 
     private Task CancelVoucher(Voucher v)
