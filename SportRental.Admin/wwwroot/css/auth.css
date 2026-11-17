@@ -5,8 +5,8 @@
 :root {
     --auth-primary: #2F3C7E;
     --auth-primary-hover: #24306B;
-    --auth-accent: #E04850;
-    --auth-accent-hover: #C83645;
+    --auth-accent: #C83645;
+    --auth-accent-hover: #9E2730;
     --auth-primary-light: rgba(249, 97, 103, 0.14);
     --auth-bg-dark: #0B1020;
     --auth-bg-card: #131B33;

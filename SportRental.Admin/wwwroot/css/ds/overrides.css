@@ -496,7 +496,7 @@ html.mud-theme-dark,
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3) !important;
 }
 
-/* Inputy domyślne w dark */
+/* Inputy i pola tekstowe w dark (WCAG 2.1 AA >= 7:1) */
 [data-theme="dark"] .mud-input.mud-input-filled,
 .mud-theme-dark .mud-input.mud-input-filled {
     background-color: rgba(255, 255, 255, 0.05) !important;
@@ -504,16 +504,41 @@ html.mud-theme-dark,
 [data-theme="dark"] .mud-input.mud-input-filled input,
 .mud-theme-dark .mud-input.mud-input-filled input,
 [data-theme="dark"] .mud-input.mud-input-outlined input,
-.mud-theme-dark .mud-input.mud-input-outlined input {
+.mud-theme-dark .mud-input.mud-input-outlined input,
+[data-theme="dark"] .mud-input textarea,
+.mud-theme-dark .mud-input textarea {
     color: #E8EBF5 !important;
 }
 [data-theme="dark"] .mud-input-label,
 .mud-theme-dark .mud-input-label {
-    color: rgba(232, 235, 245, 0.65) !important;
+    color: rgba(232, 235, 245, 0.78) !important;
 }
 [data-theme="dark"] .mud-input-helper-text,
 .mud-theme-dark .mud-input-helper-text {
-    color: rgba(232, 235, 245, 0.5) !important;
+    color: rgba(232, 235, 245, 0.72) !important;
+}
+
+/* Dark Mode — kolor pierwszoplanowy Color.Primary dla tekstu, przycisków konturowych oraz etykiet wykresów MudChart */
+[data-theme="dark"] .mud-primary-text,
+.mud-theme-dark .mud-primary-text {
+    color: #FF8A90 !important;
+}
+[data-theme="dark"] .mud-button-outlined.mud-button-outlined-primary,
+.mud-theme-dark .mud-button-outlined.mud-button-outlined-primary {
+    color: #FF8A90 !important;
+    border-color: rgba(255, 138, 144, 0.48) !important;
+}
+[data-theme="dark"] .mud-button-text.mud-button-text-primary,
+.mud-theme-dark .mud-button-text.mud-button-text-primary {
+    color: #FF8A90 !important;
+}
+[data-theme="dark"] .mud-chart text,
+.mud-theme-dark .mud-chart text {
+    fill: #E8EBF5 !important;
+}
+[data-theme="dark"] .mud-chart-legend-item,
+.mud-theme-dark .mud-chart-legend-item {
+    color: #E8EBF5 !important;
 }
 
 /* FloatingChat FAB — ukryj gdy otwarty MudDialog */
