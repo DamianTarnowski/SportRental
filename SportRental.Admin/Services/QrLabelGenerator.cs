@@ -92,10 +92,7 @@ public class QrLabelGenerator : IQrLabelGenerator
                 {
                     page.Size(PageSizes.A4);
                     page.DefaultTextStyle(t => t.FontFamily(QuestPdfFontRegistrar.FontFamilyName));
-                    page.MarginTop(10, Unit.Millimetre);
-                    page.MarginBottom(10, Unit.Millimetre);
-                    page.MarginLeft(10, Unit.Millimetre);
-                    page.MarginRight(10, Unit.Millimetre);
+                    page.Margin(8, Unit.Millimetre);
                     
                     page.Content().Table(table =>
                     {
@@ -103,7 +100,7 @@ public class QrLabelGenerator : IQrLabelGenerator
                         {
                             for (int i = 0; i < columns; i++)
                             {
-                                cols.ConstantColumn(labelWidth, Unit.Millimetre);
+                                cols.RelativeColumn();
                             }
                         });
                         
@@ -121,18 +118,20 @@ public class QrLabelGenerator : IQrLabelGenerator
                                     .Height(labelHeight, Unit.Millimetre)
                                     .Border(0.5f)
                                     .BorderColor(Colors.Grey.Lighten2)
-                                    .Padding(2, Unit.Millimetre)
+                                    .Padding(1.5f, Unit.Millimetre)
                                     .Column(column =>
                                     {
                                         column.Item()
                                             .AlignCenter()
                                             .Height(qrSize, Unit.Millimetre)
-                                            .Image(qrBytes);
+                                            .Image(qrBytes)
+                                            .FitArea();
                                         
                                         column.Item()
                                             .AlignCenter()
                                             .Text(text =>
                                             {
+                                                text.ClampLines(1);
                                                 text.Line(TruncateName(product.Name, labelSize))
                                                     .FontSize(fontSize)
                                                     .Bold();
@@ -142,8 +141,9 @@ public class QrLabelGenerator : IQrLabelGenerator
                                             .AlignCenter()
                                             .Text(text =>
                                             {
-                                                text.Line(product.Sku ?? "")
-                                                    .FontSize(fontSize - 1)
+                                                text.ClampLines(1);
+                                                text.Line(TruncateName(product.Sku ?? "", labelSize))
+                                                    .FontSize(Math.Max(5f, fontSize - 1))
                                                     .FontColor(Colors.Grey.Darken1);
                                             });
                                     });
@@ -162,8 +162,8 @@ public class QrLabelGenerator : IQrLabelGenerator
         QuestPDF.Settings.License = LicenseType.Community;
         QuestPdfFontRegistrar.EnsureRegistered();
 
-        var (labelWidth, labelHeight, columns, rows, _, fontSize) = GetLabelDimensions(labelSize);
-        var barcodeHeight = labelSize switch { LabelSize.Small => 12f, LabelSize.Medium => 20f, LabelSize.Large => 28f, _ => 20f };
+        var (_, labelHeight, columns, rows, _, fontSize) = GetLabelDimensions(labelSize);
+        var barcodeHeight = labelSize switch { LabelSize.Small => 11f, LabelSize.Medium => 18f, LabelSize.Large => 26f, _ => 18f };
         
         var labels = products
             .SelectMany(p => Enumerable.Range(0, p.Quantity).Select(_ => p.Product))
@@ -204,17 +204,14 @@ public class QrLabelGenerator : IQrLabelGenerator
                 {
                     page.Size(PageSizes.A4);
                     page.DefaultTextStyle(t => t.FontFamily(QuestPdfFontRegistrar.FontFamilyName));
-                    page.MarginTop(10, Unit.Millimetre);
-                    page.MarginBottom(10, Unit.Millimetre);
-                    page.MarginLeft(10, Unit.Millimetre);
-                    page.MarginRight(10, Unit.Millimetre);
+                    page.Margin(8, Unit.Millimetre);
                     
                     page.Content().Table(table =>
                     {
                         table.ColumnsDefinition(cols =>
                         {
                             for (int i = 0; i < columns; i++)
-                                cols.ConstantColumn(labelWidth, Unit.Millimetre);
+                                cols.RelativeColumn();
                         });
                         
                         int labelIndex = 0;
@@ -231,13 +228,14 @@ public class QrLabelGenerator : IQrLabelGenerator
                                     .Height(labelHeight, Unit.Millimetre)
                                     .Border(0.5f)
                                     .BorderColor(Colors.Grey.Lighten2)
-                                    .Padding(2, Unit.Millimetre)
+                                    .Padding(1.5f, Unit.Millimetre)
                                     .Column(column =>
                                     {
                                         column.Item()
                                             .AlignCenter()
                                             .Text(text =>
                                             {
+                                                text.ClampLines(1);
                                                 text.Line(TruncateName(product.Name, labelSize))
                                                     .FontSize(fontSize)
                                                     .Bold();
@@ -245,16 +243,17 @@ public class QrLabelGenerator : IQrLabelGenerator
                                         
                                         column.Item()
                                             .AlignCenter()
-                                            .MaxHeight(barcodeHeight, Unit.Millimetre)
-                                            .ScaleToFit()
-                                            .Image(barcodeBytes);
+                                            .Height(barcodeHeight, Unit.Millimetre)
+                                            .Image(barcodeBytes)
+                                            .FitArea();
                                         
                                         column.Item()
                                             .AlignCenter()
                                             .Text(text =>
                                             {
-                                                text.Line(product.Sku ?? "")
-                                                    .FontSize(fontSize - 1)
+                                                text.ClampLines(1);
+                                                text.Line(TruncateName(product.Sku ?? "", labelSize))
+                                                    .FontSize(Math.Max(5f, fontSize - 1))
                                                     .FontColor(Colors.Grey.Darken1);
                                             });
                                     });
@@ -272,10 +271,10 @@ public class QrLabelGenerator : IQrLabelGenerator
     {
         return size switch
         {
-            LabelSize.Small => (38f, 30f, 5, 9, 18f, 6f),
-            LabelSize.Medium => (62f, 50f, 3, 5, 32f, 8f),
-            LabelSize.Large => (92f, 70f, 2, 4, 48f, 10f),
-            _ => (62f, 50f, 3, 5, 32f, 8f)
+            LabelSize.Small => (38f, 30f, 5, 9, 16f, 6f),
+            LabelSize.Medium => (62f, 50f, 3, 5, 28f, 8f),
+            LabelSize.Large => (92f, 68f, 2, 4, 42f, 10f),
+            _ => (62f, 50f, 3, 5, 28f, 8f)
         };
     }
     

@@ -93,13 +93,13 @@ public sealed class ChatMarkdownAndPolishIdentityUnitTests
                 Id = Guid.Parse("11111111-2222-3333-4444-555555555555"),
                 Name = "Narty biegowe Śnieżka Żółte ĄĘĆŁŃÓŚŹŻ",
                 Sku = "NARTY-SNIEZKA-01"
-            }, 3),
+            }, 25),
             (new Product
             {
                 Id = Guid.Parse("66666666-7777-8888-9999-aaaaaaaaaaaa"),
                 Name = "Kajak górski Łosoś Dwuosobowy",
                 Sku = "KAJAK-LOSOS-02"
-            }, 2)
+            }, 25)
         };
 
         foreach (var size in new[] { LabelSize.Small, LabelSize.Medium, LabelSize.Large })
