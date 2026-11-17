@@ -49,6 +49,24 @@
         "resolved": "4.5.0",
         "contentHash": "6nZuJwA7zNIKx83IsObiHXZb09ponJOpCClU3en+hI8ZFvrOKXeOw+H7TegQZQrvdR1n9fkrVkEBQZg8vx6ZTw=="
       },
+      "CodeBeam.MudBlazor.Extensions": {
+        "type": "Direct",
+        "requested": "[9.14.0, )",
+        "resolved": "9.14.0",
+        "contentHash": "Xe95ljYZI6NQZejyUIoGn0nl7Fo9kSZRPjGWHPVTUS+pZ0/RBdUq3dmXXfO82VjQ3eCJLqIJwcBrnzCQxjAHUA==",
+        "dependencies": {
+          "MudBlazor": "9.14.0"
+        }
+      },
+      "Heron.MudCalendar": {
+        "type": "Direct",
+        "requested": "[4.1.0, )",
+        "resolved": "4.1.0",
+        "contentHash": "7820GNpM3Fw9dzIB3G2u9IbIUnDE0ma/UzBrgfMrI5eBf48cstIaGdekytRK56cdMMSpZP0037ezC65joDueRQ==",
+        "dependencies": {
+          "MudBlazor": "9.0.0"
+        }
+      },
       "Kombajn.AI": {
         "type": "Direct",
         "requested": "[0.1.0-dev.560.gcefe707, )",
@@ -101,9 +119,9 @@
       },
       "Markdig": {
         "type": "Direct",
-        "requested": "[0.42.0, )",
-        "resolved": "0.42.0",
-        "contentHash": "tINdftVfbTujqfPXrQOSl9/6XCS2Y4Zwz+i7UPBgxRNnDtI1CjyQ5UA/5sKoSOmfECyWkTztY/vbcc/u1DA8nA=="
+        "requested": "[1.6.0, )",
+        "resolved": "1.6.0",
+        "contentHash": "rJEpDfPM8wrfXUgkNejjg2bJN9bciy44uVyRwKUI+92CnSmbaLeJTLPYcCdvgM4RFsKrhs8d2H2hO78yZpMl3g=="
       },
       "Microsoft.AspNetCore.App.Internal.Assets": {
         "type": "Direct",
@@ -198,9 +216,9 @@
       },
       "MudBlazor": {
         "type": "Direct",
-        "requested": "[8.15.0, )",
-        "resolved": "8.15.0",
-        "contentHash": "iOJEnQ6tYGQPfPJaUazyC8H6pcczgaMX7vhUzrJPpB0WqEXNozwMfSzoOe2/JZmVWJcUfYZgKBeBU2Z27XY7Sw=="
+        "requested": "[9.14.0, )",
+        "resolved": "9.14.0",
+        "contentHash": "VmMM/u4upqpc0lJoXmo30Zj1d/Zq3BjdS11+q/eB/+p20pV1WXbLS0C17WbV4xqLM1i9Kpco6emt6M4s2R/BUA=="
       },
       "QRCoder": {
         "type": "Direct",
@@ -875,7 +893,7 @@
           "Blazored.LocalStorage": "[4.5.0, )",
           "Kombajn.Blazor.WebAssembly": "[0.1.0-dev.560.gcefe707, )",
           "Microsoft.AspNetCore.Components.WebAssembly": "[11.0.0, )",
-          "MudBlazor": "[8.15.0, )",
+          "MudBlazor": "[9.14.0, )",
           "SportRental.Shared": "[1.0.0, )"
         }
       },
@@ -892,7 +910,9 @@
       "sportrental.shared": {
         "type": "Project",
         "dependencies": {
-          "MudBlazor": "[8.15.0, )",
+          "MudBlazor": "[9.14.0, )",
+          "MudBlazor.FontIcons.MaterialSymbols": "[1.5.0, )",
+          "MudBlazor.Translations": "[3.7.0, )",
           "libphonenumber-csharp": "[8.13.50, )"
         }
       },
@@ -943,6 +963,21 @@
         "contentHash": "8rEj7IN4+cW1fXkENqCsHeqDrty3izIvWIw6YlXA3sYLPpie1S1MMAWrF3/QjPSI9AWL3sXT6tQqBeNeX6QWEw==",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "10.0.15"
+        }
+      },
+      "MudBlazor.FontIcons.MaterialSymbols": {
+        "type": "CentralTransitive",
+        "requested": "[1.5.0, )",
+        "resolved": "1.5.0",
+        "contentHash": "ypkcJ1T3uSCTQdmr/Z7esnIP8BT7piAQt2qNeQMO9j4WYOZX1FmnxuhaTJM5uiXlqUHFgkyU1LPW4HaInVXLgg=="
+      },
+      "MudBlazor.Translations": {
+        "type": "CentralTransitive",
+        "requested": "[3.7.0, )",
+        "resolved": "3.7.0",
+        "contentHash": "Bw17raBixG6YBHT5BEA8iNJlSRBs6gznJJWBJZ0PORNbcYN+wy2q6+xDh18a6MrBeyH+hAmnvABtw5VEH2zWYA==",
+        "dependencies": {
+          "MudBlazor": "9.0.0"
         }
       },
       "Npgsql": {

@@ -304,6 +304,78 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
 
             return CreateJsonResponse(HttpStatusCode.OK, Array.Empty<object>());
         }
+        else if (string.Equals(path, "/api/customers/by-email", StringComparison.OrdinalIgnoreCase) ||
+                 (path.StartsWith("/api/customers/", StringComparison.OrdinalIgnoreCase) &&
+                  Guid.TryParse(path["/api/customers/".Length..], out _)))
+        {
+            if (activeHttpContext is null)
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+            ClaimsPrincipal? user = null;
+            var jwtAuth = await activeHttpContext.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
+            if (jwtAuth.Succeeded && jwtAuth.Principal?.Identity?.IsAuthenticated == true)
+            {
+                user = jwtAuth.Principal;
+            }
+            else if (activeHttpContext.User?.Identity?.IsAuthenticated == true)
+            {
+                user = activeHttpContext.User;
+            }
+
+            if (user?.Identity?.IsAuthenticated != true)
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+            var claimedId = Guid.TryParse(user.FindFirstValue("customer-id"), out var cid) && cid != Guid.Empty
+                ? cid
+                : (Guid?)null;
+            var claimedEmail = (user.FindFirstValue(ClaimTypes.Email) ?? user.Identity.Name)?.Trim();
+
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            SportRental.Infrastructure.Domain.Customer? entity = null;
+
+            if (string.Equals(path, "/api/customers/by-email", StringComparison.OrdinalIgnoreCase))
+            {
+                var requestedEmail = ReadString(query, "email")?.Trim();
+                if (string.IsNullOrWhiteSpace(requestedEmail) ||
+                    string.IsNullOrWhiteSpace(claimedEmail) ||
+                    !string.Equals(requestedEmail, claimedEmail, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+
+                var lower = requestedEmail.ToLowerInvariant();
+                entity = await db.Customers.IgnoreQueryFilters().AsNoTracking()
+                    .OrderByDescending(c => c.TenantId == Guid.Empty)
+                    .ThenByDescending(c => c.CreatedAtUtc)
+                    .FirstOrDefaultAsync(c => c.Email != null && c.Email.ToLower() == lower, ct);
+            }
+            else if (Guid.TryParse(path["/api/customers/".Length..], out var requestedCustomerId))
+            {
+                if (claimedId != requestedCustomerId)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+
+                entity = await db.Customers.IgnoreQueryFilters().AsNoTracking()
+                    .FirstOrDefaultAsync(c => c.Id == requestedCustomerId, ct);
+            }
+
+            if (entity is null)
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+
+            return CreateJsonResponse(HttpStatusCode.OK, new SportRental.Shared.Models.CustomerDto
+            {
+                Id = entity.Id,
+                FullName = entity.FullName,
+                Email = entity.Email ?? string.Empty,
+                PhoneNumber = entity.PhoneNumber ?? string.Empty,
+                Address = entity.Address,
+                DocumentNumber = entity.DocumentNumber,
+                CompanyName = entity.CompanyName,
+                Nip = entity.Nip,
+                Notes = entity.Notes
+            });
+        }
 
         if (result is null)
         {

@@ -124,6 +124,7 @@
 <style>
     .label-preview {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 1rem;
         padding: 1rem;
@@ -134,7 +135,7 @@
 
     .label-preview-barcode {
         width: min(100%, 240px);
-        min-width: 180px;
+        min-width: 140px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -153,11 +154,18 @@
     .label-preview-text code {
         font-size: 0.75rem;
         word-break: break-all;
-        background: rgba(0, 0, 0, 0.04);
+        background: rgba(27, 35, 80, 0.06);
         padding: 0.1rem 0.3rem;
         border-radius: 4px;
         display: inline-block;
         margin-top: 0.35rem;
+    }
+
+    [data-theme="dark"] .label-preview-text code,
+    .mud-theme-dark .label-preview-text code {
+        background: rgba(255, 255, 255, 0.12);
+        color: #E8EBF5;
+    }
     }
 
     .label-preview-text {

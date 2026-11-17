@@ -124,7 +124,7 @@
                                 else
                                 {
                                     <MudAvatar Size="Size.Medium" Color="Color.Primary" aria-hidden="true">
-                                        <MudIcon Icon="@GetProductIcon(product.Category)" Size="Size.Small" />
+                                        <MudIcon Icon="@GetProductIcon(product.Category, product.Name)" Size="Size.Small" />
                                     </MudAvatar>
                                 }
                                 <div class="flex-1 overflow-hidden">
@@ -240,8 +240,8 @@ else
 
         <MudCard Elevation="0" Outlined="true" Class="mb-4" Style="border-radius: 12px;">
             <MudCardContent Class="pa-4">
-                <MudGrid Class="mud-align-end" Spacing="3">
-                    <MudItem xs="12" md="4">
+                <MudGrid Class="mud-align-center" Spacing="3">
+                    <MudItem xs="12" md="3">
                         <MudTextField 
                             @bind-Value="search"
                             Placeholder="Wyszukaj produkt..." 
@@ -249,39 +249,65 @@ else
                             Adornment="Adornment.Start" 
                             AdornmentIcon="@Icons.Material.Filled.Search" 
                             Clearable="true"
+                            Margin="Margin.Dense"
                             Variant="Variant.Outlined"
                             Class="rounded-lg" />
                     </MudItem>
-                    <MudItem xs="12" md="6">
-                        <MudStack Row="true" Spacing="4" Class="mud-align-center">
-                            <MudSwitch @bind-Value="cbAvailable" 
-                                       Label="Dostępne" 
-                                       Color="Color.Success"
-                                       ThumbIcon="@Icons.Material.Filled.CheckCircle" />
-                            <MudSwitch @bind-Value="cbRented" 
-                                       Label="Wypożyczone" 
-                                       Color="Color.Warning"
-                                       ThumbIcon="@Icons.Material.Filled.Schedule" />
-                        </MudStack>
+                    <MudItem xs="12" md="4">
+                        <MudComboBox T="string"
+                                     Label="Kategorie sprzętu"
+                                     Placeholder="Wszystkie kategorie"
+                                     MultiSelection="true"
+                                     SearchBox="true"
+                                     SearchBoxPlaceholder="Szukaj kategorii..."
+                                     SearchBoxClearable="true"
+                                     Clearable="true"
+                                     ChipCloseable="true"
+                                     ChipSize="Size.Small"
+                                     ChipVariant="Variant.Filled"
+                                     Color="Color.Primary"
+                                     InputPresenter="MudExtensions.ValuePresenter.Chip"
+                                     SelectedValues="@_selectedCategories"
+                                     SelectedValuesChanged="OnSelectedCategoriesChanged"
+                                     Margin="Margin.Dense"
+                                     Variant="Variant.Outlined"
+                                     data-testid="admin-products-category-combobox">
+                            @foreach (var cat in AvailableCategories)
+                            {
+                                <MudComboBoxItem T="string" Value="@cat" Text="@cat" />
+                            }
+                        </MudComboBox>
                     </MudItem>
-                    <MudItem xs="12" md="2">
-                        <MudStack Row="true" Spacing="1">
-                            <MudTooltip Text="Odśwież listę produktów">
-                                <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
-                                               Color="Color.Primary" 
-                                               title="Odśwież listę produktów"
-                                               aria-label="Odśwież listę produktów"
-                                               OnClick="ReloadProductsAsync"
-                                               Size="Size.Large" />
-                            </MudTooltip>
-                            <MudTooltip Text="Widok siatki/lista">
-                                <MudIconButton Icon="@(gridView ? Icons.Material.Filled.ViewList : Icons.Material.Filled.GridView)" 
-                                               Color="Color.Primary" 
-                                               title="Zmień widok siatki/listy"
-                                               aria-label="Zmień widok siatki/listy"
-                                               OnClick="() => gridView = !gridView"
-                                               Size="Size.Large" />
-                            </MudTooltip>
+                    <MudItem xs="12" md="5">
+                        <MudStack Row="true" Spacing="2" Class="mud-align-center mud-space-between flex-wrap">
+                            <MudStack Row="true" Spacing="3" Class="mud-align-center">
+                                <MudSwitch @bind-Value="cbAvailable" 
+                                           Label="Dostępne" 
+                                           Color="Color.Success"
+                                           ThumbIcon="@Icons.Material.Filled.CheckCircle" />
+                                <MudSwitch @bind-Value="cbRented" 
+                                           Label="Wypożyczone" 
+                                           Color="Color.Warning"
+                                           ThumbIcon="@Icons.Material.Filled.Schedule" />
+                            </MudStack>
+                            <MudStack Row="true" Spacing="1">
+                                <MudTooltip Text="Odśwież listę produktów">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
+                                                   Color="Color.Primary" 
+                                                   title="Odśwież listę produktów"
+                                                   aria-label="Odśwież listę produktów"
+                                                   OnClick="ReloadProductsAsync"
+                                                   Size="Size.Medium" />
+                                </MudTooltip>
+                                <MudTooltip Text="Widok siatki/lista">
+                                    <MudIconButton Icon="@(gridView ? Icons.Material.Filled.ViewList : Icons.Material.Filled.GridView)" 
+                                                   Color="Color.Primary" 
+                                                   title="Zmień widok siatki/listy"
+                                                   aria-label="Zmień widok siatki/listy"
+                                                   OnClick="() => gridView = !gridView"
+                                                   Size="Size.Medium" />
+                                </MudTooltip>
+                            </MudStack>
                         </MudStack>
                     </MudItem>
                 </MudGrid>
@@ -315,7 +341,7 @@ else
                                 else
                                 {
                                     <MudPaper Elevation="0" Height="200px" Class="d-flex align-center justify-center" Style="background: var(--mud-palette-background-grey); border-radius: 12px 12px 0 0;">
-                                        <MudIcon Icon="@GetProductIcon(product.Category)" Size="Size.Large" Color="Color.Primary" />
+                                        <MudIcon Icon="@GetProductIcon(product.Category, product.Name)" Size="Size.Large" Color="Color.Primary" />
                                     </MudPaper>
                                 }
                                 
@@ -476,6 +502,7 @@ else
                                         <MudStack Row="true" Class="mud-align-center" Spacing="3">
                                             <MudCheckBox T="bool" Value="@isSelected"
                                                          ValueChanged="@((bool v) => ToggleSelection(product.Id, v))"
+                                                         aria-label="@($"Zaznacz produkt {product.Name}")"
                                                          Color="Color.Primary" />
                                             @if (!string.IsNullOrEmpty(product.ImageUrl))
                                             {
@@ -486,7 +513,7 @@ else
                                             else
                                             {
                                                 <MudAvatar Size="Size.Large" Color="Color.Primary" aria-hidden="true">
-                                                    <MudIcon Icon="@GetProductIcon(product.Category)" />
+                                                    <MudIcon Icon="@GetProductIcon(product.Category, product.Name)" />
                                                 </MudAvatar>
                                             }
                                             <MudStack Spacing="1">
@@ -932,6 +959,7 @@ else
     private HashSet<Guid> _selectedIds = new();
 
     private string? search;
+    private IEnumerable<string> _selectedCategories = Array.Empty<string>();
     private bool cbAvailable = true;
     private bool cbRented = true;
     private bool gridView = true;
@@ -941,6 +969,19 @@ else
     private string? _currentProductBarcodePreview;
     private string? _currentProductBarcodeData;
 
+    private IReadOnlyList<string> AvailableCategories => products
+        .Select(p => p.Category?.Trim())
+        .Where(c => !string.IsNullOrWhiteSpace(c))
+        .Select(c => c!)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(c => c, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pl-PL"), ignoreCase: true))
+        .ToList();
+
+    private void OnSelectedCategoriesChanged(IEnumerable<string>? values)
+    {
+        _selectedCategories = values?.Where(v => !string.IsNullOrWhiteSpace(v)).ToList() ?? [];
+    }
+
     private IEnumerable<Product> FilteredProducts()
     {
         var query = products.AsEnumerable();
@@ -948,6 +989,12 @@ else
         if (IsServiceTab && !HighlightProductId.HasValue)
         {
             query = query.Where(p => !p.IsActive);
+        }
+
+        var selectedCats = _selectedCategories.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (selectedCats.Count > 0)
+        {
+            query = query.Where(p => !string.IsNullOrWhiteSpace(p.Category) && selectedCats.Contains(p.Category.Trim()));
         }
         
         if (!string.IsNullOrWhiteSpace(search))
@@ -1247,20 +1294,8 @@ else
     
     private Guid CurrentTenantId() => _cachedTenantId;
 
-    private string GetProductIcon(string? category) => category?.ToLower() switch
-    {
-        "piłka" or "piłki" => Icons.Material.Filled.SportsSoccer,
-        "tenis" or "badminton" => Icons.Material.Filled.SportsTennis,
-        "koszykówka" => Icons.Material.Filled.SportsBasketball,
-        "siłownia" or "fitness" => Icons.Material.Filled.FitnessCenter,
-        "rower" or "rowery" => Icons.Material.Filled.DirectionsBike,
-        "narty" or "snowboard" => Icons.Material.Filled.DownhillSkiing,
-        "wodne" or "kajak" => Icons.Material.Filled.Kayaking,
-        "bieganie" => Icons.Material.Filled.DirectionsRun,
-        "golf" => Icons.Material.Filled.GolfCourse,
-        "lód" or "hokej" => Icons.Material.Filled.SportsHockey,
-        _ => Icons.Material.Filled.SportsTennis
-    };
+    private static string GetProductIcon(string? category, string? name = null) =>
+        SportEquipmentIcons.ForCategoryOrName(category, name);
 
     private Task Delete(Product p)
     {

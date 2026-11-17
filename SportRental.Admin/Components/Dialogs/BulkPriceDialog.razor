@@ -18,7 +18,7 @@
                 <MudRadio T="PriceMode" Value="@(PriceMode.AbsoluteChange)">Dodaj/odejmij kwotę (zł)</MudRadio>
             </MudRadioGroup>
             <MudNumericField @bind-Value="_value" Label="@LabelForMode()" Variant="Variant.Outlined"
-                             Min="@(_mode == PriceMode.PercentChange ? -90m : decimal.MinValue)"
+                             Min="@(_mode == PriceMode.SetExact ? 0m : (_mode == PriceMode.PercentChange ? -90m : -10000m))"
                              Step="@(_mode == PriceMode.SetExact ? 1m : 5m)"
                              Adornment="Adornment.End"
                              AdornmentText="@(_mode == PriceMode.PercentChange ? "%" : "zł")" />

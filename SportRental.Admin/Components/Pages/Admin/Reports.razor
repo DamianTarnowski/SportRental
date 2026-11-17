@@ -76,9 +76,11 @@
             <MudItem xs="12" md="6">
                 <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Wynajmy w czasie</MudText>
-                    <MudChart ChartType="MudBlazor.ChartType.Line"
-                              XAxisLabels="@rentalsOverTimeLabels"
+                    <MudChart T="double"
+                              ChartType="MudBlazor.ChartType.Line"
+                              ChartLabels="@rentalsOverTimeLabels"
                               ChartSeries="@rentalsOverTimeData"
+                              ChartOptions="@rentalsLineChartOptions"
                               Width="100%" Height="300px" />
                 </MudPaper>
             </MudItem>
@@ -86,9 +88,11 @@
             <MudItem xs="12" md="6">
                 <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Przychody w czasie</MudText>
-                    <MudChart ChartType="MudBlazor.ChartType.Line"
-                              XAxisLabels="@revenueOverTimeLabels"
+                    <MudChart T="double"
+                              ChartType="MudBlazor.ChartType.Line"
+                              ChartLabels="@revenueOverTimeLabels"
                               ChartSeries="@revenueOverTimeData"
+                              ChartOptions="@revenueLineChartOptions"
                               Width="100%" Height="300px" />
                 </MudPaper>
             </MudItem>
@@ -132,8 +136,11 @@
             <MudItem xs="12" md="6">
                 <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
                     <MudText Typo="Typo.h6" Class="mb-3">Statusy wynajmów</MudText>
-                    <MudChart ChartType="MudBlazor.ChartType.Pie"
+                    <MudChart T="double"
+                              ChartType="MudBlazor.ChartType.Donut"
+                              ChartLabels="@statusLabels"
                               ChartSeries="@statusData"
+                              ChartOptions="@statusChartOptions"
                               Width="100%" Height="300px" />
                 </MudPaper>
             </MudItem>
@@ -145,14 +152,14 @@
                         <MudItem xs="6">
                             <MudStack AlignItems="AlignItems.Center" Spacing="1">
                                 <MudIcon Icon="@Icons.Material.Filled.Schedule" Color="Color.Info" Size="Size.Large" />
-                                <MudText Typo="Typo.h4" Color="Color.Info">@reportData.AvgRentalDays.ToString("0.0")</MudText>
+                                <MudText Typo="Typo.h4" Color="Color.Info">@reportData.AvgRentalDays.ToString("0.0", PlCulture)</MudText>
                                 <MudText Typo="Typo.caption">średnia długość (dni)</MudText>
                             </MudStack>
                         </MudItem>
                         <MudItem xs="6">
                             <MudStack AlignItems="AlignItems.Center" Spacing="1">
                                 <MudIcon Icon="@Icons.Material.Filled.Star" Color="Color.Warning" Size="Size.Large" />
-                                <MudText Typo="Typo.h4" Color="Color.Warning">@(reportData.RatingCount > 0 ? reportData.AvgRating.ToString("0.0") : "—")</MudText>
+                                <MudText Typo="Typo.h4" Color="Color.Warning">@(reportData.RatingCount > 0 ? reportData.AvgRating.ToString("0.0", PlCulture) : "—")</MudText>
                                 <MudText Typo="Typo.caption">średnia ocena (@reportData.RatingCount opinii)</MudText>
                             </MudStack>
                         </MudItem>
@@ -167,16 +174,16 @@
                         <div>
                             <MudStack Row="true" Justify="Justify.SpaceBetween">
                                 <MudText Typo="Typo.body2"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success" Class="mr-1" />Zrealizowane (zakończone)</MudText>
-                                <MudText Typo="Typo.body1" Style="font-weight: 700;">@reportData.ConversionRate.ToString("0.0")%</MudText>
+                                <MudText Typo="Typo.body1" Style="font-weight: 700;">@reportData.ConversionRate.ToString("0.0", PlCulture)%</MudText>
                             </MudStack>
-                            <MudProgressLinear Value="@reportData.ConversionRate" Color="Color.Success" Size="Size.Small" Class="mt-1" />
+                            <MudProgressLinear Value="@reportData.ConversionRate" Color="Color.Success" Size="Size.Small" Class="mt-1" aria-label="Wskaźnik zrealizowanych wynajmów" />
                         </div>
                         <div>
                             <MudStack Row="true" Justify="Justify.SpaceBetween">
                                 <MudText Typo="Typo.body2"><MudIcon Icon="@Icons.Material.Filled.Cancel" Size="Size.Small" Color="Color.Error" Class="mr-1" />Anulowane</MudText>
-                                <MudText Typo="Typo.body1" Style="font-weight: 700;">@reportData.CancellationRate.ToString("0.0")%</MudText>
+                                <MudText Typo="Typo.body1" Style="font-weight: 700;">@reportData.CancellationRate.ToString("0.0", PlCulture)%</MudText>
                             </MudStack>
-                            <MudProgressLinear Value="@reportData.CancellationRate" Color="Color.Error" Size="Size.Small" Class="mt-1" />
+                            <MudProgressLinear Value="@reportData.CancellationRate" Color="Color.Error" Size="Size.Small" Class="mt-1" aria-label="Wskaźnik anulowanych wynajmów" />
                         </div>
                     </MudStack>
                 </MudPaper>
@@ -243,8 +250,8 @@
                             <MudTd DataLabel="Produkt">@context.ProductName</MudTd>
                             <MudTd DataLabel="Jednostkodni">@context.DaysRented</MudTd>
                             <MudTd DataLabel="Wykorzystanie">
-                                <MudProgressLinear Value="@context.UtilizationPercent" Color="@GetUtilizationColor(context.UtilizationPercent)" />
-                                <MudText Typo="Typo.caption">@context.UtilizationPercent.ToString("0.0")%</MudText>
+                                <MudProgressLinear Value="@context.UtilizationPercent" Color="@GetUtilizationColor(context.UtilizationPercent)" aria-label="@($"Wykorzystanie produktu {context.ProductName}")" />
+                                <MudText Typo="Typo.caption">@context.UtilizationPercent.ToString("0.0", PlCulture)%</MudText>
                             </MudTd>
                         </RowTemplate>
                     </MudTable>
@@ -255,6 +262,7 @@
 </MudContainer>
 
 @code {
+    private static readonly System.Globalization.CultureInfo PlCulture = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
     [CascadingParameter]
     private Task<AuthenticationState>? AuthStateTask { get; set; }
 
@@ -263,10 +271,41 @@
     private TenantReportResult? reportData;
 
     private string[] rentalsOverTimeLabels = [];
-    private List<MudBlazor.ChartSeries> rentalsOverTimeData = [];
+    private List<MudBlazor.ChartSeries<double>> rentalsOverTimeData = [];
     private string[] revenueOverTimeLabels = [];
-    private List<MudBlazor.ChartSeries> revenueOverTimeData = [];
-    private List<MudBlazor.ChartSeries> statusData = [];
+    private List<MudBlazor.ChartSeries<double>> revenueOverTimeData = [];
+    private string[] statusLabels = [];
+    private List<MudBlazor.ChartSeries<double>> statusData = [];
+
+    private readonly LineChartOptions rentalsLineChartOptions = new()
+    {
+        LineStrokeWidth = 3,
+        ShowDataMarkers = true,
+        ShowToolTips = true,
+        ClampToZero = true,
+        YAxisRequireZeroPoint = true,
+        ChartPalette = ["#C83645"]
+    };
+
+    private readonly LineChartOptions revenueLineChartOptions = new()
+    {
+        LineStrokeWidth = 3,
+        ShowDataMarkers = true,
+        ShowToolTips = true,
+        ClampToZero = true,
+        YAxisRequireZeroPoint = true,
+        ChartPalette = ["#157347"]
+    };
+
+    private readonly DonutChartOptions statusChartOptions = new()
+    {
+        AggregationOption = MudBlazor.Charts.AggregationOption.GroupByLabel,
+        DonutRingRatio = 0.58,
+        ShowToolTips = true,
+        ShowLegend = true,
+        ShowValues = true,
+        ChartPalette = ["#C83645", "#157347", "#1B2350", "#D97706", "#2E66C8", "#64748B"]
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -303,22 +342,28 @@
             rentalsOverTimeLabels = thinnedLabels;
             rentalsOverTimeData =
             [
-                new MudBlazor.ChartSeries { Name = "Wynajmy", Data = reportData.DailyRentalCounts }
+                new MudBlazor.ChartSeries<double> { Name = "Wynajmy", Data = reportData.DailyRentalCounts }
             ];
 
             revenueOverTimeLabels = thinnedLabels;
             revenueOverTimeData =
             [
-                new MudBlazor.ChartSeries { Name = "Przychody (zł)", Data = reportData.DailyRevenues }
+                new MudBlazor.ChartSeries<double> { Name = "Przychody (zł)", Data = reportData.DailyRevenues }
             ];
 
-            statusData = reportData.StatusDistribution
-                .Select(kvp => new MudBlazor.ChartSeries
-                {
-                    Name = GetStatusText(kvp.Key),
-                    Data = [(double)kvp.Value]
-                })
-                .ToList();
+            statusLabels = reportData.StatusDistribution
+                .Select(kvp => GetStatusText(kvp.Key))
+                .ToArray();
+            statusData = reportData.StatusDistribution.Count > 0
+                ?
+                [
+                    new MudBlazor.ChartSeries<double>
+                    {
+                        Name = "Statusy wynajmów",
+                        Data = reportData.StatusDistribution.Select(kvp => (double)kvp.Value).ToArray()
+                    }
+                ]
+                : [];
         }
         catch (Exception ex)
         {

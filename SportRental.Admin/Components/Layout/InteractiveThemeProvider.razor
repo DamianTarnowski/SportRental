@@ -8,7 +8,7 @@
 <MudThemeProvider @ref="_mudThemeProvider" @bind-IsDarkMode="_isDarkMode" Theme="@Theme.CurrentTheme" />
 <div role="region" aria-label="Menu, komunikaty i okna dialogowe">
     <MudPopoverProvider />
-    <MudDialogProvider />
+    <MudDialogProvider CloseOnEscapeKey="true" />
     <MudSnackbarProvider />
 </div>
 

@@ -29,7 +29,7 @@
                     <MudItem xs="6" md="3"><div class="rs-day-tile rs-day-tile-pay"><div class="lbl">Do zapłaty</div><div class="val">@_pendingPayments.Count</div></div></MudItem>
                 </MudGrid>
 
-                <MudTabs Elevation="0" Outlined="true" Rounded="true" PanelClass="pa-2" Style="border-radius: 10px;">
+                <MudTabs Elevation="0" Outlined="true" Rounded="true" TabPanelsClass="pa-2" Style="border-radius: 10px;">
                     <MudTabPanel Text="Wydania" Icon="@Icons.Material.Filled.Output" BadgeData="_pickups.Count" BadgeColor="Color.Warning">
                         @if (_pickups.Count == 0) { <MudAlert Severity="Severity.Info" Dense="true">Brak wydań tego dnia.</MudAlert> }
                         else
