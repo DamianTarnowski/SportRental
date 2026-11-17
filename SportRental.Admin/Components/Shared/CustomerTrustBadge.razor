@@ -7,8 +7,9 @@
              Size="@Size"
              Variant="Variant.Filled"
              Color="@ChipColor"
+             Icon="@TrustIcon"
              Class="ma-0">
-        @Emoji @Label
+        @Label
         @if (ShowMetrics && Customer.TrustCompletedRentalsCount > 0)
         {
             <span class="ml-1" style="font-size: 0.85em;">
@@ -23,12 +24,12 @@
     [Parameter] public Size Size { get; set; } = Size.Small;
     [Parameter] public bool ShowMetrics { get; set; } = true;
 
-    private string Emoji => Customer.TrustLevel switch
+    private string TrustIcon => Customer.TrustLevel switch
     {
-        CustomerTrustLevel.Good => "🟢",
-        CustomerTrustLevel.Watch => "🟡",
-        CustomerTrustLevel.Restricted => "🔴",
-        _ => "✅"
+        CustomerTrustLevel.Good => Icons.Material.Filled.VerifiedUser,
+        CustomerTrustLevel.Watch => Icons.Material.Filled.ErrorOutline,
+        CustomerTrustLevel.Restricted => Icons.Material.Filled.Block,
+        _ => Icons.Material.Filled.CheckCircleOutline
     };
 
     private string Label => Customer.TrustLevel switch

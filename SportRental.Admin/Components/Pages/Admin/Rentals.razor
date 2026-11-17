@@ -80,6 +80,20 @@
             </MudChip>
         </div>
 
+        @if (ProductId.HasValue)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-4" data-testid="rentals-product-filter">
+                <div class="d-flex align-center justify-space-between gap-3 flex-wrap">
+                    <span>
+                        Filtr sprzętu: <strong>@(productsDict.GetValueOrDefault(ProductId.Value)?.Name ?? $"#{ProductId.Value.ToString("N")[..8].ToUpperInvariant()}")</strong>
+                    </span>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="@(() => NavigationManager.NavigateTo("/admin/rentals", replace: true))">
+                        Pokaż wszystkie wynajmy
+                    </MudButton>
+                </div>
+            </MudAlert>
+        }
+
         @if (!filteredRentals.Any())
         {
             <MudAlert Severity="Severity.Info" Dense="true">Brak wynajmów</MudAlert>
@@ -295,6 +309,20 @@ else
             </MudCardContent>
         </MudCard>
         
+        @if (ProductId.HasValue)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-4" data-testid="rentals-product-filter">
+                <div class="d-flex align-center justify-space-between gap-3 flex-wrap">
+                    <span>
+                        Filtr sprzętu: <strong>@(productsDict.GetValueOrDefault(ProductId.Value)?.Name ?? $"#{ProductId.Value.ToString("N")[..8].ToUpperInvariant()}")</strong>
+                    </span>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="@(() => NavigationManager.NavigateTo("/admin/rentals", replace: true))">
+                        Pokaż wszystkie wynajmy
+                    </MudButton>
+                </div>
+            </MudAlert>
+        }
+
         @if (!filteredRentals.Any())
         {
             <MudAlert Severity="Severity.Info">Brak wynajmów do wyświetlenia</MudAlert>
@@ -315,16 +343,18 @@ else
                                                 <MudIcon Icon="@GetStatusIcon(rental.Status)" />
                                             </MudAvatar>
                                             <div>
+                                                @{
+                                                    var rentalDeskCustomer = customersDict.GetValueOrDefault(rental.CustomerId);
+                                                    var customerSubline = !string.IsNullOrWhiteSpace(rentalDeskCustomer?.CompanyName)
+                                                        ? $"{rentalDeskCustomer.CompanyName}{(string.IsNullOrWhiteSpace(rentalDeskCustomer.Nip) ? "" : $" · NIP {rentalDeskCustomer.Nip}")}"
+                                                        : (rentalDeskCustomer?.PhoneNumber ?? rentalDeskCustomer?.Email ?? $"Umowa #{rental.Id.ToString("N")[..8].ToUpperInvariant()}");
+                                                }
                                                 <MudText Typo="Typo.h6" HtmlTag="h2" Style="font-weight: 600;">
                                                     @GetRentalTitle(rental)
                                                 </MudText>
-                                                <MudText Typo="Typo.body2" Color="Color.Default">
-                                                    <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" Class="mr-1" />
-                                                    @(customersDict.GetValueOrDefault(rental.CustomerId)?.FullName ?? "brak")
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-1">
+                                                    #@rental.Id.ToString("N")[..8].ToUpperInvariant() · @customerSubline
                                                 </MudText>
-                                                @{
-                                                    var rentalDeskCustomer = customersDict.GetValueOrDefault(rental.CustomerId);
-                                                }
                                                 @if (rentalDeskCustomer is not null)
                                                 {
                                                     <SportRental.Admin.Components.Shared.CustomerTrustBadge Customer="rentalDeskCustomer" ShowMetrics="true" />
@@ -453,12 +483,15 @@ else
                                                      Size="Size.Small">
                                                 @GetSourceText(rental.Source)
                                             </MudChip>
-                                            <MudChip T="string" Icon="@GetEquipmentStatusIcon(rental)" 
-                                                     Color="@GetEquipmentStatusColor(rental)" 
-                                                     Variant="Variant.Filled"
-                                                     Size="Size.Small">
-                                                @GetEquipmentStatusText(rental)
-                                            </MudChip>
+                                            @if (rental.IssuedAtUtc.HasValue || rental.ReturnedAtUtc.HasValue)
+                                            {
+                                                <MudChip T="string" Icon="@GetEquipmentStatusIcon(rental)" 
+                                                         Color="@GetEquipmentStatusColor(rental)" 
+                                                         Variant="Variant.Filled"
+                                                         Size="Size.Small">
+                                                    @GetEquipmentStatusText(rental)
+                                                </MudChip>
+                                            }
                                             @if (rental.IsSmsConfirmed)
                                             {
                                                 <MudChip T="string" Icon="@Icons.Material.Filled.CheckCircle"
@@ -518,8 +551,32 @@ else
                                                 Oznacz jako opłacone
                                             </MudButton>
                                         }
-                                        @* Główna akcja zależna od statusu *@
-                                        @if (rental.Status == RentalStatus.Active || rental.Status == RentalStatus.Confirmed)
+                                        @* Główna akcja zależna od rzeczywistego etapu wydania/zwrotu *@
+                                        @if (rental.Status == RentalStatus.Confirmed && !rental.IssuedAtUtc.HasValue && IsPaid(rental))
+                                        {
+                                            <MudButton StartIcon="@Icons.Material.Filled.Output"
+                                                       Href="@($"/admin/equipment-handling?rentalId={rental.Id}&action=issue")"
+                                                       Color="Color.Info"
+                                                       Variant="Variant.Filled"
+                                                       Size="Size.Large"
+                                                       FullWidth="true"
+                                                       Class="rs-rental-action-primary">
+                                                Wydaj sprzęt
+                                            </MudButton>
+                                        }
+                                        else if (rental.Status == RentalStatus.Active && rental.IssuedAtUtc.HasValue && !rental.ReturnedAtUtc.HasValue)
+                                        {
+                                            <MudButton StartIcon="@Icons.Material.Filled.Input"
+                                                       Href="@($"/admin/equipment-handling?rentalId={rental.Id}&action=return")"
+                                                       Color="Color.Primary"
+                                                       Variant="Variant.Filled"
+                                                       Size="Size.Large"
+                                                       FullWidth="true"
+                                                       Class="rs-rental-action-primary">
+                                                Przyjmij zwrot
+                                            </MudButton>
+                                        }
+                                        else if (rental.IssuedAtUtc.HasValue && rental.ReturnedAtUtc.HasValue && rental.Status != RentalStatus.Completed && rental.Status != RentalStatus.Cancelled)
                                         {
                                             <MudButton StartIcon="@Icons.Material.Filled.CheckCircle"
                                                        OnClick="() => CompleteRental(rental)"
@@ -1173,18 +1230,19 @@ else
     }
     .rs-rental-actions-icons {
         display: flex;
-        gap: 0.4rem;
+        gap: 0.35rem;
         flex-wrap: wrap;
-        padding: 0.5rem;
+        justify-content: space-between;
+        padding: 0.45rem 0.55rem;
         background: var(--surface-soft, #FAFBFD);
         border: 1px solid var(--line, #E2E8F0);
         border-radius: 12px;
     }
     .rs-rental-actions-icons .mud-button-root {
         background: #FFFFFF !important;
-        width: 44px;
-        height: 44px;
-        border-radius: 10px !important;
+        width: 38px;
+        height: 38px;
+        border-radius: 9px !important;
     }
     .rs-rental-actions-icons .mud-button-root:hover {
         transform: translateY(-1px);
@@ -1305,6 +1363,7 @@ else
 
     // ==================== DATA ====================
     [Parameter] [SupplyParameterFromQuery] public string? CustomerId { get; set; }
+    [Parameter] [SupplyParameterFromQuery(Name = "productId")] public Guid? ProductId { get; set; }
 
     private List<Rental> rentals = new();
     private List<Product> products = new();
@@ -2158,6 +2217,11 @@ else
         if (!string.IsNullOrWhiteSpace(CustomerId) && Guid.TryParse(CustomerId, out var customerGuid))
         {
             query = query.Where(r => r.CustomerId == customerGuid);
+        }
+
+        if (ProductId.HasValue)
+        {
+            query = query.Where(r => r.Items.Any(i => i.ProductId == ProductId.Value));
         }
         
         if (!string.IsNullOrWhiteSpace(searchTerm))

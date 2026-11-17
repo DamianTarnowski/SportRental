@@ -23,7 +23,7 @@
         <!-- Header -->
         <MudPaper Class="rs-page-banner pa-6" Elevation="0">
             <MudStack Row="true" Class="mud-align-center" Spacing="3">
-                <MudIcon Icon="@Icons.Material.Filled.QrCodeScanner" Size="Size.Large" />
+                <MudIcon Icon="@Icons.Material.Filled.ViewWeek" Size="Size.Large" />
                 <div>
                     <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Skaner kodów</MudText>
                     <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
@@ -277,16 +277,14 @@
             case QrAction.IssueEquipment:
                 if (product != null)
                 {
-                    // Navigate to equipment handling with product info
-                    Navigation.NavigateTo($"/admin/equipment-handling?productId={product.Id}");
+                    Navigation.NavigateTo($"/admin/equipment-handling?productId={product.Id}&action=issue");
                 }
                 break;
                 
             case QrAction.ReturnEquipment:
                 if (product != null)
                 {
-                    // Navigate to rentals with product filter
-                    Navigation.NavigateTo($"/admin/rentals?productId={product.Id}");
+                    Navigation.NavigateTo($"/admin/equipment-handling?productId={product.Id}&action=return");
                 }
                 break;
         }

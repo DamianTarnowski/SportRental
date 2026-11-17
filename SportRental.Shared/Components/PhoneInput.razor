@@ -1,35 +1,39 @@
 @using SportRental.Shared.Services
 @using MudBlazor
 
-<MudStack Row="true" Spacing="2" Class="@Class">
-    <MudSelect T="CountryCode" 
-               Value="_selectedCountry" 
-               ValueChanged="OnCountryChanged"
-               Label="Kraj"
-               Variant="@Variant"
-               Style="min-width: 140px; max-width: 160px;"
-               Dense="true"
-               AnchorOrigin="Origin.BottomCenter">
-        @foreach (var country in PhoneValidationService.Countries)
-        {
-            <MudSelectItem Value="@country">
-                @country.ShortDisplay
-            </MudSelectItem>
-        }
-    </MudSelect>
+<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" Class="@Class" Style="width: 100%;">
+    <div style="width: 136px; flex: 0 0 136px;">
+        <MudSelect T="CountryCode" 
+                   Value="_selectedCountry" 
+                   ValueChanged="OnCountryChanged"
+                   Label="Kraj"
+                   Variant="@Variant"
+                   FullWidth="true"
+                   Dense="true"
+                   AnchorOrigin="Origin.BottomCenter">
+            @foreach (var country in PhoneValidationService.Countries)
+            {
+                <MudSelectItem Value="@country">
+                    @country.ShortDisplay
+                </MudSelectItem>
+            }
+        </MudSelect>
+    </div>
     
-    <MudTextField @bind-Value="_phoneNumber"
-                  Label="@Label"
-                  Placeholder="@GetPlaceholder()"
-                  Variant="@Variant"
-                  Adornment="Adornment.Start"
-                  AdornmentIcon="@Icons.Material.Filled.Phone"
-                  Error="@_hasError"
-                  ErrorText="@_errorMessage"
-                  DebounceInterval="500"
-                  OnDebounceIntervalElapsed="ValidateAndNotify"
-                  Immediate="false"
-                  Style="flex: 1;" />
+    <div style="flex: 1 1 auto; min-width: 0;">
+        <MudTextField @bind-Value="_phoneNumber"
+                      Label="@Label"
+                      Placeholder="@GetPlaceholder()"
+                      Variant="@Variant"
+                      FullWidth="true"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Phone"
+                      Error="@_hasError"
+                      ErrorText="@_errorMessage"
+                      DebounceInterval="500"
+                      OnDebounceIntervalElapsed="ValidateAndNotify"
+                      Immediate="false" />
+    </div>
 </MudStack>
 
 @code {

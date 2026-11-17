@@ -116,7 +116,7 @@
                 </MudText>
 
                 <MudGrid Spacing="3">
-                    <MudItem xs="12" md="4">
+                    <MudItem xs="12" md="6">
                         <MudSelect T="AiWriteMode"
                                    @bind-Value="_tenantWriteMode"
                                    Label="Tryb akcji zapisu asystenta AI"
@@ -125,7 +125,7 @@
                             <MudSelectItem Value="AiWriteMode.AutoExecute">AutoExecute — natychmiastowy zapis z audytem</MudSelectItem>
                         </MudSelect>
                     </MudItem>
-                    <MudItem xs="12" sm="6" md="4">
+                    <MudItem xs="12" sm="6" md="3">
                         <MudNumericField T="decimal?"
                                          @bind-Value="_dailyBudgetUsd"
                                          Label="Dzienny limit budżetu AI (USD)"
@@ -137,7 +137,7 @@
                                          Clearable="true"
                                          Variant="Variant.Outlined" />
                     </MudItem>
-                    <MudItem xs="12" sm="6" md="4">
+                    <MudItem xs="12" sm="6" md="3">
                         <MudNumericField T="decimal?"
                                          @bind-Value="_monthlyBudgetUsd"
                                          Label="Miesięczny limit budżetu AI (USD)"

@@ -276,8 +276,8 @@
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd DataLabel="Klient">
-                                <MudChip T="string" Icon="@Icons.Material.Filled.Person" Size="Size.Small" Color="Color.Default">
-                                    @TrustEmoji(context.CustomerTrustLevel) @context.CustomerName
+                                <MudChip T="string" Icon="@TrustIcon(context.CustomerTrustLevel)" IconColor="@TrustColor(context.CustomerTrustLevel)" Size="Size.Small" Color="Color.Default">
+                                    @context.CustomerName
                                 </MudChip>
                             </MudTd>
                             <MudTd DataLabel="Data">
@@ -325,8 +325,8 @@
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd DataLabel="Klient">
-                                <MudChip T="string" Icon="@Icons.Material.Filled.Person" Size="Size.Small" Color="Color.Default">
-                                    @TrustEmoji(context.CustomerTrustLevel) @context.CustomerName
+                                <MudChip T="string" Icon="@TrustIcon(context.CustomerTrustLevel)" IconColor="@TrustColor(context.CustomerTrustLevel)" Size="Size.Small" Color="Color.Default">
+                                    @context.CustomerName
                                 </MudChip>
                             </MudTd>
                             <MudTd DataLabel="Od">@context.StartDateLocal.ToString("dd.MM")</MudTd>
@@ -761,12 +761,20 @@
         }).ToList();
     }
 
-    private static string TrustEmoji(CustomerTrustLevel level) => level switch
+    private static string TrustIcon(CustomerTrustLevel level) => level switch
     {
-        CustomerTrustLevel.Good => "🟢",
-        CustomerTrustLevel.Watch => "🟡",
-        CustomerTrustLevel.Restricted => "🔴",
-        _ => "✅"
+        CustomerTrustLevel.Good => Icons.Material.Filled.VerifiedUser,
+        CustomerTrustLevel.Watch => Icons.Material.Filled.ErrorOutline,
+        CustomerTrustLevel.Restricted => Icons.Material.Filled.Block,
+        _ => Icons.Material.Filled.CheckCircleOutline
+    };
+
+    private static Color TrustColor(CustomerTrustLevel level) => level switch
+    {
+        CustomerTrustLevel.Good => Color.Success,
+        CustomerTrustLevel.Watch => Color.Warning,
+        CustomerTrustLevel.Restricted => Color.Error,
+        _ => Color.Info
     };
 
     private sealed class UpcomingReturnVm

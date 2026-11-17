@@ -573,5 +573,83 @@ body:not(.mud-theme-dark):not([data-theme="dark"]) .mud-card.rental-card:not(.ov
 }
 
 .customer-card-text {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
+.customer-email-text {
+    font-size: 0.8125rem !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Mobilne zakładki Obsługi sprzętu — mieszczą 3 zakładki na 360px bez strzałek przewijania */
+.rs-handling-tabs-mobile .mud-tabs-scroll-button {
+    display: none !important;
+}
+.rs-handling-tabs-mobile .mud-tabs-tabbar-wrapper {
+    width: 100% !important;
+    display: flex !important;
+}
+.rs-handling-tabs-mobile .mud-tab {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    padding: 6px 4px !important;
+    font-size: 0.76rem !important;
+    letter-spacing: 0 !important;
+}
+.rs-handling-tabs-mobile .mud-tab .mud-icon-root {
+    margin-right: 3px !important;
+    font-size: 1rem !important;
+}
+.rs-handling-tabs-mobile .mud-badge-root .mud-badge {
+    margin-left: 4px !important;
+}
+
+/* Polski przycisk wyboru pliku zamiast natywnego angielskiego Choose File */
+.rs-file-upload-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(27, 35, 80, 0.22);
+    background-color: var(--surface-card, #FFFFFF);
+    color: var(--navy-900, #1B2350);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    position: relative;
+    transition: border-color 160ms ease, background-color 160ms ease;
+}
+.rs-file-upload-label:hover {
+    border-color: var(--coral-600, #C83645);
+    background-color: rgba(200, 54, 69, 0.04);
+}
+.rs-file-upload-label:focus-within {
+    outline: 2px solid var(--coral-600, #C83645);
+    outline-offset: 2px;
+}
+[data-theme="dark"] .rs-file-upload-label,
+.mud-theme-dark .rs-file-upload-label {
+    border-color: rgba(255, 255, 255, 0.2);
+    background-color: rgba(255, 255, 255, 0.05);
+    color: #E8EBF5;
+}
+[data-theme="dark"] .rs-file-upload-label:hover,
+.mud-theme-dark .rs-file-upload-label:hover {
+    border-color: var(--coral-500, #F96167);
+    background-color: rgba(249, 97, 103, 0.12);
+}
+.rs-visually-hidden-file {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
 }

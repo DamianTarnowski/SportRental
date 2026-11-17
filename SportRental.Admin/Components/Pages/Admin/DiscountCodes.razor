@@ -64,12 +64,12 @@
                             <MudText Typo="Typo.caption" Color="Color.Secondary">@c.Description</MudText>
                         }
                     </MudTd>
-                    <MudTd DataLabel="Wartość">@FormatValue(c)</MudTd>
+                    <MudTd DataLabel="Wartość" Style="white-space: nowrap;">@FormatValue(c)</MudTd>
                     <MudTd DataLabel="Okres">@FormatPeriod(c)</MudTd>
-                    <MudTd DataLabel="Użycia">
+                    <MudTd DataLabel="Użycia" Style="white-space: nowrap;">
                         @c.UsedCount @(c.MaxUses.HasValue ? $"/ {c.MaxUses.Value}" : "/ ∞")
                     </MudTd>
-                    <MudTd DataLabel="Min. kwota">@(c.MinOrderAmount.HasValue ? $"{c.MinOrderAmount.Value:N2} zł" : "—")</MudTd>
+                    <MudTd DataLabel="Min. kwota" Style="white-space: nowrap;">@(c.MinOrderAmount.HasValue ? $"{c.MinOrderAmount.Value.ToString("N2", PlCulture)} zł" : "—")</MudTd>
                     <MudTd DataLabel="Status">
                         @if (c.IsActive)
                         {
@@ -80,7 +80,7 @@
                             <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Filled">wyłączony</MudChip>
                         }
                     </MudTd>
-                    <MudTd DataLabel="Akcje">
+                    <MudTd DataLabel="Akcje" Style="white-space: nowrap;">
                         <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edytuj kod" aria-label="Edytuj kod"
                                        data-testid="@($"discount-edit-{c.Code}")" OnClick="() => OpenEditDialog(c)" />
                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" title="Usuń kod" aria-label="Usuń kod"
@@ -207,11 +207,13 @@
             confirmColor: Color.Error);
     }
 
+    private static readonly System.Globalization.CultureInfo PlCulture = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+
     private static string FormatValue(DiscountCode c) => c.Type switch
     {
-        DiscountType.Percentage => $"-{c.Value:0}%",
-        DiscountType.FixedAmount => $"-{c.Value:N2} zł",
-        _ => c.Value.ToString()
+        DiscountType.Percentage => $"-{c.Value.ToString("0", PlCulture)}%",
+        DiscountType.FixedAmount => $"-{c.Value.ToString("N2", PlCulture)} zł",
+        _ => c.Value.ToString(PlCulture)
     };
 
     private static string FormatPeriod(DiscountCode c)

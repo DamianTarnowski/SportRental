@@ -231,9 +231,9 @@ else
                                     <MudStack Spacing="2">
                                         @if (!string.IsNullOrEmpty(customer.Email))
                                         {
-                                            <div Class="d-flex align-center customer-contact-row">
+                                            <div Class="d-flex align-center customer-contact-row" title="@customer.Email">
                                                 <MudIcon Icon="@Icons.Material.Filled.Email" Color="Color.Info" Size="Size.Small" Class="mr-2" />
-                                                <MudText Typo="Typo.body2" Class="customer-card-text">@customer.Email</MudText>
+                                                <MudText Typo="Typo.body2" Class="customer-card-text customer-email-text">@customer.Email</MudText>
                                             </div>
                                         }
                                         @if (!string.IsNullOrEmpty(customer.PhoneNumber))

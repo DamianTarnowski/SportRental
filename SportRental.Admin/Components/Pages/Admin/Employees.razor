@@ -243,6 +243,7 @@ else
             <MudTextField @bind-Value="_inviteModel.Email" 
                           Label="Email pracownika" 
                           Required="true"
+                          Immediate="true"
                           InputType="InputType.Email"
                           Variant="Variant.Outlined" />
             <MudTextField @bind-Value="_inviteModel.FullName" 
@@ -285,10 +286,12 @@ else
             <MudTextField @bind-Value="_editModel.FullName" 
                           Label="Imię i nazwisko" 
                           Required="true"
+                          Immediate="true"
                           Variant="Variant.Outlined" />
             <MudTextField @bind-Value="_editModel.Email" 
                           Label="Email" 
                           Required="true"
+                          Immediate="true"
                           InputType="InputType.Email"
                           Variant="Variant.Outlined" />
             <MudTextField @bind-Value="_editModel.Telephone" 
