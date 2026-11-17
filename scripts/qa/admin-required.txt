@@ -85,7 +85,6 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Tenancy.BlazorTenan
 SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.GetCustomerTrust_AnonymousRequest_Returns401
 SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_CanBeCancelled_FromAnyStatus
 SportRental.Admin.Tests › SportRental.Admin.Tests.Components.BrandingValidationSourceTests.LogoUpload_ReportsInvalidTypeSizeAndStorageFailure(fileName: "Owner.razor")
-SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersCorrectEmoji_ForEachLevel(level: Unverified, expectedEmoji: "✅")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Payments.MarketplaceOrderAccountingTests.ApplyRefund_AccumulatesPartialRefundsAndCapsAtCollectedDeposit
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap1HardeningPostgresTests.WebHost_SignalRHubAuth_RegisterAntiEnumeration_AndGoogleCalendarOAuthState_OnRealPostgres
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.DatabaseAuditLoggerTests.LogAsync_WithInvalidUser_ShouldLogWithoutUserGuid
@@ -417,7 +416,6 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.LocalFileSt
 SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetDailyPrice_ShouldAcceptValidPrices(price: 999.9900000000000090949470177)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap3ZiarnoKombajnPostgresTests.UnconfiguredAiHost_ResolvesAllZiarnoServices_AndRealtimeSessionFailsClosedWith503
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_HourlyRental_UsesHourlyPriceQuantityAndHours
-SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersCorrectEmoji_ForEachLevel(level: Good, expectedEmoji: "🟢")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ReviewSurveyTokenServiceTests.Generate_AndValidate_HappyPath_Returns_True
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.FullIntegrationFlow_CreateRentalAndSendEmail
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap1HardeningPostgresTests.RentalLifecycleService_IssueReturnAndCancel_MaintainsStockAuditAndExecutesRefundOutsideDbLock
@@ -603,7 +601,6 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_WithZ
 SportRental.Admin.Tests › SportRental.Admin.Tests.Components.RentalReminderActionTests.AfterSending_RendersVisibleFilledBellOnAccessibleGreenSurface
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_WithEmptyOrNullMessage_ShouldStillWork(message: "   ")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetAvailableQuantity_ShouldAcceptValidQuantities(quantity: 100)
-SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersCorrectEmoji_ForEachLevel(level: Watch, expectedEmoji: "🟡")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderServiceTests.ExecuteAsync_WithEmailSenderException_ShouldContinueProcessing
 SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.PublicEndpoint_AnonymousRequest_Returns200
 SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.CreateEmployeeInvitation_ShouldSaveToDatabase
@@ -634,7 +631,6 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.PublicAuthInpu
 SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_WithAllProperties_ShouldMaintainValues
 SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.ValidateAvailabilityAsync_ReturnsFalseWhenStockInsufficient
 SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_Role_ShouldAcceptAllValidRoles(role: Kierownik)
-SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersCorrectEmoji_ForEachLevel(level: Restricted, expectedEmoji: "🔴")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_RequiredFields_ShouldNotBeNull
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidEmailFormat_ShouldThrowArgumentException(invalidEmail: "invalid-email")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Time.PolishTimeZoneTests.FromUtc_WhenKindLocal_NormalizesToUtcFirst
@@ -745,3 +741,16 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap24PlatformFe
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.HtmlToPlainText_PreservesAnchorHrefsAndStripsStyleAndScriptBlocks
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap22Ziarno50DeepIntegrationPostgresTests.DefaultHeuristicInjectionGuard_HoldsWritesInProductionTurn_AndProductAiBlocksDemoFailClosed
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap24PlatformFeaturesPostgresTests.StripeConnectRefund_SetsReverseTransferOnlyForDestinationCharges_AndKsefExemptAndUnevenMultiUnitReconcile
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersAccessibleSvgIconWithoutRawEmoji_ForEachLevel(level: Good)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersAccessibleSvgIconWithoutRawEmoji_ForEachLevel(level: Restricted)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersAccessibleSvgIconWithoutRawEmoji_ForEachLevel(level: Unverified)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadgeTests.Badge_RendersAccessibleSvgIconWithoutRawEmoji_ForEachLevel(level: Watch)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.DesignSystemRegressionTests.AppRazor_UsesDynamicHeadOutletRenderMode_WithoutStaticTitleShadowing
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.DesignSystemRegressionTests.FloatingChatAndDarkPalette_EnforceSafeMarkdownAndWcagContrastTokens
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.DesignSystemRegressionTests.MudBlazor9Ecosystem_UsesSelfHostedAssetsAndZeroRemovedV8Attributes
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.DesignSystemRegressionTests.StaticSsrAccountPages_ContainZeroNamelessMudTextFieldsInsidePostForms
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap31DeepQaAndB2bInvoicesPostgresTests.B2bCustomerFlow_GuestSessionAndCustomerApi_GenerateVatInvoicePdf_AndKsefFa3XmlWithBuyerNip_AndFailClosedOnInvalidDbNip
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Etap31DeepQaAndB2bInvoicesPostgresTests.StaticSsrAccountRoutes_PersistManagePhoneAndPasswordPost_AndHandleMalformedTokensAndMissing2faWithout500
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ChatMarkdownAndPolishIdentityUnitTests.ChatMarkdownRenderer_BlocksRawHtmlScriptEventHandlers_AndDangerousUriSchemes_WhilePreservingSafeLinks
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ChatMarkdownAndPolishIdentityUnitTests.PolishIdentityErrorDescriber_ReturnsPolishMessagesForPasswordDuplicateEmailAnd2faErrors
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.CreateDocumentModel_PaidRentalWithZeroPersistedItemSubtotal_ComputesLineTotalAndIncludesB2bCustomerDetails

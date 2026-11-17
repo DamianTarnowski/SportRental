@@ -55,17 +55,27 @@ public class CustomerTrustBadgeTests : AsyncBunitContext
     }
 
     [Theory]
-    [InlineData(CustomerTrustLevel.Good, "🟢")]
-    [InlineData(CustomerTrustLevel.Watch, "🟡")]
-    [InlineData(CustomerTrustLevel.Restricted, "🔴")]
-    [InlineData(CustomerTrustLevel.Unverified, "✅")]
-    public void Badge_RendersCorrectEmoji_ForEachLevel(CustomerTrustLevel level, string expectedEmoji)
+    [InlineData(CustomerTrustLevel.Good)]
+    [InlineData(CustomerTrustLevel.Watch)]
+    [InlineData(CustomerTrustLevel.Restricted)]
+    [InlineData(CustomerTrustLevel.Unverified)]
+    public void Badge_RendersAccessibleSvgIconWithoutRawEmoji_ForEachLevel(CustomerTrustLevel level)
     {
+        var expectedSvgIcon = level switch
+        {
+            CustomerTrustLevel.Good => Icons.Material.Filled.VerifiedUser,
+            CustomerTrustLevel.Watch => Icons.Material.Filled.ErrorOutline,
+            CustomerTrustLevel.Restricted => Icons.Material.Filled.Block,
+            _ => Icons.Material.Filled.CheckCircleOutline
+        };
+
         var customer = new Customer { Id = Guid.NewGuid(), FullName = "Test", TrustLevel = level };
 
         var cut = RenderWithProviders(customer);
 
-        cut.Markup.Should().Contain(expectedEmoji);
+        cut.FindComponent<MudChip<string>>().Instance.Icon.Should().Be(expectedSvgIcon);
+        cut.Find("svg.mud-chip-icon").GetAttribute("aria-hidden").Should().Be("true");
+        cut.Markup.Should().NotContainAny("🟢", "🟡", "🔴", "✅");
     }
 
     [Fact]

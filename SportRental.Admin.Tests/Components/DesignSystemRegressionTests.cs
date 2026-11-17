@@ -75,7 +75,7 @@ public sealed class DesignSystemRegressionTests
             .ToList();
 
         violations.Should().BeEmpty(
-            "MudBlazor 8 requires [CascadingParameter] IMudDialogInstance instead of concrete MudDialogInstance or IDialogReference");
+            "MudBlazor 9 requires [CascadingParameter] IMudDialogInstance instead of concrete MudDialogInstance or IDialogReference");
     }
 
     [Fact]
@@ -402,6 +402,102 @@ public sealed class DesignSystemRegressionTests
 
         violations.Should().BeEmpty(
             "Blazor CSS isolation does not transform CSS Modules ':global(...)' syntax; put root [data-theme='dark'] rules in global stylesheets");
+    }
+
+    [Fact]
+    public void AppRazor_UsesDynamicHeadOutletRenderMode_WithoutStaticTitleShadowing()
+    {
+        var repoRoot = FindSolutionRoot();
+        var appRazorPath = Path.Combine(repoRoot, "SportRental.Admin", "Components", "App.razor");
+        var source = File.ReadAllText(appRazorPath);
+
+        source.Should().Contain("<HeadOutlet @rendermode=",
+            "App.razor must align HeadOutlet render mode with endpoint metadata so <PageTitle> updates across InteractiveServer/InteractiveAuto without SectionRegistry warnings");
+        Regex.IsMatch(source, @"<title\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            .Should().BeFalse("a static <title> before <HeadOutlet /> shadows dynamic <PageTitle> in browsers");
+    }
+
+    [Fact]
+    public void StaticSsrAccountPages_ContainZeroNamelessMudTextFieldsInsidePostForms()
+    {
+        var repoRoot = FindSolutionRoot();
+        var accountPagesRoot = Path.Combine(repoRoot, "SportRental.Admin", "Components", "Account", "Pages");
+        Directory.Exists(accountPagesRoot).Should().BeTrue();
+
+        var postFormPages = Directory.EnumerateFiles(accountPagesRoot, "*.razor", SearchOption.AllDirectories)
+            .Where(path => !IsExcludedBuildOrVendorPath(path))
+            .Where(path => Regex.IsMatch(File.ReadAllText(path), @"method\s*=\s*""post""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            .ToList();
+        postFormPages.Should().NotBeEmpty();
+
+        var violations = postFormPages
+            .SelectMany(path => File.ReadLines(path)
+                .Select((line, idx) => new { Path = path, Line = idx + 1, Text = line }))
+            .Where(entry => entry.Text.Contains("<MudTextField", StringComparison.Ordinal))
+            .Select(entry => $"{Path.GetRelativePath(repoRoot, entry.Path)}:{entry.Line}: {entry.Text.Trim()}")
+            .ToList();
+
+        violations.Should().BeEmpty(
+            "Static SSR Identity forms with method='post' must use <InputText> emitting name='Input.*' rather than <MudTextField>, which omits HTML name attributes in SSR");
+    }
+
+    [Fact]
+    public void FloatingChatAndDarkPalette_EnforceSafeMarkdownAndWcagContrastTokens()
+    {
+        var repoRoot = FindSolutionRoot();
+        var floatingChatPath = Path.Combine(repoRoot, "SportRental.Admin", "Components", "Layout", "FloatingChat.razor");
+        var themeServicePath = Path.Combine(repoRoot, "SportRental.Admin", "Services", "UI", "ThemeService.cs");
+
+        var chatSource = File.ReadAllText(floatingChatPath);
+        chatSource.Should().Contain("ChatMarkdownRenderer.RenderSafeHtml",
+            "FloatingChat must sanitize assistant Markdown through ChatMarkdownRenderer before rendering MarkupString");
+        chatSource.Should().NotContain("Markdown.ToHtml(",
+            "raw Markdig Markdown.ToHtml without DisableHtml() and URI filtering allows stored/reflected XSS in chat bubbles");
+
+        var themeSource = File.ReadAllText(themeServicePath);
+        foreach (var token in new[] { "SuccessContrastText", "WarningContrastText", "ErrorContrastText", "InfoContrastText" })
+        {
+            themeSource.Should().Contain(token,
+                $"PaletteDark must explicitly define {token} so pastel semantic chips/buttons meet WCAG 2.1 AA contrast");
+        }
+    }
+
+    [Fact]
+    public void MudBlazor9Ecosystem_UsesSelfHostedAssetsAndZeroRemovedV8Attributes()
+    {
+        var repoRoot = FindSolutionRoot();
+        var packagesProps = File.ReadAllText(Path.Combine(repoRoot, "Directory.Packages.props"));
+
+        packagesProps.Should().Contain("Include=\"MudBlazor\" Version=\"9.14.0\"");
+        packagesProps.Should().Contain("Include=\"CodeBeam.MudBlazor.Extensions\" Version=\"9.14.0\"");
+        packagesProps.Should().Contain("Include=\"Heron.MudCalendar\" Version=\"4.1.0\"");
+        packagesProps.Should().Contain("Include=\"MudBlazor.Translations\" Version=\"3.7.0\"");
+        packagesProps.Should().Contain("Include=\"MudBlazor.FontIcons.MaterialSymbols\" Version=\"1.5.0\"");
+
+        var appRazor = File.ReadAllText(Path.Combine(repoRoot, "SportRental.Admin", "Components", "App.razor"));
+        appRazor.Should().Contain("_content/MudBlazor.FontIcons.MaterialSymbols/css/font.min.css");
+        appRazor.Should().Contain("_content/CodeBeam.MudBlazor.Extensions/MudExtensions.min.css");
+        appRazor.Should().Contain("_content/CodeBeam.MudBlazor.Extensions/MudExtensions.min.js");
+        appRazor.Should().Contain("_content/Heron.MudCalendar/Heron.MudCalendar.min.css");
+        appRazor.Should().NotContain("fonts.googleapis.com");
+        appRazor.Should().NotContain("fonts.gstatic.com");
+
+        var mudTabsPanelClassRegex = new Regex(@"<MudTabs\b[^>]*\bPanelClass\s*=", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        var projectRoots = new[]
+        {
+            Path.Combine(repoRoot, "SportRental.Admin"),
+            Path.Combine(repoRoot, "SportRental.Client"),
+            Path.Combine(repoRoot, "SportRental.Shared")
+        };
+
+        var violations = projectRoots
+            .SelectMany(root => Directory.EnumerateFiles(root, "*.razor", SearchOption.AllDirectories))
+            .Where(path => !IsExcludedBuildOrVendorPath(path))
+            .Where(path => mudTabsPanelClassRegex.IsMatch(File.ReadAllText(path)))
+            .Select(path => Path.GetRelativePath(repoRoot, path))
+            .ToList();
+
+        violations.Should().BeEmpty("MudBlazor 9 replaced PanelClass on <MudTabs> with TabPanelsClass");
     }
 
     private static IEnumerable<string> EnumerateUiSourceFiles(string projectRoot)

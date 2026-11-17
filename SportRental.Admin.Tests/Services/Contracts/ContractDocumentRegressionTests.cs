@@ -69,6 +69,39 @@ public sealed class ContractDocumentRegressionTests
     }
 
     [Fact]
+    public async Task CreateDocumentModel_PaidRentalWithZeroPersistedItemSubtotal_ComputesLineTotalAndIncludesB2bCustomerDetails()
+    {
+        var fixture = CreateFixture();
+        fixture.Rental.RentalType = RentalType.Daily;
+        fixture.Rental.EndDateUtc = fixture.Rental.StartDateUtc.AddDays(3);
+        fixture.Item.Quantity = 2;
+        fixture.Item.PricePerDay = 145m;
+        fixture.Item.Subtotal = 0m; // Ręczny wynajem z panelu bez zapisanego Subtotal na pozycji
+        fixture.Rental.TotalAmount = 870m;
+        fixture.Customer.CompanyName = "Polskie Górnictwo Sportowe Sp. z o.o.";
+        fixture.Customer.Nip = "5261040828";
+
+        var model = await CreateDocumentModelAsync(fixture);
+
+        model.DurationText.Should().Be("3 dni");
+        model.Items.Should().ContainSingle();
+        model.Items[0].UnitPrice.Should().Be(145m);
+        model.Items[0].Total.Should().Be(870m);
+        model.CustomerDetails.Should().Contain("Firma: Polskie Górnictwo Sportowe Sp. z o.o.");
+        model.CustomerDetails.Should().Contain("NIP: 5261040828");
+
+        var pdfBytes = await fixture.Generator.GenerateRentalContractAsync(
+            "WARUNKI UMOWY\n1. Najemca B2B: {{CustomerCompanyName}} (NIP {{CustomerNIP}}).",
+            fixture.Rental,
+            [fixture.Item],
+            fixture.Customer,
+            [fixture.Product],
+            fixture.Company);
+        pdfBytes.Should().NotBeNullOrEmpty();
+        pdfBytes.Should().StartWith(new byte[] { 0x25, 0x50, 0x44, 0x46 });
+    }
+
+    [Fact]
     public async Task CreateDocumentModel_UsesOnlyAcceptedRegulationsSnapshot()
     {
         var fixture = CreateFixture();
