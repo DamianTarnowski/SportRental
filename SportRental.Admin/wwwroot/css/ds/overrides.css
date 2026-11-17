@@ -540,6 +540,19 @@ html.mud-theme-dark,
 .mud-theme-dark .mud-chart-legend-item {
     color: #E8EBF5 !important;
 }
+body:not(.mud-theme-dark):not([data-theme="dark"]) .mud-main-content code {
+    color: #9E2730;
+    background-color: rgba(200, 54, 69, 0.08);
+    padding: 0.1rem 0.35rem;
+    border-radius: 4px;
+}
+[data-theme="dark"] code,
+.mud-theme-dark code {
+    color: #FDA4AF !important;
+    background-color: rgba(255, 255, 255, 0.08);
+    padding: 0.1rem 0.35rem;
+    border-radius: 4px;
+}
 
 /* FloatingChat FAB — ukryj gdy otwarty MudDialog */
 body:has(.mud-dialog-container) .floating-chat-container,
