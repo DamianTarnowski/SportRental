@@ -101,15 +101,15 @@ public static class ConfirmationEndpoints
         .card {{ background:white; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.1); padding:32px; margin-bottom:16px; }}
         .logo {{ text-align:center; margin-bottom:24px; }}
         .logo h1 {{ font-size:24px; color:#1B2350; font-weight:700; }}
-        .logo p {{ color:#6b7280; font-size:14px; margin-top:4px; }}
+        .logo p {{ color:#4b5563; font-size:14px; margin-top:4px; }}
         .info-row {{ display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid #f3f4f6; }}
-        .info-label {{ color:#6b7280; font-size:14px; }}
+        .info-label {{ color:#4b5563; font-size:14px; }}
         .info-value {{ font-weight:600; font-size:14px; text-align:right; overflow-wrap:anywhere; }}
         .total-row {{ display:flex; justify-content:space-between; padding:12px 0; margin-top:8px; }}
         .total-label {{ font-size:16px; font-weight:700; }}
         .total-value {{ font-size:18px; font-weight:700; color:#C83645; }}
         table {{ width:100%; table-layout:fixed; border-collapse:collapse; margin:16px 0; }}
-        th {{ padding:10px 12px; background:#f9fafb; text-align:left; font-size:13px; color:#6b7280; font-weight:600; border-bottom:2px solid #e5e7eb; }}
+        th {{ padding:10px 12px; background:#f9fafb; text-align:left; font-size:13px; color:#4b5563; font-weight:600; border-bottom:2px solid #e5e7eb; }}
         th:first-child {{ width:38%; }}
         th:nth-child(2) {{ width:14%; }}
         th:nth-child(3) {{ width:27%; }}
@@ -223,21 +223,23 @@ public static class ConfirmationEndpoints
     <style>
         * {{ margin:0; padding:0; box-sizing:border-box; }}
         body {{ font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#f3f4f6; color:#1f2937; display:flex; align-items:center; justify-content:center; min-height:100vh; }}
-        .card {{ background:white; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.1); padding:48px; text-align:center; max-width:480px; margin:20px; }}
+        .card {{ background:white; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.1); padding:32px 24px; text-align:center; max-width:480px; margin:20px; overflow-wrap:anywhere; }}
         .icon {{ font-size:64px; margin-bottom:16px; }}
-        h1 {{ color:#059669; font-size:24px; margin-bottom:8px; }}
-        p {{ color:#6b7280; font-size:15px; line-height:1.6; }}
+        h1 {{ color:#047857; font-size:24px; margin-bottom:8px; }}
+        p {{ color:#4b5563; font-size:15px; line-height:1.6; }}
+        .home-link {{ display:inline-block; margin-top:20px; padding:10px 20px; background:#C83645; color:#ffffff; text-decoration:none; border-radius:8px; font-weight:600; font-size:14px; }}
     </style>
 </head>
 <body>
     <main class=""card"">
-        <div class=""icon"">✅</div>
+        <div class=""icon"" aria-hidden=""true"">✅</div>
         <h1>Wynajem potwierdzony!</h1>
         <p>Dziękujemy za potwierdzenie warunków wynajmu.</p>
         <p style=""margin-top:12px;color:#374151"">
             Do zobaczenia w <strong>{System.Net.WebUtility.HtmlEncode(companyName)}</strong>!
         </p>
-        {(data?.CompanyPhone != null ? $"<p style=\"margin-top:16px;font-size:13px;color:#9ca3af\">W razie pytań: 📞 {System.Net.WebUtility.HtmlEncode(data.CompanyPhone)}</p>" : "")}
+        {(data?.CompanyPhone != null ? $"<p style=\"margin-top:16px;font-size:13px;color:#4b5563\">W razie pytań: 📞 {System.Net.WebUtility.HtmlEncode(data.CompanyPhone)}</p>" : "")}
+        <a href=""/home"" class=""home-link"">Przejdź do RentSpot</a>
     </main>
 </body>
 </html>";
@@ -254,17 +256,19 @@ public static class ConfirmationEndpoints
     <style>
         * {{ margin:0; padding:0; box-sizing:border-box; }}
         body {{ font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#f3f4f6; color:#1f2937; display:flex; align-items:center; justify-content:center; min-height:100vh; }}
-        .card {{ background:white; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.1); padding:48px; text-align:center; max-width:480px; margin:20px; }}
+        .card {{ background:white; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.1); padding:32px 24px; text-align:center; max-width:480px; margin:20px; overflow-wrap:anywhere; }}
         .icon {{ font-size:64px; margin-bottom:16px; }}
-        h1 {{ color:#dc2626; font-size:24px; margin-bottom:8px; }}
-        p {{ color:#6b7280; font-size:15px; line-height:1.6; }}
+        h1 {{ color:#b91c1c; font-size:24px; margin-bottom:8px; }}
+        p {{ color:#4b5563; font-size:15px; line-height:1.6; }}
+        .home-link {{ display:inline-block; margin-top:20px; padding:10px 20px; background:#C83645; color:#ffffff; text-decoration:none; border-radius:8px; font-weight:600; font-size:14px; }}
     </style>
 </head>
 <body>
     <main class=""card"">
-        <div class=""icon"">⚠️</div>
+        <div class=""icon"" aria-hidden=""true"">⚠️</div>
         <h1>{System.Net.WebUtility.HtmlEncode(title)}</h1>
         <p>{System.Net.WebUtility.HtmlEncode(message)}</p>
+        <a href=""/home"" class=""home-link"">Wróć do strony głównej</a>
     </main>
 </body>
 </html>";

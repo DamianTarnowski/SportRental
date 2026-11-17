@@ -500,6 +500,19 @@ public sealed class DesignSystemRegressionTests
             .ToList();
 
         violations.Should().BeEmpty("MudBlazor 9 replaced PanelClass on <MudTabs> with TabPanelsClass");
+
+        var mudInputFlexBasisRegex = new Regex(
+            @"<Mud(?:TextField|NumericField|Select|DatePicker|TimePicker|Autocomplete|ColorPicker)\b[^>]*\bStyle\s*=\s*""[^""]*\bflex\s*:",
+            RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        var flexBasisViolations = projectRoots
+            .SelectMany(root => Directory.EnumerateFiles(root, "*.razor", SearchOption.AllDirectories))
+            .Where(path => !IsExcludedBuildOrVendorPath(path))
+            .Where(path => mudInputFlexBasisRegex.IsMatch(File.ReadAllText(path)))
+            .Select(path => Path.GetRelativePath(repoRoot, path))
+            .ToList();
+
+        flexBasisViolations.Should().BeEmpty(
+            "MudBlazor 9 input controls forward Style onto inner column-flex elements where flex-basis stretches height vertically; wrap the input in a <div> for horizontal flex sizing");
     }
 
     [Fact]
