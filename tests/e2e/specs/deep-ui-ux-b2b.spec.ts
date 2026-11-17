@@ -109,6 +109,7 @@ test.describe.serial('Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3)', ()
 
     const vipChip = dialog.locator('.mud-chip').filter({ hasText: /^VIP$/ }).first();
     await act(page, () => vipChip.click());
+    await expect(dialog.getByTestId('customer-tags-chipfield')).toContainText('VIP');
 
     await dialog
       .getByLabel(/Nazwa firmy \(faktura VAT\)/i)
