@@ -1,42 +1,41 @@
-# SportRental — Roadmapa produktu i architektury
+# SportRental (RentSpot) — Roadmapa produktu i architektury
 
-## Aktualny stan platformy (2026 — Production Ready)
+## Aktualny stan platformy (Listopad 2026 — Production Ready)
 
 - **Zunifikowany host (`.NET 11` Blazor Web App — `SportRental.Admin`):** pojedynczy proces obsługuje strony `Static SSR`, publiczny marketplace w trybie `InteractiveAuto` (`SportRental.Client`), panel partnera w trybie `InteractiveServer` (`/dashboard`, `/admin/*`), huby SignalR (`/hubs/rentals`) oraz wbudowane REST API (`/api/*`).
-- **System projektowy RentSpot DS v2:** Coral `#C83645` + Deep Navy `#1B2350`, pełny tryb jasny i ciemny, responsywne widoki mobilne (`0` poziomego przepełnienia na `390×844`) oraz zweryfikowana dostępność **WCAG 2.1 AA** (`@axe-core/playwright`).
-- **Wielodostępność i bezpieczeństwo:** fail-closed `ApplicationDbContext` (`RequireTenant`), sekrety w **Azure Key Vault** (`DefaultAzureCredential`), ochrona anty-CSRF i nagłówki `ForwardedHeaders`, limity zapytań (`api`, `auth`, `session`, `ai`), odizolowane prywatne dokumenty PDF (`/api/private-files/{token}`), szyfrowane tokeny OAuth (`enc:v1:...`) oraz kody kreskowe **Code 128** (kody QR wyłączone w UI).
-- **Finanse, promocje i integracje:** **Stripe** Checkout Sessions + PaymentIntents + zwroty poza blokadami DB (z ponawianiem `40001`), atomowa i idempotentna numeracja faktur VAT (`FV/{RRRR}/{NNNN}`, indeks unikalny `(TenantId, RentalId)`), sezonowe reguły cenowe (`PriceRule`), kody rabatowe (`DiscountCode`), karty podarunkowe (`Voucher`) z ochroną przed double-spend i księgą sald, powiadomienia SMTP (`MailKit`) i SMS (`SMSAPI.pl` / `SerwerSMS`) z twardą blokadą wyjścia w piaskownicy `Tenant.IsDemo`, synchronizacja **Google Calendar OAuth2**.
-- **AI i jakość (`Ziarno` + `Kombajn`):** asystent czatu i głosu (`gpt-6.1-sol-eu` / `gpt-6-luna-eu`) z per-tenant polityką zapisu (`AiWriteMode.Suggest` vs `AutoExecute`) i pełnym śladem w `AuditLogs`, oraz deterministyczna bramka jakości **Kombajn** (**`912` wymaganych przypadków**: `120` Client + `730` Admin/PostgreSQL 17 + `62` Playwright E2E/WCAG AA).
+- **System projektowy RentSpot DS v2:** Coral `#C83645` + Deep Navy `#1B2350`, `MudBlazor 9.14.0` + `CodeBeam.MudBlazor.Extensions 9.14.0` + `Heron.MudCalendar 4.1.0` (100% self-hosted fontów i ikon, zero zewnętrznych CDN), pełny tryb jasny i ciemny, responsywne widoki mobilne (`320px` reflow + `390×844` bez poziomego przepełnienia) oraz zweryfikowana dostępność **WCAG 2.1 AA** (`@axe-core/playwright`).
+- **Wielodostępność i bezpieczeństwo (OWASP ASVS L2):** fail-closed `ApplicationDbContext` (`RequireTenant` na `28` encjach tenantowych), sekrety w **Azure Key Vault** (`DefaultAzureCredential`), ochrona anty-CSRF i `ForwardedHeaders`, limity zapytań (`api`, `auth`, `session`, `ai`), odizolowane prywatne dokumenty PDF (`/api/private-files/{token}` / 10-minutowe tokeny SAS), szyfrowane tokeny OAuth (`enc:v1:...`), gotowość pod własną domenę (`App:PublicBaseUrl`, `App:CanonicalHost` `301`, `App:AllowedPublicHosts`) oraz kody kreskowe **Code 128** (kody QR wyłączone w UI).
+- **Finanse, KSeF FA(3) i integracje:** **Stripe** Checkout Sessions (`card` + `BLIK` + `Przelewy24` dla `PLN` z automatycznym fallbackiem `["card"]`, obsługa asynchronicznych rozliczeń `checkout.session.async_payment_succeeded` i podpisów HMAC na nowych wersjach API `2025-09-30.clover`), opcjonalny routing **Stripe Connect Express** per wypożyczalnia (`TransferData` + `ApplicationFeeAmount` + `ReverseTransfer`), wywołania HTTP poza transakcjami `Serializable` z automatycznym retry `PostgresSerializationRetry` (`40001`/`40P01`), faktury VAT B2B/B2C z zamrożonym snapshotem nabywcy (`QuestPDF` + eksport **KSeF FA(3) XML** `http://crd.gov.pl/wzor/2025/06/25/13775/` i rejestr sprzedaży CSV z UTF-8 BOM), podpisane i odwoływalne kanały **iCal (`.ics`, RFC 5545)**, sezonowe reguły cenowe (`PriceRule`), kody rabatowe (`DiscountCode`), karty podarunkowe (`Voucher`) z księgą sald, powiadomienia SMTP (`MailKit`) i SMS (`SMSAPI.pl` / `SerwerSMS`) z twardą blokadą wyjścia w piaskownicy `Tenant.IsDemo` oraz synchronizacja **Google Calendar OAuth2**.
+- **AI i bramka jakości (`Ziarno` + `Kombajn`):** asystent czatu, strukturalnej ekstrakcji `ExtractAsync<T>` i głosu WebRTC Realtime (`gpt-6.1-sol-eu` / `gpt-6-luna-eu`) z kontekstem ekranu `<ZiarnoPageContext>` na 100% widoków admina, per-tenant polityką zapisu (`AiWriteMode.Suggest` z weryfikacją SHA-256 propozycji vs `AutoExecute`), wieloinstancyjnymi budżetami USD w PostgreSQL (`ziarno_usage`, strefa `Europe/Warsaw`, anonimizacja RODO `AnonymizeUserAsync`) oraz deterministyczną bramką jakości **Kombajn** (**`1 022` wymagane przypadki** w xUnit, bUnit, PostgreSQL 17 i Playwright E2E/WCAG AA).
 
 > [!NOTE]
-> CI/CD w GitHub Actions oraz konteneryzacja produkcyjna są świadomie poza zakresem — weryfikacja wykonywana jest przez bramkę `kombajn gate`, a wdrożenie na **Azure App Service (Linux)** odbywa się z czystego lokalnego `main` (`az webapp deploy` / Visual Studio Publish).
+> CI/CD w GitHub Actions oraz konteneryzacja produkcyjna są świadomie poza zakresem — weryfikacja przed wdrożeniem wykonywana jest przez rygorystyczną bramkę `kombajn gate` (`0` błędów, `0` pominięć, `0` `app_error`), a publikacja na **Azure App Service (Linux)** odbywa się z czystego lokalnego `main`.
 
 ---
 
 ## Zrealizowane kamienie milowe (2025–2026)
 
-### ✅ Architektura, dane i bezpieczeństwo
-1. Migracja całego rozwiązania (`6` projektów w `SportRentalHybrid.sln`) na **`.NET 11` (`net11.0`)**, EF Core `10.0.15` i PostgreSQL `17+`.
-2. Konsolidacja frontendu i backendu w natywny **Blazor Web App** (`Static SSR` + `InteractiveAuto` + `InteractiveServer`) z usunięciem wycofanych projektów `MediaStorage` i `Backend`.
-3. Wdrożenie `RentalLifecycleService` centralizującego wydania, zwroty, rozliczenia kaucji/uszkodzeń, anulowania i twarde usuwanie wynajmów ze zwrotem sald promocyjnych.
-4. Pełny dziennik audytowy (`IAuditLogger` → `AuditLogs`), limity zapytań `UseRateLimiter` za reverse proxy oraz twarda izolacja piaskownicy demonstracyjnej (`/Account/Demo`).
+### Architektura, dane i bezpieczeństwo
+1. Migracja całego rozwiązania (`6` projektów w `SportRentalHybrid.sln`) na **`.NET 11` (`net11.0`)**, EF Core `10.0.15`, Npgsql `10.0.2` i `MudBlazor 9.14.0`.
+2. Konsolidacja frontendu i backendu w natywny **Blazor Web App** (`Static SSR` + `InteractiveAuto` + `InteractiveServer`) z usunięciem historycznych mikroserwisów `SportRental.Api`, `MediaStorage` i `Backend`.
+3. Wdrożenie `RentalLifecycleService` oraz `PostgresSerializationRetry` (`IsolationLevel.Serializable` + exponential backoff na `40001`/`40P01`) eliminującego overbooking bez trzymania transakcji DB na zewnętrznym I/O.
+4. Pełny dziennik audytowy (`IAuditLogger` → `AuditLogs`), limity zapytań `UseRateLimiter` za reverse proxy, twarda izolacja piaskownicy demonstracyjnej (`/Account/Demo`) oraz wsparcie domeny kanonicznej (`App:CanonicalHost`).
 
-### ✅ Sprzedaż, dokumenty i operacje wypożyczalni
-1. Wielotenantowy koszyk, tymczasowe blokady `ReservationHold`, sesje gościa (`/guest-access`) oraz płatności **Stripe Checkout**.
-2. Reguły cen sezonowych (`/admin/pricing`), kody rabatowe (`/admin/discount-codes`) oraz karty podarunkowe (`/admin/vouchers`) spięte end-to-end z wyceną i finalizacją zamówień.
-3. Generowanie umów najmu PDF i faktur VAT (`QuestPDF`), warianty obrazów `w400`/`w800`/`w1280` (`SkiaSharp` MIT) w Azure Blob Storage / `AppDataFileStorage` oraz etykiety **Code 128**.
-4. Integracja `Ziarno` (czat tekstowy, narzędzia domenowe i głos WebRTC Realtime) oraz telemetrii i bramki `Kombajn`.
+### Sprzedaż, dokumenty księgowe i operacje wypożyczalni
+1. Wielotenantowy koszyk, blokady `ReservationHold`, sesje gościa (`/guest-access`), płatności **Stripe** (`card`, `BLIK`, `Przelewy24`) oraz opcjonalny split płatności **Stripe Connect Express**.
+2. Faktury VAT B2B/B2C z niezmiennym snapshotem danych nabywcy, eksport ustrukturyzowany **KSeF FA(3) XML** (`1-0E`) oraz okresowy eksport CSV (UTF-8 BOM) dla biur rachunkowych.
+3. Harmonogram w oparciu o `Heron.MudCalendar` z podpisanym, odwoływalnym kanałem subskrypcji **iCal (`.ics`, RFC 5545)** oraz dwukierunkową integracją **Google Calendar OAuth2**.
+4. Integracja ekosystemu **Ziarno `0.1.0-eduedu.55`** (paczki przypięte SHA-256, budżety PostgreSQL w `Europe/Warsaw`, ochrona `UntrustedData<T>`) oraz pełnej bramki **Kombajn**.
 
 ---
 
 ## Plan rozwoju (kolejne etapy)
 
-### Etap A — Skalowanie operacyjne i obserwowalność chmurowa
-- [ ] Pulpity i alerty operacyjne w Azure Monitor / Application Insights.
-- [ ] Integracja CloudFlare CDN przed kontenerem publicznych wariantów zdjęć w Azure Blob Storage.
-- [ ] Wdrożenie produkcyjnych kluczy Stripe Live (w tym rozliczeń Stripe Connect dla wielu partnerów).
+### Etap A — Skalowanie operacyjne i bezpośrednia bramka KSeF API
+- [ ] Bezpośrednia wysyłka sesyjna faktur FA(3) do API Ministerstwa Finansów (KSeF 2.0) z odbiorem UPO w tle.
+- [ ] Integracja CDN przed kontenerem publicznych wariantów zdjęć (`w400`/`w800`/`w1280`) w Azure Blob Storage.
+- [ ] Rozszerzone pulpity SLO i alerty anomalii kosztowych/ruchowych w Azure Monitor.
 
-### Etap B — Rozszerzenia biznesowe i wielojęzyczność
-- [ ] Wielojęzyczność interfejsu sklepu (PL / EN / DE / CS dla regionów przygranicznych i kurortów).
-- [ ] Eksport zestawień księgowych i rejestrów VAT (JPK / CSV dla biur rachunkowych).
-- [ ] Aplikacja mobilna dla wydawki terenowej (skaner kodów kreskowych Code 128 i tryb szybkiego wydania/zwrotu).
+### Etap B — Rozszerzenia międzynarodowe i aplikacja terenowa PWA
+- [ ] Wielojęzyczność interfejsu sklepu (PL / EN / DE / CS dla kurortów górskich i nadmorskich).
+- [ ] Tryb offline-first PWA dla wydawki przystaniowej/stokowej ze skanowaniem kodów kreskowych **Code 128**.

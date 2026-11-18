@@ -1,137 +1,86 @@
-# 🚀 Quick Start Guide
+# Quick Start Guide — SportRental (`RentSpot`)
 
-Get SportRental up and running in **5 minutes**!
+Get the unified **`.NET 11` Blazor Web App** (Public Marketplace + Partner Admin Panel + REST API + SignalR) running locally in under 5 minutes.
 
-> **Ostatnia aktualizacja:** Grudzień 2025
+---
 
-## ⚠️ Aktualna architektura
+## Architecture at a Glance
 
-- **SportRental.Admin** - Panel + API (jedyny backend do uruchomienia)
-- **SportRental.Client** - Blazor WASM
-- **SportRental.Api** - ⏸️ WYŁĄCZONY
-- **SportRental.MediaStorage** - ⏸️ WYŁĄCZONY (pliki w Azure Blob)
+A single process (**`SportRental.Admin`**) hosts the entire platform:
+- **Public Marketplace (`Static SSR` + `InteractiveAuto`):** `/`, `/home`, `/products`, `/map`, `/cart`, `/checkout`
+- **Partner Admin Suite (`InteractiveServer`):** `/dashboard`, `/admin/*`
+- **Ephemeral Demo Sandbox:** `/Account/Demo` (one-click pre-seeded rental shop; outbound SMS/email suppressed)
+- **REST API & SignalR:** `/api/*`, `/hubs/rentals`, `/swagger` (`Development` only), `/health`
+
+---
 
 ## Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- [PostgreSQL 14+](https://www.postgresql.org/download/)
-- [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) (for Key Vault)
-- [Node.js 18+](https://nodejs.org/) (for Blazor WASM)
+- [**.NET 11 SDK**](https://dotnet.microsoft.com/download) (`net11.0`)
+- [**PostgreSQL 16 or 17**](https://www.postgresql.org/download/)
+- *(Optional)* **Azure CLI** (`az login`) if loading secrets from Azure Key Vault
+- *(Optional)* **Node.js 20+** only when rebuilding TailwindCSS or running Playwright E2E locally
 
-## Step 1: Clone the Repository
+---
+
+## Step 1: Clone & Restore
 
 ```bash
 git clone https://github.com/DamianTarnowski/SportRental.git
 cd SportRental
+
+# Verifies NuGet lockfiles and SHA-256 hashes of pinned Ziarno packages
+dotnet restore SportRentalHybrid.sln
 ```
-
-## Step 2: Setup Configuration
-
-### Option A: Azure Key Vault (Recommended)
-
-1. **Create Azure Key Vault**:
-   ```bash
-   az login
-   az keyvault create --name YOUR_VAULT_NAME --resource-group YOUR_RG --location eastus
-   ```
-
-2. **Add secrets** (see [SECURITY.md](../SECURITY.md) for full list):
-   ```bash
-   az keyvault secret set --vault-name YOUR_VAULT_NAME \
-     --name "ConnectionStrings--DefaultConnection" \
-     --value "Host=localhost;Database=sportrental;Username=postgres;Password=YOUR_PASSWORD"
-   ```
-
-3. **Update appsettings.json**:
-   ```json
-   {
-     "KeyVault": {
-       "Url": "https://YOUR_VAULT_NAME.vault.azure.net/"
-     }
-   }
-   ```
-
-### Option B: Local Development (Quick Test)
-
-1. **Copy template**:
-   ```bash
-   cp appsettings.Development.json.template SportRental.Admin/appsettings.Development.json
-   ```
-
-2. **Edit files** and fill in your credentials
-
-⚠️ **Never commit these files!** They are ignored by .gitignore.
-
-## Step 3: Setup Database
-
-```bash
-cd SportRental.Admin
-dotnet ef database update
-cd ..
-```
-
-## Step 4: Run the Applications
-
-### Option A: Visual Studio (Recommended)
-1. Open `SportRentalHybrid.sln`
-2. Click dropdown next to Start button
-3. Select **"Admin + Client"** profile
-4. Press F5 - both projects will start
-
-### Option B: Terminal
-```bash
-# Terminal 1: Admin Panel + API
-cd SportRental.Admin
-dotnet run --urls "http://localhost:5001"
-
-# Terminal 2: Client WASM
-cd SportRental.Client
-dotnet run --urls "http://localhost:5014"
-```
-
-> **Note:** `SportRental.Api` and `SportRental.MediaStorage` are **DISABLED**.
-> API is hosted in Admin, files are stored in Azure Blob Storage.
-
-## Step 5: Test the System
-
-1. **Access Admin Panel**: https://localhost:7142
-2. **Register** a new company
-3. **Add products** to your catalog
-4. **Create a rental** to test the flow
-
-## 🎯 Next Steps
-
-- Read [DEVELOPER_GUIDE.md](../doc/DEVELOPER_GUIDE.md) for detailed setup
-- Check [API_DOCUMENTATION.md](../doc/API_DOCUMENTATION.md) for API reference
-- Review [TESTING_GUIDE.md](../doc/TESTING_GUIDE.md) for running tests
-- See [CONTRIBUTING.md](../CONTRIBUTING.md) to start contributing
-
-## 🆘 Troubleshooting
-
-### Database Connection Failed
-- Ensure PostgreSQL is running
-- Check connection string in configuration
-- Verify database exists: `createdb sportrental`
-
-### Azure Key Vault Access Denied
-- Run `az login` to authenticate
-- Check RBAC permissions on Key Vault
-- Verify Key Vault URL is correct
-
-### Port Already in Use
-- Change ports in `Properties/launchSettings.json`
-- Or stop conflicting applications
-
-### Migration Failed
-- Delete database: `dropdb sportrental && createdb sportrental`
-- Run migrations again: `dotnet ef database update`
-
-## 📚 Additional Resources
-
-- [Architecture Overview](../doc/ARCHITECTURE.md)
-- [Security Best Practices](../SECURITY.md)
-- [Deployment Guide](../doc/setup/DEPLOYMENT.md)
 
 ---
 
-**Need help?** Open an issue on GitHub or contact: hdtdtr@gmail.com
+## Step 2: Configure Local Secrets
+
+Never place credentials in tracked `appsettings*.json` files. Choose **Option A** (`dotnet user-secrets`) or **Option B** (`appsettings.Development.json` from the example template):
+
+### Option A — `dotnet user-secrets` (Recommended)
+```bash
+dotnet user-secrets --project SportRental.Admin set "KeyVault:Url" ""
+dotnet user-secrets --project SportRental.Admin set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=sportrental_dev;Username=postgres;Password=YOUR_PASSWORD"
+dotnet user-secrets --project SportRental.Admin set "Jwt:SigningKey" "dev-only-local-jwt-signing-key-minimum-32-chars!"
+dotnet user-secrets --project SportRental.Admin set "Admin:DevPassword" "DevPass2026!Strong"
+```
+
+### Option B — Untracked `appsettings.Development.json`
+```bash
+cp appsettings.Development.json.example SportRental.Admin/appsettings.Development.json
+```
+Edit `SportRental.Admin/appsettings.Development.json` locally (it is gitignored).
+
+---
+
+## Step 3: Apply EF Core Migrations & Run
+
+```bash
+dotnet ef database update \
+  --project SportRental.Infrastructure \
+  --startup-project SportRental.Admin
+
+dotnet run --project SportRental.Admin --urls "http://localhost:5001"
+```
+
+---
+
+## Step 4: Explore the Platform
+
+1. **Public Marketplace:** `http://localhost:5001/home` & `http://localhost:5001/products`
+2. **Instant Demo Partner Panel:** `http://localhost:5001/Account/Demo`
+3. **Interactive OpenAPI Explorer (`Development`):** `http://localhost:5001/swagger`
+4. **Health Probe:** `http://localhost:5001/health`
+
+---
+
+## Next Steps
+
+- [**Developer Guide (`doc/DEVELOPER_GUIDE.md`)**](../doc/DEVELOPER_GUIDE.md)
+- [**System Architecture (`doc/ARCHITECTURE.md`)**](../doc/ARCHITECTURE.md)
+- [**REST API Reference (`doc/API_DOCUMENTATION.md`)**](../doc/API_DOCUMENTATION.md)
+- [**Testing & Kombajn Gate (`doc/TESTING_GUIDE.md`)**](../doc/TESTING_GUIDE.md)
+- [**Azure Linux Deployment (`doc/AZURE_DEPLOYMENT.md`)**](../doc/AZURE_DEPLOYMENT.md)
+- [**Security Policy (`SECURITY.md`)**](../SECURITY.md)

@@ -1,6 +1,20 @@
 {
   "KeyVault": {
-    "Url": "https://your-keyvault-name.vault.azure.net/"
+    "Url": ""
+  },
+  "ConnectionStrings": {
+    "DefaultConnection": "Host=localhost;Port=5432;Database=sportrental_dev;Username=postgres;Password=<YOUR_LOCAL_PG_PASSWORD>"
+  },
+  "Storage": {
+    "Provider": "AppData"
+  },
+  "Email": {
+    "Smtp": {
+      "Enabled": false
+    }
+  },
+  "Sms": {
+    "Provider": "Console"
   },
   "Logging": {
     "LogLevel": {
@@ -9,4 +23,3 @@
     }
   }
 }
-

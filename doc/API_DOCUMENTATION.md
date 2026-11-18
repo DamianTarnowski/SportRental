@@ -96,7 +96,7 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 |---|---|---|
 | `POST` | `/api/checkout/create-session` | Utworzenie wielotenantowej sesji **Stripe Checkout** (`MarketplaceOrder` + `CheckoutSession`); zewnętrzne wywołanie Stripe odbywa się poza transakcją `Serializable` DB. |
 | `POST` | `/api/checkout/finalize-session/{sessionId}` | Idempotentna weryfikacja i finalizacja opłaconej sesji po powrocie klienta na `/checkout/success` (równoległa i spójna z webhookiem). |
-| `POST` | `/api/payments/webhook` | Odbiór podpisanych zdarzeń Stripe (`Stripe-Signature` weryfikowany kluczem `Stripe:WebhookSecret`), finalizacja `MarketplaceOrder`, generowanie umów PDF i wysyłka powiadomień. |
+| `POST` | `/api/payments/webhook` | Odbiór podpisanych zdarzeń Stripe (`Stripe.EventUtility.ValidateSignature` HMAC-SHA256 + `System.Text.Json`, kompatybilne z nowymi wersjami API konta Stripe np. `2025-09-30.clover`), obsługa `checkout.session.completed` oraz `checkout.session.async_payment_succeeded` (np. Przelewy24), finalizacja `MarketplaceOrder`, generowanie umów PDF i wysyłka powiadomień. |
 | `GET/POST` | `/api/sms/incoming`, `/api/sms/callback` | Webhooki przychodzących odpowiedzi i raportów doręczeń SMS (SMSAPI.pl / SerwerSMS). |
 | `POST` | `/api/sms/send-confirmation/{rentalId:guid}` | Wysłanie linku potwierdzenia warunków najmu SMS-em przez personel wypożyczalni. |
 | `GET/POST` | `/confirm/{token}` | Strona potwierdzenia warunków najmu (dobowego `zł/dzień` i godzinowego `zł/godz.`) oraz regulaminu przez klienta z linku SMS/e-mail (w stylistyce RentSpot DS v2, z czystymi ikonami SVG i znacznikami czasu w `Europe/Warsaw`). |
@@ -115,7 +115,7 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `POST` | `/api/chat/feedback` | Personel (`ai` limit) | Bezpośrednie zapisanie zgłoszenia błędu lub sugestii (`UserFeedback`) z walidacją rozmiaru i składni `ContextJson`. |
 | `POST` | `/api/realtime/session` | Personel (`ai` limit) | Wystawienie krótkotrwałego sekretu WebRTC przez `IZiarno.RealtimeBrowser` (dla `IsDemo` zwraca `403 Forbidden`). |
 | `POST` | `/api/realtime/function/{name}` | Personel (`ai` limit) | Wykonanie narzędzia wywołanego przez kanał danych WebRTC z limitem rozmiaru ładunku i blokadą `IsDemo`. |
-| `GET` | `/robots.txt` | Publiczny | Statyczne reguły indeksacji dla robotów wyszukiwarek (blokujące `/admin/`, `/Account/`, `/api/`, `/files/_private/`) ze wskazaniem mapy witryny. |
+| `GET` | `/robots.txt` | Publiczny | Dynamiczne reguły indeksacji dla robotów wyszukiwarek (blokujące `/admin/`, `/Account/`, `/api/`, `/files/_private/`) z bezwzględnym adresem `Sitemap: https://<kanoniczna-domena>/sitemap.xml`. |
 | `GET` | `/sitemap.xml` | Publiczny | Dynamiczna mapa XML publicznych stron i aktywnych produktów (z automatycznym wykluczeniem wypożyczalni demonstracyjnych `IsDemo == true`). |
 | `GET` | `/health` | Publiczny | Sprawdzenie stanu aplikacji i połączenia z bazą PostgreSQL. |
 

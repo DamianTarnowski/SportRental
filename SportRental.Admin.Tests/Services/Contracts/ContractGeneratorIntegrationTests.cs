@@ -542,7 +542,7 @@ Dziękujemy za skorzystanie z naszych usług!
             Id = Guid.NewGuid(),
             TenantId = tenantId,
             FullName = "Anna Nowak",
-            Email = "anna.nowak@gmail.com",
+            Email = "anna.nowak@example.test",
             PhoneNumber = "+48 501 234 567",
             Address = "ul. Kwiatowa 10, 00-001 Warszawa"
         };

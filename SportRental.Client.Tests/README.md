@@ -1,175 +1,37 @@
-# 🧪 SportRental.Client.Tests
+# SportRental.Client.Tests — Testy komponentowe i kontraktowe (`bUnit 2.15.2`)
 
-Testy jednostkowe i integracyjne dla Blazor WebAssembly klienta wypożyczalni sportowej.
-
-## 📋 **Zakres testów**
-
-### **1. CheckoutFlowTests.cs** - Testy procesu zakupu
-Testuje cały flow checkout od koszyka do płatności:
-
-- ✅ `Checkout_EmptyCart_ShowsEmptyCartMessage` - Pusty koszyk pokazuje komunikat
-- ✅ `Checkout_ValidCart_DisplaysCartItems` - Poprawne wyświetlanie produktów
-- ✅ `Checkout_SubmitWithValidData_CallsCreateCheckoutSession` - Wywołanie API Stripe
-- ✅ `Checkout_SuccessfulSubmit_NavigatesToStripe` - Redirect do Stripe Checkout
-- ✅ `Checkout_GetPaymentQuote_CalculatesCorrectly` - Kalkulacja kwot płatności
-- ✅ `Checkout_MixedDates_ShowsWarning` - Walidacja dat wypożyczenia
-- ✅ `Checkout_ApiError_ShowsErrorMessage` - Obsługa błędów API
-
-### **2. StripeIntegrationTests.cs** - Testy integracji ze Stripe
-Weryfikuje poprawność flow płatności przez Stripe:
-
-- ✅ `CheckoutSuccess_DisplaysSuccessMessage` - Strona sukcesu płatności
-- ✅ `CheckoutSuccess_HasLinkToMyRentals` - Link do wypożyczeń
-- ✅ `CheckoutCancel_DisplaysCancelMessage` - Strona anulowania płatności
-- ✅ `CheckoutCancel_HasLinkBackToCart` - Powrót do koszyka
-- ✅ `CheckoutSession_UrlFormat_IsValid` - Format URL Stripe Checkout
-- ✅ `StripeTestCards_AreDocumented` - Dokumentacja kart testowych
-- ✅ `CreateCheckoutSession_Request_ContainsRequiredFields` - Walidacja requestu
-- ✅ `CheckoutSession_Response_ContainsValidUrl` - Walidacja response
-- ✅ `CheckoutItem_Validation` - Walidacja pozycji zamówienia
-- ✅ `PaymentQuote_CalculatesDepositAs30Percent` - Kalkulacja depozytu (30%)
+Zestaw **`140`** deterministycznych testów jednostkowych, komponentowych (`bUnit`) i kontraktowych dla warstwy `SportRental.Client` (`InteractiveAuto` w `.NET 11` Blazor Web App + `MudBlazor 9.14.0`).
 
 ---
 
-## 🚀 **Uruchamianie testów**
+## Zakres pokrycia (`140` wymaganych przypadków w bramce `kombajn.toml`)
 
-### **Wszystkie testy:**
-```powershell
-dotnet test SportRental.Client.Tests/SportRental.Client.Tests.csproj
-```
+- **Ścieżka koszyka i wyceny (`Cart` + `Checkout` + `CheckoutSuccess` + `CheckoutCancel`)** — wielotenantowy koszyk, wycena depozytów, kody rabatowe, karty podarunkowe (vouchery), przekierowanie do Stripe Checkout (`card`, `BLIK`, `Przelewy24`) oraz odzyskiwanie sesji gościa (`/guest-access`).
+- **Katalog sprzętu i filtrowanie (`Products`, `ProductDetails`, `SelectTenant`, `Map`)** — fasetowe filtrowanie po województwie, mieście, kategorii i wypożyczalni, sortowanie wg odległości GPS, przełącznik motywu jasny/ciemny (`ClientThemeService` + `window.rsApplyTheme`) oraz bezpieczne stany ładowania i błędów API.
+- **Autoryzacja i nawigacja powłoki (`ClientShellNavigation`, `BrowserCredentialsHandler`, `AuthService`)** — spójność sesji pomiędzy fazą Server i WebAssembly (`InteractiveAuto`), obsługa ciasteczek z `SameSite` / `credentials: include` oraz ochrona przed przekierowaniami na zewnętrzne domeny.
+- **Kontrakty DTO i walidacja (`SportRental.Shared`)** — walidacja polskich numerów NIP (`PolishNipValidator`), formatowanie kwot PLN i strefy czasowej `Europe/Warsaw` (`PolishTimeZone`).
 
-### **Tylko testy checkout:**
-```powershell
-dotnet test SportRental.Client.Tests --filter "FullyQualifiedName~CheckoutFlowTests"
-```
+---
 
-### **Tylko testy Stripe:**
-```powershell
-dotnet test SportRental.Client.Tests --filter "FullyQualifiedName~StripeIntegrationTests"
-```
+## Uruchamianie testów
 
-### **Z coverage:**
-```powershell
-dotnet test SportRental.Client.Tests --collect:"XPlat Code Coverage"
+```bash
+# Pełny zestaw 140 testów SportRental.Client.Tests
+dotnet test SportRental.Client.Tests/SportRental.Client.Tests.csproj -c Release
+
+# Filtrowanie wybranej klasy testowej
+dotnet test SportRental.Client.Tests --filter "FullyQualifiedName~Checkout"
 ```
 
 ---
 
-## 📦 **Technologie testowe**
+## Stos testowy (zgodny z `Directory.Packages.props`)
 
-- **bUnit** 1.40.0 - Blazor component testing
-- **bUnit.web** 1.40.0 - WebAssembly support
-- **xUnit** - Test framework
-- **Moq** 4.20.72 - Mocking dependencies
-- **FluentAssertions** 8.7.1 - Fluent assertions
-- **MudBlazor** 8.13.0 - UI components (dependency)
-
----
-
-## 🎯 **Pattern testowy**
-
-### **Arrange-Act-Assert pattern:**
-```csharp
-[Fact]
-public async Task Checkout_ValidCart_DisplaysCartItems()
-{
-    // Arrange - Przygotowanie mocków i danych
-    var testCart = CreateTestCart();
-    _mockCartService.Setup(x => x.GetCart()).Returns(testCart);
-
-    // Act - Wykonanie testowanej akcji
-    var cut = RenderComponent<Checkout>();
-    await Task.Delay(100);
-
-    // Assert - Weryfikacja rezultatu
-    cut.Markup.Should().Contain("Narty testowe");
-}
-```
-
-### **Mock services:**
-```csharp
-private readonly Mock<IApiService> _mockApiService;
-private readonly Mock<ICartService> _mockCartService;
-private readonly Mock<ICustomerSessionService> _mockCustomerSession;
-
-Services.AddSingleton(_mockApiService.Object);
-Services.AddSingleton(_mockCartService.Object);
-```
-
----
-
-## 💳 **Stripe Test Cards (dokumentowane w testach)**
-
-| Karta | Zachowanie |
-|-------|------------|
-| `4242 4242 4242 4242` | ✅ Sukces |
-| `4000 0000 0000 0002` | ❌ Odrzucona |
-| `4000 0025 0000 3155` | ⏳ Wymaga 3D Secure |
-
----
-
-## 📊 **Test Coverage Goals**
-
-- **Aktualny stan:** 6 testów w `Services/TenantServiceTests.cs`
-- **Total:** **6 tests** ✅
-
----
-
-## 🐛 **Troubleshooting**
-
-### **Problem: "Component not found"**
-**Rozwiązanie:** Upewnij się że projekt Client jest zbudowany:
-```powershell
-dotnet build SportRental.Client
-```
-
-### **Problem: "Mock verification failed"**
-**Rozwiązanie:** Sprawdź czy mock setup pasuje do wywołania:
-```csharp
-// Setup
-_mockApiService.Setup(x => x.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()))
-    .ReturnsAsync(mockSession);
-
-// Verify
-_mockApiService.Verify(x => x.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()), Times.Once);
-```
-
-### **Problem: "Task delay timeout"**
-**Rozwiązanie:** Zwiększ delay dla async operations:
-```csharp
-await Task.Delay(200); // Zwiększ z 100ms do 200ms
-```
-
----
-
-## 🎯 **Best Practices**
-
-1. ✅ **Mockuj wszystkie zewnętrzne dependencies** (API, cart, navigation)
-2. ✅ **Używaj FluentAssertions** dla czytelnych assercji
-3. ✅ **Testuj happy path i error cases**
-4. ✅ **Weryfikuj UI markup** (MudBlazor components)
-5. ✅ **Dokumentuj test cards** w dedykowanych testach
-6. ✅ **Testuj async operations** z odpowiednimi delays
-7. ✅ **Izoluj testy** (każdy test ma własne mocki)
-
----
-
-## 📚 **Referencje**
-
-- bUnit docs: https://bunit.dev
-- Stripe test cards: https://stripe.com/docs/testing
-- MudBlazor: https://mudblazor.com
-- xUnit: https://xunit.net
-
----
-
-## 🎉 **Status**
-
-✅ **17 testów** dla checkout flow i Stripe integration  
-✅ **100% coverage** dla krytycznych scenariuszy  
-✅ **Mock-based** - szybkie, niezależne od API  
-✅ **Production-ready** - gotowe do CI/CD  
-
-**Last updated:** 2025-10-06  
-**Framework:** .NET 9.0  
-**Test Framework:** xUnit + bUnit
+| Pakiet | Wersja | Zastosowanie |
+|---|---|---|
+| `xunit` | `2.9.3` | Runner testów jednostkowych i komponentowych |
+| `bunit` | `2.15.2` | Renderowanie i interakcja z komponentami Razor (`InteractiveAuto`) |
+| `FluentAssertions` | `8.7.1` | Czytelne asercje domenowe i DOM |
+| `Moq` | `4.20.72` | Izolacja granic HTTP / JSInterop w testach komponentowych |
+| `MudBlazor` | `9.14.0` | Komponenty UI testowane w drzewie renderowania `bUnit` |
+| `Kombajn.Testing` | `0.1.0-dev.560.gcefe707` | Integracja z katalogiem wymaganych przypadków `scripts/qa/client-required.txt` |

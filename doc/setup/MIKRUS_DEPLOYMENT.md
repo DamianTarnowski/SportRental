@@ -538,15 +538,15 @@ su - sportadmin
 # 1. Utwórz .env file z sekretami
 cat > .env << EOF
 DB_PASSWORD=TwojeHasloDoPostgreSQL123!
-STRIPE_SECRET_KEY=sk_test_...
-STRIPE_PUBLISHABLE_KEY=pk_test_...
-STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_SECRET_KEY=<STRIPE_SECRET_KEY>
+STRIPE_PUBLISHABLE_KEY=<STRIPE_PUBLISHABLE_KEY>
+STRIPE_WEBHOOK_SECRET=<STRIPE_WEBHOOK_SECRET>
 JWT_SECRET=$(openssl rand -base64 32)
 EMAIL_HOST=smtp.op.pl
 EMAIL_PORT=587
-EMAIL_USERNAME=contact.sportrental@op.pl
+EMAIL_USERNAME=powiadomienia@twojadomena.pl
 EMAIL_PASSWORD=TwojeHasloEmail
-EMAIL_FROM=contact.sportrental@op.pl
+EMAIL_FROM=powiadomienia@twojadomena.pl
 EOF
 
 # 2. Wyślij projekt na serwer
@@ -862,7 +862,7 @@ docker-compose up -d
 
 ## 📧 **Kontakt**
 
-**Email:** hdtdtr@gmail.com  
+**Email:** https://github.com/DamianTarnowski/SportRental/issues  
 **GitHub:** https://github.com/DamianTarnowski/SportRental
 
 ---

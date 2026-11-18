@@ -1,185 +1,59 @@
-# SportRental — instrukcja dla wypożyczalni
+# Instrukcja obsługi panelu wypożyczalni — RentSpot (SportRental)
 
-**Link do panelu:** [srental2.azurewebsites.net](https://srental2.azurewebsites.net)
-
-SportRental to system zarządzania wypożyczalnią sprzętu sportowego — od rezerwacji online,
-przez wydanie i zwrot, po automatyczne kontrakty PDF i przypomnienia email/SMS. Działa
-w przeglądarce na komputerze, telefonie i tablecie. Nic nie instalujesz.
+Praktyczny przewodnik dla właścicieli i pracowników wypożyczalni sprzętu sportowego korzystających z platformy **RentSpot**.
 
 ---
 
-## 1. Założenie konta
+## 1. Rejestracja wypożyczalni lub uruchomienie piaskownicy Demo
 
-1. Wejdź na **[srental2.azurewebsites.net/Account/RegisterOwner](https://srental2.azurewebsites.net/Account/RegisterOwner)**
-2. Wypełnij formularz:
-   - **Nazwa wypożyczalni** (np. „Ski Rental Zakopane")
-   - **Email** (na ten adres będą szły powiadomienia administracyjne)
-   - **Hasło** — minimum 8 znaków
-   - **Telefon kontaktowy** (opcjonalny, ale przydatny dla klientów)
-3. Klikasz **„Utwórz konto i wypożyczalnię"** — od razu jesteś zalogowany.
+1. **Nowa wypożyczalnia:** otwórz `/Account/RegisterOwner`, podaj nazwę firmy, e-mail właściciela oraz silne hasło (min. 12 znaków) — system automatycznie utworzy odizolowanego tenanta z domyślnym harmonogramem godzin pracy.
+2. **Jednoklikowa piaskownica Demo:** otwórz `/Account/Demo`, aby w kilka sekund uruchomić tymczasową wypożyczalnię demonstracyjną z gotowym katalogiem sprzętu, klientami i wynajmami (w trybie Demo realna wysyłka SMS i e-mail jest zablokowana).
 
-![Rejestracja właściciela wypożyczalni](instrukcja-screenshots/02-rejestracja.png)
-
-> Konto, które zakładasz, ma najwyższe uprawnienia (Owner). Pracowników dodasz
-> później przez zaproszenie mailowe (Ustawienia → Pracownicy).
+![Panel główny właściciela wypożyczalni](screenshots/05-partner-dashboard-light.png)
 
 ---
 
-## 2. Pierwsze 10 minut po zalogowaniu
+## 2. Konfiguracja danych firmy, brandingu i płatności (`/admin/company-settings`, `/admin/owner`)
 
-### Dashboard
-
-Po zalogowaniu trafiasz na pulpit z podsumowaniem dnia — ile sprzętu jest
-do wydania, ile do zwrotu, aktywne wynajmy, klienci. Z lewego menu masz dostęp
-do wszystkich funkcji.
-
-![Dashboard po zalogowaniu](instrukcja-screenshots/03-dashboard.png)
-
-### Panel właściciela — dane firmy
-
-**Zarządzanie → Panel właściciela** (`/admin/owner`) — uzupełnij dane firmy.
-Te informacje (nazwa, NIP, adres, logo) trafią automatycznie na każdy
-wygenerowany kontrakt PDF, fakturę i powiadomienie do klienta.
-
-![Panel właściciela](instrukcja-screenshots/04-panel-wlasciciela.png)
-
-### Dodaj sprzęt do katalogu
-
-**Zarządzanie → Produkty** (`/admin/products`) → przycisk **„Dodaj produkt"**.
-Dla każdego sprzętu podajesz: nazwę, SKU/kod, kategorię, cenę dzienną i godzinową,
-liczbę sztuk, opcjonalnie zdjęcie i lokalizację. Możesz też wgrać zdjęcia w masie.
-
-![Lista produktów](instrukcja-screenshots/05-produkty.png)
-
-> SKU jest jednocześnie identyfikatorem dla skanera kodów kreskowych — wpisz tu
-> taki, który będziesz drukował na metkach (np. `ROW-001` dla pierwszego roweru).
+- Uzupełnij **nazwę firmy, NIP, REGON, adres, współrzędne GPS** (widoczne na mapie `/map`) oraz **regulamin wypożyczalni** (dołączany do potwierdzeń i umów PDF).
+- Ustaw `AdminEmail` (odbiorca zapytań z formularza kontaktowego z nagłówkiem `Reply-To`) oraz publiczny `Email` recepcji.
+- Dobierz kolory marki w próbniku `<MudColorPicker>` z kontrolą kontrastu WCAG 2.1 AA i wgraj logotyp (automatycznie weryfikowany i skalowany przez `SkiaSharp`).
+- Opcjonalnie skonfiguruj identyfikator połączonego konta **Stripe Connect Express** (`acct_...`), aby depozyty online (`Karta`, `BLIK`, `Przelewy24`) rozliczały się bezpośrednio na rachunek wypożyczalni.
 
 ---
 
-## 3. Cykl wynajmu — od rezerwacji do zwrotu
+## 3. Katalog sprzętu, cenniki sezonowe i etykiety Code 128 (`/admin/products`, `/admin/pricing-rules`)
 
-### Krok 1 — Tworzenie wynajmu
-
-**Zarządzanie → Wynajmy** (`/admin/rentals`) → przycisk **„Nowy wynajem"**.
-
-W okienku:
-
-- **Wybierz klienta** — zacznij wpisywać imię/email; jeśli nie ma w bazie, kliknij ikonę
-  „dodaj klienta" obok pola
-- **Daty** — wybierz początek i koniec; przełącznik **Dzienny / Godzinowy** zmienia
-  sposób naliczania ceny
-- **Sprzęt** — wpisz nazwę produktu w wyszukiwarce LUB użyj „Szybkie dodawanie"
-  z polem SKU/Barcode (idealnie pod skaner USB)
-- Możesz wybrać **„Skaner"** żeby otworzyć kamerę telefonu
-
-Klikasz **„Utwórz wynajem"**. System tworzy rekord, generuje kontrakt PDF, wysyła
-klientowi email z potwierdzeniem.
-
-![Dialog tworzenia nowego wynajmu](instrukcja-screenshots/12-dialog-nowy-wynajem.png)
-
-### Krok 2 — Wydanie sprzętu (przy odbiorze)
-
-**Zarządzanie → Wydania/Zwroty** (`/admin/equipment-handling`) → zakładka
-**„Wydanie"**.
-
-Lista pokazuje wynajmy oczekujące na wydanie. Klikasz konkretny wynajem,
-skanujesz po kolei sprzęt (kamerą telefonu lub czytnikiem USB). System
-weryfikuje, że SKU pasuje do tej rezerwacji — jeśli zeskanujesz nie ten
-sprzęt, dostaniesz alert.
-
-Klient widzi i podpisuje kontrakt (papierowo lub link do podpisu mailem).
-
-![Wydania i zwroty](instrukcja-screenshots/08-wydania-zwroty.png)
-
-### Krok 3 — Zwrot sprzętu
-
-Zakładka **„Zwrot"** — analogicznie. Skanujesz każdą sztukę, oceniasz stan
-(OK / uszkodzony / zagubiony). Po zatwierdzeniu zwrotu:
-
-- Sprzęt wraca do dostępnej puli
-- Klient dostaje SMS z prośbą o ocenę (60 dni ważności)
-- Twoja ocena klienta (terminowość, stan zwrotu, komunikacja) wlicza się do
-  jego globalnego scoringu
-
-### Skaner kodów kreskowych
-
-**Zarządzanie → Skaner kodów kreskowych** (`/admin/barcode-scanner`) —
-osobny widok dedykowany pod telefon przy ladzie. Otwiera kamerę, skanuje
-i od razu pokazuje co to za sprzęt + status.
-
-![Skaner kodów kreskowych](instrukcja-screenshots/09-skaner-kodow.png)
-
-> Drukuj naklejki z kodami Code 128 (np. z generatora ZebraDesigner lub
-> Brother P-touch). System nie używa kodów QR z powodów bezpieczeństwa —
-> Code 128 jest trudniejszy do podmienienia.
+- Dodawaj produkty ze stawką **dzienną** oraz opcjonalną stawką **godzinową** (`HourlyPrice`), stanem ilościowym (`AvailableQuantity`) i kadrowanymi zdjęciami (`w400` / `w800` / `w1280`).
+- Skorzystaj z **asystenta AI Ziarno** (`GPT-6.1 Sol`) do wygenerowania opisu, kategorii i sugerowanych cen na podstawie nazwy lub zdjęcia sprzętu.
+- Zdefiniuj reguły cen sezonowych (`PriceRules` — weekendy, ferie, szczyt sezonu letniego) oraz kody rabatowe (`/admin/discount-codes`) i karty podarunkowe (`/admin/vouchers`).
+- Wydrukuj arkusze etykiet z kodami kreskowymi **Code 128** (`Small`, `Medium`, `Large` A4 PDF z osadzonym fontem `Outfit`) do szybkiego wydawania i zwrotu sprzętu skanerem.
 
 ---
 
-## 4. Co system robi automatycznie
+## 4. Kalendarz rezerwacji i kanał iCal (`/admin/schedule`)
 
-| Akcja | Co dzieje się bez Twojego udziału |
-|---|---|
-| Tworzysz wynajem | Email z potwierdzeniem do klienta + kontrakt PDF |
-| Po SMS od klienta | Zatwierdzona rezerwacja, klient ma pewność że odbierze |
-| 24 godziny przed końcem | Przypomnienie email + SMS do klienta |
-| Po zwrocie | Prośba o opinię (anonim, link z tokenem ważny 60 dni) |
-| Po wystawieniu opinii | Aktualizacja scoringu klienta (cross-tenant) |
+- Przeglądaj obłożenie sprzętu w kalendarzu **Heron.MudCalendar** (widok miesięczny, tygodniowy i dzienny w strefie `Europe/Warsaw`).
+- Skopiuj podpisany link subskrypcji **iCal (`.ics`, RFC 5545)** do Google Calendar, Apple Calendar lub Outlooka — w razie potrzeby możesz jednym kliknięciem zrotować klucz subskrypcji, natychmiast unieważniając poprzedni adres.
 
-### System zaufania klienta
-
-Każdy klient ma poziom (Zweryfikowany / Bez szkód / Wymaga uwagi / Ograniczone)
-liczony z ocen ze **wszystkich** wypożyczalni w sieci SportRental. Widzisz status
-przy klientcie zanim zaakceptujesz rezerwację. Zerowy próg ingerencji — to czyste
-liczby, nie subiektywne komentarze.
-
-![Lista klientów z trust badges](instrukcja-screenshots/06-klienci.png)
-
-### Kalendarz
-
-**Zarządzanie → Kalendarz** (`/admin/schedule`) — widok rezerwacji w czasie.
-Przydatne do planowania i unikania konfliktów na sezon szczyt.
-
-![Kalendarz](instrukcja-screenshots/10-kalendarz.png)
-
-### Opinie
-
-**Zarządzanie → Opinie** (`/admin/reviews`) — wszystko, co klienci napisali
-o Tobie i Twoim sprzęcie. Możesz odpowiadać i moderować.
-
-![Opinie](instrukcja-screenshots/11-opinie.png)
+![Kalendarz obłożenia i subskrypcja iCal](screenshots/07-heron-calendar-ical-light.png)
 
 ---
 
-## 5. Najczęstsze pytania
+## 5. Obsługa wynajmów, wydań, zwrotów i faktur KSeF FA(3) (`/admin/rentals`, `/admin/equipment`, `/admin/payments`)
 
-**Czy klient potrzebuje konta żeby zarezerwować przez stronę?**
-Nie. Może przejść jako gość, podając tylko imię + email/telefon przy
-checkoucie. Konto jest opcjonalne (i daje historię wynajmów).
+1. **Rezerwacja i potwierdzenie:** po złożeniu zamówienia online (lub utworzeniu wynajmu przy ladzie) klient otrzymuje e-mail z umową PDF oraz link potwierdzenia `/confirm/{token}` (SMS + e-mail).
+2. **Wydanie sprzętu:** zeskanuj kod kreskowy **Code 128** w `/admin/scanner` lub kliknij *Wydaj sprzęt* — system zaktualizuje stan `HowManyRented` i zapisze godzinę wydania.
+3. **Zwrot i rozliczenie kaucji:** przy zwrocie możesz odnotować ewentualną szkodę (`DamageCharge` automatycznie pomniejsza kwotę zwracanej kaucji) lub wykonać zwrot depozytu w Stripe jednym kliknięciem.
+4. **Faktury VAT B2B/B2C oraz KSeF FA(3):** wystaw fakturę PDF z zamrożonym snapshotem danych nabywcy (`NIP` dla firm lub `<BrakID>1</BrakID>` dla osób prywatnych) i pobierz ustrukturyzowany plik **XML KSeF FA(3)** lub miesięczny rejestr sprzedaży **CSV**.
 
-**Co jeśli klient zwróci uszkodzony sprzęt?**
-Przy zwrocie zaznaczasz „uszkodzony" i opcjonalnie wskazujesz koszt naprawy.
-System wystawia korektę — klient dostaje email z informacją o doliczonej
-opłacie. Twoja ocena klienta odzwierciedla incydent (wpływa na jego scoring).
-
-**Jak dodać pracownika?**
-Ustawienia → Pracownicy → „Zaproś pracownika" — wpisujesz email + rolę
-(Pracownik / Kierownik / Manager). Otrzymuje link na 7 dni do założenia hasła.
-
-**Czy działa offline?**
-Nie — wymaga połączenia z internetem. Ale przy dobrym 4G/5G na telefonie
-działa płynnie nawet w plenerze.
-
-**Czy mogę eksportować dane?**
-Tak, **Zarządzanie → Raporty** (`/admin/reports`) — eksport CSV wynajmów,
-klientów, przychodów dla księgowej.
+![Rozliczenia, faktury VAT i eksport KSeF FA(3)](screenshots/08-invoices-ksef-fa3-light.png)
 
 ---
 
-## 6. Pomoc i kontakt
+## 6. Asystent AI i kontrola budżetu (`/admin/ai-settings`)
 
-- **Maciej Czaronek** — kontakt z którym ustaliłeś tę instalację
-- W razie pytań technicznych prześlij screenshot błędu + krótki opis co robiłeś
+- Boczny asystent czatu i głosu (`GPT-6.1 Sol` + `GPT-6 Luna` Realtime WebRTC) rozumie bieżący ekran (`<ZiarnoPageContext>`) i potrafi wyszukiwać klientów po polskiej odmianie nazwisk oraz numerach telefonów.
+- Wybierz tryb zapisu **`Suggest`** (każda zmiana wymaga Twojego zatwierdzenia w oknie podglądu) lub **`AutoExecute`** oraz ustaw dzienny i miesięczny limit kosztów w USD rozliczany w PostgreSQL.
 
----
-
-*SportRental v1 · 2026-05 · panel: srental2.azurewebsites.net*
+![Ustawienia asystenta AI i budżetów](screenshots/09-ai-assistant-budgets-light.png)

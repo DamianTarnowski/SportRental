@@ -52,8 +52,9 @@ public class RentalContractEmailE2ETests : IAsyncLifetime
         System.Environment.GetEnvironmentVariable("SR_TEST_DB")
         ?? "Host=localhost;Port=5432;Database=sr_test;Username=postgres;Password=postgres;SSL Mode=Disable";
     
-    // Gmail configuration
-    private const string GmailEmail = "sportrental.kontakt@gmail.com";
+    // Gmail configuration (ustaw SR_TEST_GMAIL_ADDRESS oraz SR_TEST_GMAIL_APP_PASSWORD lokalnie — bez danych w repo)
+    private static readonly string GmailEmail =
+        System.Environment.GetEnvironmentVariable("SR_TEST_GMAIL_ADDRESS") ?? "smtp-live-test@example.test";
     // Gmail app-password czytany z env SR_TEST_GMAIL_APP_PASSWORD — bez sekretów w repo.
     private static readonly string GmailAppPassword =
         System.Environment.GetEnvironmentVariable("SR_TEST_GMAIL_APP_PASSWORD") ?? "";
