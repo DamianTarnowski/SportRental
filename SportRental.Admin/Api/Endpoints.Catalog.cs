@@ -760,9 +760,11 @@ namespace SportRental.Admin.Api
                     })
                     .FirstOrDefaultAsync(ct);
 
-                var recipientEmail = !string.IsNullOrWhiteSpace(target?.Email)
-                    ? target.Email
-                    : target?.AdminEmail;
+                // Zapytania kontaktowe kierujemy priorytetowo na AdminEmail właściciela wypożyczalni,
+                // a gdy nie jest ustawiony — na publiczny adres kontaktowy firmy.
+                var recipientEmail = !string.IsNullOrWhiteSpace(target?.AdminEmail)
+                    ? target.AdminEmail
+                    : target?.Email;
 
                 // Nie ujawniamy, czy podany identyfikator istnieje ani jaki adres jest skonfigurowany.
                 if (target is null || (!target.IsDemo && string.IsNullOrWhiteSpace(recipientEmail)))
@@ -806,19 +808,24 @@ namespace SportRental.Admin.Api
                     ? string.Empty
                     : $"<p><strong>Telefon:</strong> {Encode(req.Phone)}</p>";
                 var html = $"""
-                    <h2>Nowa wiadomość z formularza RentSpot</h2>
-                    <p><strong>Wypożyczalnia:</strong> {Encode(target.Name)}</p>
-                    <p><strong>Nadawca:</strong> {Encode(req.Name)}</p>
-                    <p><strong>Email:</strong> {Encode(req.Email)}</p>
-                    {phoneRow}
-                    <p><strong>Temat:</strong> {Encode(safeSubject)}</p>
-                    <p><strong>Wiadomość:</strong><br />{EncodeMultiline(req.Message)}</p>
+                    <div style="font-family:Arial,sans-serif;color:#1B2350;max-width:600px;">
+                        <h2 style="color:#1B2350;">Nowa wiadomość z formularza RentSpot</h2>
+                        <p><strong>Wypożyczalnia:</strong> {Encode(target.Name)}</p>
+                        <p><strong>Nadawca:</strong> {Encode(req.Name)}</p>
+                        <p><strong>Email:</strong> {Encode(req.Email)}</p>
+                        {phoneRow}
+                        <p><strong>Temat:</strong> {Encode(safeSubject)}</p>
+                        <div style="background:#f8f9fa;border-left:4px solid #C83645;padding:12px 16px;margin-top:12px;">
+                            <strong>Wiadomość:</strong><br />{EncodeMultiline(req.Message)}
+                        </div>
+                    </div>
                     """;
 
                 await emailSender.SendEmailAsync(
                     recipientEmail!,
                     $"[RentSpot] {safeSubject}",
-                    html);
+                    html,
+                    replyTo: req.Email.Trim());
 
                 return Results.Accepted();
             }).RequireRateLimiting("auth");

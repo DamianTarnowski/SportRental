@@ -59,6 +59,32 @@ public sealed class SmtpEmailSenderTests
     }
 
     [Fact]
+    public async Task SendEmailAsync_WithReplyTo_EmitsReplyToHeaderOnLoopbackSmtpServerAndRejectsInvalidReplyTo()
+    {
+        await using var smtp = new LoopbackSmtpServer();
+        var sender = CreateSender(smtp.Port);
+
+        await sender.SendEmailAsync(
+            "owner@test.local",
+            "Zapytanie\r\nkontaktowe",
+            "<p>Treść zapytania klienta</p>",
+            replyTo: "Jan Klient <klient-kontakt@test.local>");
+
+        smtp.ReceivedPayloads.Should().ContainSingle();
+        smtp.ReceivedPayloads.Single().Should()
+            .Contain("owner@test.local")
+            .And.Contain("Subject: Zapytanie  kontaktowe")
+            .And.Contain("klient-kontakt@test.local");
+
+        await sender.Invoking(s => s.SendEmailAsync(
+                "owner@test.local",
+                "Zapytanie",
+                "<p>Test</p>",
+                replyTo: "niepoprawny-adres"))
+            .Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
     public async Task SendRentalContractAsync_DeliversPdfAttachmentToLoopbackSmtpServer()
     {
         await using var smtp = new LoopbackSmtpServer();

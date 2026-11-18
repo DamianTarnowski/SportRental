@@ -71,8 +71,8 @@ dotnet run --project SportRental.Admin --urls http://localhost:5001  # unified B
 dotnet test SportRental.Client.Tests                                 # Client bUnit & contract tests
 dotnet test SportRental.Admin.Tests                                  # Admin/API/Postgres/Ziarno/Kombajn xUnit tests
 ```
-- The 2 in-sln xUnit projects total **910+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
-  and the Kombajn quality gate enforces **1010 required cases** (`140` Client + `770` Admin/Postgres + `100`
+- The 2 in-sln xUnit projects total **917+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
+  and the Kombajn quality gate enforces **1017 required cases** (`140` Client + `777` Admin/Postgres + `100`
   Playwright E2E + `@axe-core/playwright` WCAG AA in `tests/e2e`, defined in `kombajn.toml`).
 - **Environment for tests/dev (never hardcode these):**
   - `SR_TEST_DB` — connection string for live-DB integration tests (PostgreSQL).
@@ -124,7 +124,7 @@ dotnet test SportRental.Admin.Tests                                  # Admin/API
 
 ## Where to look next
 `README.md` (overview) · `doc/ARCHITECTURE.md` · `doc/DEVELOPER_GUIDE.md` · `doc/API_DOCUMENTATION.md` ·
-`doc/TESTING_GUIDE.md` · `doc/FEEDBACK_ZIARNO_KOMBAJN_2026-11-17.md` · `CASE_STUDY.md` · `doc/setup/*` (Key Vault, Blob, SMTP, Stripe).
+`doc/TESTING_GUIDE.md` · `doc/FEEDBACK_ZIARNO_KOMBAJN_2026-11-17.md` · `CASE_STUDY.md` · `doc/setup/*` (Key Vault, Blob, SMTP, Stripe, Custom Domain).
 
 <!-- kombajn:begin agent-docs Kombajn agent-docs 1, szablon 9ff9ee3eee48 (zarządza kombajn sync; zmiany ręczne zostaną nadpisane) -->
 ## Kombajn: testy E2E i bramka

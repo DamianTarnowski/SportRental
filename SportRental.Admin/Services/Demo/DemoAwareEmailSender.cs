@@ -23,14 +23,17 @@ public class DemoAwareEmailSender : IEmailSender
         catch { return true; }
     }
 
-    public async Task SendEmailAsync(string email, string subject, string htmlMessage)
+    public Task SendEmailAsync(string email, string subject, string htmlMessage) =>
+        SendEmailAsync(email, subject, htmlMessage, replyTo: null);
+
+    public async Task SendEmailAsync(string email, string subject, string htmlMessage, string? replyTo)
     {
         if (await IsDemoAsync())
         {
             _logger.LogInformation("DEMO SANDBOX: email to {Email} subject='{Subject}'", email, subject);
             return;
         }
-        await _inner.SendEmailAsync(email, subject, htmlMessage);
+        await _inner.SendEmailAsync(email, subject, htmlMessage, replyTo);
     }
 
     public async Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath = null)

@@ -123,6 +123,58 @@ public sealed class ClientAppUrlResolverTests
         Assert.Equal("https://app.example.test", result);
     }
 
+    [Fact]
+    public void TryResolveSecurityBaseUrl_MultiDomainAllowedHosts_PreservesTrustedRequestHostAndRejectsUntrustedHostHeader()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["App:PublicBaseUrl"] = "https://rentspot.test",
+                ["App:AllowedPublicHosts"] = "rentspot.test, www.rentspot.test; legacy-app.azurewebsites.net"
+            })
+            .Build();
+        var env = CreateEnvironment(Environments.Production);
+
+        var wwwContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        wwwContext.Request.Scheme = "https";
+        wwwContext.Request.Host = new Microsoft.AspNetCore.Http.HostString("www.rentspot.test");
+        Assert.True(ClientAppUrlResolver.TryResolveSecurityBaseUrl(configuration, env, wwwContext, out var wwwResolved));
+        Assert.Equal("https://www.rentspot.test", wwwResolved);
+
+        var legacyContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        legacyContext.Request.Scheme = "https";
+        legacyContext.Request.Host = new Microsoft.AspNetCore.Http.HostString("LEGACY-APP.AZUREWEBSITES.NET", 443);
+        Assert.True(ClientAppUrlResolver.TryResolveSecurityBaseUrl(configuration, env, legacyContext, out var legacyResolved));
+        Assert.Equal("https://legacy-app.azurewebsites.net", legacyResolved);
+
+        var untrustedContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        untrustedContext.Request.Scheme = "https";
+        untrustedContext.Request.Host = new Microsoft.AspNetCore.Http.HostString("evil-attacker.example");
+        Assert.True(ClientAppUrlResolver.TryResolveSecurityBaseUrl(configuration, env, untrustedContext, out var untrustedResolved));
+        Assert.Equal("https://rentspot.test", untrustedResolved);
+    }
+
+    [Fact]
+    public void ResolveApplicationBaseUrl_SupportsUnifiedPublicBaseUrlAndCanonicalHost()
+    {
+        var withPublicBase = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["App:PublicBaseUrl"] = "https://rentspot.test/",
+                ["App:BaseUrl"] = "https://older.example.test/"
+            })
+            .Build();
+        Assert.Equal("https://rentspot.test", ClientAppUrlResolver.ResolveApplicationBaseUrl(withPublicBase));
+
+        var withCanonicalOnly = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["App:CanonicalHost"] = "www.rentspot.test"
+            })
+            .Build();
+        Assert.Equal("https://www.rentspot.test", ClientAppUrlResolver.ResolveApplicationBaseUrl(withCanonicalOnly));
+    }
+
     private static IConfiguration CreateConfiguration(string? clientBaseUrl, string? adminBaseUrl = null)
     {
         return new ConfigurationBuilder()

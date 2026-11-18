@@ -778,6 +778,38 @@ if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"
     app.UseHttpsRedirection();
 }
 
+// Opcjonalne przekierowanie 301 na kanoniczną domenę (App:CanonicalHost, np. po przepięciu domeny produkcyjnej).
+// Wyłącza rozproszenie sesji cookie (__Host-sr_access_token / Identity) i duplikację SEO pomiędzy www, apex
+// i domyślnym hostem *.azurewebsites.net, z zachowaniem wyjątków dla sond zdrowia, webhooków i walidacji certyfikatów TLS.
+app.Use(async (context, next) =>
+{
+    var canonicalHost = SportRental.Admin.Services.ClientAppUrlResolver.ResolveCanonicalHost(
+        context.RequestServices.GetRequiredService<IConfiguration>());
+    if (!string.IsNullOrEmpty(canonicalHost) &&
+        (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)) &&
+        !context.WebSockets.IsWebSocketRequest &&
+        context.Request.Host.HasValue &&
+        !string.Equals(context.Request.Host.Host, canonicalHost, StringComparison.OrdinalIgnoreCase))
+    {
+        var reqPath = context.Request.Path;
+        var isExempt =
+            reqPath.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase) ||
+            reqPath.StartsWithSegments("/kombajn", StringComparison.OrdinalIgnoreCase) ||
+            reqPath.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) ||
+            reqPath.StartsWithSegments("/signin-google", StringComparison.OrdinalIgnoreCase) ||
+            reqPath.StartsWithSegments("/.well-known", StringComparison.OrdinalIgnoreCase);
+        if (!isExempt)
+        {
+            var destination = $"https://{canonicalHost}{context.Request.PathBase}{reqPath}{context.Request.QueryString}";
+            context.Response.StatusCode = StatusCodes.Status301MovedPermanently;
+            context.Response.Headers.Location = destination;
+            return;
+        }
+    }
+
+    await next();
+});
+
 // SEC-004: security headers (defense-in-depth). CSP celowo pominięte na tym etapie —
 // wymaga osobnej konfiguracji pod Blazor Server + MudBlazor + Stripe.
 app.Use(async (context, next) =>
