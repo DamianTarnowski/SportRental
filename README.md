@@ -20,6 +20,7 @@
 
 <p>
   <a href="CASE_STUDY.md"><strong>Engineering Case Study</strong></a> ·
+  <a href="doc/adr/README.md"><strong>Architecture Decision Records (ADRs)</strong></a> ·
   <a href="docs/SHOWCASE.md"><strong>Visual & Feature Tour</strong></a> ·
   <a href="doc/ARCHITECTURE.md"><strong>System Architecture</strong></a> ·
   <a href="doc/API_DOCUMENTATION.md"><strong>REST API Reference</strong></a> ·
@@ -259,12 +260,13 @@ Every production release must pass **`kombajn gate` (`exit code 0`)** defined in
 | Core Engineering Docs | Operations, Security & Setup |
 |---|---|
 | [**Engineering Case Study (`CASE_STUDY.md`)**](CASE_STUDY.md) — Deep-dive into concurrency, security & architecture evolution | [**Security Policy & ASVS L2 (`SECURITY.md`)**](SECURITY.md) — Threat controls, Key Vault secrets & OWASP ASVS L2 audit reports |
-| [**Visual & Feature Showcase (`docs/SHOWCASE.md`)**](docs/SHOWCASE.md) — Complete walkthrough of Marketplace & Partner capabilities | [**Azure Linux Deployment (`doc/AZURE_DEPLOYMENT.md`)**](doc/AZURE_DEPLOYMENT.md) — Single-host Linux App Service + Managed Identity rollout |
-| [**System Architecture (`doc/ARCHITECTURE.md`)**](doc/ARCHITECTURE.md) — Component boundaries, tenancy, storage & security mechanisms | [**Custom Domain & TLS (`doc/setup/CUSTOM_DOMAIN_SETUP.md`)**](doc/setup/CUSTOM_DOMAIN_SETUP.md) — Canonical `301` host, Managed SSL, Stripe & OAuth callbacks |
-| [**REST API Reference (`doc/API_DOCUMENTATION.md`)**](doc/API_DOCUMENTATION.md) — Endpoints, rate limits, webhooks & auth policies | [**Stripe Sandbox & Connect (`doc/setup/STRIPE_SANDBOX_GUIDE.md`)**](doc/setup/STRIPE_SANDBOX_GUIDE.md) — Card, BLIK, Przelewy24 & webhook setup |
-| [**Developer Guide (`doc/DEVELOPER_GUIDE.md`)**](doc/DEVELOPER_GUIDE.md) — Local setup, EF migrations, Tailwind & coding conventions | [**Azure Key Vault (`doc/setup/AZURE_KEY_VAULT_SETUP.md`)**](doc/setup/AZURE_KEY_VAULT_SETUP.md) · [**Azure Blob (`doc/setup/AZURE_BLOB_STORAGE_SETUP.md`)**](doc/setup/AZURE_BLOB_STORAGE_SETUP.md) |
-| [**Testing Guide (`doc/TESTING_GUIDE.md`)**](doc/TESTING_GUIDE.md) — xUnit, bUnit, Playwright E2E & Kombajn gate guide | [**SMTP Email (`doc/setup/ONET_EMAIL_SETUP.md`)**](doc/setup/ONET_EMAIL_SETUP.md) · [**SMSAPI (`doc/SMSAPI_INTEGRATION.md`)**](doc/SMSAPI_INTEGRATION.md) · [**Mikr.us VPS (`doc/setup/MIKRUS_DEPLOYMENT.md`)**](doc/setup/MIKRUS_DEPLOYMENT.md) |
-| [**Ziarno & Kombajn Dogfooding Report**](doc/FEEDBACK_ZIARNO_KOMBAJN_2026-11-17.md) — Production AI & QA SDK integration lessons | [**Partner User Manual (PL)**](docs/sportrental-instrukcja-wypozyczalnia.md) · [**Quickstart**](docs/QUICKSTART.md) · [**Roadmap**](doc/ROADMAP.md) · [**Changelog**](CHANGELOG.md) |
+| [**Architecture Decision Records (`doc/adr/`)**](doc/adr/README.md) — 5 Staff-level ADRs (Blazor host, tenancy, Stripe/locks, KSeF, AI budgets) | [**Azure Linux Deployment (`doc/AZURE_DEPLOYMENT.md`)**](doc/AZURE_DEPLOYMENT.md) — Single-host Linux App Service + Managed Identity rollout |
+| [**Visual & Feature Showcase (`docs/SHOWCASE.md`)**](docs/SHOWCASE.md) — Complete walkthrough of Marketplace & Partner capabilities | [**Custom Domain & TLS (`doc/setup/CUSTOM_DOMAIN_SETUP.md`)**](doc/setup/CUSTOM_DOMAIN_SETUP.md) — Canonical `301` host, Managed SSL, Stripe & OAuth callbacks |
+| [**System Architecture (`doc/ARCHITECTURE.md`)**](doc/ARCHITECTURE.md) — Component boundaries, tenancy, storage & security mechanisms | [**Stripe Sandbox & Connect (`doc/setup/STRIPE_SANDBOX_GUIDE.md`)**](doc/setup/STRIPE_SANDBOX_GUIDE.md) — Card, BLIK, Przelewy24 & webhook setup |
+| [**REST API Reference (`doc/API_DOCUMENTATION.md`)**](doc/API_DOCUMENTATION.md) — Endpoints, rate limits, webhooks & auth policies | [**Azure Key Vault (`doc/setup/AZURE_KEY_VAULT_SETUP.md`)**](doc/setup/AZURE_KEY_VAULT_SETUP.md) · [**Azure Blob (`doc/setup/AZURE_BLOB_STORAGE_SETUP.md`)**](doc/setup/AZURE_BLOB_STORAGE_SETUP.md) |
+| [**Developer Guide (`doc/DEVELOPER_GUIDE.md`)**](doc/DEVELOPER_GUIDE.md) — Local setup, EF migrations, Tailwind & coding conventions | [**SMTP Email (`doc/setup/ONET_EMAIL_SETUP.md`)**](doc/setup/ONET_EMAIL_SETUP.md) · [**SMSAPI (`doc/SMSAPI_INTEGRATION.md`)**](doc/SMSAPI_INTEGRATION.md) · [**Mikr.us VPS (`doc/setup/MIKRUS_DEPLOYMENT.md`)**](doc/setup/MIKRUS_DEPLOYMENT.md) |
+| [**Testing Guide (`doc/TESTING_GUIDE.md`)**](doc/TESTING_GUIDE.md) — xUnit, bUnit, Playwright E2E & Kombajn gate guide | [**Partner User Manual (PL)**](docs/sportrental-instrukcja-wypozyczalnia.md) · [**Quickstart**](docs/QUICKSTART.md) · [**Roadmap**](doc/ROADMAP.md) · [**Changelog**](CHANGELOG.md) |
+| [**Ziarno & Kombajn Dogfooding Report**](doc/FEEDBACK_ZIARNO_KOMBAJN_2026-11-17.md) — Production AI & QA SDK integration lessons | [**Contributing & Verification Standards (`CONTRIBUTING.md`)**](CONTRIBUTING.md) — Build, test & release-gate standards |
 
 ---
 
