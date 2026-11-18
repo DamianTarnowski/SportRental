@@ -1386,7 +1386,13 @@ else
     private readonly HashSet<Guid> _manualPriceItemIds = new();
 
     private bool dialogOpen;
-    private readonly DialogOptions rentalDialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
+    private readonly DialogOptions rentalDialogOptions = new()
+    {
+        MaxWidth = MaxWidth.Medium,
+        FullWidth = true,
+        CloseOnEscapeKey = false,
+        BackdropClick = false
+    };
     private Rental editModel = new();
     private List<RentalItem> editItems = new();
     private DateTime? startDate;
