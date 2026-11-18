@@ -147,14 +147,7 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(c =>
-{
-    c.SwaggerDoc("v1", new OpenApiInfo
-    {
-        Title = "SportRental API",
-        Version = "v1"
-    });
-});
+builder.Services.AddSwaggerGen(Program.ConfigureSwaggerGen);
 builder.Services.AddProblemDetails();
 
 // Reverse proxy na Azure App Service Linux (FrontEnd terminuje TLS i przekazuje X-Forwarded-For / X-Forwarded-Proto
@@ -331,7 +324,7 @@ builder.Services.AddScoped<SportRental.Admin.Services.ICustomerTrustCalculator, 
 // Sekrety idą przez Key Vault (KeyVault:Url w appsettings.json). Lokalnie fallback przez
 // dotnet user-secrets — appsettings.Development.json/repo NIE zawiera sekretów (repo public).
 // Zapisz lokalnie:
-//   dotnet user-secrets set "OpenAI:Endpoint" "https://foundrypolska.cognitiveservices.azure.com/"
+//   dotnet user-secrets set "OpenAI:Endpoint" "https://<your-foundry-resource>.cognitiveservices.azure.com/"
 //   dotnet user-secrets set "OpenAI:ApiKey" "..."
 //   dotnet user-secrets set "OpenAI:TextDeployment" "gpt-6.1-sol-eu"
 // Integracja jest opcjonalna: brak konfiguracji wyłącza elementy AI, ale nie może
@@ -460,7 +453,7 @@ if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(goo
         options.SignInScheme = IdentityConstants.ExternalScheme;
         // Default callback path = /signin-google. Pamiętaj wpisać w Authorized redirect URIs:
         //   https://app.example.com/signin-google
-        //   https://app.rentspot.eu/signin-google (po podpięciu custom domain)
+        //   https://twoja-domena.pl/signin-google (po podpięciu custom domain)
         //   http://localhost:<port>/signin-google (dev)
         options.SaveTokens = true;
     });
@@ -1138,6 +1131,52 @@ app.Run();
 
 public partial class Program
 {
+    public static void ConfigureSwaggerGen(Swashbuckle.AspNetCore.SwaggerGen.SwaggerGenOptions c)
+    {
+        c.SwaggerDoc("v1", new OpenApiInfo
+        {
+            Title = "SportRental (RentSpot) Unified API",
+            Version = "v1",
+            Description = "Zunifikowane REST API platformy wielotenantowej SportRental (.NET 11): katalog marketplace, blokady koszyka (Serializable), płatności Stripe (card/BLIK/Przelewy24/Connect), faktury VAT z eksportem KSeF FA(3) XML, podpisane kanały iCal (.ics) oraz asystent AI Ziarno."
+        });
+
+        c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+        {
+            Name = "Authorization",
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            In = ParameterLocation.Header,
+            Description = "Token JWT uzyskany z /api/auth/login lub /api/auth/guest-session."
+        });
+
+        c.AddSecurityDefinition("TenantId", new OpenApiSecurityScheme
+        {
+            Name = "X-Tenant-Id",
+            Type = SecuritySchemeType.ApiKey,
+            In = ParameterLocation.Header,
+            Description = "Identyfikator GUID wypożyczalni (wymagany dla operacji kontekstowych najemcy)."
+        });
+
+        c.AddSecurityRequirement(new OpenApiSecurityRequirement
+        {
+            {
+                new OpenApiSecurityScheme
+                {
+                    Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+                },
+                Array.Empty<string>()
+            },
+            {
+                new OpenApiSecurityScheme
+                {
+                    Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "TenantId" }
+                },
+                Array.Empty<string>()
+            }
+        });
+    }
+
     public static async Task EnsureIdentityRolesAsync(RoleManager<IdentityRole<Guid>> roleManager)
     {
         string[] roles = [RoleNames.SuperAdmin, RoleNames.Owner, RoleNames.Employee, RoleNames.Client];

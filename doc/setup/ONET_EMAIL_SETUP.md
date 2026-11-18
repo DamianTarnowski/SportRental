@@ -33,14 +33,14 @@ Protocol:     SMTP
 
 #### **1. Konto Wypożyczalni (Sender):**
 ```
-Email:    contact.sportrental@op.pl
+Email:    powiadomienia@twojadomena.pl
 Password: <HASLO — przechowywane w Azure Key Vault jako Email--Smtp--Password>
 Role:     Email sender (nadawca emaili z systemu)
 ```
 
 #### **2. Konto Klienta Testowego (Recipient):**
 ```
-Email:    testklient@op.pl
+Email:    klient.testowy@example.test
 Password: <HASLO — przechowywane w Azure Key Vault jako Email--Smtp--Password>
 Role:     Test recipient (odbiorca testowych emaili)
 ```
@@ -57,19 +57,19 @@ Role:     Test recipient (odbiorca testowych emaili)
       "Host": "smtp.poczta.onet.pl",
       "Port": "465",
       "EnableSsl": "true",
-      "Username": "contact.sportrental@op.pl",
+      "Username": "powiadomienia@twojadomena.pl",
       "Password": "<HASLO — przechowywane w Azure Key Vault jako Email--Smtp--Password>",
-      "SenderEmail": "contact.sportrental@op.pl",
+      "SenderEmail": "powiadomienia@twojadomena.pl",
       "SenderName": "SportRental - Wypożyczalnia Sprzętu"
     }
   },
   "TestAccounts": {
     "RentalOwner": {
-      "Email": "contact.sportrental@op.pl",
+      "Email": "powiadomienia@twojadomena.pl",
       "Password": "<HASLO — przechowywane w Azure Key Vault jako Email--Smtp--Password>"
     },
     "TestCustomer": {
-      "Email": "testklient@op.pl",
+      "Email": "klient.testowy@example.test",
       "Password": "<HASLO — przechowywane w Azure Key Vault jako Email--Smtp--Password>"
     }
   }
@@ -89,7 +89,7 @@ Role:     Test recipient (odbiorca testowych emaili)
 - ✅ SMTP server: smtp.poczta.onet.pl
 - ✅ Port: 465
 - ✅ SSL: Enabled
-- ✅ Username: contact.sportrental@op.pl
+- ✅ Username: powiadomienia@twojadomena.pl
 - ✅ Test accounts configured
 
 **Status:** PASSED (2/2 tests)
@@ -103,14 +103,14 @@ Role:     Test recipient (odbiorca testowych emaili)
 
 **Co robi:**
 - Wysyła prosty email HTML
-- Od: contact.sportrental@op.pl
-- Do: testklient@op.pl
+- Od: powiadomienia@twojadomena.pl
+- Do: klient.testowy@example.test
 - Temat: "Test Email - SportRental"
 - Treść: Beautiful HTML z datą wysłania
 
 **Jak sprawdzić:**
 1. Wejdź na https://poczta.onet.pl
-2. Zaloguj się: testklient@op.pl
+2. Zaloguj się: klient.testowy@example.test
 3. Sprawdź skrzynkę odbiorczą
 
 ---
@@ -123,12 +123,12 @@ Role:     Test recipient (odbiorca testowych emaili)
 **Co robi:**
 - Generuje PDF umowy (QuestPDF)
 - Wysyła email z załącznikiem PDF
-- Od: contact.sportrental@op.pl
-- Do: testklient@op.pl
+- Od: powiadomienia@twojadomena.pl
+- Do: klient.testowy@example.test
 - Załącznik: Profesjonalna umowa A4
 
 **Jak sprawdzić:**
-1. Zaloguj: testklient@op.pl
+1. Zaloguj: klient.testowy@example.test
 2. Otwórz email
 3. Pobierz załącznik PDF
 4. Zweryfikuj treść umowy
@@ -176,7 +176,7 @@ Role:     Test recipient (odbiorca testowych emaili)
 
 # Sprawdź skrzynkę:
 # https://poczta.onet.pl
-# Login: testklient@op.pl
+# Login: klient.testowy@example.test
 ```
 
 ### **Krok 3: Test Email + PDF**
@@ -229,7 +229,7 @@ Dla produkcji użyj:
 
 ```powershell
 # Przykład z user secrets:
-dotnet user-secrets set "Email:Smtp:Username" "contact.sportrental@op.pl"
+dotnet user-secrets set "Email:Smtp:Username" "powiadomienia@twojadomena.pl"
 dotnet user-secrets set "Email:Smtp:Password" "<HASLO — przechowywane w Azure Key Vault jako Email--Smtp--Password>"
 ```
 
@@ -247,7 +247,7 @@ dotnet user-secrets set "Email:Smtp:Password" "<HASLO — przechowywane w Azure 
 3. API generuje PDF umowy
    ↓
 4. Email wysyłany przez Onet SMTP:
-   - Od: contact.sportrental@op.pl
+   - Od: powiadomienia@twojadomena.pl
    - Do: customer email
    - Załącznik: PDF contract
    ↓
@@ -293,7 +293,7 @@ dotnet user-secrets set "Email:Smtp:Password" "<HASLO — przechowywane w Azure 
 **Solution:**
 ```powershell
 # Sprawdź credentials w appsettings.Development.json
-# Username: contact.sportrental@op.pl
+# Username: powiadomienia@twojadomena.pl
 # Password: <HASLO — przechowywane w Azure Key Vault jako Email--Smtp--Password>
 
 # Test manualnie:
@@ -329,7 +329,7 @@ dotnet user-secrets set "Email:Smtp:Password" "<HASLO — przechowywane w Azure 
 ### **Check Email Online:**
 ```
 URL:      https://poczta.onet.pl
-Username: testklient@op.pl
+Username: klient.testowy@example.test
 Password: <HASLO — przechowywane w Azure Key Vault jako Email--Smtp--Password>
 ```
 
@@ -359,7 +359,7 @@ Password: <HASLO — przechowywane w Azure Key Vault jako Email--Smtp--Password>
 .\test-onet-email.ps1 -SendTestEmail
 
 # Sprawdź w https://poczta.onet.pl
-# Login: testklient@op.pl
+# Login: klient.testowy@example.test
 ```
 
 ### **2. Test Full Flow:**

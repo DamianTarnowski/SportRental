@@ -41,7 +41,7 @@ w kilku endpointach — zob. SEC-A03)"*.
 
 #### Opis
 
-Na każdym starcie aplikacji hasło użytkownika `hdtdtr@gmail.com` było
+Na każdym starcie aplikacji hasło konta superadministratora (`<ADMIN_EMAIL>`) było
 resetowane do zahardkodowanej wartości. **STATUS: naprawione** — reset/seed
 jest teraz ograniczony do `IsDevelopment()` i czyta hasło z konfiguracji
 (`Admin:DevPassword`, user-secrets/env), a nie z literału w kodzie.

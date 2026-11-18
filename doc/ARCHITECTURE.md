@@ -30,11 +30,11 @@ Rozwiązanie zawiera dokładnie **6 projektów**:
 | `SportRental.Client` | Komponenty, strony, układy i serwisy klienckie marketplace'u renderowane w trybie `InteractiveAuto` (z pełną parzystością DI na serwerze przez `ServerClientHttpHandler` i w przeglądarce WASM przez `BrowserCredentialsHandler` / `window.srBrowserFetch`). |
 | `SportRental.Infrastructure` | `ApplicationDbContext`, encje domenowe, strażniki izolacji tenantów (`ITenantProvider`, globalne `HasQueryFilter`), migracje EF Core. |
 | `SportRental.Shared` | Współdzielone kontrakty DTO, walidatory, metadane dokumentów prawnych, formatowanie walut/dat oraz reużywalne komponenty Razor. |
-| `SportRental.Admin.Tests` | Testy integracyjne i jednostkowe xUnit dla hosta, API, PostgreSQL 17, `Ziarno`, `Kombajn`, PDF/faktur B2B/B2C/KSeF, arkuszy etykiet Code 128 (`Outfit`), iCal, cennika sezonowego (`PriceRules`), RODO, płatności Stripe (`2025-09-30.clover` + async P24), domen kanonicznych i wielodostępności (`777` wymaganych przypadków w bramce bez mockowania bazy). |
+| `SportRental.Admin.Tests` | Testy integracyjne i jednostkowe xUnit dla hosta, API, PostgreSQL 17, `Ziarno`, `Kombajn`, PDF/faktur B2B/B2C/KSeF, arkuszy etykiet Code 128 (`Outfit`), iCal, cennika sezonowego (`PriceRules`), RODO, płatności Stripe (`2025-09-30.clover` + async P24), domen kanonicznych, higieny publicznego repozytorium i wielodostępności (`782` wymaganych przypadków w bramce bez mockowania bazy). |
 | `SportRental.Client.Tests` | Testy komponentów bUnit oraz kontraktów klienckich (`140` wymaganych przypadków w bramce). |
 
 > [!NOTE]
-> Historyczne katalogi poza `.sln` (`_DEPRECATED_SportRental.Api/`, `SportRental.DbTool/`, `DbQuery/`, `TempHasher/`, `SportRental.E2ETests/`, `Sport Rental old project/`) to wycofane prototypy lub narzędzia pomocnicze — nie uczestniczą w kompilacji ani wdrożeniu. Wycofane projekty `SportRental.Api`, `MediaStorage` i `Backend` zostały trwale usunięte.
+> `SportRental.DbTool/` to samodzielny, wyłącznie odczytowy inspektor CLI PostgreSQL poza `.sln`, a testy przeglądarkowe E2E znajdują się w `tests/e2e` (TypeScript Playwright). Wycofane projekty `SportRental.Api`, `MediaStorage` i `Backend` zostały trwale usunięte.
 
 ---
 

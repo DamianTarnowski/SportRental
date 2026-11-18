@@ -1,177 +1,29 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+All notable architectural, functional, and security changes to **SportRental (RentSpot)** are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
-## [Unreleased]
-
-### ✨ Added (Grudzień 2025)
-
-#### 📱 Responsywne UI Mobile-First
-- **Dual UI Strategy** - osobne widoki dla mobile (<768px) i desktop
-- **Admin Panel:**
-  - Responsywne wszystkie strony: Dashboard, Products, Rentals, Customers, Schedule, CompanySettings
-  - Responsywne dialogi: CustomerEdit, CustomerRentals, IssueEquipment, ReturnEquipment
-  - Mobile drawer z nawigacją
-  - Dark mode z ThemeSwitcher
-  - Sticky headers i kompaktowe karty na mobile
-- **Client WASM:**
-  - Mobile-first UI: Products, ProductDetails, Cart, Checkout, MyRentals
-  - JS interop do wykrywania rozmiaru ekranu (`mobile-detection.js`)
-  - Sticky bottom summaries (koszyk, checkout)
-  - Kompaktowa siatka produktów 2-kolumnowa
-  - Slidable filter panels na mobile
-  - Usunięty TenantSelector z nagłówka (dostępny w filtrach)
-
-#### 🗺️ Mapa wypożyczalni
-- Nowa strona `/map` w Client z interaktywną mapą Leaflet
-- LeafletMap component w Admin do wyświetlania lokalizacji
-- JS interop dla Leaflet (`leaflet-map.js`, `leaflet-interop.js`)
-
-#### 📍 Lokalizacja
-- Dodano `City` i `Voivodeship` do modelu `Product`
-- Dodano `City` i `Voivodeship` do modelu `CompanyInfo`
-- Migracje DB: `AddCityAndVoivodeshipToProduct`, `AddCityAndVoivodeshipToCompanyInfo`
-- API endpoint `/api/locations` - lista województw i miast
-- Filtrowanie produktów po lokalizacji
-
-#### 🕐 Wynajem godzinowy
-- Dodano `HourlyPrice` do modelu `Product` - opcjonalna cena za godzinę
-- Dodano `RentalType` enum (`Daily`, `Hourly`) do `Rental` i `RentalItem`
-- Dodano `HoursRented` do `Rental` - liczba godzin przy wynajmie godzinowym
-- Dodano `PricePerHour` do `RentalItem` - cena za godzinę w momencie wynajmu
-- Zaktualizowano `PaymentCalculator` - obsługa kalkulacji cen godzinowych
-- Zaktualizowano UI w Admin - wybór typu wynajmu przy tworzeniu wynajmu
-- Zaktualizowano UI w Client (z responsywnym UI):
-  - `Products.razor` - wyświetlanie ceny godzinowej, mobile/desktop views
-  - `ProductDetails.razor` - wybór typu wynajmu, sticky "Dodaj do koszyka"
-  - `Cart.razor` - zmiana typu wynajmu per pozycja, mobile summary
-  - `Checkout.razor` - wyświetlanie i przekazywanie typu wynajmu do API
-
-#### 🛠️ Usprawnienia developerskie
-- Dodano profil uruchamiania "Admin + Client" w Visual Studio (`SportRentalHybrid.slnLaunch`)
-- Wyłączono `launchBrowser` dla Admin - tylko Client otwiera przeglądarkę
-- Wyłączono HTTPS redirect w Development - poprawka CORS dla lokalnego testowania
-- Zaktualizowano `appsettings.Development.json` w Client - poprawny port API
-
-#### 📡 Architektura (przypomnienie)
-- **SportRental.Admin** - Blazor Server hostujący panel **ORAZ API dla klienta WASM**
-- **SportRental.Client** - Blazor WASM łączący się z endpointami w Admin
-- **SportRental.Api** - ⏸️ WYŁĄCZONY (przygotowany na przyszłość)
-- **SportRental.MediaStorage** - ⏸️ WYŁĄCZONY (pliki w Azure Blob Storage)
-
-#### 📚 Dokumentacja
-- Zaktualizowano README.md - nowa architektura, responsywne UI
-- Zaktualizowano ARCHITECTURE.md - dual UI strategy, aktualne diagramy
-- Zaktualizowano DEVELOPER_GUIDE.md - mobile detection, JS interop
-- Dodano informacje o nowych funkcjach (lokalizacja, mapa, responsive)
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [1.0.0] - Initial Release
+## [2.0.0] - 2026-11 — Unified .NET 11 Architecture, Polish FinTech/KSeF, Ziarno AI & 1,022-Test Gate
 
-### 🎉 Initial Release Features
-
-#### ✨ Added
-- **Multi-tenant Architecture** - Complete tenant isolation for rentals, customers, and products
-- **Admin Panel** - Full-featured Blazor Server admin dashboard
-  - Product management (CRUD operations)
-  - Customer management
-  - Rental tracking and management
-  - Company information settings
-  - Real-time dashboard with statistics
-- **Public API** - RESTful API with minimal APIs pattern
-  - Tenant-scoped endpoints with X-Tenant-Id header
-  - Payment integration endpoints
-  - Rental management endpoints
-- **Client App** - Blazor WebAssembly public-facing client
-  - Product catalog with filtering
-  - Online booking system
-  - Responsive TailwindCSS UI
-- **Media Storage Service** - Dedicated microservice for media files
-  - Chunked upload support
-  - Automatic WebP conversion
-  - Multiple thumbnail sizes
-  - Azure Blob Storage integration
-  - SQLite metadata storage
-- **Payment Integration**
-  - Stripe sandbox integration
-  - Payment intents with deposit support
-  - Webhook handling for async payment events
-  - Refund support
-  - Multi-currency support (PLN)
-- **PDF Contract Generation**
-  - QuestPDF-based contract generation
-  - Company branding support
-  - QR code integration
-  - Professional invoice layout
-- **Email System**
-  - SMTP email sending
-  - Rental confirmation emails
-  - HTML email templates
-  - Onet.pl integration tested
-- **Security**
-  - Azure Key Vault integration for secrets
-  - JWT authentication
-  - Role-based authorization
-  - Secure password hashing
-  - HTTPS enforcement
-- **Database**
-  - PostgreSQL for main data
-  - SQLite for media metadata
-  - Entity Framework Core migrations
-  - Connection string encryption
-- **Testing**
-  - ~315 automated tests
-  - Unit tests with xUnit
-  - Integration tests with WebApplicationFactory
-  - Blazor component tests with bUnit
-  - Mock payment gateway for testing
-  - Unit + integration + component (bUnit) test coverage
-- **DevOps**
-  - Manual local build/deploy (VS Publish to Azure App Service)
-  - Health checks
-  - Logging with Serilog
-  - Performance monitoring
-
-#### 📚 Documentation
-- Comprehensive README with architecture diagrams
-- API documentation
-- Developer guide
-- Testing guide
-- Security guidelines
-- Setup instructions
-- Contributing guidelines
-
-#### 🔒 Security
-- All secrets stored in Azure Key Vault
-- No hardcoded credentials
-- Proper .gitignore configuration
-- Security.md with responsible disclosure policy
-
-### 🐛 Fixed
-- N/A (initial release)
-
-### 🔄 Changed
-- N/A (initial release)
-
-### 🗑️ Removed
-- N/A (initial release)
+### Highlights
+- **Unified `.NET 11` Blazor Web App** — replaced the multi-service setup with a single, cohesive `SportRental.Admin` host serving **Static SSR** (`/`, `/home`, `/terms`, `/privacy`, `/Account/*`), **`InteractiveAuto`** customer marketplace (`SportRental.Client` with `PersistentComponentState` & `ServerClientHttpHandler`), **`InteractiveServer`** partner operations (`/dashboard`, `/admin/*`), SignalR hubs, and REST APIs.
+- **MudBlazor `9.14.0` + RentSpot Design System v2** — upgraded across Admin, Client, and Shared with `CodeBeam.MudBlazor.Extensions 9.14.0`, `Heron.MudCalendar 4.1.0`, `MudBlazor.Translations 3.7.0`, and self-hosted `MaterialSymbols` / `Outfit` / `IBM Plex Mono` fonts (zero external CDN requests, WCAG 2.1 AA Light & Dark modes, `320px` mobile reflow).
+- **Fail-Closed Multi-Tenancy & PostgreSQL 17 Concurrency** — `100%` `HasQueryFilter` coverage across all `28` tenant-scoped and child entities (`0` EF Core `10622` warnings), `RequireTenant` guard, `Serializable` isolation with `SELECT ... FOR UPDATE` and `PostgresSerializationRetry` (`40001`/`40P01`), and external Stripe HTTP calls strictly outside DB locks.
+- **Polish Payments, Stripe Connect Express & KSeF FA(3)** — Stripe Checkout Sessions supporting **`card`, `BLIK`, and `Przelewy24`** in `PLN`, forward-compatible `2025-09-30.clover` HMAC webhook verification + async Przelewy24 settlement, optional per-tenant **Stripe Connect Express** destination charges (`TransferData` + `ApplicationFeeAmount` + `ReverseTransfer` on refunds), atomic `INSERT ... ON CONFLICT DO UPDATE RETURNING` VAT invoice numbering, immutable buyer snapshots (`Buyer*`), and **KSeF FA(3)** XML + UTF-8 BOM CSV accounting export.
+- **Production AI (`Ziarno 0.1.0-eduedu.55`)** — contextual copilot (`GPT-6.1 Sol`) + WebRTC Realtime Voice (`GPT-6 Luna`), `ExtractAsync<T>` structured catalog extraction, 21 tools under `Toolbox` (`[ZiarnoTool]`, `UntrustedData`, `IInjectionGuard`), `<ZiarnoPageContext>` across all 22 partner views, configurable `AiWriteMode.Suggest` vs `AutoExecute` with SHA-256 payload confirmation, and multi-instance PostgreSQL USD cost ledger & daily/monthly budgets (`Europe/Warsaw`).
+- **Signed iCal (`.ics`), Custom-Domain Readiness & OWASP ASVS L2 Hardening** — revocable RFC 5545 iCal feeds, unified `ClientAppUrlResolver` (`App:PublicBaseUrl`, `App:AllowedPublicHosts`, `App:CanonicalHost` `301`), `__Host-sr_access_token` cookies, Markdig AST XSS sanitizer, SkiaSharp bitmap re-encoding, Code 128 barcode label sheets, transactional GDPR export/anonymization, and **`1,022` automated tests** (`782` Admin/PostgreSQL 17 + `140` Client bUnit + `100` Playwright E2E + `@axe-core/playwright` WCAG 2.1 AA).
 
 ---
 
-## Release Notes Format
-
-### Types of Changes
-- `✨ Added` for new features
-- `🔄 Changed` for changes in existing functionality
-- `🗑️ Deprecated` for soon-to-be removed features
-- `🗑️ Removed` for now removed features
-- `🐛 Fixed` for any bug fixes
-- `🔒 Security` for vulnerability fixes
+## [1.2.0] - 2025-12 — Mobile-First Marketplace, Hourly Rentals & Interactive Leaflet Map
+- Added hourly rental pricing (`RentalType.Hourly`, `HourlyPrice`, `HoursRented`) alongside daily and seasonal pricing rules (`PriceRules`).
+- Added interactive self-hosted Leaflet rental map (`/map`) with city and voivodeship filtering.
+- Introduced responsive mobile-first layouts across public storefront and partner dialogs.
 
 ---
 
-[Unreleased]: https://github.com/DamianTarnowski/SportRental/compare/v1.0.0...HEAD
+## [1.0.0] - 2025-06 — Initial Multi-Tenant SaaS Release
+- Multi-tenant catalog, customer CRM, reservation holds, QuestPDF rental contracts, MailKit SMTP & SMSAPI.pl notifications, and Azure Key Vault + Azure Blob Storage integration.

@@ -233,25 +233,25 @@ Jwt:SigningKey         →    Jwt--SigningKey
 az keyvault secret set \
   --vault-name kv-sportrental-prod \
   --name "ConnectionStrings--DefaultConnection" \
-  --value "Host=mydb.postgres.database.azure.com;Port=5432;Database=sr;Username=admin;Password=SuperSecret123!;SSL Mode=Require"
+  --value "Host=mydb.postgres.database.azure.com;Port=5432;Database=sr;Username=admin;Password=<SILNE_HASLO_DB>;SSL Mode=Require"
 
 # Stripe Secret Key
 az keyvault secret set \
   --vault-name kv-sportrental-prod \
   --name "Stripe--SecretKey" \
-  --value "sk_live_..."
+  --value "<STRIPE_LIVE_SECRET_KEY>"
 
 # Stripe Publishable Key
 az keyvault secret set \
   --vault-name kv-sportrental-prod \
   --name "Stripe--PublishableKey" \
-  --value "pk_live_..."
+  --value "<STRIPE_LIVE_PUBLISHABLE_KEY>"
 
 # Stripe Webhook Secret
 az keyvault secret set \
   --vault-name kv-sportrental-prod \
   --name "Stripe--WebhookSecret" \
-  --value "whsec_..."
+  --value "<STRIPE_WEBHOOK_SECRET>"
 
 # JWT Signing Key
 az keyvault secret set \
@@ -269,7 +269,7 @@ az keyvault secret set \
 az keyvault secret set \
   --vault-name kv-sportrental-prod \
   --name "Email--Smtp--Username" \
-  --value "contact.sportrental@op.pl"
+  --value "powiadomienia@twojadomena.pl"
 
 # Azure Blob Storage Connection String
 az keyvault secret set \
@@ -284,8 +284,8 @@ az keyvault secret set \
 $vaultName = "kv-sportrental-prod"
 $secrets = @{
     "ConnectionStrings--DefaultConnection" = "Host=..."
-    "Stripe--SecretKey" = "sk_live_..."
-    "Stripe--PublishableKey" = "pk_live_..."
+    "Stripe--SecretKey" = "<STRIPE_LIVE_SECRET_KEY>"
+    "Stripe--PublishableKey" = "<STRIPE_LIVE_PUBLISHABLE_KEY>"
     "Jwt--SigningKey" = "your-secret-key"
     # ... inne sekrety
 }
@@ -635,7 +635,7 @@ dotnet user-secrets init
 
 # Dodaj sekrety (NIE pójdą do repo!)
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;..."
-dotnet user-secrets set "Stripe:SecretKey" "sk_test_..."
+dotnet user-secrets set "Stripe:SecretKey" "<STRIPE_TEST_SECRET_KEY>"
 
 # Lista sekretów
 dotnet user-secrets list

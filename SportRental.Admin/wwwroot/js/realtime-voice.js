@@ -1,7 +1,7 @@
 /**
  * SportRental Realtime Voice — Azure OpenAI Realtime + WebRTC.
- * Adapted from LegalAssistant pattern but with Azure endpoints (sessions API + WebRTC URL
- * pointing to srental2-realtime.cognitiveservices.azure.com instead of api.openai.com).
+ * Adapted for Azure OpenAI Realtime endpoints (sessions API + WebRTC URL
+ * pointing to <your-realtime-resource>.cognitiveservices.azure.com instead of api.openai.com).
  */
 window.realtimeVoice = (function () {
     let peerConnection = null;

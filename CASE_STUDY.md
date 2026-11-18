@@ -1,930 +1,217 @@
-# 🏂 SportRental - Case Study
+# SportRental (`RentSpot`) — Inżynieryjne Studium Przypadku (`.NET 11` Multi-Tenant SaaS)
 
-## Przegląd Projektu
+> **Autor i główny architekt:** [**Damian Tarnowski**](https://github.com/DamianTarnowski)  
+> **Kategoria:** Wielotenantowa platforma SaaS B2B2C + ogólnopolski marketplace wypożyczalni sprzętu sportowego  
+> **Stos produkcyjny:** `.NET 11` · Zunifikowany Blazor Web App (`Static SSR` + `InteractiveAuto` + `InteractiveServer`) · EF Core `10.0.15` · PostgreSQL `17` (`Serializable`) · `MudBlazor 9.14` · Stripe Connect / BLIK / Przelewy24 · QuestPDF + **KSeF FA(3)** · **Ziarno AI** · Bramka jakości **Kombajn**
 
-**SportRental** to enterprise-grade, multi-tenant platforma do wypożyczania sprzętu sportowego. System został zaprojektowany jako kompleksowe rozwiązanie SaaS dla wypożyczalni nart, rowerów, sprzętu wodnego i innych urządzeń sportowych.
-
-### Kluczowe Metryki Projektu
-
-| Metryka | Wartość |
-|---------|---------|
-| **Stack technologiczny** | .NET 11, Blazor Web App (`InteractiveAuto` + `InteractiveServer` + SSR), MudBlazor 9.14, EF Core 10.0.15, PostgreSQL 17+ |
-| **Liczba projektów w solucji** | 6 projektów (`Admin`, `Client`, `Infrastructure`, `Shared` + 2 projekty testowe) |
-| **Testy automatyczne** | 1017 wymaganych testów w bramce Kombajn (`777` Admin/Postgres + `140` Client + `100` Playwright E2E/WCAG AA) |
-| **Linie kodu** | ~50,000+ LOC |
-| **Status** | Production Ready |
+<div align="center">
+  <img src="docs/screenshots/01-hero-marketplace-light.png" alt="RentSpot — Marketplace i platforma SaaS dla wypożyczalni" width="100%" />
+</div>
 
 ---
 
-## 🎯 Problem Biznesowy
+## 1. Podsumowanie wykonawcze i zweryfikowane metryki projektu
 
-Wypożyczalnie sprzętu sportowego potrzebują:
-- **Centralnego systemu zarządzania** - produkty, klienci, wypożyczenia
-- **Obsługi płatności online** - z depozytami i kaucjami
-- **Automatyzacji dokumentów** - umowy, potwierdzenia
-- **Multi-lokalizacji** - jedna platforma dla wielu wypożyczalni
-- **Responsywnego UI** - dostęp z każdego urządzenia
+**SportRental (`RentSpot`)** rozwiązuje realny problem operacyjny polskich wypożyczalni sprzętu zimowego, wodnego i rowerowego: rozproszenie pomiędzy papierowymi zeszytami, arkuszami kalkulacyjnymi, ręcznym rozliczaniem kaucji i brakiem wspólnego kanału rezerwacji online z natychmiastową kontrolą stanów magazynowych.
 
-### Rozwiązanie
+Platforma łączy w **jednym procesie wdrożeniowym Linux (`SportRental.dll`)** dwa światy:
+1. **Ogólnopolski marketplace konsumencki (`Static SSR` + `InteractiveAuto`)** z mapą geolokalizacyjną Polski, wielotenantowym koszykiem, blokadami dostępności i płatnościami online w `PLN` (`karta`, **BLIK**, **Przelewy24**).
+2. **System operacyjny wypożyczalni (`InteractiveServer`)** obsługujący wydania i zwroty kodami kreskowymi **Code 128**, rozliczenia kaucji i uszkodzeń, umowy najmu PDF, faktury VAT B2B/B2C z eksportem **KSeF FA(3) XML**, podpisane kanały kalendarza **iCal (`.ics`)** oraz audytowalnego asystenta AI.
 
-Zaprojektowałem i zaimplementowałem pełnoprawną platformę SaaS z:
-- **Architekturą multi-tenant** - izolacja danych per wypożyczalnia
-- **Dwoma interfejsami** - panel administracyjny (Blazor Server) + aplikacja kliencka (Blazor WASM)
-- **Integracją Stripe** - płatności online z obsługą depozytów
-- **Automatyczną generacją dokumentów** - umowy PDF z QuestPDF
-- **Powiadomieniami** - email SMTP + SMS (SMSAPI.pl)
+| Metryka inżynierska | Wartość zweryfikowana w repozytorium |
+|---|---|
+| **Własny kod aplikacyjny i testowy (bez `*.Designer.cs` EF Core)** | **~110,8 tys. linii** (`538` plików `.cs`/`.razor`: `106,2 tys.` linii + `22` pliki TypeScript E2E: `4,6 tys.` linii) |
+| **Struktura rozwiązania (`SportRentalHybrid.sln`)** | **6 projektów** (`Admin`, `Client`, `Infrastructure`, `Shared`, `Admin.Tests`, `Client.Tests`) |
+| **Model danych PostgreSQL 17** | **30+ encji domenowych**, **49 migracji EF Core**, **28 encji** objętych globalnym filtrem `RequireTenant` (`0` ostrzeżeń `EF10622`) |
+| **Deterministyczna bramka jakości (`kombajn.toml`)** | **1 022 wymagane przypadki** (`782` Admin/PostgreSQL 17 + `140` Client `bUnit 2.15.2` + `100` Playwright E2E / WCAG 2.1 AA) |
+| **Standard bezpieczeństwa i dostępności** | **OWASP ASVS L2** (audyt + testy regresyjne) · **WCAG 2.1 AA** (Light & Dark, `@axe-core/playwright`, reflow `320px`) · **Zero zewnętrznych CDN** |
 
 ---
 
-## 🏗️ Architektura Systemu
+## 2. Ewolucja architektury: od rozproszonych serwisów do zunifikowanego hosta `.NET 11`
 
-### Diagram Architektury
+### Dlaczego zrezygnowano z osobnych procesów API i MediaStorage?
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        FRONTEND LAYER                           │
-├─────────────────────────────────┬───────────────────────────────┤
-│     Blazor WASM (Client)        │    Blazor Server (Admin)      │
-│  • Katalog produktów            │  • Zarządzanie produktami     │
-│  • Koszyk + Checkout            │  • Obsługa wypożyczeń         │
-│  • Konto klienta                │  • Zarządzanie klientami      │
-│  • Mapa lokalizacji             │  • Raporty i statystyki       │
-│  • TailwindCSS + Mobile-First   │  • MudBlazor + Dark Mode      │
-└─────────────────────────────────┴───────────────────────────────┘
-                              │
-                              │ REST API + X-Tenant-Id
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                        BACKEND LAYER                            │
-│                    SportRental.Admin (API Host)                 │
-├─────────────────────────────────────────────────────────────────┤
-│  Services:                       │  Integrations:               │
-│  • ContractGenerator (PDF)       │  • Stripe (Payments)         │
-│  • EmailSender (SMTP)            │  • Azure Key Vault (Secrets) │
-│  • SmsSender (SMSAPI.pl)         │  • Azure Blob Storage (Files)│
-│  • PaymentCalculator             │  • SignalR (Real-time)       │
-│  • HoldService (Reservations)    │                              │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              │ Entity Framework Core 10.0.15 (on .NET 11 runtime)
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                         DATA LAYER                              │
-├─────────────────────────────────────────────────────────────────┤
-│                      PostgreSQL 17+                             │
-│  • Multi-tenant Query Filters                                   │
-│  • 20+ encji domenowych                                         │
-│  • Indeksy na tenant + timestamp                                │
-│  • Migracje EF Core                                             │
-└─────────────────────────────────────────────────────────────────┘
+Wczesna wersja projektu dzieliła system na osobny panel Blazor Server, osobne Web API, oddzielny frontend statyczny WebAssembly oraz mikroserwis plików z własną bazą metadanych. W praktyce produkcyjnej generowało to:
+- narzut zapytań preflight `CORS` oraz złożoną synchronizację ciasteczek uwierzytelniających i tokenów JWT pomiędzy domenami,
+- podwójny zimny start instancji chmurowych oraz ryzyko rozjazdu wersji kontraktów podczas wdrożeń,
+- zbędną serializację sieciową podczas renderowania po stronie serwera.
+
+W docelowej architekturze **`.NET 11`** całość została skonsolidowana w natywny **Blazor Web App (`SportRental.Admin`)**:
+
+```mermaid
+flowchart TB
+    subgraph Client["Przeglądarka (Desktop 1440px / Mobile 390px / Reflow 320px)"]
+        SSR["Static SSR\n(/, /home, /terms, /privacy, /Account/*)"]
+        Auto["InteractiveAuto\n(SportRental.Client — Katalog, Mapa, Koszyk, Checkout)"]
+        Admin["InteractiveServer\n(/dashboard, /admin/* — Panel Wypożyczalni)"]
+    end
+
+    subgraph Host["Pojedynczy proces Linux: SportRental.Admin (.NET 11)"]
+        ServerHandler["ServerClientHttpHandler\n(Zero-hop DI parity w fazie SSR/Server)"]
+        API["Minimal APIs (/api/*)\nProblemDetails + RateLimiter (api/auth/session/ai)"]
+        Core["RentalLifecycleService + InvoiceService\nKsefInvoiceExportService + IcalCalendarFeedService"]
+        Ziarno["Ziarno AI 0.1.0-eduedu.55\n21 narzędzi + UntrustedData + PostgresLlmBudget"]
+        SignalR["RentalNotificationHub (/hubs/rentals)\nWeryfikacja tenant-id na połączeniu"]
+    end
+
+    subgraph Infra["Warstwa danych i usług zaufanych"]
+        PG[("PostgreSQL 17\npublic + ziarno_usage")]
+        Storage["Azure Blob Storage / AppData\nSkiaSharp w400/w800/w1280 + _private PDF"]
+        KV["Azure Key Vault\nDefaultAzureCredential (Managed Identity)"]
+        Stripe["Stripe Checkout & Connect\n(Card, BLIK, Przelewy24)"]
+    end
+
+    SSR --> Host
+    Auto -->|"SSR/Server: in-memory | WASM: /api/*"| ServerHandler
+    ServerHandler --> API
+    Admin <--> SignalR
+    API --> Core
+    Host --> Ziarno
+    Core --> PG
+    Core --> Storage
+    Host --> KV
+    Core -->|"Wyłącznie poza transakcją DB"| Stripe
 ```
 
-### Struktura Projektów
-
-```
-SportRentalHybrid.sln
-├── SportRental.Admin/           # Zunifikowany Blazor Web App Host (.NET 11) + REST API + SignalR
-│   ├── Api/                     # Endpointy REST Minimal API (/api/*)
-│   ├── Components/              # Panel Partnera (InteractiveServer) + strony Static SSR
-│   ├── Services/                # Logika domenowa (RentalLifecycleService, InvoiceService, Ziarno AI)
-│   │   ├── Contracts/           # Generowanie umów i faktur PDF (QuestPDF)
-│   │   ├── Email/               # Powiadomienia SMTP (MailKit + ochrona Demo)
-│   │   ├── Sms/                 # Integracja SMSAPI.pl / SerwerSMS
-│   │   └── Storage/             # Azure Blob Storage / AppDataFileStorage + SkiaSharp
-│   ├── Payments/                # Integracja Stripe Checkout & PaymentIntents
-│   └── Hubs/                    # Huby SignalR z weryfikacją tenanta
-│
-├── SportRental.Client/          # Marketplace klienta (InteractiveAuto: Server + WebAssembly)
-│   ├── Pages/                   # Strony katalogu, koszyka, mapy, zamówień i konta
-│   ├── Components/              # Komponenty UI (RentSpot Design System v2)
-│   ├── Services/                # Klienci HTTP z parzystością Server/WASM
-│   └── wwwroot/                 # Zasoby statyczne i TailwindCSS
-│
-├── SportRental.Infrastructure/  # Warstwa danych (EF Core 10.0.15 + Npgsql 10.0.2)
-│   ├── Domain/                  # Encje domenowe
-│   ├── Migrations/              # Migracje PostgreSQL
-│   └── Tenancy/                 # Fail-closed izolacja wielodostępności (RequireTenant)
-│
-├── SportRental.Shared/          # Współdzielone kontrakty DTO, metadane prawne i komponenty Razor
-│
-└── Tests & Quality Gate/
-    ├── SportRental.Admin.Tests/     # 777 wymaganych testów xUnit (prawdziwy PostgreSQL 17, API, Ziarno .55, Kombajn .560)
-    ├── SportRental.Client.Tests/    # 140 testów bUnit i kontraktów UI
-    └── tests/e2e/                   # 100 specyfikacji Playwright + axe-core WCAG 2.1 AA + 320px Reflow (kombajn.toml)
-```
+**Kluczowy zysk inżynierski:** komponenty `SportRental.Client` deklarują `@rendermode InteractiveAuto`. Podczas pierwszej wizyty użytkownik otrzymuje natychmiastowy HTML z serwera (`ServerClientHttpHandler` obsługuje żądania w pamięci procesu z pełnym kontekstem autoryzacji), a po pobraniu pakietu `.wasm` w tle kolejne nawigacje przechodzą płynnie na WebAssembly w przeglądarce (`BrowserCredentialsHandler` z `credentials: include`).
 
 ---
 
-## 💡 Kluczowe Decyzje Architektoniczne
+## 3. Sześć głębokich problemów inżynierskich i ich rozwiązania w kodzie
 
-### 1. Multi-Tenant z Query Filters
+### 3.1. Wielodostępność *Fail-Closed* (`ApplicationDbContext.RequireTenant`)
 
-Zaimplementowałem izolację danych na poziomie EF Core używając Global Query Filters:
+W systemach SaaS ze współdzieloną bazą danych najgroźniejszym błędem jest pominięcie filtra `WHERE TenantId = ...` w nowym zapytaniu raportowym lub tle. Zamiast polegać na dyscyplinie programisty przy każdym `Where(...)`, kontekst `ApplicationDbContext` wymusza tryb **fail-closed**:
 
 ```csharp
-public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
+// SportRental.Infrastructure/ApplicationDbContext.cs
+public ApplicationDbContext RequireTenant(Guid? tenantId)
 {
-    private Guid? _tenantId;
-    private bool _systemCrossTenantAccess;
-
-    public void RequireTenant(Guid tenantId) => _tenantId = tenantId != Guid.Empty
-        ? tenantId
-        : throw new InvalidOperationException("Wymagany niepusty kontekst wypożyczalni (TenantId).");
-
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    if (!tenantId.HasValue || tenantId.Value == Guid.Empty)
     {
-        // Fail-closed: bez jawnego RequireTenant lub EnableSystemCrossTenantAccess filtr zwraca 0 wierszy
-        modelBuilder.Entity<Product>()
-            .HasQueryFilter(p => _systemCrossTenantAccess || (_tenantId != null && p.TenantId == _tenantId));
-        
-        modelBuilder.Entity<Rental>()
-            .HasQueryFilter(r => _systemCrossTenantAccess || (_tenantId != null && r.TenantId == _tenantId));
-        
-        // ... pozostałe encje tenantowe
+        throw new UnauthorizedAccessException(
+            "Wymagany aktywny kontekst wypożyczalni (TenantId).");
     }
+
+    _tenantId = tenantId.Value;
+    return this;
 }
 ```
 
-**Korzyści:**
-- Automatyczna izolacja danych bez modyfikacji zapytań
-- Zabezpieczenie przed wyciekiem danych między tenantami
-- Łatwe testowanie (wyłączenie filtra w testach)
+- Wszystkie `28` encji należących do wypożyczalni (wraz z encjami podrzędnymi, takimi jak `RentalItem`, `BusinessHoursDay` czy `RentalItemReview`) posiada globalne filtry `HasQueryFilter` powiązane z właściwością `TenantId` kontekstu.
+- Próba utworzenia sesji roboczej tenanta z pustym identyfikatorem kończy się natychmiastowym wyjątkiem `UnauthorizedAccessException`, zanim jakiekolwiek zapytanie SQL dotrze do PostgreSQL.
+- Operacje przekrojowe (publiczna wyszukiwarka `/api/products`, mapa `/api/tenants/locations`, `/sitemap.xml`) wymagają jawnego wywołania `db.EnableSystemCrossTenantAccess()` i filtrują wypożyczalnie demonstracyjne (`!t.IsDemo`).
 
-### 2. Hybrid Blazor (Server + WASM)
+---
 
-Wybrałem architekturę hybrydową:
+### 3.2. Eliminacja overbookingu bez blokowania puli połączeń na wywołaniach Stripe
 
-| Komponent | Technologia | Uzasadnienie |
-|-----------|-------------|--------------|
-| **Admin Panel** | Blazor Web App (`InteractiveServer`) | Bezpośredni dostęp do bazy, brak opóźnień WASM, autentykacja Identity |
-| **Public Client** | Blazor Web App (`InteractiveAuto` + Static SSR) | Natywne renderowanie Server + WebAssembly w jednym hoście `SportRental.Admin` (zachowane bezpieczne przekierowania ze starych ścieżek `/_client/*`) |
-| **Shared Library** | Razor Class Library | Współdzielenie DTOs, komponentów, serwisów HTTP |
+W szczycie sezonu letniego (np. słoneczny długi weekend na Półwyspie Helskim) kilkudziesięciu klientów może równocześnie próbować zarezerwować ostatnie 2 deski SUP lub zestaw kitesurfingowy. Poziom izolacji `Read Committed` dopuszcza w takim scenariuszu anomalię *write skew* (podwójną rezerwację), natomiast trzymanie transakcji `Serializable` otwartej podczas wywołania HTTP do API Stripe zablokowałoby pulę połączeń Npgsql przy każdym spowolnieniu sieci.
 
-### 3. Azure Key Vault dla Sekretów
-
-**Zero hardcoded secrets** - wszystkie wrażliwe dane w Azure Key Vault:
+Rozwiązaniem jest dwuwarstwowy wzorzec **`PostgresSerializationRetry` + separacja I/O zewnętrznego**:
 
 ```csharp
-// Program.cs
-builder.Configuration.AddAzureKeyVault(
-    new Uri(keyVaultUrl),
-    new DefaultAzureCredential());
-
-// Sekrety pobierane automatycznie:
-// - ConnectionStrings--DefaultConnection
-// - Stripe--SecretKey
-// - Email--Smtp--Password
-// - Storage--AzureBlob--ConnectionString
-```
-
-### 4. Dual UI Strategy (Mobile-First)
-
-Zaimplementowałem osobne widoki dla mobile i desktop:
-
-```razor
-@if (_isMobile)
+// SportRental.Infrastructure/Data/PostgresSerializationRetry.cs
+tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+var (result, shouldCommit) = await operation(db, isPostgres, cancellationToken);
+if (shouldCommit)
+    await tx.CommitAsync(cancellationToken);
+// ...
+catch (Exception ex) when (attempt < maxAttempts && IsTransientSerializationConflict(ex))
 {
-    <!-- Mobile: Karty produktów, sticky headers -->
-    <div class="grid grid-cols-2 gap-2">
-        @foreach (var product in _products)
-        {
-            <ProductCard Product="product" />
-        }
-    </div>
-}
-else
-{
-    <!-- Desktop: Tabele z pełnymi danymi -->
-    <MudTable Items="_products" ...>
+    // Automatyczne ponowienie na świeżym DbContext dla SQLSTATE 40001 (serialization_failure)
+    // oraz 40P01 (deadlock_detected) z wykładniczym backoffem i losowym jitterem 5–25 ms.
 }
 ```
 
-**JavaScript Interop dla detekcji:**
-```javascript
-window.setupMobileDetection = function(dotNetRef) {
-    const checkMobile = () => window.innerWidth < 768;
-    window.addEventListener('resize', () => 
-        dotNetRef.invokeMethodAsync('OnScreenResize', checkMobile())
-    );
-};
-```
+1. **Faza 1 (krótka transakcja `Serializable`, czysto bazodanowa):** walidacja aktywnych blokad `ReservationHold`, cennika sezonowego `PriceRule`, limitów kodów rabatowych i salda `Voucher`, zapis szkicu `MarketplaceOrder` i `COMMIT`.
+2. **Faza 2 (poza jakąkolwiek transakcją DB):** wywołanie `Stripe.Checkout.SessionService.CreateAsync` z deterministycznym `IdempotencyKey`, obsługą `card`, `blik` i `p24` (oraz automatycznym fallbackiem do `["card"]`, gdy konto partnerskie nie ma aktywnej metody lokalnej) i opcjonalnym routingiem **Stripe Connect Express** (`TransferData.Destination` + `ApplicationFeeAmount`).
+3. **Faza 3 (idempotentny webhook i finalizacja):** `POST /api/payments/webhook` weryfikuje podpis HMAC-SHA256 przez `Stripe.EventUtility.ValidateSignature`, parsuje kopertę zdarzenia przez `System.Text.Json` (pełna odporność na nowe wersje API konta Stripe, np. `2025-09-30.clover`), rozróżnia synchroniczne płatności kartą/BLIK od asynchronicznych przelewów **Przelewy24** (`payment_status = "unpaid"` na `checkout.session.completed` -> finalizacja dopiero po `checkout.session.async_payment_succeeded`) i atomowo wystawia wypożyczenia oraz umowy PDF.
+
+| Katalog Marketplace (Tryb Jasny) | Katalog Marketplace (Tryb Ciemny) |
+| :---: | :---: |
+| <img src="docs/screenshots/02-catalog-marketplace-light.png" alt="Katalog sprzętu w trybie jasnym" width="100%" /> | <img src="docs/screenshots/03-catalog-marketplace-dark.png" alt="Katalog sprzętu w trybie ciemnym" width="100%" /> |
 
 ---
 
-## 🔧 Kluczowe Funkcjonalności
+### 3.3. Polskie finanse, niezmienny snapshot VAT i eksport KSeF FA(3) XML (`1-0E`)
 
-### 1. System Wypożyczeń
+System księgowy dla polskiego rynku musi spełniać wymogi art. 106e ustawy o podatku od towarów i usług oraz schemy Ministerstwa Finansów **KSeF FA(3)** (`http://crd.gov.pl/wzor/2025/06/25/13775/`, `wersjaSchemy="1-0E"`):
 
-**Model domeny:**
+- **Atomowa numeracja bez luk i duplikatów:** `InvoiceService` nadaje numery `FV/{RRRR}/{NNNN}` pojedynczą instrukcją `INSERT INTO "InvoiceCounters" ... ON CONFLICT ("TenantId", "Year") DO UPDATE SET "LastNumber" = ... RETURNING "LastNumber"`, wspieraną unikalnym indeksem `(TenantId, RentalId)` oraz odmową biznesową `invoice.create.cancelled_rental` (`409 Conflict`) dla anulowanych rezerwacji.
+- **Zamrożenie danych nabywcy (Immutable Buyer Snapshot):** w momencie wystawienia faktury pola `BuyerFullName`, `BuyerCompanyName`, `BuyerNip`, `BuyerAddress`, `BuyerEmail` i `BuyerPhoneNumber` są kopiowane bezpośrednio do rekordu `Invoice`. Późniejsza zmiana adresu lub firmy klienta w kartotece CRM nie zmienia historycznie wystawionych faktur PDF ani plików XML.
+- **Walidacja sumy kontrolnej NIP i eksport FA(3):** `KsefInvoiceExportService` weryfikuje 10-cyfrowy NIP sprzedawcy i nabywcy wagami `6-5-7-2-3-4-5-6-7 mod 11` (`PolishNipValidator`), generując sekcję `<Podmiot2>` z `<NIP>` dla transakcji B2B lub `<BrakID>1</BrakID>` dla konsumentów B2C, a także rejestr sprzedaży CSV (UTF-8 z BOM) zabezpieczony przed *CSV Formula Injection* (`=`, `+`, `-`, `@`).
 
-```csharp
-public class Rental
-{
-    public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
-    public Guid CustomerId { get; set; }
-    
-    public DateTime StartDateUtc { get; set; }
-    public DateTime EndDateUtc { get; set; }
-    
-    public RentalStatus Status { get; set; }  // Draft → Pending → Confirmed → Active → Completed
-    public RentalType RentalType { get; set; } // Daily / Hourly
-    public RentalSource Source { get; set; }   // Online / InStore
-    
-    public decimal TotalAmount { get; set; }
-    public decimal DepositAmount { get; set; }
-    public string? PaymentIntentId { get; set; }
-    
-    // Tracking wydania/zwrotu
-    public DateTime? IssuedAtUtc { get; set; }
-    public DateTime? ReturnedAtUtc { get; set; }
-    public decimal? DamageCharge { get; set; }
-    
-    public List<RentalItem> Items { get; set; }
-}
-```
-
-**Flow wypożyczenia:**
-1. Klient dodaje produkty do koszyka → tworzone są `ReservationHold` (TTL 20 min)
-2. Przejście do checkout → kalkulacja ceny i depozytu
-3. Płatność przez Stripe Checkout Sessions
-4. Webhook Stripe → potwierdzenie → generacja umowy PDF → email do klienta
-5. Wydanie sprzętu (Admin) → status `Active`
-6. Zwrot sprzętu → rozliczenie depozytu
-
-### 2. Integracja Stripe
-
-**Implementacja Payment Gateway:**
-
-```csharp
-public sealed class StripePaymentGateway : IPaymentGateway
-{
-    public async Task<PaymentIntentDto> CreatePaymentIntentAsync(
-        Guid tenantId, 
-        decimal amount, 
-        decimal depositAmount, 
-        string currency,
-        Dictionary<string, string>? metadata = null)
-    {
-        var createOptions = new PaymentIntentCreateOptions
-        {
-            Amount = (long)(amount * 100), // Stripe = grosze/centy
-            Currency = currency.ToLowerInvariant(),
-            AutomaticPaymentMethods = new() { Enabled = true },
-            Metadata = new Dictionary<string, string>
-            {
-                ["tenant_id"] = tenantId.ToString(),
-                ["deposit_amount"] = ((long)(depositAmount * 100)).ToString()
-            }
-        };
-        
-        var paymentIntent = await _paymentIntentService.CreateAsync(createOptions);
-        return MapToDto(paymentIntent, depositAmount);
-    }
-}
-```
-
-**Obsługiwane operacje:**
-- Tworzenie Payment Intent z metadanymi tenanta
-- Capture / Cancel / Refund z weryfikacją własności
-- Webhook handling dla asynchronicznych potwierdzeń
-
-### 3. Generacja Umów PDF (QuestPDF)
-
-**Profesjonalne umowy wypożyczenia:**
-
-```csharp
-public class QuestPdfContractGenerator : IContractGenerator
-{
-    public Task<byte[]> GenerateRentalContractAsync(
-        Rental rental, 
-        IEnumerable<RentalItem> items, 
-        Customer customer, 
-        IEnumerable<Product> products,
-        CompanyInfo? companyInfo = null)
-    {
-        var doc = Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4);
-                page.Margin(1.5f, Unit.Centimetre);
-                
-                // Header z danymi firmy
-                page.Header().Column(col => { ... });
-                
-                // Treść: strony umowy, przedmiot, warunki
-                page.Content().Column(col =>
-                {
-                    // §1. STRONY UMOWY
-                    // §2. PRZEDMIOT WYPOŻYCZENIA (tabela produktów)
-                    // §3. WARUNKI FINANSOWE
-                    // §4. OBOWIĄZKI STRON
-                    // §5. POSTANOWIENIA KOŃCOWE
-                });
-                
-                // Footer z podpisami
-                page.Footer().Row(row => { ... });
-            });
-        });
-        
-        return Task.FromResult(doc.GeneratePdf());
-    }
-}
-```
-
-### 4. System Powiadomień
-
-**Email (SMTP):**
-```csharp
-public class SmtpEmailSender : IEmailSender
-{
-    public async Task SendRentalConfirmationAsync(
-        Rental rental, 
-        Customer customer, 
-        byte[] contractPdf)
-    {
-        var message = new MimeMessage();
-        message.To.Add(new MailboxAddress(customer.FullName, customer.Email));
-        message.Subject = $"Potwierdzenie wypożyczenia #{rental.Id:N}";
-        
-        // HTML body + załącznik PDF
-        var builder = new BodyBuilder();
-        builder.HtmlBody = await RenderEmailTemplate(rental, customer);
-        builder.Attachments.Add($"Umowa_{rental.Id}.pdf", contractPdf);
-        
-        message.Body = builder.ToMessageBody();
-        await _smtpClient.SendAsync(message);
-    }
-}
-```
-
-**SMS (SMSAPI.pl / SerwerSMS):**
-```csharp
-public class SmsApiSender : ISmsSender
-{
-    public async Task SendConfirmationSmsAsync(
-        string phoneNumber, 
-        string confirmationCode,
-        Guid rentalId)
-    {
-        var message = $"Twoje wypożyczenie zostało potwierdzone. " +
-                      $"Kod odbioru: {confirmationCode}";
-        
-        await _httpClient.PostAsJsonAsync("/sms/send", new
-        {
-            to = phoneNumber,
-            message = message,
-            sender = "SportRental"
-        });
-    }
-}
-```
-
-### 5. Reservation Holds (Tymczasowe Rezerwacje)
-
-**System holdów w koszyku:**
-
-```csharp
-public class ReservationHold
-{
-    public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
-    public Guid ProductId { get; set; }
-    public int Quantity { get; set; }
-    public DateTime StartDateUtc { get; set; }
-    public DateTime EndDateUtc { get; set; }
-    public DateTime ExpiresAtUtc { get; set; }  // TTL
-    public string? SessionId { get; set; }
-}
-```
-
-**Endpoint API:**
-```csharp
-app.MapPost("/api/holds", async (CreateHoldRequest req, ApplicationDbContext db) =>
-{
-    var hold = new ReservationHold
-    {
-        ProductId = req.ProductId,
-        Quantity = req.Quantity,
-        StartDateUtc = req.StartDateUtc,
-        EndDateUtc = req.EndDateUtc,
-        ExpiresAtUtc = DateTime.UtcNow.AddMinutes(req.TtlMinutes ?? 20)
-    };
-    
-    db.ReservationHolds.Add(hold);
-    await db.SaveChangesAsync();
-    
-    return Results.Ok(new CreateHoldResponse(hold.Id, hold.ExpiresAtUtc));
-});
-```
-
-### 6. Mapa Lokalizacji (Leaflet)
-
-**Interaktywna mapa wypożyczalni:**
-- Widok mapy z markerami wszystkich lokalizacji
-- Filtrowanie po województwie/mieście
-- Popup z danymi kontaktowymi i godzinami otwarcia
-- Integracja przez JS Interop
+<div align="center">
+  <img src="docs/screenshots/08-invoices-ksef-fa3-light.png" alt="Rozliczenia płatności, kaucji, faktur VAT PDF i KSeF FA(3) XML" width="100%" />
+</div>
 
 ---
 
-## 🔐 Bezpieczeństwo
+### 3.4. Hardening bezpieczeństwa OWASP ASVS L2: eliminacja antywzorców IDOR i quishingu
 
-### Implementacja
+Podczas audytu bezpieczeństwa zgodnie z **OWASP ASVS 4.0.3 Level 2** wyeliminowano klasyczne skróty spotykane w projektach MVP:
 
-| Aspekt | Rozwiązanie |
-|--------|-------------|
-| **Sekrety** | Azure Key Vault (zero w kodzie) |
-| **Autentykacja** | ASP.NET Core Identity + Cookie Auth |
-| **Autoryzacja** | Role-based (SuperAdmin, Owner, Employee, Client) |
-| **Multi-tenancy** | Header `X-Tenant-Id` + Query Filters |
-| **HTTPS** | Wymuszony w produkcji |
-| **Płatności** | Stripe Checkout (PCI-compliant) |
+| Obszar zagrożenia | Niebezpieczny antywzorzec z wczesnego prototypu | Rozwiązanie produkcyjne w SportRental (`.NET 11`) |
+|---|---|---|
+| **Linki do umów PDF klienta** | Skrócone prefiksy GUID (`StartsWith(shortId)`) podatne na enumerację IDOR i pełny skan tabeli | **`ContractAccessLinkService`** (`IDataProtectionProvider`, cel `"RentSpot.ContractAccess.v1"`) oraz krótkotrwałe tokeny `ITimeLimitedDataProtector` (`/api/private-files/{token}`, `Cache-Control: private, no-store`) |
+| **Przechowywanie plików PDF** | Wspólny katalog statyczny z obrazkami produktów | Fizyczna izolacja podkatalogu `_private` / prywatnego kontenera Blob (`GET /files/_private/*` -> `404`) oraz ścisła kanonikalizacja `Path.GetFullPath` |
+| **Oznaczanie sprzętu w terenie** | Kody QR osadzające zewnętrzne adresy URL (wektor *quishingu* na naklejkach) | Całkowite wyłączenie kodów QR w UI na rzecz jednowymiarowych kodów kreskowych **Code 128** (`BarcodeGenerator` + arkusze PDF z osadzonym fontem `Outfit`) |
+| **Subskrypcje kalendarza iCal** | Statyczny link z `TenantId` w query stringu bez możliwości unieważnienia | **`IcalCalendarFeedService`** wiążący kryptograficznie `(TenantId, IcalFeedVersion)` — jedno kliknięcie „Odwołaj klucz” inkrementuje wersję w DB i natychmiast unieważnia wszystkie stare URL-e `.ics` (`404`) |
+| **Tokeny OAuth Google Calendar** | Jawny `RefreshToken` w kolumnie tekstowej bazy danych | Szyfrowanie at-rest przez key-ring `DataProtection` (`enc:v1:...`) oraz podpisany kryptograficznie parametr `state` powiązany z użytkownikiem i tenantem |
+| **Piaskownica demonstracyjna** | Ryzyko wykorzystania `/Account/Demo` jako otwartego przekaźnika spamu SMS/e-mail | Dekoratory `DemoAwareEmailSender` i `DemoAwareSmsSender` oraz strażniki w `RentalReminderService` twardo blokujące ruch wychodzący dla `Tenant.IsDemo == true` |
 
-### Role i Uprawnienia
-
-```csharp
-public class EmployeePermissions
-{
-    // Produkty
-    public bool CanViewProducts { get; set; }
-    public bool CanManageProducts { get; set; }
-    
-    // Wypożyczenia
-    public bool CanViewRentals { get; set; }
-    public bool CanManageRentals { get; set; }
-    public bool CanIssueEquipment { get; set; }
-    public bool CanReturnEquipment { get; set; }
-    
-    // Klienci
-    public bool CanViewCustomers { get; set; }
-    public bool CanManageCustomers { get; set; }
-    
-    // Finanse
-    public bool CanViewFinances { get; set; }
-    public bool CanProcessPayments { get; set; }
-}
-```
+| Panel Partnera (Tryb Jasny) | Panel Partnera (Tryb Ciemny) |
+| :---: | :---: |
+| <img src="docs/screenshots/05-partner-dashboard-light.png" alt="Dashboard właściciela wypożyczalni — tryb jasny" width="100%" /> | <img src="docs/screenshots/06-partner-dashboard-dark.png" alt="Dashboard właściciela wypożyczalni — tryb ciemny" width="100%" /> |
 
 ---
 
-## 🧪 Testowanie
+### 3.5. Produkcyjne wdrożenie AI (`Ziarno`): ochrona przed Prompt Injection, budżety USD i RODO
 
-### Strategia Testów
+Integracja modeli językowych (`gpt-6.1-sol-eu` dla czatu narzędziowego i ekstrakcji wizyjnej `ExtractAsync<ProductSuggestionPayload>` oraz `gpt-6-luna-eu` dla głosu WebRTC Realtime) została zaprojektowana jak pełnoprawny podsystem finansowo-operacyjny, a nie luźny wrapper na API:
 
-```
-1017 wymaganych testów automatycznych (bramka Kombajn)
-├── SportRental.Client.Tests (140 — bUnit, hydracja SSR/WASM, walidatory NIP, opinie i rabaty, dostępność)
-├── SportRental.Admin.Tests (777 — prawdziwy PostgreSQL 17, izolacja 28 tabel, RODO, spójny cennik sezonowy, faktury VAT B2B/B2C i KSeF FA(3), webhooki Stripe Clover + domeny kanoniczne, Ziarno .55, Kombajn .560)
-└── tests/e2e (100 — Playwright E2E, Dark Mode, Mobile 320px Reflow, axe-core WCAG 2.1 AA)
-```
+1. **Integralność łańcucha dostaw:** 12 paczek SDK `Ziarno 0.1.0-eduedu.55` w katalogu `ziarno-packages/` jest weryfikowanych kryptograficznie skrótami **SHA-256** w `nuget/pakiety.props` przed każdym uruchomieniem `restore`/`build`.
+2. **Świadomość ekranu i polska fleksja:** 100% widoków panelu partnera deklaruje `<ZiarnoPageContext>` (egzekwowane testem automatycznym `PartnerAdminRoutedPages_AllExposeZiarnoPageContext`), a `Ziarno.Polish` pozwala wyszukiwać klientów po odmienionych formach nazwisk (*„rezerwacja Marka Zielińskiego”* -> *„Marek Zieliński”*).
+3. **Obrona przed pośrednim Prompt Injection:** niezweryfikowane pola tekstowe z bazy (notatki klienta, opisy, parametry URL) są opakowywane przez `UntrustedData.Wrap(...)` i filtrowane przez `SportRentalHeuristicInjectionGuard` z polityką `WarnAndHoldWrites` oraz logowaniem ostrzeżeń do `AuditLogs`.
+4. **Potwierdzenie zapisu powiązane skrótem SHA-256 (`WriteToolService`):** w domyślnym trybie `AiWriteMode.Suggest` wywołanie narzędzia modyfikującego stan nie wykonuje zapisu — rejestruje w pamięci serwera rekord `PendingWriteProposal(RequestId, PayloadSha256)`. Dopiero drugie wywołanie po zatwierdzeniu przez operatora z identycznym skrótem parametrów wykonuje operację przez `IRentalLifecycleService`.
+5. **Wieloinstancyjne budżety kosztów w PostgreSQL i RODO:** `PostgresLlmBudget` egzekwuje dzienne i miesięczne limity USD w strefie `Europe/Warsaw` (`HTTP 429` + odmowa `ai.budget.exceeded`), a usunięcie konta użytkownika lub pracownika wywołuje `AnonymizeUserAsync`, zerując dane osobowe `user_id` w `ziarno_usage` przy zachowaniu spójności księgi kosztów wypożyczalni.
 
-### Przykład Testu Integracyjnego
-
-```csharp
-public class RentalsEndpointTests : IClassFixture<WebApplicationFactory<Program>>
-{
-    [Fact]
-    public async Task CreateRental_WithValidData_ReturnsConfirmedRental()
-    {
-        // Arrange
-        var client = _factory.CreateClient();
-        client.DefaultRequestHeaders.Add("X-Tenant-Id", _testTenantId.ToString());
-        
-        var request = new CreateRentalRequest
-        {
-            CustomerId = _testCustomerId,
-            StartDateUtc = DateTime.UtcNow.AddDays(1),
-            EndDateUtc = DateTime.UtcNow.AddDays(3),
-            Items = new[] { new RentalItemRequest(_productId, 1) },
-            PaymentIntentId = "pi_test_123"
-        };
-        
-        // Act
-        var response = await client.PostAsJsonAsync("/api/rentals", request);
-        
-        // Assert
-        response.Should().HaveStatusCode(HttpStatusCode.OK);
-        var rental = await response.Content.ReadFromJsonAsync<RentalResponse>();
-        rental.Status.Should().Be(RentalStatus.Confirmed);
-        rental.TotalAmount.Should().BeGreaterThan(0);
-    }
-}
-```
+<div align="center">
+  <img src="docs/screenshots/09-ai-assistant-budgets-light.png" alt="Zarządzanie budżetami AI Ziarno i asystent RentSpot" width="100%" />
+</div>
 
 ---
 
-## 📦 Deployment
+### 3.6. Deterministyczna weryfikacja (`Kombajn Gate`) zamiast pozornego „zielonego CI”
 
-### Infrastruktura Azure
+Zamiast kruchych testów z zamockowaną bazą danych `InMemory`, projekt podlega rygorystycznej bramce jakości **`kombajn gate`** (`kombajn.toml`):
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     AZURE CLOUD                              │
-├─────────────────────────────────────────────────────────────┤
-│  Azure App Service (Linux — zunifikowany host .NET 11)       │
-│  (SportRental.Admin + SportRental.Client InteractiveAuto)    │
-│  • Static SSR + InteractiveServer + InteractiveWebAssembly   │
-│  • Wbudowane REST API (/api/*) + SignalR (/hubs/rentals)     │
-├────────────────────────┬────────────────────────────────────┤
-│  Azure Key Vault       │  Azure Blob Storage                │
-│  • Connection Strings  │  • Warianty zdjęć SkiaSharp        │
-│  • Klucze API          │  • Prywatne umowy i faktury PDF    │
-│  • Sekrety JWT / OAuth │  • Logotypy wypożyczalni           │
-├────────────────────────┴────────────────────────────────────┤
-│            Azure Database for PostgreSQL 17+                 │
-└─────────────────────────────────────────────────────────────┘
-```
+- **`1 022` wymagane przypadki testowe:** `782` testy backendowe i integracyjne na prawdziwym **PostgreSQL 17** (w tym wielowątkowe testy wyścigów `40001` na blokadach koszyka, voucherach i numeracji faktur), `140` testów komponentów `bUnit 2.15.2` oraz `100` scenariuszy przeglądarkowych Playwright E2E.
+- **Zero tolerancji na niestabilność:** `retries = 0`. Jakiekolwiek pominięcie testu w locie, retry, błąd w konsoli przeglądarki, nieobsłużony wyjątek serwerowy (`app_error`) lub niesparowana odmowa biznesowa kończy przebieg czerwonym werdyktem.
+- **Niezależne wyrocznie weryfikacyjne:** testy E2E sprawdzają stan tabel bezpośrednio rolą PostgreSQL tylko do odczytu (`<klon>_ro`), weryfikują dostarczone wiadomości MIME (`multipart/alternative`) w lokalnym odbiorniku SMTP oraz wykonują audyty kontrastu i semantyki ARIA (`@axe-core/playwright` WCAG 2.1 AA) w trybie jasnym, ciemnym i na wąskim ekranie `320px`.
 
-### Deploy Commands
-
-```powershell
-# Zunifikowana publikacja Linux x64 (Marketplace + Panel Partnera + REST API w jednym procesie)
-dotnet publish SportRental.Admin/SportRental.Admin.csproj -c Release -r linux-x64 -o ./publish/app
-Compress-Archive -Path ./publish/app/* -DestinationPath ./publish/app.zip -Force
-az webapp deploy `
-    --resource-group <TWOJA_GRUPA_ZASOBOW> `
-    --name <NAZWA_APP_SERVICE> `
-    --src-path ./publish/app.zip `
-    --type zip --clean true
-```
+| Kalendarz `Heron.MudCalendar` + Kanał iCal (`.ics`) | Mapa Wypożyczalni i Widok Mobilny Dark (`390×844`) |
+| :---: | :---: |
+| <img src="docs/screenshots/07-heron-calendar-ical-light.png" alt="Kalendarz rezerwacji i kanał iCal" width="100%" /> | <img src="docs/screenshots/04-map-locations-light.png" alt="Mapa wypożyczalni w Polsce" width="100%" /> |
 
 ---
 
-## 📊 Tech Stack Summary
+## 4. Podsumowanie kompetencji zademonstrowanych w projekcie
 
-### Backend
-- **.NET 11** (`net11.0`, `LangVersion=latest`) — najnowsza platforma uruchomieniowa
-- **Entity Framework Core 10.0.15 + Npgsql 10.0.2** — izolacja wielodostępności fail-closed (`RequireTenant`) i retry transakcji `40001`
-- **ASP.NET Core Identity + JWT Bearer** — uwierzytelnianie hybrydowe Cookie/JWT z ochroną przed nadpisywaniem sesji
-- **Ziarno 0.1.0-eduedu.55 + Kombajn 0.1.0-dev.560** — asystent AI z budżetami PostgreSQL w `Europe/Warsaw`, polską fleksją i deterministyczną bramką jakości
-- **Minimal APIs + SignalR** — endpointy REST i powiadomienia czasu rzeczywistego z weryfikacją tenanta
+Projekt **SportRental (`RentSpot`)** dokumentuje praktyczne doświadczenie na poziomie **Staff / Principal .NET & Cloud Architect**:
 
-### Frontend
-- **Blazor Web App** — Static SSR + `InteractiveServer` (panel partnera) + `InteractiveAuto` (marketplace klienta)
-- **MudBlazor 9.14.0** + `CodeBeam.MudBlazor.Extensions 9.14.0` + `Heron.MudCalendar 4.1.0` + `MudBlazor.Translations 3.7.0` + `MaterialSymbols 1.5.0`
-- **TailwindCSS + RentSpot Design System v2** — Coral `#C83645` + Deep Navy `#1B2350`, pełny WCAG 2.1 AA w trybie jasnym i ciemnym oraz Reflow `320px`
-- **Leaflet.js 1.9.4** — lokalnie wendorowana mapa wypożyczalni (zero zewnętrznych CDN)
-
-### Cloud & DevOps
-- **Azure App Service (Linux)** — zunifikowany hosting aplikacji
-- **Azure Key Vault** — zarządzanie sekretami (`DefaultAzureCredential`)
-- **Azure Blob Storage** — przechowywanie mediów i prywatnych dokumentów PDF
-- **Kombajn Gate** — deterministyczna weryfikacja przed wdrożeniem (`0` skip/retry/flaky/egress)
-
-### Integracje
-- **Stripe 49.0** — Checkout Sessions (`card`, `blik`, `p24` w `PLN`), Stripe Connect Express i kaucje
-- **QuestPDF 2025.7** — umowy najmu, faktury VAT B2B/B2C z zamrożonym snapshotem nabywcy oraz eksport **KSeF FA(3) XML** i CSV
-- **BarcodeLib 3.0 + SkiaSharp 2.88** — etykiety i skaner kodów kreskowych **Code 128** (kody QR wyłączone w UI ze względów bezpieczeństwa)
-- **SMSAPI.pl / SerwerSMS + MailKit SMTP** — powiadomienia z twardą blokadą wysyłki w piaskownicy `IsDemo`
+- **Architektura nowoczesnego `.NET 11` i Blazor Web App:** świadoma konsolidacja `Static SSR`, `InteractiveAuto` i `InteractiveServer` z pełną parzystością DI, lokalnym hostingiem wszystkich zasobów i brakiem długu mikroserwisowego.
+- **Inżynieria współbieżności i baz danych:** transakcje `Serializable` z retry `40001`/`40P01`, atomowe liczniki SQL `ON CONFLICT DO UPDATE`, izolacja wywołań sieciowych od blokad wierszy oraz wielodostępność *fail-closed*.
+- **Polski FinTech i zgodność regulacyjna:** Stripe Checkout (`card`, `BLIK`, `Przelewy24`), Stripe Connect Express, niezmienne snapshoty podatkowe VAT, ustrukturyzowany eksport **KSeF FA(3) XML** oraz pełna obsługa RODO.
+- **Bezpieczeństwo aplikacyjne w praktyce (OWASP ASVS L2):** zarządzanie sekretami w Azure Key Vault (`Managed Identity`), kryptograficzne tokeny `DataProtection`, nagłówki proxy `ForwardedHeaders`, warstwowe limity zapytań i automatyczne testy higieny publicznego repozytorium.
+- **Produkcyjna inżynieria AI:** deterministyczne bariery bezpieczeństwa dla narzędzi LLM, ochrona `UntrustedData`, budżety kosztów w PostgreSQL i pełna obserwowalność.
 
 ---
 
-## 🎨 Zaawansowane Komponenty UI
+## Kontakt i licencja
 
-### Skaner i Generator Etykiet Kodów Kreskowych (Code 128)
-
-Ze względów bezpieczeństwa (ochrona przed złośliwymi URL-ami w kodach QR) w interfejsie użytkownika i na wydrukach stosowane są wyłącznie jednowymiarowe kody kreskowe **Code 128** (`BarcodeGenerator` + `BarcodeScanner`):
-- Skanowanie z kamery urządzenia lub ręczne wprowadzenie kodu przy wydaniu, zwrocie i trybie serwisowym sprzętu (`/admin/barcode-scanner`).
-- Generator arkuszy PDF A4 z etykietami Code 128 w trzech rozmiarach (`Małe` 45/str., `Średnie` 15/str., `Duże` 8/str.) z wyszukiwarką po nazwie i SKU.
-
-### Interaktywna Mapa Lokalizacji (Leaflet)
-
-Mapa wypożyczalni z filtrowaniem po odległości:
-
-```razor
-@page "/map"
-<MudContainer>
-    <!-- Kontrolki lokalizacji -->
-    <MudSelect T="int" @bind-Value="selectedRadius" Label="Promień wyszukiwania">
-        <MudSelectItem Value="0">Pokaż wszystkie</MudSelectItem>
-        <MudSelectItem Value="5">Do 5 km</MudSelectItem>
-        <MudSelectItem Value="10">Do 10 km</MudSelectItem>
-        <MudSelectItem Value="25">Do 25 km</MudSelectItem>
-    </MudSelect>
-    
-    <MudButton OnClick="RequestGeolocation" StartIcon="@Icons.Material.Filled.GpsFixed">
-        Użyj mojej lokalizacji
-    </MudButton>
-    
-    <!-- Mapa Leaflet -->
-    <div id="map-container"></div>
-    
-    <!-- Lista wypożyczalni z odległością -->
-    @foreach (var location in filteredLocations)
-    {
-        <LocationCard Location="location" Distance="@CalculateDistance(location)" />
-    }
-</MudContainer>
-```
-
-**Funkcje mapy:**
-- Geolokalizacja użytkownika (GPS)
-- Kliknięcie na mapie ustawia lokalizację
-- Filtrowanie po promieniu (5-100 km)
-- Markery z popup (dane kontaktowe, godziny otwarcia)
-- Obliczanie odległości (Haversine formula)
-
----
-
-## 🔄 Real-Time Updates (SignalR)
-
-### Architektura Powiadomień
-
-System używa SignalR do real-time aktualizacji statusów wypożyczeń:
-
-```csharp
-public class RentalNotificationHub : Hub
-{
-    // Klienci dołączają do grupy swojego tenanta
-    public async Task JoinTenantGroup(string tenantId)
-    {
-        await Groups.AddToGroupAsync(Context.ConnectionId, $"tenant_{tenantId}");
-    }
-}
-
-// DTO dla eventów
-public record RentalStatusChangedEvent(
-    Guid RentalId,
-    string NewStatus,
-    bool IsSmsConfirmed,
-    bool IsSmsConfirmationSent,
-    DateTime ChangedAtUtc
-);
-```
-
-**Scenariusze użycia:**
-- Klient potwierdza wynajem SMS-em → panel admina aktualizuje się automatycznie
-- Admin zmienia status → klient widzi zmianę bez odświeżania
-- Nowe wypożyczenie online → notyfikacja w dashboardzie
-
----
-
-## 🛒 Smart Cart z Reservation Holds
-
-### Zaawansowany System Koszyka
-
-Koszyk z automatycznym zarządzaniem rezerwacjami (holds):
-
-```csharp
-public class CartService : ICartService
-{
-    private const string CART_KEY = "sport-rental-cart";
-    
-    public async Task AddToCartAsync(ProductDto product, int quantity, 
-        DateTime? startDate, DateTime? endDate)
-    {
-        _cart.AddItem(product, quantity, startDate, endDate);
-        await SaveCartToStorageAsync();
-        
-        // Automatyczne tworzenie holda gdy są daty
-        if (startDate.HasValue && endDate.HasValue)
-        {
-            _ = EnsureHoldsAsync();  // Fire-and-forget
-        }
-    }
-    
-    public async Task RefreshHoldsIfNeededAsync(TimeSpan? beforeExpiry = null)
-    {
-        var threshold = beforeExpiry ?? TimeSpan.FromMinutes(2);
-        
-        foreach (var item in _cart.Items)
-        {
-            if (item.HoldExpiresAtUtc - DateTime.UtcNow <= threshold)
-            {
-                // Odnów hold przed wygaśnięciem
-                var newHold = await _apiService.CreateHoldAsync(...);
-                await _apiService.DeleteHoldAsync(item.HoldId.Value);
-                item.HoldId = newHold.Id;
-            }
-        }
-    }
-}
-```
-
-**Mechanizmy koszyka:**
-- **Persystencja** - localStorage w przeglądarce
-- **Holds** - tymczasowe rezerwacje (TTL 10 min)
-- **Auto-refresh** - odnawianie holdów przed wygaśnięciem
-- **Walidacja** - sprawdzanie dostępności przed checkout
-- **Cleanup** - zwalnianie holdów przy usuwaniu z koszyka
-
----
-
-## 📱 SMS Confirmation Flow
-
-### Dwuetapowe Potwierdzenie Wypożyczenia
-
-System potwierdzania wypożyczeń przez SMS:
-
-```csharp
-public class SmsConfirmationService : ISmsConfirmationService
-{
-    // Słowa kluczowe akceptowane jako potwierdzenie
-    private static readonly string[] ConfirmationKeywords = 
-        { "TAK", "YES", "OK", "POTWIERDZAM", "1" };
-    
-    public async Task<string> GenerateConfirmationCodeAsync(Guid rentalId)
-    {
-        var code = Random.Shared.Next(100000, 999999).ToString();
-        
-        var confirmation = new SmsConfirmation
-        {
-            RentalId = rentalId,
-            Code = code,
-            PhoneNumber = rental.Customer.PhoneNumber,
-            ExpiresAt = DateTime.UtcNow.AddHours(24)
-        };
-        
-        await context.SmsConfirmations.Add(confirmation);
-        return code;
-    }
-    
-    public async Task<bool> ProcessIncomingSmsAsync(string phoneNumber, string message)
-    {
-        // Rozpoznaj odpowiedź klienta
-        var normalized = message.Trim().ToUpperInvariant();
-        
-        if (ConfirmationKeywords.Any(k => normalized.Contains(k)))
-        {
-            // Potwierdź wynajem
-            rental.IsSmsConfirmed = true;
-            rental.Status = RentalStatus.Confirmed;
-            
-            // Powiadom panel admina przez SignalR
-            await _notificationService.NotifyRentalStatusChangedAsync(...);
-        }
-    }
-}
-```
-
-**Flow SMS:**
-1. Klient składa zamówienie online
-2. System wysyła SMS: *"Wypożyczenie #ABC123. Odpowiedz TAK aby potwierdzić."*
-3. Klient odpowiada "TAK"
-4. Webhook SMSAPI.pl → `ProcessIncomingSmsAsync`
-5. Status zmienia się na `Confirmed`
-6. Panel admina aktualizuje się przez SignalR
-7. Generowana jest umowa PDF
-
----
-
-## 🔗 Short Links dla Umów
-
-### Przyjazne URL-e do Umów Wypożyczenia
-
-System skróconych linków do podglądu umów:
-
-```csharp
-// GET /c/{shortId} - np. /c/ABC12345
-app.MapGet("/c/{shortId}", async (string shortId, IDbContextFactory<ApplicationDbContext> dbFactory) =>
-{
-    await using var db = await dbFactory.CreateDbContextAsync();
-    
-    // Wyszukaj po pierwszych 8 znakach GUID
-    var rental = await db.Rentals
-        .IgnoreQueryFilters()  // Bez filtra tenanta - publiczny dostęp
-        .Where(r => r.Id.ToString().StartsWith(shortId.ToLower()))
-        .FirstOrDefaultAsync();
-    
-    if (rental?.ContractUrl != null)
-    {
-        return Results.Redirect(rental.ContractUrl);  // PDF w Azure Blob
-    }
-    
-    // Fallback: generuj stronę HTML z podstawowymi danymi
-    return Results.Content(GenerateContractHtmlPage(rental), "text/html");
-});
-```
-
-**Zastosowania:**
-- SMS do klienta: *"Twoja umowa: sportrental.pl/c/ABC12345"*
-- Kod kreskowy Code 128 na wydrukowanej umowie
-- Łatwe udostępnianie linku
-
----
-
-## 📊 Admin Dashboard
-
-### Widżety Dashboardu
-
-Interaktywny dashboard z kluczowymi metrykami:
-
-```razor
-<MudGrid>
-    <!-- Karty statystyk -->
-    <MudItem xs="12" sm="6" md="3">
-        <StatCard Title="Dziś do wydania" Value="@todayIssues" 
-                  Icon="@Icons.Material.Filled.PlayArrow" Color="Color.Primary" />
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-        <StatCard Title="Dziś do zwrotu" Value="@todayReturns" 
-                  Icon="@Icons.Material.Filled.AssignmentReturn" Color="Color.Warning" />
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-        <StatCard Title="Aktywne wynajmy" Value="@activeRentals" 
-                  Icon="@Icons.Material.Filled.TrendingUp" Color="Color.Success" />
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-        <StatCard Title="Klientów" Value="@customersCount" 
-                  Icon="@Icons.Material.Filled.People" Color="Color.Info" />
-    </MudItem>
-    
-    <!-- Szybkie akcje -->
-    <MudItem xs="12" lg="4">
-        <QuickActionsCard>
-            <MudButton Href="/admin/rentals">Utwórz wynajem</MudButton>
-            <MudButton Href="/admin/products">Zarządzaj produktami</MudButton>
-            <MudButton Href="/admin/schedule">Kalendarz</MudButton>
-        </QuickActionsCard>
-    </MudItem>
-    
-    <!-- Ostatnie wydarzenia -->
-    <MudItem xs="12" lg="8">
-        <RecentActivityFeed Activities="@recentActivities" />
-    </MudItem>
-</MudGrid>
-```
-
----
-
-## 🔍 Zaawansowane Filtrowanie Produktów
-
-### API z Wieloma Parametrami Filtrowania
-
-Endpoint produktów z rozbudowanym filtrowaniem:
-
-```csharp
-app.MapGet("/api/products", async (
-    int? page, int? pageSize,
-    string? search,           // Wyszukiwanie tekstowe
-    string? category,         // Filtr kategorii
-    string? city,             // Filtr miasta
-    string? voivodeship,      // Filtr województwa
-    string? tenant,           // Filtr wypożyczalni
-    decimal? minPrice,        // Cena minimalna
-    decimal? maxPrice,        // Cena maksymalna
-    bool? available,          // Tylko dostępne
-    string? sort,             // Sortowanie
-    double? userLat,          // Lokalizacja użytkownika (dla sortowania)
-    double? userLon) =>
-{
-    var query = db.Products
-        .Join(db.Tenants, ...)
-        .GroupJoin(db.CompanyInfos, ...);  // Dane firmy dla lokalizacji
-    
-    // Dynamiczne budowanie zapytania
-    if (!string.IsNullOrWhiteSpace(search))
-        query = query.Where(p => p.Name.Contains(search) || p.Description.Contains(search));
-    
-    if (!string.IsNullOrWhiteSpace(category))
-        query = query.Where(p => p.Category == category);
-    
-    // Sortowanie po odległości gdy mamy lokalizację użytkownika
-    if (userLat.HasValue && userLon.HasValue)
-        query = query.OrderBy(p => CalculateDistance(userLat, userLon, p.Lat, p.Lon));
-    
-    return await query.ToListAsync();
-});
-```
-
-**Obsługiwane filtry:**
-- **Tekstowe** - nazwa, opis
-- **Kategoryczne** - kategoria, miasto, województwo, wypożyczalnia
-- **Numeryczne** - zakres cen
-- **Geograficzne** - sortowanie po odległości od użytkownika
-- **Paginacja** - page, pageSize
-
----
-
-## 🚀 Wnioski
-
-### Osiągnięcia Projektu
-
-1. **Kompletne rozwiązanie SaaS** - od frontendu po deployment
-2. **Skalowalna architektura** - multi-tenant, przygotowana na microservices
-3. **Enterprise-grade security** - Azure Key Vault, zero secrets w kodzie
-4. **Production-ready** - 1017 wymaganych testów automatycznych w bramce Kombajn, pełna dokumentacja
-5. **Modern tech stack** - .NET 11, Blazor Web App (`InteractiveAuto`), MudBlazor 9.14 + CodeBeam + Heron, Ziarno .55, TailwindCSS
-
-### Umiejętności Zademonstrowane
-
-- **Projektowanie architektury** - multi-tenant, clean architecture
-- **Full-stack development** - backend + frontend + database
-- **Integracje zewnętrzne** - Stripe, Azure services, SMS gateways
-- **DevOps** - Azure deployment, configuration management
-- **Testowanie** - unit, integration, E2E tests
-- **UI/UX** - responsive design, mobile-first approach
-
----
-
-## 📞 Kontakt
-
-**Damian Tarnowski**  
-📧 hdtdtr@gmail.com  
-💼 [GitHub](https://github.com/DamianTarnowski)
-
----
-
-*Projekt rozwijany od 2024 roku. Ostatnia aktualizacja: 2026*
+- **Autor:** [**Damian Tarnowski (`@DamianTarnowski`)**](https://github.com/DamianTarnowski)
+- **Dokumentacja szczegółowa:** [`README.md`](README.md) · [`docs/SHOWCASE.md`](docs/SHOWCASE.md) · [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE.md) · [`doc/API_DOCUMENTATION.md`](doc/API_DOCUMENTATION.md) · [`SECURITY.md`](SECURITY.md)
+- **Licencja:** Oprogramowanie własnościowe (*Proprietary* — [`LICENSE`](LICENSE) / [`COMMERCIAL_LICENSE.md`](COMMERCIAL_LICENSE.md)), udostępnione publicznie do przeglądu architektonicznego i oceny inżynierskiej. W sprawie licencji wdrożeniowych lub współpracy zapraszam do kontaktu przez profil GitHub: [**github.com/DamianTarnowski**](https://github.com/DamianTarnowski).

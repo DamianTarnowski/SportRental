@@ -61,8 +61,7 @@ tenants (rental shops); each tenant is isolated via EF Core global query filters
 - **`SportRental.Shared`** = shared DTOs, contracts, legal metadata, and reusable Razor components.
 - **`_DEPRECATED_SportRental.Api/`** is legacy/gitignored; retired `SportRental.Api`, `MediaStorage`, and `Backend`
   projects were removed from the solution and workspace (files go straight to Azure Blob or local storage).
-- Loose folders `SportRental.DbTool/`, `DbQuery/`, `TempHasher/`, `SportRental.E2ETests/`, and `Sport Rental old project/`
-  are **not** in the sln — utilities/legacy, don't build them as part of the solution.
+- `SportRental.DbTool/` is a standalone CLI DB inspector outside the `.sln`; all E2E tests live in `tests/e2e` (TypeScript Playwright). Any local gitignored scratch folders (`DbQuery/`, `TempHasher/`, `Sport Rental old project/`) are not part of the solution.
 
 ## Build · run · test
 ```bash
@@ -71,8 +70,8 @@ dotnet run --project SportRental.Admin --urls http://localhost:5001  # unified B
 dotnet test SportRental.Client.Tests                                 # Client bUnit & contract tests
 dotnet test SportRental.Admin.Tests                                  # Admin/API/Postgres/Ziarno/Kombajn xUnit tests
 ```
-- The 2 in-sln xUnit projects total **917+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
-  and the Kombajn quality gate enforces **1017 required cases** (`140` Client + `777` Admin/Postgres + `100`
+- The 2 in-sln xUnit projects total **922+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
+  and the Kombajn quality gate enforces **1022 required cases** (`140` Client + `782` Admin/Postgres + `100`
   Playwright E2E + `@axe-core/playwright` WCAG AA in `tests/e2e`, defined in `kombajn.toml`).
 - **Environment for tests/dev (never hardcode these):**
   - `SR_TEST_DB` — connection string for live-DB integration tests (PostgreSQL).

@@ -39,7 +39,7 @@ public class RentalContractEmailIntegrationTests : IAsyncLifetime
         ?? "Host=localhost;Port=5432;Database=sr_test;Username=postgres;Password=postgres;SSL Mode=Disable";
     
     // Email testowy - zmień na swój email żeby otrzymać test
-    private const string TestRecipientEmail = "sportrental.kontakt@gmail.com";
+    private static readonly string TestRecipientEmail = System.Environment.GetEnvironmentVariable("SR_TEST_EMAIL_RECIPIENT") ?? "smtp-live-test@example.test";
 
     public RentalContractEmailIntegrationTests(ITestOutputHelper output)
     {

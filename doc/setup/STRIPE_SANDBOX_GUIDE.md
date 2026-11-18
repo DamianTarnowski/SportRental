@@ -10,8 +10,8 @@ Nigdy nie umieszczaj kluczy w plikach commitowanych do repozytorium:
 
 ```powershell
 cd SportRental.Admin
-dotnet user-secrets set "Stripe:SecretKey" "sk_test_<TWOJ_KLUCZ_TESTOWY>"
-dotnet user-secrets set "Stripe:PublishableKey" "pk_test_<TWOJ_KLUCZ_PUBLICZNY>"
+dotnet user-secrets set "Stripe:SecretKey" "<STRIPE_TEST_SECRET_KEY>"
+dotnet user-secrets set "Stripe:PublishableKey" "<STRIPE_TEST_PUBLISHABLE_KEY>"
 ```
 
 ### 2. Uruchom aplikację i przekierowanie webhooków
@@ -24,10 +24,10 @@ dotnet run --project SportRental.Admin --urls "http://localhost:5001"
 stripe listen --forward-to http://localhost:5001/api/payments/webhook
 ```
 
-Skopiuj wyświetlony przez `stripe listen` sekret podpisu (`whsec_...`), zapisz go w `user-secrets` i zrestartuj `SportRental.Admin`:
+Skopiuj wyświetlony przez `stripe listen` sekret podpisu webhooka, zapisz go w `user-secrets` i zrestartuj `SportRental.Admin`:
 
 ```powershell
-dotnet user-secrets set "Stripe:WebhookSecret" "whsec_<SEKRET_ZE_STRIPE_CLI>" --project SportRental.Admin
+dotnet user-secrets set "Stripe:WebhookSecret" "<STRIPE_WEBHOOK_SECRET>" --project SportRental.Admin
 ```
 
 > [!IMPORTANT]

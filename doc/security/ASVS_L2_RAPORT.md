@@ -89,9 +89,9 @@ Wrażliwe dane uwierzytelniające są przechowywane w plaintext w plikach konfig
 
 Każdy z dostępem do repozytorium może użyć tych kluczy:
 ```bash
-# Przykład użycia Stripe key
+# Przykład użycia ujawnionego klucza Stripe
 curl https://api.stripe.com/v1/charges \
-  -u sk_test_51SEAHm1gNFkk1Nsc...: \
+  -u <REDACTED_STRIPE_KEY>: \
   -d amount=2000 -d currency=pln
 ```
 
@@ -118,7 +118,7 @@ var stripeKey = builder.Configuration["Stripe:SecretKey"];
 ```json
 {
   "KeyVault": {
-    "Url": "https://vault2127.vault.azure.net/"
+    "Url": "https://<KEY_VAULT_NAME>.vault.azure.net/"
   },
   "Stripe": {
     "Currency": "pln"
