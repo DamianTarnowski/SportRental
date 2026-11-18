@@ -4,18 +4,18 @@
     <_ZiarnoFeedRoot>$(MSBuildThisFileDirectory)</_ZiarnoFeedRoot>
   </PropertyGroup>
   <ItemGroup>
-    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.0.1.0-eduedu.54.nupkg" ExpectedHash="2C32FD8C5A8A1BB637E27B829E7649E97E65FDB049510E9941A66EE2C11AFAF4" />
-    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Anthropic.0.1.0-eduedu.54.nupkg" ExpectedHash="71AC156B32E9430F71B07634691DD016BAE4517D1375F84E3D1D6ABC81B05B2C" />
-    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Blazor.0.1.0-eduedu.54.nupkg" ExpectedHash="8BCE8D40CC977BC48A7279F8951FB3B19DBEAD3B8A4765D84F716DD8868D08EF" />
-    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Blazor.Server.0.1.0-eduedu.54.nupkg" ExpectedHash="3297B7E0BF6922042187FC4AC83BE834F12BE747331AE875C0CC4B8564E05335" />
-    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Decisions.0.1.0-eduedu.54.nupkg" ExpectedHash="CFE8AFBD7B733ECD67ECDC89ED86B2E643C7C9BE02A0097BE3AD850BEFF15861" />
-    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Generators.0.1.0-eduedu.54.nupkg" ExpectedHash="E0CC213833EFFE4BC7D188D4764CE92452FD6ADB050187C00696EB9745C2A945" />
-    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Google.0.1.0-eduedu.54.nupkg" ExpectedHash="0D995D515577E6F1D23E282998147A2957BE35DAB60A2FC690E86C673FD24B32" />
-    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.OpenAI.0.1.0-eduedu.54.nupkg" ExpectedHash="BD95DA13C8B73B9B51229367B15B54B79970DEDCFCC3F2FA29CD4F95137F37E1" />
-    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Realtime.AspNetCore.0.1.0-eduedu.54.nupkg" ExpectedHash="3C0C28E0E9D207E36EDDE94D69E2C6B9066C5A3A7D2A9605F7972FCAA056CC6B" />
-    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Testing.0.1.0-eduedu.54.nupkg" ExpectedHash="0A1108E2C29DDEE406E4C2E335ED7B0E0F856A91EC488A60E84DBA2A35FBAE47" />
-    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Tokenizers.0.1.0-eduedu.54.nupkg" ExpectedHash="874B4E42F28D6DC77DC7C961411B288BCFF8095E918E568B7DEA50E8EA636302" />
-    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Usage.PostgreSql.0.1.0-eduedu.54.nupkg" ExpectedHash="BCF8355B865C9E88EA0887FAEF7343E98744491F18CBAF4CF00F0D5231CCB2CE" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.0.1.0-eduedu.55.nupkg" ExpectedHash="02F56BEEB22BDC7E7CE33152675ECF440CEE8C5BBFC081C12F0E54F8C72D45A1" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Anthropic.0.1.0-eduedu.55.nupkg" ExpectedHash="2D9EEF072E13BF372913CC3312D109AAB8AB46FD751198E51E752EA6504FEB60" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Blazor.0.1.0-eduedu.55.nupkg" ExpectedHash="EDC9C552A6B068E2F1A035617B9EF959F23C0FE6B156E3F8A57E268017DA4703" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Blazor.Server.0.1.0-eduedu.55.nupkg" ExpectedHash="70E51ED821798F973F17ACA7112A2742C3E630F35B76E6799D59F737A95DB60F" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Decisions.0.1.0-eduedu.55.nupkg" ExpectedHash="092CEC3FA8B50D16AA6A90A7F8D7D2E7254C1571A8B909B86A5211A56E2174C6" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Generators.0.1.0-eduedu.55.nupkg" ExpectedHash="64645122F2525F3F127B770BA0BDF00E5EC63C422D3E41ED097F84E70EA58542" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Google.0.1.0-eduedu.55.nupkg" ExpectedHash="78F27E9D0EDFC171C1B28719740C79564476136274DDA434517837BE856D2576" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.OpenAI.0.1.0-eduedu.55.nupkg" ExpectedHash="2AFAB06E4850B8BA6C8B15AA0EA9697AAFA61F33EA2513D77398250A6590A0EB" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Realtime.AspNetCore.0.1.0-eduedu.55.nupkg" ExpectedHash="393638B2AD32C4AD0AF31F9837C199714CA580F820BA8419E6541E49A6705026" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Testing.0.1.0-eduedu.55.nupkg" ExpectedHash="7F50C59C6D821010E3B443BAD1E0B81332CDA384CC47B11112C1161275951D15" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Tokenizers.0.1.0-eduedu.55.nupkg" ExpectedHash="FA9ABDA89170C0D2CDCDBAAF9F731A1D36D4E4DC9EE9B568635F8EB8D41AFCFE" />
+    <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Usage.PostgreSql.0.1.0-eduedu.55.nupkg" ExpectedHash="5380D4FAF91AB1FDED0D5FB9353316928C7DA2C9FCF68854DEF520E3855A83B5" />
   </ItemGroup>
   <Target Name="VerifyPinnedZiarnoPackages" BeforeTargets="Restore;PrepareForBuild">
     <ItemGroup>

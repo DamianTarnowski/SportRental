@@ -141,7 +141,7 @@ flowchart TB
 
 | Module | Description | Tech Stack | Status |
 |--------|-------------|------------|--------|
-| **🎨 SportRental.Admin** | Unified Blazor Web App host (Static SSR + InteractiveServer Admin + InteractiveAuto Client + REST API) | .NET 11, Blazor Web App, MudBlazor 9.14, Ziarno .54, Kombajn .560 | ✅ Production |
+| **🎨 SportRental.Admin** | Unified Blazor Web App host (Static SSR + InteractiveServer Admin + InteractiveAuto Client + REST API) | .NET 11, Blazor Web App, MudBlazor 9.14, Ziarno .55, Kombajn .560 | ✅ Production |
 | **📡 SportRental.Api** | Empty placeholder folder (no code); former standalone API preserved in `_DEPRECATED_SportRental.Api`, excluded from build | — | ⏸️ Disabled |
 | **💻 SportRental.Client** | Public marketplace pages & components (`InteractiveAuto`) | Blazor Auto (Server + WASM), MudBlazor 9.14, TailwindCSS | ✅ Production |
 | **📸 Media Storage** | Bezpośredni zapis do Azure Blob Storage / lokalnego magazynu `App_Data` + warianty SkiaSharp | Azure.Storage.Blobs 12.25, SkiaSharp 2.88.9 | ✅ Production |
@@ -226,7 +226,7 @@ dotnet run --project SportRental.Admin --urls "http://localhost:5001"
 dotnet test SportRentalHybrid.sln
 
 # Results:
-# ✅ SportRental.Admin.Tests:        770 required cases (unit, bUnit, real PostgreSQL 17, Ziarno .54, Kombajn .560)
+# ✅ SportRental.Admin.Tests:        770 required cases (unit, bUnit, real PostgreSQL 17, Ziarno .55, Kombajn .560)
 # ✅ SportRental.Client.Tests:        140 required cases (bUnit & UI contract tests)
 # ✅ tests/e2e (Playwright + axe-core): 100 Desktop + Mobile + 320px Reflow E2E & WCAG 2.1 AA specs
 ```

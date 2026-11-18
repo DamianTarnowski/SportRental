@@ -474,7 +474,7 @@ public sealed class DesignSystemRegressionTests
         packagesProps.Should().Contain("Include=\"Heron.MudCalendar\" Version=\"4.1.0\"");
         packagesProps.Should().Contain("Include=\"MudBlazor.Translations\" Version=\"3.7.0\"");
         packagesProps.Should().Contain("Include=\"MudBlazor.FontIcons.MaterialSymbols\" Version=\"1.5.0\"");
-        packagesProps.Should().Contain("Include=\"Ziarno\" Version=\"0.1.0-eduedu.54\"");
+        packagesProps.Should().Contain("Include=\"Ziarno\" Version=\"0.1.0-eduedu.55\"");
 
         var appRazor = File.ReadAllText(Path.Combine(repoRoot, "SportRental.Admin", "Components", "App.razor"));
         appRazor.Should().Contain("_content/MudBlazor.FontIcons.MaterialSymbols/css/font.min.css");
