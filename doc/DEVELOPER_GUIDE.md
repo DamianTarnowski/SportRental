@@ -88,7 +88,7 @@ dotnet ef migrations list \
 ## Zasoby statyczne i CSS
 
 - Biblioteki zewnętrzne (`leaflet@1.9.4`, `croppie@2.6.5`), ekosystem **MudBlazor 9.14** (`MudBlazor.FontIcons.MaterialSymbols`, `CodeBeam.MudBlazor.Extensions`, `Heron.MudCalendar`, `MudBlazor.Translations`) oraz fonty (`Outfit`, `Inter`, `IBM Plex Mono`) są serwowane lokalnie — aplikacja nie wykonuje żadnych połączeń do zewnętrznych serwerów CDN ani Google Fonts.
-- Pakiety **Ziarno `0.1.0-eduedu.54`** (12-pakietowe domknięcie w `ziarno-packages/`) są weryfikowane skrótami SHA-256 w `nuget/pakiety.props` przed każdym `restore`/`build`; przy podbijaniu wydania używaj `tools/dostarcz-paczki.ps1`.
+- Pakiety **Ziarno `0.1.0-eduedu.55`** (12-pakietowe domknięcie w `ziarno-packages/`) są weryfikowane skrótami SHA-256 w `nuget/pakiety.props` przed każdym `restore`/`build`; przy podbijaniu wydania używaj `tools/dostarcz-paczki.ps1`.
 - Po zmianie klas narzędziowych TailwindCSS w `SportRental.Client`:
   ```bash
   cd SportRental.Client
