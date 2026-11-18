@@ -1,6 +1,6 @@
 # Architektura systemu SportRental (RentSpot)
 
-Wielotenantowa platforma SaaS dla wypożyczalni sprzętu sportowego i rekreacyjnego na rynku polskim. Jedno wdrożenie obsługuje wiele wypożyczalni (`Tenant`), z twardą izolacją danych w bazie PostgreSQL i spójnym systemem projektowym **RentSpot Design System v2** (Coral `#C83645` + Deep Navy `#1B2350`, pełna dostępność WCAG 2.1 AA w trybie jasnym i ciemnym).
+Wielotenantowa platforma SaaS dla wypożyczalni sprzętu sportowego i rekreacyjnego na rynku polskim. Jedno wdrożenie obsługuje wiele wypożyczalni (`Tenant`), z twardą izolacją danych w bazie PostgreSQL i spójnym systemem projektowym **RentSpot Design System v2** (Coral `#C83645` + Deep Navy `#1B2350`, pełna dostępność WCAG 2.1 AA w trybie jasnym i ciemnym). Formalne zapisy kluczowych decyzji projektowych znajdują się w katalogu [**Architecture Decision Records (`doc/adr/`)**](adr/README.md).
 
 ---
 

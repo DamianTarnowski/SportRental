@@ -122,8 +122,9 @@ dotnet test SportRental.Admin.Tests                                  # Admin/API
   before restore/build (`VerifyPinnedZiarnoPackages`).
 
 ## Where to look next
-`README.md` (overview) · `doc/ARCHITECTURE.md` · `doc/DEVELOPER_GUIDE.md` · `doc/API_DOCUMENTATION.md` ·
-`doc/TESTING_GUIDE.md` · `doc/FEEDBACK_ZIARNO_KOMBAJN_2026-11-17.md` · `CASE_STUDY.md` · `doc/setup/*` (Key Vault, Blob, SMTP, Stripe, Custom Domain).
+`README.md` (overview) · `CASE_STUDY.md` · `doc/adr/README.md` · `docs/SHOWCASE.md` · `doc/ARCHITECTURE.md` ·
+`doc/DEVELOPER_GUIDE.md` · `doc/API_DOCUMENTATION.md` · `doc/TESTING_GUIDE.md` ·
+`doc/FEEDBACK_ZIARNO_KOMBAJN_2026-11-17.md` · `SECURITY.md` · `doc/setup/*` (Key Vault, Blob, SMTP, Stripe, Custom Domain).
 
 ## Kombajn: E2E tests & release gate
 

@@ -222,5 +222,5 @@ Projekt **SportRental (`RentSpot`)** dokumentuje praktyczne doświadczenie na po
 ## Kontakt i licencja
 
 - **Autor:** [**Damian Tarnowski (`@DamianTarnowski`)**](https://github.com/DamianTarnowski)
-- **Dokumentacja szczegółowa:** [`README.md`](README.md) · [`docs/SHOWCASE.md`](docs/SHOWCASE.md) · [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE.md) · [`doc/API_DOCUMENTATION.md`](doc/API_DOCUMENTATION.md) · [`SECURITY.md`](SECURITY.md)
+- **Dokumentacja szczegółowa:** [`README.md`](README.md) · [`doc/adr/README.md`](doc/adr/README.md) · [`docs/SHOWCASE.md`](docs/SHOWCASE.md) · [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE.md) · [`doc/API_DOCUMENTATION.md`](doc/API_DOCUMENTATION.md) · [`SECURITY.md`](SECURITY.md)
 - **Licencja:** Oprogramowanie własnościowe (*Proprietary* — [`LICENSE`](LICENSE) / [`COMMERCIAL_LICENSE.md`](COMMERCIAL_LICENSE.md)), udostępnione publicznie do przeglądu architektonicznego i oceny inżynierskiej. W sprawie licencji wdrożeniowych lub współpracy zapraszam do kontaktu przez profil GitHub: [**github.com/DamianTarnowski**](https://github.com/DamianTarnowski).
