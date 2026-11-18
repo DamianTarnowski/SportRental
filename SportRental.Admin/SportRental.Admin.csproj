@@ -80,8 +80,8 @@
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
       <CopyToPublishDirectory>Never</CopyToPublishDirectory>
     </None>
-    <Content Remove="publish\**\*;publish-swa\**\*;admin.zip;sradmin.zip;build.log" />
-    <None Remove="publish\**\*;publish-swa\**\*;admin.zip;sradmin.zip;build.log" />
+    <Content Remove="publish\**\*;publish-swa\**\*;*.zip;build.log" />
+    <None Remove="publish\**\*;publish-swa\**\*;*.zip;build.log" />
   </ItemGroup>
 
   <Target Name="ValidatePublishedArtifactSafety" AfterTargets="Publish" Condition=" '$(PublishDir)' != '' ">
