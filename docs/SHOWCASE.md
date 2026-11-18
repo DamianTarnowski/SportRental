@@ -2,7 +2,7 @@
 
 ## Elevator Pitch
 
-**SportRental (`RentSpot`)** is a production-grade, multi-tenant B2B2C SaaS platform built on **`.NET 11`** for sport-equipment rental businesses (ski, snowboard, bikes, SUP, kitesurfing, kayaks). A single unified **Blazor Web App** process (`Static SSR` + `InteractiveAuto` + `InteractiveServer` + Minimal APIs + SignalR) powers both a nationwide consumer marketplace and a full back-office operations suite — featuring fail-closed PostgreSQL 17 multi-tenancy, lock-free **Stripe Checkout & Connect** (`card`, **BLIK**, **Przelewy24**), Polish **KSeF FA(3) XML** & VAT invoicing, signed revocable **iCal (`.ics`)** feeds, and an auditable **Ziarno AI** operations copilot, all guarded by **1,022 deterministic tests** in the **Kombajn** release gate.
+**SportRental (`RentSpot`)** is a production-grade, multi-tenant B2B2C SaaS platform built on **`.NET 11`** for sport-equipment rental businesses (ski, snowboard, bikes, SUP, kitesurfing, kayaks). A single unified **Blazor Web App** process (`Static SSR` + `InteractiveAuto` + `InteractiveServer` + Minimal APIs + SignalR) powers both a nationwide consumer marketplace and a full back-office operations suite — featuring fail-closed PostgreSQL 17 multi-tenancy, lock-free **Stripe Checkout & Connect** (`card`, **BLIK**, **Przelewy24**), Polish **KSeF FA(3) XML** & VAT invoicing, signed revocable **iCal (`.ics`)** feeds, and an auditable **Ziarno AI** operations copilot, all guarded by **1,024 deterministic tests** in the **Kombajn** release gate.
 
 ---
 
@@ -59,13 +59,13 @@ Per-tenant write-action policy (`AiWriteMode.Suggest` with server-side SHA-256 p
 
 | Domain Area | Production Implementation | Engineering Highlights |
 |---|---|---|
-| **Multi-Tenancy** | `ApplicationDbContext.RequireTenant` across `28` tenant entities | Fail-closed (`UnauthorizedAccessException` on empty tenant), `0` EF Core `10622` warnings, isolated `/Account/Demo` sandboxes |
+| **Multi-Tenancy** | `ApplicationDbContext.RequireTenant` + `37` global query filters | `RequireTenant` fails closed (`UnauthorizedAccessException` on empty tenant), `0` EF Core `10622` warnings, isolated `/Account/Demo` sandboxes |
 | **Inventory & Concurrency** | `ReservationHold` TTL + `RentalLifecycleService` + `PriceRule` | PostgreSQL `IsolationLevel.Serializable` with jittered `40001`/`40P01` retries (`PostgresSerializationRetry`) |
-| **Payments & Connect** | `Stripe.net 49.0.0` (`card`, `blik`, `p24` in `PLN`) + Connect Express | External HTTP calls strictly outside DB transactions; `2025-09-30.clover` HMAC + `System.Text.Json` webhook; async P24 handling |
-| **Tax, Legal & KSeF** | QuestPDF contracts & B2B/B2C VAT invoices + `KsefInvoiceExportService` | Atomic `ON CONFLICT DO UPDATE` invoice counters, frozen buyer snapshots, NIP checksum validator, KSeF FA(3) XML (`1-0E`) |
+| **Payments & Connect** | `Stripe.net 49.0.0` (`card`, `blik`, `p24` in `PLN`) + Connect Express | External HTTP calls execute outside DB transactions; `Stripe-Signature` HMAC + `System.Text.Json` webhook; async P24 handling |
+| **Tax, Legal & KSeF** | QuestPDF contracts & B2B/B2C VAT invoices + `KsefInvoiceExportService` | `pg_advisory_xact_lock` + atomic `ON CONFLICT DO UPDATE` invoice counters, frozen buyer snapshots, MF **KSeF FA(3) 1-0E** XSD-validated XML |
 | **Media & Barcodes** | `SkiaSharp 2.88.9` (MIT) + `BarcodeLib 3.0.2` + `Croppie 2.6.5` | Responsive `w400`/`w800`/`w1280` variants, `_private` PDF storage behind `ITimeLimitedDataProtector`, Code 128 labels (QR disabled) |
-| **AI & Voice (`Ziarno`)** | `gpt-6.1-sol-eu` + `gpt-6-luna-eu` + 21 tools (`[ZiarnoTool]`) | Pinned SHA-256 local feed, `UntrustedData` + `IInjectionGuard`, PostgreSQL USD budgets, GDPR `AnonymizeUserAsync` |
-| **Quality Gate (`Kombajn`)** | `1,022` required cases (`xUnit` + `bUnit 2.15.2` + `Playwright`) | `retries = 0`, read-only SQL oracle (`_ro`), loopback SMTP sink, paired `ReportRefusal`, `@axe-core/playwright` WCAG 2.1 AA |
+| **AI & Voice (`Ziarno`)** | `gpt-6.1-sol-eu` + `gpt-6-luna-eu` + 21 tools (`3` `[ZiarnoTool]` + `18` domain) | Pinned SHA-256 local feed, `<tool_data>` fencing + `IInjectionGuard`, PostgreSQL USD budgets, GDPR `AnonymizeUserAsync` |
+| **Quality Gate (`Kombajn`)** | `1,024` required cases (`xUnit` + `bUnit 2.15.2` + `Playwright`) | `retries = 0`, read-only SQL oracle (`_ro`), loopback SMTP sink, paired `ReportRefusal`, `@axe-core/playwright` WCAG 2.1 AA |
 
 ---
 
@@ -73,8 +73,8 @@ Per-tenant write-action policy (`AiWriteMode.Suggest` with server-side SHA-256 p
 
 1. **Zero-Config Ephemeral Sandbox (1 min):** Navigate to `/Account/Demo` — provisions an isolated demo rental shop with realistic inventory, calendar bookings, and KPIs while hard-blocking real SMS/email egress via `DemoAware{Email,Sms}Sender`.
 2. **Consumer Marketplace & Holds (3 min):** Open `/products` and `/map`, toggle Light/Dark mode, add items from multiple rental locations to the cart, apply a seasonal `PriceRule` / `DiscountCode` / `Voucher`, and inspect the `Serializable` `ReservationHold` lock + Stripe Checkout session (`card` / `BLIK` / `Przelewy24`).
-3. **Counter Operations & Code 128 Barcodes (2 min):** Switch to `/dashboard` and `/admin/equipment`, scan or enter a **Code 128** equipment barcode to issue gear, and observe instant SignalR updates on the partner dashboard.
-4. **VAT Invoicing, KSeF FA(3) & iCal (2 min):** Open `/admin/payments` to download a B2B VAT PDF (`Outfit` embedded typography) and export schema-valid **KSeF FA(3) XML**, then rotate the signed **`.ics`** subscription token on `/admin/schedule`.
+3. **Counter Operations & Code 128 Barcodes (2 min):** Switch to `/dashboard` and `/admin/equipment-handling`, scan or enter a **Code 128** equipment barcode to issue gear, and observe instant SignalR updates on the partner dashboard.
+4. **VAT Invoicing, KSeF FA(3) & iCal (2 min):** Open `/admin/payments` to download a B2B VAT PDF (`Outfit` embedded typography) and export XSD-validated **KSeF FA(3) XML**, then rotate the signed **`.ics`** subscription token on `/admin/schedule`.
 5. **AI Governance & Security Controls (2 min):** Open `/admin/ai-settings` to inspect atomic `Europe/Warsaw` USD spend counters, test `AiWriteMode.Suggest` human-in-the-loop confirmation in the floating copilot, and review the audit trail.
 
 ---

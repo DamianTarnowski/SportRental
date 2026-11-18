@@ -11,10 +11,10 @@ Szczegółowa instrukcja utworzenia od podstaw środowiska produkcyjnego na Micr
 
 ```mermaid
 flowchart TB
-    Internet["Użytkownicy / Przeglądarki"] -->|HTTPS 443| App["Azure App Service (Linux)\nSportRental.Admin (.NET 11)\nSSR + InteractiveAuto + InteractiveServer + /api/*"]
-    App -->|Managed Identity RBAC| KV["Azure Key Vault\n(Sekrety konfiguracji)"]
-    App -->|Npgsql TLS| PG[("Azure Database for PostgreSQL\nFlexible Server")]
-    App -->|Azure.Storage.Blobs| Blob["Azure Blob Storage\n(Zdjęcia w400/w800/w1280 + PDF)"]
+    Internet["Użytkownicy / Przeglądarki"] -->|HTTPS 443| App["Azure App Service (Linux)<br/>SportRental.Admin (.NET 11)<br/>SSR + InteractiveAuto + InteractiveServer + /api/*"]
+    App -->|Managed Identity RBAC| KV["Azure Key Vault<br/>(Sekrety konfiguracji)"]
+    App -->|Npgsql TLS| PG[("Azure Database for PostgreSQL<br/>Flexible Server")]
+    App -->|Azure.Storage.Blobs| Blob["Azure Blob Storage<br/>(Zdjęcia w400/w800/w1280 + PDF)"]
     App -->|Vol /home/data| DP["Trwałe klucze DataProtection"]
 ```
 

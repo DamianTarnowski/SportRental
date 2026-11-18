@@ -618,6 +618,9 @@ builder.Services.AddIdentityCore<ApplicationUser>(options => {
         options.Password.RequireUppercase = true;
         options.Password.RequireNonAlphanumeric = false; // zostawiamy opcjonalne (3 z 4 klas wystarczy)
         options.Password.RequiredUniqueChars = 4;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        options.Lockout.AllowedForNewUsers = true;
     })
     .AddRoles<IdentityRole<Guid>>()
     .AddErrorDescriber<SportRental.Admin.Services.Identity.PolishIdentityErrorDescriber>()
@@ -1140,6 +1143,14 @@ public partial class Program
             Description = "Zunifikowane REST API platformy wielotenantowej SportRental (.NET 11): katalog marketplace, blokady koszyka (Serializable), płatności Stripe (card/BLIK/Przelewy24/Connect), faktury VAT z eksportem KSeF FA(3) XML, podpisane kanały iCal (.ics) oraz asystent AI Ziarno."
         });
 
+        c.AddSecurityDefinition("CookieAuth", new OpenApiSecurityScheme
+        {
+            Name = "__Host-sr_access_token",
+            Type = SecuritySchemeType.ApiKey,
+            In = ParameterLocation.Cookie,
+            Description = "Ciasteczko HttpOnly JWT (__Host-sr_access_token) lub sesji Identity (.AspNetCore.Identity.Application) ustawiane przez POST /api/auth/login, POST /api/auth/guest-session oraz /Account/Login."
+        });
+
         c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
         {
             Name = "Authorization",
@@ -1147,34 +1158,60 @@ public partial class Program
             Scheme = "bearer",
             BearerFormat = "JWT",
             In = ParameterLocation.Header,
-            Description = "Token JWT uzyskany z /api/auth/login lub /api/auth/guest-session."
+            Description = "Nagłówek Authorization: Bearer <jwt> obsługiwany przez SmartDefaultAuth dla klientów programistycznych i integracji."
         });
 
-        c.AddSecurityDefinition("TenantId", new OpenApiSecurityScheme
-        {
-            Name = "X-Tenant-Id",
-            Type = SecuritySchemeType.ApiKey,
-            In = ParameterLocation.Header,
-            Description = "Identyfikator GUID wypożyczalni (wymagany dla operacji kontekstowych najemcy)."
-        });
+        c.OperationFilter<SwaggerEndpointMetadataFilter>();
+    }
 
-        c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    public sealed class SwaggerEndpointMetadataFilter : Swashbuckle.AspNetCore.SwaggerGen.IOperationFilter
+    {
+        public void Apply(OpenApiOperation operation, Swashbuckle.AspNetCore.SwaggerGen.OperationFilterContext context)
         {
+            var metadata = context.ApiDescription.ActionDescriptor.EndpointMetadata;
+            var allowsAnonymous = metadata.OfType<Microsoft.AspNetCore.Authorization.IAllowAnonymous>().Any();
+            var requiresAuth = !allowsAnonymous && metadata.OfType<Microsoft.AspNetCore.Authorization.IAuthorizeData>().Any();
+
+            if (requiresAuth)
             {
-                new OpenApiSecurityScheme
-                {
-                    Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
-                },
-                Array.Empty<string>()
-            },
-            {
-                new OpenApiSecurityScheme
-                {
-                    Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "TenantId" }
-                },
-                Array.Empty<string>()
+                operation.Security =
+                [
+                    new OpenApiSecurityRequirement
+                    {
+                        {
+                            new OpenApiSecurityScheme
+                            {
+                                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "CookieAuth" }
+                            },
+                            Array.Empty<string>()
+                        }
+                    },
+                    new OpenApiSecurityRequirement
+                    {
+                        {
+                            new OpenApiSecurityScheme
+                            {
+                                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+                            },
+                            Array.Empty<string>()
+                        }
+                    }
+                ];
             }
-        });
+
+            operation.Parameters ??= [];
+            if (operation.Parameters.All(p => !string.Equals(p.Name, "X-Tenant-Id", StringComparison.OrdinalIgnoreCase)))
+            {
+                operation.Parameters.Add(new OpenApiParameter
+                {
+                    Name = "X-Tenant-Id",
+                    In = ParameterLocation.Header,
+                    Required = false,
+                    Description = "Opcjonalny identyfikator GUID wypożyczalni zawężający kontekst żądania (weryfikowany po stronie serwera względem uprawnień użytkownika).",
+                    Schema = new OpenApiSchema { Type = "string", Format = "uuid" }
+                });
+            }
+        }
     }
 
     public static async Task EnsureIdentityRolesAsync(RoleManager<IdentityRole<Guid>> roleManager)

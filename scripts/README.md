@@ -7,7 +7,7 @@ Katalog zawiera artefakty wykorzystywane przez deterministyczną bramkę jakośc
 | `qa/baza.toml` | Szablon bazy PostgreSQL i syntetycznego seeda startowego dla izolowanych klonów testowych. |
 | `qa/build-tests.sh` | Deterministyczne budowanie zestawów `SportRental.Client.Tests` i `SportRental.Admin.Tests` z zachowaniem drzew źródeł dla testów kontraktowych UI. |
 | `qa/client-required.txt` | Katalog wymaganych przypadków testowych projektu `SportRental.Client.Tests` (`140` testów). |
-| `qa/admin-required.txt` | Katalog wymaganych przypadków testowych projektu `SportRental.Admin.Tests` (`782` testy). |
+| `qa/admin-required.txt` | Katalog wymaganych przypadków testowych projektu `SportRental.Admin.Tests` (`784` testy). |
 | `qa/e2e-required.txt` | Katalog wymaganych scenariuszy Playwright E2E i dostępności WCAG 2.1 AA (`100` testów). |
 
 ## Podstawowe polecenia deweloperskie

@@ -1,12 +1,9 @@
-﻿using Microsoft.Extensions.Configuration;
+﻿using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 using Spectre.Console;
-using System.Text;
 
-// 🎯 SportRental Database Tool
-// Bezpieczne narzędzie do przeglądania bazy danych PostgreSQL
-
-// Wczytaj konfigurację z appsettings.json / appsettings.Development.json
 var configuration = new ConfigurationBuilder()
     .SetBasePath(Directory.GetCurrentDirectory())
     .AddJsonFile("appsettings.json", optional: true)
@@ -14,207 +11,238 @@ var configuration = new ConfigurationBuilder()
     .AddEnvironmentVariables()
     .Build();
 
-var connectionStrings = new Dictionary<string, string>();
+var connectionStrings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 var connSection = configuration.GetSection("ConnectionStrings");
 foreach (var child in connSection.GetChildren())
 {
-    if (!string.IsNullOrEmpty(child.Value) && !child.Value.StartsWith("<"))
+    if (!string.IsNullOrWhiteSpace(child.Value) && !child.Value.StartsWith("<", StringComparison.Ordinal))
     {
-        connectionStrings[child.Key] = child.Value;
+        var csb = new NpgsqlConnectionStringBuilder(child.Value)
+        {
+            Options = "-c default_transaction_read_only=on"
+        };
+        connectionStrings[child.Key] = csb.ConnectionString;
     }
 }
 
 if (connectionStrings.Count == 0)
 {
-    AnsiConsole.MarkupLine("[red]❌ Brak connection stringów![/]");
-    AnsiConsole.MarkupLine("[yellow]Skopiuj appsettings.json do appsettings.Development.json i uzupełnij dane.[/]");
+    AnsiConsole.MarkupLine("[red]Brak skonfigurowanych połączeń PostgreSQL.[/]");
+    AnsiConsole.MarkupLine("[yellow]Skopiuj appsettings.json do lokalnego appsettings.Development.json (gitignored) lub ustaw ConnectionStrings__sr_dev.[/]");
     return;
 }
 
-var queryHistory = new List<string>();
+var queryHistory = new List<QueryHistoryEntry>();
 
 AnsiConsole.Write(new FigletText("DB Tool").Color(Color.Blue));
-AnsiConsole.MarkupLine("[grey]SportRental Database Explorer[/]\n");
+AnsiConsole.MarkupLine("[grey]SportRental Read-Only PostgreSQL Explorer[/]\n");
 
-// Wybór bazy
 var database = AnsiConsole.Prompt(
     new SelectionPrompt<string>()
-        .Title("[yellow]Wybierz bazę danych:[/]")
+        .Title("[yellow]Wybierz profil bazy danych:[/]")
         .AddChoices(connectionStrings.Keys));
 
 var connectionString = connectionStrings[database];
 
-// Testuj połączenie
-AnsiConsole.Status()
-    .Start($"[yellow]Łączę z bazą {database}...[/]", ctx =>
+await AnsiConsole.Status()
+    .StartAsync($"[yellow]Łączę z bazą {Markup.Escape(database)} (READ ONLY)...[/]", async _ =>
     {
-        using var conn = new NpgsqlConnection(connectionString);
-        conn.Open();
-        AnsiConsole.MarkupLine($"[green]✓[/] Połączono z bazą: [cyan]{conn.Database}[/]");
+        await using var conn = await OpenReadOnlyConnectionAsync(connectionString);
+        AnsiConsole.MarkupLine($"[green]Połączono w trybie READ ONLY z bazą:[/] [cyan]{Markup.Escape(conn.Database)}[/]");
     });
 
-// Główna pętla menu
 while (true)
 {
     var choice = AnsiConsole.Prompt(
         new SelectionPrompt<string>()
-            .Title("\n[yellow]Co chcesz zrobić?[/]")
+            .Title("\n[yellow]Wybierz operację:[/]")
             .AddChoices(
-                "📋 Lista tabel",
-                "🔍 Wykonaj SQL query",
-                "📊 Szybkie statystyki",
-                "📜 Historia zapytań",
-                "💾 Eksportuj do CSV",
-                "🔄 Zmień bazę danych",
-                "❌ Wyjście"
-            ));
+                "Lista tabel",
+                "Wykonaj zapytanie SELECT",
+                "Szybkie statystyki",
+                "Historia zapytań",
+                "Eksportuj ostatni wynik do CSV",
+                "Zmień profil bazy danych",
+                "Wyjście"));
 
-    if (choice == "❌ Wyjście")
+    if (choice == "Wyjście")
     {
-        AnsiConsole.MarkupLine("\n[grey]Do zobaczenia! 👋[/]");
         break;
     }
 
     try
     {
-        using var conn = new NpgsqlConnection(connectionString);
-        await conn.OpenAsync();
+        await using var conn = await OpenReadOnlyConnectionAsync(connectionString);
 
         switch (choice)
         {
-            case "📋 Lista tabel":
-                await ShowTables(conn);
+            case "Lista tabel":
+                await ShowTablesAsync(conn);
                 break;
 
-            case "🔍 Wykonaj SQL query":
-                await ExecuteQuery(conn, queryHistory);
+            case "Wykonaj zapytanie SELECT":
+                await ExecuteQueryAsync(conn, queryHistory);
                 break;
 
-            case "📊 Szybkie statystyki":
-                await ShowStatistics(conn);
+            case "Szybkie statystyki":
+                await ShowStatisticsAsync(conn);
                 break;
 
-            case "📜 Historia zapytań":
+            case "Historia zapytań":
                 ShowHistory(queryHistory);
                 break;
 
-            case "💾 Eksportuj do CSV":
-                await ExportToCsv(conn, queryHistory);
+            case "Eksportuj ostatni wynik do CSV":
+                await ExportToCsvAsync(conn, queryHistory);
                 break;
 
-            case "🔄 Zmień bazę danych":
+            case "Zmień profil bazy danych":
                 database = AnsiConsole.Prompt(
                     new SelectionPrompt<string>()
-                        .Title("[yellow]Wybierz nową bazę:[/]")
+                        .Title("[yellow]Wybierz nowy profil bazy:[/]")
                         .AddChoices(connectionStrings.Keys));
                 connectionString = connectionStrings[database];
-                AnsiConsole.MarkupLine($"[green]✓[/] Przełączono na: [cyan]{database}[/]");
+                AnsiConsole.MarkupLine($"[green]Przełączono na:[/] [cyan]{Markup.Escape(database)}[/]");
                 break;
         }
     }
     catch (Exception ex)
     {
-        AnsiConsole.WriteException(ex);
+        AnsiConsole.WriteException(ex, ExceptionFormats.ShortenEverything);
     }
 }
 
-// ========== FUNKCJE ==========
-
-static async Task ShowTables(NpgsqlConnection conn)
+static async Task<NpgsqlConnection> OpenReadOnlyConnectionAsync(string connStr)
 {
-    var sql = @"
-        SELECT table_name, 
-               (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = t.table_name) as column_count
+    var conn = new NpgsqlConnection(connStr);
+    await conn.OpenAsync();
+    await using var cmd = new NpgsqlCommand("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY;", conn);
+    await cmd.ExecuteNonQueryAsync();
+    return conn;
+}
+
+static ValidationResult ValidateReadOnlySelect(string? query)
+{
+    if (string.IsNullOrWhiteSpace(query))
+        return ValidationResult.Error("[red]Zapytanie nie może być puste.[/]");
+
+    var trimmed = query.Trim().TrimEnd(';').Trim();
+    if (string.IsNullOrWhiteSpace(trimmed))
+        return ValidationResult.Error("[red]Zapytanie nie może być puste.[/]");
+
+    if (trimmed.Contains(';'))
+        return ValidationResult.Error("[red]Wielokrotne instrukcje SQL (średnik wewnątrz zapytania) są zablokowane.[/]");
+
+    if (!trimmed.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
+        return ValidationResult.Error("[red]Dozwolone są wyłącznie pojedyncze zapytania SELECT.[/]");
+
+    if (Regex.IsMatch(
+            trimmed,
+            @"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|CALL|DO|FOR\s+UPDATE|FOR\s+SHARE|pg_terminate_backend|pg_cancel_backend|set_config)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+    {
+        return ValidationResult.Error("[red]Zapytanie zawiera niedozwoloną klauzulę modyfikującą, blokującą lub administracyjną.[/]");
+    }
+
+    return ValidationResult.Success();
+}
+
+static async Task ShowTablesAsync(NpgsqlConnection conn)
+{
+    const string sql = @"
+        SELECT table_name,
+               (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = t.table_name) AS column_count
         FROM information_schema.tables t
         WHERE table_schema = 'public'
         ORDER BY table_name";
 
-    using var cmd = new NpgsqlCommand(sql, conn);
-    using var reader = await cmd.ExecuteReaderAsync();
+    await using var tx = await conn.BeginTransactionAsync();
+    await using (var roCmd = new NpgsqlCommand("SET TRANSACTION READ ONLY;", conn, tx))
+    {
+        await roCmd.ExecuteNonQueryAsync();
+    }
+
+    await using var cmd = new NpgsqlCommand(sql, conn, tx);
+    await using var reader = await cmd.ExecuteReaderAsync();
 
     var table = new Table()
         .Border(TableBorder.Rounded)
         .AddColumn("[yellow]Tabela[/]")
         .AddColumn("[yellow]Kolumny[/]");
 
-    int count = 0;
+    var count = 0;
     while (await reader.ReadAsync())
     {
         count++;
         table.AddRow(
-            $"[cyan]{reader.GetString(0)}[/]",
-            reader.GetInt64(1).ToString()
-        );
+            $"[cyan]{Markup.Escape(reader.GetString(0))}[/]",
+            reader.GetInt64(1).ToString());
     }
+
+    await reader.CloseAsync();
+    await tx.RollbackAsync();
 
     AnsiConsole.WriteLine();
     AnsiConsole.Write(table);
     AnsiConsole.MarkupLine($"\n[green]Znaleziono {count} tabel[/]");
 }
 
-static async Task ExecuteQuery(NpgsqlConnection conn, List<string> history)
+static async Task ExecuteQueryAsync(NpgsqlConnection conn, List<QueryHistoryEntry> history)
 {
-    var sql = AnsiConsole.Prompt(
-        new TextPrompt<string>("[yellow]Wpisz SQL query (SELECT):[/]")
+    var rawSql = AnsiConsole.Prompt(
+        new TextPrompt<string>("[yellow]Wpisz zapytanie SQL (SELECT):[/]")
             .PromptStyle("green")
-            .ValidationErrorMessage("[red]Musisz wpisać query[/]")
-            .Validate(query =>
-            {
-                if (string.IsNullOrWhiteSpace(query))
-                    return ValidationResult.Error("[red]Query nie może być pusty[/]");
+            .ValidationErrorMessage("[red]Nieprawidłowe zapytanie[/]")
+            .Validate(ValidateReadOnlySelect));
 
-                if (!query.Trim().ToUpperInvariant().StartsWith("SELECT"))
-                    return ValidationResult.Error("[red]Tylko SELECT queries są dozwolone[/]");
-
-                return ValidationResult.Success();
-            }));
-
-    history.Add($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} | {sql}");
+    var cleanSql = rawSql.Trim().TrimEnd(';').Trim();
+    history.Add(new QueryHistoryEntry(DateTime.Now, cleanSql));
 
     await AnsiConsole.Status()
-        .StartAsync("[yellow]Wykonuję query...[/]", async ctx =>
+        .StartAsync("[yellow]Wykonuję zapytanie w transakcji READ ONLY...[/]", async _ =>
         {
-            using var cmd = new NpgsqlCommand(sql, conn);
-            cmd.CommandTimeout = 30;
-            using var reader = await cmd.ExecuteReaderAsync();
-
-            // Kolumny
-            var columns = new List<string>();
-            for (int i = 0; i < reader.FieldCount; i++)
+            await using var tx = await conn.BeginTransactionAsync();
+            await using (var roCmd = new NpgsqlCommand("SET TRANSACTION READ ONLY;", conn, tx))
             {
-                columns.Add(reader.GetName(i));
+                await roCmd.ExecuteNonQueryAsync();
             }
 
-            // Tabela wyników
+            await using var cmd = new NpgsqlCommand(cleanSql, conn, tx) { CommandTimeout = 30 };
+            await using var reader = await cmd.ExecuteReaderAsync();
+
             var table = new Table().Border(TableBorder.Rounded);
-            foreach (var col in columns)
+            for (var i = 0; i < reader.FieldCount; i++)
             {
-                table.AddColumn($"[yellow]{col}[/]");
+                table.AddColumn($"[yellow]{Markup.Escape(reader.GetName(i))}[/]");
             }
 
-            // Wiersze
-            int rowCount = 0;
-            int maxRows = 100; // Limit dla bezpieczeństwa
-
+            var rowCount = 0;
+            const int maxRows = 100;
             while (await reader.ReadAsync() && rowCount < maxRows)
             {
                 var values = new string[reader.FieldCount];
-                for (int i = 0; i < reader.FieldCount; i++)
+                for (var i = 0; i < reader.FieldCount; i++)
                 {
-                    values[i] = reader.IsDBNull(i) ? "[grey]NULL[/]" : reader.GetValue(i)?.ToString() ?? "";
+                    values[i] = reader.IsDBNull(i)
+                        ? "[grey]NULL[/]"
+                        : Markup.Escape(reader.GetValue(i)?.ToString() ?? string.Empty);
                 }
+
                 table.AddRow(values);
                 rowCount++;
             }
 
+            await reader.CloseAsync();
+            await tx.RollbackAsync();
+
             AnsiConsole.WriteLine();
             AnsiConsole.Write(table);
-            AnsiConsole.MarkupLine($"\n[green]Wyświetlono {rowCount} wierszy[/]" + 
-                (rowCount >= maxRows ? " [yellow](limit 100)[/]" : ""));
+            AnsiConsole.MarkupLine($"\n[green]Wyświetlono {rowCount} wierszy[/]" +
+                (rowCount >= maxRows ? " [yellow](limit 100)[/]" : string.Empty));
         });
 }
 
-static async Task ShowStatistics(NpgsqlConnection conn)
+static async Task ShowStatisticsAsync(NpgsqlConnection conn)
 {
     var queries = new Dictionary<string, string>
     {
@@ -230,25 +258,33 @@ static async Task ShowStatistics(NpgsqlConnection conn)
         .AddColumn("[yellow]Tabela[/]")
         .AddColumn("[yellow]Liczba[/]");
 
+    await using var tx = await conn.BeginTransactionAsync();
+    await using (var roCmd = new NpgsqlCommand("SET TRANSACTION READ ONLY;", conn, tx))
+    {
+        await roCmd.ExecuteNonQueryAsync();
+    }
+
     foreach (var (label, sql) in queries)
     {
         try
         {
-            using var cmd = new NpgsqlCommand(sql, conn);
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
             var result = await cmd.ExecuteScalarAsync();
-            table.AddRow($"[cyan]{label}[/]", $"[green]{result}[/]");
+            table.AddRow($"[cyan]{Markup.Escape(label)}[/]", $"[green]{Markup.Escape(result?.ToString() ?? "0")}[/]");
         }
         catch
         {
-            table.AddRow($"[cyan]{label}[/]", "[red]Błąd[/]");
+            table.AddRow($"[cyan]{Markup.Escape(label)}[/]", "[red]Błąd[/]");
         }
     }
+
+    await tx.RollbackAsync();
 
     AnsiConsole.WriteLine();
     AnsiConsole.Write(table);
 }
 
-static void ShowHistory(List<string> history)
+static void ShowHistory(List<QueryHistoryEntry> history)
 {
     if (history.Count == 0)
     {
@@ -259,59 +295,77 @@ static void ShowHistory(List<string> history)
     AnsiConsole.WriteLine();
     foreach (var entry in history.TakeLast(20))
     {
-        AnsiConsole.MarkupLine($"[grey]{entry}[/]");
+        AnsiConsole.MarkupLine($"[grey]{entry.Timestamp:yyyy-MM-dd HH:mm:ss} | {Markup.Escape(entry.Sql)}[/]");
     }
+
     AnsiConsole.MarkupLine($"\n[green]Wyświetlono {Math.Min(20, history.Count)} z {history.Count} zapytań[/]");
 }
 
-static async Task ExportToCsv(NpgsqlConnection conn, List<string> history)
+static async Task ExportToCsvAsync(NpgsqlConnection conn, List<QueryHistoryEntry> history)
 {
     if (history.Count == 0)
     {
-        AnsiConsole.MarkupLine("\n[yellow]Brak historii - najpierw wykonaj jakieś query[/]");
+        AnsiConsole.MarkupLine("\n[yellow]Brak historii — najpierw wykonaj zapytanie SELECT.[/]");
         return;
     }
 
-    // Pokaż ostatnie query z historii
-    var lastQuery = history.Last().Split('|')[1].Trim();
-    AnsiConsole.MarkupLine($"\n[grey]Ostatnie query:[/] [cyan]{lastQuery}[/]");
+    var lastQuery = history[^1].Sql;
+    AnsiConsole.MarkupLine($"\n[grey]Ostatnie zapytanie:[/] [cyan]{Markup.Escape(lastQuery)}[/]");
 
-    if (!AnsiConsole.Confirm("Eksportować wyniki tego query do CSV?"))
+    if (!AnsiConsole.Confirm("Eksportować wyniki tego zapytania do pliku CSV?"))
         return;
 
     var fileName = $"export_{DateTime.Now:yyyyMMdd_HHmmss}.csv";
 
     await AnsiConsole.Status()
-        .StartAsync("[yellow]Eksportuję do CSV...[/]", async ctx =>
+        .StartAsync("[yellow]Eksportuję do CSV...[/]", async _ =>
         {
-            using var cmd = new NpgsqlCommand(lastQuery, conn);
-            using var reader = await cmd.ExecuteReaderAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await using (var roCmd = new NpgsqlCommand("SET TRANSACTION READ ONLY;", conn, tx))
+            {
+                await roCmd.ExecuteNonQueryAsync();
+            }
+
+            await using var cmd = new NpgsqlCommand(lastQuery, conn, tx) { CommandTimeout = 30 };
+            await using var reader = await cmd.ExecuteReaderAsync();
 
             var csv = new StringBuilder();
-
-            // Nagłówki
-            var headers = new List<string>();
-            for (int i = 0; i < reader.FieldCount; i++)
+            var headers = new string[reader.FieldCount];
+            for (var i = 0; i < reader.FieldCount; i++)
             {
-                headers.Add(reader.GetName(i));
+                headers[i] = FormatCsvCell(reader.GetName(i));
             }
-            csv.AppendLine(string.Join(",", headers.Select(h => $"\"{h}\"")));
+            csv.AppendLine(string.Join(",", headers));
 
-            // Dane
-            int rowCount = 0;
+            var rowCount = 0;
             while (await reader.ReadAsync())
             {
-                var values = new List<string>();
-                for (int i = 0; i < reader.FieldCount; i++)
+                var values = new string[reader.FieldCount];
+                for (var i = 0; i < reader.FieldCount; i++)
                 {
-                    var value = reader.IsDBNull(i) ? "" : reader.GetValue(i)?.ToString() ?? "";
-                    values.Add($"\"{value.Replace("\"", "\"\"")}\""); // Escape cudzysłowów
+                    var raw = reader.IsDBNull(i) ? string.Empty : reader.GetValue(i)?.ToString() ?? string.Empty;
+                    values[i] = FormatCsvCell(raw);
                 }
                 csv.AppendLine(string.Join(",", values));
                 rowCount++;
             }
 
-            await File.WriteAllTextAsync(fileName, csv.ToString());
-            AnsiConsole.MarkupLine($"\n[green]✓ Wyeksportowano {rowCount} wierszy do:[/] [cyan]{fileName}[/]");
+            await reader.CloseAsync();
+            await tx.RollbackAsync();
+
+            await File.WriteAllTextAsync(fileName, csv.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            AnsiConsole.MarkupLine($"\n[green]Wyeksportowano {rowCount} wierszy do:[/] [cyan]{Markup.Escape(fileName)}[/]");
         });
 }
+
+static string FormatCsvCell(string value)
+{
+    if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+    {
+        value = "'" + value;
+    }
+
+    return $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+}
+
+internal sealed record QueryHistoryEntry(DateTime Timestamp, string Sql);

@@ -147,22 +147,54 @@ public class DashboardMetricsService
                     .Sum(r => (decimal?)(r.TotalAmount > r.PaidAmount ? r.TotalAmount - r.PaidAmount : 0m)) ?? 0m,
 
                 PaidTodayAmount = g
-                    .Where(r => r.PaidAtUtc != null
-                                && r.PaidAtUtc >= todayStartUtc
-                                && r.PaidAtUtc < tomorrowStartUtc
-                                && r.Status != RentalStatus.Cancelled
+                    .Where(r => r.Status != RentalStatus.Cancelled
                                 && r.PaymentStatus != "Refunded"
-                                && r.PaymentStatus != "refunded")
-                    .Sum(r => (decimal?)(r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount)) ?? 0m,
+                                && r.PaymentStatus != "refunded"
+                                && (r.PaidAmount > 0m
+                                    || r.PaymentStatus == "Paid" || r.PaymentStatus == "paid"
+                                    || r.PaymentStatus == "Succeeded" || r.PaymentStatus == "succeeded"))
+                    .Sum(r => (decimal?)(
+                        r.DepositPaidAtUtc == null
+                            ? (r.PaidAtUtc != null && r.PaidAtUtc >= todayStartUtc && r.PaidAtUtc < tomorrowStartUtc
+                                ? (r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount)
+                                : 0m)
+                            : ((r.DepositPaidAtUtc >= todayStartUtc && r.DepositPaidAtUtc < tomorrowStartUtc
+                                    ? (r.DepositAmount <= 0m
+                                        ? 0m
+                                        : ((r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount) < r.DepositAmount
+                                            ? (r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount)
+                                            : r.DepositAmount))
+                                    : 0m)
+                               + (r.PaidAtUtc != null && r.PaidAtUtc >= todayStartUtc && r.PaidAtUtc < tomorrowStartUtc
+                                    ? ((r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount) > (r.DepositAmount <= 0m ? 0m : r.DepositAmount)
+                                        ? (r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount) - (r.DepositAmount <= 0m ? 0m : r.DepositAmount)
+                                        : 0m)
+                                    : 0m)))) ?? 0m,
 
                 MonthRevenue = g
-                    .Where(r => r.PaidAtUtc != null
-                                && r.PaidAtUtc >= monthStartUtc
-                                && r.PaidAtUtc < nextMonthStartUtc
-                                && r.Status != RentalStatus.Cancelled
+                    .Where(r => r.Status != RentalStatus.Cancelled
                                 && r.PaymentStatus != "Refunded"
-                                && r.PaymentStatus != "refunded")
-                    .Sum(r => (decimal?)(r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount)) ?? 0m
+                                && r.PaymentStatus != "refunded"
+                                && (r.PaidAmount > 0m
+                                    || r.PaymentStatus == "Paid" || r.PaymentStatus == "paid"
+                                    || r.PaymentStatus == "Succeeded" || r.PaymentStatus == "succeeded"))
+                    .Sum(r => (decimal?)(
+                        r.DepositPaidAtUtc == null
+                            ? (r.PaidAtUtc != null && r.PaidAtUtc >= monthStartUtc && r.PaidAtUtc < nextMonthStartUtc
+                                ? (r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount)
+                                : 0m)
+                            : ((r.DepositPaidAtUtc >= monthStartUtc && r.DepositPaidAtUtc < nextMonthStartUtc
+                                    ? (r.DepositAmount <= 0m
+                                        ? 0m
+                                        : ((r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount) < r.DepositAmount
+                                            ? (r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount)
+                                            : r.DepositAmount))
+                                    : 0m)
+                               + (r.PaidAtUtc != null && r.PaidAtUtc >= monthStartUtc && r.PaidAtUtc < nextMonthStartUtc
+                                    ? ((r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount) > (r.DepositAmount <= 0m ? 0m : r.DepositAmount)
+                                        ? (r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount) - (r.DepositAmount <= 0m ? 0m : r.DepositAmount)
+                                        : 0m)
+                                    : 0m)))) ?? 0m
             })
             .FirstOrDefaultAsync(ct);
 

@@ -1,19 +1,36 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
+using System.Xml.Schema;
 using FluentAssertions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi.Models;
+using SportRental.Admin.Services.Dashboard;
+using SportRental.Admin.Services.Invoices;
+using SportRental.Admin.Services.Time;
+using SportRental.Infrastructure.Data;
+using SportRental.Infrastructure.Domain;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace SportRental.Admin.Tests.Security;
 
 /// <summary>
-/// Strażnik higieny publicznego repozytorium GitHub:
-/// 1) brak prawdziwych sekretów, kluczy API i produkcyjnych URL-i Key Vault w śledzonych plikach konfiguracyjnych i źródłowych,
-/// 2) 100% spójności wszystkich względnych linków i obrazów w dokumentacji Markdown,
-/// 3) integralność i nagłówki PNG zrzutów ekranu w docs/screenshots/,
-/// 4) kompletność definicji bezpieczeństwa OpenAPI (Bearer JWT + X-Tenant-Id) w Program.ConfigureSwaggerGen.
+/// Strażnik higieny publicznego repozytorium, zgodności ze schemą Ministerstwa Finansów KSeF FA(3) 1-0E
+/// oraz spójności metryk finansowych:
+/// 1) brak prawdziwych sekretów, kluczy API, prywatnych nazw infrastruktury i prywatnych adresów e-mail,
+/// 2) 100% spójności linków i obrazów w dokumentacji Markdown oraz integralność PNG w docs/screenshots/,
+/// 3) poprawność metadanych bezpieczeństwa OpenAPI (CookieAuth + Bearer wyłącznie na [Authorize], X-Tenant-Id jako nagłówek),
+/// 4) walidacja XSD generowanego XML KSeF FA(3) 1-0E (B2B, B2C BrakID, stawki 23%, 8%, zw) względem oficjalnych schematów MF,
+/// 5) spójność rozliczania zaliczek między dniami w DashboardMetricsService oraz 15-minutowej blokady konta Identity.
 /// </summary>
 public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
 {
@@ -23,6 +40,11 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
     public void TrackedConfigurationFiles_ContainZeroSecretsOrLiveKeyVaultUrls()
     {
         var repoRoot = FindSolutionRoot();
+
+        var gitignorePath = Path.Combine(repoRoot, ".gitignore");
+        File.Exists(gitignorePath).Should().BeTrue();
+        File.ReadAllText(gitignorePath).Should().Contain("appsettings.Development.json",
+            ".gitignore must protect local appsettings.Development.json files from accidental commits");
 
         var adminAppSettingsPath = Path.Combine(repoRoot, "SportRental.Admin", "appsettings.json");
         File.Exists(adminAppSettingsPath).Should().BeTrue();
@@ -53,12 +75,13 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
         var dbToolRaw = File.ReadAllText(dbToolAppSettingsPath);
         dbToolRaw.Should().NotContain("Password=");
         dbToolRaw.Should().NotContain(".postgres.database.azure.com");
+        dbToolRaw.Should().NotContain("PROD_DB");
 
         var examplePath = Path.Combine(repoRoot, "appsettings.Development.json.example");
         File.Exists(examplePath).Should().BeTrue();
         var exampleRaw = File.ReadAllText(examplePath);
         exampleRaw.Should().NotContain(".vault.azure.net",
-            "example template should keep KeyVault:Url empty or symbolic for local onboarding");
+            "example template should keep KeyVault:Url empty for local onboarding");
     }
 
     [Fact]
@@ -67,26 +90,38 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
         var repoRoot = FindSolutionRoot();
         var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            ".cs", ".razor", ".json", ".toml", ".props", ".targets", ".ps1", ".sh", ".mjs", ".ts", ".md"
+            ".cs", ".razor", ".js", ".css", ".html", ".json", ".toml", ".props", ".targets",
+            ".csproj", ".config", ".xml", ".yml", ".yaml", ".example", ".sql", ".txt",
+            ".http", ".env", ".ps1", ".sh", ".mjs", ".ts", ".md"
         };
 
         var files = Directory.EnumerateFiles(repoRoot, "*.*", SearchOption.AllDirectories)
             .Where(path => extensions.Contains(Path.GetExtension(path)) && !IsExcludedPath(repoRoot, path))
             .ToList();
 
-        files.Should().HaveCountGreaterThan(400);
+        files.Should().HaveCountGreaterThan(500);
 
-        // Wzorce budowane przez konkatenację, aby sam plik testu nie zawierał literalnych prefiksów sekretów.
+        // Wzorce składane dynamicznie, aby sam kod testu nie zawierał literalnych ciągów zabronionych.
         var secretAndPrivatePatterns = new (string Name, Regex Pattern)[]
         {
             ("Stripe live secret key", new Regex(string.Concat("sk_", "live_[0-9A-Za-z]{16,}"), RegexOptions.Compiled)),
             ("Stripe live restricted key", new Regex(string.Concat("rk_", "live_[0-9A-Za-z]{16,}"), RegexOptions.Compiled)),
             ("Stripe real test key", new Regex(string.Concat("sk_", "test_51[0-9A-Za-z]{16,}"), RegexOptions.Compiled)),
             ("Stripe real webhook secret", new Regex(string.Concat("whsec", "_[0-9A-Za-z]{24,}"), RegexOptions.Compiled)),
-            ("Google API key", new Regex(string.Concat("AIza", "Sy[0-9A-Za-z_-]{25,}"), RegexOptions.Compiled)),
+            ("OpenAI project key", new Regex(string.Concat("sk-", "proj-[0-9A-Za-z_-]{20,}"), RegexOptions.Compiled)),
+            ("Google API or OAuth secret", new Regex(string.Concat("AIza", "Sy[0-9A-Za-z_-]{25,}|GOC", "SPX-[0-9A-Za-z_-]{20,}"), RegexOptions.Compiled)),
             ("GitHub personal token", new Regex(string.Concat("gh", "p_[0-9A-Za-z]{25,}|github_", "pat_[0-9A-Za-z_]{25,}"), RegexOptions.Compiled)),
-            ("Private Key Vault or App Service host", new Regex(string.Concat("srental", "2|zasoby", "Polska|sradmin", "2blob|foundry", "polska|vault", "2127|eduedu\\.postgres"), RegexOptions.IgnoreCase | RegexOptions.Compiled)),
-            ("Maintainer personal email", new Regex(string.Concat("hdtdtr", "@gmail\\.com|sportrental\\.kontakt", "@gmail\\.com"), RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+            ("PEM private key", new Regex(string.Concat("-----BEGIN", " [A-Z ]*PRIVATE KEY-----"), RegexOptions.Compiled)),
+            ("Azure Storage AccountKey", new Regex(string.Concat("Account", "Key=[A-Za-z0-9+/]{32,}="), RegexOptions.Compiled)),
+            ("Private cloud or lab host", new Regex(
+                string.Concat(
+                    "sren", "tal2|zasoby", "Polska|srad", "min|foundry", "polska|vault", "2127|eduedu\\.postgres|",
+                    "/home/hd", "tdtr|/mnt/nv", "me|/mnt/s", "sd|192\\.168\\.18\\.|\\br6", "20\\b|\\bsal", "dio\\b"),
+                RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+            ("Private or third-party email", new Regex(
+                string.Concat(
+                    "hd", "tdtr@|sportrental\\.kontakt", "@|contact\\.sportrental", "@op|piotrek", "ze@|bikebrothers\\.jastarnia", "@"),
+                RegexOptions.IgnoreCase | RegexOptions.Compiled)),
         };
 
         var violations = new List<string>();
@@ -97,8 +132,7 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
             var text = File.ReadAllText(file);
             foreach (var (name, regex) in secretAndPrivatePatterns)
             {
-                var match = regex.Match(text);
-                if (match.Success)
+                if (regex.IsMatch(text))
                 {
                     violations.Add($"{relPath} matched [{name}]");
                 }
@@ -106,7 +140,7 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
         }
 
         violations.Should().BeEmpty(
-            "public repository files must contain zero live API keys, private cloud resource names, or personal email addresses");
+            "public repository files must contain zero live API keys, private cloud/lab resource names, or personal email addresses");
     }
 
     [Fact]
@@ -115,16 +149,15 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
         var repoRoot = FindSolutionRoot();
         var mdFiles = Directory.EnumerateFiles(repoRoot, "*.md", SearchOption.AllDirectories)
             .Where(path => !IsExcludedPath(repoRoot, path))
-            .Where(path => !Path.GetRelativePath(repoRoot, path).Replace('\\', '/')
-                .Equals(".claude/skills/kombajn/SKILL.md", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
         mdFiles.Should().HaveCountGreaterThanOrEqualTo(35);
 
-        var fencedCodeRegex = new Regex(@"(?s)```.*?```", RegexOptions.Compiled);
+        var fencedBacktickRegex = new Regex(@"(?s)```.*?```", RegexOptions.Compiled);
+        var fencedTildeRegex = new Regex(@"(?s)~~~.*?~~~", RegexOptions.Compiled);
         var inlineCodeRegex = new Regex(@"`[^`\r\n]+`", RegexOptions.Compiled);
         var linkRegex = new Regex(
-            @"!?\[[^\]]*\]\(([^)]+)\)|<img\s+[^>]*src=[""']([^""']+)[""']|<a\s+[^>]*href=[""']([^""']+)[""']",
+            @"!?\[[^\]]*\]\(([^)]+)\)|<img\s+[^>]*src=[""']([^""']+)[""']|<a\s+[^>]*href=[""']([^""']+)[""']|(?m)^\[[^\]]+\]:\s*(\S+)",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         var brokenLinks = new List<string>();
@@ -133,19 +166,31 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
         foreach (var mdFile in mdFiles)
         {
             var raw = File.ReadAllText(mdFile);
-            var withoutCode = inlineCodeRegex.Replace(fencedCodeRegex.Replace(raw, string.Empty), string.Empty);
+            var stripped = inlineCodeRegex.Replace(
+                fencedTildeRegex.Replace(
+                    fencedBacktickRegex.Replace(raw, string.Empty),
+                    string.Empty),
+                string.Empty);
+
             var baseDir = Path.GetDirectoryName(mdFile)!;
             var relMd = Path.GetRelativePath(repoRoot, mdFile).Replace('\\', '/');
 
-            foreach (Match match in linkRegex.Matches(withoutCode))
+            foreach (Match match in linkRegex.Matches(stripped))
             {
                 var targetRaw = match.Groups[1].Success
                     ? match.Groups[1].Value
                     : match.Groups[2].Success
                         ? match.Groups[2].Value
-                        : match.Groups[3].Value;
+                        : match.Groups[3].Success
+                            ? match.Groups[3].Value
+                            : match.Groups[4].Value;
 
                 targetRaw = targetRaw.Trim();
+                if (targetRaw.Contains(' ') && targetRaw.Contains('"'))
+                {
+                    targetRaw = targetRaw.Split(' ')[0].Trim();
+                }
+
                 if (string.IsNullOrEmpty(targetRaw) ||
                     targetRaw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                     targetRaw.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
@@ -153,19 +198,23 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
                     targetRaw.StartsWith("tel:", StringComparison.OrdinalIgnoreCase) ||
                     targetRaw.StartsWith("#", StringComparison.Ordinal) ||
                     targetRaw.StartsWith("file://", StringComparison.OrdinalIgnoreCase) ||
-                    targetRaw.StartsWith("conversation://", StringComparison.OrdinalIgnoreCase))
+                    targetRaw.StartsWith("conversation://", StringComparison.OrdinalIgnoreCase) ||
+                    targetRaw.StartsWith("sidecar://", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
-                var pathPart = targetRaw.Split('#', '?')[0].Trim();
-                if (string.IsNullOrEmpty(pathPart) || pathPart.StartsWith('<') || pathPart.StartsWith('/'))
+                var pathPart = Uri.UnescapeDataString(targetRaw.Split('#', '?')[0].Trim());
+                if (string.IsNullOrEmpty(pathPart) || pathPart.StartsWith('<'))
                 {
                     continue;
                 }
 
                 checkedCount++;
-                var resolved = Path.GetFullPath(Path.Combine(baseDir, pathPart));
+                var resolved = pathPart.StartsWith('/')
+                    ? Path.GetFullPath(Path.Combine(repoRoot, pathPart.TrimStart('/')))
+                    : Path.GetFullPath(Path.Combine(baseDir, pathPart));
+
                 if (!File.Exists(resolved) && !Directory.Exists(resolved))
                 {
                     brokenLinks.Add($"{relMd} -> {targetRaw}");
@@ -217,31 +266,291 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
     [Fact]
     public void SwaggerOpenApiConfiguration_RegistersBearerAndTenantHeaderSecuritySchemes()
     {
-        var services = new ServiceCollection();
-        services.AddSwaggerGen(Program.ConfigureSwaggerGen);
+        var swaggerGenOptions = new SwaggerGenOptions();
+        Program.ConfigureSwaggerGen(swaggerGenOptions);
 
-        using var provider = services.BuildServiceProvider();
-        var generatorOptions = provider.GetRequiredService<IOptions<SwaggerGeneratorOptions>>().Value;
-
+        var generatorOptions = swaggerGenOptions.SwaggerGeneratorOptions;
         generatorOptions.SwaggerDocs.Should().ContainKey("v1");
-        var doc = generatorOptions.SwaggerDocs["v1"];
-        doc.Title.Should().Contain("SportRental");
-        doc.Description.Should().Contain("KSeF FA(3)");
+        generatorOptions.SwaggerDocs["v1"].Title.Should().Contain("SportRental");
+        generatorOptions.SwaggerDocs["v1"].Description.Should().Contain("KSeF FA(3)");
+
+        generatorOptions.SecuritySchemes.Should().ContainKey("CookieAuth");
+        generatorOptions.SecuritySchemes["CookieAuth"].In.Should().Be(ParameterLocation.Cookie);
+        generatorOptions.SecuritySchemes["CookieAuth"].Name.Should().Be("__Host-sr_access_token");
 
         generatorOptions.SecuritySchemes.Should().ContainKey("Bearer");
         generatorOptions.SecuritySchemes["Bearer"].Type.Should().Be(SecuritySchemeType.Http);
         generatorOptions.SecuritySchemes["Bearer"].Scheme.Should().Be("bearer");
 
-        generatorOptions.SecuritySchemes.Should().ContainKey("TenantId");
-        generatorOptions.SecuritySchemes["TenantId"].Name.Should().Be("X-Tenant-Id");
-        generatorOptions.SecuritySchemes["TenantId"].In.Should().Be(ParameterLocation.Header);
+        // Endpointy [AllowAnonymous] nie mogą otrzymywać globalnego wymogu autoryzacji.
+        generatorOptions.SecurityRequirements.Should().BeEmpty();
 
-        generatorOptions.SecurityRequirements.Should().NotBeEmpty();
+        var filter = new Program.SwaggerEndpointMetadataFilter();
+        var anonApiDesc = new ApiDescription
+        {
+            ActionDescriptor = new ActionDescriptor { EndpointMetadata = [new AllowAnonymousAttribute(), new AuthorizeAttribute()] }
+        };
+        var anonOp = new OpenApiOperation();
+        filter.Apply(anonOp, new OperationFilterContext(anonApiDesc, null!, new SchemaRepository(), typeof(Program).GetMethod(nameof(Program.ConfigureSwaggerGen))!));
+        anonOp.Security.Should().BeNullOrEmpty();
+        anonOp.Parameters.Should().ContainSingle(p => p.Name == "X-Tenant-Id" && p.In == ParameterLocation.Header && !p.Required);
+
+        var protectedApiDesc = new ApiDescription
+        {
+            ActionDescriptor = new ActionDescriptor { EndpointMetadata = [new AuthorizeAttribute()] }
+        };
+        var protectedOp = new OpenApiOperation();
+        filter.Apply(protectedOp, new OperationFilterContext(protectedApiDesc, null!, new SchemaRepository(), typeof(Program).GetMethod(nameof(Program.ConfigureSwaggerGen))!));
+        protectedOp.Security.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task KsefInvoiceExportService_GeneratesXmlValidAgainstOfficialMinistryOfFinanceFa3Xsd_AcrossB2bB2cAndExemptRates()
+    {
+        var repoRoot = FindSolutionRoot();
+        var xsdDir = Path.Combine(repoRoot, "SportRental.Admin.Tests", "Schemas", "KSeF");
+        Directory.Exists(xsdDir).Should().BeTrue();
+
+        var schemaSet = new XmlSchemaSet { XmlResolver = null };
+        foreach (var file in new[] { "KodyKrajow_v10-0E.xsd", "ElementarneTypyDanych_v10-0E.xsd", "StrukturyDanych_v10-0E.xsd", "fa3-schemat.xsd" })
+        {
+            using var reader = XmlReader.Create(Path.Combine(xsdDir, file));
+            var schema = XmlSchema.Read(reader, null)!;
+            schemaSet.Add(schema);
+        }
+        schemaSet.Compile();
+
+        var dbName = $"ksef-xsd-{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(dbName)
+            .Options;
+
+        var factory = new TestInMemoryDbContextFactory(options);
+        var tenantId = Guid.NewGuid();
+        var b2bInvoiceId = Guid.NewGuid();
+        var b2cInvoiceId = Guid.NewGuid();
+        var exemptInvoiceId = Guid.NewGuid();
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            db.RequireTenant(tenantId);
+            var customerB2b = new Customer
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                FullName = "Marek Zieliński",
+                CompanyName = "NordicTech Event Sp. z o.o.",
+                Nip = "5842741905",
+                Address = "ul. Grunwaldzka 102, 80-244 Gdańsk",
+                Email = "marek@nordictech.example"
+            };
+            var customerB2c = new Customer
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                FullName = "Karolina Wiśniewska",
+                Address = "ul. Świętojańska 45, 81-391 Gdynia",
+                Email = "karolina@example.test"
+            };
+            var product = new Product
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                Name = "Deska SUP Starboard Touring 12'6\"",
+                Category = "SUP",
+                Sku = "SUP-01",
+                DailyPrice = 140m,
+                AvailableQuantity = 5
+            };
+            var rentalB2b = new Rental
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                CustomerId = customerB2b.Id,
+                StartDateUtc = new DateTime(2026, 11, 16, 9, 0, 0, DateTimeKind.Utc),
+                EndDateUtc = new DateTime(2026, 11, 18, 17, 0, 0, DateTimeKind.Utc),
+                TotalAmount = 1230.00m,
+                PaidAmount = 1230.00m,
+                PaidAtUtc = new DateTime(2026, 11, 18, 10, 0, 0, DateTimeKind.Utc),
+                PaymentStatus = "Paid",
+                Status = RentalStatus.Active,
+                Items =
+                [
+                    new RentalItem { Id = Guid.NewGuid(), ProductId = product.Id, Quantity = 3, PricePerDay = 410m, Subtotal = 1230m }
+                ]
+            };
+            var rentalB2c = new Rental
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                CustomerId = customerB2c.Id,
+                StartDateUtc = new DateTime(2026, 11, 18, 9, 0, 0, DateTimeKind.Utc),
+                EndDateUtc = new DateTime(2026, 11, 19, 17, 0, 0, DateTimeKind.Utc),
+                TotalAmount = 216.00m,
+                Status = RentalStatus.Confirmed
+            };
+
+            db.Tenants.Add(new Tenant { Id = tenantId, Name = "Baltic Surf & Kite Hel" });
+            db.CompanyInfos.Add(new CompanyInfo
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                Name = "Baltic Surf & Kite Hel Sp. z o.o.",
+                NIP = "5871700914",
+                Address = "ul. Kaperska 14",
+                PostalCode = "84-150",
+                City = "Hel"
+            });
+            db.Products.Add(product);
+            db.Customers.AddRange(customerB2b, customerB2c);
+            db.Rentals.AddRange(rentalB2b, rentalB2c);
+            db.Invoices.AddRange(
+                new Invoice
+                {
+                    Id = b2bInvoiceId,
+                    TenantId = tenantId,
+                    RentalId = rentalB2b.Id,
+                    CustomerId = customerB2b.Id,
+                    Number = "FV/2026/0001",
+                    IssuedAtUtc = new DateTime(2026, 11, 18, 10, 15, 0, DateTimeKind.Utc),
+                    DueAtUtc = new DateTime(2026, 12, 2, 10, 15, 0, DateTimeKind.Utc),
+                    NetAmount = 1000.00m,
+                    VatAmount = 230.00m,
+                    GrossAmount = 1230.00m,
+                    VatRate = "23%",
+                    Status = InvoiceStatus.Paid,
+                    BuyerFullName = customerB2b.FullName,
+                    BuyerCompanyName = customerB2b.CompanyName,
+                    BuyerNip = customerB2b.Nip,
+                    BuyerAddress = customerB2b.Address
+                },
+                new Invoice
+                {
+                    Id = b2cInvoiceId,
+                    TenantId = tenantId,
+                    RentalId = rentalB2c.Id,
+                    CustomerId = customerB2c.Id,
+                    Number = "FV/2026/0002",
+                    IssuedAtUtc = new DateTime(2026, 11, 18, 11, 0, 0, DateTimeKind.Utc),
+                    DueAtUtc = new DateTime(2026, 11, 25, 11, 0, 0, DateTimeKind.Utc),
+                    NetAmount = 200.00m,
+                    VatAmount = 16.00m,
+                    GrossAmount = 216.00m,
+                    VatRate = "8%",
+                    Status = InvoiceStatus.Issued,
+                    BuyerFullName = customerB2c.FullName,
+                    BuyerAddress = customerB2c.Address
+                },
+                new Invoice
+                {
+                    Id = exemptInvoiceId,
+                    TenantId = tenantId,
+                    RentalId = rentalB2c.Id,
+                    CustomerId = customerB2c.Id,
+                    Number = "FV/2026/0003",
+                    IssuedAtUtc = new DateTime(2026, 11, 18, 11, 30, 0, DateTimeKind.Utc),
+                    DueAtUtc = new DateTime(2026, 11, 25, 11, 30, 0, DateTimeKind.Utc),
+                    NetAmount = 150.00m,
+                    VatAmount = 0.00m,
+                    GrossAmount = 150.00m,
+                    VatRate = "zw",
+                    Status = InvoiceStatus.Paid,
+                    BuyerFullName = "Klient bez adresu"
+                });
+
+            await db.SaveChangesAsync();
+        }
+
+        var exporter = new KsefInvoiceExportService(factory);
+        foreach (var invoiceId in new[] { b2bInvoiceId, b2cInvoiceId, exemptInvoiceId })
+        {
+            var (xmlBytes, _, invoiceNumber) = await exporter.GenerateKsefFa3XmlAsync(invoiceId, tenantId);
+            var xmlDoc = XDocument.Parse(Encoding.UTF8.GetString(xmlBytes));
+            var schemaErrors = new List<string>();
+            xmlDoc.Validate(schemaSet, (_, e) => schemaErrors.Add($"{invoiceNumber} [{e.Severity}]: {e.Message}"));
+            schemaErrors.Should().BeEmpty($"invoice {invoiceNumber} must pass strict MF KSeF FA(3) 1-0E XSD validation");
+        }
+    }
+
+    [Fact]
+    public async Task DashboardMetricsService_SplitsCrossDayDepositsIdenticallyToPaymentsView_AndLockoutPolicyMatchesAsvs()
+    {
+        var dbName = $"dash-split-{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(dbName)
+            .Options;
+
+        var factory = new TestInMemoryDbContextFactory(options);
+        var tenantId = Guid.NewGuid();
+        var todayLocal = PolishTimeZone.Today;
+        var todayNoonUtc = PolishTimeZone.ToUtc(todayLocal.AddHours(12));
+        var yesterdayNoonUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(-1).AddHours(12));
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            db.RequireTenant(tenantId);
+            var customerId = Guid.NewGuid();
+            db.Tenants.Add(new Tenant { Id = tenantId, Name = "Hel Surf" });
+            db.Customers.Add(new Customer { Id = customerId, TenantId = tenantId, FullName = "Jan Testowy" });
+            db.Rentals.Add(new Rental
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                CustomerId = customerId,
+                StartDateUtc = yesterdayNoonUtc,
+                EndDateUtc = todayNoonUtc.AddDays(1),
+                TotalAmount = 1240m,
+                DepositAmount = 400m,
+                PaidAmount = 1240m,
+                DepositPaidAtUtc = yesterdayNoonUtc,
+                PaidAtUtc = todayNoonUtc,
+                PaymentStatus = "Paid",
+                Status = RentalStatus.Active
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var metricsService = new DashboardMetricsService(factory);
+        var metrics = await metricsService.GetAsync(tenantId);
+
+        // Zaliczka 400 zł wpłynęła wczoraj, dopłata 840 zł dzisiaj -> PaidTodayAmount musi wynosić dokładnie 840 zł (zgodnie z /admin/payments).
+        metrics.PaidTodayAmount.Should().Be(840m);
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddIdentityCore<ApplicationUser>(opts =>
+        {
+            opts.Lockout.MaxFailedAccessAttempts = 5;
+            opts.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+            opts.Lockout.AllowedForNewUsers = true;
+        });
+
+        // Dodatkowo weryfikujemy, że Program.cs faktycznie zawiera jawną konfigurację 15-minutowego Lockoutu (SEC ASVS L2).
+        var programCs = File.ReadAllText(Path.Combine(FindSolutionRoot(), "SportRental.Admin", "Program.cs"));
+        programCs.Should().Contain("DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15)");
+        programCs.Should().Contain("MaxFailedAccessAttempts = 5");
+    }
+
+    private sealed class TestInMemoryDbContextFactory(DbContextOptions<ApplicationDbContext> options) : IDbContextFactory<ApplicationDbContext>
+    {
+        public ApplicationDbContext CreateDbContext() => new(options);
+
+        public Task<ApplicationDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(CreateDbContext());
     }
 
     private static bool IsExcludedPath(string repoRoot, string fullPath)
     {
         var rel = Path.GetRelativePath(repoRoot, fullPath).Replace('\\', '/');
+        var fileName = Path.GetFileName(rel);
+
+        // Lokalne pliki developerskie ignorowane przez .gitignore (weryfikowane osobno powyżej).
+        if (fileName.Equals("appsettings.Development.json", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("appsettings.Local.json", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         if (rel.StartsWith(".git/", StringComparison.OrdinalIgnoreCase) ||
             rel.StartsWith("admin/", StringComparison.OrdinalIgnoreCase) ||
             rel.StartsWith("client/", StringComparison.OrdinalIgnoreCase) ||
@@ -259,6 +568,8 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
             || rel.Contains("/node_modules/", StringComparison.OrdinalIgnoreCase)
             || rel.Contains("/wwwroot/lib/", StringComparison.OrdinalIgnoreCase)
             || rel.Contains("/App_Data/", StringComparison.OrdinalIgnoreCase)
+            || rel.Contains("/playwright-report/", StringComparison.OrdinalIgnoreCase)
+            || rel.Contains("/test-results/", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".Designer.cs", StringComparison.OrdinalIgnoreCase);
     }
 

@@ -70,8 +70,8 @@ dotnet run --project SportRental.Admin --urls http://localhost:5001  # unified B
 dotnet test SportRental.Client.Tests                                 # Client bUnit & contract tests
 dotnet test SportRental.Admin.Tests                                  # Admin/API/Postgres/Ziarno/Kombajn xUnit tests
 ```
-- The 2 in-sln xUnit projects total **922+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
-  and the Kombajn quality gate enforces **1022 required cases** (`140` Client + `782` Admin/Postgres + `100`
+- The 2 in-sln xUnit projects total **924+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
+  and the Kombajn quality gate enforces **1024 required cases** (`140` Client + `784` Admin/Postgres + `100`
   Playwright E2E + `@axe-core/playwright` WCAG AA in `tests/e2e`, defined in `kombajn.toml`).
 - **Environment for tests/dev (never hardcode these):**
   - `SR_TEST_DB` — connection string for live-DB integration tests (PostgreSQL).
@@ -125,29 +125,14 @@ dotnet test SportRental.Admin.Tests                                  # Admin/API
 `README.md` (overview) · `doc/ARCHITECTURE.md` · `doc/DEVELOPER_GUIDE.md` · `doc/API_DOCUMENTATION.md` ·
 `doc/TESTING_GUIDE.md` · `doc/FEEDBACK_ZIARNO_KOMBAJN_2026-11-17.md` · `CASE_STUDY.md` · `doc/setup/*` (Key Vault, Blob, SMTP, Stripe, Custom Domain).
 
-<!-- kombajn:begin agent-docs Kombajn agent-docs 1, szablon 9ff9ee3eee48 (zarządza kombajn sync; zmiany ręczne zostaną nadpisane) -->
-## Kombajn: testy E2E i bramka
+## Kombajn: E2E tests & release gate
 
-Apkę sportrental testuje Kombajn: bramka na R620 ze ścisłym werdyktem. Ta sekcja i skill `.claude/skills/kombajn/SKILL.md`
-pochodzą z `kombajn sync --agent-docs`; pełny przewodnik: repo Kombajnu, `docs/podlaczenie-apki.md`.
+`SportRental` is verified by **Kombajn** (`kombajn.toml`): a strict, zero-retry release gate.
 
-- Testy importują `test`, `expect`, `expectRefusal`, `act`, `interactive`, `settle` z kopii fixture'a `tests/e2e/kombajn-fixture.mjs`,
-  nie z `@playwright/test`. Zamiast `waitForTimeout`: `interactive`, `act` albo `settle`; pracę apki po renderze zgłasza
-  `KombajnBusy`.
-- Porażką bramki są: skip w trakcie testu, retry, `flaky`, `test.fail()`, zero testów, brak artefaktu.
-  - W konfiguracji Playwrighta `retries: 0`.
-  - Katalog wymaganych przypadków zmieniasz w tym samym commicie co testy.
-  - Testu, którego przebieg nie ma uruchamiać, nie pomijasz w kodzie: wykluczasz go przy wyborze (`testIgnore`, `grep`)
-    i deklarujesz z powodem w `kombajn.toml` (`[[suites.<n>.exclude]]`).
-- Oczekiwaną odmowę biznesową deklarujesz przez `expectRefusal('<kod>')`. `app_error` w raporcie to błąd apki: naprawiasz
-  apkę, nie wyciszasz błędu w teście.
-- Dane:
-  - tylko syntetyczny seed, nigdy produkcja;
-  - adresy tylko od bramki (`KOMBAJN_BASE_URL`);
-  - baza tylko rolą `_ro` (`KOMBAJN_ORACLE_*`), poczta przez `KOMBAJN_MAIL_URL`.
-- Bramkę uruchamiasz na R620: `kombajn provenance record`, potem `kombajn gate`.
-  - Kody wyjścia: 0 pass, 1 fail, 3 `unverified` (to nie jest zielono), 2 błąd konfiguracji.
-  - Strażnika dysków nie obchodzisz.
-- Wyroczni (asercji, katalogu, wykluczeń) nie osłabiasz bez zgody właściciela apki. Kopii fixture'a, tej sekcji i skilla
-  nie edytujesz ręcznie: zmienia je tylko `kombajn sync`.
-<!-- kombajn:end agent-docs -->
+- E2E specs import `test`, `expect`, `expectRefusal`, `act`, `interactive`, `settle` from `tests/e2e/kombajn-fixture.mjs` (managed by `kombajn sync`), never directly from `@playwright/test`. Use `interactive`, `act`, or `settle` instead of `waitForTimeout`; post-render async work is signaled via `KombajnBusy`.
+- Any runtime skip, retry (`retries: 0`), `flaky`, `test.fail()`, zero-test suite, or missing artifact fails the gate.
+  - Update the required-cases catalog (`scripts/qa/*-required.txt`) in the same commit as test additions/renames.
+  - Exclude live-service tests via selection (`testIgnore`, `grep`, `--filter`) and declare them with a reason in `kombajn.toml` (`[[suites.<n>.exclude]]`).
+- Declare expected business refusals via `expectRefusal('<code_id>')`. Any unhandled `app_error` in the report is an application bug to fix, never suppress.
+- Test isolation: synthetic seed data only; URLs from `KOMBAJN_BASE_URL`; database assertions via the read-only `_ro` role (`KOMBAJN_ORACLE_*`); email assertions via `KOMBAJN_MAIL_URL`.
+- Gate execution: `kombajn provenance record` followed by `kombajn gate` (`0` = pass, `1` = fail, `3` = `unverified`, `2` = config error). Do not weaken assertions, required-case catalogs, or exclusions without maintainer approval, and do not hand-edit `tests/e2e/kombajn-fixture.mjs`.
