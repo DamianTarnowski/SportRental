@@ -28,7 +28,7 @@ tenants (rental shops); each tenant is isolated via EF Core global query filters
 - **Data:** **EF Core `10.0.15`** + **Npgsql `10.0.2`** / **`Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.1`** →
   **PostgreSQL**. `ApplicationDbContext` enforces fail-closed multi-tenancy (`RequireTenant`, or explicit
   `EnableSystemCrossTenantAccess` for system-wide operations).
-- **AI & Quality Gate:** **Ziarno `0.1.0-eduedu.53`** (pinned SHA-256 12-package closure in `nuget/pakiety.props` +
+- **AI & Quality Gate:** **Ziarno `0.1.0-eduedu.54`** (pinned SHA-256 12-package closure in `nuget/pakiety.props` +
   `ziarno-packages/` via `tools/dostarcz-paczki.ps1`; chat, typed `ExtractAsync<T>` product assistant, `[ZiarnoTool]` / `Toolbox`
   with `UntrustedData`, `Ziarno.Blazor` `<ZiarnoPageContext>` across 100% of partner/admin views, `Ziarno.Polish`,
   `Ziarno.Usage.PostgreSql` multi-instance ledger & budgets in `Europe/Warsaw` with `ModelTransportAttempts`, and voice realtime
