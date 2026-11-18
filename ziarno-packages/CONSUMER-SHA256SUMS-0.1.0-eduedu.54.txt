@@ -1,0 +1,12 @@
+2c32fd8c5a8a1bb637e27b829e7649e97e65fdb049510e9941a66ee2c11afaf4  Ziarno.0.1.0-eduedu.54.nupkg
+71ac156b32e9430f71b07634691dd016bae4517d1375f84e3d1d6abc81b05b2c  Ziarno.Anthropic.0.1.0-eduedu.54.nupkg
+8bce8d40cc977bc48a7279f8951fb3b19dbead3b8a4765d84f716dd8868d08ef  Ziarno.Blazor.0.1.0-eduedu.54.nupkg
+3297b7e0bf6922042187fc4ac83be834f12be747331ae875c0cc4b8564e05335  Ziarno.Blazor.Server.0.1.0-eduedu.54.nupkg
+cfe8afbd7b733ecd67ecdc89ed86b2e643c7c9be02a0097be3ad850beff15861  Ziarno.Decisions.0.1.0-eduedu.54.nupkg
+e0cc213833effe4bc7d188d4764ce92452fd6adb050187c00696eb9745c2a945  Ziarno.Generators.0.1.0-eduedu.54.nupkg
+0d995d515577e6f1d23e282998147a2957be35dab60a2fc690e86c673fd24b32  Ziarno.Google.0.1.0-eduedu.54.nupkg
+bd95da13c8b73b9b51229367b15b54b79970dedcfcc3f2fa29cd4f95137f37e1  Ziarno.OpenAI.0.1.0-eduedu.54.nupkg
+3c0c28e0e9d207e36edde94d69e2c6b9066c5a3a7d2a9605f7972fcaa056cc6b  Ziarno.Realtime.AspNetCore.0.1.0-eduedu.54.nupkg
+0a1108e2c29ddee406e4c2e335ed7b0e0f856a91ec488a60e84dba2a35fbae47  Ziarno.Testing.0.1.0-eduedu.54.nupkg
+874b4e42f28d6dc77dc7c961411b288bcff8095e918e568b7dea50e8ea636302  Ziarno.Tokenizers.0.1.0-eduedu.54.nupkg
+bcf8355b865c9e88ea0887faef7343e98744491f18cbaf4cf00f0d5231ccb2ce  Ziarno.Usage.PostgreSql.0.1.0-eduedu.54.nupkg

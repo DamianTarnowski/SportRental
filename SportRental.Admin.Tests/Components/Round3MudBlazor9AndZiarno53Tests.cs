@@ -47,8 +47,8 @@ public sealed class Round3MudBlazor9AndZiarno53Tests : AsyncBunitContext
             .InformationalVersion;
 
         infoVersion.Should().NotBeNullOrWhiteSpace();
-        infoVersion.Should().StartWith("0.1.0-eduedu.53+335fc9c",
-            "SportRental must run on the audited Ziarno 0.1.0-eduedu.53 (D327) release");
+        infoVersion.Should().StartWith("0.1.0-eduedu.54+73b551d",
+            "SportRental must run on the audited Ziarno 0.1.0-eduedu.54 (D337) release");
 
         var record = new LlmUsageRecord
         {

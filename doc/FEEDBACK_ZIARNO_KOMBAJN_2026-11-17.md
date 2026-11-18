@@ -1,16 +1,16 @@
-# Raport inżynierski (Dogfooding): Integracja `Ziarno 0.1.0-eduedu.53`, `Kombajn 0.1.0-dev.560` oraz `MudBlazor 9.14` w SportRental (RentSpot)
+# Raport inżynierski (Dogfooding): Integracja `Ziarno 0.1.0-eduedu.54`, `Kombajn 0.1.0-dev.560` oraz `MudBlazor 9.14` w SportRental (RentSpot)
 
-**Data:** 2026-11-17  
+**Data:** 2026-11-18  
 **Aplikacja:** SportRental / RentSpot (wielotenantowy SaaS `.NET 11`, Blazor Web App `Static SSR` + `InteractiveServer` + `InteractiveAuto`, MudBlazor `9.14.0` + `CodeBeam 9.14.0` + `Heron 4.1.0`, EF Core `10.0.15`, PostgreSQL `17`)  
 **Testowane wersje SDK:**
-- **`Ziarno`:** `0.1.0-eduedu.50` → `0.1.0-eduedu.51` → **`0.1.0-eduedu.53`** (`D324` / `D327` / `D329` — domknięty zbiór 12 paczek `.nupkg` dostarczony skryptem `tools/dostarcz-paczki.ps1` wraz z `AUDIT-0.1.0-eduedu.53.json` i `CONSUMER-SHA256SUMS-0.1.0-eduedu.53.txt`, przypięty SHA-256 w `nuget/pakiety.props`)
+- **`Ziarno`:** `0.1.0-eduedu.50` → `0.1.0-eduedu.51` → `0.1.0-eduedu.53` → **`0.1.0-eduedu.54`** (`D324` / `D327` / `D329` / `D337` — domknięty zbiór 12 paczek `.nupkg` z commita `73b551d886783d9c9152c890ca48904b106721ba` dostarczony skryptem `tools/dostarcz-paczki.ps1` wraz z `AUDIT-0.1.0-eduedu.54.json` i `CONSUMER-SHA256SUMS-0.1.0-eduedu.54.txt`, przypięty SHA-256 w `nuget/pakiety.props`)
 - **`Kombajn`:** `0.1.0-dev.557` → **`0.1.0-dev.560.gcefe707`** (`N17.9` — `Kombajn.AspNetCore`, `Kombajn.EntityFrameworkCore`, `Kombajn.Blazor`, `Kombajn.Blazor.WebAssembly`, `Kombajn.AI`, `fixture_protocol = 2`)
 
 ---
 
 ## 1. Zakres wdrożenia produkcyjnego (100% ścieżek runtime, zero martwego kodu)
 
-### 1.1. `Ziarno 0.1.0-eduedu.53`
+### 1.1. `Ziarno 0.1.0-eduedu.54`
 1. **Wieloinstancyjny ledger i budżety kosztów w PostgreSQL (`Ziarno.Usage.PostgreSql`):**
    - `PostgresUsageSink` + `PostgresLlmBudget` w strefie `Europe/Warsaw` (`SportRentalZiarnoBudgetAndUsage.cs`), schemat `ziarno_usage` zakładany idempotentnie w `--kombajn-migrate` oraz na starcie aplikacji.
    - Konfigurowalne limity dzienne i miesięczne per wypożyczalnia (`Tenant.AiDailyBudgetUsd`, `Tenant.AiMonthlyBudgetUsd`) ładowane przez `SubjectLimits` z natychmiastową inwalidacją `InvalidateLimits(new BudgetSubject(tenantId))` po zapisie w `/admin/ai-settings` (`PUT /api/chat/tenant-budget`).
@@ -25,9 +25,9 @@
 4. **Świadomość bieżącego ekranu (`Ziarno.Blazor`) oraz polska fleksja i identyfikatory (`Ziarno.Polish`):**
    - `AddZiarnoBlazor()` + deklaracje `<ZiarnoPageContext>` na **100% widoków panelu partnera** (`/dashboard` oraz wszystkie widoki `/admin/*` — egzekwowane testem regresyjnym `PartnerAdminRoutedPages_AllExposeZiarnoPageContext`), z automatyczną redakcją sekretów w URL i renderowaniem kontekstu przez `AssistantContextText.RenderAsync` (ze sprawdzeniem `IInjectionGuard`) w `FloatingChat.razor`, `ChatEndpoints.cs` i `RealtimeEndpoints.cs`.
    - `PolishNames.Terms`, `PolishNames.Prefilter`, `PolishNames.Matches` oraz `PolishNames.Find` (wyszukiwanie klientów i produktów po odmienionych formach, np. *„Marka Kaczmarka”* → *„Marek Kaczmarek”*, *„Oli Kowalskiej”* → *„Ola Kowalska”*, z eskejpowaniem znaków `%`, `_`, `\` w SQL `ILIKE`), `PolishNames.PhoneKey` (normalizacja numerów `+48 501-234-567` ↔ `501234567`), `PolishStyle.All` / `PolishStyle.GenderNeutral` w promptach systemowych oraz `PolishIds.IsValidNip`, `PolishIds.IsValidRegon` i `PolishIds.IsValidIban` w narzędziach AI.
-5. **Nowości zweryfikowane przy przejściu na `.51` i `.53` (`D324`, `D327`, `D329`):**
+5. **Nowości zweryfikowane przy przejściu na `.51`, `.53` i `.54` (`D324`, `D327`, `D329`, `D337`):**
    - **`LlmUsageRecord.ModelTransportAttempts` (`D324`):** natywne odróżnienie lokalnej odmowy przed lotem (`ModelTransportAttempts == 0` przy `BudgetExceeded`) od rzeczywistych prób połączenia z dostawcą LLM w `KombajnAiUsageBridge` (przekazywane bezpośrednio do `KombajnAiLedger.RecordExternalAsync(..., transportAttempts: record.ModelTransportAttempts)`).
-   - **Oficjalna dostawa domknięcia paczek `tools/dostarcz-paczki.ps1` (`D329`):** zredukowanie lokalnego katalogu `ziarno-packages/` z 24 pełnych paczek SDK do dokładnie 12 paczek domknięcia referencji projektu wraz z plikiem dowodowym `AUDIT-0.1.0-eduedu.53.json` i `CONSUMER-SHA256SUMS-0.1.0-eduedu.53.txt`.
+   - **Oficjalna dostawa domknięcia paczek `tools/dostarcz-paczki.ps1` (`D329` / `D337`):** zredukowanie lokalnego katalogu `ziarno-packages/` z 24 pełnych paczek SDK do dokładnie 12 paczek domknięcia referencji projektu wraz z plikiem dowodowym `AUDIT-0.1.0-eduedu.54.json` i `CONSUMER-SHA256SUMS-0.1.0-eduedu.54.txt` (`0` zmian niekompatybilnych API).
 
 ### 1.2. `Kombajn 0.1.0-dev.560`
 1. **Odbiornik poczty przebiegu (`[instance] mail = "sink"` + `[suites.e2e] mail = "read"`):**

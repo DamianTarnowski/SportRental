@@ -108,7 +108,7 @@ SportRentalHybrid.sln
 ├── SportRental.Shared/          # Współdzielone kontrakty DTO, metadane prawne i komponenty Razor
 │
 └── Tests & Quality Gate/
-    ├── SportRental.Admin.Tests/     # 769 wymaganych testów xUnit (prawdziwy PostgreSQL 17, API, Ziarno .53, Kombajn .560)
+    ├── SportRental.Admin.Tests/     # 769 wymaganych testów xUnit (prawdziwy PostgreSQL 17, API, Ziarno .54, Kombajn .560)
     ├── SportRental.Client.Tests/    # 140 testów bUnit i kontraktów UI
     └── tests/e2e/                   # 100 specyfikacji Playwright + axe-core WCAG 2.1 AA + 320px Reflow (kombajn.toml)
 ```
@@ -476,7 +476,7 @@ public class EmployeePermissions
 ```
 1009 wymaganych testów automatycznych (bramka Kombajn)
 ├── SportRental.Client.Tests (140 — bUnit, hydracja SSR/WASM, walidatory NIP, opinie i rabaty, dostępność)
-├── SportRental.Admin.Tests (769 — prawdziwy PostgreSQL 17, izolacja 28 tabel, RODO, spójny cennik sezonowy, faktury VAT B2B/B2C i KSeF FA(3), Ziarno .53, Kombajn .560)
+├── SportRental.Admin.Tests (769 — prawdziwy PostgreSQL 17, izolacja 28 tabel, RODO, spójny cennik sezonowy, faktury VAT B2B/B2C i KSeF FA(3), Ziarno .54, Kombajn .560)
 └── tests/e2e (100 — Playwright E2E, Dark Mode, Mobile 320px Reflow, axe-core WCAG 2.1 AA)
 ```
 
@@ -558,7 +558,7 @@ az webapp deploy `
 - **.NET 11** (`net11.0`, `LangVersion=latest`) — najnowsza platforma uruchomieniowa
 - **Entity Framework Core 10.0.15 + Npgsql 10.0.2** — izolacja wielodostępności fail-closed (`RequireTenant`) i retry transakcji `40001`
 - **ASP.NET Core Identity + JWT Bearer** — uwierzytelnianie hybrydowe Cookie/JWT z ochroną przed nadpisywaniem sesji
-- **Ziarno 0.1.0-eduedu.53 + Kombajn 0.1.0-dev.560** — asystent AI z budżetami PostgreSQL w `Europe/Warsaw`, polską fleksją i deterministyczną bramką jakości
+- **Ziarno 0.1.0-eduedu.54 + Kombajn 0.1.0-dev.560** — asystent AI z budżetami PostgreSQL w `Europe/Warsaw`, polską fleksją i deterministyczną bramką jakości
 - **Minimal APIs + SignalR** — endpointy REST i powiadomienia czasu rzeczywistego z weryfikacją tenanta
 
 ### Frontend
@@ -906,7 +906,7 @@ app.MapGet("/api/products", async (
 2. **Skalowalna architektura** - multi-tenant, przygotowana na microservices
 3. **Enterprise-grade security** - Azure Key Vault, zero secrets w kodzie
 4. **Production-ready** - 1009 wymaganych testów automatycznych w bramce Kombajn, pełna dokumentacja
-5. **Modern tech stack** - .NET 11, Blazor Web App (`InteractiveAuto`), MudBlazor 9.14 + CodeBeam + Heron, Ziarno .53, TailwindCSS
+5. **Modern tech stack** - .NET 11, Blazor Web App (`InteractiveAuto`), MudBlazor 9.14 + CodeBeam + Heron, Ziarno .54, TailwindCSS
 
 ### Umiejętności Zademonstrowane
 

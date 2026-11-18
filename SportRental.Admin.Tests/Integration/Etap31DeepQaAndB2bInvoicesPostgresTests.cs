@@ -434,7 +434,7 @@ public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
             await userManager.ResetAuthenticatorKeyAsync(user);
             var totpSecret = await userManager.GetAuthenticatorKeyAsync(user);
             totpSecret.Should().NotBeNullOrWhiteSpace();
-            await userManager.AddClaimAsync(user, new Claim(AuthClaims.CustomerId, customerId.ToString("D")));
+            await userManager.AddClaimAsync(user, new Claim("customer-id", customerId.ToString("D")));
         }
 
         await using (var seedDb = pg.CreateDbContext())
