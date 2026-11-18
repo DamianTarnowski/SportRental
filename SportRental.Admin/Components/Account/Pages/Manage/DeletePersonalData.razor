@@ -2,13 +2,16 @@
 
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
 @using SportRental.Admin.Data
+@using SportRental.Infrastructure.Data
 @using MudBlazor
 
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
 @inject IdentityUserAccessor UserAccessor
 @inject IdentityRedirectManager RedirectManager
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject SportRental.Admin.Services.Ai.SportRentalZiarnoStoreHolder ZiarnoStore
 @inject ILogger<DeletePersonalData> Logger
 
@@ -93,12 +96,39 @@
             return;
         }
 
+        var userGuid = user.Id;
         var userId = await UserManager.GetUserIdAsync(user);
         var result = await UserManager.DeleteAsync(user);
         if (!result.Succeeded)
         {
             message = $"Błąd: {string.Join(" ", result.Errors.Select(e => e.Description))}";
             return;
+        }
+
+        // RODO: usunięcie tokenów odświeżania oraz anonimizacja powiązanych rozmów AI i zgłoszeń użytkownika.
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            db.EnableSystemCrossTenantAccess();
+            await db.RefreshTokens
+                .Where(rt => rt.UserId == userGuid)
+                .ExecuteDeleteAsync();
+            await db.ChatConversations
+                .IgnoreQueryFilters()
+                .Where(c => c.UserId == userId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(c => c.UserId, (string?)null)
+                    .SetProperty(c => c.UserEmail, (string?)null));
+            await db.UserFeedbacks
+                .IgnoreQueryFilters()
+                .Where(f => f.UserId == userId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(f => f.UserId, (string?)null)
+                    .SetProperty(f => f.UserEmail, (string?)null));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "App DB RODO cleanup warning after deleting user '{UserId}'.", userId);
         }
 
         // RODO (Ziarno D123 pkt 9b / D124): anonimizacja user_id w ziarno_usage.llm_usage oraz usunięcie liczników osoby z budżetu.
@@ -111,6 +141,7 @@
             Logger.LogWarning(ex, "Ziarno RODO anonymization warning after deleting user '{UserId}'.", userId);
         }
 
+        SportRental.Admin.Api.Endpoints.DeleteAccessTokenCookie(HttpContext);
         await SignInManager.SignOutAsync();
 
         Logger.LogInformation("User with ID '{UserId}' deleted themselves.", userId);

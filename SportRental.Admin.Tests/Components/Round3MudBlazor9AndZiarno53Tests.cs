@@ -168,4 +168,36 @@ public sealed class Round3MudBlazor9AndZiarno53Tests : AsyncBunitContext
         await dialogProvider.InvokeAsync(() => numericFields[1].Instance.ValueChanged.InvokeAsync(80m));
         dialogProvider.FindComponents<MudNumericField<decimal>>()[0].Instance.GetState(x => x.Value).Should().Be(110m);
     }
+
+    [Fact]
+    public async Task CustomerEditDialog_BlocksNotesExceeding1024CharactersWithoutInvokingSave()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        var dialogProvider = Render<MudDialogProvider>();
+
+        var saveInvoked = false;
+        var customer = new Customer
+        {
+            Id = Guid.NewGuid(),
+            FullName = "Katarzyna DługaNotatka",
+            Notes = new string('N', 1200)
+        };
+
+        var parameters = new DialogParameters<CustomerEditDialog>
+        {
+            { x => x.Customer, customer },
+            { x => x.IsNew, true },
+            { x => x.OnSaveAsync, _ => { saveInvoked = true; return Task.CompletedTask; } }
+        };
+
+        await Services.GetRequiredService<IDialogService>()
+            .ShowAsync<CustomerEditDialog>("Nowy klient", parameters);
+
+        var saveBtn = dialogProvider.FindComponents<MudButton>()
+            .First(b => b.Markup.Contains("Dodaj", StringComparison.Ordinal));
+        await dialogProvider.InvokeAsync(() => saveBtn.Find("button").Click());
+
+        saveInvoked.Should().BeFalse();
+        dialogProvider.Markup.Should().Contain("1024");
+    }
 }

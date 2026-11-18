@@ -15,7 +15,7 @@
 <MudStack Spacing="3">
     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
         <MudIcon Icon="@Icons.Material.Filled.Security" Color="Color.Primary" />
-        <MudText Typo="Typo.h5">Weryfikacja dwuetapowa (2FA)</MudText>
+        <MudText Typo="Typo.h5" HtmlTag="h2">Weryfikacja dwuetapowa (2FA)</MudText>
     </MudStack>
 
     <StatusMessage />
@@ -51,7 +51,7 @@
             }
 
             <MudPaper Class="pa-4" Elevation="0" Style="background: var(--mud-palette-background-grey); border-radius: 12px;">
-                <MudText Typo="Typo.h6" Class="mb-3">Zarządzanie 2FA</MudText>
+                <MudText Typo="Typo.h6" HtmlTag="h3" Class="mb-3">Zarządzanie 2FA</MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                     @if (isMachineRemembered)
                     {
@@ -90,7 +90,7 @@
         <MudPaper Class="pa-4" Elevation="0" Style="background: var(--mud-palette-background-grey); border-radius: 12px;">
             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-3">
                 <MudIcon Icon="@Icons.Material.Filled.PhoneAndroid" Color="Color.Primary" />
-                <MudText Typo="Typo.h6">Aplikacja Authenticator</MudText>
+                <MudText Typo="Typo.h6" HtmlTag="h3">Aplikacja Authenticator</MudText>
             </MudStack>
             <MudText Typo="Typo.body2" Class="mb-3">
                 Użyj aplikacji takich jak Google Authenticator, Microsoft Authenticator lub Authy do generowania kodów.

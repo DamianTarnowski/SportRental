@@ -104,6 +104,25 @@ public sealed class ClientAppUrlResolverTests
         Assert.Equal("http://localhost:5001", result);
     }
 
+    [Fact]
+    public void TryResolveSecurityBaseUrl_ProductionFallsBackToAppBaseUrl()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["App:BaseUrl"] = "https://app.example.test/"
+            })
+            .Build();
+
+        var success = ClientAppUrlResolver.TryResolveSecurityBaseUrl(
+            configuration,
+            CreateEnvironment(Environments.Production),
+            out var result);
+
+        Assert.True(success);
+        Assert.Equal("https://app.example.test", result);
+    }
+
     private static IConfiguration CreateConfiguration(string? clientBaseUrl, string? adminBaseUrl = null)
     {
         return new ConfigurationBuilder()

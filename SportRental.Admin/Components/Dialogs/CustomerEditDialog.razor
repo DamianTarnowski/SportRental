@@ -25,6 +25,7 @@
                               Label="Imię i nazwisko"
                               Required="true"
                               RequiredError="Wymagane"
+                              Validation="@(new Func<string?, string?>(ValidateFullName))"
                               Adornment="Adornment.Start"
                               AdornmentIcon="@Icons.Material.Filled.Person"
                               Variant="Variant.Outlined"
@@ -33,6 +34,7 @@
                 <MudTextField @bind-Value="Customer.Email"
                               Label="Email"
                               InputType="InputType.Email"
+                              Validation="@(new Func<string?, string?>(ValidateEmail))"
                               Adornment="Adornment.Start"
                               AdornmentIcon="@Icons.Material.Filled.Email"
                               Variant="Variant.Outlined"
@@ -53,6 +55,7 @@
                               Label="Adres"
                               Variant="Variant.Outlined"
                               Margin="Margin.Dense"
+                              Validation="@(new Func<string?, string?>(ValidateAddress))"
                               HelperText="Pełny adres: ulica i numer, kod pocztowy, miasto (np. ul. Rynek Jeżycki 1, 60-870 Poznań)" />
 
                 <MudGrid Spacing="2">
@@ -83,6 +86,9 @@
                 <MudTextField @bind-Value="Customer.Notes"
                               Label="Notatki"
                               Lines="2"
+                              Counter="1024"
+                              Immediate="true"
+                              Validation="@(new Func<string?, string?>(ValidateNotes))"
                               Variant="Variant.Outlined"
                               Margin="Margin.Dense"
                               HelperText="Np. 'woli SMS', 'odbiera osobiście', 'mówi po angielsku'" />
@@ -210,6 +216,18 @@
     {
         MudDialog.Cancel();
     }
+
+    private string? ValidateFullName(string? value) =>
+        value is { Length: > 256 } ? "Imię i nazwisko może mieć maksymalnie 256 znaków." : null;
+
+    private string? ValidateEmail(string? value) =>
+        value is { Length: > 256 } ? "Adres e-mail może mieć maksymalnie 256 znaków." : null;
+
+    private string? ValidateAddress(string? value) =>
+        value is { Length: > 512 } ? "Adres może mieć maksymalnie 512 znaków." : null;
+
+    private string? ValidateNotes(string? value) =>
+        value is { Length: > 1024 } ? "Notatki mogą mieć maksymalnie 1024 znaki." : null;
 
     private string? ValidateNip(string? value)
     {
