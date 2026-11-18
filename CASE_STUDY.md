@@ -20,11 +20,11 @@ Platforma łączy w **jednym procesie wdrożeniowym Linux (`SportRental.dll`)** 
 
 | Metryka inżynierska | Wartość zweryfikowana w repozytorium |
 |---|---|
-| **Własny kod aplikacyjny i testowy (bez `*.Designer.cs` EF Core)** | **~110,8 tys. linii** (`538` plików `.cs`/`.razor`: `106,2 tys.` linii + `22` pliki TypeScript E2E: `4,6 tys.` linii) |
+| **Własny kod aplikacyjny i testowy (bez snapshotów EF Core)** | **~110,8 tys. linii** (`539` plików `.cs`/`.razor`: `106,9 tys.` linii + `21` plików TypeScript E2E: `3,9 tys.` linii) |
 | **Struktura rozwiązania (`SportRentalHybrid.sln`)** | **6 projektów** (`Admin`, `Client`, `Infrastructure`, `Shared`, `Admin.Tests`, `Client.Tests`) |
-| **Model danych PostgreSQL 17** | **30+ encji domenowych**, **49 migracji EF Core**, **28 encji** objętych globalnym filtrem `RequireTenant` (`0` ostrzeżeń `EF10622`) |
-| **Deterministyczna bramka jakości (`kombajn.toml`)** | **1 022 wymagane przypadki** (`782` Admin/PostgreSQL 17 + `140` Client `bUnit 2.15.2` + `100` Playwright E2E / WCAG 2.1 AA) |
-| **Standard bezpieczeństwa i dostępności** | **OWASP ASVS L2** (audyt + testy regresyjne) · **WCAG 2.1 AA** (Light & Dark, `@axe-core/playwright`, reflow `320px`) · **Zero zewnętrznych CDN** |
+| **Model danych PostgreSQL 17** | **30+ encji domenowych**, **49 migracji EF Core**, **37 globalnych filtrów** `HasQueryFilter` (`0` ostrzeżeń `EF10622`) |
+| **Deterministyczna bramka jakości (`kombajn.toml`)** | **1 024 wymagane przypadki** (`784` Admin/API/PostgreSQL 17 + `140` Client `bUnit 2.15.2` + `100` Playwright E2E / WCAG 2.1 AA) |
+| **Standard bezpieczeństwa i dostępności** | **OWASP ASVS L2** (audyt + testy regresyjne) · **WCAG 2.1 AA** (Light & Dark, `@axe-core/playwright`, reflow `320px`) · **Lokalny hosting CSS/JS/fontów** |
 
 ---
 
@@ -42,28 +42,28 @@ W docelowej architekturze **`.NET 11`** całość została skonsolidowana w naty
 ```mermaid
 flowchart TB
     subgraph Client["Przeglądarka (Desktop 1440px / Mobile 390px / Reflow 320px)"]
-        SSR["Static SSR\n(/, /home, /terms, /privacy, /Account/*)"]
-        Auto["InteractiveAuto\n(SportRental.Client — Katalog, Mapa, Koszyk, Checkout)"]
-        Admin["InteractiveServer\n(/dashboard, /admin/* — Panel Wypożyczalni)"]
+        SSR["Static SSR<br/>(/, /home, /terms, /privacy, /Account/*)"]
+        Auto["InteractiveAuto<br/>(SportRental.Client — Katalog, Mapa, Koszyk, Checkout)"]
+        Admin["InteractiveServer<br/>(/dashboard, /admin/* — Panel Wypożyczalni)"]
     end
 
     subgraph Host["Pojedynczy proces Linux: SportRental.Admin (.NET 11)"]
-        ServerHandler["ServerClientHttpHandler\n(Zero-hop DI parity w fazie SSR/Server)"]
-        API["Minimal APIs (/api/*)\nProblemDetails + RateLimiter (api/auth/session/ai)"]
-        Core["RentalLifecycleService + InvoiceService\nKsefInvoiceExportService + IcalCalendarFeedService"]
-        Ziarno["Ziarno AI 0.1.0-eduedu.55\n21 narzędzi + UntrustedData + PostgresLlmBudget"]
-        SignalR["RentalNotificationHub (/hubs/rentals)\nWeryfikacja tenant-id na połączeniu"]
+        ServerHandler["ServerClientHttpHandler<br/>(Zero-hop DI parity w fazie SSR/Server)"]
+        API["Minimal APIs (/api/*)<br/>ProblemDetails + RateLimiter (api/auth/session/ai)"]
+        Core["RentalLifecycleService + InvoiceService<br/>KsefInvoiceExportService + IcalCalendarFeedService"]
+        Ziarno["Ziarno AI 0.1.0-eduedu.55<br/>21 narzędzi + tool_data Fencing + PostgresLlmBudget"]
+        SignalR["RentalNotificationHub (/hubs/rentals)<br/>Weryfikacja tenant-id na połączeniu"]
     end
 
     subgraph Infra["Warstwa danych i usług zaufanych"]
-        PG[("PostgreSQL 17\npublic + ziarno_usage")]
-        Storage["Azure Blob Storage / AppData\nSkiaSharp w400/w800/w1280 + _private PDF"]
-        KV["Azure Key Vault\nDefaultAzureCredential (Managed Identity)"]
-        Stripe["Stripe Checkout & Connect\n(Card, BLIK, Przelewy24)"]
+        PG[("PostgreSQL 17<br/>public + ziarno_usage")]
+        Storage["Azure Blob Storage / AppData<br/>SkiaSharp w400/w800/w1280 + _private PDF"]
+        KV["Azure Key Vault<br/>DefaultAzureCredential (Managed Identity)"]
+        Stripe["Stripe Checkout & Connect<br/>(Card, BLIK, Przelewy24)"]
     end
 
     SSR --> Host
-    Auto -->|"SSR/Server: in-memory | WASM: /api/*"| ServerHandler
+    Auto -->|"SSR/Server in-memory, WASM /api/*"| ServerHandler
     ServerHandler --> API
     Admin <--> SignalR
     API --> Core
@@ -99,9 +99,9 @@ public ApplicationDbContext RequireTenant(Guid? tenantId)
 }
 ```
 
-- Wszystkie `28` encji należących do wypożyczalni (wraz z encjami podrzędnymi, takimi jak `RentalItem`, `BusinessHoursDay` czy `RentalItemReview`) posiada globalne filtry `HasQueryFilter` powiązane z właściwością `TenantId` kontekstu.
-- Próba utworzenia sesji roboczej tenanta z pustym identyfikatorem kończy się natychmiastowym wyjątkiem `UnauthorizedAccessException`, zanim jakiekolwiek zapytanie SQL dotrze do PostgreSQL.
-- Operacje przekrojowe (publiczna wyszukiwarka `/api/products`, mapa `/api/tenants/locations`, `/sitemap.xml`) wymagają jawnego wywołania `db.EnableSystemCrossTenantAccess()` i filtrują wypożyczalnie demonstracyjne (`!t.IsDemo`).
+- `ApplicationDbContext` definiuje **`37` globalnych filtrów `HasQueryFilter`** (`TenantId == null || x.TenantId == TenantId`) obejmujących encje wypożyczalni oraz encje podrzędne (`RentalItem`, `BusinessHoursDay`, `RentalItemReview`, `MarketplaceOrder` itd. — `0` ostrzeżeń `EF10622`).
+- Wszystkie serwisy i widoki panelu partnera wywołują `db.RequireTenant(tenantId)`, co przy pustym identyfikatorze kończy się natychmiastowym wyjątkiem `UnauthorizedAccessException`, zanim jakiekolwiek zapytanie SQL dotrze do PostgreSQL.
+- Konteksty nieprzypisane do konkretnego najemcy (`TenantId == null` / `EnableSystemCrossTenantAccess()`) obsługują przekrojowe zapytania publicznego marketplace'u (`/api/products`, `/api/tenants/locations`, `/sitemap.xml`), odfiltrowując wypożyczalnie demonstracyjne (`!t.IsDemo`).
 
 ---
 
@@ -125,9 +125,9 @@ catch (Exception ex) when (attempt < maxAttempts && IsTransientSerializationConf
 }
 ```
 
-1. **Faza 1 (krótka transakcja `Serializable`, czysto bazodanowa):** walidacja aktywnych blokad `ReservationHold`, cennika sezonowego `PriceRule`, limitów kodów rabatowych i salda `Voucher`, zapis szkicu `MarketplaceOrder` i `COMMIT`.
-2. **Faza 2 (poza jakąkolwiek transakcją DB):** wywołanie `Stripe.Checkout.SessionService.CreateAsync` z deterministycznym `IdempotencyKey`, obsługą `card`, `blik` i `p24` (oraz automatycznym fallbackiem do `["card"]`, gdy konto partnerskie nie ma aktywnej metody lokalnej) i opcjonalnym routingiem **Stripe Connect Express** (`TransferData.Destination` + `ApplicationFeeAmount`).
-3. **Faza 3 (idempotentny webhook i finalizacja):** `POST /api/payments/webhook` weryfikuje podpis HMAC-SHA256 przez `Stripe.EventUtility.ValidateSignature`, parsuje kopertę zdarzenia przez `System.Text.Json` (pełna odporność na nowe wersje API konta Stripe, np. `2025-09-30.clover`), rozróżnia synchroniczne płatności kartą/BLIK od asynchronicznych przelewów **Przelewy24** (`payment_status = "unpaid"` na `checkout.session.completed` -> finalizacja dopiero po `checkout.session.async_payment_succeeded`) i atomowo wystawia wypożyczenia oraz umowy PDF.
+1. **Faza 0 (`POST /api/holds` — transakcja `Serializable` przez `PostgresSerializationRetry`):** atomowe sprawdzenie wolnej puli sprzętu i założenie czasowej blokady `ReservationHold` z automatycznym retry `40001`/`40P01`.
+2. **Faza 1 (`POST /api/checkout/create-session` — całkowicie poza transakcją DB na czas I/O):** weryfikacja aktywnych blokad, cennika sezonowego `PriceRule`, kodów rabatowych i salda `Voucher`, zapis sesji `CheckoutSession` (`IdempotencyKey`), a następnie wywołanie `Stripe.Checkout.SessionService.CreateAsync` bez otwartej transakcji bazodanowej, z obsługą `card`, `blik` i `p24` (oraz automatycznym fallbackiem do `["card"]`) i opcjonalnym routingiem **Stripe Connect Express** (`TransferData.Destination` + `ApplicationFeeAmount` dla koszyka pojedynczej wypożyczalni).
+3. **Faza 2 (`POST /api/payments/webhook` + `CheckoutFinalizationService` w `Serializable`):** weryfikacja podpisu HMAC-SHA256 przez `Stripe.EventUtility.ValidateSignature`, parsowanie koperty zdarzenia przez `System.Text.Json` (pełna odporność na nowe wersje API konta Stripe, np. `2025-09-30.clover`), rozróżnienie synchronicznych płatności kartą/BLIK od asynchronicznych przelewów **Przelewy24** (`payment_status = "unpaid"` -> finalizacja po `checkout.session.async_payment_succeeded`) oraz idempotentne utworzenie `MarketplaceOrder`, wypożyczeń, rozliczeń voucherów i umów PDF w `PostgresSerializationRetry`.
 
 | Katalog Marketplace (Tryb Jasny) | Katalog Marketplace (Tryb Ciemny) |
 | :---: | :---: |
@@ -139,9 +139,9 @@ catch (Exception ex) when (attempt < maxAttempts && IsTransientSerializationConf
 
 System księgowy dla polskiego rynku musi spełniać wymogi art. 106e ustawy o podatku od towarów i usług oraz schemy Ministerstwa Finansów **KSeF FA(3)** (`http://crd.gov.pl/wzor/2025/06/25/13775/`, `wersjaSchemy="1-0E"`):
 
-- **Atomowa numeracja bez luk i duplikatów:** `InvoiceService` nadaje numery `FV/{RRRR}/{NNNN}` pojedynczą instrukcją `INSERT INTO "InvoiceCounters" ... ON CONFLICT ("TenantId", "Year") DO UPDATE SET "LastNumber" = ... RETURNING "LastNumber"`, wspieraną unikalnym indeksem `(TenantId, RentalId)` oraz odmową biznesową `invoice.create.cancelled_rental` (`409 Conflict`) dla anulowanych rezerwacji.
+- **Atomowa numeracja bez luk i duplikatów:** `InvoiceService` nadaje numery `FV/{RRRR}/{NNNN}` wewnątrz transakcji chronionej blokadą `pg_advisory_xact_lock` oraz instrukcją `INSERT INTO "InvoiceCounters" ... ON CONFLICT ("TenantId", "Year") DO UPDATE SET "LastNumber" = ... RETURNING "LastNumber"`, wspieraną unikalnym indeksem `(TenantId, RentalId)` i odmową biznesową `invoice.create.cancelled_rental` (`409 Conflict`).
 - **Zamrożenie danych nabywcy (Immutable Buyer Snapshot):** w momencie wystawienia faktury pola `BuyerFullName`, `BuyerCompanyName`, `BuyerNip`, `BuyerAddress`, `BuyerEmail` i `BuyerPhoneNumber` są kopiowane bezpośrednio do rekordu `Invoice`. Późniejsza zmiana adresu lub firmy klienta w kartotece CRM nie zmienia historycznie wystawionych faktur PDF ani plików XML.
-- **Walidacja sumy kontrolnej NIP i eksport FA(3):** `KsefInvoiceExportService` weryfikuje 10-cyfrowy NIP sprzedawcy i nabywcy wagami `6-5-7-2-3-4-5-6-7 mod 11` (`PolishNipValidator`), generując sekcję `<Podmiot2>` z `<NIP>` dla transakcji B2B lub `<BrakID>1</BrakID>` dla konsumentów B2C, a także rejestr sprzedaży CSV (UTF-8 z BOM) zabezpieczony przed *CSV Formula Injection* (`=`, `+`, `-`, `@`).
+- **Walidacja sumy kontrolnej NIP i oficjalna walidacja XSD FA(3):** `KsefInvoiceExportService` weryfikuje 10-cyfrowy NIP sprzedawcy i nabywcy wagami `6-5-7-2-3-4-5-6-7 mod 11` (`PolishNipValidator`), generując sekcję `<Podmiot2>` z `<NIP>` dla transakcji B2B lub `<BrakID>1</BrakID>` dla konsumentów B2C. Wygenerowany XML jest **automatycznie walidowany w testach xUnit (`XmlSchemaSet`) względem oficjalnych plików `.xsd` Ministerstwa Finansów (`FA(3) 1-0E`)**, a rejestr sprzedaży CSV (UTF-8 z BOM) jest zabezpieczony przed *CSV Formula Injection* (`=`, `+`, `-`, `@`).
 
 <div align="center">
   <img src="docs/screenshots/08-invoices-ksef-fa3-light.png" alt="Rozliczenia płatności, kaucji, faktur VAT PDF i KSeF FA(3) XML" width="100%" />
@@ -174,7 +174,7 @@ Integracja modeli językowych (`gpt-6.1-sol-eu` dla czatu narzędziowego i ekstr
 
 1. **Integralność łańcucha dostaw:** 12 paczek SDK `Ziarno 0.1.0-eduedu.55` w katalogu `ziarno-packages/` jest weryfikowanych kryptograficznie skrótami **SHA-256** w `nuget/pakiety.props` przed każdym uruchomieniem `restore`/`build`.
 2. **Świadomość ekranu i polska fleksja:** 100% widoków panelu partnera deklaruje `<ZiarnoPageContext>` (egzekwowane testem automatycznym `PartnerAdminRoutedPages_AllExposeZiarnoPageContext`), a `Ziarno.Polish` pozwala wyszukiwać klientów po odmienionych formach nazwisk (*„rezerwacja Marka Zielińskiego”* -> *„Marek Zieliński”*).
-3. **Obrona przed pośrednim Prompt Injection:** niezweryfikowane pola tekstowe z bazy (notatki klienta, opisy, parametry URL) są opakowywane przez `UntrustedData.Wrap(...)` i filtrowane przez `SportRentalHeuristicInjectionGuard` z polityką `WarnAndHoldWrites` oraz logowaniem ostrzeżeń do `AuditLogs`.
+3. **Obrona przed pośrednim Prompt Injection:** wszystkie 21 narzędzi w `Toolbox` (`3` generowane źródłowo `[ZiarnoTool]` + `18` narzędzi domenowych) izoluje zwracane dane z bazy w blokach `<tool_data>` (`UntrustedData.Instructions`), a wejścia i kontekst strony są filtrowane przez `SportRentalHeuristicInjectionGuard` z polityką `WarnAndHoldWrites` oraz logowaniem ostrzeżeń do `AuditLogs`.
 4. **Potwierdzenie zapisu powiązane skrótem SHA-256 (`WriteToolService`):** w domyślnym trybie `AiWriteMode.Suggest` wywołanie narzędzia modyfikującego stan nie wykonuje zapisu — rejestruje w pamięci serwera rekord `PendingWriteProposal(RequestId, PayloadSha256)`. Dopiero drugie wywołanie po zatwierdzeniu przez operatora z identycznym skrótem parametrów wykonuje operację przez `IRentalLifecycleService`.
 5. **Wieloinstancyjne budżety kosztów w PostgreSQL i RODO:** `PostgresLlmBudget` egzekwuje dzienne i miesięczne limity USD w strefie `Europe/Warsaw` (`HTTP 429` + odmowa `ai.budget.exceeded`), a usunięcie konta użytkownika lub pracownika wywołuje `AnonymizeUserAsync`, zerując dane osobowe `user_id` w `ziarno_usage` przy zachowaniu spójności księgi kosztów wypożyczalni.
 
@@ -184,11 +184,11 @@ Integracja modeli językowych (`gpt-6.1-sol-eu` dla czatu narzędziowego i ekstr
 
 ---
 
-### 3.6. Deterministyczna weryfikacja (`Kombajn Gate`) zamiast pozornego „zielonego CI”
+### 3.6. Deterministyczna weryfikacja (`Kombajn Gate`) i wielowarstwowa piramida testów
 
-Zamiast kruchych testów z zamockowaną bazą danych `InMemory`, projekt podlega rygorystycznej bramce jakości **`kombajn gate`** (`kombajn.toml`):
+Projekt podlega rygorystycznej bramce jakości **`kombajn gate`** (`kombajn.toml`):
 
-- **`1 022` wymagane przypadki testowe:** `782` testy backendowe i integracyjne na prawdziwym **PostgreSQL 17** (w tym wielowątkowe testy wyścigów `40001` na blokadach koszyka, voucherach i numeracji faktur), `140` testów komponentów `bUnit 2.15.2` oraz `100` scenariuszy przeglądarkowych Playwright E2E.
+- **`1 024` wymagane przypadki testowe:** `784` testy w `SportRental.Admin.Tests` (łączące szybkie testy jednostkowe/komponentowe oraz głębokie testy integracyjne i współbieżnościowe `40001` na prawdziwym **PostgreSQL 17** dla blokad koszyka, voucherów, kodów rabatowych i numeracji faktur), `140` testów komponentów `bUnit 2.15.2` oraz `100` scenariuszy przeglądarkowych Playwright E2E.
 - **Zero tolerancji na niestabilność:** `retries = 0`. Jakiekolwiek pominięcie testu w locie, retry, błąd w konsoli przeglądarki, nieobsłużony wyjątek serwerowy (`app_error`) lub niesparowana odmowa biznesowa kończy przebieg czerwonym werdyktem.
 - **Niezależne wyrocznie weryfikacyjne:** testy E2E sprawdzają stan tabel bezpośrednio rolą PostgreSQL tylko do odczytu (`<klon>_ro`), weryfikują dostarczone wiadomości MIME (`multipart/alternative`) w lokalnym odbiorniku SMTP oraz wykonują audyty kontrastu i semantyki ARIA (`@axe-core/playwright` WCAG 2.1 AA) w trybie jasnym, ciemnym i na wąskim ekranie `320px`.
 
@@ -198,7 +198,16 @@ Zamiast kruchych testów z zamockowaną bazą danych `InMemory`, projekt podlega
 
 ---
 
-## 4. Podsumowanie kompetencji zademonstrowanych w projekcie
+## 4. Świadome kompromisy architektoniczne (Engineering Trade-Offs)
+
+1. **Zunifikowany monolit modularny zamiast mikroserwisów:** rezygnacja z osobnych wdrożeń API i MediaStorage eliminuje opóźnienia sieciowe na ścieżce SSR, problemy z transakcjami rozproszonymi i duplikację autoryzacji kosztem wspólnego skalowania pionowego/poziomego całego hosta Linux App Service.
+2. **Współdzielony `ApplicationDbContext` dla Marketplace i Panelu Partnera:** ponieważ zapytania katalogowe (`/api/products`, `/map`) oraz tabele ASP.NET Core Identity działają przekrojowo, nowo utworzony kontekst ma domyślnie `TenantId == null`, natomiast każdy przepływ partnerski jawnie wywołuje `RequireTenant(tenantId)` (weryfikowane testami izolacji międzytenantowej).
+3. **Lokalne zasoby UI vs. zewnętrzne kafelki mapy:** wszystkie arkusze CSS, skrypty JS, fonty (`Outfit`, `IBM Plex Mono`) i ikony są wbudowane w paczkę aplikacji; jedynie widok `/map` w produkcji pobiera rastrowe kafelki z OpenStreetMap (z automatycznym przełączeniem na lokalny `/images/map-tile-offline.svg` w izolowanej bramce QA).
+4. **Eksport ustrukturyzowany KSeF FA(3) gotowy pod transport API:** system generuje pliki XML walidowane oficjalną schemą `FA(3) 1-0E` dla systemów księgowych; bezpośrednia wysyłka sesyjna do API KSeF 2.0 z odbiorem UPO stanowi kolejny etap roadmapy.
+
+---
+
+## 5. Podsumowanie kompetencji zademonstrowanych w projekcie
 
 Projekt **SportRental (`RentSpot`)** dokumentuje praktyczne doświadczenie na poziomie **Staff / Principal .NET & Cloud Architect**:
 

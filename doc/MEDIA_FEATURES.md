@@ -48,7 +48,7 @@ Dodatkowo `AppDataFileStorage` normalizuje i weryfikuje pełną ścieżkę docel
 
 ## 3. Etykiety sprzętowe Code 128
 
-W dialogu etykiet produktowych (`QrLabelsDialog.razor` — nazwa klasy zachowana ze względu na kompatybilność wsteczną tras/komponentów) oraz w module wydawania i zwrotu sprzętu (`/admin/equipment`, `/admin/scanner`) generowane są wyłącznie jednowymiarowe kody kreskowe **Code 128** (`BarcodeGenerator`), przystosowane do czytników laserowych i kamery bez osadzania zewnętrznych URL-i w kodach matrycowych.
+W dialogu etykiet produktowych (`QrLabelsDialog.razor` — nazwa klasy zachowana ze względu na kompatybilność wsteczną tras/komponentów) oraz w module wydawania i zwrotu sprzętu (`/admin/equipment-handling`, `/admin/scanner`) generowane są wyłącznie jednowymiarowe kody kreskowe **Code 128** (`BarcodeGenerator`), przystosowane do czytników laserowych i kamery bez osadzania zewnętrznych URL-i w kodach matrycowych.
 
 ---
 

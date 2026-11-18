@@ -30,7 +30,7 @@ Rozwiązanie zawiera dokładnie **6 projektów**:
 | `SportRental.Client` | Komponenty, strony, układy i serwisy klienckie marketplace'u renderowane w trybie `InteractiveAuto` (z pełną parzystością DI na serwerze przez `ServerClientHttpHandler` i w przeglądarce WASM przez `BrowserCredentialsHandler` / `window.srBrowserFetch`). |
 | `SportRental.Infrastructure` | `ApplicationDbContext`, encje domenowe, strażniki izolacji tenantów (`ITenantProvider`, globalne `HasQueryFilter`), migracje EF Core. |
 | `SportRental.Shared` | Współdzielone kontrakty DTO, walidatory, metadane dokumentów prawnych, formatowanie walut/dat oraz reużywalne komponenty Razor. |
-| `SportRental.Admin.Tests` | Testy integracyjne i jednostkowe xUnit dla hosta, API, PostgreSQL 17, `Ziarno`, `Kombajn`, PDF/faktur B2B/B2C/KSeF, arkuszy etykiet Code 128 (`Outfit`), iCal, cennika sezonowego (`PriceRules`), RODO, płatności Stripe (`2025-09-30.clover` + async P24), domen kanonicznych, higieny publicznego repozytorium i wielodostępności (`782` wymaganych przypadków w bramce bez mockowania bazy). |
+| `SportRental.Admin.Tests` | Testy jednostkowe, komponentowe (bUnit) i integracyjne xUnit na prawdziwym PostgreSQL 17 dla hosta, API, `Ziarno`, `Kombajn`, PDF/faktur B2B/B2C, walidacji XSD **KSeF FA(3) 1-0E**, arkuszy etykiet Code 128 (`Outfit`), iCal, cennika sezonowego (`PriceRules`), RODO, płatności Stripe (`2025-09-30.clover` + async P24), domen kanonicznych, higieny publicznego repozytorium i wielodostępności (`784` wymagane przypadki w bramce). |
 | `SportRental.Client.Tests` | Testy komponentów bUnit oraz kontraktów klienckich (`140` wymaganych przypadków w bramce). |
 
 > [!NOTE]
@@ -57,8 +57,8 @@ flowchart LR
     end
 
     subgraph Storage["Dane i pliki"]
-        PG[("PostgreSQL 17\nEF Core 10.0.15")]
-        Files["Azure Blob Storage /\nAppDataFileStorage (_private)"]
+        PG[("PostgreSQL 17<br/>EF Core 10.0.15")]
+        Files["Azure Blob Storage /<br/>AppDataFileStorage (_private)"]
         KV["Azure Key Vault"]
     end
 

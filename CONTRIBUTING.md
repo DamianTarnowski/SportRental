@@ -58,7 +58,7 @@ Open `http://localhost:5001` (or click **Demo Sandbox** at `/Account/Demo` to sp
 # 1) Client bUnit, UI contract & design-system tests (140 cases)
 dotnet test SportRental.Client.Tests -c Release
 
-# 2) Admin / API / Real PostgreSQL / AI / PDF / KSeF tests (777+ cases)
+# 2) Admin / API / Real PostgreSQL / AI / PDF / KSeF tests (784+ cases)
 SR_TEST_DB="Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=<YOUR_LOCAL_PG_PASSWORD>" \
   dotnet test SportRental.Admin.Tests -c Release --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"
 ```

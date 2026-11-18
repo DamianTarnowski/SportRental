@@ -8,31 +8,31 @@ If you discover a security issue in **SportRental (RentSpot)**, please report it
 
 ## Defense-in-Depth Security Controls (OWASP ASVS 4.0 Level 2)
 
-SportRental is engineered as a fail-closed, multi-tenant B2B2C platform. Key security controls enforced in runtime and verified by automated integration tests include:
+SportRental is engineered as a multi-tenant B2B2C platform with layered defense-in-depth controls enforced in runtime and verified by automated integration and security tests:
 
-### 1. Zero Secrets in Source Control
-- **Azure Key Vault + Managed Identity (`DefaultAzureCredential`):** All production credentials (`ConnectionStrings--DefaultConnection`, `Jwt--SigningKey`, `Stripe--SecretKey`, `Stripe--WebhookSecret`, `Email--Smtp--Password`, `smsApi--authToken`, `Storage--AzureBlob--ConnectionString`, `OpenAI--ApiKey`) live exclusively in Azure Key Vault.
-- Local development uses `dotnet user-secrets` or environment variables; `appsettings.Development.json` is git-ignored.
+### 1. Secret-Free Tracked Configuration (`HEAD`)
+- **Azure Key Vault + Managed Identity (`DefaultAzureCredential`):** Production credentials (`ConnectionStrings--DefaultConnection`, `Jwt--SigningKey`, `Stripe--SecretKey`, `Stripe--WebhookSecret`, `Email--Smtp--Password`, `smsApi--authToken`, `Storage--AzureBlob--ConnectionString`, `OpenAI--ApiKey`) live exclusively in Azure Key Vault.
+- Tracked `appsettings*.json` files ship with empty placeholders (`"KeyVault": { "Url": "" }`), continuously enforced by `PublicRepositoryHygieneAndDocsIntegrityTests`. Local development uses `dotnet user-secrets` or environment variables; `appsettings.Development.json` is gitignored.
 
-### 2. Fail-Closed Multi-Tenant Isolation
-- **100% EF Core Global Query Filter Coverage:** Every one of the **28** tenant-owned and child entities in `ApplicationDbContext` enforces a tenant filter (`0` EF Core `10622` model warnings).
-- **`RequireTenant` Guard:** Tenant-scoped services, controllers, and SignalR hubs (`RentalNotificationHub`) explicitly bind and verify `tenant-id` before executing queries; cross-tenant system jobs must opt in via `EnableSystemCrossTenantAccess()`.
+### 2. Multi-Tenant Data Isolation (`RequireTenant` + `37` Global Query Filters)
+- **EF Core Global Query Filters (`37` filter expressions):** All tenant-owned and child entities in `ApplicationDbContext` configure `HasQueryFilter` predicates (`0` EF Core `10622` navigation warnings).
+- **Fail-Closed `RequireTenant` Guard:** Tenant-scoped services, partner views, controllers, and SignalR hubs (`RentalNotificationHub`) bind the tenant via `db.RequireTenant(tenantId)` (or `CreateTenantDbContextAsync`), which throws `UnauthorizedAccessException` immediately on `null` or `Guid.Empty`. Unscoped `ApplicationDbContext` instances (`TenantId == null` / `EnableSystemCrossTenantAccess()`) are reserved for cross-tenant marketplace reads (`/api/products`, `/api/tenants/locations`, `/sitemap.xml`) and background system workers, with `Tenant.IsDemo` sandboxes excluded from public feeds.
 - **Account-Takeover Prevention:** Staff invitation and owner registration flows reject cross-tenant identity binding or privilege escalation (`409 Conflict`).
 
 ### 3. Hardened Authentication, Cookies & Redirects
-- **`__Host-sr_access_token` Cookie:** Customer API/WASM JWTs are stored exclusively in `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/` host-locked cookies — never in `localStorage`.
-- **ASVS L2 Password & Lockout Policy:** Minimum 12 characters across upper/lower/digit classes with account lockout (`5` failed attempts → `15` min lockout) and enumeration-safe registration/recovery responses.
+- **`__Host-sr_access_token` Cookie:** Customer API/WASM JWTs are stored in `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/` host-locked cookies — never in `localStorage`.
+- **ASVS L2 Password & Lockout Policy:** Minimum 12 characters across upper/lower/digit classes with explicit ASP.NET Core Identity lockout (`5` failed attempts → `15`-minute lockout in `Program.cs`) and enumeration-safe registration/recovery responses.
 - **Host-Header Injection Protection:** `ClientAppUrlResolver` resolves security-sensitive URLs (Stripe redirects, `/confirm/{token}`, `/Account/ConfirmEmail`, `/guest-access`) strictly from configured trusted origins (`App:PublicBaseUrl` + `App:AllowedPublicHosts`), rejecting spoofed `Host` headers.
 
 ### 4. Payment, File, Upload & Webhook Integrity
-- **Stripe HMAC-SHA256 Verification & Serializable Isolation:** `/api/payments/webhook` validates `Stripe-Signature` with a 300-second replay window before parsing JSON (`System.Text.Json`, forward-compatible with Stripe Clover API releases). External Stripe HTTP calls execute strictly outside PostgreSQL `Serializable` transactions (`PostgresSerializationRetry` on `40001`/`40P01`).
-- **Private PDF Isolation:** Rental contracts containing customer data are stored outside public static roots and served only via short-lived `ITimeLimitedDataProtector` tokens or short-lived Azure Blob SAS URLs with `Cache-Control: private, no-store`.
+- **Stripe HMAC-SHA256 Verification & Lock-Free External I/O:** `/api/payments/webhook` validates `Stripe-Signature` (`Stripe.EventUtility.ValidateSignature`, 300-second replay window) before parsing JSON via `System.Text.Json` (immune to SDK version mismatches on newer Stripe API versions). External Stripe HTTP calls execute outside PostgreSQL `Serializable` transactions (`PostgresSerializationRetry` on `40001`/`40P01`).
+- **Private PDF Isolation:** Rental contracts and VAT invoices containing personal data are stored outside public static roots (`_private` / private Blob container) and served only via `ContractAccessLinkService` (`IDataProtector`) or short-lived `ITimeLimitedDataProtector` / SAS tokens with `Cache-Control: private, no-store`.
 - **Pixel Re-Encoding & Barcode Hardening:** Uploaded logos and product photos are decoded and re-encoded via `SkiaSharp` (`SKCodec` + EXIF orientation), rejecting SVG/HTML polyglots. QR codes are disabled in the UI and replaced by **Code 128** barcodes.
 - **Encryption at Rest:** Third-party OAuth refresh tokens (`GoogleCalendarConfig.RefreshToken`) are encrypted at rest via ASP.NET Core DataProtection (`enc:v1:...`), and guest/SMS verification codes are stored as SHA-256 hashes compared with `CryptographicOperations.FixedTimeEquals`.
 
 ### 5. AI Tooling & Prompt-Injection Guardrails
-- **Untrusted Data Fencing & Heuristic Guard:** Customer-supplied text passed to AI tools is wrapped in `UntrustedData.Wrap(...)` and screened by `SportRentalHeuristicInjectionGuard` (`WarnAndHoldWrites`).
-- **Server-Verified Write Confirmation (`AiWriteMode.Suggest`):** Mutating AI actions require explicit user confirmation bound to a SHA-256 hash of the canonical payload, enforce per-tenant daily/monthly USD budgets in PostgreSQL (`ziarno_usage`), and write an immutable trail to `AuditLogs`.
+- **Untrusted Tool Output Fencing & Heuristic Guard:** Tool outputs in `Ziarno` `Toolbox` (`SportRentalZiarnoToolbox` / `ChatToolHandler`) are isolated inside `<tool_data>` untrusted-data boundaries (`UntrustedData.Instructions`) and user inputs/context are screened by `SportRentalHeuristicInjectionGuard` (`WarnAndHoldWrites`).
+- **Server-Verified Write Confirmation (`AiWriteMode.Suggest`):** Mutating AI actions require explicit user confirmation bound to a server-cached SHA-256 hash of the canonical payload (`PendingWriteProposal`), enforce per-tenant daily/monthly USD budgets in PostgreSQL (`ziarno_usage` in `Europe/Warsaw`), and write an immutable trail to `AuditLogs`.
 - **AST Markdown Sanitization:** `ChatMarkdownRenderer` disables raw HTML in Markdig and whitelists safe URI schemes on the parsed AST to prevent stored/reflected XSS in assistant responses.
 
 See [doc/security/ASVS_STATUS_UPDATE_2026-05.md](doc/security/ASVS_STATUS_UPDATE_2026-05.md) for the full OWASP ASVS L2 control matrix.
