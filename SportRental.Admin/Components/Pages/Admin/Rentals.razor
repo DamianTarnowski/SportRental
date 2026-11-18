@@ -10,7 +10,6 @@
 @inject SportRental.Admin.Services.Sms.ISmsSender SmsSender
 @inject SportRental.Admin.Services.IRentalConfirmationService RentalConfirmationService
 @inject SportRental.Admin.Services.IInvoiceService InvoiceService
-@inject SportRental.Admin.Services.IPriceCalculator PriceCalculator
 @inject SportRental.Admin.Hubs.IRentalNotificationService RentalNotifications
 @inject ILogger<Rentals> Logger
 @inject NavigationManager NavigationManager
@@ -1765,11 +1764,15 @@ else
         {
             var product = products.FirstOrDefault(p => p.Id == item.ProductId);
             
-            if (editModel.RentalType == RentalType.Hourly && product?.HourlyPrice.HasValue == true)
+            if (editModel.RentalType == RentalType.Hourly)
             {
-                item.PricePerHour ??= product.HourlyPrice;
-                if (item.PricePerDay == 0) item.PricePerDay = product.DailyPrice;
-                item.Subtotal = Math.Round((item.PricePerHour ?? product.HourlyPrice.Value) * item.Quantity * hours, 2, MidpointRounding.AwayFromZero);
+                item.PricePerHour ??= product?.HourlyPrice;
+                if (item.PricePerDay == 0 && product is not null)
+                    item.PricePerDay = product.DailyPrice;
+                var effectiveHourly = item.PricePerHour ?? 0m;
+                item.Subtotal = effectiveHourly > 0m
+                    ? Math.Round(effectiveHourly * item.Quantity * hours, 2, MidpointRounding.AwayFromZero)
+                    : 0m;
             }
             else if (product is not null && !_manualPriceItemIds.Contains(item.Id))
             {
@@ -1925,6 +1928,19 @@ else
             {
                 Snackbar.Add("Ustaw daty rozpoczęcia i zakończenia!", MudBlazor.Severity.Error);
                 return;
+            }
+            if (editModel.RentalType == RentalType.Hourly)
+            {
+                if (editModel.HoursRented is not (>= 1 and <= 24))
+                {
+                    Snackbar.Add("Wynajem godzinowy musi trwać od 1 do 24 godzin.", MudBlazor.Severity.Error);
+                    return;
+                }
+                if (editItems.Any(i => (i.PricePerHour ?? products.FirstOrDefault(p => p.Id == i.ProductId)?.HourlyPrice ?? 0m) <= 0m))
+                {
+                    Snackbar.Add("Co najmniej jeden produkt nie jest dostępny w wynajmie godzinowym.", MudBlazor.Severity.Error);
+                    return;
+                }
             }
 
             var tenantId = CurrentTenantId();
@@ -3007,8 +3023,24 @@ else
         model.CompanyName = string.IsNullOrWhiteSpace(model.CompanyName) ? null : model.CompanyName.Trim();
         SportRental.Shared.Validation.PolishNipValidator.TryNormalize(model.Nip, out var normalizedNip);
         model.Nip = normalizedNip;
-        model.Notes = model.Notes?.Trim();
+        model.Notes = string.IsNullOrWhiteSpace(model.Notes) ? null : model.Notes.Trim();
         model.Tags = string.IsNullOrWhiteSpace(model.Tags) ? null : model.Tags.Trim();
+
+        if (string.IsNullOrWhiteSpace(model.FullName) || model.FullName.Length > 256)
+        {
+            Snackbar.Add("Imię i nazwisko jest wymagane (maksymalnie 256 znaków).", MudBlazor.Severity.Warning);
+            return;
+        }
+        if (model.Email is { Length: > 256 }
+            || model.Address is { Length: > 512 }
+            || model.DocumentNumber is { Length: > 128 }
+            || model.CompanyName is { Length: > 256 }
+            || model.Tags is { Length: > 500 }
+            || model.Notes is { Length: > 1024 })
+        {
+            Snackbar.Add("Przekroczono dopuszczalną długość pól klienta (np. notatki maks. 1024 znaki, tagi maks. 500 znaków).", MudBlazor.Severity.Warning);
+            return;
+        }
 
         try
         {
@@ -3021,7 +3053,6 @@ else
                 model.CreatedAtUtc = DateTime.UtcNow;
                 model.TenantId = tenantId;
                 await Db.Customers.AddAsync(model);
-                Snackbar.Add($"Klient {model.FullName} dodany", MudBlazor.Severity.Success);
             }
             else
             {
@@ -3047,9 +3078,9 @@ else
                 tracked.Nip = model.Nip;
                 tracked.Notes = model.Notes;
                 tracked.Tags = model.Tags;
-                Snackbar.Add($"Klient {model.FullName} zaktualizowany", MudBlazor.Severity.Success);
             }
             await Db.SaveChangesAsync();
+            Snackbar.Add(isNew ? $"Klient {model.FullName} dodany" : $"Klient {model.FullName} zaktualizowany", MudBlazor.Severity.Success);
 
             customers = await Db.Customers.AsNoTracking().OrderBy(c => c.FullName).ToListAsync();
             customersDict = customers.ToDictionary(c => c.Id);

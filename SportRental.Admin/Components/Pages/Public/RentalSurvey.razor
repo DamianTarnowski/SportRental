@@ -127,9 +127,15 @@
                     @foreach (var item in _items)
                     {
                         <div class="mb-4">
-                            <MudText Typo="Typo.body1" Class="mb-1"><b>@item.ProductName</b></MudText>
-                            <RatingRow Label="Ocena" Value="item.Rating"
-                                       ValueChanged="@(v => { item.Rating = v; item.IsRated = true; })" />
+                            <MudCheckBox T="bool"
+                                         @bind-Value="item.IncludeRating"
+                                         Label="@($"Oceń: {item.ProductName}")"
+                                         Color="Color.Primary"
+                                         Dense="true" />
+                            @if (item.IncludeRating)
+                            {
+                                <RatingRow Label="Ocena sprzętu" @bind-Value="item.Rating" />
+                            }
                             <MudTextField Label="Uwagi (opcjonalnie)" @bind-Value="item.Comment"
                                           Variant="Variant.Outlined" Lines="2" MaxLength="1000" />
                         </div>
@@ -229,7 +235,8 @@
             {
                 RentalItemId = i.Id,
                 ProductName = i.Product?.Name ?? "Sprzęt",
-                Rating = 0
+                IncludeRating = false,
+                Rating = 8
             })
             .ToList();
 
@@ -259,10 +266,10 @@
             return;
         }
 
-        var missingItemRating = _items.FirstOrDefault(i => !i.IsRated && !string.IsNullOrWhiteSpace(i.Comment));
+        var missingItemRating = _items.FirstOrDefault(i => !i.IncludeRating && !string.IsNullOrWhiteSpace(i.Comment));
         if (missingItemRating is not null)
         {
-            _errorMessage = $"Wybierz ocenę dla sprzętu „{missingItemRating.ProductName}”, do którego dodano uwagi.";
+            _errorMessage = $"Zaznacz ocenę dla sprzętu „{missingItemRating.ProductName}”, do którego dodano uwagi.";
             return;
         }
 
@@ -304,7 +311,7 @@
                 CreatedAtUtc = DateTime.UtcNow
             };
 
-            foreach (var item in _items.Where(i => i.IsRated))
+            foreach (var item in _items.Where(i => i.IncludeRating))
             {
                 var rentalItem = await db.RentalItems.IgnoreQueryFilters().AsNoTracking()
                     .Where(ri => ri.Id == item.RentalItemId && ri.RentalId == RentalId)
@@ -345,8 +352,8 @@
     {
         public Guid RentalItemId { get; set; }
         public string ProductName { get; set; } = string.Empty;
-        public bool IsRated { get; set; }
-        public int Rating { get; set; }
+        public bool IncludeRating { get; set; }
+        public int Rating { get; set; } = 8;
         public string? Comment { get; set; }
     }
 }

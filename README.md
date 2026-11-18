@@ -13,7 +13,7 @@
 [![Azure](https://img.shields.io/badge/Azure-Key%20Vault%20%2B%20Blob-0078D4?style=for-the-badge&logo=microsoft-azure&logoColor=white)](https://azure.microsoft.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17%2B-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 
-[![Tests](https://img.shields.io/badge/tests-1009%20automated-00C853?style=for-the-badge&logo=checkmarx&logoColor=white)](#-testing--quality)
+[![Tests](https://img.shields.io/badge/tests-1010%20automated-00C853?style=for-the-badge&logo=checkmarx&logoColor=white)](#-testing--quality)
 [![License](https://img.shields.io/badge/license-Proprietary-red?style=for-the-badge&logo=bookstack&logoColor=white)](#-license)
 [![Status](https://img.shields.io/badge/status-production%20ready-00C853?style=for-the-badge&logo=statuspage&logoColor=white)](#-project-status)
 
@@ -219,14 +219,14 @@ dotnet run --project SportRental.Admin --urls "http://localhost:5001"
 
 ## 🧪 **Testing & Quality**
 
-### **1009 Required Cases in Kombajn Gate (`SportRental.Admin.Tests` + `SportRental.Client.Tests` + Playwright E2E)**
+### **1010 Required Cases in Kombajn Gate (`SportRental.Admin.Tests` + `SportRental.Client.Tests` + Playwright E2E)**
 
 ```bash
 # Run all .NET tests
 dotnet test SportRentalHybrid.sln
 
 # Results:
-# ✅ SportRental.Admin.Tests:        769 required cases (unit, bUnit, real PostgreSQL 17, Ziarno .54, Kombajn .560)
+# ✅ SportRental.Admin.Tests:        770 required cases (unit, bUnit, real PostgreSQL 17, Ziarno .54, Kombajn .560)
 # ✅ SportRental.Client.Tests:        140 required cases (bUnit & UI contract tests)
 # ✅ tests/e2e (Playwright + axe-core): 100 Desktop + Mobile + 320px Reflow E2E & WCAG 2.1 AA specs
 ```
@@ -332,7 +332,7 @@ This project uses **Azure Key Vault** for all sensitive data:
 | 📸 **File Storage** | ✅ **Production Ready** | Direct Azure Blob Storage (`App_Data` fallback in dev/test) + SkiaSharp image variants |
 | 🤖 **AI & Observability** | ✅ **Production Ready** | Ziarno AI (`gpt-6.1-sol-eu` / `gpt-6-luna-eu`) + Kombajn telemetry & quality gate |
 | 💳 **Payments** | ✅ **Sandbox Ready** | Stripe Checkout & PaymentIntents integrated |
-| 🧪 **Tests** | ✅ **1009 Automated** | Admin 769 · Client 140 · Playwright E2E + axe-core WCAG AA 100 (Kombajn Gate) |
+| 🧪 **Tests** | ✅ **1010 Automated** | Admin 770 · Client 140 · Playwright E2E + axe-core WCAG AA 100 (Kombajn Gate) |
 | 📚 **Documentation** | ✅ **Complete** | Comprehensive guides & API docs |
 
 ---

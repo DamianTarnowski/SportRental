@@ -5,6 +5,7 @@
 @using Microsoft.EntityFrameworkCore
 @using SportRental.Admin.Data
 @using SportRental.Infrastructure.Data
+@using SportRental.Shared.Identity
 @using MudBlazor
 
 @inject UserManager<ApplicationUser> UserManager
@@ -98,37 +99,172 @@
 
         var userGuid = user.Id;
         var userId = await UserManager.GetUserIdAsync(user);
-        var result = await UserManager.DeleteAsync(user);
-        if (!result.Succeeded)
-        {
-            message = $"Błąd: {string.Join(" ", result.Errors.Select(e => e.Description))}";
-            return;
-        }
+        var normalizedEmail = user.Email?.Trim().ToLowerInvariant();
+        var claims = await UserManager.GetClaimsAsync(user);
+        var customerIdClaim = claims.FirstOrDefault(c => c.Type == SportRental.Admin.Services.Auth.AuthClaims.CustomerId)?.Value;
+        _ = Guid.TryParse(customerIdClaim, out var customerId);
 
-        // RODO: usunięcie tokenów odświeżania oraz anonimizacja powiązanych rozmów AI i zgłoszeń użytkownika.
+        // RODO: walidacja blokad domenowych oraz transakcyjna anonimizacja danych powiązanych PRZED usunięciem konta.
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
             db.EnableSystemCrossTenantAccess();
+
+            if (customerId != Guid.Empty)
+            {
+                var hasOpenCustomerRentals = await db.Rentals
+                    .IgnoreQueryFilters()
+                    .AnyAsync(r => r.CustomerId == customerId
+                                   && (r.Status == SportRental.Infrastructure.Domain.RentalStatus.Pending
+                                       || r.Status == SportRental.Infrastructure.Domain.RentalStatus.Confirmed
+                                       || r.Status == SportRental.Infrastructure.Domain.RentalStatus.Active));
+                if (hasOpenCustomerRentals)
+                {
+                    message = "Błąd: nie można usunąć konta podczas trwającego lub oczekującego wypożyczenia. Najpierw zwróć sprzęt lub anuluj otwarte rezerwacje.";
+                    return;
+                }
+            }
+
+            var isIdentityOwner = await UserManager.IsInRoleAsync(user, RoleNames.Owner);
+            var ownerTenantIds = await db.TenantUsers
+                .IgnoreQueryFilters()
+                .Where(tu => tu.UserId == userGuid && tu.Role == RoleNames.Owner)
+                .Select(tu => tu.TenantId)
+                .Distinct()
+                .ToListAsync();
+            if (isIdentityOwner && user.TenantId is { } directTenantId && directTenantId != Guid.Empty && !ownerTenantIds.Contains(directTenantId))
+            {
+                ownerTenantIds.Add(directTenantId);
+            }
+
+            var ownerRoleId = await db.Roles
+                .Where(r => r.Name == RoleNames.Owner)
+                .Select(r => r.Id)
+                .FirstOrDefaultAsync();
+
+            var soleOwnedEmptyTenantIds = new List<Guid>();
+            foreach (var ownedTenantId in ownerTenantIds)
+            {
+                var hasOtherOwner = await db.TenantUsers
+                    .IgnoreQueryFilters()
+                    .AnyAsync(tu => tu.TenantId == ownedTenantId
+                                    && tu.UserId != userGuid
+                                    && tu.Role == RoleNames.Owner)
+                    || (ownerRoleId != Guid.Empty && await db.Users
+                        .Where(u => u.TenantId == ownedTenantId && u.Id != userGuid)
+                        .Join(db.UserRoles.Where(ur => ur.RoleId == ownerRoleId), u => u.Id, ur => ur.UserId, (u, _) => u.Id)
+                        .AnyAsync());
+                if (!hasOtherOwner)
+                {
+                    var hasOpenTenantRentals = await db.Rentals
+                        .IgnoreQueryFilters()
+                        .AnyAsync(r => r.TenantId == ownedTenantId
+                                       && (r.Status == SportRental.Infrastructure.Domain.RentalStatus.Pending
+                                           || r.Status == SportRental.Infrastructure.Domain.RentalStatus.Confirmed
+                                           || r.Status == SportRental.Infrastructure.Domain.RentalStatus.Active));
+                    var hasOtherStaff = await db.TenantUsers
+                        .IgnoreQueryFilters()
+                        .AnyAsync(tu => tu.TenantId == ownedTenantId && tu.UserId != userGuid)
+                        || await db.Users.AnyAsync(u => u.TenantId == ownedTenantId && u.Id != userGuid);
+                    if (hasOpenTenantRentals || hasOtherStaff)
+                    {
+                        message = "Błąd: jesteś jedynym właścicielem wypożyczalni z otwartymi wynajmami lub aktywnym zespołem. Najpierw przekaż rolę właściciela lub zamknij otwarte wynajmy.";
+                        return;
+                    }
+
+                    soleOwnedEmptyTenantIds.Add(ownedTenantId);
+                }
+            }
+
+            await using var tx = await db.Database.BeginTransactionAsync();
+
+            if (customerId != Guid.Empty)
+            {
+                await db.GuestOrderAccessTokens
+                    .IgnoreQueryFilters()
+                    .Where(g => g.CustomerId == customerId)
+                    .ExecuteDeleteAsync();
+
+                await db.Customers
+                    .IgnoreQueryFilters()
+                    .Where(c => c.Id == customerId)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(c => c.FullName, "Konto usunięte (RODO)")
+                        .SetProperty(c => c.Email, (string?)null)
+                        .SetProperty(c => c.PhoneNumber, (string?)null)
+                        .SetProperty(c => c.Address, (string?)null)
+                        .SetProperty(c => c.DocumentNumber, (string?)null)
+                        .SetProperty(c => c.CompanyName, (string?)null)
+                        .SetProperty(c => c.Nip, (string?)null)
+                        .SetProperty(c => c.Notes, (string?)null)
+                        .SetProperty(c => c.Tags, (string?)null)
+                        .SetProperty(c => c.TrustLevelManualReason, (string?)null)
+                        .SetProperty(c => c.ReviewEmailsOptOut, true));
+            }
+
+            if (soleOwnedEmptyTenantIds.Count > 0)
+            {
+                await db.Products
+                    .IgnoreQueryFilters()
+                    .Where(p => soleOwnedEmptyTenantIds.Contains(p.TenantId))
+                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.IsActive, false));
+
+                await db.CompanyInfos
+                    .IgnoreQueryFilters()
+                    .Where(ci => soleOwnedEmptyTenantIds.Contains(ci.TenantId))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(ci => ci.Email, (string?)null)
+                        .SetProperty(ci => ci.PhoneNumber, (string?)null));
+            }
+
+            await db.TenantUsers
+                .IgnoreQueryFilters()
+                .Where(tu => tu.UserId == userGuid)
+                .ExecuteDeleteAsync();
+
+            await db.Employees
+                .IgnoreQueryFilters()
+                .Where(e => e.UserId == userGuid || (!string.IsNullOrEmpty(normalizedEmail) && e.Email.ToLower() == normalizedEmail))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(e => e.IsDeleted, true)
+                    .SetProperty(e => e.UserId, (Guid?)null)
+                    .SetProperty(e => e.FullName, "Konto usunięte (RODO)")
+                    .SetProperty(e => e.Email, $"deleted-{userGuid:N}@rodo.invalid")
+                    .SetProperty(e => e.Telephone, "-")
+                    .SetProperty(e => e.Comment, (string?)null));
+
             await db.RefreshTokens
                 .Where(rt => rt.UserId == userGuid)
                 .ExecuteDeleteAsync();
+
             await db.ChatConversations
                 .IgnoreQueryFilters()
                 .Where(c => c.UserId == userId)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(c => c.UserId, (string?)null)
                     .SetProperty(c => c.UserEmail, (string?)null));
+
             await db.UserFeedbacks
                 .IgnoreQueryFilters()
                 .Where(f => f.UserId == userId)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(f => f.UserId, (string?)null)
                     .SetProperty(f => f.UserEmail, (string?)null));
+
+            await tx.CommitAsync();
         }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "App DB RODO cleanup warning after deleting user '{UserId}'.", userId);
+            Logger.LogError(ex, "App DB RODO cleanup failed before deleting user '{UserId}'.", userId);
+            message = "Błąd: nie udało się wyczyścić danych powiązanych z kontem. Spróbuj ponownie.";
+            return;
+        }
+
+        var result = await UserManager.DeleteAsync(user);
+        if (!result.Succeeded)
+        {
+            message = $"Błąd: {string.Join(" ", result.Errors.Select(e => e.Description))}";
+            return;
         }
 
         // RODO (Ziarno D123 pkt 9b / D124): anonimizacja user_id w ziarno_usage.llm_usage oraz usunięcie liczników osoby z budżetu.
