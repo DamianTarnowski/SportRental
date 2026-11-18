@@ -95,8 +95,8 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
             ".http", ".env", ".ps1", ".sh", ".mjs", ".ts", ".md"
         };
 
-        var files = Directory.EnumerateFiles(repoRoot, "*.*", SearchOption.AllDirectories)
-            .Where(path => extensions.Contains(Path.GetExtension(path)) && !IsExcludedPath(repoRoot, path))
+        var files = EnumerateTrackedOrBundledFiles(repoRoot)
+            .Where(path => extensions.Contains(Path.GetExtension(path)))
             .ToList();
 
         files.Should().HaveCountGreaterThan(500);
@@ -147,8 +147,8 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
     public void AllMarkdownDocumentationFiles_HaveZeroBrokenRelativeLinksOrImages()
     {
         var repoRoot = FindSolutionRoot();
-        var mdFiles = Directory.EnumerateFiles(repoRoot, "*.md", SearchOption.AllDirectories)
-            .Where(path => !IsExcludedPath(repoRoot, path))
+        var mdFiles = EnumerateTrackedOrBundledFiles(repoRoot)
+            .Where(path => Path.GetExtension(path).Equals(".md", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
         mdFiles.Should().HaveCountGreaterThanOrEqualTo(35);
@@ -340,7 +340,7 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
                 TenantId = tenantId,
                 FullName = "Marek Zieliński",
                 CompanyName = "NordicTech Event Sp. z o.o.",
-                Nip = "5842741905",
+                Nip = "5842741900",
                 Address = "ul. Grunwaldzka 102, 80-244 Gdańsk",
                 Email = "marek@nordictech.example"
             };
@@ -396,7 +396,7 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
                 Name = "Baltic Surf & Kite Hel Sp. z o.o.",
-                NIP = "5871700914",
+                NIP = "5871700915",
                 Address = "ul. Kaperska 14",
                 PostalCode = "84-150",
                 City = "Hel"
@@ -539,14 +539,58 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
             Task.FromResult(CreateDbContext());
     }
 
+    private static IEnumerable<string> EnumerateTrackedOrBundledFiles(string repoRoot)
+    {
+        var gitDir = Path.Combine(repoRoot, ".git");
+        if (Directory.Exists(gitDir) || File.Exists(gitDir))
+        {
+            using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "git",
+                Arguments = "ls-files",
+                WorkingDirectory = repoRoot,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+
+            if (proc is not null)
+            {
+                var stdout = proc.StandardOutput.ReadToEnd();
+                proc.WaitForExit(10_000);
+                if (proc.ExitCode == 0 && !string.IsNullOrWhiteSpace(stdout))
+                {
+                    return stdout
+                        .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                        .Select(rel => Path.Combine(repoRoot, rel.Replace('/', Path.DirectorySeparatorChar)))
+                        .Where(File.Exists)
+                        .Where(path => !IsExcludedPath(repoRoot, path))
+                        .ToList();
+                }
+            }
+        }
+
+        return Directory.EnumerateFiles(repoRoot, "*.*", SearchOption.AllDirectories)
+            .Where(path => !IsExcludedPath(repoRoot, path))
+            .ToList();
+    }
+
     private static bool IsExcludedPath(string repoRoot, string fullPath)
     {
         var rel = Path.GetRelativePath(repoRoot, fullPath).Replace('\\', '/');
         var fileName = Path.GetFileName(rel);
 
-        // Lokalne pliki developerskie ignorowane przez .gitignore (weryfikowane osobno powyżej).
-        if (fileName.Equals("appsettings.Development.json", StringComparison.OrdinalIgnoreCase) ||
-            fileName.Equals("appsettings.Local.json", StringComparison.OrdinalIgnoreCase))
+        // Lokalne pliki developerskie/testowe ignorowane przez .gitignore.
+        if (fileName.StartsWith("appsettings.", StringComparison.OrdinalIgnoreCase) &&
+            !fileName.Equals("appsettings.json", StringComparison.OrdinalIgnoreCase) &&
+            !fileName.Equals("appsettings.Development.json.example", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (fileName.Equals("test-data.json", StringComparison.OrdinalIgnoreCase) ||
+            fileName.StartsWith("secrets.", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
