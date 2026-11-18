@@ -175,6 +175,7 @@ namespace Microsoft.AspNetCore.Routing
             }).RequireAuthorization(policy => policy.RequireRole(RoleNames.SuperAdmin));
 
             accountGroup.MapGet("/Demo", async (
+                HttpContext context,
                 [FromServices] SignInManager<ApplicationUser> signInManager,
                 [FromServices] DemoTenantSeeder seeder,
                 [FromServices] ILoggerFactory loggerFactory,
@@ -183,6 +184,7 @@ namespace Microsoft.AspNetCore.Routing
                 var log = loggerFactory.CreateLogger("DemoSignIn");
                 try
                 {
+                    SportRental.Admin.Api.Endpoints.DeleteAccessTokenCookie(context);
                     await signInManager.SignOutAsync();
                     var demoUser = await seeder.CreateFreshAsync(ct);
                     await signInManager.SignInAsync(demoUser, isPersistent: false);
@@ -220,7 +222,8 @@ namespace Microsoft.AspNetCore.Routing
             manageGroup.MapPost("/DownloadPersonalData", async (
                 HttpContext context,
                 [FromServices] UserManager<ApplicationUser> userManager,
-                [FromServices] AuthenticationStateProvider authenticationStateProvider) =>
+                [FromServices] IDbContextFactory<ApplicationDbContext> dbFactory,
+                CancellationToken ct) =>
             {
                 var user = await userManager.GetUserAsync(context.User);
                 if (user is null)
@@ -231,24 +234,50 @@ namespace Microsoft.AspNetCore.Routing
                 var userId = await userManager.GetUserIdAsync(user);
                 downloadLogger.LogInformation("User with ID '{UserId}' asked for their personal data.", userId);
 
-                var personalData = new Dictionary<string, string>();
+                var personalData = new Dictionary<string, string?>();
                 var personalDataProps = typeof(ApplicationUser).GetProperties().Where(
                     prop => Attribute.IsDefined(prop, typeof(PersonalDataAttribute)));
                 foreach (var p in personalDataProps)
                 {
-                    personalData.Add(p.Name, p.GetValue(user)?.ToString() ?? "null");
+                    personalData[p.Name] = p.GetValue(user)?.ToString();
                 }
+
+                personalData["TwoFactorEnabled"] = user.TwoFactorEnabled.ToString();
+                personalData["AcceptedTermsVersion"] = user.AcceptedTermsVersion;
+                personalData["AcknowledgedPrivacyVersion"] = user.AcknowledgedPrivacyVersion;
 
                 var logins = await userManager.GetLoginsAsync(user);
                 foreach (var l in logins)
                 {
-                    personalData.Add($"{l.LoginProvider} external login provider key", l.ProviderKey);
+                    personalData[$"{l.LoginProvider} external login provider key"] = l.ProviderKey;
                 }
 
-                personalData.Add("Authenticator Key", (await userManager.GetAuthenticatorKeyAsync(user))!);
-                var fileBytes = JsonSerializer.SerializeToUtf8Bytes(personalData);
+                var claims = await userManager.GetClaimsAsync(user);
+                var customerIdClaim = claims.FirstOrDefault(c => c.Type == AuthClaims.CustomerId)?.Value;
+                if (Guid.TryParse(customerIdClaim, out var customerId) && customerId != Guid.Empty)
+                {
+                    await using var db = await dbFactory.CreateDbContextAsync(ct);
+                    db.EnableSystemCrossTenantAccess();
+                    var customer = await db.Customers
+                        .IgnoreQueryFilters()
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(c => c.Id == customerId, ct);
+                    if (customer is not null)
+                    {
+                        personalData["CustomerFullName"] = customer.FullName;
+                        personalData["CustomerEmail"] = customer.Email;
+                        personalData["CustomerPhoneNumber"] = customer.PhoneNumber;
+                        personalData["CustomerAddress"] = customer.Address;
+                        personalData["CustomerCompanyName"] = customer.CompanyName;
+                        personalData["CustomerNip"] = customer.Nip;
+                        var rentalsCount = await db.Rentals
+                            .IgnoreQueryFilters()
+                            .CountAsync(r => r.CustomerId == customerId, ct);
+                        personalData["CustomerRentalsCount"] = rentalsCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    }
+                }
 
-                context.Response.Headers.TryAdd("Content-Disposition", "attachment; filename=PersonalData.json");
+                var fileBytes = JsonSerializer.SerializeToUtf8Bytes(personalData);
                 return TypedResults.File(fileBytes, contentType: "application/json", fileDownloadName: "PersonalData.json");
             });
 

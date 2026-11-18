@@ -83,7 +83,11 @@ namespace SportRental.Admin.Services.Email
                 var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
                 var surveyTokenService = scope.ServiceProvider.GetRequiredService<IReviewSurveyTokenService>();
 
-                var adminBaseUrl = config["Admin:PublicBaseUrl"]?.TrimEnd('/') ?? string.Empty;
+                var configuredAdminUrl = (config["Admin:PublicBaseUrl"] ?? config["App:BaseUrl"])?.TrimEnd('/');
+                var azureHost = Environment.GetEnvironmentVariable("WEBSITE_HOSTNAME");
+                var adminBaseUrl = !string.IsNullOrWhiteSpace(configuredAdminUrl)
+                    ? configuredAdminUrl
+                    : (!string.IsNullOrWhiteSpace(azureHost) ? $"https://{azureHost}" : string.Empty);
                 var clientBaseUrl = ClientAppUrlResolver.Resolve(config, adminBaseUrl);
 
                 await using var db = await dbFactory.CreateDbContextAsync();
@@ -209,7 +213,7 @@ namespace SportRental.Admin.Services.Email
 
             var optOutBlock = string.IsNullOrEmpty(optOutUrl)
                 ? string.Empty
-                : $"<p style=\"font-size:12px;color:#777;\">Jeśli nie chcesz otrzymywać takich wiadomości, <a href=\"{optOutUrl}\">zrezygnuj</a>.</p>";
+                : $"<p style=\"font-size:12px;color:#595959;\">Jeśli nie chcesz otrzymywać takich wiadomości, <a href=\"{optOutUrl}\">zrezygnuj</a>.</p>";
 
             return $@"
                 <p>Dzień dobry,</p>

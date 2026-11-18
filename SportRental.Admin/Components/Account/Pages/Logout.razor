@@ -4,7 +4,7 @@
 <MudContainer MaxWidth="MaxWidth.Small" Class="mt-8">
     <MudPaper Class="pa-6 text-center" Elevation="4" Style="border-radius: 16px;">
         <MudIcon Icon="@Icons.Material.Filled.Logout" Size="Size.Large" Color="Color.Primary" Class="mb-4" />
-        <MudText Typo="Typo.h5" Class="mb-2">Wylogować się?</MudText>
+        <MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-2">Wylogować się?</MudText>
         <MudText Class="mb-5">Zakończysz sesję panelu partnera i aplikacji klienta.</MudText>
         <form action="/Account/Logout" method="post">
             <AntiforgeryToken />

@@ -408,6 +408,156 @@ public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
         corruptedXmlResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
     }
 
+    [Fact]
+    public async Task GdprPersonalDataAndExternalLogins_ExportWithoutTotpSecret_RenderPolishUi_AndScrubRefreshTokensAndPiiOnDelete()
+    {
+        await pg.ResetDataAsync();
+
+        await using var factory = new Etap31WebAppFactory(pg.ConnectionString);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://127.0.0.1"),
+            AllowAutoRedirect = false,
+            HandleCookies = true
+        });
+
+        const string email = "gdpr.owner.etap40@rentspot.test";
+        const string password = "HasloGdpr!2026Etap40";
+        var userId = await SeedConfirmedOwnerAsync(factory.Services, email, password);
+        var customerId = Guid.NewGuid();
+
+        // Powiąż konto z rekordem Customer, dodaj klucz TOTP, RefreshToken, rozmowę AI i zgłoszenie UserFeedback
+        using (var scope = factory.Services.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = (await userManager.FindByIdAsync(userId.ToString("D")))!;
+            await userManager.ResetAuthenticatorKeyAsync(user);
+            var totpSecret = await userManager.GetAuthenticatorKeyAsync(user);
+            totpSecret.Should().NotBeNullOrWhiteSpace();
+            await userManager.AddClaimAsync(user, new Claim(AuthClaims.CustomerId, customerId.ToString("D")));
+        }
+
+        await using (var seedDb = pg.CreateDbContext())
+        {
+            seedDb.EnableSystemCrossTenantAccess();
+            var userRow = await seedDb.Users.AsNoTracking().SingleAsync(u => u.Id == userId);
+            var tenantId = userRow.TenantId!.Value;
+
+            seedDb.Customers.Add(new Customer
+            {
+                Id = customerId,
+                TenantId = tenantId,
+                FullName = "Tomasz Rodo",
+                Email = email,
+                PhoneNumber = "+48 512 300 400",
+                CompanyName = "Rodo Watersports Sp. z o.o.",
+                Nip = "5261040828",
+                Address = "ul. Morska 9, 84-150 Hel"
+            });
+            seedDb.RefreshTokens.Add(new RefreshToken
+            {
+                Id = Guid.NewGuid(),
+                UserId = userId,
+                Token = "rt_gdpr_test_token_0123456789abcdef",
+                CreatedAtUtc = DateTime.UtcNow,
+                ExpiresAtUtc = DateTime.UtcNow.AddDays(7)
+            });
+            seedDb.ChatConversations.Add(new ChatConversation
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                UserId = userId.ToString("D"),
+                UserEmail = email,
+                UserRole = RoleNames.Owner,
+                Source = "chat",
+                StartedAtUtc = DateTime.UtcNow
+            });
+            seedDb.UserFeedbacks.Add(new UserFeedback
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                UserId = userId.ToString("D"),
+                UserEmail = email,
+                UserRole = RoleNames.Owner,
+                Type = FeedbackType.Suggestion,
+                Message = "Propozycja usprawnienia z konta objętego RODO",
+                CreatedAtUtc = DateTime.UtcNow
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        // Logowanie SSR
+        var loginGet = await client.GetAsync("/Account/Login");
+        var loginFields = ExtractFormHiddenFields(await loginGet.Content.ReadAsStringAsync(), "login");
+        loginFields["Input.Email"] = email;
+        loginFields["Input.Password"] = password;
+        (await client.PostAsync("/Account/Login", new FormUrlEncodedContent(loginFields))).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        // 1. /Account/Manage/ExternalLogins renderuje polski interfejs MudBlazor z nagłówkiem h2 (zero surowego angielskiego Bootstrapa)
+        var extLoginsResp = await client.GetAsync("/Account/Manage/ExternalLogins");
+        extLoginsResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var extLoginsHtml = await extLoginsResp.Content.ReadAsStringAsync();
+        extLoginsHtml.Should().Contain("Zewnętrzne metody logowania");
+        extLoginsHtml.Should().NotContain("Manage your external logins");
+        extLoginsHtml.Should().NotContain("Registered Logins");
+
+        // 2. POST /Account/Manage/DownloadPersonalData zwraca dane konta i Customer bez wycieku sekretu TOTP Authenticator Key
+        var personalGet = await client.GetAsync("/Account/Manage/PersonalData");
+        personalGet.StatusCode.Should().Be(HttpStatusCode.OK);
+        var personalHtml = await personalGet.Content.ReadAsStringAsync();
+        var antiForgeryMatch = Regex.Match(
+            personalHtml,
+            @"action=""/Account/Manage/DownloadPersonalData"".*?name=""__RequestVerificationToken""\s+type=""hidden""\s+value=""(?<tok>[^""]+)""|action=""/Account/Manage/DownloadPersonalData"".*?value=""(?<tok2>[^""]+)""\s+name=""__RequestVerificationToken""",
+            RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        string downloadToken;
+        if (antiForgeryMatch.Success)
+        {
+            downloadToken = HttpUtility.HtmlDecode(
+                !string.IsNullOrEmpty(antiForgeryMatch.Groups["tok"].Value)
+                    ? antiForgeryMatch.Groups["tok"].Value
+                    : antiForgeryMatch.Groups["tok2"].Value);
+        }
+        else
+        {
+            var anyTok = Regex.Match(personalHtml, @"name=""__RequestVerificationToken""[^>]*value=""(?<v>[^""]+)""", RegexOptions.IgnoreCase);
+            downloadToken = HttpUtility.HtmlDecode(anyTok.Groups["v"].Value);
+        }
+
+        var downloadResp = await client.PostAsync(
+            "/Account/Manage/DownloadPersonalData",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = downloadToken }));
+        downloadResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var exportedJson = await downloadResp.Content.ReadAsStringAsync();
+        exportedJson.Should().NotContain("Authenticator Key");
+        exportedJson.Should().Contain("\"TwoFactorEnabled\"");
+        exportedJson.Should().Contain("Tomasz Rodo");
+        exportedJson.Should().Contain("5261040828");
+
+        // 3. POST /Account/Manage/DeletePersonalData usuwa użytkownika, kasuje RefreshTokens i anonimizuje ChatConversations + UserFeedbacks
+        var deleteGet = await client.GetAsync("/Account/Manage/DeletePersonalData");
+        deleteGet.StatusCode.Should().Be(HttpStatusCode.OK);
+        var deleteFields = ExtractFormHiddenFields(await deleteGet.Content.ReadAsStringAsync(), "delete-user");
+        deleteFields["Input.Password"] = password;
+
+        var deletePost = await client.PostAsync("/Account/Manage/DeletePersonalData", new FormUrlEncodedContent(deleteFields));
+        deletePost.StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        await using (var verifyDb = pg.CreateDbContext())
+        {
+            verifyDb.EnableSystemCrossTenantAccess();
+            (await verifyDb.Users.AnyAsync(u => u.Id == userId)).Should().BeFalse();
+            (await verifyDb.RefreshTokens.AnyAsync(rt => rt.UserId == userId)).Should().BeFalse();
+
+            var anonChat = await verifyDb.ChatConversations.IgnoreQueryFilters().SingleAsync();
+            anonChat.UserId.Should().BeNull();
+            anonChat.UserEmail.Should().BeNull();
+
+            var anonFeedback = await verifyDb.UserFeedbacks.IgnoreQueryFilters().SingleAsync();
+            anonFeedback.UserId.Should().BeNull();
+            anonFeedback.UserEmail.Should().BeNull();
+        }
+    }
+
     private static Dictionary<string, string> ExtractFormHiddenFields(string html, string handlerName)
     {
         var formPattern = new Regex(

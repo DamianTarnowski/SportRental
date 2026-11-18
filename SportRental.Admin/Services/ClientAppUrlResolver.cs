@@ -34,9 +34,16 @@ public static class ClientAppUrlResolver
         var candidate = configuration["ClientApp:PublicBaseUrl"];
         if (string.IsNullOrWhiteSpace(candidate))
         {
-            var adminBaseUrl = configuration["Admin:PublicBaseUrl"];
+            var adminBaseUrl = configuration["Admin:PublicBaseUrl"] ?? configuration["App:BaseUrl"];
             if (!string.IsNullOrWhiteSpace(adminBaseUrl))
                 candidate = adminBaseUrl.TrimEnd('/');
+        }
+
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            var azureHost = Environment.GetEnvironmentVariable("WEBSITE_HOSTNAME");
+            if (!string.IsNullOrWhiteSpace(azureHost))
+                candidate = $"https://{azureHost.Trim()}";
         }
 
         if (string.IsNullOrWhiteSpace(candidate) && environment.IsDevelopment())

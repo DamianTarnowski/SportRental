@@ -442,17 +442,28 @@ else
         SportRental.Shared.Validation.PolishNipValidator.TryNormalize(model.Nip, out var normalizedNip);
         model.Nip = normalizedNip;
         model.Notes = model.Notes?.Trim();
-        model.Tags = model.Tags?.Trim();
+        model.Tags = model.Tags is { Length: > 500 } ? model.Tags.Trim()[..500] : model.Tags?.Trim();
+
+        if (string.IsNullOrWhiteSpace(model.FullName) || model.FullName.Length > 256)
+        {
+            Snackbar.Add("Imię i nazwisko jest wymagane (maksymalnie 256 znaków).", Severity.Warning);
+            return;
+        }
+        if (model.Email is { Length: > 256 } || model.Address is { Length: > 512 } || model.Notes is { Length: > 1024 })
+        {
+            Snackbar.Add("Przekroczono dopuszczalną długość pól klienta (np. notatki maks. 1024 znaki).", Severity.Warning);
+            return;
+        }
 
         await using var Db = await DbFactory.CreateDbContextAsync();
         Db.RequireTenant(tenantId);
-        if (isNew || model.Id == Guid.Empty)
+        var addingNew = isNew || model.Id == Guid.Empty;
+        if (addingNew)
         {
             model.Id = Guid.NewGuid();
             model.CreatedAtUtc = DateTime.UtcNow;
             model.TenantId = tenantId;
             await Db.Customers.AddAsync(model);
-            Snackbar.Add("Klient został dodany", Severity.Success);
         }
         else
         {
@@ -488,9 +499,9 @@ else
             existing.Notes = model.Notes;
             existing.Tags = model.Tags;
             Db.Customers.Update(existing);
-            Snackbar.Add("Klient został zaktualizowany", Severity.Success);
         }
         await Db.SaveChangesAsync();
+        Snackbar.Add(addingNew ? "Klient został dodany" : "Klient został zaktualizowany", Severity.Success);
         await RefreshCustomers();
     }
 
