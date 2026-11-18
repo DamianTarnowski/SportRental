@@ -30,7 +30,7 @@ Rozwiązanie zawiera dokładnie **6 projektów**:
 | `SportRental.Client` | Komponenty, strony, układy i serwisy klienckie marketplace'u renderowane w trybie `InteractiveAuto` (z pełną parzystością DI na serwerze przez `ServerClientHttpHandler` i w przeglądarce WASM przez `BrowserCredentialsHandler` / `window.srBrowserFetch`). |
 | `SportRental.Infrastructure` | `ApplicationDbContext`, encje domenowe, strażniki izolacji tenantów (`ITenantProvider`, globalne `HasQueryFilter`), migracje EF Core. |
 | `SportRental.Shared` | Współdzielone kontrakty DTO, walidatory, metadane dokumentów prawnych, formatowanie walut/dat oraz reużywalne komponenty Razor. |
-| `SportRental.Admin.Tests` | Testy integracyjne i jednostkowe xUnit dla hosta, API, PostgreSQL 17, `Ziarno`, `Kombajn`, PDF/faktur B2B/B2C/KSeF, arkuszy etykiet Code 128 (`Outfit`), iCal, cennika sezonowego (`PriceRules`), RODO, płatności i wielodostępności (`770` wymaganych przypadków w bramce bez mockowania bazy). |
+| `SportRental.Admin.Tests` | Testy integracyjne i jednostkowe xUnit dla hosta, API, PostgreSQL 17, `Ziarno`, `Kombajn`, PDF/faktur B2B/B2C/KSeF, arkuszy etykiet Code 128 (`Outfit`), iCal, cennika sezonowego (`PriceRules`), RODO, płatności Stripe (`2025-09-30.clover` + async P24), domen kanonicznych i wielodostępności (`777` wymaganych przypadków w bramce bez mockowania bazy). |
 | `SportRental.Client.Tests` | Testy komponentów bUnit oraz kontraktów klienckich (`140` wymaganych przypadków w bramce). |
 
 > [!NOTE]

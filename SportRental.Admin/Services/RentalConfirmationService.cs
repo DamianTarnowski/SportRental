@@ -593,23 +593,8 @@ public class RentalConfirmationService : IRentalConfirmationService
         return new ConfirmationResult(true, "Wynajem został potwierdzony przez pracownika.");
     }
 
-    private string GetBaseUrl()
-    {
-        // 1) Jawna konfiguracja (App:BaseUrl z Key Vault / App Service settings) ma pierwszeństwo.
-        var baseUrl = _configuration["App:BaseUrl"];
-        if (!string.IsNullOrWhiteSpace(baseUrl))
-            return baseUrl.TrimEnd('/');
-
-        // 2) Azure App Service ustawia WEBSITE_HOSTNAME na domyślny host bieżącego wdrożenia
-        //    — dzięki temu linki potwierdzeń zawsze wskazują AKTUALNĄ appkę (bez hardkodowanego
-        //    hosta infrastruktury w publicznym repo; wcześniejszy fallback wskazywał martwy host).
-        var azureHost = Environment.GetEnvironmentVariable("WEBSITE_HOSTNAME");
-        if (!string.IsNullOrWhiteSpace(azureHost))
-            return $"https://{azureHost}";
-
-        // 3) Dev fallback.
-        return "http://localhost:5001";
-    }
+    private string GetBaseUrl() =>
+        ClientAppUrlResolver.ResolveApplicationBaseUrl(_configuration);
 
     private static string GenerateToken()
     {

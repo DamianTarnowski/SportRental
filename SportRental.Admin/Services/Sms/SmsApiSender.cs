@@ -52,7 +52,7 @@ namespace SportRental.Admin.Services.Sms
                 catch (SMSApi.Api.Exception ex)
                 {
                     lastException = ex;
-                    _logger.LogWarning(ex, "Failed to send SMS to {PhoneNumber} on attempt {Attempt}/{MaxAttempts}", 
+                    _logger.LogWarning(ex, "Failed to send SMS to {PhoneNumber} on attempt {Attempt}/{MaxAttempts}",
                         normalizedPhone, attempts, maxAttempts);
 
                     if (attempts < maxAttempts)
@@ -62,7 +62,7 @@ namespace SportRental.Admin.Services.Sms
                 }
             }
 
-            _logger.LogError(lastException, "Failed to send SMS to {PhoneNumber} after {MaxAttempts} attempts", 
+            _logger.LogError(lastException, "Failed to send SMS to {PhoneNumber} after {MaxAttempts} attempts",
                 normalizedPhone, maxAttempts);
             throw new InvalidOperationException($"Failed to send SMS after {maxAttempts} attempts", lastException);
         }
@@ -80,11 +80,15 @@ namespace SportRental.Admin.Services.Sms
         private async Task SendSmsInternalAsync(string phoneNumber, string message)
         {
             var smsFactory = new SMSFactory(_client);
-            var response = await smsFactory.ActionSend()
+            var action = smsFactory.ActionSend()
                 .SetText(message)
-                .SetTo(phoneNumber)
-                .SetSender(_settings.SenderName)
-                .ExecuteAsync();
+                .SetTo(phoneNumber);
+            if (!string.IsNullOrWhiteSpace(_settings.SenderName))
+            {
+                action.SetSender(_settings.SenderName.Trim());
+            }
+
+            var response = await action.ExecuteAsync();
 
             _logger.LogDebug("SMSAPI response: {Count} messages sent", response.Count);
         }
@@ -134,12 +138,12 @@ namespace SportRental.Admin.Services.Sms
             var message = $"Witaj {customerName}! Potwierdzenie wynajmu {rentalId.ToString()[..8]}. Nie odpowiadaj na tę wiadomość - SportRental";
             return SendAsync(phoneNumber, message, ct);
         }
-        
+
         public Task SendContractConfirmationRequestAsync(string phoneNumber, string customerName, Guid rentalId, CancellationToken ct = default)
         {
             return SendContractConfirmationRequestAsync(phoneNumber, customerName, rentalId, null, ct);
         }
-        
+
         public Task SendContractConfirmationRequestAsync(string phoneNumber, string customerName, Guid rentalId, string? customerEmail, CancellationToken ct = default)
         {
             var rentalCode = rentalId.ToString()[..8].ToUpper();

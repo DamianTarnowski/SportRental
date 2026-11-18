@@ -40,6 +40,22 @@ public static partial class StripeCheckoutOptionsBuilder
         return ["card"];
     }
 
+    public static bool ShouldRetryCheckoutWithCardOnly(
+        StripeException exception,
+        IReadOnlyCollection<string>? paymentMethodTypes)
+    {
+        if (exception is null || paymentMethodTypes is not { Count: > 1 })
+            return false;
+
+        if (exception.HttpStatusCode != System.Net.HttpStatusCode.BadRequest)
+            return false;
+
+        return exception.StripeError?.Param?.Contains("payment_method_types", StringComparison.OrdinalIgnoreCase) == true ||
+               exception.Message.Contains("payment method", StringComparison.OrdinalIgnoreCase) ||
+               exception.Message.Contains("blik", StringComparison.OrdinalIgnoreCase) ||
+               exception.Message.Contains("p24", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static long ComputePlatformFeeMinorUnits(long amountMinorUnits, decimal? platformFeePercent)
     {
         if (amountMinorUnits <= 1 || platformFeePercent is null or <= 0m)

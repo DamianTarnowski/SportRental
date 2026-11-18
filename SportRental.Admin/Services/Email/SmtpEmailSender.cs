@@ -18,12 +18,21 @@ namespace SportRental.Admin.Services.Email
             _logger = logger;
         }
 
-        public async Task SendEmailAsync(string email, string subject, string htmlMessage)
-        {
-            await SendEmailWithAttachmentAsync(email, subject, htmlMessage);
-        }
+        public Task SendEmailAsync(string email, string subject, string htmlMessage) =>
+            SendEmailCoreAsync(email, subject, htmlMessage, attachmentPath: null, replyTo: null);
 
-        public async Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath = null)
+        public Task SendEmailAsync(string email, string subject, string htmlMessage, string? replyTo) =>
+            SendEmailCoreAsync(email, subject, htmlMessage, attachmentPath: null, replyTo: replyTo);
+
+        public Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath = null) =>
+            SendEmailCoreAsync(email, subject, htmlMessage, attachmentPath, replyTo: null);
+
+        private async Task SendEmailCoreAsync(
+            string email,
+            string subject,
+            string htmlMessage,
+            string? attachmentPath,
+            string? replyTo)
         {
             if (string.IsNullOrWhiteSpace(email))
                 throw new ArgumentException("Email address cannot be null or empty.", nameof(email));
@@ -33,6 +42,17 @@ namespace SportRental.Admin.Services.Email
                 throw new ArgumentException("Message cannot be null or empty.", nameof(htmlMessage));
 
             EnsureValidEmail(email);
+            MailboxAddress? replyToMailbox = null;
+            if (!string.IsNullOrWhiteSpace(replyTo))
+            {
+                var sanitizedReplyTo = replyTo.Replace('\r', ' ').Replace('\n', ' ').Trim();
+                if (!MailAddress.TryCreate(sanitizedReplyTo, out var parsedReplyTo))
+                {
+                    throw new ArgumentException("Invalid reply-to email format.", nameof(replyTo));
+                }
+
+                replyToMailbox = new MailboxAddress(parsedReplyTo.DisplayName, parsedReplyTo.Address);
+            }
 
             try
             {
@@ -41,7 +61,11 @@ namespace SportRental.Admin.Services.Email
                 var message = new MimeMessage();
                 message.From.Add(new MailboxAddress(smtpSettings.SenderName, smtpSettings.SenderEmail));
                 message.To.Add(new MailboxAddress("", email));
-                message.Subject = subject;
+                if (replyToMailbox is not null)
+                {
+                    message.ReplyTo.Add(replyToMailbox);
+                }
+                message.Subject = subject.Replace('\r', ' ').Replace('\n', ' ').Trim();
 
                 var bodyBuilder = new BodyBuilder();
 
@@ -104,14 +128,15 @@ namespace SportRental.Admin.Services.Email
                 message.To.Add(new MailboxAddress(customerName, email));
                 message.Subject = "Nowa umowa wypożyczenia SportRental";
 
+                var encodedCustomer = WebUtility.HtmlEncode(customerName);
                 var bodyBuilder = new BodyBuilder();
                 bodyBuilder.HtmlBody = $@"
-                    <h2>Dzień dobry {customerName}!</h2>
-                    <p>W załączniku znajduje się umowa wypożyczenia sprzętu sportowego.</p>
-                    <p>Prosimy o zapoznanie się z treścią umowy.</p>
-                    <br>
-                    <p>Pozdrawiamy,<br>
-                    Zespół SportRental</p>";
+                    <div style=""font-family:Arial,sans-serif;color:#1B2350;max-width:560px;margin:0 auto;"">
+                        <h2 style=""color:#1B2350;"">Dzień dobry {encodedCustomer}!</h2>
+                        <p>W załączniku znajduje się umowa wypożyczenia sprzętu sportowego.</p>
+                        <p>Prosimy o zapoznanie się z treścią umowy.</p>
+                        <p style=""margin-top:24px;"">Pozdrawiamy,<br>Zespół RentSpot</p>
+                    </div>";
                 bodyBuilder.TextBody = HtmlToPlainText(bodyBuilder.HtmlBody);
                 bodyBuilder.Attachments.Add("umowa_najmu.pdf", contractPdf, ContentType.Parse("application/pdf"));
 
@@ -160,32 +185,34 @@ namespace SportRental.Admin.Services.Email
             if (string.IsNullOrWhiteSpace(email)) throw new ArgumentException("Email address cannot be null or empty.", nameof(email));
             if (string.IsNullOrWhiteSpace(customerName)) throw new ArgumentException("Customer name cannot be null or empty.", nameof(customerName));
 
-            var company = string.IsNullOrWhiteSpace(companyName) ? "SportRental" : companyName;
-            var subject = $"Dziękujemy za skorzystanie z naszych usług - {company}";
+            var company = string.IsNullOrWhiteSpace(companyName) ? "RentSpot" : companyName;
+            var encodedCustomer = WebUtility.HtmlEncode(customerName);
+            var encodedCompany = WebUtility.HtmlEncode(company);
+            var subject = $"Dziękujemy za skorzystanie z naszych usług — {company}";
 
             var reviewCta = string.IsNullOrEmpty(reviewUrl)
                 ? string.Empty
                 : $@"<p style=""margin:24px 0;"">
                         <a href=""{reviewUrl}""
-                           style=""display:inline-block;padding:14px 26px;background:linear-gradient(135deg,#f093fb 0%,#f5576c 100%);color:#fff;text-decoration:none;border-radius:8px;font-weight:700;font-size:16px;"">
-                            ⭐ Wystaw opinię
+                           style=""display:inline-block;padding:14px 26px;background:#C83645;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:16px;"">
+                            Wystaw opinię
                         </a>
                      </p>";
 
             var optOutBlock = string.IsNullOrEmpty(optOutUrl)
                 ? string.Empty
-                : $@"<p style=""font-size:12px;color:#777;margin-top:24px;"">
+                : $@"<p style=""font-size:12px;color:#595959;margin-top:24px;"">
                         Jeśli nie chcesz otrzymywać od nas maili z prośbą o opinię,
-                        <a href=""{optOutUrl}"" style=""color:#777;"">zrezygnuj tutaj</a>.
+                        <a href=""{optOutUrl}"" style=""color:#595959;"">zrezygnuj tutaj</a>.
                      </p>";
 
             var htmlBody = $@"
-                <div style=""font-family:sans-serif;max-width:560px;margin:0 auto;"">
-                    <h2 style=""color:#1f2937;"">Dzień dobry {customerName}!</h2>
-                    <p>Potwierdzamy przyjęcie zwrotu sprzętu. <strong>Dziękujemy, że wybrałeś/aś {company}</strong> — mamy nadzieję, że wypożyczenie spełniło Twoje oczekiwania.</p>
+                <div style=""font-family:Arial,sans-serif;color:#1B2350;max-width:560px;margin:0 auto;"">
+                    <h2 style=""color:#1B2350;"">Dzień dobry {encodedCustomer}!</h2>
+                    <p>Potwierdzamy przyjęcie zwrotu sprzętu. <strong>Dziękujemy, że wybrałeś/aś {encodedCompany}</strong> — mamy nadzieję, że wypożyczenie spełniło Twoje oczekiwania.</p>
                     <p>Jeśli masz chwilę, prosimy o krótką opinię — 3 oceny (jakość sprzętu, cena, obsługa) i opcjonalny komentarz. Twoja opinia pomaga nam się rozwijać i innym klientom wybrać dobrze.</p>
                     {reviewCta}
-                    <p>Pozdrawiamy,<br/>Zespół {company}</p>
+                    <p>Pozdrawiamy,<br/>Zespół {encodedCompany}</p>
                     {optOutBlock}
                 </div>";
 

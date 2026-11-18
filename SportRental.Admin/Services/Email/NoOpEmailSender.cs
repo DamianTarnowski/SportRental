@@ -11,10 +11,17 @@ namespace SportRental.Admin.Services.Email
             _logger = logger;
         }
 
-        public Task SendEmailAsync(string email, string subject, string htmlMessage)
+        public Task SendEmailAsync(string email, string subject, string htmlMessage) =>
+            SendEmailAsync(email, subject, htmlMessage, replyTo: null);
+
+        public Task SendEmailAsync(string email, string subject, string htmlMessage, string? replyTo)
         {
             Validate(email, subject, htmlMessage);
-            _logger.LogInformation("[NoOpEmailSender] SendEmailAsync to {Email} with subject '{Subject}' (suppressed in tests)", email, subject);
+            _logger.LogInformation(
+                "[NoOpEmailSender] SendEmailAsync to {Email} with subject '{Subject}' replyTo='{ReplyTo}' (suppressed in tests)",
+                email,
+                subject,
+                replyTo);
             return Task.CompletedTask;
         }
 

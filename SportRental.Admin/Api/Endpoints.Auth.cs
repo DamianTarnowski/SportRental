@@ -46,6 +46,8 @@ namespace SportRental.Admin.Api
                 CustomerIdentityService customerIdentity,
                 IEmailSender<ApplicationUser> emailSender,
                 IConfiguration configuration,
+                IWebHostEnvironment environment,
+                HttpContext httpContext,
                 ILoggerFactory loggerFactory) =>
             {
                 if (!string.Equals(
@@ -114,7 +116,9 @@ namespace SportRental.Admin.Api
                             userManager,
                             emailSender,
                             configuration,
-                            loggerFactory.CreateLogger("ClientRegistration"));
+                            loggerFactory.CreateLogger("ClientRegistration"),
+                            environment,
+                            httpContext);
                     }
 
                     return Results.Ok(new
@@ -176,7 +180,9 @@ namespace SportRental.Admin.Api
                     userManager,
                     emailSender,
                     configuration,
-                    loggerFactory.CreateLogger("ClientRegistration"));
+                    loggerFactory.CreateLogger("ClientRegistration"),
+                    environment,
+                    httpContext);
 
                 return Results.Ok(new
                 {
@@ -200,6 +206,8 @@ namespace SportRental.Admin.Api
                 UserManager<ApplicationUser> userManager,
                 IEmailSender<ApplicationUser> emailSender,
                 IConfiguration configuration,
+                IWebHostEnvironment environment,
+                HttpContext httpContext,
                 ILoggerFactory loggerFactory) =>
             {
                 if (PublicAuthInputValidator.TryNormalizeEmail(request.Email, out var normalizedEmail))
@@ -213,7 +221,9 @@ namespace SportRental.Admin.Api
                             userManager,
                             emailSender,
                             configuration,
-                            loggerFactory.CreateLogger("ClientEmailConfirmation"));
+                            loggerFactory.CreateLogger("ClientEmailConfirmation"),
+                            environment,
+                            httpContext);
                     }
                 }
 
@@ -517,11 +527,12 @@ namespace SportRental.Admin.Api
                 if (!ClientAppUrlResolver.TryResolveSecurityBaseUrl(
                         configuration,
                         environment,
+                        httpContext,
                         out var clientBaseUrl))
                 {
                     loggerFactory.CreateLogger("GuestOrderAccess")
                         .LogError(
-                            "Nie wysłano linku odzyskiwania: ustaw poprawny HTTPS ClientApp:PublicBaseUrl lub Admin:PublicBaseUrl");
+                            "Nie wysłano linku odzyskiwania: ustaw poprawny HTTPS App:PublicBaseUrl, ClientApp:PublicBaseUrl lub Admin:PublicBaseUrl");
                     return Results.Accepted(value: new { message = genericMessage });
                 }
 

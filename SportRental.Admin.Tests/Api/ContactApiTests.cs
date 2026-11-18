@@ -43,10 +43,33 @@ public sealed class ContactApiTests : IClassFixture<WebApplicationFactory<Progra
         response.StatusCode.Should().Be(HttpStatusCode.Accepted);
         var email = sender.Sent.Should().ContainSingle().Subject;
         email.Recipient.Should().Be("punkt@example.com");
+        email.ReplyTo.Should().Be("jan@example.com");
         email.Subject.Should().Be("[RentSpot] Pytanie  o sprzęt");
         email.Html.Should().Contain("Jan &lt;script&gt;alert(1)&lt;/script&gt;");
         email.Html.Should().Contain("&lt;b&gt;rower&lt;/b&gt;");
         email.Html.Should().NotContain("<script>");
+    }
+
+    [Fact]
+    public async Task Contact_WhenAdminEmailConfigured_PrefersAdminEmailOverPublicEmailAndForwardsReplyTo()
+    {
+        var sender = new RecordingEmailSender();
+        await using var factory = CreateFactory(sender);
+        var tenantId = await SeedTenantAsync(
+            factory,
+            isDemo: false,
+            email: "recepcja-publiczna@example.com",
+            adminEmail: "wlasciciel@example.com");
+        var client = factory.CreateClient();
+        var request = ValidRequest(tenantId);
+        request.Email = "klient.pytanie@example.com";
+
+        var response = await client.PostAsJsonAsync("/api/contact", request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        var email = sender.Sent.Should().ContainSingle().Subject;
+        email.Recipient.Should().Be("wlasciciel@example.com");
+        email.ReplyTo.Should().Be("klient.pytanie@example.com");
     }
 
     [Fact]
@@ -219,7 +242,8 @@ public sealed class ContactApiTests : IClassFixture<WebApplicationFactory<Progra
     private static async Task<Guid> SeedTenantAsync(
         WebApplicationFactory<Program> factory,
         bool isDemo,
-        string? email)
+        string? email,
+        string? adminEmail = null)
     {
         var tenantId = Guid.NewGuid();
         await using var scope = factory.Services.CreateAsyncScope();
@@ -236,6 +260,7 @@ public sealed class ContactApiTests : IClassFixture<WebApplicationFactory<Progra
             TenantId = tenantId,
             Name = "Punkt testowy",
             Email = email,
+            AdminEmail = adminEmail,
             OpeningHours = "NIEAKTUALNE"
         });
         await db.SaveChangesAsync();
@@ -265,9 +290,12 @@ public sealed class ContactApiTests : IClassFixture<WebApplicationFactory<Progra
     {
         public List<SentEmail> Sent { get; } = [];
 
-        public Task SendEmailAsync(string email, string subject, string htmlMessage)
+        public Task SendEmailAsync(string email, string subject, string htmlMessage) =>
+            SendEmailAsync(email, subject, htmlMessage, replyTo: null);
+
+        public Task SendEmailAsync(string email, string subject, string htmlMessage, string? replyTo)
         {
-            Sent.Add(new SentEmail(email, subject, htmlMessage));
+            Sent.Add(new SentEmail(email, subject, htmlMessage, replyTo));
             return Task.CompletedTask;
         }
 
@@ -295,5 +323,5 @@ public sealed class ContactApiTests : IClassFixture<WebApplicationFactory<Progra
             string? companyName) => Task.CompletedTask;
     }
 
-    private sealed record SentEmail(string Recipient, string Subject, string Html);
+    private sealed record SentEmail(string Recipient, string Subject, string Html, string? ReplyTo);
 }

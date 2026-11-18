@@ -17,56 +17,73 @@ namespace SportRental.Admin.Api
                 .AllowAnonymous() // SMSAPI wywołuje ten endpoint bez autoryzacji
                 .RequireRateLimiting("api");
 
-            // Callback dla raportów doręczeń SMS
-            // SMSAPI wysyła POST z danymi w formie query string lub form data
+            // Callback dla raportów doręczeń SMS (POST oraz GET).
+            // SMSAPI wysyła raporty jako GET query string (domyślnie) lub POST form-data / query string
+            // i wymaga odpowiedzi HTTP 200 z literalną treścią "OK" (text/plain).
             sms.MapPost("/callback", [AllowAnonymous] async (
                 HttpContext context,
                 ILogger<SmsDeliveryReport> logger) =>
             {
-                var report = new SmsDeliveryReport();
-
-                // SMSAPI może wysłać dane jako query string lub form-data
-                if (context.Request.HasFormContentType)
-                {
-                    var form = await context.Request.ReadFormAsync(context.RequestAborted);
-                    report.MsgId = SanitizeForLog(form["MsgId"].FirstOrDefault());
-                    report.Status = SanitizeForLog(form["status"].FirstOrDefault());
-                    report.To = SanitizeForLog(form["to"].FirstOrDefault());
-                    report.DoneDate = SanitizeForLog(form["donedate"].FirstOrDefault());
-                    report.Idx = SanitizeForLog(form["idx"].FirstOrDefault());
-                    report.Username = SanitizeForLog(form["username"].FirstOrDefault());
-                    if (int.TryParse(form["parts"].FirstOrDefault(), out var parts))
-                        report.Parts = parts;
-                }
-                else
-                {
-                    // Query string fallback
-                    var query = context.Request.Query;
-                    report.MsgId = SanitizeForLog(query["MsgId"].FirstOrDefault());
-                    report.Status = SanitizeForLog(query["status"].FirstOrDefault());
-                    report.To = SanitizeForLog(query["to"].FirstOrDefault());
-                    report.DoneDate = SanitizeForLog(query["donedate"].FirstOrDefault());
-                    report.Idx = SanitizeForLog(query["idx"].FirstOrDefault());
-                    report.Username = SanitizeForLog(query["username"].FirstOrDefault());
-                    if (int.TryParse(query["parts"].FirstOrDefault(), out var parts))
-                        report.Parts = parts;
-                }
-
-                logger.LogInformation(
-                    "SMS Delivery Report received - MsgId: {MsgId}, Status: {Status}, To: {To}, DoneDate: {DoneDate}",
-                    report.MsgId, report.Status, report.To, report.DoneDate);
-
-                // SMSAPI oczekuje odpowiedzi 200 OK
-                return Results.Ok();
+                var report = await ParseReportAsync(context);
+                LogReport(logger, report);
+                return Results.Text("OK", "text/plain; charset=utf-8");
             });
 
-            // GET endpoint dla testowania/weryfikacji
-            sms.MapGet("/callback", [AllowAnonymous] () =>
+            sms.MapGet("/callback", [AllowAnonymous] async (
+                HttpContext context,
+                ILogger<SmsDeliveryReport> logger) =>
             {
-                return Results.Ok(new { status = "SMSAPI callback endpoint active" });
+                if (context.Request.Query.ContainsKey("MsgId") || context.Request.Query.ContainsKey("status"))
+                {
+                    var report = await ParseReportAsync(context);
+                    LogReport(logger, report);
+                }
+
+                return Results.Text("OK", "text/plain; charset=utf-8");
             });
 
             return app;
+        }
+
+        private static async Task<SmsDeliveryReport> ParseReportAsync(HttpContext context)
+        {
+            var report = new SmsDeliveryReport();
+            if (context.Request.HasFormContentType)
+            {
+                var form = await context.Request.ReadFormAsync(context.RequestAborted);
+                report.MsgId = SanitizeForLog(form["MsgId"].FirstOrDefault());
+                report.Status = SanitizeForLog(form["status"].FirstOrDefault());
+                report.To = SanitizeForLog(form["to"].FirstOrDefault());
+                report.DoneDate = SanitizeForLog(form["donedate"].FirstOrDefault());
+                report.Idx = SanitizeForLog(form["idx"].FirstOrDefault());
+                report.Username = SanitizeForLog(form["username"].FirstOrDefault());
+                if (int.TryParse(form["parts"].FirstOrDefault(), out var parts))
+                    report.Parts = parts;
+            }
+            else
+            {
+                var query = context.Request.Query;
+                report.MsgId = SanitizeForLog(query["MsgId"].FirstOrDefault());
+                report.Status = SanitizeForLog(query["status"].FirstOrDefault());
+                report.To = SanitizeForLog(query["to"].FirstOrDefault());
+                report.DoneDate = SanitizeForLog(query["donedate"].FirstOrDefault());
+                report.Idx = SanitizeForLog(query["idx"].FirstOrDefault());
+                report.Username = SanitizeForLog(query["username"].FirstOrDefault());
+                if (int.TryParse(query["parts"].FirstOrDefault(), out var parts))
+                    report.Parts = parts;
+            }
+
+            return report;
+        }
+
+        private static void LogReport(ILogger<SmsDeliveryReport> logger, SmsDeliveryReport report)
+        {
+            logger.LogInformation(
+                "SMS Delivery Report received - MsgId: {MsgId}, Status: {Status}, To: {To}, DoneDate: {DoneDate}",
+                report.MsgId,
+                report.Status,
+                report.To,
+                report.DoneDate);
         }
 
         private static string? SanitizeForLog(string? raw)

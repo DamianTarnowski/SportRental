@@ -152,6 +152,7 @@ namespace SportRental.Admin.Api
                 IDbContextFactory<ApplicationDbContext> dbFactory,
                 IConfiguration configuration,
                 IWebHostEnvironment environment,
+                HttpContext httpContext,
                 Microsoft.Extensions.Options.IOptions<Payments.StripeOptions> stripeOptions,
                 SportRental.Admin.Services.IBusinessHoursService businessHours,
                 ClaimsPrincipal user,
@@ -341,16 +342,17 @@ namespace SportRental.Admin.Api
 
                     Stripe.StripeConfiguration.ApiKey = stripe.SecretKey;
 
-                    // Redirecty płatności są linkami bezpieczeństwa: produkcja nie może
-                    // ufać Request.Host. Publiczny origin pochodzi wyłącznie z konfiguracji.
+                    // Redirecty płatności są linkami bezpieczeństwa: produkcja ufa wyłącznie
+                    // skonfigurowanym domenom (App:PublicBaseUrl / App:AllowedPublicHosts / WEBSITE_HOSTNAME).
                     if (!ClientAppUrlResolver.TryResolveSecurityBaseUrl(
                             configuration,
                             environment,
+                            httpContext,
                             out var clientBaseUrl))
                     {
                         loggerFactory.CreateLogger("Checkout")
                             .LogError(
-                                "Nie utworzono checkoutu: ustaw poprawny HTTPS ClientApp:PublicBaseUrl lub Admin:PublicBaseUrl");
+                                "Nie utworzono checkoutu: ustaw poprawny HTTPS App:PublicBaseUrl, ClientApp:PublicBaseUrl lub Admin:PublicBaseUrl");
                         return Results.Json(
                             new { error = "Płatności online są chwilowo niedostępne z powodu konfiguracji adresu aplikacji." },
                             statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -582,10 +584,29 @@ namespace SportRental.Admin.Api
                         tenantRoutings: connectRoutings,
                         expiresAtUtc: DateTime.UtcNow.AddMinutes(35));
 
-                    var session = await sessionService.CreateAsync(
-                        sessionOptions,
-                        new Stripe.RequestOptions { IdempotencyKey = idempotencyKey },
-                        ct);
+                    Stripe.Checkout.Session session;
+                    try
+                    {
+                        session = await sessionService.CreateAsync(
+                            sessionOptions,
+                            new Stripe.RequestOptions { IdempotencyKey = idempotencyKey },
+                            ct);
+                    }
+                    catch (Stripe.StripeException ex) when (
+                        Payments.StripeCheckoutOptionsBuilder.ShouldRetryCheckoutWithCardOnly(
+                            ex,
+                            sessionOptions.PaymentMethodTypes))
+                    {
+                        loggerFactory.CreateLogger("Checkout").LogWarning(
+                            ex,
+                            "Stripe odrzucił rozszerzone metody płatności (BLIK/P24) — ponawiam utworzenie sesji z samą kartą (card).");
+                        sessionOptions.PaymentMethodTypes = ["card"];
+                        session = await sessionService.CreateAsync(
+                            sessionOptions,
+                            new Stripe.RequestOptions { IdempotencyKey = $"{idempotencyKey}:card" },
+                            ct);
+                    }
+
                     if (string.IsNullOrWhiteSpace(session.Url))
                         return Results.BadRequest(new { error = "Stripe nie zwrócił adresu płatności." });
 
@@ -642,9 +663,10 @@ namespace SportRental.Admin.Api
             });
 
             // POST /api/payments/webhook — primary source of truth. Stripe wysyła event po
-            // pomyślnej płatności (checkout.session.completed). Weryfikujemy podpis HMAC żeby
-            // tylko Stripe mógł trigger-ować finalizację. Bez tego endpointu klient zamykający
-            // kartę przed redirectem powodował: payment OK, ale rental nigdy nie był utworzony.
+            // pomyślnej płatności (checkout.session.completed / checkout.session.async_payment_succeeded).
+            // Weryfikujemy podpis HMAC-SHA256 przez Stripe.EventUtility.ValidateSignature, a sam payload
+            // parsujemy przez System.Text.Json (bez rzucania wyjątku na nowszych api_version konta Stripe,
+            // np. "2025-09-30.clover", oraz bez awarii Newtonsoft EventConverter na nieznanych polach).
             api.MapPost("/payments/webhook", [AllowAnonymous] async (
                 HttpRequest request,
                 Payments.CheckoutFinalizationService finalizer,
@@ -663,11 +685,15 @@ namespace SportRental.Admin.Api
                 using var reader = new StreamReader(request.Body);
                 var json = await reader.ReadToEndAsync(ct);
                 var sigHeader = request.Headers["Stripe-Signature"].ToString();
+                if (string.IsNullOrWhiteSpace(sigHeader))
+                {
+                    logger.LogWarning("Stripe webhook bez nagłówka Stripe-Signature");
+                    return Results.BadRequest(new { error = "Signature verification failed" });
+                }
 
-                Stripe.Event evt;
                 try
                 {
-                    evt = Stripe.EventUtility.ConstructEvent(json, sigHeader, stripe.WebhookSecret);
+                    Stripe.EventUtility.ValidateSignature(json, sigHeader, stripe.WebhookSecret);
                 }
                 catch (Stripe.StripeException ex)
                 {
@@ -675,30 +701,87 @@ namespace SportRental.Admin.Api
                     return Results.BadRequest(new { error = "Signature verification failed" });
                 }
 
-                if (evt.Type == "checkout.session.completed" || evt.Type == Stripe.EventTypes.CheckoutSessionCompleted)
+                string? eventType;
+                string? sessionId = null;
+                string? paymentStatus = null;
+                try
                 {
-                    var session = evt.Data.Object as Stripe.Checkout.Session;
-                    if (session != null)
+                    using var doc = System.Text.Json.JsonDocument.Parse(json);
+                    var root = doc.RootElement;
+                    eventType = root.TryGetProperty("type", out var typeProp) &&
+                                typeProp.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? typeProp.GetString()
+                        : null;
+
+                    if (root.TryGetProperty("data", out var dataProp) &&
+                        dataProp.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                        dataProp.TryGetProperty("object", out var objProp) &&
+                        objProp.ValueKind == System.Text.Json.JsonValueKind.Object)
                     {
-                        logger.LogInformation("Stripe webhook: checkout.session.completed {SessionId}", session.Id);
-                        var result = await finalizer.FinalizeAsync(session.Id, ct);
-                        if (!result.Success && !result.Refunded)
+                        if (objProp.TryGetProperty("id", out var idProp) &&
+                            idProp.ValueKind == System.Text.Json.JsonValueKind.String)
                         {
-                            logger.LogWarning("Webhook finalize NIE udało się dla {SessionId}: {Reason}", session.Id, result.Message);
-                            return Results.StatusCode(StatusCodes.Status500InternalServerError);
+                            sessionId = idProp.GetString();
                         }
-                        if (result.Refunded)
+
+                        if (objProp.TryGetProperty("payment_status", out var psProp) &&
+                            psProp.ValueKind == System.Text.Json.JsonValueKind.String)
                         {
-                            logger.LogWarning(
-                                "Webhook finalize zakończył się automatycznym zwrotem dla {SessionId}: {Reason}",
-                                session.Id,
-                                result.Message);
+                            paymentStatus = psProp.GetString();
                         }
                     }
                 }
+                catch (System.Text.Json.JsonException ex)
+                {
+                    logger.LogWarning(ex, "Stripe webhook zawiera nieprawidłowy JSON");
+                    return Results.BadRequest(new { error = "Invalid webhook payload" });
+                }
+
+                if (string.Equals(eventType, "checkout.session.completed", StringComparison.Ordinal) ||
+                    string.Equals(eventType, "checkout.session.async_payment_succeeded", StringComparison.Ordinal))
+                {
+                    if (string.IsNullOrWhiteSpace(sessionId))
+                    {
+                        logger.LogWarning("Stripe webhook {Type} bez identyfikatora sesji", eventType);
+                        return Results.BadRequest(new { error = "Missing session id" });
+                    }
+
+                    // Dla metod asynchronicznych (np. Przelewy24) checkout.session.completed może przyjść
+                    // ze statusem payment_status="unpaid" przed rozliczeniem banku — finalizację wykona wtedy
+                    // kolejne zdarzenie checkout.session.async_payment_succeeded.
+                    if (string.Equals(eventType, "checkout.session.completed", StringComparison.Ordinal) &&
+                        string.Equals(paymentStatus, "unpaid", StringComparison.OrdinalIgnoreCase))
+                    {
+                        logger.LogInformation(
+                            "Stripe webhook: checkout.session.completed {SessionId} oczekuje na rozliczenie asynchroniczne (payment_status=unpaid)",
+                            sessionId);
+                        return Results.Ok();
+                    }
+
+                    logger.LogInformation("Stripe webhook: {EventType} {SessionId}", eventType, sessionId);
+                    var result = await finalizer.FinalizeAsync(sessionId, ct);
+                    if (!result.Success && !result.Refunded)
+                    {
+                        logger.LogWarning("Webhook finalize NIE udało się dla {SessionId}: {Reason}", sessionId, result.Message);
+                        return Results.StatusCode(StatusCodes.Status500InternalServerError);
+                    }
+                    if (result.Refunded)
+                    {
+                        logger.LogWarning(
+                            "Webhook finalize zakończył się automatycznym zwrotem dla {SessionId}: {Reason}",
+                            sessionId,
+                            result.Message);
+                    }
+                }
+                else if (string.Equals(eventType, "checkout.session.async_payment_failed", StringComparison.Ordinal))
+                {
+                    logger.LogWarning(
+                        "Stripe webhook: asynchroniczna płatność nie powiodła się dla sesji {SessionId}",
+                        sessionId ?? "(brak)");
+                }
                 else
                 {
-                    logger.LogDebug("Stripe webhook: ignoruję event type {Type}", evt.Type);
+                    logger.LogDebug("Stripe webhook: ignoruję event type {Type}", eventType ?? "(null)");
                 }
 
                 return Results.Ok();

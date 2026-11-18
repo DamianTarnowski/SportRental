@@ -127,19 +127,22 @@ namespace SportRental.Admin.Api
             UserManager<ApplicationUser> userManager,
             IEmailSender<ApplicationUser> emailSender,
             IConfiguration configuration,
-            ILogger logger)
+            ILogger logger,
+            IHostEnvironment? environment = null,
+            HttpContext? httpContext = null)
         {
             try
             {
                 var code = await userManager.GenerateEmailConfirmationTokenAsync(user);
                 var encodedCode = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
-                var configuredBaseUrl = configuration["App:BaseUrl"]?.TrimEnd('/');
-                var azureHost = Environment.GetEnvironmentVariable("WEBSITE_HOSTNAME");
-                var applicationBaseUrl = !string.IsNullOrWhiteSpace(configuredBaseUrl)
-                    ? configuredBaseUrl
-                    : !string.IsNullOrWhiteSpace(azureHost)
-                        ? $"https://{azureHost}"
-                        : "http://localhost:5001";
+                var applicationBaseUrl = environment is not null &&
+                                         ClientAppUrlResolver.TryResolveSecurityBaseUrl(
+                                             configuration,
+                                             environment,
+                                             httpContext,
+                                             out var resolvedBaseUrl)
+                    ? resolvedBaseUrl
+                    : ClientAppUrlResolver.ResolveApplicationBaseUrl(configuration);
                 var confirmationUrl = QueryHelpers.AddQueryString(
                     $"{applicationBaseUrl}/Account/ConfirmEmail",
                     new Dictionary<string, string?>
@@ -333,6 +336,55 @@ namespace SportRental.Admin.Api
 
         private static void MapSitemapEndpoint(IEndpointRouteBuilder app)
         {
+            static (string BaseUrl, bool IsTrustedCanonical) ResolvePublicSeoBaseUrl(
+                HttpContext httpContext,
+                IConfiguration configuration,
+                IHostEnvironment environment) =>
+                ClientAppUrlResolver.TryResolveSecurityBaseUrl(configuration, environment, out var configured)
+                    ? (configured.TrimEnd('/'), true)
+                    : ($"{httpContext.Request.Scheme}://{httpContext.Request.Host.Value}".TrimEnd('/'), false);
+
+            app.MapGet("/robots.txt", [AllowAnonymous] (
+                HttpContext httpContext,
+                IConfiguration configuration,
+                IHostEnvironment environment) =>
+            {
+                var (baseUrl, isTrusted) = ResolvePublicSeoBaseUrl(httpContext, configuration, environment);
+                var robots = string.Join('\n',
+                [
+                    "User-agent: *",
+                    "Allow: /",
+                    "Allow: /home",
+                    "Allow: /products",
+                    "Allow: /map",
+                    "Allow: /reviews",
+                    "Allow: /contact",
+                    "Allow: /terms",
+                    "Allow: /privacy",
+                    "Disallow: /admin/",
+                    "Disallow: /dashboard",
+                    "Disallow: /Account/",
+                    "Disallow: /api/",
+                    "Disallow: /checkout",
+                    "Disallow: /my-rentals",
+                    "Disallow: /profile",
+                    "Disallow: /guest-access",
+                    "Disallow: /confirm/",
+                    "Disallow: /ankieta/",
+                    "Disallow: /reviews/opt-out",
+                    "Disallow: /files/_private/",
+                    "Disallow: /files/contracts/",
+                    string.Empty,
+                    $"Sitemap: {baseUrl}/sitemap.xml",
+                    string.Empty
+                ]);
+
+                httpContext.Response.Headers.CacheControl = isTrusted
+                    ? "public, max-age=3600"
+                    : "private, no-store";
+                return Results.Content(robots, "text/plain; charset=utf-8");
+            }).RequireRateLimiting("api");
+
             app.MapGet("/sitemap.xml", [AllowAnonymous] async (
                 HttpContext httpContext,
                 IConfiguration configuration,
@@ -340,9 +392,7 @@ namespace SportRental.Admin.Api
                 IDbContextFactory<ApplicationDbContext> dbFactory,
                 CancellationToken ct) =>
             {
-                var baseUrl = ClientAppUrlResolver.TryResolveSecurityBaseUrl(configuration, environment, out var configured)
-                    ? configured.TrimEnd('/')
-                    : $"{httpContext.Request.Scheme}://{httpContext.Request.Host.Value}".TrimEnd('/');
+                var (baseUrl, isTrusted) = ResolvePublicSeoBaseUrl(httpContext, configuration, environment);
 
                 var staticPaths = new[]
                 {
@@ -391,7 +441,9 @@ namespace SportRental.Admin.Api
                 }
 
                 sb.AppendLine("</urlset>");
-                httpContext.Response.Headers.CacheControl = "public, max-age=3600";
+                httpContext.Response.Headers.CacheControl = isTrusted
+                    ? "public, max-age=3600"
+                    : "private, no-store";
                 return Results.Content(sb.ToString(), "application/xml; charset=utf-8");
             }).RequireRateLimiting("api");
         }

@@ -83,11 +83,7 @@ namespace SportRental.Admin.Services.Email
                 var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
                 var surveyTokenService = scope.ServiceProvider.GetRequiredService<IReviewSurveyTokenService>();
 
-                var configuredAdminUrl = (config["Admin:PublicBaseUrl"] ?? config["App:BaseUrl"])?.TrimEnd('/');
-                var azureHost = Environment.GetEnvironmentVariable("WEBSITE_HOSTNAME");
-                var adminBaseUrl = !string.IsNullOrWhiteSpace(configuredAdminUrl)
-                    ? configuredAdminUrl
-                    : (!string.IsNullOrWhiteSpace(azureHost) ? $"https://{azureHost}" : string.Empty);
+                var adminBaseUrl = ClientAppUrlResolver.ResolveApplicationBaseUrl(config, defaultFallback: string.Empty);
                 var clientBaseUrl = ClientAppUrlResolver.Resolve(config, adminBaseUrl);
 
                 await using var db = await dbFactory.CreateDbContextAsync();
