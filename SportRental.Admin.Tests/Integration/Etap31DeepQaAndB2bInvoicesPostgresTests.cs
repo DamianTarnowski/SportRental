@@ -425,6 +425,7 @@ public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
         const string password = "HasloGdpr!2026Etap40";
         var userId = await SeedConfirmedOwnerAsync(factory.Services, email, password);
         var customerId = Guid.NewGuid();
+        var rentalId = Guid.NewGuid();
 
         // Powiąż konto z rekordem Customer, dodaj klucz TOTP, RefreshToken, rozmowę AI i zgłoszenie UserFeedback
         using (var scope = factory.Services.CreateScope())
@@ -437,22 +438,52 @@ public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
             await userManager.AddClaimAsync(user, new Claim("customer-id", customerId.ToString("D")));
         }
 
+        Guid seededTenantId;
         await using (var seedDb = pg.CreateDbContext())
         {
             seedDb.EnableSystemCrossTenantAccess();
             var userRow = await seedDb.Users.AsNoTracking().SingleAsync(u => u.Id == userId);
-            var tenantId = userRow.TenantId!.Value;
+            seededTenantId = userRow.TenantId!.Value;
 
             seedDb.Customers.Add(new Customer
             {
                 Id = customerId,
-                TenantId = tenantId,
+                TenantId = seededTenantId,
                 FullName = "Tomasz Rodo",
                 Email = email,
                 PhoneNumber = "+48 512 300 400",
+                DocumentNumber = "ABC123456",
                 CompanyName = "Rodo Watersports Sp. z o.o.",
                 Nip = "5261040828",
-                Address = "ul. Morska 9, 84-150 Hel"
+                Address = "ul. Morska 9, 84-150 Hel",
+                ReviewEmailsOptOut = false
+            });
+            seedDb.Products.Add(new Product
+            {
+                Id = Guid.NewGuid(),
+                TenantId = seededTenantId,
+                Name = "Deska RODO Test",
+                Sku = "RODO-SUP-1",
+                Category = "SUP",
+                DailyPrice = 120m,
+                AvailableQuantity = 2,
+                IsActive = true,
+                Available = true
+            });
+            seedDb.Rentals.Add(new Rental
+            {
+                Id = rentalId,
+                TenantId = seededTenantId,
+                CustomerId = customerId,
+                StartDateUtc = DateTime.UtcNow.AddDays(-1),
+                EndDateUtc = DateTime.UtcNow.AddDays(1),
+                Status = RentalStatus.Active,
+                RentalType = RentalType.Daily,
+                Source = RentalSource.InStore,
+                TotalAmount = 240m,
+                PaidAmount = 240m,
+                PaymentStatus = "Paid",
+                CreatedAtUtc = DateTime.UtcNow.AddDays(-1)
             });
             seedDb.RefreshTokens.Add(new RefreshToken
             {
@@ -465,7 +496,7 @@ public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
             seedDb.ChatConversations.Add(new ChatConversation
             {
                 Id = Guid.NewGuid(),
-                TenantId = tenantId,
+                TenantId = seededTenantId,
                 UserId = userId.ToString("D"),
                 UserEmail = email,
                 UserRole = RoleNames.Owner,
@@ -475,7 +506,7 @@ public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
             seedDb.UserFeedbacks.Add(new UserFeedback
             {
                 Id = Guid.NewGuid(),
-                TenantId = tenantId,
+                TenantId = seededTenantId,
                 UserId = userId.ToString("D"),
                 UserEmail = email,
                 UserRole = RoleNames.Owner,
@@ -533,7 +564,30 @@ public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
         exportedJson.Should().Contain("Tomasz Rodo");
         exportedJson.Should().Contain("5261040828");
 
-        // 3. POST /Account/Manage/DeletePersonalData usuwa użytkownika, kasuje RefreshTokens i anonimizuje ChatConversations + UserFeedbacks
+        // 3a. Przy aktywnym wypożyczeniu DeletePersonalData blokuje zamknięcie konta, zachowując użytkownika i dane
+        var blockedDeleteGet = await client.GetAsync("/Account/Manage/DeletePersonalData");
+        blockedDeleteGet.StatusCode.Should().Be(HttpStatusCode.OK);
+        var blockedFields = ExtractFormHiddenFields(await blockedDeleteGet.Content.ReadAsStringAsync(), "delete-user");
+        blockedFields["Input.Password"] = password;
+        var blockedPost = await client.PostAsync("/Account/Manage/DeletePersonalData", new FormUrlEncodedContent(blockedFields));
+        blockedPost.StatusCode.Should().Be(HttpStatusCode.OK);
+        var blockedHtml = HttpUtility.HtmlDecode(await blockedPost.Content.ReadAsStringAsync());
+        blockedHtml.Should().Contain("nie można usunąć konta podczas trwającego lub oczekującego wypożyczenia");
+
+        await using (var closeRentalDb = pg.CreateDbContext())
+        {
+            closeRentalDb.EnableSystemCrossTenantAccess();
+            (await closeRentalDb.Users.AnyAsync(u => u.Id == userId)).Should().BeTrue();
+            await closeRentalDb.Rentals
+                .IgnoreQueryFilters()
+                .Where(r => r.Id == rentalId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.Status, RentalStatus.Completed)
+                    .SetProperty(r => r.ReturnedAtUtc, DateTime.UtcNow));
+        }
+
+        // 3b. Po zakończeniu wypożyczenia POST /Account/Manage/DeletePersonalData transakcyjnie anonimizuje Customer,
+        // dezaktywuje jednoosobowego tenanta, usuwa TenantUsers + RefreshTokens, anonimizuje ChatConversations + UserFeedbacks i usuwa konto
         var deleteGet = await client.GetAsync("/Account/Manage/DeletePersonalData");
         deleteGet.StatusCode.Should().Be(HttpStatusCode.OK);
         var deleteFields = ExtractFormHiddenFields(await deleteGet.Content.ReadAsStringAsync(), "delete-user");
@@ -546,7 +600,24 @@ public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
         {
             verifyDb.EnableSystemCrossTenantAccess();
             (await verifyDb.Users.AnyAsync(u => u.Id == userId)).Should().BeFalse();
+            (await verifyDb.TenantUsers.IgnoreQueryFilters().AnyAsync(tu => tu.UserId == userId)).Should().BeFalse();
             (await verifyDb.RefreshTokens.AnyAsync(rt => rt.UserId == userId)).Should().BeFalse();
+
+            var productAfter = await verifyDb.Products.IgnoreQueryFilters().SingleAsync(p => p.TenantId == seededTenantId);
+            productAfter.IsActive.Should().BeFalse();
+
+            var scrubbedCustomer = await verifyDb.Customers.IgnoreQueryFilters().SingleAsync(c => c.Id == customerId);
+            scrubbedCustomer.FullName.Should().Be("Konto usunięte (RODO)");
+            scrubbedCustomer.Email.Should().BeNull();
+            scrubbedCustomer.PhoneNumber.Should().BeNull();
+            scrubbedCustomer.DocumentNumber.Should().BeNull();
+            scrubbedCustomer.Address.Should().BeNull();
+            scrubbedCustomer.CompanyName.Should().BeNull();
+            scrubbedCustomer.Nip.Should().BeNull();
+            scrubbedCustomer.ReviewEmailsOptOut.Should().BeTrue();
+
+            // Historyczny wynajem pozostaje nienaruszony (brak błędu FK)
+            (await verifyDb.Rentals.IgnoreQueryFilters().AnyAsync(r => r.Id == rentalId)).Should().BeTrue();
 
             var anonChat = await verifyDb.ChatConversations.IgnoreQueryFilters().SingleAsync();
             anonChat.UserId.Should().BeNull();

@@ -131,7 +131,17 @@ namespace SportRental.Admin.Services.Contracts
                 && itemList.Any(item =>
                 {
                     var product = productMap.GetValueOrDefault(item.ProductId);
-                    return Math.Abs(ResolveDisplayedUnitPrice(rental, item, product, billedUnits) - item.PricePerDay) >= 0.005m;
+                    var displayedUnitPrice = ResolveDisplayedUnitPrice(rental, item, product, billedUnits);
+                    if (Math.Abs(displayedUnitPrice - item.PricePerDay) >= 0.005m)
+                        return true;
+                    if (billedUnits > 1 && item.Subtotal > 0m)
+                    {
+                        if (Math.Abs(displayedUnitPrice * item.Quantity * billedUnits - item.Subtotal) >= 0.005m)
+                            return true;
+                        if (product is { DailyPrice: > 0m } && Math.Abs(displayedUnitPrice - product.DailyPrice) >= 0.005m)
+                            return true;
+                    }
+                    return false;
                 });
             var priceUnitLabel = rental.RentalType == RentalType.Hourly
                 ? "CENA / GODZ."

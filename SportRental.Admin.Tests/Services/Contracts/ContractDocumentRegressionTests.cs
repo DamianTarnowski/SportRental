@@ -69,6 +69,26 @@ public sealed class ContractDocumentRegressionTests
     }
 
     [Fact]
+    public async Task CreateDocumentModel_ProductionSeasonalEffectivePricePerDay_UsesAverageLabel()
+    {
+        var fixture = CreateFixture();
+        fixture.Product.DailyPrice = 100m;
+        fixture.Rental.RentalType = RentalType.Daily;
+        fixture.Rental.EndDateUtc = fixture.Rental.StartDateUtc.AddDays(2);
+        fixture.Item.Quantity = 2;
+        fixture.Item.PricePerDay = 90m; // produkcyjny CalculateEffectiveDailyPrice (100 zł + 80 zł = 180 / 2 dni = 90 zł)
+        fixture.Item.Subtotal = 360m;
+        fixture.Rental.TotalAmount = 360m;
+
+        var model = await CreateDocumentModelAsync(fixture);
+
+        model.DurationText.Should().Be("2 dni");
+        model.PriceUnitLabel.Should().Be("ŚR. CENA / DZIEŃ");
+        model.Items[0].UnitPrice.Should().Be(90m);
+        model.Items[0].Total.Should().Be(360m);
+    }
+
+    [Fact]
     public async Task CreateDocumentModel_PaidRentalWithZeroPersistedItemSubtotal_ComputesLineTotalAndIncludesB2bCustomerDetails()
     {
         var fixture = CreateFixture();

@@ -19,7 +19,7 @@ using AiChatMessage = Microsoft.Extensions.AI.ChatMessage;
 namespace SportRental.Admin.Services.Ai;
 
 /// <summary>
-/// AI-asystent dodawania produktu oparty na <c>Ziarno 0.1.0-eduedu.50</c> (<see cref="StructuredExtraction.ExtractAsync{T}"/>):
+/// AI-asystent dodawania produktu oparty na <c>Ziarno</c> (<see cref="StructuredExtraction.ExtractAsync{T}"/>):
 /// czyta zdjęcia sprzętu do typowanego schematu JSON (<see cref="ProductSuggestionJsonContext"/>), waliduje pola i zakresy
 /// cenowe przez <see cref="ExtractionChecks"/>, automatycznie ponawia próbę z podniesionym limitem tokenów przy obcięciu
 /// (<see cref="ExtractionOptions.MaxOutputTokensAfterTruncation"/>) oraz zasięga niezależnej drugiej opinii drugiego zadania
