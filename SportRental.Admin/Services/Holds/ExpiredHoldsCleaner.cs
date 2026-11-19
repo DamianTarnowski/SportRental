@@ -1,3 +1,4 @@
+using SportRental.Admin.Services.Concurrency;
 using SportRental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -7,6 +8,8 @@ namespace SportRental.Admin.Services.Holds
 {
     public class ExpiredHoldsCleaner : BackgroundService
     {
+        public const string JobLockName = "expired-holds-cleaner";
+
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<ExpiredHoldsCleaner> _logger;
 
@@ -47,6 +50,15 @@ namespace SportRental.Admin.Services.Holds
         internal async Task<int> CleanExpiredHoldsOnceAsync(CancellationToken ct)
         {
             using var scope = _scopeFactory.CreateScope();
+            var jobLock = scope.ServiceProvider.GetService<IPostgresJobLock>();
+            await using var distributedLock = jobLock is not null
+                ? await jobLock.TryAcquireAsync(JobLockName, ct)
+                : null;
+            if (jobLock is not null && distributedLock is null)
+            {
+                return 0;
+            }
+
             var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
             await using var db = await dbFactory.CreateDbContextAsync(ct);
             db.EnableSystemCrossTenantAccess();

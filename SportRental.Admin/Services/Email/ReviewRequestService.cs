@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Concurrency;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 
@@ -26,6 +27,8 @@ namespace SportRental.Admin.Services.Email
             _scopeFactory = scopeFactory;
             _logger = logger;
         }
+
+        public const string JobLockName = "review-requests";
 
         // Odstępy od zakończenia wynajmu — kolejne próby.
         private static readonly TimeSpan[] Offsets =
@@ -77,6 +80,15 @@ namespace SportRental.Admin.Services.Email
                 if (_stopping) return;
 
                 using var scope = _scopeFactory.CreateScope();
+                var jobLock = scope.ServiceProvider.GetService<IPostgresJobLock>();
+                await using var distributedLock = jobLock is not null
+                    ? await jobLock.TryAcquireAsync(JobLockName)
+                    : null;
+                if (jobLock is not null && distributedLock is null)
+                {
+                    return;
+                }
+
                 var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
                 var emailSender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
                 var protectorProvider = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>();

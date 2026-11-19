@@ -958,6 +958,84 @@ public sealed class Etap12SecurityAndWorkersPostgresTests(PostgresFixture pg)
         }
     }
 
+    [Fact]
+    public async Task PostgresAdvisoryJobLock_EnforcesSingleConcurrentHolderAcrossConnections_AndPreventsDuplicateWorkerExecution()
+    {
+        await pg.ResetDataAsync();
+        var tenantId = Guid.NewGuid();
+        var prodId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+
+        await using (var seed = pg.CreateDbContext())
+        {
+            seed.Tenants.Add(new Tenant { Id = tenantId, Name = "Lock Test Rental" });
+            seed.Products.Add(new Product { Id = prodId, TenantId = tenantId, Name = "Deska SUP", Sku = "LOCK-1", DailyPrice = 80m, AvailableQuantity = 4 });
+            seed.ReservationHolds.Add(new ReservationHold
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                ProductId = prodId,
+                Quantity = 1,
+                StartDateUtc = now,
+                EndDateUtc = now.AddDays(1),
+                ExpiresAtUtc = now.AddMinutes(-10)
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        await using var appFactory = new Etap12WebAppFactory(pg.ConnectionString);
+        var jobLock = appFactory.Services.GetRequiredService<SportRental.Admin.Services.Concurrency.IPostgresJobLock>();
+        var cleaner = new ExpiredHoldsCleaner(
+            appFactory.Services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<ExpiredHoldsCleaner>.Instance);
+
+        // 1. Inna instancja trzyma blokadę doradczą PostgreSQL dla expired-holds-cleaner:
+        //    drugie wywołanie TryAcquireAsync musi zwrócić null, a worker musi bezpiecznie pominąć przebieg.
+        await using (var firstHolder = await jobLock.TryAcquireAsync(ExpiredHoldsCleaner.JobLockName, CancellationToken.None))
+        {
+            firstHolder.Should().NotBeNull("pierwsza instancja musi przejąć sesyjną blokadę doradczą PostgreSQL");
+
+            await using var secondAttempt = await jobLock.TryAcquireAsync(ExpiredHoldsCleaner.JobLockName, CancellationToken.None);
+            secondAttempt.Should().BeNull("równoległa instancja na drugim połączeniu nie może przejąć zajętej blokady doradczej");
+
+            var deletedWhileLocked = await cleaner.CleanExpiredHoldsOnceAsync(CancellationToken.None);
+            deletedWhileLocked.Should().Be(0, "gdy inna instancja trzyma blokadę, worker musi pominąć przebieg zamiast dublować pracę");
+        }
+
+        // 2. Po zwolnieniu blokady (DisposeAsync) worker normalnie przejmuje blokadę i usuwa wygasły hold.
+        var deletedAfterRelease = await cleaner.CleanExpiredHoldsOnceAsync(CancellationToken.None);
+        deletedAfterRelease.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task HttpPipeline_EmitsSingleAuthoritativeContentSecurityPolicy_WithFrameAncestorsNoneAndObjectSrcNone()
+    {
+        await pg.ResetDataAsync();
+        await using var appFactory = new Etap12WebAppFactory(pg.ConnectionString);
+        using var client = appFactory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
+
+        foreach (var path in new[] { "/terms", "/Account/Login" })
+        {
+            using var resp = await client.GetAsync(path);
+            resp.StatusCode.Should().Be(HttpStatusCode.OK);
+            resp.Headers.TryGetValues("Content-Security-Policy", out var cspValues).Should().BeTrue($"ścieżka {path} musi emitować nagłówek CSP");
+
+            var cspList = cspValues!.ToList();
+            cspList.Should().ContainSingle("aplikacja powinna emitować dokładnie jeden autorytatywny nagłówek Content-Security-Policy");
+
+            var csp = cspList[0];
+            csp.Should().Contain("default-src 'self'");
+            csp.Should().Contain("object-src 'none'");
+            csp.Should().Contain("frame-ancestors 'none'");
+            csp.Should().Contain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'");
+            csp.Should().NotContain("frame-ancestors 'self'");
+        }
+    }
+
     private static async Task LoginViaIdentityFormAsync(HttpClient client, string email, string password)
     {
         var loginHtml = await client.GetStringAsync("/Account/Login");

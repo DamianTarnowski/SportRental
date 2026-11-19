@@ -70,8 +70,8 @@ dotnet run --project SportRental.Admin --urls http://localhost:5001  # unified B
 dotnet test SportRental.Client.Tests                                 # Client bUnit & contract tests
 dotnet test SportRental.Admin.Tests                                  # Admin/API/Postgres/Ziarno/Kombajn xUnit tests
 ```
-- The 2 in-sln xUnit projects total **924+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
-  and the Kombajn quality gate enforces **1024 required cases** (`140` Client + `784` Admin/Postgres + `100`
+- The 2 in-sln xUnit projects total **931+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
+  and the Kombajn quality gate enforces **1031 required cases** (`140` Client + `791` Admin/Postgres + `100`
   Playwright E2E + `@axe-core/playwright` WCAG AA in `tests/e2e`, defined in `kombajn.toml`).
 - **Environment for tests/dev (never hardcode these):**
   - `SR_TEST_DB` — connection string for live-DB integration tests (PostgreSQL).
@@ -123,7 +123,7 @@ dotnet test SportRental.Admin.Tests                                  # Admin/API
 
 ## Where to look next
 `README.md` (overview) · `CASE_STUDY.md` · `doc/adr/README.md` · `docs/SHOWCASE.md` · `doc/ARCHITECTURE.md` ·
-`doc/DEVELOPER_GUIDE.md` · `doc/API_DOCUMENTATION.md` · `doc/TESTING_GUIDE.md` ·
+`doc/DEVELOPER_GUIDE.md` · `doc/API_DOCUMENTATION.md` · `doc/TESTING_GUIDE.md` · `doc/PRODUCTION_GO_LIVE_CHECKLIST.md` ·
 `doc/FEEDBACK_ZIARNO_KOMBAJN_2026-11-17.md` · `SECURITY.md` · `doc/setup/*` (Key Vault, Blob, SMTP, Stripe, Custom Domain).
 
 ## Kombajn: E2E tests & release gate

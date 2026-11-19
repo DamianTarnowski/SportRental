@@ -144,57 +144,7 @@ public class DashboardMetricsService
                                 && r.StartDateUtc < nowUtc
                                 && !PaidStatuses.Contains(r.PaymentStatus)
                                 && !(r.TotalAmount > 0m && r.PaidAmount >= r.TotalAmount))
-                    .Sum(r => (decimal?)(r.TotalAmount > r.PaidAmount ? r.TotalAmount - r.PaidAmount : 0m)) ?? 0m,
-
-                PaidTodayAmount = g
-                    .Where(r => r.Status != RentalStatus.Cancelled
-                                && r.PaymentStatus != "Refunded"
-                                && r.PaymentStatus != "refunded"
-                                && (r.PaidAmount > 0m
-                                    || r.PaymentStatus == "Paid" || r.PaymentStatus == "paid"
-                                    || r.PaymentStatus == "Succeeded" || r.PaymentStatus == "succeeded"))
-                    .Sum(r => (decimal?)(
-                        r.DepositPaidAtUtc == null
-                            ? (r.PaidAtUtc != null && r.PaidAtUtc >= todayStartUtc && r.PaidAtUtc < tomorrowStartUtc
-                                ? (r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount)
-                                : 0m)
-                            : ((r.DepositPaidAtUtc >= todayStartUtc && r.DepositPaidAtUtc < tomorrowStartUtc
-                                    ? (r.DepositAmount <= 0m
-                                        ? 0m
-                                        : ((r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount) < r.DepositAmount
-                                            ? (r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount)
-                                            : r.DepositAmount))
-                                    : 0m)
-                               + (r.PaidAtUtc != null && r.PaidAtUtc >= todayStartUtc && r.PaidAtUtc < tomorrowStartUtc
-                                    ? ((r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount) > (r.DepositAmount <= 0m ? 0m : r.DepositAmount)
-                                        ? (r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount) - (r.DepositAmount <= 0m ? 0m : r.DepositAmount)
-                                        : 0m)
-                                    : 0m)))) ?? 0m,
-
-                MonthRevenue = g
-                    .Where(r => r.Status != RentalStatus.Cancelled
-                                && r.PaymentStatus != "Refunded"
-                                && r.PaymentStatus != "refunded"
-                                && (r.PaidAmount > 0m
-                                    || r.PaymentStatus == "Paid" || r.PaymentStatus == "paid"
-                                    || r.PaymentStatus == "Succeeded" || r.PaymentStatus == "succeeded"))
-                    .Sum(r => (decimal?)(
-                        r.DepositPaidAtUtc == null
-                            ? (r.PaidAtUtc != null && r.PaidAtUtc >= monthStartUtc && r.PaidAtUtc < nextMonthStartUtc
-                                ? (r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount)
-                                : 0m)
-                            : ((r.DepositPaidAtUtc >= monthStartUtc && r.DepositPaidAtUtc < nextMonthStartUtc
-                                    ? (r.DepositAmount <= 0m
-                                        ? 0m
-                                        : ((r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount) < r.DepositAmount
-                                            ? (r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount)
-                                            : r.DepositAmount))
-                                    : 0m)
-                               + (r.PaidAtUtc != null && r.PaidAtUtc >= monthStartUtc && r.PaidAtUtc < nextMonthStartUtc
-                                    ? ((r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount) > (r.DepositAmount <= 0m ? 0m : r.DepositAmount)
-                                        ? (r.PaidAmount > 0m ? r.PaidAmount : r.TotalAmount) - (r.DepositAmount <= 0m ? 0m : r.DepositAmount)
-                                        : 0m)
-                                    : 0m)))) ?? 0m
+                    .Sum(r => (decimal?)(r.TotalAmount > r.PaidAmount ? r.TotalAmount - r.PaidAmount : 0m)) ?? 0m
             })
             .FirstOrDefaultAsync(ct);
 
@@ -206,6 +156,33 @@ public class DashboardMetricsService
                 0, 0,
                 0m, 0m, 0m, 0m);
         }
+
+        // Wspólna reguła domenowa z Payments.razor (RentalGuards.GetCollectedInUtcWindow):
+        // pobiera tylko rekordy mające datę płatności lub zaliczki w bieżącym miesiącu (Europe/Warsaw)
+        // i liczy efektywne wpływy po uwzględnieniu limitu TotalAmount, zwrotów i rozbicia zaliczek.
+        var monthPaidCandidates = await db.Rentals
+            .AsNoTracking()
+            .Where(r => r.Status != RentalStatus.Cancelled
+                        && r.Status != RentalStatus.Draft
+                        && ((r.PaidAtUtc != null && r.PaidAtUtc >= monthStartUtc && r.PaidAtUtc < nextMonthStartUtc)
+                            || (r.DepositPaidAtUtc != null && r.DepositPaidAtUtc >= monthStartUtc && r.DepositPaidAtUtc < nextMonthStartUtc)))
+            .Select(r => new Rental
+            {
+                Status = r.Status,
+                PaymentStatus = r.PaymentStatus,
+                TotalAmount = r.TotalAmount,
+                DepositAmount = r.DepositAmount,
+                PaidAmount = r.PaidAmount,
+                DepositPaidAtUtc = r.DepositPaidAtUtc,
+                PaidAtUtc = r.PaidAtUtc,
+                ReturnDepositRefund = r.ReturnDepositRefund
+            })
+            .ToListAsync(ct);
+
+        var paidTodayAmount = monthPaidCandidates.Sum(r =>
+            Guards.RentalGuards.GetCollectedInUtcWindow(r, todayStartUtc, tomorrowStartUtc));
+        var monthRevenue = monthPaidCandidates.Sum(r =>
+            Guards.RentalGuards.GetCollectedInUtcWindow(r, monthStartUtc, nextMonthStartUtc));
 
         return new DashboardMetrics(
             agg.PendingIssues,
@@ -220,8 +197,8 @@ public class DashboardMetricsService
             agg.UnpaidRentals,
             agg.DueTodayAmount,
             agg.OverdueAmount,
-            agg.PaidTodayAmount,
-            agg.MonthRevenue);
+            paidTodayAmount,
+            monthRevenue);
     }
 
     public async Task<List<TimelineEvent>> GetTodayTimelineAsync(Guid tenantId, CancellationToken ct = default)
