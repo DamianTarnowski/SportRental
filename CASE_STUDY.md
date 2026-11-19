@@ -23,7 +23,7 @@ Platforma łączy w **jednym procesie wdrożeniowym Linux (`SportRental.dll`)** 
 | **Własny kod aplikacyjny i testowy (bez snapshotów EF Core)** | **~110,8 tys. linii** (`539` plików `.cs`/`.razor`: `106,9 tys.` linii + `21` plików TypeScript E2E: `3,9 tys.` linii) |
 | **Struktura rozwiązania (`SportRentalHybrid.sln`)** | **6 projektów** (`Admin`, `Client`, `Infrastructure`, `Shared`, `Admin.Tests`, `Client.Tests`) |
 | **Model danych PostgreSQL 17** | **30+ encji domenowych**, **49 migracji EF Core**, **37 globalnych filtrów** `HasQueryFilter` (`0` ostrzeżeń `EF10622`) |
-| **Deterministyczna bramka jakości (`kombajn.toml`)** | **1 039 wymaganych przypadków** (`797` Admin/API/PostgreSQL 17 + `140` Client `bUnit 2.15.2` + `102` Playwright E2E / WCAG 2.1 AA) |
+| **Deterministyczna bramka jakości (`kombajn.toml`)** | **1 040 wymaganych przypadków** (`798` Admin/API/PostgreSQL 17 + `140` Client `bUnit 2.15.2` + `102` Playwright E2E / WCAG 2.1 AA) |
 | **Standard bezpieczeństwa i dostępności** | **OWASP ASVS L2** (audyt + testy regresyjne) · **WCAG 2.1 AA** (Light & Dark, `@axe-core/playwright`, reflow `320px`) · **Lokalny hosting CSS/JS/fontów** |
 
 ---
@@ -188,7 +188,7 @@ Integracja modeli językowych (`gpt-6.1-sol-eu` dla czatu narzędziowego i ekstr
 
 Projekt podlega rygorystycznej bramce jakości **`kombajn gate`** (`kombajn.toml`):
 
-- **`1 039` wymaganych przypadków testowych:** `797` testów w `SportRental.Admin.Tests` (łączące szybkie testy jednostkowe/komponentowe oraz głębokie testy integracyjne i współbieżnościowe `40001` na prawdziwym **PostgreSQL 17** dla blokad koszyka, voucherów, kodów rabatowych, numeracji faktur, pełnego protokołu KSeF 2.0 z odzyskiem `440`, kompresji `.NET 11` Zstandard i spójności KPI), `140` testów komponentów `bUnit 2.15.2` oraz `102` scenariusze przeglądarkowe Playwright E2E.
+- **`1 040` wymaganych przypadków testowych:** `798` testów w `SportRental.Admin.Tests` (łączące szybkie testy jednostkowe/komponentowe oraz głębokie testy integracyjne i współbieżnościowe `40001` na prawdziwym **PostgreSQL 17** dla blokad koszyka, voucherów, kodów rabatowych, numeracji faktur, pełnego protokołu KSeF 2.0 z odzyskiem `440`, kompresji `.NET 11` Zstandard, skonsolidowanej osi dnia i spójności KPI), `140` testów komponentów `bUnit 2.15.2` oraz `102` scenariusze przeglądarkowe Playwright E2E.
 - **Zero tolerancji na niestabilność:** `retries = 0`. Jakiekolwiek pominięcie testu w locie, retry, błąd w konsoli przeglądarki, nieobsłużony wyjątek serwerowy (`app_error`) lub niesparowana odmowa biznesowa kończy przebieg czerwonym werdyktem.
 - **Niezależne wyrocznie weryfikacyjne:** testy E2E sprawdzają stan tabel bezpośrednio rolą PostgreSQL tylko do odczytu (`<klon>_ro`), weryfikują dostarczone wiadomości MIME (`multipart/alternative`) w lokalnym odbiorniku SMTP oraz wykonują audyty kontrastu i semantyki ARIA (`@axe-core/playwright` WCAG 2.1 AA) w trybie jasnym, ciemnym i na wąskim ekranie `320px`.
 
