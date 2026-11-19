@@ -516,6 +516,7 @@
         status switch
         {
             KsefSubmissionStatus.Accepted => (!string.IsNullOrWhiteSpace(ksefNumber) ? $"KSeF ✓" : "KSeF OK", Color.Success),
+            KsefSubmissionStatus.Submitting => ("KSeF: wysyłanie...", Color.Info),
             KsefSubmissionStatus.Pending => ("KSeF: oczekuje", Color.Info),
             KsefSubmissionStatus.Rejected => ("KSeF: odrzucono", Color.Error),
             KsefSubmissionStatus.Error => ("KSeF: błąd", Color.Warning),
@@ -694,10 +695,9 @@
                 continue;
 
             var effectivePaid = RentalGuards.GetPaidAmount(r);
-            var fullyPaid = RentalGuards.IsRentalPaid(r);
             var outstanding = RentalGuards.GetOutstandingAmount(r);
 
-            if (!fullyPaid)
+            if (outstanding > 0m)
             {
                 if (r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc)
                 {

@@ -481,6 +481,89 @@ public sealed class Etap37KsefV2Net11AndAccountingPostgresTests(PostgresFixture 
             using var autoDoc = JsonDocument.Parse(await autoResp.Content.ReadAsStringAsync());
             autoDoc.RootElement.GetProperty("ksefStatus").GetString().Should().Be("Accepted");
             autoDoc.RootElement.GetProperty("ksefNumber").GetString().Should().StartWith("5261040828-20261119-");
+
+            // 6. C1 + H1: Równoczesna podwójna wysyłka (atomowy claim -> 1 wysyłka do KSeF, 409 dla drugiego wątku) + odzysk duplikatu 440 z UPO
+            (await prodClient.PutAsJsonAsync("/api/ksef/config", new SaveKsefConfigRequest("Test", null, false, AutoSendOnIssue: false)))
+                .StatusCode.Should().Be(HttpStatusCode.OK);
+
+            var rentalConc = Guid.NewGuid();
+            var rentalDup440 = Guid.NewGuid();
+            await using (var extraDb = pg.CreateDbContext())
+            {
+                extraDb.RequireTenant(tenantProd);
+                extraDb.Rentals.AddRange(
+                    new Rental
+                    {
+                        Id = rentalConc,
+                        TenantId = tenantProd,
+                        CustomerId = customerProd,
+                        StartDateUtc = now.AddDays(-1),
+                        EndDateUtc = now,
+                        TotalAmount = 200m,
+                        PaidAmount = 200m,
+                        PaymentStatus = "Paid",
+                        Status = RentalStatus.Completed,
+                        Items = [new RentalItem { Id = Guid.NewGuid(), RentalId = rentalConc, ProductId = productProd, Quantity = 1, PricePerDay = 200m, Subtotal = 200m }]
+                    },
+                    new Rental
+                    {
+                        Id = rentalDup440,
+                        TenantId = tenantProd,
+                        CustomerId = customerProd,
+                        StartDateUtc = now.AddDays(-1),
+                        EndDateUtc = now,
+                        TotalAmount = 200m,
+                        PaidAmount = 200m,
+                        PaymentStatus = "Paid",
+                        Status = RentalStatus.Completed,
+                        Items = [new RentalItem { Id = Guid.NewGuid(), RentalId = rentalDup440, ProductId = productProd, Quantity = 1, PricePerDay = 200m, Subtotal = 200m }]
+                    });
+                await extraDb.SaveChangesAsync();
+            }
+
+            var invConcId = JsonDocument.Parse(await (await prodClient.PostAsync($"/api/rentals/{rentalConc}/invoice", null)).Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetGuid();
+            var countBeforeConc = ksefServer.TotalSubmissionCount;
+            ksefServer.SubmitDelayMs = 300;
+            var t1 = prodClient.PostAsync($"/api/invoices/{invConcId}/ksef-send", null);
+            var t2 = prodClient.PostAsync($"/api/invoices/{invConcId}/ksef-send", null);
+            var concurrentResponses = await Task.WhenAll(t1, t2);
+            ksefServer.SubmitDelayMs = 0;
+
+            ksefServer.TotalSubmissionCount.Should().Be(countBeforeConc + 1);
+            concurrentResponses.Count(r => r.StatusCode == HttpStatusCode.OK).Should().BeGreaterThanOrEqualTo(1);
+            concurrentResponses.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.OK || r.StatusCode == HttpStatusCode.Conflict);
+
+            // H1: Status 440 (Duplikat faktury) z originalKsefNumber + originalSessionReferenceNumber -> Accepted + UPO XML!
+            var invDupId = JsonDocument.Parse(await (await prodClient.PostAsync($"/api/rentals/{rentalDup440}/invoice", null)).Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetGuid();
+            ksefServer.NextInvoiceStatusCode = 440;
+            ksefServer.NextInvoiceStatusDescription = "Duplikat faktury";
+            ksefServer.NextInvoiceStatusExtensions = new Dictionary<string, string>
+            {
+                ["originalKsefNumber"] = "5261040828-20261119-ORIG440AAAA-99",
+                ["originalSessionReferenceNumber"] = "20261119-SO-ORIGSESSION440000000"
+            };
+            var dupResp = await prodClient.PostAsync($"/api/invoices/{invDupId}/ksef-send", null);
+            dupResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            var dupDto = await dupResp.Content.ReadFromJsonAsync<KsefSubmissionResultDto>();
+            dupDto!.Status.Should().Be("Accepted");
+            dupDto.KsefNumber.Should().Be("5261040828-20261119-ORIG440AAAA-99");
+            dupDto.HasUpo.Should().BeTrue();
+            var dupUpo = await prodClient.GetStringAsync($"/api/invoices/{invDupId}/ksef-upo");
+            dupUpo.Should().Contain("5261040828-20261119-ORIG440AAAA-99");
+
+            // L1 + L2: niezaszyfrowany / uszkodzony token w bazie -> fail-closed 422 ksef.token_unreadable (zero 500)
+            await using (var corruptDb = pg.CreateDbContext())
+            {
+                corruptDb.RequireTenant(tenantProd);
+                var cfgRow = await corruptDb.KsefConfigs.SingleAsync();
+                cfgRow.EncryptedToken = "RAW-PLAINTEXT-NOT-ALLOWED";
+                var invForUnreadable = await corruptDb.Invoices.SingleAsync(i => i.Id == invPendingId);
+                invForUnreadable.KsefUpoStoragePath = null; // wymusza wejście w odświeżenie i odczyt tokenu
+                await corruptDb.SaveChangesAsync();
+            }
+            var unreadableResp = await prodClient.PostAsync($"/api/invoices/{invPendingId}/ksef-refresh", null);
+            unreadableResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            (await unreadableResp.Content.ReadAsStringAsync()).Should().Contain("ksef.token_unreadable");
         }
         finally
         {
@@ -527,6 +610,13 @@ public sealed class Etap37KsefV2Net11AndAccountingPostgresTests(PostgresFixture 
             using var reader = new StreamReader(zstd, Encoding.UTF8);
             var decompressedHtml = await reader.ReadToEndAsync();
             decompressedHtml.Should().Contain("Regulamin");
+
+            // M6 (BREACH defense-in-depth): endpointy uwierzytelniania (/api/auth/*) NIE podlegają kompresji HTTP
+            using var authReq = new HttpRequestMessage(HttpMethod.Get, "/api/auth/status");
+            authReq.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("zstd"));
+            using var authResp = await client.SendAsync(authReq);
+            authResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            authResp.Content.Headers.ContentEncoding.Should().BeEmpty();
         }
         finally
         {
@@ -618,6 +708,21 @@ public sealed class Etap37KsefV2Net11AndAccountingPostgresTests(PostgresFixture 
                     PaidAtUtc = todayNoonUtc,
                     PaymentStatus = "DepositRefunded",
                     Status = RentalStatus.Completed
+                },
+                // 5) M5: Czynsz w pełni opłacony (200/200), ale otwarta szkoda DamageCharge = 85 zł -> musi trafić do DueTodayAmount i OverdueAmount!
+                new Rental
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    CustomerId = customerId,
+                    StartDateUtc = todayEarlyPastUtc,
+                    EndDateUtc = tomorrowStartUtc,
+                    TotalAmount = 200m,
+                    PaidAmount = 200m,
+                    PaidAtUtc = todayEarlyPastUtc,
+                    DamageCharge = 85m,
+                    PaymentStatus = "Paid",
+                    Status = RentalStatus.Active
                 }
             ];
 
@@ -633,20 +738,20 @@ public sealed class Etap37KsefV2Net11AndAccountingPostgresTests(PostgresFixture 
             && !RentalGuards.IsRentalPaid(r));
         var expectedDueToday = seeded
             .Where(r => r.Status is not (RentalStatus.Cancelled or RentalStatus.Draft)
-                        && !RentalGuards.IsRentalPaid(r)
+                        && RentalGuards.GetOutstandingAmount(r) > 0m
                         && r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc)
             .Sum(RentalGuards.GetOutstandingAmount);
         var expectedOverdue = seeded
             .Where(r => r.Status is not (RentalStatus.Cancelled or RentalStatus.Draft or RentalStatus.Completed)
-                        && !RentalGuards.IsRentalPaid(r)
-                        && r.StartDateUtc < DateTime.UtcNow)
+                        && RentalGuards.GetOutstandingAmount(r) > 0m
+                        && r.StartDateUtc < nowUtc)
             .Sum(RentalGuards.GetOutstandingAmount);
 
-        expectedUnpaid.Should().Be(3); // DepositPaid + Refunded + Partial
+        expectedUnpaid.Should().Be(3); // DepositPaid + Refunded + Partial (nr 5 ma opłacony czynsz, ale ma otwartą szkodę 85 zł)
         metrics.UnpaidRentals.Should().Be(expectedUnpaid);
-        metrics.DueTodayAmount.Should().Be(expectedDueToday);
-        metrics.OverdueAmount.Should().Be(expectedOverdue);
-        metrics.PaidTodayAmount.Should().Be(550m); // 300 (Partial) + 250 (DepositRefunded with PaidAtUtc) + 0 (Refunded)
+        metrics.DueTodayAmount.Should().Be(expectedDueToday); // 400 + 320 + 85 = 805 zł
+        metrics.OverdueAmount.Should().Be(expectedOverdue);   // 400 + 300 + 85 = 785 zł
+        metrics.PaidTodayAmount.Should().Be(750m); // 300 (Partial) + 250 (DepositRefunded) + 200 (Active with damage)
     }
 
     private static string MintStaffToken(Guid userId, Guid tenantId, string role)

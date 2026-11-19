@@ -889,6 +889,18 @@ namespace SportRental.Admin.Api
                         new { error = ex.Message, code = "ksef.gateway_error", ksefStatusCode = ex.KsefStatusCode },
                         statusCode: StatusCodes.Status502BadGateway);
                 }
+                catch (HttpRequestException ex)
+                {
+                    return Results.Json(
+                        new { error = $"Błąd sieciowy połączenia z bramką KSeF 2.0: {ex.Message}", code = "ksef.gateway_error" },
+                        statusCode: StatusCodes.Status502BadGateway);
+                }
+                catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    return Results.Json(
+                        new { error = "Przekroczono czas odpowiedzi bramki KSeF 2.0 — zweryfikuj status faktury przed ponowieniem.", code = "ksef.gateway_timeout" },
+                        statusCode: StatusCodes.Status504GatewayTimeout);
+                }
                 catch (InvalidOperationException ex)
                 {
                     return Results.UnprocessableEntity(new { error = ex.Message });
@@ -927,6 +939,18 @@ namespace SportRental.Admin.Api
                     return Results.Json(
                         new { error = ex.Message, code = "ksef.gateway_error", ksefStatusCode = ex.KsefStatusCode },
                         statusCode: StatusCodes.Status502BadGateway);
+                }
+                catch (HttpRequestException ex)
+                {
+                    return Results.Json(
+                        new { error = $"Błąd sieciowy połączenia z bramką KSeF 2.0: {ex.Message}", code = "ksef.gateway_error" },
+                        statusCode: StatusCodes.Status502BadGateway);
+                }
+                catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    return Results.Json(
+                        new { error = "Przekroczono czas odpowiedzi bramki KSeF 2.0 podczas sprawdzania statusu.", code = "ksef.gateway_timeout" },
+                        statusCode: StatusCodes.Status504GatewayTimeout);
                 }
             });
 

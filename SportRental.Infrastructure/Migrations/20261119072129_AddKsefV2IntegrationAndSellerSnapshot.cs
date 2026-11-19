@@ -168,6 +168,22 @@ namespace SportRental.Infrastructure.Migrations
                 table: "KsefConfigs",
                 column: "TenantId",
                 unique: true);
+
+            // Best-effort backfill niezmiennego snapshotu sprzedawcy dla istniejących faktur sprzed migracji
+            migrationBuilder.Sql("""
+                UPDATE "Invoices" AS i
+                SET "SellerName" = c."Name",
+                    "SellerNip" = c."NIP",
+                    "SellerAddress" = c."Address",
+                    "SellerPostalCode" = c."PostalCode",
+                    "SellerCity" = c."City",
+                    "SellerEmail" = c."Email",
+                    "SellerPhoneNumber" = c."PhoneNumber"
+                FROM "CompanyInfos" AS c
+                WHERE i."TenantId" = c."TenantId"
+                  AND i."SellerName" IS NULL
+                  AND i."SellerNip" IS NULL;
+                """);
         }
 
         /// <inheritdoc />

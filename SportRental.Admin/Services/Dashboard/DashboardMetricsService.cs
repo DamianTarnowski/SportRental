@@ -125,20 +125,21 @@ public class DashboardMetricsService
         }
 
         // Wspólne źródło prawdy z Payments.razor (RentalGuards):
-        // jedno zawężone zapytanie obejmuje wpływy z bieżącego miesiąca oraz wszystkie nieopłacone / zwrócone / uszkodzone wynajmy,
-        // zapewniając 100% zgodność UnpaidRentals, DueTodayAmount, OverdueAmount, PaidTodayAmount i MonthRevenue z widokiem Płatności.
+        // zapytanie ograniczone do bieżącego miesiąca, dzisiejszych odbiorów oraz otwartych (nieukończonych) nieopłaconych wynajmów,
+        // dzięki czemu historyczne ukończone rekordy spoza miesiąca nie są wczytywane.
         var financialCandidates = await db.Rentals
             .AsNoTracking()
             .Where(r => r.Status != RentalStatus.Cancelled
                         && r.Status != RentalStatus.Draft
                         && ((r.PaidAtUtc != null && r.PaidAtUtc >= monthStartUtc && r.PaidAtUtc < nextMonthStartUtc)
                             || (r.DepositPaidAtUtc != null && r.DepositPaidAtUtc >= monthStartUtc && r.DepositPaidAtUtc < nextMonthStartUtc)
-                            || r.PaidAmount < r.TotalAmount
-                            || r.PaymentStatus == "Refunded"
-                            || r.PaymentStatus == "refunded"
-                            || r.PaymentStatus == "DepositRefunded"
-                            || r.PaymentStatus == "depositrefunded"
-                            || (r.DamageCharge != null && r.DamageCharge > 0m)))
+                            || (r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc)
+                            || (r.Status != RentalStatus.Completed
+                                && (r.PaidAmount < r.TotalAmount
+                                    || (r.PaymentStatus != null
+                                        && (r.PaymentStatus.Trim().ToLower() == "refunded"
+                                            || r.PaymentStatus.Trim().ToLower() == "depositrefunded"))
+                                    || (r.DamageCharge != null && r.DamageCharge > 0m)))))
             .Select(r => new Rental
             {
                 Status = r.Status,
@@ -163,14 +164,15 @@ public class DashboardMetricsService
         foreach (var r in financialCandidates)
         {
             var fullyPaid = Guards.RentalGuards.IsRentalPaid(r);
-            if (!fullyPaid)
-            {
-                if (r.Status is RentalStatus.Pending or RentalStatus.Confirmed or RentalStatus.Active)
-                {
-                    unpaidRentals++;
-                }
+            var outstanding = Guards.RentalGuards.GetOutstandingAmount(r);
 
-                var outstanding = Guards.RentalGuards.GetOutstandingAmount(r);
+            if (!fullyPaid && r.Status is RentalStatus.Pending or RentalStatus.Confirmed or RentalStatus.Active)
+            {
+                unpaidRentals++;
+            }
+
+            if (outstanding > 0m)
+            {
                 if (r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc)
                 {
                     dueTodayAmount += outstanding;

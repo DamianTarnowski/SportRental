@@ -563,13 +563,14 @@ builder.Services.AddSingleton<SportRentalNpgsqlDataSourceHolder>(sp =>
     }
 
     // Azure App Service / PostgreSQL Firewall zrywa bezczynne gniazda TCP po ~240 s.
-    // Domyślny KeepAlive=30 s i ConnectionIdleLifetime=180 s eliminują błędy zerwanych połączeń z puli.
+    // Domyślny KeepAlive=30 s i ConnectionIdleLifetime=180 s (jeśli nie podano jawnie w connection stringu) eliminują błędy zerwanych połączeń.
     var npgsqlBuilder = new Npgsql.NpgsqlConnectionStringBuilder(cs);
-    if (npgsqlBuilder.KeepAlive == 0)
+    if (!cs.Contains("Keepalive", StringComparison.OrdinalIgnoreCase) && npgsqlBuilder.KeepAlive == 0)
     {
         npgsqlBuilder.KeepAlive = 30;
     }
-    if (npgsqlBuilder.ConnectionIdleLifetime == 300)
+    if (!cs.Contains("Connection Idle Lifetime", StringComparison.OrdinalIgnoreCase) &&
+        !cs.Contains("ConnectionIdleLifetime", StringComparison.OrdinalIgnoreCase))
     {
         npgsqlBuilder.ConnectionIdleLifetime = 180;
     }
@@ -707,9 +708,11 @@ app.UseWhen(
     ctx => ctx.Connection.RemoteIpAddress is not null && !ctx.Request.Path.StartsWithSegments("/kombajn"),
     branch => branch.UseForwardedHeaders());
 
-// Włącz dekompresję żądań i kompresję odpowiedzi (zstd/br/gzip) przed innymi middleware
+// Włącz dekompresję żądań i kompresję odpowiedzi (zstd/br/gzip) z ochroną przed BREACH (wyłączenie ścieżek z tokenami/sekretami)
 app.UseRequestDecompression();
-app.UseResponseCompression();
+app.UseWhen(
+    ctx => Program.ShouldCompressResponse(ctx.Request.Path),
+    branch => branch.UseResponseCompression());
 
 // Jednorazowe seeding danych demo: dotnet run --project SportRental.Admin -- --seed-demo --seed-email=owner@example.com
 if (args.Any(a => a.Equals("--seed-demo", StringComparison.OrdinalIgnoreCase)))
@@ -1483,6 +1486,19 @@ public partial class Program
 
         return string.Join("; ", directives);
     }
+
+    /// <summary>
+    /// Ochrona przed atakiem BREACH: wyłącza kompresję HTTP dla odpowiedzi z tokenami uwierzytelniania,
+    /// formularzami Identity, dokumentami prywatnymi oraz konfiguracją KSeF.
+    /// </summary>
+    public static bool ShouldCompressResponse(PathString path) =>
+        !(path.StartsWithSegments("/Account", StringComparison.OrdinalIgnoreCase)
+          || path.StartsWithSegments("/signin-google", StringComparison.OrdinalIgnoreCase)
+          || path.StartsWithSegments("/api/auth", StringComparison.OrdinalIgnoreCase)
+          || path.StartsWithSegments("/api/ksef", StringComparison.OrdinalIgnoreCase)
+          || path.StartsWithSegments("/api/private-files", StringComparison.OrdinalIgnoreCase)
+          || path.StartsWithSegments("/api/invoices", StringComparison.OrdinalIgnoreCase)
+          || path.StartsWithSegments("/api/contracts", StringComparison.OrdinalIgnoreCase));
 
     private static void AddConfiguredHttpsOrigin(List<string> target, string? rawUrl)
     {

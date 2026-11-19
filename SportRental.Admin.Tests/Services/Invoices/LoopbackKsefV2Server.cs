@@ -47,6 +47,7 @@ public sealed class LoopbackKsefV2Server : IAsyncDisposable
     public string NextInvoiceStatusDescription { get; set; } = "Sukces";
     public Dictionary<string, string>? NextInvoiceStatusExtensions { get; set; }
     public bool FailUpoDownloadOnce { get; set; }
+    public int SubmitDelayMs { get; set; }
 
     public int CertificateRequestCount => Volatile.Read(ref _certRequests);
     public int TotalSubmissionCount => Volatile.Read(ref _totalSubmissions);
@@ -257,6 +258,11 @@ public sealed class LoopbackKsefV2Server : IAsyncDisposable
             if (!HasBearer(req, "ksef-v2-access-token-valid"))
                 return Problem(401, "Unauthorized", "Brak poprawnego accessToken.");
 
+            if (s.SubmitDelayMs > 0)
+            {
+                await Task.Delay(s.SubmitDelayMs);
+            }
+
             if (!s._sessions.TryGetValue(sessionRef, out var crypto))
                 return Problem(404, "Nieznana sesja", "Sesja nie istnieje.");
 
@@ -351,6 +357,24 @@ public sealed class LoopbackKsefV2Server : IAsyncDisposable
                   <Dokument>
                     <NumerKSeFDokumentu>{stored.KsefNumber}</NumerKSeFDokumentu>
                     <NumerReferencyjnyDokumentu>{stored.InvoiceRef}</NumerReferencyjnyDokumentu>
+                  </Dokument>
+                </Potwierdzenie>
+                """;
+            return Results.Text(upoXml, "application/xml", Encoding.UTF8);
+        });
+
+        app.MapGet("/v2/sessions/{sessionRef}/invoices/ksef/{ksefNumber}/upo", (string sessionRef, string ksefNumber, HttpRequest req) =>
+        {
+            if (!HasBearer(req, "ksef-v2-access-token-valid"))
+                return Problem(401, "Unauthorized", "Brak poprawnego accessToken.");
+
+            var upoXml = $"""
+                <?xml version="1.0" encoding="utf-8"?>
+                <Potwierdzenie xmlns="http://upo.schematy.mf.gov.pl/KSeF/v4-3">
+                  <NazwaPodmiotuPrzyjmujacego>Ministerstwo Finansów (Sandbox Test Loopback 440)</NazwaPodmiotuPrzyjmujacego>
+                  <NumerReferencyjnySesji>{sessionRef}</NumerReferencyjnySesji>
+                  <Dokument>
+                    <NumerKSeFDokumentu>{ksefNumber}</NumerKSeFDokumentu>
                   </Dokument>
                 </Potwierdzenie>
                 """;

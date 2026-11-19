@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Logging;
@@ -270,7 +271,8 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
             if (hasToken && PolishNipValidator.IsValid(sellerNip))
             {
                 var plainToken = UnprotectToken(tenantId, config.EncryptedToken!);
-                _ = await _apiClient.AuthenticateWithKsefTokenAsync(config.Environment, sellerNip, plainToken, ct);
+                // bypassCache: true — test łączności zawsze sprawdza żywe uwierzytelnienie tokenu w bramce MF
+                _ = await _apiClient.AuthenticateWithKsefTokenAsync(config.Environment, sellerNip, plainToken, bypassCache: true, ct: ct);
                 tokenAuthenticated = true;
                 success = true;
                 message = $"Połączenie i uwierzytelnienie tokenem KSeF 2.0 ({config.Environment}) zakończone sukcesem.";
@@ -286,10 +288,12 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
                 message = $"Bramka KSeF 2.0 ({config.Environment}) odpowiada poprawnie (certyfikaty MF + challenge OK). Dodaj token KSeF, aby włączyć wysyłkę faktur.";
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             success = false;
-            message = Truncate(ex.Message, 480);
+            message = ex is TaskCanceledException
+                ? "Przekroczono czas odpowiedzi bramki KSeF (timeout HTTP)."
+                : Truncate(ex.Message, 480);
             _logger.LogWarning(ex, "KSeF connection test failed for tenant {TenantId} ({Environment})", tenantId, config.Environment);
         }
 
@@ -405,17 +409,61 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
         var (xmlBytes, _, invoiceNumber) = await _exportService.GenerateKsefFa3XmlAsync(invoiceId, tenantId, ct);
         var plainToken = UnprotectToken(tenantId, config.EncryptedToken);
 
+        // C1: Atomowe przejęcie faktury przed jakimkolwiek wywołaniem HTTP do KSeF (eliminuje podwójną wysyłkę z dwóch kart/wątków).
+        var claimNowUtc = DateTime.UtcNow;
+        var staleClaimCutoff = claimNowUtc.AddMinutes(-10);
+        var claimed = await TryClaimInvoiceForSubmissionAsync(invoiceId, tenantId, config.Environment, claimNowUtc, staleClaimCutoff, ct);
+        if (!claimed)
+        {
+            await using var checkDb = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
+            var current = await checkDb.Invoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == invoiceId, ct)
+                ?? throw new KeyNotFoundException("Nie znaleziono faktury VAT.");
+
+            if (current.Status == InvoiceStatus.Cancelled)
+            {
+                throw new KsefBusinessRefusalException(
+                    "ksef.cancelled_invoice",
+                    "Nie można wysłać anulowanej faktury VAT do KSeF.",
+                    httpStatusCode: 409);
+            }
+
+            if (current.KsefStatus == KsefSubmissionStatus.Accepted && !string.IsNullOrWhiteSpace(current.KsefNumber))
+            {
+                return ToResultDto(current);
+            }
+
+            if (current.KsefStatus == KsefSubmissionStatus.Pending &&
+                !string.IsNullOrWhiteSpace(current.KsefSessionReferenceNumber) &&
+                !string.IsNullOrWhiteSpace(current.KsefInvoiceReferenceNumber))
+            {
+                return await RefreshInvoiceStatusAsync(invoiceId, tenantId, actorUserId, actorName, ct);
+            }
+
+            throw new KsefBusinessRefusalException(
+                "ksef.submission_in_progress",
+                "Wysyłka tej faktury do KSeF 2.0 jest już w toku — poczekaj chwilę i odśwież status.",
+                httpStatusCode: 409);
+        }
+
         KsefAccessTokenResult accessToken;
         KsefOnlineSubmitResult submitResult;
         try
         {
-            accessToken = await _apiClient.AuthenticateWithKsefTokenAsync(config.Environment, sellerNip, plainToken, ct);
-            submitResult = await _apiClient.SubmitInvoiceOnlineAsync(config.Environment, accessToken.AccessToken, xmlBytes, ct);
+            accessToken = await _apiClient.AuthenticateWithKsefTokenAsync(config.Environment, sellerNip, plainToken, bypassCache: false, ct: ct);
+            submitResult = await _apiClient.SubmitInvoiceOnlineAsync(
+                config.Environment,
+                accessToken.AccessToken,
+                xmlBytes,
+                onSessionOpened: sessionRef => PersistOpenedSessionAsync(invoiceId, tenantId, config.Environment, sessionRef),
+                ct: ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            var errMsg = Truncate(ex.Message, 950);
-            await PersistSubmissionErrorAsync(invoiceId, tenantId, config.Environment, errMsg, (ex as KsefApiException)?.KsefStatusCode, ct);
+            var isTimeout = ex is TaskCanceledException;
+            var errMsg = isTimeout
+                ? "Przekroczono czas odpowiedzi bramki KSeF (timeout HTTP) — zweryfikuj status faktury w KSeF przed ponowną wysyłką."
+                : Truncate(ex.Message, 950);
+            await PersistSubmissionErrorAsync(invoiceId, tenantId, config.Environment, errMsg, (ex as KsefApiException)?.KsefStatusCode);
             await _auditLogger.LogTenantActionAsync(
                 tenantId: tenantId,
                 action: "Ksef.InvoiceSubmitFailed",
@@ -424,23 +472,47 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
                 message: $"Błąd wysyłki faktury {invoiceNumber} do KSeF ({config.Environment}): {Truncate(errMsg, 300)}",
                 actorUserId: actorUserId,
                 actorName: actorName,
-                cancellationToken: ct);
+                cancellationToken: CancellationToken.None);
+
+            if (isTimeout)
+            {
+                throw new KsefApiException(errMsg, innerException: ex);
+            }
+
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            // Anulowanie żądania HTTP klienta podczas wysyłki — oznacz stan do weryfikacji, nie zostawiaj w zawieszonym Submitting
+            await PersistSubmissionErrorAsync(
+                invoiceId,
+                tenantId,
+                config.Environment,
+                "Przerwano połączenie podczas wysyłki do KSeF — zweryfikuj status w KSeF przed ponowieniem.",
+                statusCode: null);
             throw;
         }
 
+        // C2: Po zaakceptowaniu przez bramkę KSeF zapisujemy referencje sesji/faktury z CancellationToken.None,
+        // aby rozłączenie przeglądarki lub zamknięcie circuitu Blazor nigdy nie utraciło numerów referencyjnych.
         var submittedAt = DateTime.UtcNow;
-        await using (var saveDb = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct))
+        await using (var saveDb = await _dbFactory.CreateTenantDbContextAsync(tenantId, CancellationToken.None))
         {
-            var tracked = await saveDb.Invoices.FirstOrDefaultAsync(i => i.Id == invoiceId, ct)
+            var tracked = await saveDb.Invoices.FirstOrDefaultAsync(i => i.Id == invoiceId, CancellationToken.None)
                 ?? throw new KeyNotFoundException("Nie znaleziono faktury VAT.");
-            tracked.KsefStatus = KsefSubmissionStatus.Pending;
-            tracked.KsefEnvironment = config.Environment;
-            tracked.KsefSessionReferenceNumber = submitResult.SessionReferenceNumber;
-            tracked.KsefInvoiceReferenceNumber = submitResult.InvoiceReferenceNumber;
-            tracked.KsefSubmittedAtUtc = submittedAt;
-            tracked.KsefLastStatusCode = 100;
-            tracked.KsefLastError = null;
-            await saveDb.SaveChangesAsync(ct);
+
+            if (tracked.KsefStatus != KsefSubmissionStatus.Accepted)
+            {
+                tracked.KsefStatus = KsefSubmissionStatus.Pending;
+                tracked.KsefEnvironment = config.Environment;
+                tracked.KsefSessionReferenceNumber = submitResult.SessionReferenceNumber;
+                tracked.KsefInvoiceReferenceNumber = submitResult.InvoiceReferenceNumber;
+                tracked.KsefSubmittedAtUtc = submittedAt;
+                tracked.KsefLastStatusCode = 100;
+                tracked.KsefLastError = null;
+                await saveDb.SaveChangesAsync(CancellationToken.None);
+            }
+
             invoice = tracked;
         }
 
@@ -452,7 +524,7 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
             message: $"Wysłano fakturę {invoiceNumber} do KSeF ({config.Environment}), sesja={submitResult.SessionReferenceNumber}, ref={submitResult.InvoiceReferenceNumber}",
             actorUserId: actorUserId,
             actorName: actorName,
-            cancellationToken: ct);
+            cancellationToken: CancellationToken.None);
 
         // Natychmiastowe jednorazowe sprawdzenie statusu na istniejącym accessTokenie (często sandbox akceptuje od razu).
         try
@@ -468,7 +540,7 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
                 actorName,
                 ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             _logger.LogDebug(ex, "Natychmiastowe odświeżenie statusu KSeF dla faktury {InvoiceId} nieudane — pozostaje w stanie Pending do pollingu.", invoiceId);
             return ToResultDto(invoice);
@@ -571,23 +643,39 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
         }
 
         var sellerNip = ResolveSellerNip(invoice, company);
-        var plainToken = UnprotectToken(tenantId, config.EncryptedToken);
-        var accessToken = await _apiClient.AuthenticateWithKsefTokenAsync(
-            invoice.KsefEnvironment.Value,
-            sellerNip,
-            plainToken,
-            ct);
+        if (!PolishNipValidator.IsValid(sellerNip))
+        {
+            throw new KsefBusinessRefusalException(
+                "ksef.invalid_seller_nip",
+                "Uzupełnij poprawny 10-cyfrowy NIP sprzedawcy w Ustawieniach firmy przed odświeżeniem statusu KSeF.",
+                httpStatusCode: 422);
+        }
 
-        return await RefreshWithAccessTokenAsync(
-            invoiceId,
-            tenantId,
-            invoice.KsefEnvironment.Value,
-            accessToken.AccessToken,
-            invoice.KsefSessionReferenceNumber,
-            invoice.KsefInvoiceReferenceNumber,
-            actorUserId,
-            actorName,
-            ct);
+        var plainToken = UnprotectToken(tenantId, config.EncryptedToken);
+        try
+        {
+            var accessToken = await _apiClient.AuthenticateWithKsefTokenAsync(
+                invoice.KsefEnvironment.Value,
+                sellerNip,
+                plainToken,
+                bypassCache: false,
+                ct: ct);
+
+            return await RefreshWithAccessTokenAsync(
+                invoiceId,
+                tenantId,
+                invoice.KsefEnvironment.Value,
+                accessToken.AccessToken,
+                invoice.KsefSessionReferenceNumber,
+                invoice.KsefInvoiceReferenceNumber,
+                actorUserId,
+                actorName,
+                ct);
+        }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new KsefApiException("Przekroczono czas odpowiedzi bramki KSeF podczas sprawdzania statusu faktury.", innerException: ex);
+        }
     }
 
     public async Task<(byte[] XmlBytes, string FileName)?> GetStoredUpoAsync(
@@ -621,43 +709,64 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
 
     public async Task<int> PollPendingInvoicesAsync(CancellationToken ct = default)
     {
-        List<Invoice> pending;
-        HashSet<Guid> demoTenantIds;
+        List<Invoice> candidates;
+        var nowUtc = DateTime.UtcNow;
+        var pendingMaxAgeCutoff = nowUtc.AddHours(-48);
+        var upoRecoveryCutoff = nowUtc.AddDays(-7);
 
         await using (var db = await _dbFactory.CreateDbContextAsync(ct))
         {
             db.EnableSystemCrossTenantAccess();
-            demoTenantIds = (await db.Tenants.AsNoTracking()
-                .IgnoreQueryFilters()
-                .Where(t => t.IsDemo)
-                .Select(t => t.Id)
-                .ToListAsync(ct))
-                .ToHashSet();
 
-            var upoRecoveryCutoff = DateTime.UtcNow.AddDays(-7);
-            pending = await db.Invoices.AsNoTracking()
+            // H2: Oznacz przeterminowane faktury Pending (>48h) jako wymagające ręcznej weryfikacji,
+            // aby nie blokowały slotów pollingu w nieskończoność.
+            if (db.Database.IsRelational())
+            {
+                await db.Invoices.IgnoreQueryFilters()
+                    .Where(i => i.KsefStatus == KsefSubmissionStatus.Pending
+                                && i.KsefSubmittedAtUtc != null
+                                && i.KsefSubmittedAtUtc < pendingMaxAgeCutoff)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(i => i.KsefStatus, KsefSubmissionStatus.Error)
+                        .SetProperty(i => i.KsefLastError, "Przekroczono 48h oczekiwania na status KSeF — zweryfikuj status faktury ręcznie w KSeF."),
+                        ct);
+            }
+
+            // H2 + L6: Filtracja demo i braku tokenu bezpośrednio w SQL (zero marnowania slotów i zero zagłodzenia innych tenantów).
+            candidates = await db.Invoices.AsNoTracking()
                 .IgnoreQueryFilters()
-                .Where(i => (i.KsefStatus == KsefSubmissionStatus.Pending
+                .Where(i => ((i.KsefStatus == KsefSubmissionStatus.Pending
+                              && (i.KsefSubmittedAtUtc == null || i.KsefSubmittedAtUtc >= pendingMaxAgeCutoff))
                              || (i.KsefStatus == KsefSubmissionStatus.Accepted
                                  && i.KsefUpoStoragePath == null
                                  && i.KsefAcceptedAtUtc >= upoRecoveryCutoff))
                             && i.KsefEnvironment != null
                             && i.KsefEnvironment != KsefEnvironment.Disabled
                             && i.KsefSessionReferenceNumber != null
-                            && i.KsefInvoiceReferenceNumber != null)
-                .OrderBy(i => i.KsefSubmittedAtUtc)
-                .Take(25)
+                            && i.KsefInvoiceReferenceNumber != null
+                            && db.Tenants.IgnoreQueryFilters().Any(t => t.Id == i.TenantId && !t.IsDemo)
+                            && db.KsefConfigs.IgnoreQueryFilters().Any(c => c.TenantId == i.TenantId
+                                                                             && c.Environment != KsefEnvironment.Disabled
+                                                                             && c.EncryptedToken != null))
+                .OrderByDescending(i => i.KsefSubmittedAtUtc)
+                .Take(100)
                 .ToListAsync(ct);
         }
 
-        var filtered = pending.Where(i => !demoTenantIds.Contains(i.TenantId)).ToList();
-        if (filtered.Count == 0)
+        if (candidates.Count == 0)
         {
             return 0;
         }
 
+        // Fair-share cap: maks. 5 faktur na tenanta w jednym cyklu i maks. 25 łącznie — żaden tenant nie zagłodzi pozostałych.
+        var fairBatch = candidates
+            .GroupBy(i => (i.TenantId, Env: i.KsefEnvironment!.Value))
+            .SelectMany(g => g.Take(5))
+            .Take(25)
+            .ToList();
+
         var updatedCount = 0;
-        foreach (var group in filtered.GroupBy(i => (i.TenantId, Env: i.KsefEnvironment!.Value)))
+        foreach (var group in fairBatch.GroupBy(i => (i.TenantId, Env: i.KsefEnvironment!.Value)))
         {
             try
             {
@@ -682,7 +791,7 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
                 }
 
                 var plainToken = UnprotectToken(group.Key.TenantId, cfg.EncryptedToken);
-                var accessToken = await _apiClient.AuthenticateWithKsefTokenAsync(group.Key.Env, sellerNip, plainToken, ct);
+                var accessToken = await _apiClient.AuthenticateWithKsefTokenAsync(group.Key.Env, sellerNip, plainToken, bypassCache: false, ct: ct);
 
                 foreach (var inv in group)
                 {
@@ -707,13 +816,13 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
                             updatedCount++;
                         }
                     }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    catch (Exception ex) when (!ct.IsCancellationRequested)
                     {
                         _logger.LogWarning(ex, "Błąd pollingu statusu KSeF dla faktury {InvoiceId}", inv.Id);
                     }
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 _logger.LogWarning(ex, "Błąd uwierzytelniania pollingu KSeF dla tenanta {TenantId}", group.Key.TenantId);
             }
@@ -736,40 +845,73 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
         var status = await _apiClient.GetInvoiceStatusAsync(environment, accessToken, sessionRef, invoiceRef, ct);
         byte[]? upoBytes = null;
 
+        // H1: Obsługa duplikatu KSeF (status 440 z extensions.originalKsefNumber / originalSessionReferenceNumber)
+        string? effectiveKsefNumber = null;
+        string? effectiveSessionRef = null;
+        var isDuplicateAccepted = false;
+
         if (status.StatusCode == 200)
         {
+            effectiveKsefNumber = status.KsefNumber;
             try
             {
                 upoBytes = await _apiClient.DownloadInvoiceUpoAsync(environment, accessToken, sessionRef, invoiceRef, ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 _logger.LogWarning(ex, "Faktura {InvoiceId} zaakceptowana w KSeF ({KsefNumber}), ale pobieranie UPO chwilowo nie powiodło się.", invoiceId, status.KsefNumber);
+            }
+        }
+        else if (status.StatusCode == 440
+                 && status.Extensions is not null
+                 && status.Extensions.TryGetValue("originalKsefNumber", out var origKsef)
+                 && !string.IsNullOrWhiteSpace(origKsef))
+        {
+            isDuplicateAccepted = true;
+            effectiveKsefNumber = origKsef.Trim();
+            status.Extensions.TryGetValue("originalSessionReferenceNumber", out effectiveSessionRef);
+            var upoSession = !string.IsNullOrWhiteSpace(effectiveSessionRef) ? effectiveSessionRef.Trim() : sessionRef;
+            try
+            {
+                upoBytes = await _apiClient.DownloadInvoiceUpoByKsefNumberAsync(environment, accessToken, upoSession, effectiveKsefNumber, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogWarning(ex, "Faktura {InvoiceId} odzyskana z duplikatu 440 ({KsefNumber}), ale pobieranie UPO chwilowo nie powiodło się.", invoiceId, effectiveKsefNumber);
             }
         }
 
         string? savedUpoPath = null;
         if (upoBytes is { Length: > 0 })
         {
-            savedUpoPath = await _fileStorage.SavePrivateAsync($"ksef-upo/{tenantId:N}/{invoiceId:N}.xml", upoBytes, ct);
+            savedUpoPath = await _fileStorage.SavePrivateAsync($"ksef-upo/{tenantId:N}/{invoiceId:N}.xml", upoBytes, CancellationToken.None);
         }
 
         Invoice updatedInvoice;
         string? auditAction = null;
         string? auditMessage = null;
 
-        await using (var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct))
+        // C1 + C2: Zapis wyników używa CancellationToken.None i NIGDY nie nadpisuje stanu Accepted stanem Rejected/Pending/Error!
+        await using (var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, CancellationToken.None))
         {
-            var tracked = await db.Invoices.FirstOrDefaultAsync(i => i.Id == invoiceId, ct)
+            var tracked = await db.Invoices.FirstOrDefaultAsync(i => i.Id == invoiceId, CancellationToken.None)
                 ?? throw new KeyNotFoundException("Nie znaleziono faktury VAT.");
 
-            tracked.KsefLastStatusCode = status.StatusCode;
+            var alreadyAccepted = tracked.KsefStatus == KsefSubmissionStatus.Accepted && !string.IsNullOrWhiteSpace(tracked.KsefNumber);
 
-            if (status.StatusCode == 200)
+            if (status.StatusCode == 200 || isDuplicateAccepted)
             {
+                tracked.KsefLastStatusCode = status.StatusCode;
                 tracked.KsefStatus = KsefSubmissionStatus.Accepted;
-                tracked.KsefNumber = status.KsefNumber;
-                tracked.KsefAcceptedAtUtc = status.AcquisitionDateUtc?.UtcDateTime ?? DateTime.UtcNow;
+                if (!string.IsNullOrWhiteSpace(effectiveKsefNumber))
+                {
+                    tracked.KsefNumber = effectiveKsefNumber;
+                }
+                if (!string.IsNullOrWhiteSpace(effectiveSessionRef))
+                {
+                    tracked.KsefSessionReferenceNumber = effectiveSessionRef.Trim();
+                }
+                tracked.KsefAcceptedAtUtc ??= status.AcquisitionDateUtc?.UtcDateTime ?? DateTime.UtcNow;
                 tracked.KsefLastError = null;
                 if (!string.IsNullOrWhiteSpace(savedUpoPath))
                 {
@@ -777,25 +919,29 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
                 }
 
                 auditAction = "Ksef.InvoiceAccepted";
-                auditMessage = $"Faktura {tracked.Number} zaakceptowana przez KSeF ({environment}), numer KSeF={tracked.KsefNumber}, UPO={(savedUpoPath is not null ? "zapisane" : "oczekuje")}";
+                auditMessage = isDuplicateAccepted
+                    ? $"Faktura {tracked.Number} powiązana z istniejącym numerem KSeF z duplikatu 440 ({environment}): {tracked.KsefNumber}, UPO={(savedUpoPath is not null ? "zapisane" : "oczekuje")}"
+                    : $"Faktura {tracked.Number} zaakceptowana przez KSeF ({environment}), numer KSeF={tracked.KsefNumber}, UPO={(savedUpoPath is not null ? "zapisane" : "oczekuje")}";
             }
-            else if (status.StatusCode >= 400)
+            else if (!alreadyAccepted && status.StatusCode >= 400)
             {
                 var detailText = status.Details.Count > 0
                     ? $"{status.Description} ({string.Join("; ", status.Details)})"
                     : status.Description;
+                tracked.KsefLastStatusCode = status.StatusCode;
                 tracked.KsefStatus = KsefSubmissionStatus.Rejected;
                 tracked.KsefLastError = Truncate(detailText, 1000);
 
                 auditAction = "Ksef.InvoiceRejected";
                 auditMessage = $"Faktura {tracked.Number} odrzucona przez KSeF (kod {status.StatusCode}): {Truncate(detailText, 300)}";
             }
-            else
+            else if (!alreadyAccepted)
             {
+                tracked.KsefLastStatusCode = status.StatusCode;
                 tracked.KsefStatus = KsefSubmissionStatus.Pending;
             }
 
-            await db.SaveChangesAsync(ct);
+            await db.SaveChangesAsync(CancellationToken.None);
             updatedInvoice = tracked;
         }
 
@@ -809,10 +955,72 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
                 message: auditMessage!,
                 actorUserId: actorUserId,
                 actorName: actorName,
-                cancellationToken: ct);
+                cancellationToken: CancellationToken.None);
         }
 
         return ToResultDto(updatedInvoice);
+    }
+
+    private async Task<bool> TryClaimInvoiceForSubmissionAsync(
+        Guid invoiceId,
+        Guid tenantId,
+        KsefEnvironment environment,
+        DateTime claimNowUtc,
+        DateTime staleClaimCutoffUtc,
+        CancellationToken ct)
+    {
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
+        if (db.Database.IsRelational())
+        {
+            var updated = await db.Invoices
+                .Where(i => i.Id == invoiceId
+                            && i.TenantId == tenantId
+                            && i.Status != InvoiceStatus.Cancelled
+                            && (i.KsefStatus == KsefSubmissionStatus.NotSent
+                                || i.KsefStatus == KsefSubmissionStatus.Error
+                                || i.KsefStatus == KsefSubmissionStatus.Rejected
+                                || (i.KsefStatus == KsefSubmissionStatus.Submitting
+                                    && (i.KsefSubmittedAtUtc == null || i.KsefSubmittedAtUtc < staleClaimCutoffUtc))))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(i => i.KsefStatus, KsefSubmissionStatus.Submitting)
+                    .SetProperty(i => i.KsefEnvironment, environment)
+                    .SetProperty(i => i.KsefSubmittedAtUtc, claimNowUtc)
+                    .SetProperty(i => i.KsefLastError, (string?)null),
+                    ct);
+            return updated == 1;
+        }
+
+        // Fallback dla InMemory w testach jednostkowych
+        var tracked = await db.Invoices.FirstOrDefaultAsync(i => i.Id == invoiceId, ct);
+        if (tracked is null || tracked.Status == InvoiceStatus.Cancelled)
+            return false;
+
+        var claimable = tracked.KsefStatus is KsefSubmissionStatus.NotSent
+                        or KsefSubmissionStatus.Error
+                        or KsefSubmissionStatus.Rejected
+                        || (tracked.KsefStatus == KsefSubmissionStatus.Submitting
+                            && (tracked.KsefSubmittedAtUtc == null || tracked.KsefSubmittedAtUtc < staleClaimCutoffUtc));
+        if (!claimable)
+            return false;
+
+        tracked.KsefStatus = KsefSubmissionStatus.Submitting;
+        tracked.KsefEnvironment = environment;
+        tracked.KsefSubmittedAtUtc = claimNowUtc;
+        tracked.KsefLastError = null;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    private async Task PersistOpenedSessionAsync(Guid invoiceId, Guid tenantId, KsefEnvironment environment, string sessionRef)
+    {
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, CancellationToken.None);
+        var tracked = await db.Invoices.FirstOrDefaultAsync(i => i.Id == invoiceId, CancellationToken.None);
+        if (tracked is null || tracked.KsefStatus == KsefSubmissionStatus.Accepted)
+            return;
+
+        tracked.KsefEnvironment = environment;
+        tracked.KsefSessionReferenceNumber = sessionRef;
+        await db.SaveChangesAsync(CancellationToken.None);
     }
 
     private async Task PersistSubmissionErrorAsync(
@@ -820,19 +1028,18 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
         Guid tenantId,
         KsefEnvironment environment,
         string errorMessage,
-        int? statusCode,
-        CancellationToken ct)
+        int? statusCode)
     {
-        await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
-        var tracked = await db.Invoices.FirstOrDefaultAsync(i => i.Id == invoiceId, ct);
-        if (tracked is null)
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, CancellationToken.None);
+        var tracked = await db.Invoices.FirstOrDefaultAsync(i => i.Id == invoiceId, CancellationToken.None);
+        if (tracked is null || tracked.KsefStatus == KsefSubmissionStatus.Accepted)
             return;
 
         tracked.KsefStatus = KsefSubmissionStatus.Error;
         tracked.KsefEnvironment = environment;
         tracked.KsefLastStatusCode = statusCode;
         tracked.KsefLastError = Truncate(errorMessage, 1000);
-        await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(CancellationToken.None);
     }
 
     private KsefConfigSummaryDto BuildSummary(KsefConfig? config, string? rawCompanyNip, bool isDemo)
@@ -881,21 +1088,37 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
 
     private string UnprotectToken(Guid tenantId, string storedToken)
     {
+        // L1: fail-closed — nigdy nie zwracaj niezaszyfrowanej wartości z bazy jako tokenu KSeF
         if (!storedToken.StartsWith(EncryptedPrefix, StringComparison.Ordinal))
         {
-            return storedToken;
+            throw new KsefBusinessRefusalException(
+                "ksef.token_unreadable",
+                "Zapisany token KSeF ma nieprawidłowy format szyfrowania — zapisz token ponownie w Ustawieniach firmy.",
+                httpStatusCode: 422);
         }
 
-        var protector = _dataProtection.CreateProtector($"{ProtectorPurposePrefix}{tenantId:N}");
-        return protector.Unprotect(storedToken[EncryptedPrefix.Length..]);
+        try
+        {
+            var protector = _dataProtection.CreateProtector($"{ProtectorPurposePrefix}{tenantId:N}");
+            return protector.Unprotect(storedToken[EncryptedPrefix.Length..]);
+        }
+        catch (CryptographicException ex)
+        {
+            _logger.LogWarning(ex, "Nie można odszyfrować tokenu KSeF dla tenanta {TenantId} (rotacja lub utrata klucza DataProtection).", tenantId);
+            throw new KsefBusinessRefusalException(
+                "ksef.token_unreadable",
+                "Nie można odszyfrować zapisanego tokenu KSeF (zmieniony klucz szyfrowania) — wklej token ponownie w Ustawieniach firmy.",
+                httpStatusCode: 422);
+        }
     }
 
     private static string MaskToken(string token)
     {
-        if (token.Length <= 8)
+        // L3: pokazujemy wyłącznie początek prefiksu, nigdy końcówki części tajnej tokenu
+        if (token.Length <= 6)
             return "••••••••";
 
-        return $"{token[..4]}••••{token[^4..]}";
+        return $"{token[..4]}••••••••";
     }
 
     private static string ResolveSellerNip(Invoice invoice, CompanyInfo? company)
