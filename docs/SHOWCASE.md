@@ -2,7 +2,7 @@
 
 ## Elevator Pitch
 
-**SportRental (`RentSpot`)** is a production-grade, multi-tenant B2B2C SaaS platform built on **`.NET 11`** for sport-equipment rental businesses (ski, snowboard, bikes, SUP, kitesurfing, kayaks). A single unified **Blazor Web App** process (`Static SSR` + `InteractiveAuto` + `InteractiveServer` + Minimal APIs + SignalR) powers both a nationwide consumer marketplace and a full back-office operations suite — featuring fail-closed PostgreSQL 17 multi-tenancy, lock-free **Stripe Checkout & Connect** (`card`, **BLIK**, **Przelewy24**), Polish **KSeF FA(3) XML** & VAT invoicing, signed revocable **iCal (`.ics`)** feeds, and an auditable **Ziarno AI** operations copilot, all guarded by **1,024 deterministic tests** in the **Kombajn** release gate.
+**SportRental (`RentSpot`)** is a production-grade, multi-tenant B2B2C SaaS platform built on **`.NET 11`** for sport-equipment rental businesses (ski, snowboard, bikes, SUP, kitesurfing, kayaks). A single unified **Blazor Web App** process (`Static SSR` + `InteractiveAuto` + `InteractiveServer` + Minimal APIs + SignalR) powers both a nationwide consumer marketplace and a full back-office operations suite — featuring fail-closed PostgreSQL 17 multi-tenancy, lock-free **Stripe Checkout & Connect** (`card`, **BLIK**, **Przelewy24**), live-verified **KSeF 2.0 (`v2.10.0`)** & FA(3) VAT invoicing with UPO archiving, native `.NET 11` **Zstandard (`zstd`)** compression, signed revocable **iCal (`.ics`)** feeds, and an auditable **Ziarno AI** operations copilot, all guarded by **1,039 deterministic tests** in the **Kombajn** release gate.
 
 ---
 
@@ -62,10 +62,10 @@ Per-tenant write-action policy (`AiWriteMode.Suggest` with server-side SHA-256 p
 | **Multi-Tenancy** | `ApplicationDbContext.RequireTenant` + `37` global query filters | `RequireTenant` fails closed (`UnauthorizedAccessException` on empty tenant), `0` EF Core `10622` warnings, isolated `/Account/Demo` sandboxes |
 | **Inventory & Concurrency** | `ReservationHold` TTL + `RentalLifecycleService` + `PriceRule` | PostgreSQL `IsolationLevel.Serializable` with jittered `40001`/`40P01` retries (`PostgresSerializationRetry`) |
 | **Payments & Connect** | `Stripe.net 49.0.0` (`card`, `blik`, `p24` in `PLN`) + Connect Express | External HTTP calls execute outside DB transactions; `Stripe-Signature` HMAC + `System.Text.Json` webhook; async P24 handling |
-| **Tax, Legal & KSeF** | QuestPDF contracts & B2B/B2C VAT invoices + `KsefInvoiceExportService` | `pg_advisory_xact_lock` + atomic `ON CONFLICT DO UPDATE` invoice counters, frozen buyer snapshots, MF **KSeF FA(3) 1-0E** XSD-validated XML |
-| **Media & Barcodes** | `SkiaSharp 2.88.9` (MIT) + `BarcodeLib 3.0.2` + `Croppie 2.6.5` | Responsive `w400`/`w800`/`w1280` variants, `_private` PDF storage behind `ITimeLimitedDataProtector`, Code 128 labels (QR disabled) |
+| **Tax, Legal & KSeF 2.0** | QuestPDF contracts & B2B/B2C VAT invoices + `KsefV2ApiClient` + `KsefSubmissionService` | `pg_advisory_xact_lock` + atomic `ON CONFLICT DO UPDATE` invoice counters, frozen seller & buyer snapshots, MF **KSeF 2.0 (`v2.10.0`)** live-verified API + FA(3) XSD + private UPO XML |
+| **Media & Barcodes** | `SkiaSharp 2.88.9` (MIT) + `BarcodeLib 3.0.2` + `Croppie 2.6.5` | Responsive `w400`/`w800`/`w1280` variants, `_private` PDF/UPO storage behind `ITimeLimitedDataProtector`, Code 128 labels (QR disabled) |
 | **AI & Voice (`Ziarno`)** | `gpt-6.1-sol-eu` + `gpt-6-luna-eu` + 21 tools (`3` `[ZiarnoTool]` + `18` domain) | Pinned SHA-256 local feed, `<tool_data>` fencing + `IInjectionGuard`, PostgreSQL USD budgets, GDPR `AnonymizeUserAsync` |
-| **Quality Gate (`Kombajn`)** | `1,024` required cases (`xUnit` + `bUnit 2.15.2` + `Playwright`) | `retries = 0`, read-only SQL oracle (`_ro`), loopback SMTP sink, paired `ReportRefusal`, `@axe-core/playwright` WCAG 2.1 AA |
+| **Quality Gate (`Kombajn`)** | `1,039` required cases (`xUnit` + `bUnit 2.15.2` + `Playwright`) | `retries = 0`, `--upgrade-from` migration verification, read-only SQL oracle (`_ro`), loopback SMTP sink, paired `ReportRefusal`, `@axe-core/playwright` WCAG 2.1 AA |
 
 ---
 
