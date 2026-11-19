@@ -11,7 +11,7 @@ public sealed class StripePaymentGateway : IPaymentGateway
 {
     private readonly StripeOptions _options;
     private readonly IServiceScopeFactory? _scopeFactory;
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private PaymentIntentService? _paymentIntentService;
     private RefundService? _refundService;
 

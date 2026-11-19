@@ -117,6 +117,10 @@ pattern = "SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.Renta
 reason = "Wymaga zewnętrznego serwera Gmail SMTP i konta pocztowego (Category=RequiresLiveServices)"
 
 [[suites.admin.exclude]]
+pattern = "SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.KsefLiveSandboxTests*"
+reason = "Łączy się na żywo z zewnętrzną piaskownicą Ministerstwa Finansów KSeF 2.0 (api-test.ksef.mf.gov.pl, Category=RequiresLiveServices)"
+
+[[suites.admin.exclude]]
 pattern = "SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AdminRentalIntegrationTests*"
 reason = "Historyczny zestaw pod ręcznie przygotowaną bazę developerską; zastąpiony przez izolowane testy na klonie PostgreSQL (Category=RequiresLiveDb)"
 

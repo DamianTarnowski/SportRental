@@ -39,14 +39,6 @@ public record TimelineEvent(
 /// </summary>
 public class DashboardMetricsService
 {
-    private static readonly string[] PaidStatuses =
-    [
-        "Paid", "paid",
-        "Succeeded", "succeeded",
-        "DepositPaid", "depositpaid",
-        "DepositRefunded", "depositrefunded"
-    ];
-
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
 
     public DashboardMetricsService(IDbContextFactory<ApplicationDbContext> dbFactory)
@@ -119,32 +111,7 @@ public class DashboardMetricsService
                 OverdueReturns = g.Count(r =>
                     r.Status == RentalStatus.Active
                     && r.EndDateUtc < nowUtc
-                    && r.ReturnedAtUtc == null),
-
-                UnpaidRentals = g.Count(r =>
-                    (r.Status == RentalStatus.Pending
-                     || r.Status == RentalStatus.Confirmed
-                     || r.Status == RentalStatus.Active)
-                    && !PaidStatuses.Contains(r.PaymentStatus)
-                    && !(r.TotalAmount > 0m && r.PaidAmount >= r.TotalAmount)),
-
-                DueTodayAmount = g
-                    .Where(r => r.StartDateUtc >= todayStartUtc
-                                && r.StartDateUtc < tomorrowStartUtc
-                                && r.Status != RentalStatus.Cancelled
-                                && r.Status != RentalStatus.Draft
-                                && !PaidStatuses.Contains(r.PaymentStatus)
-                                && !(r.TotalAmount > 0m && r.PaidAmount >= r.TotalAmount))
-                    .Sum(r => (decimal?)(r.TotalAmount > r.PaidAmount ? r.TotalAmount - r.PaidAmount : 0m)) ?? 0m,
-
-                OverdueAmount = g
-                    .Where(r => r.Status != RentalStatus.Cancelled
-                                && r.Status != RentalStatus.Completed
-                                && r.Status != RentalStatus.Draft
-                                && r.StartDateUtc < nowUtc
-                                && !PaidStatuses.Contains(r.PaymentStatus)
-                                && !(r.TotalAmount > 0m && r.PaidAmount >= r.TotalAmount))
-                    .Sum(r => (decimal?)(r.TotalAmount > r.PaidAmount ? r.TotalAmount - r.PaidAmount : 0m)) ?? 0m
+                    && r.ReturnedAtUtc == null)
             })
             .FirstOrDefaultAsync(ct);
 
@@ -157,15 +124,21 @@ public class DashboardMetricsService
                 0m, 0m, 0m, 0m);
         }
 
-        // Wspólna reguła domenowa z Payments.razor (RentalGuards.GetCollectedInUtcWindow):
-        // pobiera tylko rekordy mające datę płatności lub zaliczki w bieżącym miesiącu (Europe/Warsaw)
-        // i liczy efektywne wpływy po uwzględnieniu limitu TotalAmount, zwrotów i rozbicia zaliczek.
-        var monthPaidCandidates = await db.Rentals
+        // Wspólne źródło prawdy z Payments.razor (RentalGuards):
+        // jedno zawężone zapytanie obejmuje wpływy z bieżącego miesiąca oraz wszystkie nieopłacone / zwrócone / uszkodzone wynajmy,
+        // zapewniając 100% zgodność UnpaidRentals, DueTodayAmount, OverdueAmount, PaidTodayAmount i MonthRevenue z widokiem Płatności.
+        var financialCandidates = await db.Rentals
             .AsNoTracking()
             .Where(r => r.Status != RentalStatus.Cancelled
                         && r.Status != RentalStatus.Draft
                         && ((r.PaidAtUtc != null && r.PaidAtUtc >= monthStartUtc && r.PaidAtUtc < nextMonthStartUtc)
-                            || (r.DepositPaidAtUtc != null && r.DepositPaidAtUtc >= monthStartUtc && r.DepositPaidAtUtc < nextMonthStartUtc)))
+                            || (r.DepositPaidAtUtc != null && r.DepositPaidAtUtc >= monthStartUtc && r.DepositPaidAtUtc < nextMonthStartUtc)
+                            || r.PaidAmount < r.TotalAmount
+                            || r.PaymentStatus == "Refunded"
+                            || r.PaymentStatus == "refunded"
+                            || r.PaymentStatus == "DepositRefunded"
+                            || r.PaymentStatus == "depositrefunded"
+                            || (r.DamageCharge != null && r.DamageCharge > 0m)))
             .Select(r => new Rental
             {
                 Status = r.Status,
@@ -173,16 +146,45 @@ public class DashboardMetricsService
                 TotalAmount = r.TotalAmount,
                 DepositAmount = r.DepositAmount,
                 PaidAmount = r.PaidAmount,
+                StartDateUtc = r.StartDateUtc,
                 DepositPaidAtUtc = r.DepositPaidAtUtc,
                 PaidAtUtc = r.PaidAtUtc,
-                ReturnDepositRefund = r.ReturnDepositRefund
+                ReturnDepositRefund = r.ReturnDepositRefund,
+                DamageCharge = r.DamageCharge
             })
             .ToListAsync(ct);
 
-        var paidTodayAmount = monthPaidCandidates.Sum(r =>
-            Guards.RentalGuards.GetCollectedInUtcWindow(r, todayStartUtc, tomorrowStartUtc));
-        var monthRevenue = monthPaidCandidates.Sum(r =>
-            Guards.RentalGuards.GetCollectedInUtcWindow(r, monthStartUtc, nextMonthStartUtc));
+        var unpaidRentals = 0;
+        var dueTodayAmount = 0m;
+        var overdueAmount = 0m;
+        var paidTodayAmount = 0m;
+        var monthRevenue = 0m;
+
+        foreach (var r in financialCandidates)
+        {
+            var fullyPaid = Guards.RentalGuards.IsRentalPaid(r);
+            if (!fullyPaid)
+            {
+                if (r.Status is RentalStatus.Pending or RentalStatus.Confirmed or RentalStatus.Active)
+                {
+                    unpaidRentals++;
+                }
+
+                var outstanding = Guards.RentalGuards.GetOutstandingAmount(r);
+                if (r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc)
+                {
+                    dueTodayAmount += outstanding;
+                }
+
+                if (r.Status != RentalStatus.Completed && r.StartDateUtc < nowUtc)
+                {
+                    overdueAmount += outstanding;
+                }
+            }
+
+            paidTodayAmount += Guards.RentalGuards.GetCollectedInUtcWindow(r, todayStartUtc, tomorrowStartUtc);
+            monthRevenue += Guards.RentalGuards.GetCollectedInUtcWindow(r, monthStartUtc, nextMonthStartUtc);
+        }
 
         return new DashboardMetrics(
             agg.PendingIssues,
@@ -194,9 +196,9 @@ public class DashboardMetricsService
             agg.TodayReturns,
             agg.UnsignedContracts,
             agg.OverdueReturns,
-            agg.UnpaidRentals,
-            agg.DueTodayAmount,
-            agg.OverdueAmount,
+            unpaidRentals,
+            dueTodayAmount,
+            overdueAmount,
             paidTodayAmount,
             monthRevenue);
     }

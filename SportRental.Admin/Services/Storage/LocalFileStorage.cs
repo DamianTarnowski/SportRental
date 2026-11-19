@@ -65,6 +65,19 @@ namespace SportRental.Admin.Services.Storage
             return normalized;
         }
 
+        public async Task<byte[]?> ReadPrivateAsync(string storageReference, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(storageReference))
+                return null;
+
+            var normalized = LocalStorageSecurity.NormalizeRelativePath(storageReference.Trim().TrimStart('/'));
+            var privatePath = LocalStorageSecurity.ResolveSafeFullPath(GetPrivateRoot(), normalized);
+            if (!File.Exists(privatePath))
+                return null;
+
+            return await File.ReadAllBytesAsync(privatePath, ct);
+        }
+
         public Task<string> GetPrivateReadUrlAsync(string storageReference, TimeSpan ttl, CancellationToken ct = default)
         {
             if (string.IsNullOrWhiteSpace(storageReference))

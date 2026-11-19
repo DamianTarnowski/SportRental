@@ -58,6 +58,58 @@ public class Invoice
     [MaxLength(64)]
     public string? BuyerPhoneNumber { get; set; }
 
+    /// <summary>
+    /// Niezmienny snapshot sprzedawcy zamrożony w chwili wystawienia faktury VAT (art. 106e ustawy o VAT).
+    /// Dla historycznych rekordów sprzed migracji (gdy pola <c>Seller*</c> są null) kod czyta bieżące <c>CompanyInfo</c>.
+    /// </summary>
+    [MaxLength(200)]
+    public string? SellerName { get; set; }
+
+    [MaxLength(20)]
+    public string? SellerNip { get; set; }
+
+    [MaxLength(300)]
+    public string? SellerAddress { get; set; }
+
+    [MaxLength(16)]
+    public string? SellerPostalCode { get; set; }
+
+    [MaxLength(100)]
+    public string? SellerCity { get; set; }
+
+    [MaxLength(200)]
+    public string? SellerEmail { get; set; }
+
+    [MaxLength(32)]
+    public string? SellerPhoneNumber { get; set; }
+
+    // Integracja KSeF 2.0 (API v2 — sesja interaktywna online + numer KSeF + UPO)
+    public KsefSubmissionStatus KsefStatus { get; set; } = KsefSubmissionStatus.NotSent;
+
+    public KsefEnvironment? KsefEnvironment { get; set; }
+
+    [MaxLength(128)]
+    public string? KsefSessionReferenceNumber { get; set; }
+
+    [MaxLength(128)]
+    public string? KsefInvoiceReferenceNumber { get; set; }
+
+    [MaxLength(64)]
+    public string? KsefNumber { get; set; }
+
+    public DateTime? KsefSubmittedAtUtc { get; set; }
+
+    public DateTime? KsefAcceptedAtUtc { get; set; }
+
+    /// <summary>Prywatna ścieżka w IFileStorage (kontener prywatny / _private) z oficjalnym XML UPO.</summary>
+    [MaxLength(512)]
+    public string? KsefUpoStoragePath { get; set; }
+
+    public int? KsefLastStatusCode { get; set; }
+
+    [MaxLength(1000)]
+    public string? KsefLastError { get; set; }
+
     public Rental? Rental { get; set; }
     public Customer? Customer { get; set; }
     public Tenant? Tenant { get; set; }

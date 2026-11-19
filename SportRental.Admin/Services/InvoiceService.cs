@@ -90,6 +90,16 @@ public sealed class InvoiceService : IInvoiceService
         var vat = Math.Round(gross - net, 2, MidpointRounding.AwayFromZero);
         var status = RentalGuards.IsRentalPaid(rental) ? InvoiceStatus.Paid : InvoiceStatus.Issued;
         var buyerSnapshot = await ResolveBuyerSnapshotForRentalAsync(db, rental, ct);
+        var sellerCompany = await db.CompanyInfos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(ci => ci.TenantId == rental.TenantId, ct);
+        var sellerTenantName = await db.Tenants
+            .AsNoTracking()
+            .IgnoreQueryFilters()
+            .Where(t => t.Id == rental.TenantId)
+            .Select(t => t.Name)
+            .FirstOrDefaultAsync(ct);
+        var sellerName = !string.IsNullOrWhiteSpace(sellerCompany?.Name) ? sellerCompany.Name : sellerTenantName;
 
         if (db.Database.IsRelational())
         {
@@ -127,7 +137,14 @@ public sealed class InvoiceService : IInvoiceService
                 BuyerNip = buyerSnapshot.Nip,
                 BuyerAddress = buyerSnapshot.Address,
                 BuyerEmail = buyerSnapshot.Email,
-                BuyerPhoneNumber = buyerSnapshot.PhoneNumber
+                BuyerPhoneNumber = buyerSnapshot.PhoneNumber,
+                SellerName = sellerName,
+                SellerNip = sellerCompany?.NIP,
+                SellerAddress = sellerCompany?.Address,
+                SellerPostalCode = sellerCompany?.PostalCode,
+                SellerCity = sellerCompany?.City,
+                SellerEmail = sellerCompany?.Email,
+                SellerPhoneNumber = sellerCompany?.PhoneNumber
             };
 
             db.Invoices.Add(invoice);
@@ -184,7 +201,14 @@ public sealed class InvoiceService : IInvoiceService
                 BuyerNip = buyerSnapshot.Nip,
                 BuyerAddress = buyerSnapshot.Address,
                 BuyerEmail = buyerSnapshot.Email,
-                BuyerPhoneNumber = buyerSnapshot.PhoneNumber
+                BuyerPhoneNumber = buyerSnapshot.PhoneNumber,
+                SellerName = sellerName,
+                SellerNip = sellerCompany?.NIP,
+                SellerAddress = sellerCompany?.Address,
+                SellerPostalCode = sellerCompany?.PostalCode,
+                SellerCity = sellerCompany?.City,
+                SellerEmail = sellerCompany?.Email,
+                SellerPhoneNumber = sellerCompany?.PhoneNumber
             };
 
             db.Invoices.Add(invoice);
@@ -361,22 +385,39 @@ public sealed class InvoiceService : IInvoiceService
                                 t.Span("Status płatności: ").SemiBold();
                                 t.Span(statusLabel);
                             });
+                            if (!string.IsNullOrWhiteSpace(inv.KsefNumber))
+                            {
+                                left.Item().PaddingTop(3).Text(t =>
+                                {
+                                    t.Span("Numer KSeF: ").SemiBold().FontColor(NavyHex);
+                                    t.Span(inv.KsefNumber).Bold().FontColor(NavyHex);
+                                });
+                            }
                         });
+
+                        var hasFrozenSeller = !string.IsNullOrWhiteSpace(inv.SellerName) || !string.IsNullOrWhiteSpace(inv.SellerNip);
+                        var sellerNameText = (hasFrozenSeller ? inv.SellerName : company?.Name) ?? inv.Tenant?.Name ?? "Partner RentSpot";
+                        var sellerAddrText = hasFrozenSeller ? inv.SellerAddress : company?.Address;
+                        var sellerPostalText = hasFrozenSeller ? inv.SellerPostalCode : company?.PostalCode;
+                        var sellerCityText = hasFrozenSeller ? inv.SellerCity : company?.City;
+                        var sellerNipText = hasFrozenSeller && !string.IsNullOrWhiteSpace(inv.SellerNip) ? inv.SellerNip : company?.NIP;
+                        var sellerEmailText = hasFrozenSeller ? inv.SellerEmail : company?.Email;
+                        var sellerPhoneText = hasFrozenSeller ? inv.SellerPhoneNumber : company?.PhoneNumber;
 
                         row.RelativeItem().AlignRight().Column(right =>
                         {
                             right.Item().Text("Sprzedawca:").SemiBold().FontColor(MutedHex);
-                            right.Item().Text(company?.Name ?? inv.Tenant?.Name ?? "Partner RentSpot").Bold();
-                            if (!string.IsNullOrWhiteSpace(company?.Address))
-                                right.Item().Text(company.Address);
-                            if (!string.IsNullOrWhiteSpace(company?.PostalCode) || !string.IsNullOrWhiteSpace(company?.City))
-                                right.Item().Text($"{company?.PostalCode} {company?.City}".Trim());
-                            if (!string.IsNullOrWhiteSpace(company?.NIP))
-                                right.Item().Text($"NIP: {company.NIP}");
-                            if (!string.IsNullOrWhiteSpace(company?.Email))
-                                right.Item().Text(company.Email);
-                            if (!string.IsNullOrWhiteSpace(company?.PhoneNumber))
-                                right.Item().Text($"Tel.: {company.PhoneNumber}");
+                            right.Item().Text(sellerNameText).Bold();
+                            if (!string.IsNullOrWhiteSpace(sellerAddrText))
+                                right.Item().Text(sellerAddrText);
+                            if (!string.IsNullOrWhiteSpace(sellerPostalText) || !string.IsNullOrWhiteSpace(sellerCityText))
+                                right.Item().Text($"{sellerPostalText} {sellerCityText}".Trim());
+                            if (!string.IsNullOrWhiteSpace(sellerNipText))
+                                right.Item().Text($"NIP: {sellerNipText}");
+                            if (!string.IsNullOrWhiteSpace(sellerEmailText))
+                                right.Item().Text(sellerEmailText);
+                            if (!string.IsNullOrWhiteSpace(sellerPhoneText))
+                                right.Item().Text($"Tel.: {sellerPhoneText}");
                         });
                     });
                     col.Item().PaddingTop(10).LineHorizontal(0.75f).LineColor("#CBD5E1");

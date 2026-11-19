@@ -335,6 +335,8 @@ public class RentalsApiTests : IClassFixture<WebApplicationFactory<Program>>
 
     private sealed class FakeFileStorage : SportRental.Admin.Services.Storage.IFileStorage
     {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> _privateFiles = new(StringComparer.OrdinalIgnoreCase);
+
         public Task<string> SaveAsync(string relativePath, byte[] content, CancellationToken ct = default)
             => Task.FromResult($"https://test/{relativePath}");
         public Task<string> SaveAsync(string relativePath, Stream content, CancellationToken ct = default)
@@ -344,9 +346,14 @@ public class RentalsApiTests : IClassFixture<WebApplicationFactory<Program>>
         public Task<bool> ExistsAsync(string relativePath, CancellationToken ct = default)
             => Task.FromResult(true);
         public Task<string> SavePrivateAsync(string relativePath, byte[] content, CancellationToken ct = default)
-            => Task.FromResult(relativePath);
+        {
+            _privateFiles[relativePath] = content;
+            return Task.FromResult(relativePath);
+        }
         public Task<string> GetPrivateReadUrlAsync(string storageReference, TimeSpan ttl, CancellationToken ct = default)
             => Task.FromResult($"https://test/{storageReference}?sas=fake");
+        public Task<byte[]?> ReadPrivateAsync(string storageReference, CancellationToken ct = default)
+            => Task.FromResult(_privateFiles.TryGetValue(storageReference, out var bytes) ? bytes : null);
     }
 
     private sealed class FakeSmsSender : SportRental.Admin.Services.Sms.ISmsSender

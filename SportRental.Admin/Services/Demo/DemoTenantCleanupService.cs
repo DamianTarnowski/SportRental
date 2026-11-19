@@ -253,6 +253,11 @@ public class DemoTenantCleanupService : BackgroundService
             .Where(x => x.TenantId == tenantId)
             .ExecuteDeleteAsync(ct);
 
+        await db.KsefConfigs
+            .IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId)
+            .ExecuteDeleteAsync(ct);
+
         // 3. Pozycje najmu i najmy (przed zamówieniami marketplace i produktami)
         if (demoRentalItemIds.Count > 0)
         {
