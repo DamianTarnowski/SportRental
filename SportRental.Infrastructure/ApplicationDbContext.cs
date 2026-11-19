@@ -83,9 +83,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     // Faza 8b — ceny sezonowe per produkt
     public DbSet<PriceRule> PriceRules => Set<PriceRule>();
 
-    // Faza 8c — faktury VAT
+    // Faza 8c — faktury VAT i KSeF 2.0
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceCounter> InvoiceCounters => Set<InvoiceCounter>();
+    public DbSet<KsefConfig> KsefConfigs => Set<KsefConfig>();
 
     // Faza 9a — kody rabatowe
     public DbSet<DiscountCode> DiscountCodes => Set<DiscountCode>();
@@ -636,7 +637,38 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.Property(i => i.BuyerAddress).HasMaxLength(512);
             entity.Property(i => i.BuyerEmail).HasMaxLength(256);
             entity.Property(i => i.BuyerPhoneNumber).HasMaxLength(64);
+            entity.Property(i => i.SellerName).HasMaxLength(200);
+            entity.Property(i => i.SellerNip).HasMaxLength(20);
+            entity.Property(i => i.SellerAddress).HasMaxLength(300);
+            entity.Property(i => i.SellerPostalCode).HasMaxLength(16);
+            entity.Property(i => i.SellerCity).HasMaxLength(100);
+            entity.Property(i => i.SellerEmail).HasMaxLength(200);
+            entity.Property(i => i.SellerPhoneNumber).HasMaxLength(32);
+            entity.Property(i => i.KsefStatus).HasDefaultValue(KsefSubmissionStatus.NotSent);
+            entity.Property(i => i.KsefSessionReferenceNumber).HasMaxLength(128);
+            entity.Property(i => i.KsefInvoiceReferenceNumber).HasMaxLength(128);
+            entity.Property(i => i.KsefNumber).HasMaxLength(64);
+            entity.Property(i => i.KsefUpoStoragePath).HasMaxLength(512);
+            entity.Property(i => i.KsefLastError).HasMaxLength(1000);
+            entity.HasIndex(i => new { i.KsefStatus, i.KsefSubmittedAtUtc });
+            entity.HasIndex(i => new { i.TenantId, i.KsefNumber });
             entity.HasQueryFilter(i => TenantId == null || i.TenantId == TenantId);
+        });
+
+        modelBuilder.Entity<KsefConfig>(entity =>
+        {
+            entity.ToTable("KsefConfigs");
+            entity.HasKey(c => c.Id);
+            entity.HasIndex(c => c.TenantId).IsUnique();
+            entity.Property(c => c.Environment).HasDefaultValue(KsefEnvironment.Disabled);
+            entity.Property(c => c.EncryptedToken).HasMaxLength(4096);
+            entity.Property(c => c.TokenMaskedPreview).HasMaxLength(64);
+            entity.Property(c => c.LastConnectionMessage).HasMaxLength(500);
+            entity.HasOne(c => c.Tenant)
+                .WithMany()
+                .HasForeignKey(c => c.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasQueryFilter(c => TenantId == null || c.TenantId == TenantId);
         });
 
         modelBuilder.Entity<InvoiceCounter>(entity =>

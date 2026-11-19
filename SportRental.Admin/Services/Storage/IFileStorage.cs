@@ -18,6 +18,13 @@ namespace SportRental.Admin.Services.Storage
         /// Resolves a stored private-storage reference to a time-limited, read-only URL.
         /// </summary>
         Task<string> GetPrivateReadUrlAsync(string storageReference, TimeSpan ttl, CancellationToken ct = default);
+
+        /// <summary>
+        /// Reads raw bytes from private storage (e.g., official KSeF UPO XML stored via <see cref="SavePrivateAsync"/>).
+        /// Returns <see langword="null"/> when the artifact does not exist.
+        /// </summary>
+        Task<byte[]?> ReadPrivateAsync(string storageReference, CancellationToken ct = default) =>
+            Task.FromResult<byte[]?>(null);
     }
 
     public enum PrivateFileReadStatus
@@ -94,6 +101,7 @@ namespace SportRental.Admin.Services.Storage
                 ".svg" => "image/svg+xml",
                 ".txt" => "text/plain; charset=utf-8",
                 ".json" => "application/json",
+                ".xml" => "application/xml; charset=utf-8",
                 _ => "application/octet-stream"
             };
         }

@@ -662,21 +662,33 @@ namespace SportRental.Admin.Api
                 Guid id,
                 IDbContextFactory<ApplicationDbContext> dbFactory,
                 SportRental.Admin.Services.IInvoiceService invoices,
+                SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService ksefService,
                 Kombajn.AspNetCore.KombajnErrorReporter errorReporter,
-                ClaimsPrincipal user) =>
+                ILoggerFactory loggerFactory,
+                ClaimsPrincipal user,
+                CancellationToken ct) =>
             {
                 var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
                 if (callerTenant == Guid.Empty && !callerIsSuperAdmin) return Results.Forbid();
 
-                await using var db = await dbFactory.CreateDbContextAsync();
-                var rental = await db.Rentals.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Id == id);
+                await using var db = await dbFactory.CreateDbContextAsync(ct);
+                var rental = await db.Rentals.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Id == id, ct);
                 if (rental == null) return Results.NotFound();
                 if (!callerIsSuperAdmin && rental.TenantId != callerTenant) return Results.NotFound();
 
                 var existing = await db.Invoices.IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(i => i.RentalId == id && i.Status != InvoiceStatus.Cancelled);
+                    .FirstOrDefaultAsync(i => i.RentalId == id && i.Status != InvoiceStatus.Cancelled, ct);
                 if (existing != null)
-                    return Results.Ok(new { id = existing.Id, number = existing.Number, status = existing.Status.ToString() });
+                {
+                    return Results.Ok(new
+                    {
+                        id = existing.Id,
+                        number = existing.Number,
+                        status = existing.Status.ToString(),
+                        ksefStatus = existing.KsefStatus.ToString(),
+                        ksefNumber = existing.KsefNumber
+                    });
+                }
 
                 if (rental.Status == RentalStatus.Cancelled)
                 {
@@ -685,8 +697,35 @@ namespace SportRental.Admin.Api
                     return Results.Conflict(new { error = msg, code = "invoice.create.cancelled_rental" });
                 }
 
-                var inv = await invoices.CreateForRentalAsync(id, rental.TenantId);
-                return Results.Created($"/api/invoices/{inv.Id}", new { id = inv.Id, number = inv.Number, status = inv.Status.ToString() });
+                var inv = await invoices.CreateForRentalAsync(id, rental.TenantId, ct);
+
+                var ksefStatus = inv.KsefStatus.ToString();
+                var ksefNumber = inv.KsefNumber;
+                try
+                {
+                    Guid? actorId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null;
+                    var submitted = await ksefService.TryAutoSendIfEnabledAsync(inv.Id, rental.TenantId, actorId, user.Identity?.Name, ct);
+                    if (submitted is not null)
+                    {
+                        ksefStatus = submitted.Status;
+                        ksefNumber = submitted.KsefNumber;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    loggerFactory.CreateLogger("KsefAutoSend")
+                        .LogWarning(ex, "Automatyczna wysyłka faktury {InvoiceId} do KSeF 2.0 nie powiodła się — faktura pozostaje wystawiona lokalnie do ponowienia.", inv.Id);
+                    ksefStatus = nameof(KsefSubmissionStatus.Error);
+                }
+
+                return Results.Created($"/api/invoices/{inv.Id}", new
+                {
+                    id = inv.Id,
+                    number = inv.Number,
+                    status = inv.Status.ToString(),
+                    ksefStatus,
+                    ksefNumber
+                });
             });
 
             // GET /api/invoices/{id}/pdf — pobierz PDF
@@ -745,6 +784,186 @@ namespace SportRental.Admin.Api
                 {
                     return Results.UnprocessableEntity(new { error = ex.Message });
                 }
+            });
+
+            // === KSeF 2.0 (API v2 MF — konfiguracja per-tenant, test łączności, wysyłka sesyjna i UPO) ===
+            api.MapGet("/ksef/config", [Authorize(Roles = "Owner,SuperAdmin")] async (
+                Guid? tenantId,
+                SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService ksefService,
+                ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                var targetTenant = callerIsSuperAdmin && tenantId is { } explicitTid && explicitTid != Guid.Empty
+                    ? explicitTid
+                    : callerTenant;
+                if (targetTenant == Guid.Empty) return Results.Forbid();
+
+                var summary = await ksefService.GetConfigSummaryAsync(targetTenant, ct);
+                return Results.Ok(summary);
+            });
+
+            api.MapPut("/ksef/config", [Authorize(Roles = "Owner,SuperAdmin")] async (
+                SportRental.Shared.Models.SaveKsefConfigRequest request,
+                Guid? tenantId,
+                SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService ksefService,
+                Kombajn.AspNetCore.KombajnErrorReporter errorReporter,
+                ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                var targetTenant = callerIsSuperAdmin && tenantId is { } explicitTid && explicitTid != Guid.Empty
+                    ? explicitTid
+                    : callerTenant;
+                if (targetTenant == Guid.Empty) return Results.Forbid();
+
+                try
+                {
+                    Guid? actorId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null;
+                    var summary = await ksefService.SaveConfigAsync(targetTenant, request, actorId, user.Identity?.Name, ct);
+                    return Results.Ok(summary);
+                }
+                catch (SportRental.Admin.Services.Invoices.Ksef.KsefBusinessRefusalException ex)
+                {
+                    errorReporter.ReportRefusal(ex.Code, ex.Message);
+                    return Results.Json(new { error = ex.Message, code = ex.Code }, statusCode: ex.HttpStatusCode);
+                }
+            });
+
+            api.MapPost("/ksef/test-connection", [Authorize(Roles = "Owner,SuperAdmin")] async (
+                Guid? tenantId,
+                SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService ksefService,
+                Kombajn.AspNetCore.KombajnErrorReporter errorReporter,
+                ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                var targetTenant = callerIsSuperAdmin && tenantId is { } explicitTid && explicitTid != Guid.Empty
+                    ? explicitTid
+                    : callerTenant;
+                if (targetTenant == Guid.Empty) return Results.Forbid();
+
+                try
+                {
+                    Guid? actorId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null;
+                    var result = await ksefService.TestConnectionAsync(targetTenant, actorId, user.Identity?.Name, ct);
+                    return Results.Ok(result);
+                }
+                catch (SportRental.Admin.Services.Invoices.Ksef.KsefBusinessRefusalException ex)
+                {
+                    errorReporter.ReportRefusal(ex.Code, ex.Message);
+                    return Results.Json(new { error = ex.Message, code = ex.Code }, statusCode: ex.HttpStatusCode);
+                }
+            });
+
+            api.MapPost("/invoices/{id:guid}/ksef-send", [Authorize(Roles = "Owner,Employee,SuperAdmin")] async (
+                Guid id,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService ksefService,
+                Kombajn.AspNetCore.KombajnErrorReporter errorReporter,
+                ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                if (callerTenant == Guid.Empty && !callerIsSuperAdmin) return Results.Forbid();
+
+                await using var db = await dbFactory.CreateDbContextAsync(ct);
+                var inv = await db.Invoices.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == id, ct);
+                if (inv is null) return Results.NotFound();
+                if (!callerIsSuperAdmin && inv.TenantId != callerTenant) return Results.NotFound();
+
+                try
+                {
+                    Guid? actorId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null;
+                    var result = await ksefService.SubmitInvoiceAsync(id, inv.TenantId, actorId, user.Identity?.Name, ct);
+                    return Results.Ok(result);
+                }
+                catch (SportRental.Admin.Services.Invoices.Ksef.KsefBusinessRefusalException ex)
+                {
+                    errorReporter.ReportRefusal(ex.Code, ex.Message);
+                    return Results.Json(new { error = ex.Message, code = ex.Code }, statusCode: ex.HttpStatusCode);
+                }
+                catch (SportRental.Admin.Services.Invoices.Ksef.KsefApiException ex)
+                {
+                    return Results.Json(
+                        new { error = ex.Message, code = "ksef.gateway_error", ksefStatusCode = ex.KsefStatusCode },
+                        statusCode: StatusCodes.Status502BadGateway);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return Results.UnprocessableEntity(new { error = ex.Message });
+                }
+            });
+
+            api.MapPost("/invoices/{id:guid}/ksef-refresh", [Authorize(Roles = "Owner,Employee,SuperAdmin")] async (
+                Guid id,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService ksefService,
+                Kombajn.AspNetCore.KombajnErrorReporter errorReporter,
+                ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                if (callerTenant == Guid.Empty && !callerIsSuperAdmin) return Results.Forbid();
+
+                await using var db = await dbFactory.CreateDbContextAsync(ct);
+                var inv = await db.Invoices.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == id, ct);
+                if (inv is null) return Results.NotFound();
+                if (!callerIsSuperAdmin && inv.TenantId != callerTenant) return Results.NotFound();
+
+                try
+                {
+                    Guid? actorId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null;
+                    var result = await ksefService.RefreshInvoiceStatusAsync(id, inv.TenantId, actorId, user.Identity?.Name, ct);
+                    return Results.Ok(result);
+                }
+                catch (SportRental.Admin.Services.Invoices.Ksef.KsefBusinessRefusalException ex)
+                {
+                    errorReporter.ReportRefusal(ex.Code, ex.Message);
+                    return Results.Json(new { error = ex.Message, code = ex.Code }, statusCode: ex.HttpStatusCode);
+                }
+                catch (SportRental.Admin.Services.Invoices.Ksef.KsefApiException ex)
+                {
+                    return Results.Json(
+                        new { error = ex.Message, code = "ksef.gateway_error", ksefStatusCode = ex.KsefStatusCode },
+                        statusCode: StatusCodes.Status502BadGateway);
+                }
+            });
+
+            api.MapGet("/invoices/{id:guid}/ksef-upo", [Authorize(Roles = "Owner,Employee,SuperAdmin")] async (
+                Guid id,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService ksefService,
+                SportRental.Admin.Services.Logging.IAuditLogger auditLogger,
+                ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var (callerTenant, callerIsSuperAdmin) = ResolveTenantContext(user);
+                if (callerTenant == Guid.Empty && !callerIsSuperAdmin) return Results.Forbid();
+
+                await using var db = await dbFactory.CreateDbContextAsync(ct);
+                var inv = await db.Invoices.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == id, ct);
+                if (inv is null) return Results.NotFound();
+                if (!callerIsSuperAdmin && inv.TenantId != callerTenant) return Results.NotFound();
+
+                var upo = await ksefService.GetStoredUpoAsync(id, inv.TenantId, ct);
+                if (upo is null)
+                {
+                    return Results.NotFound(new { error = "Dokument UPO nie jest jeszcze dostępny dla tej faktury." });
+                }
+
+                Guid? actorId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null;
+                await auditLogger.LogTenantActionAsync(
+                    tenantId: inv.TenantId,
+                    action: "Ksef.UpoDownloaded",
+                    entityType: "Invoice",
+                    entityId: id,
+                    message: $"Pobrano dokument UPO XML faktury {inv.Number} (KSeF: {inv.KsefNumber})",
+                    actorUserId: actorId,
+                    actorName: user.Identity?.Name,
+                    cancellationToken: ct);
+
+                return Results.File(upo.Value.XmlBytes, "application/xml; charset=utf-8", fileDownloadName: upo.Value.FileName);
             });
 
             // GET /api/invoices/export-csv — okresowy rejestr sprzedaży faktur VAT (CSV UTF-8 z BOM dla księgowości)

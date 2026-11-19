@@ -17,8 +17,8 @@
 
 <PageTitle>Ustawienia firmy — RentSpot</PageTitle>
 <ZiarnoPageContext Screen="admin.company-settings"
-                   Title="Ustawienia wypożyczalni i płatności Stripe Connect"
-                   Summary="Dane rejestrowe firmy (NIP/REGON), kolory i logo, szablony powiadomień oraz konfiguracja płatności online (BLIK, Przelewy24, Stripe Connect Express)."
+                   Title="Ustawienia wypożyczalni, płatności Stripe Connect i KSeF 2.0"
+                   Summary="Dane rejestrowe firmy (NIP/REGON), kolory i logo, szablony powiadomień, konfiguracja płatności online (BLIK, Przelewy24, Stripe Connect Express) oraz integracja z bramką KSeF 2.0 (Sandbox / Demo / Produkcja)."
                    EntityType="tenant" />
 
 @if (_isMobile)
@@ -194,6 +194,48 @@
                                 <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">
                                     Prowizja platformy: @tenant.PlatformFeePercent.Value.ToString("0.##")%
                                 </MudChip>
+                            }
+                        </MudStack>
+                    </MudExpansionPanel>
+
+                    <MudExpansionPanel Text="KSeF 2.0 (e-Faktury FA(3) i UPO)" Style="border-radius: 10px;">
+                        <MudStack Spacing="2" data-testid="ksef-settings-mobile-card">
+                            <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
+                                Bezpośrednia wysyłka faktur VAT FA(3) do API KSeF 2.0 (Sandbox Test / Demo / Produkcja) z szyfrowaniem tokenu w spoczynku i pobieraniem UPO.
+                            </MudAlert>
+                            @if (_ksefSummary?.IsDemoTenant == true)
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true">
+                                    Wysyłka sieciowa KSeF 2.0 jest wyłączona w piaskownicy demo (eksport XML FA(3) pozostaje aktywny).
+                                </MudAlert>
+                            }
+                            <MudSelect T="string" @bind-Value="_ksefEnvironment" Label="Środowisko KSeF 2.0" Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="@(_ksefSummary?.IsDemoTenant == true)">
+                                <MudSelectItem Value="@("Disabled")">Wyłączony (tylko eksport FA(3) XML)</MudSelectItem>
+                                <MudSelectItem Value="@("Test")">Sandbox testowy MF (api-test.ksef.mf.gov.pl)</MudSelectItem>
+                                <MudSelectItem Value="@("Demo")">Środowisko Demo MF (api-demo.ksef.mf.gov.pl)</MudSelectItem>
+                                <MudSelectItem Value="@("Production")">Produkcja MF (api.ksef.mf.gov.pl)</MudSelectItem>
+                            </MudSelect>
+                            <MudTextField @bind-Value="_ksefTokenInput"
+                                          Label="Token autoryzacyjny KSeF 2.0"
+                                          InputType="InputType.Password"
+                                          HelperText="@(_ksefSummary?.HasToken == true ? $"Zapisany token: {_ksefSummary.TokenMaskedPreview} (pozostaw puste, aby zachować)" : "Token z Aplikacji Podatnika KSeF 2.0 (szyfrowany per-tenant)")"
+                                          Margin="Margin.Dense"
+                                          Variant="Variant.Outlined"
+                                          Disabled="@(_ksefSummary?.IsDemoTenant == true || _ksefEnvironment == "Disabled")" />
+                            <MudSwitch T="bool" @bind-Value="_ksefAutoSendOnIssue" Color="Color.Primary" Label="Automatycznie wysyłaj fakturę po wystawieniu" Disabled="@(_ksefSummary?.IsDemoTenant == true || _ksefEnvironment == "Disabled")" />
+                            <MudStack Row="true" Spacing="2" Class="flex-wrap">
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="SaveKsefConfig" Disabled="@(_ksefBusy || _ksefSummary?.IsDemoTenant == true)">
+                                    Zapisz KSeF
+                                </MudButton>
+                                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" Size="Size.Small" OnClick="TestKsefConnection" Disabled="@(_ksefBusy || _ksefSummary?.IsDemoTenant == true || _ksefEnvironment == "Disabled")">
+                                    Testuj KSeF
+                                </MudButton>
+                            </MudStack>
+                            @if (!string.IsNullOrWhiteSpace(_ksefStatusMessage))
+                            {
+                                <MudAlert Severity="@(_ksefStatusOk == true ? Severity.Success : Severity.Warning)" Dense="true">
+                                    @_ksefStatusMessage
+                                </MudAlert>
                             }
                         </MudStack>
                     </MudExpansionPanel>
@@ -574,8 +616,97 @@ else
                 </MudItem>
                 
                 <MudItem xs="12">
+                    <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;" data-testid="ksef-settings-card">
+                        <MudStack Row="true" Class="mud-align-center justify-space-between mb-2 flex-wrap gap-2">
+                            <MudText Typo="Typo.h6" HtmlTag="h2">KSeF 2.0 — bezpośrednia bramka e-Faktur MF (FA(3) + UPO)</MudText>
+                            @if (_ksefSummary is not null)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="@(_ksefSummary.Environment == "Disabled" ? Color.Default : _ksefSummary.HasToken ? Color.Success : Color.Info)" Variant="Variant.Outlined">
+                                    @(_ksefSummary.Environment == "Disabled" ? "Tylko eksport XML FA(3)" : $"API v2: {_ksefSummary.Environment} {(_ksefSummary.HasToken ? "• Token zapisany" : "• Brak tokenu")}")
+                                </MudChip>
+                            }
+                        </MudStack>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+                            Skonfiguruj połączenie z oficjalnym API KSeF 2.0 Ministerstwa Finansów (Sandbox <code>api-test.ksef.mf.gov.pl/v2</code>, Demo lub Produkcja). Token KSeF jest szyfrowany per-tenant przez ASP.NET Core DataProtection i nigdy nie jest ujawniany po zapisie.
+                        </MudText>
+                        @if (_ksefSummary?.IsDemoTenant == true)
+                        {
+                            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
+                                Piaskownica demonstracyjna blokuje wysyłkę do zewnętrznego API KSeF 2.0. Eksport i walidacja XML FA(3) w zakładce Płatności działają normalnie.
+                            </MudAlert>
+                        }
+                        else if (_ksefSummary is not null && !_ksefSummary.SellerNipValid)
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                                Uzupełnij i zapisz poprawny 10-cyfrowy NIP sprzedawcy w sekcji „Informacje podstawowe” powyżej — jest wymagany do uwierzytelnienia w KSeF 2.0.
+                            </MudAlert>
+                        }
+                        <MudGrid Spacing="3">
+                            <MudItem xs="12" md="5">
+                                <MudSelect T="string" @bind-Value="_ksefEnvironment" Label="Środowisko KSeF 2.0" Variant="Variant.Outlined" Disabled="@(_ksefSummary?.IsDemoTenant == true)">
+                                    <MudSelectItem Value="@("Disabled")">Wyłączony — wyłącznie ręczny eksport FA(3) XML</MudSelectItem>
+                                    <MudSelectItem Value="@("Test")">Sandbox testowy MF (api-test.ksef.mf.gov.pl/v2)</MudSelectItem>
+                                    <MudSelectItem Value="@("Demo")">Środowisko Demo MF (api-demo.ksef.mf.gov.pl/v2)</MudSelectItem>
+                                    <MudSelectItem Value="@("Production")">Środowisko produkcyjne MF (api.ksef.mf.gov.pl/v2)</MudSelectItem>
+                                </MudSelect>
+                            </MudItem>
+                            <MudItem xs="12" md="7">
+                                <MudTextField @bind-Value="_ksefTokenInput"
+                                              Label="Token autoryzacyjny KSeF 2.0"
+                                              InputType="InputType.Password"
+                                              Variant="Variant.Outlined"
+                                              HelperText="@(_ksefSummary?.HasToken == true ? $"Aktualny token: {_ksefSummary.TokenMaskedPreview} — pozostaw puste, aby go zachować." : "Wklej token z Aplikacji Podatnika KSeF 2.0 (z uprawnieniem InvoiceWrite).")"
+                                              Disabled="@(_ksefSummary?.IsDemoTenant == true || _ksefEnvironment == "Disabled")" />
+                            </MudItem>
+                            <MudItem xs="12">
+                                <MudStack Row="true" Spacing="3" Class="mud-align-center flex-wrap">
+                                    <MudSwitch T="bool"
+                                               @bind-Value="_ksefAutoSendOnIssue"
+                                               Color="Color.Primary"
+                                               Label="Automatycznie wysyłaj faktury VAT do KSeF zaraz po wystawieniu"
+                                               Disabled="@(_ksefSummary?.IsDemoTenant == true || _ksefEnvironment == "Disabled")" />
+                                    @if (_ksefSummary?.HasToken == true)
+                                    {
+                                        <MudCheckBox T="bool" @bind-Value="_ksefClearToken" Label="Usuń zapisany token przy zapisie" Color="Color.Error" Dense="true" Disabled="@(_ksefSummary?.IsDemoTenant == true)" />
+                                    }
+                                </MudStack>
+                            </MudItem>
+                            <MudItem xs="12">
+                                <MudStack Row="true" Spacing="2" Class="flex-wrap">
+                                    <MudButton Variant="Variant.Filled"
+                                               Color="Color.Primary"
+                                               StartIcon="@Icons.Material.Filled.Save"
+                                               OnClick="SaveKsefConfig"
+                                               Disabled="@(_ksefBusy || _ksefSummary?.IsDemoTenant == true)"
+                                               data-testid="ksef-save-btn">
+                                        @if (_ksefBusy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" aria-label="Ładowanie..." /> }
+                                        Zapisz konfigurację KSeF
+                                    </MudButton>
+                                    <MudButton Variant="Variant.Outlined"
+                                               Color="Color.Secondary"
+                                               StartIcon="@Icons.Material.Filled.CloudDone"
+                                               OnClick="TestKsefConnection"
+                                               Disabled="@(_ksefBusy || _ksefSummary?.IsDemoTenant == true || _ksefEnvironment == "Disabled")"
+                                               data-testid="ksef-test-btn">
+                                        Testuj połączenie z KSeF
+                                    </MudButton>
+                                </MudStack>
+                            </MudItem>
+                            @if (!string.IsNullOrWhiteSpace(_ksefStatusMessage))
+                            {
+                                <MudItem xs="12">
+                                    <MudAlert Severity="@(_ksefStatusOk == true ? Severity.Success : Severity.Warning)" Dense="true" data-testid="ksef-status-alert">
+                                        @_ksefStatusMessage
+                                    </MudAlert>
+                                </MudItem>
+                            }
+                        </MudGrid>
+                    </MudPaper>
+                </MudItem>
+
+                <MudItem xs="12">
                     <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
-                        <MudText Typo="Typo.h6" Class="mb-2">Asystent AI — tryb operacji zapisu</MudText>
+                        <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">Asystent AI — tryb operacji zapisu</MudText>
                         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
                             Wybierz, czy asystent AI w Twojej wypożyczalni ma zawsze najpierw proponować zmianę i prosić o potwierdzenie, czy wykonywać polecenia zapisu automatycznie. Każda operacja trafia do dziennika audytu.
                         </MudText>
@@ -640,6 +771,16 @@ else
     private bool _isSuperAdmin;
     private Guid? _actorUserId;
     private string? _actorName;
+
+    // KSeF 2.0 state (bezsekretny podgląd + write-only token input)
+    private SportRental.Shared.Models.KsefConfigSummaryDto? _ksefSummary;
+    private string _ksefEnvironment = "Disabled";
+    private string? _ksefTokenInput;
+    private bool _ksefClearToken;
+    private bool _ksefAutoSendOnIssue;
+    private bool _ksefBusy;
+    private bool? _ksefStatusOk;
+    private string? _ksefStatusMessage;
 
     protected override async Task OnInitializedAsync()
     {
@@ -729,6 +870,103 @@ else
                 EmailReminderText3 = existingCompanyInfo.EmailReminderText3,
                 RegulationsText = existingCompanyInfo.RegulationsText
             };
+        }
+
+        await LoadKsefConfigAsync();
+    }
+
+    private async Task LoadKsefConfigAsync()
+    {
+        var ksefSvc = Services.GetService<SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService>();
+        if (ksefSvc is null || _tenantId == Guid.Empty) return;
+
+        try
+        {
+            _ksefSummary = await ksefSvc.GetConfigSummaryAsync(_tenantId);
+            _ksefEnvironment = _ksefSummary.Environment;
+            _ksefAutoSendOnIssue = _ksefSummary.AutoSendOnIssue;
+            _ksefTokenInput = null;
+            _ksefClearToken = false;
+            _ksefStatusOk = _ksefSummary.LastConnectionOk;
+            _ksefStatusMessage = _ksefSummary.LastConnectionMessage;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Nie udało się załadować konfiguracji KSeF 2.0 dla tenanta {TenantId}", _tenantId);
+        }
+    }
+
+    private async Task SaveKsefConfig()
+    {
+        var ksefSvc = Services.GetService<SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService>();
+        if (ksefSvc is null || _tenantId == Guid.Empty) return;
+
+        _ksefBusy = true;
+        try
+        {
+            _ksefSummary = await ksefSvc.SaveConfigAsync(
+                _tenantId,
+                new SportRental.Shared.Models.SaveKsefConfigRequest(
+                    Environment: _ksefEnvironment,
+                    Token: _ksefTokenInput,
+                    ClearToken: _ksefClearToken,
+                    AutoSendOnIssue: _ksefAutoSendOnIssue),
+                _actorUserId,
+                _actorName);
+            _ksefTokenInput = null;
+            _ksefClearToken = false;
+            Snackbar.Add("Konfiguracja KSeF 2.0 została zapisana.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+        }
+        finally
+        {
+            _ksefBusy = false;
+        }
+    }
+
+    private async Task TestKsefConnection()
+    {
+        var ksefSvc = Services.GetService<SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService>();
+        if (ksefSvc is null || _tenantId == Guid.Empty) return;
+
+        _ksefBusy = true;
+        try
+        {
+            // Jeśli użytkownik zmienił wybór lub wpisał nowy token, najpierw zapisujemy konfigurację.
+            if (!string.IsNullOrWhiteSpace(_ksefTokenInput) ||
+                _ksefClearToken ||
+                !string.Equals(_ksefSummary?.Environment, _ksefEnvironment, StringComparison.OrdinalIgnoreCase))
+            {
+                _ksefSummary = await ksefSvc.SaveConfigAsync(
+                    _tenantId,
+                    new SportRental.Shared.Models.SaveKsefConfigRequest(
+                        Environment: _ksefEnvironment,
+                        Token: _ksefTokenInput,
+                        ClearToken: _ksefClearToken,
+                        AutoSendOnIssue: _ksefAutoSendOnIssue),
+                    _actorUserId,
+                    _actorName);
+                _ksefTokenInput = null;
+                _ksefClearToken = false;
+            }
+
+            var result = await ksefSvc.TestConnectionAsync(_tenantId, _actorUserId, _actorName);
+            _ksefStatusOk = result.Success;
+            _ksefStatusMessage = result.Message;
+            Snackbar.Add(result.Message, result.Success ? Severity.Success : Severity.Warning);
+        }
+        catch (Exception ex)
+        {
+            _ksefStatusOk = false;
+            _ksefStatusMessage = ex.Message;
+            Snackbar.Add(ex.Message, Severity.Warning);
+        }
+        finally
+        {
+            _ksefBusy = false;
         }
     }
 

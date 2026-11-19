@@ -99,3 +99,5 @@ chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS err
 chromium › smoke.spec.ts › Smoke — wszystkie admin pages 200 + brak JS errors › smoke barcode-scanner (/admin/barcode-scanner)
 chromium › smoke.spec.ts › Demo flow — fresh /Account/Demo daje nowy tenant › dwa fresh contexty = dwa różne demo emaile
 chromium › deep-ui-ux-b2b.spec.ts › Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3) › overnight-payments-contracts-reviews-and-damage-return: wyszukiwarka UM/RRRR w Umowach, Dark Mode KPI w Płatnościach, odpowiedź właściciela w Opiniach oraz potrącenie kaucji w zwrocie
+chromium › ksef-v2-and-net11.spec.ts › KSeF 2.0 UI, fail-closed demo guard & .NET 11 Zstandard compression › net11-zstd-compression: serwer obsługuje negocjację Accept-Encoding: zstd i zwraca skompresowany dokument HTML
+chromium › ksef-v2-and-net11.spec.ts › KSeF 2.0 UI, fail-closed demo guard & .NET 11 Zstandard compression › ksef-v2-ui-and-demo-guard: karta KSeF 2.0 w /admin/company-settings i /admin/payments działa, a demo blokuje wysyłkę fail-closed (403)

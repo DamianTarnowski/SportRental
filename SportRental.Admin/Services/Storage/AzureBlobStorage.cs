@@ -142,6 +142,23 @@ public sealed class AzureBlobStorage : IFileStorage
         return Task.FromResult(sasUri.ToString());
     }
 
+    public async Task<byte[]?> ReadPrivateAsync(string storageReference, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(storageReference))
+            return null;
+
+        var (containerName, blobName) = ResolvePrivateReference(storageReference);
+        var containerClient = _blobServiceClient.GetBlobContainerClient(containerName);
+        var blobClient = containerClient.GetBlobClient(blobName);
+
+        if (!await blobClient.ExistsAsync(ct))
+            return null;
+
+        using var ms = new MemoryStream();
+        await blobClient.DownloadToAsync(ms, ct);
+        return ms.ToArray();
+    }
+
     private (string Container, string Blob) ResolvePrivateReference(string storageReference)
     {
         if (storageReference.StartsWith("http://", StringComparison.OrdinalIgnoreCase)

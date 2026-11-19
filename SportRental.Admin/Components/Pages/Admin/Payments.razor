@@ -22,8 +22,8 @@
 
 <PageTitle>Płatności — RentSpot</PageTitle>
 <ZiarnoPageContext Screen="admin.payments"
-                   Title="Płatności, zwroty kaucji i faktury VAT"
-                   Summary="Zarządzanie płatnościami wynajmów, rozliczeniami Stripe/gotówka, zwrotami kaucji oraz eksportem faktur VAT (KSeF FA(3) XML i CSV)."
+                   Title="Płatności, zwroty kaucji, faktury VAT i KSeF 2.0"
+                   Summary="Zarządzanie płatnościami wynajmów, rozliczeniami Stripe/gotówka, zwrotami kaucji, eksportem faktur VAT (KSeF FA(3) XML i CSV) oraz bezpośrednią wysyłką do API KSeF 2.0 z odbiorem UPO."
                    EntityType="payment" />
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-3 px-2 rs-payments-container">
@@ -154,6 +154,15 @@
                         <MudChip T="string" Size="Size.Small" Color="@row.StatusColor" Variant="Variant.Filled">
                             @row.StatusText
                         </MudChip>
+                        @if (row.InvoiceId.HasValue && row.KsefStatus != KsefSubmissionStatus.NotSent)
+                        {
+                            var (ksefLabel, ksefColor) = FormatKsefChip(row.KsefStatus, row.KsefNumber);
+                            <MudTooltip Text="@(row.KsefLastError ?? row.KsefNumber ?? ksefLabel)">
+                                <MudChip T="string" Size="Size.Small" Color="@ksefColor" Variant="Variant.Outlined" Class="ml-1" data-testid="payments-ksef-status">
+                                    @ksefLabel
+                                </MudChip>
+                            </MudTooltip>
+                        }
                     </MudTd>
                     <MudTd DataLabel="Metoda">@FormatMethod(row.Method)</MudTd>
                     <MudTd DataLabel="Akcje" Style="text-align: right;">
@@ -193,6 +202,36 @@
                                                data-testid="payments-download-ksef-xml"
                                                Size="Size.Small" />
                             </MudTooltip>
+                            @if (row.KsefStatus is KsefSubmissionStatus.NotSent or KsefSubmissionStatus.Rejected or KsefSubmissionStatus.Error)
+                            {
+                                <MudTooltip Text="@($"Wyślij fakturę {row.InvoiceNumber} do API KSeF 2.0")">
+                                    <MudIconButton Icon="@Icons.Material.Filled.CloudUpload" Color="Color.Info"
+                                                   title="Wyślij do KSeF 2.0" aria-label="Wyślij do KSeF 2.0"
+                                                   data-testid="payments-ksef-send"
+                                                   Disabled="@(_ksefBusyInvoiceId == row.InvoiceId.Value)"
+                                                   OnClick="() => SendInvoiceToKsef(row)" Size="Size.Small" />
+                                </MudTooltip>
+                            }
+                            else if (row.KsefStatus == KsefSubmissionStatus.Pending)
+                            {
+                                <MudTooltip Text="Odśwież status w KSeF 2.0 i pobierz UPO">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Sync" Color="Color.Warning"
+                                                   title="Odśwież status KSeF 2.0" aria-label="Odśwież status KSeF 2.0"
+                                                   data-testid="payments-ksef-refresh"
+                                                   Disabled="@(_ksefBusyInvoiceId == row.InvoiceId.Value)"
+                                                   OnClick="() => RefreshInvoiceKsef(row)" Size="Size.Small" />
+                                </MudTooltip>
+                            }
+                            @if (row.HasKsefUpo)
+                            {
+                                <MudTooltip Text="@($"Pobierz oficjalne UPO XML ({row.KsefNumber ?? row.InvoiceNumber})")">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Verified" Color="Color.Success"
+                                                   Href="@($"/api/invoices/{row.InvoiceId.Value}/ksef-upo")" Target="_blank"
+                                                   title="Pobierz UPO XML z KSeF" aria-label="Pobierz UPO XML z KSeF"
+                                                   data-testid="payments-ksef-upo"
+                                                   Size="Size.Small" />
+                                </MudTooltip>
+                            }
                         }
                         else if (row.Status != RentalStatus.Cancelled)
                         {
@@ -286,7 +325,10 @@
         decimal PaidAmount, decimal OutstandingAmount, DateTime DueDate,
         DateTime? PaidAtUtc, DateTime? DepositPaidAtUtc,
         RentalStatus Status, bool IsFullyPaid, bool HasPayment, bool HasDeposit, bool IsOverdue, string? Method,
-        string StatusText, Color StatusColor, Guid? InvoiceId, string? InvoiceNumber);
+        string StatusText, Color StatusColor, Guid? InvoiceId, string? InvoiceNumber,
+        KsefSubmissionStatus KsefStatus, string? KsefNumber, bool HasKsefUpo, string? KsefLastError);
+
+    private Guid? _ksefBusyInvoiceId;
 
     private decimal _dueTodayAmount;
     private int _dueTodayCount;
@@ -399,14 +441,27 @@
 
         var rentalIds = rentals.Select(r => r.Id).ToList();
         var invoicesByRental = rentalIds.Count == 0
-            ? new Dictionary<Guid, (Guid Id, string Number)>()
+            ? new Dictionary<Guid, (Guid Id, string Number, KsefSubmissionStatus KsefStatus, string? KsefNumber, bool HasUpo, string? KsefError)>()
             : (await db.Invoices
                 .AsNoTracking()
                 .Where(i => rentalIds.Contains(i.RentalId) && i.Status != InvoiceStatus.Cancelled)
-                .Select(i => new { i.RentalId, i.Id, i.Number })
+                .Select(i => new
+                {
+                    i.RentalId,
+                    i.Id,
+                    i.Number,
+                    i.KsefStatus,
+                    i.KsefNumber,
+                    HasUpo = i.KsefUpoStoragePath != null && i.KsefUpoStoragePath != "",
+                    i.KsefLastError
+                })
                 .ToListAsync())
                 .GroupBy(i => i.RentalId)
-                .ToDictionary(g => g.Key, g => (g.First().Id, g.First().Number));
+                .ToDictionary(g => g.Key, g =>
+                {
+                    var first = g.First();
+                    return (first.Id, first.Number, first.KsefStatus, first.KsefNumber, first.HasUpo, KsefError: first.KsefLastError);
+                });
 
         _rows = rentals.Select(r =>
         {
@@ -426,6 +481,7 @@
                 (_, _, _, _, true)                   => ("Zaległe", Color.Error),
                 _                                    => ("Oczekuje", Color.Warning)
             };
+            var hasInv = invoicesByRental.TryGetValue(r.Id, out var invMeta);
             return new PaymentRow(
                 RentalId: r.Id,
                 TenantId: r.TenantId,
@@ -445,12 +501,26 @@
                 Method: r.PaymentMethod,
                 StatusText: txt,
                 StatusColor: col,
-                InvoiceId: invoicesByRental.TryGetValue(r.Id, out var invMeta) ? invMeta.Id : null,
-                InvoiceNumber: invoicesByRental.TryGetValue(r.Id, out var invMeta2) ? invMeta2.Number : null);
+                InvoiceId: hasInv ? invMeta.Id : null,
+                InvoiceNumber: hasInv ? invMeta.Number : null,
+                KsefStatus: hasInv ? invMeta.KsefStatus : KsefSubmissionStatus.NotSent,
+                KsefNumber: hasInv ? invMeta.KsefNumber : null,
+                HasKsefUpo: hasInv && invMeta.HasUpo,
+                KsefLastError: hasInv ? invMeta.KsefError : null);
         }).ToList();
 
         _loading = false;
     }
+
+    private static (string Label, Color Color) FormatKsefChip(KsefSubmissionStatus status, string? ksefNumber) =>
+        status switch
+        {
+            KsefSubmissionStatus.Accepted => (!string.IsNullOrWhiteSpace(ksefNumber) ? $"KSeF ✓" : "KSeF OK", Color.Success),
+            KsefSubmissionStatus.Pending => ("KSeF: oczekuje", Color.Info),
+            KsefSubmissionStatus.Rejected => ("KSeF: odrzucono", Color.Error),
+            KsefSubmissionStatus.Error => ("KSeF: błąd", Color.Warning),
+            _ => ("KSeF", Color.Default)
+        };
 
     private async Task IssueInvoiceFromPayments(PaymentRow row)
     {
@@ -461,11 +531,92 @@
         {
             var inv = await invoiceSvc.CreateForRentalAsync(row.RentalId, row.TenantId);
             Snackbar.Add($"Wystawiono fakturę {inv.Number} ({inv.GrossAmount.Pln()} brutto).", Severity.Success);
+
+            var ksefSvc = Services.GetService<SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService>();
+            if (ksefSvc is not null)
+            {
+                try
+                {
+                    var (_, _, actorId, actorName) = await ResolveCallerAsync();
+                    var ksefRes = await ksefSvc.TryAutoSendIfEnabledAsync(inv.Id, row.TenantId, actorId, actorName);
+                    if (ksefRes is not null)
+                    {
+                        Snackbar.Add(
+                            !string.IsNullOrWhiteSpace(ksefRes.KsefNumber)
+                                ? $"Faktura {inv.Number} przyjęta przez KSeF ({ksefRes.KsefNumber})."
+                                : $"Faktura {inv.Number} wysłana do KSeF (status: {ksefRes.Status}).",
+                            Severity.Info);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add($"Faktura wystawiona lokalnie, ale automatyczna wysyłka KSeF nie powiodła się: {ex.Message}", Severity.Warning);
+                }
+            }
+
             await Load();
         }
         catch (Exception ex)
         {
             Snackbar.Add($"Nie udało się wystawić faktury: {ex.Message}", Severity.Warning);
+        }
+    }
+
+    private async Task SendInvoiceToKsef(PaymentRow row)
+    {
+        if (!row.InvoiceId.HasValue) return;
+        var ksefSvc = Services.GetService<SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService>();
+        if (ksefSvc is null) return;
+
+        _ksefBusyInvoiceId = row.InvoiceId.Value;
+        try
+        {
+            var (_, _, actorId, actorName) = await ResolveCallerAsync();
+            var res = await ksefSvc.SubmitInvoiceAsync(row.InvoiceId.Value, row.TenantId, actorId, actorName);
+            Snackbar.Add(
+                !string.IsNullOrWhiteSpace(res.KsefNumber)
+                    ? $"Faktura {res.InvoiceNumber} zaakceptowana w KSeF ({res.KsefNumber})."
+                    : $"Faktura {res.InvoiceNumber} wysłana do KSeF ({res.Environment}) — status: {res.Status}.",
+                Severity.Success);
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"KSeF 2.0: {ex.Message}", Severity.Warning);
+            await Load();
+        }
+        finally
+        {
+            _ksefBusyInvoiceId = null;
+        }
+    }
+
+    private async Task RefreshInvoiceKsef(PaymentRow row)
+    {
+        if (!row.InvoiceId.HasValue) return;
+        var ksefSvc = Services.GetService<SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService>();
+        if (ksefSvc is null) return;
+
+        _ksefBusyInvoiceId = row.InvoiceId.Value;
+        try
+        {
+            var (_, _, actorId, actorName) = await ResolveCallerAsync();
+            var res = await ksefSvc.RefreshInvoiceStatusAsync(row.InvoiceId.Value, row.TenantId, actorId, actorName);
+            Snackbar.Add(
+                !string.IsNullOrWhiteSpace(res.KsefNumber)
+                    ? $"KSeF potwierdził fakturę {res.InvoiceNumber}: {res.KsefNumber}."
+                    : $"Aktualny status KSeF dla {res.InvoiceNumber}: {res.Status}.",
+                res.Status == nameof(KsefSubmissionStatus.Accepted) ? Severity.Success : Severity.Info);
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Odświeżanie KSeF: {ex.Message}", Severity.Warning);
+            await Load();
+        }
+        finally
+        {
+            _ksefBusyInvoiceId = null;
         }
     }
 

@@ -1528,6 +1528,43 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<DateTime>("IssuedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("KsefAcceptedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("KsefEnvironment")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("KsefInvoiceReferenceNumber")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("KsefLastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int?>("KsefLastStatusCode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("KsefNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("KsefSessionReferenceNumber")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int>("KsefStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime?>("KsefSubmittedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("KsefUpoStoragePath")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<decimal>("NetAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -1543,6 +1580,34 @@ namespace SportRental.Infrastructure.Migrations
 
                     b.Property<Guid>("RentalId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("SellerAddress")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("SellerCity")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("SellerEmail")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("SellerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("SellerNip")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("SellerPhoneNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("SellerPostalCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -1564,6 +1629,10 @@ namespace SportRental.Infrastructure.Migrations
                     b.HasIndex("CustomerId");
 
                     b.HasIndex("RentalId");
+
+                    b.HasIndex("KsefStatus", "KsefSubmittedAtUtc");
+
+                    b.HasIndex("TenantId", "KsefNumber");
 
                     b.HasIndex("TenantId", "Number")
                         .IsUnique();
@@ -1595,6 +1664,55 @@ namespace SportRental.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("InvoiceCounters", (string)null);
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.KsefConfig", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AutoSendOnIssue")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EncryptedToken")
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
+
+                    b.Property<int>("Environment")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime?>("LastConnectionCheckUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastConnectionMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool?>("LastConnectionOk")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TokenMaskedPreview")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique();
+
+                    b.ToTable("KsefConfigs", (string)null);
                 });
 
             modelBuilder.Entity("SportRental.Infrastructure.Domain.MarketplaceOrder", b =>
@@ -3033,6 +3151,17 @@ namespace SportRental.Infrastructure.Migrations
                     b.Navigation("Customer");
 
                     b.Navigation("Rental");
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.KsefConfig", b =>
+                {
+                    b.HasOne("SportRental.Infrastructure.Domain.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Tenant");
                 });

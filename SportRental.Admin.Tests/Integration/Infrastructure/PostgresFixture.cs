@@ -148,6 +148,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             "\"PriceRules\"",
             "\"Invoices\"",
             "\"InvoiceCounters\"",
+            "\"KsefConfigs\"",
             "\"DiscountRedemptions\"",
             "\"DiscountCodes\"",
             "\"VoucherRedemptions\"",

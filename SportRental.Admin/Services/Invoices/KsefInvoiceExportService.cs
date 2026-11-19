@@ -70,16 +70,33 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
             .AsNoTracking()
             .FirstOrDefaultAsync(c => c.TenantId == tenantId, ct);
 
-        var sellerNip = NormalizeDigits(company?.NIP);
+        var frozenSellerNip = NormalizeDigits(invoice.SellerNip);
+        var sellerNip = SportRental.Shared.Validation.PolishNipValidator.IsValid(frozenSellerNip)
+            ? frozenSellerNip
+            : NormalizeDigits(company?.NIP);
         if (!SportRental.Shared.Validation.PolishNipValidator.IsValid(sellerNip))
         {
             throw new InvalidOperationException(
                 "Przed eksportem do KSeF FA(3) uzupełnij poprawny 10-cyfrowy NIP sprzedawcy w Ustawieniach firmy.");
         }
 
-        var sellerName = SanitizeXmlText(!string.IsNullOrWhiteSpace(company?.Name) ? company.Name : tenant.Name);
-        var sellerAddr1 = SanitizeXmlText(!string.IsNullOrWhiteSpace(company?.Address) ? company.Address : "Brak ulicy");
-        var sellerAddr2 = SanitizeXmlText(BuildCityLine(company?.PostalCode, company?.City));
+        var hasFrozenSeller = !string.IsNullOrWhiteSpace(invoice.SellerName) || !string.IsNullOrWhiteSpace(invoice.SellerNip);
+        var rawSellerName = hasFrozenSeller && !string.IsNullOrWhiteSpace(invoice.SellerName)
+            ? invoice.SellerName
+            : (!string.IsNullOrWhiteSpace(company?.Name) ? company.Name : tenant.Name);
+        var rawSellerAddr1 = hasFrozenSeller && !string.IsNullOrWhiteSpace(invoice.SellerAddress)
+            ? invoice.SellerAddress
+            : (!string.IsNullOrWhiteSpace(company?.Address) ? company.Address : "Brak ulicy");
+        var rawSellerPostal = hasFrozenSeller && (!string.IsNullOrWhiteSpace(invoice.SellerPostalCode) || !string.IsNullOrWhiteSpace(invoice.SellerCity))
+            ? invoice.SellerPostalCode
+            : company?.PostalCode;
+        var rawSellerCity = hasFrozenSeller && (!string.IsNullOrWhiteSpace(invoice.SellerPostalCode) || !string.IsNullOrWhiteSpace(invoice.SellerCity))
+            ? invoice.SellerCity
+            : company?.City;
+
+        var sellerName = SanitizeXmlText(rawSellerName);
+        var sellerAddr1 = SanitizeXmlText(rawSellerAddr1);
+        var sellerAddr2 = SanitizeXmlText(BuildCityLine(rawSellerPostal, rawSellerCity));
 
         var hasFrozenBuyer = invoice.BuyerFullName is not null;
         var rawBuyerFullName = hasFrozenBuyer ? invoice.BuyerFullName : invoice.Customer?.FullName;

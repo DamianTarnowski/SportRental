@@ -308,6 +308,17 @@ builder.Services.AddScoped<SportRental.Admin.Services.IBusinessHoursService, Spo
 builder.Services.AddScoped<SportRental.Admin.Services.IPriceCalculator, SportRental.Admin.Services.PriceCalculator>();
 builder.Services.AddScoped<SportRental.Admin.Services.IInvoiceService, SportRental.Admin.Services.InvoiceService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Invoices.IKsefInvoiceExportService, SportRental.Admin.Services.Invoices.KsefInvoiceExportService>();
+builder.Services.AddHttpClient(SportRental.Admin.Services.Invoices.Ksef.KsefV2ApiClient.HttpClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    AutomaticDecompression = DecompressionMethods.All
+});
+builder.Services.AddSingleton<SportRental.Admin.Services.Invoices.Ksef.IKsefV2ApiClient, SportRental.Admin.Services.Invoices.Ksef.KsefV2ApiClient>();
+builder.Services.AddScoped<SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService, SportRental.Admin.Services.Invoices.Ksef.KsefSubmissionService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Calendar.IIcalCalendarFeedService, SportRental.Admin.Services.Calendar.IcalCalendarFeedService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IDiscountService, SportRental.Admin.Services.DiscountService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IVoucherService, SportRental.Admin.Services.VoucherService>();
@@ -348,6 +359,7 @@ if (builder.Configuration.GetValue("BackgroundServices:Enabled", true) && !Komba
     builder.Services.AddHostedService<SportRental.Admin.Services.Email.RentalReminderService>();
     builder.Services.AddHostedService<SportRental.Admin.Services.Email.ReviewRequestService>();
     builder.Services.AddHostedService<ExpiredHoldsCleaner>();
+    builder.Services.AddHostedService<SportRental.Admin.Services.Invoices.Ksef.KsefStatusPollingService>();
 }
 
 // JWT Bearer for WASM / cross-origin API clients (sits alongside Identity cookies for Blazor Server).
@@ -550,7 +562,19 @@ builder.Services.AddSingleton<SportRentalNpgsqlDataSourceHolder>(sp =>
         return new SportRentalNpgsqlDataSourceHolder(null);
     }
 
-    return new SportRentalNpgsqlDataSourceHolder(Npgsql.NpgsqlDataSource.Create(cs));
+    // Azure App Service / PostgreSQL Firewall zrywa bezczynne gniazda TCP po ~240 s.
+    // Domyślny KeepAlive=30 s i ConnectionIdleLifetime=180 s eliminują błędy zerwanych połączeń z puli.
+    var npgsqlBuilder = new Npgsql.NpgsqlConnectionStringBuilder(cs);
+    if (npgsqlBuilder.KeepAlive == 0)
+    {
+        npgsqlBuilder.KeepAlive = 30;
+    }
+    if (npgsqlBuilder.ConnectionIdleLifetime == 300)
+    {
+        npgsqlBuilder.ConnectionIdleLifetime = 180;
+    }
+
+    return new SportRentalNpgsqlDataSourceHolder(Npgsql.NpgsqlDataSource.Create(npgsqlBuilder.ConnectionString));
 });
 builder.Services.AddSingleton<SportRental.Admin.Services.Concurrency.IPostgresJobLock>(sp =>
     new SportRental.Admin.Services.Concurrency.PostgresAdvisoryJobLock(
@@ -627,14 +651,16 @@ builder.Services.AddAuthorizationBuilder();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<SportRental.Admin.Services.Cache.IAppCache, SportRental.Admin.Services.Cache.AppCache>();
 
-// Perf: response compression (Brotli/Gzip dla HTML/JSON/CSS) — duża oszczędność transferu
+// Perf (.NET 11): natywna kompresja Zstandard (zstd) + Brotli + Gzip dla HTML/JSON/CSS/JS/WASM oraz dekompresja żądań
+builder.Services.AddRequestDecompression();
 builder.Services.AddResponseCompression(o =>
 {
     o.EnableForHttps = true;
+    o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.ZstandardCompressionProvider>();
     o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
     o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
     o.MimeTypes = Microsoft.AspNetCore.ResponseCompression.ResponseCompressionDefaults.MimeTypes
-        .Concat(new[] { "application/json", "text/html", "text/css", "application/javascript", "image/svg+xml", "application/wasm" });
+        .Concat(new[] { "application/json", "application/xml", "text/html", "text/css", "application/javascript", "image/svg+xml", "application/wasm" });
 });
 builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o =>
 {
@@ -681,7 +707,8 @@ app.UseWhen(
     ctx => ctx.Connection.RemoteIpAddress is not null && !ctx.Request.Path.StartsWithSegments("/kombajn"),
     branch => branch.UseForwardedHeaders());
 
-// Włącz response compression przed innymi middleware
+// Włącz dekompresję żądań i kompresję odpowiedzi (zstd/br/gzip) przed innymi middleware
+app.UseRequestDecompression();
 app.UseResponseCompression();
 
 // Jednorazowe seeding danych demo: dotnet run --project SportRental.Admin -- --seed-demo --seed-email=owner@example.com
@@ -1118,7 +1145,7 @@ public partial class Program
         {
             Title = "SportRental (RentSpot) Unified API",
             Version = "v1",
-            Description = "Zunifikowane REST API platformy wielotenantowej SportRental (.NET 11): katalog marketplace, blokady koszyka (Serializable), płatności Stripe (card/BLIK/Przelewy24/Connect), faktury VAT z eksportem KSeF FA(3) XML, podpisane kanały iCal (.ics) oraz asystent AI Ziarno."
+            Description = "Zunifikowane REST API platformy wielotenantowej SportRental (.NET 11): katalog marketplace, blokady koszyka (Serializable), płatności Stripe (card/BLIK/Przelewy24/Connect), faktury VAT z integracją KSeF FA(3) (API 2.0 + XML + UPO), podpisane kanały iCal (.ics) oraz asystent AI Ziarno."
         });
 
         c.AddSecurityDefinition("CookieAuth", new OpenApiSecurityScheme
