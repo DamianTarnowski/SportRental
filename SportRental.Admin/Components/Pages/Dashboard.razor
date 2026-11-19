@@ -663,6 +663,10 @@
         ChartPalette = new[] { "#C83645", "#2F3C7E" }
     };
 
+    // .NET 11 deklaratywna persystencja stanu prerender -> InteractiveServer (zero podwójnych zapytań SQL przy hydracji)
+    [PersistentState(AllowUpdates = false)]
+    public DashboardInitialSnapshot? InitialState { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         var tid = TenantProvider.GetCurrentTenantId();
@@ -671,11 +675,52 @@
             return;
         }
 
-        await using var db = await DbFactory.CreateTenantDbContextAsync(tid.Value);
-        var t = await AppCache.GetTenantNameAsync(tid.Value);
-        if (!string.IsNullOrWhiteSpace(t)) tenantName = t;
-        metrics = await MetricsService.GetAsync(tid.Value);
-        timelineEvents = await MetricsService.GetTodayTimelineAsync(tid.Value);
+        if (InitialState is { } snapshot && snapshot.TenantId == tid.Value)
+        {
+            InitialState = null;
+            ApplySnapshot(snapshot);
+            return;
+        }
+
+        var tenantNameTask = AppCache.GetTenantNameAsync(tid.Value);
+        var metricsTask = MetricsService.GetAsync(tid.Value);
+        var timelineTask = MetricsService.GetTodayTimelineAsync(tid.Value);
+        var listsTask = LoadDashboardListsAsync(tid.Value);
+
+        await Task.WhenAll(tenantNameTask, metricsTask, timelineTask, listsTask);
+
+        var resolvedTenantName = !string.IsNullOrWhiteSpace(tenantNameTask.Result) ? tenantNameTask.Result! : "RentSpot";
+        var lists = listsTask.Result;
+        InitialState = new DashboardInitialSnapshot(
+            TenantId: tid.Value,
+            TenantName: resolvedTenantName,
+            Metrics: metricsTask.Result,
+            TimelineEvents: timelineTask.Result,
+            UpcomingReturns: lists.UpcomingReturns,
+            ActiveNow: lists.ActiveNow,
+            WeekLabels: lists.WeekLabels,
+            WeekValues: lists.WeekValues);
+
+        ApplySnapshot(InitialState);
+    }
+
+    private void ApplySnapshot(DashboardInitialSnapshot state)
+    {
+        tenantName = state.TenantName;
+        metrics = state.Metrics;
+        timelineEvents = state.TimelineEvents;
+        upcomingReturns = state.UpcomingReturns;
+        activeNow = state.ActiveNow;
+        weekLabels = state.WeekLabels;
+        weekData = new List<MudBlazor.ChartSeries<double>>
+        {
+            new MudBlazor.ChartSeries<double> { Name = "Wynajmy", Data = state.WeekValues }
+        };
+    }
+
+    private async Task<(List<UpcomingReturnVm> UpcomingReturns, List<ActiveVm> ActiveNow, string[] WeekLabels, double[] WeekValues)> LoadDashboardListsAsync(Guid tenantId)
+    {
+        await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
 
         var localToday = PolishTimeZone.Today;
         var todayStartUtc = PolishRentalTime.ToUtcLenient(localToday);
@@ -704,23 +749,27 @@
             .ToListAsync();
 
         var allCustomerIds = data.Select(d => d.CustomerId).Concat(actives.Select(a => a.CustomerId)).Distinct().ToList();
-        var customerMap = await db.Customers.AsNoTracking()
-            .Where(c => allCustomerIds.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, c => new { c.FullName, c.TrustLevel });
+        var customerMap = allCustomerIds.Count == 0
+            ? new Dictionary<Guid, (string FullName, CustomerTrustLevel TrustLevel)>()
+            : await db.Customers.AsNoTracking()
+                .Where(c => allCustomerIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, c => (c.FullName, c.TrustLevel));
 
         var dataRentalIds = data.Select(d => d.Id).ToList();
-        var itemsMap = await db.RentalItems.AsNoTracking()
-            .Where(ri => dataRentalIds.Contains(ri.RentalId))
-            .GroupBy(ri => ri.RentalId)
-            .ToDictionaryAsync(g => g.Key, g => g.Sum(x => x.Quantity));
+        var itemsMap = dataRentalIds.Count == 0
+            ? new Dictionary<Guid, int>()
+            : await db.RentalItems.AsNoTracking()
+                .Where(ri => dataRentalIds.Contains(ri.RentalId))
+                .GroupBy(ri => ri.RentalId)
+                .ToDictionaryAsync(g => g.Key, g => g.Sum(x => x.Quantity));
 
-        upcomingReturns = data.Select(d =>
+        var upcoming = data.Select(d =>
         {
-            var c = customerMap.GetValueOrDefault(d.CustomerId);
+            var hasCustomer = customerMap.TryGetValue(d.CustomerId, out var c);
             return new UpcomingReturnVm
             {
-                CustomerName = c?.FullName ?? d.CustomerId.ToString(),
-                CustomerTrustLevel = c?.TrustLevel ?? CustomerTrustLevel.Unverified,
+                CustomerName = hasCustomer ? c.FullName : d.CustomerId.ToString(),
+                CustomerTrustLevel = hasCustomer ? c.TrustLevel : CustomerTrustLevel.Unverified,
                 EndDateLocal = d.EndDateUtc.ToPolishTime(),
                 ItemsSummary = $"{itemsMap.GetValueOrDefault(d.Id, 0)} szt.",
                 TotalAmount = d.TotalAmount
@@ -749,25 +798,32 @@
             labels.Add(localDay.ToString("MM-dd"));
             values.Add(countsByLocalDay.GetValueOrDefault(localDay, 0));
         }
-        weekLabels = labels.ToArray();
-        weekData = new List<MudBlazor.ChartSeries<double>>
-        {
-            new MudBlazor.ChartSeries<double> { Name = "Wynajmy", Data = values.ToArray() }
-        };
 
-        activeNow = actives.Select(a =>
+        var activeList = actives.Select(a =>
         {
-            var c = customerMap.GetValueOrDefault(a.CustomerId);
+            var hasCustomer = customerMap.TryGetValue(a.CustomerId, out var c);
             return new ActiveVm
             {
-                CustomerName = c?.FullName ?? a.CustomerId.ToString(),
-                CustomerTrustLevel = c?.TrustLevel ?? CustomerTrustLevel.Unverified,
+                CustomerName = hasCustomer ? c.FullName : a.CustomerId.ToString(),
+                CustomerTrustLevel = hasCustomer ? c.TrustLevel : CustomerTrustLevel.Unverified,
                 StartDateLocal = a.StartDateUtc.ToPolishTime(),
                 EndDateLocal = a.EndDateUtc.ToPolishTime(),
                 TotalAmount = a.TotalAmount
             };
         }).ToList();
+
+        return (upcoming, activeList, labels.ToArray(), values.ToArray());
     }
+
+    public sealed record DashboardInitialSnapshot(
+        Guid TenantId,
+        string TenantName,
+        SportRental.Admin.Services.Dashboard.DashboardMetrics Metrics,
+        List<SportRental.Admin.Services.Dashboard.TimelineEvent> TimelineEvents,
+        List<UpcomingReturnVm> UpcomingReturns,
+        List<ActiveVm> ActiveNow,
+        string[] WeekLabels,
+        double[] WeekValues);
 
     private static string TrustIcon(CustomerTrustLevel level) => level switch
     {
@@ -785,7 +841,7 @@
         _ => Color.Info
     };
 
-    private sealed class UpcomingReturnVm
+    public sealed class UpcomingReturnVm
     {
         public string CustomerName { get; set; } = string.Empty;
         public CustomerTrustLevel CustomerTrustLevel { get; set; } = CustomerTrustLevel.Unverified;
@@ -794,7 +850,7 @@
         public decimal TotalAmount { get; set; }
     }
 
-    private sealed class ActiveVm
+    public sealed class ActiveVm
     {
         public string CustomerName { get; set; } = string.Empty;
         public CustomerTrustLevel CustomerTrustLevel { get; set; } = CustomerTrustLevel.Unverified;

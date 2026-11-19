@@ -1452,24 +1452,81 @@ else
                 return;
             }
             
-            await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.RequireTenant(tenantId);
-            products = await Db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
-            productsDict = products.ToDictionary(p => p.Id, p => p);
-            priceRules = await Db.PriceRules.AsNoTracking().Where(r => r.IsActive).ToListAsync();
-            customers = await Db.Customers.AsNoTracking().OrderBy(c => c.FullName).ToListAsync();
-            customersDict = customers.ToDictionary(c => c.Id, c => c);
-            rentals = await Db.Rentals.Include(r => r.Items).Include(r => r.MarketplaceOrder).AsNoTracking().OrderByDescending(r => r.CreatedAtUtc).Take(200).ToListAsync();
-            var companyInfo = await Db.CompanyInfos.AsNoTracking().FirstOrDefaultAsync(ci => ci.TenantId == tenantId);
-            _smsConfirmationEnabled = companyInfo?.SmsConfirmationEnabled == true;
-            await UpdateReservedMap();
+            // 3 równoległe konteksty (zamiast 6 sekwencyjnych zapytań lub 6 osobnych połączeń z puli Npgsql)
+            var rentalsTask = FetchInitialRentalsAsync(tenantId);
+            var catalogMetaTask = FetchCatalogAndSettingsAsync(tenantId);
+            var customersAndReservedTask = FetchCustomersAndReservedAsync(tenantId);
 
-            await ConnectToSignalRAsync();
+            await Task.WhenAll(rentalsTask, catalogMetaTask, customersAndReservedTask);
+
+            rentals = rentalsTask.Result;
+            (products, priceRules, _smsConfirmationEnabled) = catalogMetaTask.Result;
+            productsDict = products.ToDictionary(p => p.Id, p => p);
+            (customers, reservedByProduct) = customersAndReservedTask.Result;
+            customersDict = customers.ToDictionary(c => c.Id, c => c);
+
+            if (RendererInfo.IsInteractive)
+            {
+                await ConnectToSignalRAsync();
+            }
         }
         catch (Exception ex)
         {
             loadError = "Nie udało się załadować listy wynajmów. Sprawdź logi.";
             Logger.LogError(ex, "Błąd podczas wczytywania wynajmów (tenant {TenantId})", CurrentTenantId());
+        }
+    }
+
+    private async Task<(List<Product> Products, List<PriceRule> PriceRules, bool SmsEnabled)> FetchCatalogAndSettingsAsync(Guid tenantId)
+    {
+        await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
+        var loadedProducts = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
+        var loadedRules = await db.PriceRules.AsNoTracking().Where(r => r.IsActive).ToListAsync();
+        var smsEnabled = await db.CompanyInfos.AsNoTracking()
+            .Where(ci => ci.TenantId == tenantId)
+            .Select(ci => ci.SmsConfirmationEnabled)
+            .SingleOrDefaultAsync();
+        return (loadedProducts, loadedRules, smsEnabled);
+    }
+
+    private async Task<(List<Customer> Customers, Dictionary<Guid, int> Reserved)> FetchCustomersAndReservedAsync(Guid tenantId)
+    {
+        await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
+        var loadedCustomers = await db.Customers.AsNoTracking().OrderBy(c => c.FullName).ToListAsync();
+        var reserved = await QueryReservedMapAsync(db);
+        return (loadedCustomers, reserved);
+    }
+
+    private async Task<List<Rental>> FetchInitialRentalsAsync(Guid tenantId)
+    {
+        await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
+        return await db.Rentals.Include(r => r.Items).Include(r => r.MarketplaceOrder)
+            .AsNoTracking().OrderByDescending(r => r.CreatedAtUtc).Take(200).ToListAsync();
+    }
+
+    private async Task<Dictionary<Guid, int>> QueryReservedMapAsync(ApplicationDbContext db)
+    {
+        try
+        {
+            var sUtc = PolishTimeZone.ToUtc((startDate ?? PolishTimeZone.Today).Date);
+            var eUtc = PolishTimeZone.ToUtc((endDate ?? PolishTimeZone.Today.AddDays(1)).Date);
+
+            var blockingRentals = db.Rentals.WhereInventoryBlocking();
+            if (editModel.Id != Guid.Empty)
+                blockingRentals = blockingRentals.Where(rental => rental.Id != editModel.Id);
+
+            var query = await db.RentalItems.AsNoTracking()
+                .Join(blockingRentals, ri => ri.RentalId, r => r.Id, (ri, r) => new { ri, r })
+                .Where(x => x.r.EndDateUtc > sUtc && x.r.StartDateUtc < eUtc)
+                .GroupBy(x => x.ri.ProductId)
+                .Select(g => new { ProductId = g.Key, Qty = g.Sum(x => x.ri.Quantity) })
+                .ToListAsync();
+
+            return query.ToDictionary(x => x.ProductId, x => x.Qty);
+        }
+        catch
+        {
+            return new Dictionary<Guid, int>();
         }
     }
 

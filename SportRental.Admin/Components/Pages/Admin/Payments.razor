@@ -320,13 +320,29 @@
     private string _search = string.Empty;
     private List<PaymentRow> _rows = new();
 
-    private record PaymentRow(
+    public sealed record PaymentRow(
         Guid RentalId, Guid TenantId, string CustomerName, decimal TotalAmount, decimal DepositAmount,
         decimal PaidAmount, decimal OutstandingAmount, DateTime DueDate,
         DateTime? PaidAtUtc, DateTime? DepositPaidAtUtc,
         RentalStatus Status, bool IsFullyPaid, bool HasPayment, bool HasDeposit, bool IsOverdue, string? Method,
         string StatusText, Color StatusColor, Guid? InvoiceId, string? InvoiceNumber,
         KsefSubmissionStatus KsefStatus, string? KsefNumber, bool HasKsefUpo, string? KsefLastError);
+
+    public sealed class AdminPaymentsInitialSnapshot
+    {
+        public Guid TenantId { get; set; }
+        public bool IsSuperAdmin { get; set; }
+        public List<PaymentRow> Rows { get; set; } = new();
+        public decimal DueTodayAmount { get; set; }
+        public int DueTodayCount { get; set; }
+        public decimal OverdueAmount { get; set; }
+        public decimal PaidTodayAmount { get; set; }
+        public int PaidTodayCount { get; set; }
+        public decimal MonthRevenueAmount { get; set; }
+    }
+
+    [PersistentState(AllowUpdates = false)]
+    public AdminPaymentsInitialSnapshot? InitialState { get; set; }
 
     private Guid? _ksefBusyInvoiceId;
 
@@ -342,8 +358,10 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await Load();
+        await LoadInternalAsync(allowPersistedState: true);
     }
+
+    private Task Load() => LoadInternalAsync(allowPersistedState: false);
 
     private async Task<(Guid TenantId, bool IsSuperAdmin, Guid? ActorUserId, string? ActorName)> ResolveCallerAsync()
     {
@@ -363,10 +381,27 @@
         return (tenantId, user.IsInRole("SuperAdmin"), actorId, actorName);
     }
 
-    private async Task Load()
+    private async Task LoadInternalAsync(bool allowPersistedState)
     {
         _loading = true;
         var (tenantId, isSuperAdmin, _, _) = await ResolveCallerAsync();
+
+        if (allowPersistedState &&
+            InitialState is { } snapshot &&
+            snapshot.TenantId == tenantId &&
+            snapshot.IsSuperAdmin == isSuperAdmin)
+        {
+            InitialState = null;
+            _rows = snapshot.Rows ?? new();
+            _dueTodayAmount = snapshot.DueTodayAmount;
+            _dueTodayCount = snapshot.DueTodayCount;
+            _overdueAmount = snapshot.OverdueAmount;
+            _paidTodayAmount = snapshot.PaidTodayAmount;
+            _paidTodayCount = snapshot.PaidTodayCount;
+            _monthRevenueAmount = snapshot.MonthRevenueAmount;
+            _loading = false;
+            return;
+        }
 
         await using var db = await DbFactory.CreateDbContextAsync();
         if (tenantId != Guid.Empty)
@@ -508,6 +543,22 @@
                 HasKsefUpo: hasInv && invMeta.HasUpo,
                 KsefLastError: hasInv ? invMeta.KsefError : null);
         }).ToList();
+
+        if (allowPersistedState && _rows.Count <= 100)
+        {
+            InitialState = new AdminPaymentsInitialSnapshot
+            {
+                TenantId = tenantId,
+                IsSuperAdmin = isSuperAdmin,
+                Rows = _rows,
+                DueTodayAmount = _dueTodayAmount,
+                DueTodayCount = _dueTodayCount,
+                OverdueAmount = _overdueAmount,
+                PaidTodayAmount = _paidTodayAmount,
+                PaidTodayCount = _paidTodayCount,
+                MonthRevenueAmount = _monthRevenueAmount
+            };
+        }
 
         _loading = false;
     }

@@ -100,7 +100,7 @@ public sealed class DiscountService : IDiscountService
                 var disc = isPostgres
                     ? await db.DiscountCodes
                         .FromSqlInterpolated($"SELECT * FROM \"DiscountCodes\" WHERE \"Id\" = {discountCodeId} AND \"TenantId\" = {tenantId} FOR UPDATE")
-                        .FirstOrDefaultAsync(innerCt)
+                        .SingleOrDefaultAsync(innerCt)
                     : await db.DiscountCodes
                         .FirstOrDefaultAsync(d => d.Id == discountCodeId && d.TenantId == tenantId, innerCt);
 

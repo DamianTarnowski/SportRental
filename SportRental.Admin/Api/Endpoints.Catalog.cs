@@ -216,7 +216,7 @@ namespace SportRental.Admin.Api
                         AveragePrice = g.Average(product => (decimal?)product.DailyPrice) ?? 0m,
                         MinimumPrice = g.Min(product => (decimal?)product.DailyPrice) ?? 0m
                     })
-                    .FirstOrDefaultAsync();
+                    .SingleOrDefaultAsync();
                 var totalCount = summary?.TotalCount ?? 0;
                 var availableCount = summary?.AvailableCount ?? 0;
                 var averagePrice = summary?.AveragePrice ?? 0m;

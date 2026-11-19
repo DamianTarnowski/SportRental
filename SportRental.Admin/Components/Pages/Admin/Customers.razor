@@ -693,27 +693,48 @@ else
             return;
         }
 
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.RequireTenant(tenantId);
+        await using var Db = await DbFactory.CreateTenantDbContextAsync(tenantId);
         customers = await Db.Customers.AsNoTracking()
             .OrderByDescending(p => p.CreatedAtUtc)
             .Take(500)
             .ToListAsync();
         var visibleCustomerIds = customers.Select(customer => customer.Id).ToList();
-        var marketplaceCustomerIds = await Db.MarketplaceOrders.IgnoreQueryFilters().AsNoTracking()
+        if (visibleCustomerIds.Count == 0)
+        {
+            sharedCustomerIds = new HashSet<Guid>();
+            return;
+        }
+
+        var marketplaceTask = FetchMarketplaceCustomerIdsAsync(visibleCustomerIds);
+        var crossTenantTask = FetchCrossTenantCustomerIdsAsync(visibleCustomerIds, tenantId);
+        await Task.WhenAll(marketplaceTask, crossTenantTask);
+
+        sharedCustomerIds = marketplaceTask.Result
+            .Concat(crossTenantTask.Result)
+            .ToHashSet();
+    }
+
+    private async Task<List<Guid>> FetchMarketplaceCustomerIdsAsync(List<Guid> visibleCustomerIds)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.EnableSystemCrossTenantAccess();
+        return await db.MarketplaceOrders.IgnoreQueryFilters().AsNoTracking()
             .Where(order => visibleCustomerIds.Contains(order.CustomerId))
             .Select(order => order.CustomerId)
             .Distinct()
             .ToListAsync();
-        var crossTenantCustomerIds = await Db.Rentals.IgnoreQueryFilters().AsNoTracking()
+    }
+
+    private async Task<List<Guid>> FetchCrossTenantCustomerIdsAsync(List<Guid> visibleCustomerIds, Guid tenantId)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.EnableSystemCrossTenantAccess();
+        return await db.Rentals.IgnoreQueryFilters().AsNoTracking()
             .Where(rental => visibleCustomerIds.Contains(rental.CustomerId) &&
                              rental.TenantId != tenantId)
             .Select(rental => rental.CustomerId)
             .Distinct()
             .ToListAsync();
-        sharedCustomerIds = marketplaceCustomerIds
-            .Concat(crossTenantCustomerIds)
-            .ToHashSet();
     }
 
     private string? NormalizePhone(string? phoneNumber)

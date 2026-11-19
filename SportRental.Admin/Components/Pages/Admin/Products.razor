@@ -1022,12 +1022,17 @@ else
         return query;
     }
 
+    [PersistentState(AllowUpdates = false)]
+    public AdminProductsInitialSnapshot? InitialState { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
-        await ReloadProductsAsync();
+        await LoadProductsInternalAsync(allowPersistedState: true);
     }
 
-    private async Task ReloadProductsAsync()
+    private Task ReloadProductsAsync() => LoadProductsInternalAsync(allowPersistedState: false);
+
+    private async Task LoadProductsInternalAsync(bool allowPersistedState)
     {
         var tenantId = await GetTenantIdAsync();
         if (tenantId == Guid.Empty)
@@ -1036,34 +1041,65 @@ else
             currentlyRentedProductIds = new HashSet<Guid>();
             return;
         }
-        
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.RequireTenant(tenantId);
-        products = await Db.Products.AsNoTracking().OrderByDescending(p => p.CreatedAtUtc).Take(500).ToListAsync();
-        await LoadCurrentlyRentedProducts();
-    }
 
-    private async Task LoadCurrentlyRentedProducts()
-    {
-        var tenantId = CurrentTenantId();
-        if (tenantId == Guid.Empty)
+        if (allowPersistedState &&
+            InitialState is { } snapshot &&
+            snapshot.TenantId == tenantId)
         {
-            currentlyRentedProductIds = new HashSet<Guid>();
+            InitialState = null;
+            products = snapshot.Products ?? new List<Product>();
+            currentlyRentedProductIds = snapshot.CurrentlyRentedProductIds is not null
+                ? new HashSet<Guid>(snapshot.CurrentlyRentedProductIds)
+                : new HashSet<Guid>();
             return;
         }
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.RequireTenant(tenantId);
-        
+
+        var productsTask = FetchProductsAsync(tenantId);
+        var rentedIdsTask = FetchCurrentlyRentedProductIdsAsync(tenantId);
+        await Task.WhenAll(productsTask, rentedIdsTask);
+
+        products = productsTask.Result;
+        currentlyRentedProductIds = rentedIdsTask.Result;
+
+        // .NET 11 prerender -> InteractiveServer: zapisz lekki snapshot dla typowych katalogów (<= 100 produktów),
+        // unikając nadmiernego rozrostu HTML przy bardzo dużych flotach.
+        if (allowPersistedState && products.Count <= 100)
+        {
+            InitialState = new AdminProductsInitialSnapshot
+            {
+                TenantId = tenantId,
+                Products = products,
+                CurrentlyRentedProductIds = currentlyRentedProductIds.ToList()
+            };
+        }
+    }
+
+    private async Task<List<Product>> FetchProductsAsync(Guid tenantId)
+    {
+        await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
+        return await db.Products.AsNoTracking().OrderByDescending(p => p.CreatedAtUtc).Take(500).ToListAsync();
+    }
+
+    private async Task<HashSet<Guid>> FetchCurrentlyRentedProductIdsAsync(Guid tenantId)
+    {
+        await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
         var now = DateTime.UtcNow;
-        currentlyRentedProductIds = await Db.RentalItems
-            .Where(ri => Db.Rentals.Any(r => r.Id == ri.RentalId 
-                && r.StartDateUtc <= now 
-                && r.EndDateUtc >= now 
-                && r.Status != RentalStatus.Cancelled 
+        return await db.RentalItems.AsNoTracking()
+            .Where(ri => db.Rentals.Any(r => r.Id == ri.RentalId
+                && r.StartDateUtc <= now
+                && r.EndDateUtc >= now
+                && r.Status != RentalStatus.Cancelled
                 && r.Status != RentalStatus.Completed))
             .Select(ri => ri.ProductId)
             .Distinct()
             .ToHashSetAsync();
+    }
+
+    public sealed class AdminProductsInitialSnapshot
+    {
+        public Guid TenantId { get; set; }
+        public List<Product> Products { get; set; } = new();
+        public List<Guid> CurrentlyRentedProductIds { get; set; } = new();
     }
 
     private bool IsCurrentlyRented(Guid productId) => currentlyRentedProductIds.Contains(productId);

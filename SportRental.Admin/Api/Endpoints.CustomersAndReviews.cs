@@ -564,7 +564,7 @@ namespace SportRental.Admin.Api
                         AvgP = g.Average(r => (double)r.PriceScore),
                         AvgS = g.Average(r => (double)r.ServiceScore)
                     })
-                    .FirstOrDefaultAsync(ct);
+                    .SingleOrDefaultAsync(ct);
 
                 if (agg is null || agg.Count == 0)
                 {
@@ -688,7 +688,7 @@ namespace SportRental.Admin.Api
                         AvgP = g.Average(r => (double)r.PriceScore),
                         AvgS = g.Average(r => (double)r.ServiceScore)
                     })
-                    .FirstOrDefaultAsync(ct);
+                    .SingleOrDefaultAsync(ct);
 
                 if (agg is null || agg.Count == 0)
                 {

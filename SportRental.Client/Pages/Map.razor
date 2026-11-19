@@ -249,6 +249,9 @@
         }
     }
 
+    [PersistentState(AllowUpdates = false)]
+    public List<TenantLocationDto>? InitialLocations { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         await LoadLocations();
@@ -265,6 +268,15 @@
 
     private async Task LoadLocations()
     {
+        if (InitialLocations is { } persistedLocations)
+        {
+            InitialLocations = null;
+            allLocations = persistedLocations;
+            filteredLocations = allLocations.ToList();
+            isLoading = false;
+            return;
+        }
+
         try
         {
             var response = await ApiService.GetTenantLocationsAsync();
@@ -278,6 +290,7 @@
                                        location.Lon != 0)
                     .ToList();
                 filteredLocations = allLocations.ToList();
+                InitialLocations = allLocations.ToList();
             }
         }
         catch (Exception ex)

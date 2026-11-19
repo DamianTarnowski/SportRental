@@ -134,7 +134,7 @@ public sealed class VoucherService : IVoucherService
                 var voucher = isPostgres
                     ? await db.Vouchers
                         .FromSqlInterpolated($"SELECT * FROM \"Vouchers\" WHERE \"Id\" = {voucherId} AND \"TenantId\" = {tenantId} FOR UPDATE")
-                        .FirstOrDefaultAsync(innerCt)
+                        .SingleOrDefaultAsync(innerCt)
                     : await db.Vouchers
                         .FirstOrDefaultAsync(v => v.Id == voucherId && v.TenantId == tenantId, innerCt);
 
