@@ -400,7 +400,7 @@ public sealed class InvoiceService : IInvoiceService
                         var sellerAddrText = hasFrozenSeller ? inv.SellerAddress : company?.Address;
                         var sellerPostalText = hasFrozenSeller ? inv.SellerPostalCode : company?.PostalCode;
                         var sellerCityText = hasFrozenSeller ? inv.SellerCity : company?.City;
-                        var sellerNipText = hasFrozenSeller && !string.IsNullOrWhiteSpace(inv.SellerNip) ? inv.SellerNip : company?.NIP;
+                        var sellerNipText = hasFrozenSeller ? inv.SellerNip : company?.NIP;
                         var sellerEmailText = hasFrozenSeller ? inv.SellerEmail : company?.Email;
                         var sellerPhoneText = hasFrozenSeller ? inv.SellerPhoneNumber : company?.PhoneNumber;
 

@@ -29,7 +29,8 @@ public enum KsefSubmissionStatus
     Pending = 1,
     Accepted = 2,
     Rejected = 3,
-    Error = 4
+    Error = 4,
+    Submitting = 5
 }
 
 /// <summary>

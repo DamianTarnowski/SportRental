@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
@@ -52,7 +53,8 @@ public sealed record KsefInvoiceStatusResult(
     IReadOnlyList<string> Details,
     string? KsefNumber,
     DateTimeOffset? AcquisitionDateUtc,
-    string? UpoDownloadUrl);
+    string? UpoDownloadUrl,
+    IReadOnlyDictionary<string, string>? Extensions = null);
 
 public interface IKsefV2ApiClient
 {
@@ -70,12 +72,14 @@ public interface IKsefV2ApiClient
         KsefEnvironment environment,
         string sellerNip,
         string ksefToken,
+        bool bypassCache = false,
         CancellationToken ct = default);
 
     Task<KsefOnlineSubmitResult> SubmitInvoiceOnlineAsync(
         KsefEnvironment environment,
         string accessToken,
         byte[] fa3XmlBytes,
+        Func<string, Task>? onSessionOpened = null,
         CancellationToken ct = default);
 
     Task<KsefInvoiceStatusResult> GetInvoiceStatusAsync(
@@ -90,6 +94,13 @@ public interface IKsefV2ApiClient
         string accessToken,
         string sessionReferenceNumber,
         string invoiceReferenceNumber,
+        CancellationToken ct = default);
+
+    Task<byte[]> DownloadInvoiceUpoByKsefNumberAsync(
+        KsefEnvironment environment,
+        string accessToken,
+        string sessionReferenceNumber,
+        string ksefNumber,
         CancellationToken ct = default);
 }
 
@@ -122,6 +133,7 @@ public sealed class KsefV2ApiClient : IKsefV2ApiClient
     private readonly IConfiguration _configuration;
     private readonly ILogger<KsefV2ApiClient> _logger;
     private readonly ConcurrentDictionary<string, CachedCertificates> _certCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, KsefAccessTokenResult> _accessTokenCache = new(StringComparer.Ordinal);
 
     public KsefV2ApiClient(
         IHttpClientFactory httpClientFactory,
@@ -218,12 +230,21 @@ public sealed class KsefV2ApiClient : IKsefV2ApiClient
         KsefEnvironment environment,
         string sellerNip,
         string ksefToken,
+        bool bypassCache = false,
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sellerNip);
         ArgumentException.ThrowIfNullOrWhiteSpace(ksefToken);
 
         var baseUrl = ResolveBaseUrl(environment);
+        var cacheKey = ComputeAccessTokenCacheKey(baseUrl, sellerNip, ksefToken);
+        if (!bypassCache
+            && _accessTokenCache.TryGetValue(cacheKey, out var cachedToken)
+            && cachedToken.ValidUntilUtc > DateTimeOffset.UtcNow.AddSeconds(60))
+        {
+            return cachedToken;
+        }
+
         var certs = await GetPublicKeyCertificatesAsync(environment, ct);
         var tokenCertInfo = SelectActiveCertificate(certs, "KsefTokenEncryption");
 
@@ -247,6 +268,11 @@ public sealed class KsefV2ApiClient : IKsefV2ApiClient
 
         using var initReq = CreateJsonRequest(HttpMethod.Post, $"{baseUrl}/auth/ksef-token", initBody);
         using var initResp = await client.SendAsync(initReq, ct);
+        if (initResp.StatusCode == HttpStatusCode.BadRequest)
+        {
+            // Rotacja certyfikatów MF może spowodować HTTP 400 na kluczu publicznym — unieważnij cache certyfikatów.
+            _certCache.TryRemove(baseUrl, out _);
+        }
         await EnsureSuccessAsync(initResp, "uwierzytelnienie tokenem KSeF (/auth/ksef-token)", ct);
 
         var initResult = await initResp.Content.ReadFromJsonAsync<AuthInitResponseWire>(JsonOptions, ct)
@@ -279,6 +305,11 @@ public sealed class KsefV2ApiClient : IKsefV2ApiClient
 
             if (code >= 400)
             {
+                if (code == 450)
+                {
+                    _certCache.TryRemove(baseUrl, out _);
+                }
+
                 var details = statusWire.Status?.Details ?? [];
                 var desc = FormatStatusMessage(statusWire.Status?.Description, details);
                 throw new KsefApiException(
@@ -312,16 +343,20 @@ public sealed class KsefV2ApiClient : IKsefV2ApiClient
             throw new KsefApiException("Bramka KSeF nie zwróciła tokenu dostępowego (accessToken).");
         }
 
-        return new KsefAccessTokenResult(
+        var tokenResult = new KsefAccessTokenResult(
             AccessToken: redeemWire.AccessToken.Token,
             ValidUntilUtc: redeemWire.AccessToken.ValidUntil,
             RefreshToken: redeemWire.RefreshToken?.Token);
+
+        _accessTokenCache[cacheKey] = tokenResult;
+        return tokenResult;
     }
 
     public async Task<KsefOnlineSubmitResult> SubmitInvoiceOnlineAsync(
         KsefEnvironment environment,
         string accessToken,
         byte[] fa3XmlBytes,
+        Func<string, Task>? onSessionOpened = null,
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(accessToken);
@@ -361,6 +396,10 @@ public sealed class KsefV2ApiClient : IKsefV2ApiClient
 
         using var openReq = CreateJsonRequest(HttpMethod.Post, $"{baseUrl}/sessions/online", openBody, accessToken);
         using var openResp = await client.SendAsync(openReq, ct);
+        if (openResp.StatusCode == HttpStatusCode.BadRequest)
+        {
+            _certCache.TryRemove(baseUrl, out _);
+        }
         await EnsureSuccessAsync(openResp, "otwarcie sesji interaktywnej KSeF (/sessions/online)", ct);
 
         var openWire = await openResp.Content.ReadFromJsonAsync<OpenOnlineSessionResponseWire>(JsonOptions, ct)
@@ -370,6 +409,11 @@ public sealed class KsefV2ApiClient : IKsefV2ApiClient
         if (string.IsNullOrWhiteSpace(sessionRef))
         {
             throw new KsefApiException("Bramka KSeF nie zwróciła numeru referencyjnego sesji online.");
+        }
+
+        if (onSessionOpened is not null)
+        {
+            await onSessionOpened(sessionRef);
         }
 
         try
@@ -452,13 +496,15 @@ public sealed class KsefV2ApiClient : IKsefV2ApiClient
             mergedDetails.AddRange(wire.Status.Details.Where(d => !string.IsNullOrWhiteSpace(d)));
         }
 
+        var extensions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (wire.Status?.Extensions is { Count: > 0 })
         {
             foreach (var (key, value) in wire.Status.Extensions)
             {
                 if (!string.IsNullOrWhiteSpace(value))
                 {
-                    mergedDetails.Add($"{key}={value}");
+                    extensions[key] = value.Trim();
+                    mergedDetails.Add($"{key}={value.Trim()}");
                 }
             }
         }
@@ -469,10 +515,11 @@ public sealed class KsefV2ApiClient : IKsefV2ApiClient
             Details: mergedDetails,
             KsefNumber: wire.KsefNumber,
             AcquisitionDateUtc: wire.AcquisitionDate,
-            UpoDownloadUrl: wire.UpoDownloadUrl);
+            UpoDownloadUrl: wire.UpoDownloadUrl,
+            Extensions: extensions);
     }
 
-    public async Task<byte[]> DownloadInvoiceUpoAsync(
+    public Task<byte[]> DownloadInvoiceUpoAsync(
         KsefEnvironment environment,
         string accessToken,
         string sessionReferenceNumber,
@@ -480,11 +527,26 @@ public sealed class KsefV2ApiClient : IKsefV2ApiClient
         CancellationToken ct = default)
     {
         var baseUrl = ResolveBaseUrl(environment);
+        var url = $"{baseUrl}/sessions/{Uri.EscapeDataString(sessionReferenceNumber)}/invoices/{Uri.EscapeDataString(invoiceReferenceNumber)}/upo";
+        return DownloadUpoFromUrlAsync(url, accessToken, ct);
+    }
+
+    public Task<byte[]> DownloadInvoiceUpoByKsefNumberAsync(
+        KsefEnvironment environment,
+        string accessToken,
+        string sessionReferenceNumber,
+        string ksefNumber,
+        CancellationToken ct = default)
+    {
+        var baseUrl = ResolveBaseUrl(environment);
+        var url = $"{baseUrl}/sessions/{Uri.EscapeDataString(sessionReferenceNumber)}/invoices/ksef/{Uri.EscapeDataString(ksefNumber)}/upo";
+        return DownloadUpoFromUrlAsync(url, accessToken, ct);
+    }
+
+    private async Task<byte[]> DownloadUpoFromUrlAsync(string url, string accessToken, CancellationToken ct)
+    {
         using var client = CreateClient();
-        using var req = CreateRequest(
-            HttpMethod.Get,
-            $"{baseUrl}/sessions/{Uri.EscapeDataString(sessionReferenceNumber)}/invoices/{Uri.EscapeDataString(invoiceReferenceNumber)}/upo",
-            accessToken);
+        using var req = CreateRequest(HttpMethod.Get, url, accessToken);
         req.Headers.Accept.Clear();
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/xml"));
 
@@ -519,7 +581,18 @@ public sealed class KsefV2ApiClient : IKsefV2ApiClient
             .OrderByDescending(c => c.ValidTo)
             .FirstOrDefault();
 
-        return active ?? matching.OrderByDescending(c => c.ValidTo).First();
+        if (active is null)
+        {
+            throw new KsefApiException($"Wszystkie certyfikaty publiczne KSeF dla przeznaczenia '{usage}' wygasły lub nie są jeszcze aktywne.");
+        }
+
+        return active;
+    }
+
+    private static string ComputeAccessTokenCacheKey(string baseUrl, string sellerNip, string ksefToken)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{baseUrl}|{sellerNip}|{ksefToken.Trim()}"));
+        return Convert.ToHexString(hash);
     }
 
     private HttpClient CreateClient() => _httpClientFactory.CreateClient(HttpClientName);
@@ -549,6 +622,18 @@ public sealed class KsefV2ApiClient : IKsefV2ApiClient
         if (resp.IsSuccessStatusCode)
         {
             return;
+        }
+
+        if (resp.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            var retryAfterText = resp.Headers.RetryAfter?.Delta is { } delta
+                ? $" Ponów za {Math.Ceiling(delta.TotalSeconds)} s."
+                : resp.Headers.RetryAfter?.Date is { } date
+                    ? $" Ponów po {date:HH:mm:ss} UTC."
+                    : " Spróbuj ponownie za chwilę.";
+            throw new KsefApiException(
+                $"Bramka KSeF ograniczyła liczbę zapytań (HTTP 429) podczas '{operation}'.{retryAfterText}",
+                resp.StatusCode);
         }
 
         var rawBody = await resp.Content.ReadAsStringAsync(ct);
