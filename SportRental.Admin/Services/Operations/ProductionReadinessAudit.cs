@@ -33,6 +33,15 @@ public static class ProductionReadinessAudit
         var isProduction = environment.IsProduction();
         var findings = new List<ProductionReadinessFinding>();
 
+        // 0. Azure Key Vault (informacyjnie, jeśli nie ustawiono URL w Production)
+        if (string.IsNullOrWhiteSpace(configuration["KeyVault:Url"]))
+        {
+            findings.Add(new ProductionReadinessFinding(
+                "keyvault.url.missing",
+                "Info",
+                "KeyVault:Url nie jest ustawione — sekrety pochodzą wyłącznie ze zmiennych środowiskowych / App Settings zamiast Azure Key Vault."));
+        }
+
         // 1. Dokumenty prawne i dane Operatora (/terms, /privacy)
         var legalInfo = Endpoints.BuildLegalInfo(configuration);
         if (!legalInfo.IsOperatorDataComplete)
@@ -110,9 +119,14 @@ public static class ProductionReadinessAudit
             CheckStripeRedirectHost(configuration["Stripe:CancelUrl"], "Stripe:CancelUrl", expectedHost, findings);
         }
 
-        // 4. Poczta transakcyjna SMTP i SMS
-        var smtpEnabled = (configuration.GetValue<bool?>("Email:Smtp:Enabled") ?? false)
-            && !string.IsNullOrWhiteSpace(configuration["Email:Smtp:Host"]);
+        // 4. Poczta transakcyjna SMTP (zgodnie z SmtpEmailSender.cs)
+        var smtpEnabledFlag = configuration.GetValue<bool?>("Email:Smtp:Enabled") ?? false;
+        var smtpHost = configuration["Email:Smtp:Host"]?.Trim();
+        var smtpSender = configuration["Email:Smtp:SenderEmail"]?.Trim();
+        var smtpUsername = configuration["Email:Smtp:Username"]?.Trim();
+        var smtpPassword = configuration["Email:Smtp:Password"];
+        var smtpEnabled = smtpEnabledFlag && !string.IsNullOrWhiteSpace(smtpHost);
+
         if (!smtpEnabled)
         {
             findings.Add(new ProductionReadinessFinding(
@@ -120,31 +134,33 @@ public static class ProductionReadinessAudit
                 "Warning",
                 "Email:Smtp:Enabled nie jest aktywne lub brak Email:Smtp:Host — maile transakcyjne (potwierdzenia kont, umowy, przypomnienia) trafiają do NoOpEmailSender."));
         }
-
-        var smsProvider = configuration["Sms:Provider"]?.Trim();
-        if (string.IsNullOrWhiteSpace(smsProvider))
+        else
         {
-            smsProvider = "SmsApi";
+            var isLocalSender = string.IsNullOrWhiteSpace(smtpSender)
+                || !smtpSender.Contains('@')
+                || smtpSender.EndsWith("@localhost", StringComparison.OrdinalIgnoreCase);
+            var hasBrokenCredentials = !string.IsNullOrWhiteSpace(smtpUsername) && string.IsNullOrWhiteSpace(smtpPassword);
+
+            if (isLocalSender || hasBrokenCredentials)
+            {
+                findings.Add(new ProductionReadinessFinding(
+                    "email.smtp.incomplete",
+                    "Warning",
+                    "Konfiguracja SMTP jest niepełna (brak domenowego Email:Smtp:SenderEmail lub brak Email:Smtp:Password przy ustawionym Email:Smtp:Username)."));
+            }
         }
 
-        if (string.Equals(smsProvider, "Console", StringComparison.OrdinalIgnoreCase))
-        {
-            findings.Add(new ProductionReadinessFinding(
-                "sms.provider.console",
-                "Warning",
-                "Sms:Provider=Console — powiadomienia SMS nie są wysyłane do klientów."));
-        }
+        // 5. SMS (1:1 z SmsSenderRouter.cs: pusty provider spada na SerwerSms; aliasy console/consolesms)
+        var smsProvider = EvaluateSmsProvider(configuration, findings);
 
-        // 5. Zewnętrzna telemetria OTLP / Azure Monitor
-        var telemetryConfigured = !string.IsNullOrWhiteSpace(configuration["OTEL_EXPORTER_OTLP_ENDPOINT"])
-            || !string.IsNullOrWhiteSpace(configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"])
-            || !string.IsNullOrWhiteSpace(configuration["ApplicationInsights:ConnectionString"]);
+        // 6. Zewnętrzna telemetria OTLP (binaria hosta zawierają OpenTelemetry.Exporter.OpenTelemetryProtocol)
+        var telemetryConfigured = !string.IsNullOrWhiteSpace(configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
         if (!telemetryConfigured)
         {
             findings.Add(new ProductionReadinessFinding(
-                "observability.telemetry.not_configured",
+                "observability.otlp.not_configured",
                 "Info",
-                "Brak OTEL_EXPORTER_OTLP_ENDPOINT / APPLICATIONINSIGHTS_CONNECTION_STRING — telemetria i alerty 5xx działają wyłącznie lokalnie w logach App Service i tabeli błędów."));
+                "Brak OTEL_EXPORTER_OTLP_ENDPOINT — śledzenie OpenTelemetry nie jest eksportowane na zewnątrz (logi i błędy pozostają lokalnie w App Service i tabeli błędów)."));
         }
 
         var hasBlockingWarnings = findings.Any(f => string.Equals(f.Severity, "Warning", StringComparison.OrdinalIgnoreCase));
@@ -172,7 +188,7 @@ public static class ProductionReadinessAudit
         }
 
         logger.LogInformation(
-            "Production readiness audit: CommercialReady={CommercialReady}, LegalComplete={LegalComplete}, PublicBaseUrl={PublicBaseUrl}, CanonicalHost={CanonicalHost}, StripeMode={StripeMode}, SmtpEnabled={SmtpEnabled}, SmsProvider={SmsProvider}, Telemetry={Telemetry}, Findings={FindingsCount}",
+            "Production readiness audit: CommercialReady={CommercialReady}, LegalComplete={LegalComplete}, PublicBaseUrl={PublicBaseUrl}, CanonicalHost={CanonicalHost}, StripeMode={StripeMode}, SmtpEnabled={SmtpEnabled}, SmsProvider={SmsProvider}, OtlpTelemetry={Telemetry}, Findings={FindingsCount}",
             report.IsReadyForCommercialTraffic,
             report.LegalOperatorComplete,
             report.PublicBaseUrlConfigured,
@@ -193,6 +209,77 @@ public static class ProductionReadinessAudit
             {
                 logger.LogInformation("Production readiness [{Code}]: {Message}", finding.Code, finding.Message);
             }
+        }
+    }
+
+    private static string EvaluateSmsProvider(
+        IConfiguration configuration,
+        List<ProductionReadinessFinding> findings)
+    {
+        var rawProvider = configuration["Sms:Provider"]?.Trim();
+        var effectiveProvider = string.IsNullOrWhiteSpace(rawProvider) ? "SerwerSms" : rawProvider;
+
+        switch (effectiveProvider.ToLowerInvariant())
+        {
+            case "console":
+            case "consolesms":
+                findings.Add(new ProductionReadinessFinding(
+                    "sms.provider.console",
+                    "Warning",
+                    $"Sms:Provider='{effectiveProvider}' — powiadomienia SMS trafiają wyłącznie do logów i nie są wysyłane do klientów."));
+                return "Console";
+
+            case "smsapi":
+            case "smsapi.pl":
+            {
+                var isEnabled = configuration.GetValue<bool?>("smsApi:isEnabled") ?? false;
+                var hasToken = !string.IsNullOrWhiteSpace(configuration["smsApi:authToken"]);
+                if (!isEnabled || !hasToken)
+                {
+                    findings.Add(new ProductionReadinessFinding(
+                        "sms.credentials.incomplete",
+                        "Warning",
+                        "Sms:Provider=SmsApi wymaga smsApi:isEnabled=true oraz niepustego tokenu smsApi:authToken w Key Vault — inaczej SMS-y są wyciszone ([SMS-DISABLED])."));
+                }
+
+                return "SmsApi";
+            }
+
+            case "serwersms":
+            case "serwersms.pl":
+            case "serwersmsender":
+            case "serwersms-sender":
+            case "serwer":
+            {
+                var isEnabled = configuration.GetValue<bool?>("SerwerSms:IsEnabled") ?? false;
+                var testMode = configuration.GetValue<bool?>("SerwerSms:TestMode") ?? false;
+                var hasCreds = !string.IsNullOrWhiteSpace(configuration["SerwerSms:Username"])
+                    && !string.IsNullOrWhiteSpace(configuration["SerwerSms:Password"]);
+
+                if (!isEnabled || !hasCreds)
+                {
+                    findings.Add(new ProductionReadinessFinding(
+                        "sms.credentials.incomplete",
+                        "Warning",
+                        "Aktywny dostawca SerwerSms wymaga SerwerSms:IsEnabled=true oraz poświadczeń SerwerSms:Username/Password — inaczej SMS-y nie zostaną wysłane."));
+                }
+                else if (testMode)
+                {
+                    findings.Add(new ProductionReadinessFinding(
+                        "sms.test_mode",
+                        "Warning",
+                        "SerwerSms:TestMode=true — powiadomienia SMS są wyłącznie symulowane."));
+                }
+
+                return "SerwerSms";
+            }
+
+            default:
+                findings.Add(new ProductionReadinessFinding(
+                    "sms.provider.unknown",
+                    "Warning",
+                    $"Nieznany Sms:Provider='{effectiveProvider}' (router spadnie awaryjnie na SerwerSms). Ustaw jawnie 'SmsApi' lub 'SerwerSms'."));
+                return effectiveProvider;
         }
     }
 

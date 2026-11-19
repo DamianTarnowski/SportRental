@@ -554,7 +554,7 @@ builder.Services.AddSingleton<SportRentalNpgsqlDataSourceHolder>(sp =>
 });
 builder.Services.AddSingleton<SportRental.Admin.Services.Concurrency.IPostgresJobLock>(sp =>
     new SportRental.Admin.Services.Concurrency.PostgresAdvisoryJobLock(
-        sp.GetRequiredService<SportRentalNpgsqlDataSourceHolder>().DataSource,
+        sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection"),
         sp.GetRequiredService<ILogger<SportRental.Admin.Services.Concurrency.PostgresAdvisoryJobLock>>()));
 builder.Services.AddDbContextFactory<ApplicationDbContext>((sp, options) =>
 {
@@ -1333,11 +1333,12 @@ public partial class Program
         }
         catch (Exception ex)
         {
-            if (environment.IsProduction())
+            var isStrictCloudEnv = !environment.IsDevelopment() && !environment.IsEnvironment("Testing");
+            if (isStrictCloudEnv)
             {
-                logger.LogCritical(ex, "Azure Key Vault load failed in Production — aborting startup (fail-closed).");
+                logger.LogCritical(ex, "Azure Key Vault load failed in {Environment} — aborting startup (fail-closed).", environment.EnvironmentName);
                 throw new InvalidOperationException(
-                    $"Failed to load secrets from configured Azure Key Vault in Production: {ex.Message}",
+                    $"Failed to load secrets from configured Azure Key Vault in {environment.EnvironmentName}: {ex.Message}",
                     ex);
             }
 
@@ -1351,6 +1352,7 @@ public partial class Program
         IConfiguration configuration,
         IHostEnvironment environment)
     {
+        var isStrictCloudEnv = !environment.IsDevelopment() && !environment.IsEnvironment("Testing");
         var keysPath = configuration["DataProtection:KeysDirectory"]
             ?? (environment.IsEnvironment("Testing")
                 ? Path.Combine(Path.GetTempPath(), "sportrental-dpkeys")
@@ -1362,9 +1364,9 @@ public partial class Program
         {
             Directory.CreateDirectory(keysPath);
 
-            if (environment.IsProduction())
+            if (isStrictCloudEnv)
             {
-                // Weryfikacja rzeczywistego prawa zapisu w katalogu kluczy DataProtection (fail-closed na starcie produkcji).
+                // Weryfikacja rzeczywistego prawa zapisu w katalogu kluczy DataProtection (fail-closed w Production i Staging).
                 var probeFile = Path.Combine(keysPath, $".write-probe-{Guid.NewGuid():N}.tmp");
                 File.WriteAllText(probeFile, "ok");
                 File.Delete(probeFile);
@@ -1378,10 +1380,10 @@ public partial class Program
         }
         catch (Exception ex)
         {
-            if (environment.IsProduction())
+            if (isStrictCloudEnv)
             {
                 throw new InvalidOperationException(
-                    $"Persistent DataProtection keys directory '{keysPath}' is not writable in Production. Configure a writable 'DataProtection:KeysDirectory' (e.g. '/home/data/dpkeys').",
+                    $"Persistent DataProtection keys directory '{keysPath}' is not writable in {environment.EnvironmentName}. Configure a writable 'DataProtection:KeysDirectory' (e.g. '/home/data/dpkeys').",
                     ex);
             }
 
@@ -1397,13 +1399,14 @@ public partial class Program
         IConfiguration configuration,
         IHostEnvironment environment)
     {
+        // img-src dopuszcza 'self', data:, blob: oraz zewnętrzne zasoby HTTPS (Azure Blob Storage, kafelki OSM
+        // oraz zewnętrzne adresy zdjęć katalogowych wprowadzane przez partnerów), blokując mieszany ruch HTTP.
         var imgSources = new List<string>
         {
             "'self'",
             "data:",
             "blob:",
-            "https://*.blob.core.windows.net",
-            "https://*.tile.openstreetmap.org"
+            "https:"
         };
 
         var connectSources = new List<string>

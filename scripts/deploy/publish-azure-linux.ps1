@@ -1,13 +1,16 @@
-﻿<#
+﻿#Requires -Version 7.0
+<#
 .SYNOPSIS
 Buduje i pakuje bezpieczny artefakt wdrożeniowy SportRental (RentSpot) pod Azure App Service (Linux).
 
 .DESCRIPTION
 Skrypt pilnuje dyscypliny wydaniowej przed publikacją na produkcję:
+- wymaga PowerShell 7+ (aby Compress-Archive zapisywał separatory '/' wymagane przez Linux App Service),
 - odmawia publikacji z brudnego drzewa roboczego Git (chyba że podano -AllowDirty),
 - domyślnie wymaga gałęzi 'main' (chyba że podano -AllowFeatureBranch),
 - wykonuje czyste 'dotnet publish' z flagą '--runtime linux-x64' oraz walidacją artefaktów w SportRental.Admin.csproj,
-- tworzy archiwum zip gotowe pod 'az webapp deploy'.
+- przy fladze -SelfContained uruchamiaj na App Service Linux poleceniem startowym 'dotnet SportRental.dll'
+  lub upewnij się, że binarka ./SportRental ma bit wykonywalności (zalecane uruchamianie publikacji na serwerze buildowym Linux).
 #>
 [CmdletBinding()]
 param(
@@ -25,19 +28,25 @@ Push-Location $repoRoot
 
 try {
     $branch = (git rev-parse --abbrev-ref HEAD).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "Nie udało się odczytać bieżącej gałęzi Git (exit $LASTEXITCODE)." }
+
     if (-not $AllowFeatureBranch -and $branch -ne "main") {
         throw "Publikacja produkcyjna wymaga gałęzi 'main' (bieżąca gałąź: '$branch'). Użyj -AllowFeatureBranch tylko do testowej paczki."
     }
 
     $dirty = git status --porcelain
+    if ($LASTEXITCODE -ne 0) { throw "Nie udało się sprawdzić statusu Git (exit $LASTEXITCODE)." }
     if (-not $AllowDirty -and -not [string]::IsNullOrWhiteSpace(($dirty -join ""))) {
         throw "Drzewo robocze Git zawiera niecommitowane zmiany. Zacommituj zmiany i przejdź bramkę Kombajn przed publikacją."
     }
 
     $commit = (git rev-parse --short HEAD).Trim()
-    $linuxDir = Join-Path $repoRoot (Join-Path $OutputRoot "linux")
-    $zipPath = Join-Path $repoRoot (Join-Path $OutputRoot "sportrental-linux-x64-$commit.zip")
-    $latestZipPath = Join-Path $repoRoot (Join-Path $OutputRoot "app.zip")
+    if ($LASTEXITCODE -ne 0) { throw "Nie udało się odczytać skrótu commitu HEAD (exit $LASTEXITCODE)." }
+
+    $resolvedOut = if ([System.IO.Path]::IsPathRooted($OutputRoot)) { $OutputRoot } else { Join-Path $repoRoot $OutputRoot }
+    $linuxDir = Join-Path $resolvedOut "linux"
+    $zipPath = Join-Path $resolvedOut "sportrental-linux-x64-$commit.zip"
+    $latestZipPath = Join-Path $resolvedOut "app.zip"
 
     if (Test-Path $linuxDir) { Remove-Item $linuxDir -Recurse -Force }
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
@@ -66,7 +75,7 @@ try {
     Write-Host ""
     Write-Host "Następny krok (uzupełnij nazwy zasobów):" -ForegroundColor Yellow
     Write-Host "  az webapp deploy --resource-group <RESOURCE_GROUP> --name <APP_SERVICE_NAME> --src-path `"$zipPath`" --type zip --clean true"
-    Write-Host "  pwsh scripts/deploy/verify-production.ps1 -BaseUrl https://<TWOJA_DOMENA>"
+    Write-Host "  pwsh scripts/deploy/verify-production.ps1 -BaseUrl https://<TWOJA_DOMENA> -RequireCommercialReady"
 }
 finally {
     Pop-Location

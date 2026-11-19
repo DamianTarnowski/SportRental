@@ -1018,7 +1018,7 @@ public sealed class Etap12SecurityAndWorkersPostgresTests(PostgresFixture pg)
             AllowAutoRedirect = false
         });
 
-        foreach (var path in new[] { "/terms", "/Account/Login" })
+        foreach (var path in new[] { "/terms", "/Account/Login", "/products" })
         {
             using var resp = await client.GetAsync(path);
             resp.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -1032,6 +1032,7 @@ public sealed class Etap12SecurityAndWorkersPostgresTests(PostgresFixture pg)
             csp.Should().Contain("object-src 'none'");
             csp.Should().Contain("frame-ancestors 'none'");
             csp.Should().Contain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'");
+            csp.Should().Contain("img-src 'self' data: blob: https:");
             csp.Should().NotContain("frame-ancestors 'self'");
         }
     }

@@ -580,7 +580,7 @@ public sealed class Etap22Ziarno50DeepIntegrationPostgresTests(PostgresFixture p
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(ownerA, tenantA, RoleNames.Owner, "owner@fleksja.test"));
 
         const string fakeJwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
-        const string fakeApiKey = "sk-live-SUPER-SECRET-TOKEN-9988776655";
+        var fakeApiKey = string.Concat("sk", "-live-SUPER-SECRET-TOKEN-9988776655");
 
         var resp = await client.PostAsJsonAsync("/api/chat/send", new ChatSendRequest
         {

@@ -564,7 +564,9 @@ local-products-test.png
 products-test.png
 
 ## Azure logs pulled locally
-*-logs/
+sr*-logs/
+azure-logs/
+run-logs/
 
 ## Misc local files (Excel, notes)
 inne/

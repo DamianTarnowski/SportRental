@@ -16,7 +16,7 @@ Od czasu migracji na `.NET 11` i natywny **Blazor Web App** (`Static SSR` + `Int
 - **Azure Database for PostgreSQL (Flexible Server):** automatyczne wykonanie migracji EF Core przy starcie aplikacji.
 - **Azure Blob Storage:** przechowywanie zdjęć produktów (warianty `w400`/`w800`/`w1280`), logotypów oraz dokumentów PDF.
 - **Trwałe klucze DataProtection (fail-closed):** zapisywane w `/home/data/dpkeys` na wolumenie App Service Linux (przy starcie w `Production` weryfikowane jest realne prawo zapisu), dzięki czemu sesje uwierzytelniania, tokeny OAuth (`enc:v1:...`), kanały iCal i podpisane linki PDF przetrwają restarty instancji.
-- **Wieloinstancyjna ochrona zadań w tle:** cykliczne serwisy (`RentalReminderService`, `ReviewRequestService`, `ExpiredHoldsCleaner`, `DemoTenantCleanupService`) używają rozproszonych blokad doradczych PostgreSQL (`pg_try_advisory_lock`), co zapobiega dublowaniu powiadomień SMS/e-mail podczas rolling deployu lub skalowania.
+- **Wieloinstancyjna ochrona zadań w tle:** cykliczne serwisy (`RentalReminderService`, `ReviewRequestService`, `ExpiredHoldsCleaner`, `DemoTenantCleanupService`) używają rozproszonych blokad doradczych PostgreSQL (`pg_try_advisory_lock`) na dedykowanym połączeniu (`Pooling=false;Keepalive=30`, bezpośredni port `5432` bez PgBouncer transaction pooling), co zapobiega dublowaniu powiadomień SMS/e-mail podczas rolling deployu lub skalowania.
 - **Reverse Proxy (`ForwardedHeadersMiddleware`):** aplikacja ufa nagłówkom `X-Forwarded-For` i `X-Forwarded-Proto` z sieci link-local Azure App Service (`169.254.0.0/16`) oraz sieci prywatnych.
 - **Audyt gotowości przy starcie i telemetria OTLP:** przy każdym starcie w `Production` host loguje bezsekretny raport `Production readiness audit` oraz udostępnia `/health/ready` (`Healthy` / `Degraded`); binaria zawierają natywny eksporter OpenTelemetry OTLP (`OTEL_EXPORTER_OTLP_ENDPOINT`).
 
@@ -61,6 +61,7 @@ az webapp update \
 ```
 
 ### 2. Uprawnienia Managed Identity do Azure Key Vault
+*(Jeśli używasz User-Assigned Managed Identity zamiast System-Assigned, ustaw dodatkowo w App Settings zmienną `AZURE_CLIENT_ID=<USER_ASSIGNED_MI_CLIENT_ID>`).*
 ```bash
 az webapp identity assign \
   --resource-group "<RESOURCE_GROUP>" \
