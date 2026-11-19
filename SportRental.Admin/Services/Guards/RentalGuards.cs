@@ -4,8 +4,8 @@ using SportRental.Infrastructure.Domain;
 
 namespace SportRental.Admin.Services.Guards;
 
-/// Centralne reguły biznesowe pilnujące właściciela przed pomyłkami (Maciej Blokady).
-/// Używane zarówno przed save'em rental (conflict guard) jak i przed wydaniem.
+/// Centralne reguły biznesowe pilnujące spójności wydań, płatności i dostępności sprzętu.
+/// Używane zarówno przed zapisem wynajmu (conflict guard), w KPI finansowych, jak i przed wydaniem.
 public static class RentalGuards
 {
     /// Zwraca powód blokady wydania lub null gdy można wydać sprzęt.
@@ -95,6 +95,73 @@ public static class RentalGuards
         !string.Equals(rental.PaymentStatus?.Trim(), "DepositRefunded", StringComparison.OrdinalIgnoreCase) &&
         (rental.DepositPaidAtUtc.HasValue ||
          string.Equals(rental.PaymentStatus?.Trim(), "DepositPaid", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Wylicza kwotę faktycznie pobraną w zadanym oknie UTC [fromUtc, toUtc), rozbijając zaliczkę
+    /// (<paramref name="depositPaidAtUtc"/>) od dopłaty końcowej (<paramref name="paidAtUtc"/>)
+    /// z wykluczeniem anulowanych/szkicowych rezerwacji oraz nadpłat powyżej TotalAmount.
+    /// Wspólne źródło prawdy dla Dashboardu i widoku /admin/payments.
+    /// </summary>
+    public static decimal GetCollectedInUtcWindow(Rental rental, DateTime fromUtc, DateTime toUtc) =>
+        GetCollectedInUtcWindow(
+            rental.Status,
+            GetPaidAmount(rental),
+            rental.DepositAmount,
+            rental.DepositPaidAtUtc,
+            rental.PaidAtUtc,
+            fromUtc,
+            toUtc);
+
+    public static decimal GetCollectedInUtcWindow(
+        RentalStatus status,
+        decimal effectivePaidAmount,
+        decimal depositAmount,
+        DateTime? depositPaidAtUtc,
+        DateTime? paidAtUtc,
+        DateTime fromUtc,
+        DateTime toUtc)
+    {
+        if (status is RentalStatus.Cancelled or RentalStatus.Draft || effectivePaidAmount <= 0m)
+            return 0m;
+
+        if (!depositPaidAtUtc.HasValue)
+            return IsInUtcWindow(paidAtUtc, fromUtc, toUtc) ? effectivePaidAmount : 0m;
+
+        var depositPart = Math.Min(effectivePaidAmount, Math.Max(0m, depositAmount));
+        var balancePart = Math.Max(0m, effectivePaidAmount - depositPart);
+
+        var total = depositPart > 0m && IsInUtcWindow(depositPaidAtUtc, fromUtc, toUtc) ? depositPart : 0m;
+        if (balancePart > 0m && IsInUtcWindow(paidAtUtc, fromUtc, toUtc))
+            total += balancePart;
+
+        return total;
+    }
+
+    public static int GetReceiptCountInUtcWindow(
+        RentalStatus status,
+        decimal effectivePaidAmount,
+        decimal depositAmount,
+        DateTime? depositPaidAtUtc,
+        DateTime? paidAtUtc,
+        DateTime fromUtc,
+        DateTime toUtc)
+    {
+        if (status is RentalStatus.Cancelled or RentalStatus.Draft || effectivePaidAmount <= 0m)
+            return 0;
+
+        if (!depositPaidAtUtc.HasValue)
+            return IsInUtcWindow(paidAtUtc, fromUtc, toUtc) ? 1 : 0;
+
+        var depositPart = Math.Min(effectivePaidAmount, Math.Max(0m, depositAmount));
+        var count = depositPart > 0m && IsInUtcWindow(depositPaidAtUtc, fromUtc, toUtc) ? 1 : 0;
+        if (effectivePaidAmount > depositPart && IsInUtcWindow(paidAtUtc, fromUtc, toUtc))
+            count++;
+
+        return count;
+    }
+
+    private static bool IsInUtcWindow(DateTime? timestampUtc, DateTime fromUtc, DateTime toUtc) =>
+        timestampUtc.HasValue && timestampUtc.Value >= fromUtc && timestampUtc.Value < toUtc;
 
     /// Sprawdza ilościową dostępność produktu w zadanym terminie.
     /// Zwraca null, gdy żądana ilość mieści się w stanie po odjęciu rezerwacji,

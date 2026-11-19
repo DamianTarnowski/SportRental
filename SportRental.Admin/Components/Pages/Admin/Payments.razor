@@ -288,6 +288,13 @@
         RentalStatus Status, bool IsFullyPaid, bool HasPayment, bool HasDeposit, bool IsOverdue, string? Method,
         string StatusText, Color StatusColor, Guid? InvoiceId, string? InvoiceNumber);
 
+    private decimal _dueTodayAmount;
+    private int _dueTodayCount;
+    private decimal _overdueAmount;
+    private decimal _paidTodayAmount;
+    private int _paidTodayCount;
+    private decimal _monthRevenueAmount;
+
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
@@ -331,17 +338,54 @@
         else
         {
             _rows = new();
+            _dueTodayAmount = 0m;
+            _dueTodayCount = 0;
+            _overdueAmount = 0m;
+            _paidTodayAmount = 0m;
+            _paidTodayCount = 0;
+            _monthRevenueAmount = 0m;
             _loading = false;
             return;
         }
 
         var nowUtc = DateTime.UtcNow;
+        var todayLocal = PolishTimeZone.Today;
+        var todayStartUtc = PolishTimeZone.ToUtc(todayLocal);
+        var tomorrowStartUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(1));
+        var monthStartLocal = new DateTime(todayLocal.Year, todayLocal.Month, 1);
+        var monthStartUtc = PolishTimeZone.ToUtc(monthStartLocal);
+        var nextMonthStartUtc = PolishTimeZone.ToUtc(monthStartLocal.AddMonths(1));
+
         var rentals = await db.Rentals
             .Include(r => r.Customer)
             .AsNoTracking()
             .OrderByDescending(r => r.CreatedAtUtc)
             .Take(500)
             .ToListAsync();
+
+        // Dla dużych wypożyczalni (>= 500 rekordów) karty KPI liczymy po pełnym zbiorze skalarów bez obcięcia Take(500),
+        // zachowując 100% zgodności z DashboardMetricsService.
+        IReadOnlyList<Rental> kpiSource = rentals.Count < 500
+            ? rentals
+            : await db.Rentals
+                .AsNoTracking()
+                .Where(r => r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Draft)
+                .Select(r => new Rental
+                {
+                    Status = r.Status,
+                    PaymentStatus = r.PaymentStatus,
+                    TotalAmount = r.TotalAmount,
+                    DepositAmount = r.DepositAmount,
+                    PaidAmount = r.PaidAmount,
+                    StartDateUtc = r.StartDateUtc,
+                    DepositPaidAtUtc = r.DepositPaidAtUtc,
+                    PaidAtUtc = r.PaidAtUtc,
+                    ReturnDepositRefund = r.ReturnDepositRefund,
+                    DamageCharge = r.DamageCharge
+                })
+                .ToListAsync();
+
+        ComputeSummaryKpis(kpiSource, nowUtc, todayStartUtc, tomorrowStartUtc, monthStartUtc, nextMonthStartUtc);
 
         var rentalIds = rentals.Select(r => r.Id).ToList();
         var invoicesByRental = rentalIds.Count == 0
@@ -362,7 +406,7 @@
             var hasPayment = paidAmount > 0m;
             var hasDeposit = RentalGuards.IsDepositCollected(r);
             var overdue = !fullyPaid && r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Completed
-                          && r.StartDateUtc < nowUtc;
+                          && r.Status != RentalStatus.Draft && r.StartDateUtc < nowUtc;
             var (txt, col) = (fullyPaid, hasPayment, hasDeposit, r.Status, overdue) switch
             {
                 (_, _, _, RentalStatus.Cancelled, _) => ("Anulowane", Color.Default),
@@ -460,93 +504,66 @@
     }
 
     private int AllCount => _rows.Count;
-    private int PendingCount => _rows.Count(r => !r.IsFullyPaid && !r.IsOverdue && r.Status != RentalStatus.Cancelled);
+    private int PendingCount => _rows.Count(r => !r.IsFullyPaid && !r.IsOverdue && r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Draft);
     private int OverdueCount => _rows.Count(r => r.IsOverdue);
     private int PaidCount => _rows.Count(r => r.IsFullyPaid);
     private int CancelledCount => _rows.Count(r => r.Status == RentalStatus.Cancelled);
 
-    private decimal DueTodayAmount
+    private decimal DueTodayAmount => _dueTodayAmount;
+    private int DueTodayCount => _dueTodayCount;
+    private decimal OverdueAmount => _overdueAmount;
+    private decimal PaidTodayAmount => _paidTodayAmount;
+    private int PaidTodayCount => _paidTodayCount;
+    private decimal MonthRevenueAmount => _monthRevenueAmount;
+
+    private void ComputeSummaryKpis(
+        IReadOnlyList<Rental> source,
+        DateTime nowUtc,
+        DateTime todayStartUtc,
+        DateTime tomorrowStartUtc,
+        DateTime monthStartUtc,
+        DateTime nextMonthStartUtc)
     {
-        get
+        decimal dueToday = 0m, overdue = 0m, paidToday = 0m, monthRevenue = 0m;
+        int dueTodayCount = 0, paidTodayCount = 0;
+
+        foreach (var r in source)
         {
-            var today = PolishTimeZone.Today;
-            return _rows
-                .Where(r => !r.IsFullyPaid && r.Status != RentalStatus.Cancelled && r.DueDate.Date == today)
-                .Sum(r => r.OutstandingAmount);
+            if (r.Status is RentalStatus.Cancelled or RentalStatus.Draft)
+                continue;
+
+            var effectivePaid = RentalGuards.GetPaidAmount(r);
+            var fullyPaid = RentalGuards.IsRentalPaid(r);
+            var outstanding = RentalGuards.GetOutstandingAmount(r);
+
+            if (!fullyPaid)
+            {
+                if (r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc)
+                {
+                    dueToday += outstanding;
+                    dueTodayCount++;
+                }
+
+                if (r.Status != RentalStatus.Completed && r.StartDateUtc < nowUtc)
+                {
+                    overdue += outstanding;
+                }
+            }
+
+            paidToday += RentalGuards.GetCollectedInUtcWindow(
+                r.Status, effectivePaid, r.DepositAmount, r.DepositPaidAtUtc, r.PaidAtUtc, todayStartUtc, tomorrowStartUtc);
+            paidTodayCount += RentalGuards.GetReceiptCountInUtcWindow(
+                r.Status, effectivePaid, r.DepositAmount, r.DepositPaidAtUtc, r.PaidAtUtc, todayStartUtc, tomorrowStartUtc);
+            monthRevenue += RentalGuards.GetCollectedInUtcWindow(
+                r.Status, effectivePaid, r.DepositAmount, r.DepositPaidAtUtc, r.PaidAtUtc, monthStartUtc, nextMonthStartUtc);
         }
-    }
 
-    private int DueTodayCount
-    {
-        get
-        {
-            var today = PolishTimeZone.Today;
-            return _rows.Count(r => !r.IsFullyPaid && r.Status != RentalStatus.Cancelled && r.DueDate.Date == today);
-        }
-    }
-
-    private decimal OverdueAmount => _rows.Where(r => r.IsOverdue).Sum(r => r.OutstandingAmount);
-
-    private decimal PaidTodayAmount
-    {
-        get
-        {
-            var today = PolishTimeZone.Today;
-            return _rows.Sum(r => ReceivedInRange(r, today, today.AddDays(1)));
-        }
-    }
-
-    private int PaidTodayCount
-    {
-        get
-        {
-            var today = PolishTimeZone.Today;
-            return _rows.Sum(r => ReceiptCountInRange(r, today, today.AddDays(1)));
-        }
-    }
-
-    private decimal MonthRevenueAmount
-    {
-        get
-        {
-            var today = PolishTimeZone.Today;
-            var firstOfMonth = new DateTime(today.Year, today.Month, 1);
-            return _rows.Sum(r => ReceivedInRange(r, firstOfMonth, firstOfMonth.AddMonths(1)));
-        }
-    }
-
-    private static decimal ReceivedInRange(PaymentRow row, DateTime fromLocal, DateTime toLocal)
-    {
-        if (row.PaidAmount <= 0m) return 0m;
-
-        if (!row.DepositPaidAtUtc.HasValue)
-            return IsInLocalRange(row.PaidAtUtc, fromLocal, toLocal) ? row.PaidAmount : 0m;
-
-        var depositPart = Math.Min(row.PaidAmount, Math.Max(0m, row.DepositAmount));
-        var balancePart = Math.Max(0m, row.PaidAmount - depositPart);
-        var total = IsInLocalRange(row.DepositPaidAtUtc, fromLocal, toLocal) ? depositPart : 0m;
-        if (balancePart > 0m && IsInLocalRange(row.PaidAtUtc, fromLocal, toLocal))
-            total += balancePart;
-        return total;
-    }
-
-    private static int ReceiptCountInRange(PaymentRow row, DateTime fromLocal, DateTime toLocal)
-    {
-        if (row.PaidAmount <= 0m) return 0;
-        if (!row.DepositPaidAtUtc.HasValue)
-            return IsInLocalRange(row.PaidAtUtc, fromLocal, toLocal) ? 1 : 0;
-
-        var count = IsInLocalRange(row.DepositPaidAtUtc, fromLocal, toLocal) ? 1 : 0;
-        if (row.PaidAmount > row.DepositAmount && IsInLocalRange(row.PaidAtUtc, fromLocal, toLocal))
-            count++;
-        return count;
-    }
-
-    private static bool IsInLocalRange(DateTime? utc, DateTime fromLocal, DateTime toLocal)
-    {
-        if (!utc.HasValue) return false;
-        var local = utc.Value.ToPolishTime();
-        return local >= fromLocal && local < toLocal;
+        _dueTodayAmount = dueToday;
+        _dueTodayCount = dueTodayCount;
+        _overdueAmount = overdue;
+        _paidTodayAmount = paidToday;
+        _paidTodayCount = paidTodayCount;
+        _monthRevenueAmount = monthRevenue;
     }
 
     private async Task MarkPaid(PaymentRow row)

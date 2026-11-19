@@ -15,8 +15,13 @@ Od czasu migracji na `.NET 11` i natywny **Blazor Web App** (`Static SSR` + `Int
 - **Azure Key Vault + Managed Identity:** wszystkie sekrety produkcyjne pobierane są przy starcie przez `DefaultAzureCredential` (rola RBAC `Key Vault Secrets User`).
 - **Azure Database for PostgreSQL (Flexible Server):** automatyczne wykonanie migracji EF Core przy starcie aplikacji.
 - **Azure Blob Storage:** przechowywanie zdjęć produktów (warianty `w400`/`w800`/`w1280`), logotypów oraz dokumentów PDF.
-- **Trwałe klucze DataProtection:** zapisywane w `/home/data` na wolumenie App Service Linux, dzięki czemu sesje uwierzytelniania, tokeny OAuth (`enc:v1:...`) i podpisane linki PDF przetrwają restarty instancji.
+- **Trwałe klucze DataProtection (fail-closed):** zapisywane w `/home/data/dpkeys` na wolumenie App Service Linux (przy starcie w `Production` weryfikowane jest realne prawo zapisu), dzięki czemu sesje uwierzytelniania, tokeny OAuth (`enc:v1:...`), kanały iCal i podpisane linki PDF przetrwają restarty instancji.
+- **Wieloinstancyjna ochrona zadań w tle:** cykliczne serwisy (`RentalReminderService`, `ReviewRequestService`, `ExpiredHoldsCleaner`, `DemoTenantCleanupService`) używają rozproszonych blokad doradczych PostgreSQL (`pg_try_advisory_lock`), co zapobiega dublowaniu powiadomień SMS/e-mail podczas rolling deployu lub skalowania.
 - **Reverse Proxy (`ForwardedHeadersMiddleware`):** aplikacja ufa nagłówkom `X-Forwarded-For` i `X-Forwarded-Proto` z sieci link-local Azure App Service (`169.254.0.0/16`) oraz sieci prywatnych.
+- **Audyt gotowości przy starcie i telemetria OTLP:** przy każdym starcie w `Production` host loguje bezsekretny raport `Production readiness audit` oraz udostępnia `/health/ready` (`Healthy` / `Degraded`); binaria zawierają natywny eksporter OpenTelemetry OTLP (`OTEL_EXPORTER_OTLP_ENDPOINT`).
+
+> [!TIP]
+> Pełną listę kontrolną przed ruchem komercyjnym (dane Operatora `Legal__*`, domena kanoniczna, Stripe LIVE, backupy PostgreSQL, alerty 5xx) znajdziesz w [PRODUCTION_GO_LIVE_CHECKLIST.md](PRODUCTION_GO_LIVE_CHECKLIST.md).
 
 > [!WARNING]
 > Starszy hosting Windows App Service oraz osobny hosting klienta na Azure Static Web Apps są **wycofane (deprecated)** — nie należy do nich publikować. Nie używamy również GitHub Actions; źródłem prawdy do wdrożenia jest lokalna gałąź `main` po zielonej weryfikacji bramki jakości.
@@ -83,25 +88,15 @@ az role assignment create \
 
 ---
 
-## Procedura publikacji (`linux-x64`, `--self-contained false`)
+## Procedura publikacji (`linux-x64`)
 
-Publikację wykonujemy z czystego stanu lokalnej gałęzi `main` po przejściu pełnej bramki `kombajn gate`:
+Publikację wykonujemy z czystego stanu lokalnej gałęzi `main` po przejściu pełnej bramki `kombajn gate` oraz wykonaniu backupu PostgreSQL. Użyj `--self-contained false`, gdy runtime `.NET 11` jest już preinstalowany na hoście App Service Linux, albo `--self-contained true` (`-SelfContained`), gdy host jeszcze go nie posiada:
 
 ```powershell
-# 1. Publikacja zunifikowanego hosta (zawiera skompilowane zasoby SportRental.Client WebAssembly)
-Remove-Item "./publish/linux" -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item "./publish/app.zip" -Force -ErrorAction SilentlyContinue
+# Gotowy skrypt z kontrolą czystego Gita i gałęzi main:
+pwsh scripts/deploy/publish-azure-linux.ps1        # lub dodaj -SelfContained
 
-dotnet publish SportRental.Admin/SportRental.Admin.csproj `
-  -c Release `
-  --runtime linux-x64 `
-  --self-contained false `
-  -o ./publish/linux
-
-# 2. Spakowanie paczki wdrożeniowej
-Compress-Archive -Path "./publish/linux/*" -DestinationPath "./publish/app.zip" -Force
-
-# 3. Wdrożenie na Azure App Service (Linux) z wyczyszczeniem poprzednich plików
+# Wdrożenie na Azure App Service (Linux) z wyczyszczeniem poprzednich plików
 az webapp deploy `
   --resource-group "<RESOURCE_GROUP>" `
   --name "<APP_SERVICE_NAME>" `
@@ -114,11 +109,16 @@ az webapp deploy `
 
 ## Weryfikacja po wdrożeniu (Smoke Check)
 
-1. `GET https://<TWOJA_DOMENA>/health` → status `200 Healthy`.
-2. `GET https://<TWOJA_DOMENA>/home` oraz `/products` → poprawne ładowanie arkuszy DS v2, obrazów i przełączenie komponentów `InteractiveAuto` bez błędów w konsoli przeglądarki.
-3. `GET https://<TWOJA_DOMENA>/robots.txt` oraz `/sitemap.xml` → poprawne odpowiedzi `200 OK`.
-4. Logowanie partnera pod `/Account/Login` → dostęp do `/dashboard` i nawiązanie połączenia WebSocket SignalR.
-5. Podgląd strumienia logów w razie diagnostyki:
+```powershell
+pwsh scripts/deploy/verify-production.ps1 -BaseUrl "https://<TWOJA_DOMENA>" -RequireCommercialReady
+```
+
+1. `GET https://<TWOJA_DOMENA>/health` → status `200 Healthy` (`qaMode: false`, baza zdrowa) oraz `/health/ready` → `200 Healthy`.
+2. `GET https://<TWOJA_DOMENA>/api/legal/info` → `isOperatorDataComplete: true`.
+3. `GET https://<TWOJA_DOMENA>/home` oraz `/products` → poprawne ładowanie arkuszy DS v2, nagłówków bezpieczeństwa (HSTS + pełne CSP), obrazów i przełączenie komponentów `InteractiveAuto` bez błędów w konsoli przeglądarki.
+4. `GET https://<TWOJA_DOMENA>/robots.txt` oraz `/sitemap.xml` → poprawne odpowiedzi `200 OK`.
+5. Logowanie partnera pod `/Account/Login` → dostęp do `/dashboard` i nawiązanie połączenia WebSocket SignalR.
+6. Podgląd strumienia logów (`Production readiness audit`) w razie diagnostyki:
    ```bash
    az webapp log tail --resource-group "<RESOURCE_GROUP>" --name "<APP_SERVICE_NAME>"
    ```

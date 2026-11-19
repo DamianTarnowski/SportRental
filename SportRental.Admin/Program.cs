@@ -48,27 +48,10 @@ QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 var builder = WebApplication.CreateBuilder(args);
 
 // Azure Key Vault Configuration
-// Automatically uses: az login (local), Managed Identity (Azure), Visual Studio, Environment Variables
-var keyVaultUrl = builder.Configuration["KeyVault:Url"];
-if (!builder.Environment.IsEnvironment("Testing") && !string.IsNullOrWhiteSpace(keyVaultUrl))
-{
-    try
-    {
-        var secretClient = new SecretClient(new Uri(keyVaultUrl), new DefaultAzureCredential());
-        builder.Configuration.AddAzureKeyVault(secretClient, new KeyVaultSecretManager());
-        builder.Services.AddSingleton(_ => secretClient);
-        
-        var logger = LoggerFactory.Create(b => b.AddConsole()).CreateLogger("Startup");
-        logger.LogInformation("🔐 Azure Key Vault configured: {KeyVaultUrl}", keyVaultUrl);
-    }
-    catch (Exception ex)
-    {
-        // Key Vault not available (local development without Azure credentials)
-        var logger = LoggerFactory.Create(b => b.AddConsole()).CreateLogger("Startup");
-        logger.LogWarning("⚠️  Azure Key Vault not available: {Message}. Using local configuration only.", ex.Message);
-        logger.LogInformation("For local development, secrets should use user-secrets or environment variables");
-    }
-}
+// Automatically uses: az login (local), Managed Identity (Azure), Visual Studio, Environment Variables.
+// W środowisku Production błąd ładowania jawnie skonfigurowanego Key Vault przerywa start (fail-closed),
+// aby aplikacja nie uruchomiła się po cichu bez sekretów płatności/SMTP/SMS/JWT.
+Program.ConfigureKeyVault(builder.Configuration, builder.Services, builder.Environment);
 
 // Test hosts must never use real outbound providers, even when Key Vault is available.
 // Loopback SMTP (127.0.0.1 / ::1 / localhost) remains allowed when explicitly enabled for Kombajn's isolated mail = "sink".
@@ -168,7 +151,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("fc00::"), 7));
 });
 builder.Services.AddHealthChecks()
-    .AddCheck<SportRental.Admin.Health.DbHealthCheck>("db");
+    .AddCheck<SportRental.Admin.Health.DbHealthCheck>("db")
+    .AddCheck<SportRental.Admin.Health.ProductionReadinessHealthCheck>("production-readiness");
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -240,29 +224,10 @@ builder.Services.AddRateLimiter(options =>
     });
 });
 
-// Persist DataProtection keys, żeby antiforgery cookies + Identity cookies przeżywały restart.
-// Bez tego każdy deploy/restart unieważnia wszystkie aktywne sesje (HTTP 400 na login).
-// Na Azure App Service /home/data/* jest shared między instancjami i przeżywa redeploy.
-{
-    var keysPath = builder.Configuration["DataProtection:KeysDirectory"]
-        ?? (builder.Environment.IsEnvironment("Testing")
-            ? Path.Combine(Path.GetTempPath(), "sportrental-dpkeys")
-            : builder.Environment.IsDevelopment()
-                ? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "dpkeys")
-                : "/home/data/dpkeys");
-    try
-    {
-        Directory.CreateDirectory(keysPath);
-        builder.Services.AddDataProtection()
-            .PersistKeysToFileSystem(new DirectoryInfo(keysPath))
-            .SetApplicationName("RentSpot.Admin");
-    }
-    catch (Exception ex)
-    {
-        var logger = LoggerFactory.Create(b => b.AddConsole()).CreateLogger("Startup");
-        logger.LogWarning(ex, "Nie udało się skonfigurować persistent DataProtection keys w {Path}. Używam default in-memory.", keysPath);
-    }
-}
+// Persist DataProtection keys, żeby antiforgery cookies + Identity cookies + zaszyfrowane tokeny OAuth
+// przeżywały restart. W środowisku Production brak zapisywalnego katalogu kluczy przerywa start (fail-closed),
+// aby uniknąć cichego fallbacku do ulotnych kluczy in-memory.
+Program.ConfigureDataProtection(builder.Services, builder.Configuration, builder.Environment);
 
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<IdentityUserAccessor>();
@@ -587,6 +552,10 @@ builder.Services.AddSingleton<SportRentalNpgsqlDataSourceHolder>(sp =>
 
     return new SportRentalNpgsqlDataSourceHolder(Npgsql.NpgsqlDataSource.Create(cs));
 });
+builder.Services.AddSingleton<SportRental.Admin.Services.Concurrency.IPostgresJobLock>(sp =>
+    new SportRental.Admin.Services.Concurrency.PostgresAdvisoryJobLock(
+        sp.GetRequiredService<SportRentalNpgsqlDataSourceHolder>().DataSource,
+        sp.GetRequiredService<ILogger<SportRental.Admin.Services.Concurrency.PostgresAdvisoryJobLock>>()));
 builder.Services.AddDbContextFactory<ApplicationDbContext>((sp, options) =>
 {
     var holder = sp.GetRequiredService<SportRentalNpgsqlDataSourceHolder>();
@@ -606,22 +575,7 @@ builder.Services.AddScoped<ApplicationDbContext>(sp =>
     sp.GetRequiredService<IDbContextFactory<ApplicationDbContext>>().CreateDbContext());
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
-builder.Services.AddIdentityCore<ApplicationUser>(options => {
-        // Publiczne konto Client nie może otrzymać sesji dla niezweryfikowanego adresu.
-        // Konta pracownicze tworzone z zaproszeń są potwierdzane przy provisioningu.
-        options.SignIn.RequireConfirmedAccount = true;
-        // SEC-002: policy zgodna z ASVS L2 — min 12 znaków + 3 z 4 klas znaków.
-        // Wcześniej było 6 znaków bez wymagań (DoS na słownik).
-        options.Password.RequiredLength = 12;
-        options.Password.RequireDigit = true;
-        options.Password.RequireLowercase = true;
-        options.Password.RequireUppercase = true;
-        options.Password.RequireNonAlphanumeric = false; // zostawiamy opcjonalne (3 z 4 klas wystarczy)
-        options.Password.RequiredUniqueChars = 4;
-        options.Lockout.MaxFailedAccessAttempts = 5;
-        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-        options.Lockout.AllowedForNewUsers = true;
-    })
+builder.Services.AddIdentityCore<ApplicationUser>(ConfigureIdentityOptions)
     .AddRoles<IdentityRole<Guid>>()
     .AddErrorDescriber<SportRental.Admin.Services.Identity.PolishIdentityErrorDescriber>()
     .AddEntityFrameworkStores<ApplicationDbContext>()
@@ -698,6 +652,14 @@ if (app.Environment.IsProduction())
     // Fail-closed na starcie w Production: wymusza walidację konfiguracji IFileStorage (np. AzureBlob ConnectionString)
     // zanim serwer przyjmie ruch lub rozpocznie migracje.
     _ = app.Services.GetRequiredService<IFileStorage>();
+
+    // Bezsekretny audyt gotowości komercyjnej logowany przy każdym starcie produkcji (dane prawne, domena, Stripe, SMTP, SMS, OTLP).
+    var readinessReport = SportRental.Admin.Services.Operations.ProductionReadinessAudit.Evaluate(
+        app.Configuration,
+        app.Environment);
+    SportRental.Admin.Services.Operations.ProductionReadinessAudit.LogStartupSummary(
+        readinessReport,
+        app.Services.GetRequiredService<ILogger<Program>>());
 }
 
 if (args.Contains("--kombajn-migrate", StringComparer.Ordinal))
@@ -806,8 +768,10 @@ app.Use(async (context, next) =>
     await next();
 });
 
-// SEC-004: security headers (defense-in-depth). CSP celowo pominięte na tym etapie —
-// wymaga osobnej konfiguracji pod Blazor Server + MudBlazor + Stripe.
+// SEC-004: security headers (defense-in-depth), w tym pełna polityka Content-Security-Policy (CSP)
+// kompatybilna z Blazor Web App (InteractiveServer + InteractiveAuto WASM), MudBlazor, Leaflet, skanerem Code 128,
+// Stripe Checkout, Google OAuth oraz WebRTC Realtime Voice.
+var contentSecurityPolicy = Program.BuildContentSecurityPolicy(app.Configuration, app.Environment);
 app.Use(async (context, next) =>
 {
     var headers = context.Response.Headers;
@@ -819,6 +783,18 @@ app.Use(async (context, next) =>
     // blokowało skaner na wszystkich urządzeniach (bug zgłoszony przez inwestora).
     // Latarka (torch) jest konfigurowana przez `camera` permission — nie ma osobnego tokena.
     headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()";
+
+    var applyCsp = !(app.Environment.IsDevelopment() && context.Request.Path.StartsWithSegments("/swagger"));
+    if (applyCsp)
+    {
+        headers["Content-Security-Policy"] = contentSecurityPolicy;
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers["Content-Security-Policy"] = contentSecurityPolicy;
+            return Task.CompletedTask;
+        });
+    }
+
     await next();
 });
 
@@ -968,22 +944,24 @@ using (var scope = app.Services.CreateScope())
         startupLogger.LogInformation("Utworzono tenant z konfiguracji: {TenantId}", tenantId);
     }
     
-    // Upewnij się że CompanyInfo istnieje dla domyślnego tenanta
+    // Upewnij się że CompanyInfo istnieje dla domyślnego tenanta.
+    // W Production nigdy nie wpisujemy fikcyjnego NIP/adresu/telefonu do pustej bazy, aby nie trafiły na fakturę lub umowę.
     if (!await db.CompanyInfos.AnyAsync(ci => ci.TenantId == tenantId))
     {
+        var isProd = app.Environment.IsProduction();
         db.CompanyInfos.Add(new CompanyInfo
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
-            Name = config["Tenant:Name"] ?? "Default Tenant",
-            Address = "ul. Sportowa 1, 00-001 Warszawa",
-            PhoneNumber = "+48 123 456 789",
-            Email = "kontakt@sportrental.pl",
-            NIP = "1234567890",
-            REGON = "123456789",
-            LegalForm = "Jednoosobowa działalność gospodarcza",
-            OpeningHours = "Pon-Pt 9:00-18:00, Sob 10:00-14:00",
-            Description = "Profesjonalna wypożyczalnia sprzętu sportowego",
+            Name = config["Tenant:Name"] ?? (isProd ? "RentSpot" : "Default Tenant"),
+            Address = isProd ? string.Empty : "ul. Sportowa 1, 00-001 Warszawa",
+            PhoneNumber = isProd ? string.Empty : "+48 123 456 789",
+            Email = isProd ? string.Empty : "kontakt@sportrental.pl",
+            NIP = isProd ? string.Empty : "1234567890",
+            REGON = isProd ? string.Empty : "123456789",
+            LegalForm = isProd ? string.Empty : "Jednoosobowa działalność gospodarcza",
+            OpeningHours = isProd ? string.Empty : "Pon-Pt 9:00-18:00, Sob 10:00-14:00",
+            Description = isProd ? string.Empty : "Profesjonalna wypożyczalnia sprzętu sportowego",
             CreatedAtUtc = DateTime.UtcNow,
             UpdatedAtUtc = DateTime.UtcNow
         });
@@ -1207,11 +1185,25 @@ public partial class Program
                     Name = "X-Tenant-Id",
                     In = ParameterLocation.Header,
                     Required = false,
-                    Description = "Opcjonalny identyfikator GUID wypożyczalni zawężający kontekst żądania (weryfikowany po stronie serwera względem uprawnień użytkownika).",
+                    Description = "Opcjonalny filtr publicznego katalogu dla żądań anonimowych. Dla zalogowanych partnerów nagłówek jest ignorowany — aktywny TenantId pochodzi wyłącznie z uwierzytelnionej sesji (ClaimsPrincipal).",
                     Schema = new OpenApiSchema { Type = "string", Format = "uuid" }
                 });
             }
         }
+    }
+
+    public static void ConfigureIdentityOptions(IdentityOptions options)
+    {
+        options.SignIn.RequireConfirmedAccount = true;
+        options.Password.RequiredLength = 12;
+        options.Password.RequireDigit = true;
+        options.Password.RequireLowercase = true;
+        options.Password.RequireUppercase = true;
+        options.Password.RequireNonAlphanumeric = false;
+        options.Password.RequiredUniqueChars = 4;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        options.Lockout.AllowedForNewUsers = true;
     }
 
     public static async Task EnsureIdentityRolesAsync(RoleManager<IdentityRole<Guid>> roleManager)
@@ -1301,6 +1293,184 @@ public partial class Program
         return useAppData
             ? new SportRental.Admin.Services.Storage.AppDataFileStorage(cfg, dataProtection)
             : new LocalFileStorage(env, dataProtection);
+    }
+
+    public static void ConfigureKeyVault(
+        ConfigurationManager configuration,
+        IServiceCollection services,
+        IHostEnvironment environment,
+        Action<Uri>? keyVaultLoader = null)
+    {
+        var keyVaultUrl = configuration["KeyVault:Url"]?.Trim();
+        if (environment.IsEnvironment("Testing") || string.IsNullOrWhiteSpace(keyVaultUrl))
+        {
+            return;
+        }
+
+        using var startupLoggerFactory = LoggerFactory.Create(b => b.AddConsole());
+        var logger = startupLoggerFactory.CreateLogger("Startup");
+
+        try
+        {
+            if (!Uri.TryCreate(keyVaultUrl, UriKind.Absolute, out var vaultUri) ||
+                !string.Equals(vaultUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("KeyVault:Url must be a valid HTTPS URI.");
+            }
+
+            if (keyVaultLoader is not null)
+            {
+                keyVaultLoader(vaultUri);
+            }
+            else
+            {
+                var secretClient = new SecretClient(vaultUri, new DefaultAzureCredential());
+                configuration.AddAzureKeyVault(secretClient, new KeyVaultSecretManager());
+                services.AddSingleton(_ => secretClient);
+            }
+
+            logger.LogInformation("Azure Key Vault configured: {KeyVaultUrl}", vaultUri.GetLeftPart(UriPartial.Authority));
+        }
+        catch (Exception ex)
+        {
+            if (environment.IsProduction())
+            {
+                logger.LogCritical(ex, "Azure Key Vault load failed in Production — aborting startup (fail-closed).");
+                throw new InvalidOperationException(
+                    $"Failed to load secrets from configured Azure Key Vault in Production: {ex.Message}",
+                    ex);
+            }
+
+            logger.LogWarning("Azure Key Vault not available: {Message}. Using local configuration only.", ex.Message);
+            logger.LogInformation("For local development, secrets should use user-secrets or environment variables");
+        }
+    }
+
+    public static string ConfigureDataProtection(
+        IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        var keysPath = configuration["DataProtection:KeysDirectory"]
+            ?? (environment.IsEnvironment("Testing")
+                ? Path.Combine(Path.GetTempPath(), "sportrental-dpkeys")
+                : environment.IsDevelopment()
+                    ? Path.Combine(environment.ContentRootPath, "App_Data", "dpkeys")
+                    : "/home/data/dpkeys");
+
+        try
+        {
+            Directory.CreateDirectory(keysPath);
+
+            if (environment.IsProduction())
+            {
+                // Weryfikacja rzeczywistego prawa zapisu w katalogu kluczy DataProtection (fail-closed na starcie produkcji).
+                var probeFile = Path.Combine(keysPath, $".write-probe-{Guid.NewGuid():N}.tmp");
+                File.WriteAllText(probeFile, "ok");
+                File.Delete(probeFile);
+            }
+
+            services.AddDataProtection()
+                .PersistKeysToFileSystem(new DirectoryInfo(keysPath))
+                .SetApplicationName("RentSpot.Admin");
+
+            return keysPath;
+        }
+        catch (Exception ex)
+        {
+            if (environment.IsProduction())
+            {
+                throw new InvalidOperationException(
+                    $"Persistent DataProtection keys directory '{keysPath}' is not writable in Production. Configure a writable 'DataProtection:KeysDirectory' (e.g. '/home/data/dpkeys').",
+                    ex);
+            }
+
+            using var startupLoggerFactory = LoggerFactory.Create(b => b.AddConsole());
+            var logger = startupLoggerFactory.CreateLogger("Startup");
+            logger.LogWarning(ex, "Nie udało się skonfigurować persistent DataProtection keys w {Path}. Używam default in-memory.", keysPath);
+            services.AddDataProtection().SetApplicationName("RentSpot.Admin");
+            return string.Empty;
+        }
+    }
+
+    public static string BuildContentSecurityPolicy(
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        var imgSources = new List<string>
+        {
+            "'self'",
+            "data:",
+            "blob:",
+            "https://*.blob.core.windows.net",
+            "https://*.tile.openstreetmap.org"
+        };
+
+        var connectSources = new List<string>
+        {
+            "'self'",
+            "wss:",
+            "https://nominatim.openstreetmap.org",
+            "https://*.tile.openstreetmap.org",
+            "https://*.blob.core.windows.net",
+            "https://*.openai.azure.com",
+            "https://*.cognitiveservices.azure.com",
+            "https://*.realtimeapi-preview.ai.azure.com",
+            "https://api.openai.com"
+        };
+
+        if (!environment.IsProduction())
+        {
+            connectSources.Insert(1, "ws:");
+        }
+
+        AddConfiguredHttpsOrigin(imgSources, configuration["Storage:AzureBlob:PublicBaseUrl"]);
+        AddConfiguredHttpsOrigin(connectSources, configuration["Storage:AzureBlob:PublicBaseUrl"]);
+        AddConfiguredHttpsOrigin(connectSources, configuration["OpenAI:Endpoint"]);
+        AddConfiguredHttpsOrigin(connectSources, configuration["OpenAI:RealtimeEndpoint"]);
+
+        var directives = new List<string>
+        {
+            "default-src 'self'",
+            "base-uri 'self'",
+            "object-src 'none'",
+            "frame-ancestors 'none'",
+            "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+            "style-src 'self' 'unsafe-inline'",
+            "font-src 'self' data:",
+            $"img-src {string.Join(' ', imgSources)}",
+            "media-src 'self' blob:",
+            "worker-src 'self' blob:",
+            $"connect-src {string.Join(' ', connectSources)}",
+            "frame-src 'self' https://checkout.stripe.com https://js.stripe.com",
+            "form-action 'self' https://checkout.stripe.com https://accounts.google.com"
+        };
+
+        if (environment.IsProduction())
+        {
+            directives.Add("upgrade-insecure-requests");
+        }
+
+        return string.Join("; ", directives);
+    }
+
+    private static void AddConfiguredHttpsOrigin(List<string> target, string? rawUrl)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl) ||
+            !Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var origin = uri.GetLeftPart(UriPartial.Authority);
+        if (!string.IsNullOrWhiteSpace(origin) &&
+            !origin.Contains(';') &&
+            !origin.Contains(' ') &&
+            !target.Contains(origin, StringComparer.OrdinalIgnoreCase))
+        {
+            target.Add(origin);
+        }
     }
 }
 

@@ -555,7 +555,6 @@ DbQuery/
 tmp.txt
 temp_query.sql
 query.csx
-maciej_original_hash.txt
 
 ## Test scripts and screenshots
 test-client.js
@@ -565,7 +564,7 @@ local-products-test.png
 products-test.png
 
 ## Azure logs pulled locally
-sradmin-logs/
+*-logs/
 
 ## Misc local files (Excel, notes)
 inne/
@@ -586,7 +585,6 @@ tmp/
 **/pub/
 .claude/*.lock
 .claude/settings.local.json
--files --others --exclude-standard
 
 ## Przypięte feedy NuGet (Ziarno / Kombajn) z weryfikacją SHA-256
 !nuget/

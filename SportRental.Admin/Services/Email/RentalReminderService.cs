@@ -1,3 +1,4 @@
+using SportRental.Admin.Services.Concurrency;
 using SportRental.Admin.Services.Sms;
 using SportRental.Admin.Services.Time;
 using SportRental.Infrastructure.Data;
@@ -24,6 +25,8 @@ namespace SportRental.Admin.Services.Email
         // Final reminder: 30 min przed końcem (email + SMS) — dla Daily jest to DODATKOWE
         // powiadomienie po primary, dla Hourly jest już pokryty przez primary (nie dublujemy).
         // Timer cadence musi być <= najkrótszego leada, żeby nie przegapić okna.
+        public const string JobLockName = "rental-reminders";
+
         private static readonly TimeSpan DailyReminderLead = TimeSpan.FromHours(24);
         private static readonly TimeSpan HourlyReminderLead = TimeSpan.FromMinutes(30);
         private static readonly TimeSpan FinalReminderLead = TimeSpan.FromMinutes(30);
@@ -60,6 +63,15 @@ namespace SportRental.Admin.Services.Email
             try
             {
                 using var scope = _scopeFactory.CreateScope();
+                var jobLock = scope.ServiceProvider.GetService<IPostgresJobLock>();
+                await using var distributedLock = jobLock is not null
+                    ? await jobLock.TryAcquireAsync(JobLockName)
+                    : null;
+                if (jobLock is not null && distributedLock is null)
+                {
+                    return;
+                }
+
                 var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
                 var emailService = scope.ServiceProvider.GetRequiredService<IEmailSender>();
                 var smsSender = scope.ServiceProvider.GetRequiredService<ISmsSender>();

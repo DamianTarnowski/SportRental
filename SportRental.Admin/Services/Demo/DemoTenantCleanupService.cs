@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Concurrency;
 using SportRental.Infrastructure;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
@@ -13,6 +14,8 @@ namespace SportRental.Admin.Services.Demo;
 /// </summary>
 public class DemoTenantCleanupService : BackgroundService
 {
+    public const string JobLockName = "demo-tenant-cleanup";
+
     private static readonly TimeSpan Interval = TimeSpan.FromHours(6);
 
     private readonly IServiceProvider _services;
@@ -57,6 +60,15 @@ public class DemoTenantCleanupService : BackgroundService
 
     internal async Task CleanupExpiredDemosAsync(CancellationToken ct)
     {
+        var jobLock = _services.GetService<IPostgresJobLock>();
+        await using var distributedLock = jobLock is not null
+            ? await jobLock.TryAcquireAsync(JobLockName, ct)
+            : null;
+        if (jobLock is not null && distributedLock is null)
+        {
+            return;
+        }
+
         List<Guid> expired;
         using (var listScope = _services.CreateScope())
         {

@@ -17,10 +17,11 @@ foreach (var child in connSection.GetChildren())
 {
     if (!string.IsNullOrWhiteSpace(child.Value) && !child.Value.StartsWith("<", StringComparison.Ordinal))
     {
-        var csb = new NpgsqlConnectionStringBuilder(child.Value)
-        {
-            Options = "-c default_transaction_read_only=on"
-        };
+        var csb = new NpgsqlConnectionStringBuilder(child.Value);
+        const string roOption = "-c default_transaction_read_only=on";
+        csb.Options = string.IsNullOrWhiteSpace(csb.Options)
+            ? roOption
+            : $"{csb.Options} {roOption}";
         connectionStrings[child.Key] = csb.ConnectionString;
     }
 }
@@ -362,7 +363,16 @@ static string FormatCsvCell(string value)
 {
     if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
     {
-        value = "'" + value;
+        var isPlainNumber = value[0] is '-' or '+' &&
+                            decimal.TryParse(
+                                value,
+                                System.Globalization.NumberStyles.Number,
+                                System.Globalization.CultureInfo.InvariantCulture,
+                                out _);
+        if (!isPlainNumber)
+        {
+            value = "'" + value;
+        }
     }
 
     return $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";

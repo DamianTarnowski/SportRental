@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -15,6 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi.Models;
 using SportRental.Admin.Services.Dashboard;
+using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Invoices;
 using SportRental.Admin.Services.Time;
 using SportRental.Infrastructure.Data;
@@ -35,6 +37,36 @@ namespace SportRental.Admin.Tests.Security;
 public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
 {
     private static readonly byte[] PngMagicHeader = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    // Skróty SHA-256 ("sr-public-hygiene-v1:" + lowercase token) prywatnych identyfikatorów zasobów i prefiksów e-mail:
+    // weryfikują brak wycieków bez ujawniania jakichkolwiek prywatnych nazw w publicznym kodzie testu.
+    private static readonly HashSet<string> BlockedPrivateTokenDigests = new(StringComparer.Ordinal)
+    {
+        "40390f4a8ced0c349049b9a3fcd81ab1f18514376e652d94be830cc52f68f77c",
+        "b27103c06401d8d23349c24e721d59ecf1648510bd64e66d5a92fd97489dba89",
+        "cde5c17bf67f3a95c300e1fdae64beca243d6e90279ea0e675d93305dd5218d1",
+        "1e4bbb2c5ff236335f43cb6729fa4b2bbb1b1eb50785e8e74d16d76d23a08773",
+        "b252819e0dc32b51882c2c794038cfada729b96433dabc59eefad1f30e3fd368",
+        "e3453b04508db3a454f23873d4bfcf0ccdb680133138e734711708b7ed0d2bc2",
+        "e3e96d24d6781ff851c0cf9afcceb105ba4686f553237fe2411e455adc677c2c",
+        "8dcb1d72a74c3a4db22f968a2ef59c6860186ed154d3da5b2d6c7a3ed464ab84",
+        "b819601cbcdc1460ea0f75cd4513df36a3d080a067ecf92da8c98d5ecc72445a",
+        "8fe249a1183e9b7c0c6cb86c58868c01626960eced8b0d52fb332121135f1c2a",
+        "59ddbff2fb9a5ce0dd7c5dc7fe81d5f58b83828e7f4faa65a54fcf7b79605ab0",
+        "a0a6a26b8b96c3f8271dbe092f1b88872ede8d93403a50c61c51e26337af8849",
+        "3ef9859e7be3c450fd1acef270499b7fc39d09356eac17631904870a0a5b65e4",
+        "600a3b9ba5b0f8bf9767213ab3abcbd964301e2861aab8d969ce0ee94cd23e58",
+        "a3f2eccd0941c403305fcd1b139e2092d992d3696f1ec28d868de8d241396911",
+        "b8b3496433f733d8259dc5d1ad63b98b7077226c87256008fe9dd6437ad1b014",
+        "2752585de52437ca4ed5f84b29ee68461409ad84853df184ec004bb3c38f3c12",
+        "e0fb5cc7e251508d8b992f40c1923d35f47139aa234b47a77537914b7b7816cf",
+    };
+
+    private static readonly HashSet<string> BinaryExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".eot",
+        ".pdf", ".zip", ".nupkg", ".snupkg", ".dll", ".exe", ".pdb"
+    };
 
     [Fact]
     public void TrackedConfigurationFiles_ContainZeroSecretsOrLiveKeyVaultUrls()
@@ -88,42 +120,30 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
     public void RepositorySourceAndConfigFiles_ContainZeroLiveApiKeysOrPrivateInfraNames()
     {
         var repoRoot = FindSolutionRoot();
-        var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ".cs", ".razor", ".js", ".css", ".html", ".json", ".toml", ".props", ".targets",
-            ".csproj", ".config", ".xml", ".yml", ".yaml", ".example", ".sql", ".txt",
-            ".http", ".env", ".ps1", ".sh", ".mjs", ".ts", ".md"
-        };
-
         var files = EnumerateTrackedOrBundledFiles(repoRoot)
-            .Where(path => extensions.Contains(Path.GetExtension(path)))
+            .Where(path => !BinaryExtensions.Contains(Path.GetExtension(path)))
             .ToList();
 
         files.Should().HaveCountGreaterThan(500);
 
-        // Wzorce składane dynamicznie, aby sam kod testu nie zawierał literalnych ciągów zabronionych.
+        // Wyłącznie ogólne wzorce strukturalne kluczy i ścieżek — bez żadnych prywatnych nazw w kodzie testu.
         var secretAndPrivatePatterns = new (string Name, Regex Pattern)[]
         {
-            ("Stripe live secret key", new Regex(string.Concat("sk_", "live_[0-9A-Za-z]{16,}"), RegexOptions.Compiled)),
-            ("Stripe live restricted key", new Regex(string.Concat("rk_", "live_[0-9A-Za-z]{16,}"), RegexOptions.Compiled)),
-            ("Stripe real test key", new Regex(string.Concat("sk_", "test_51[0-9A-Za-z]{16,}"), RegexOptions.Compiled)),
-            ("Stripe real webhook secret", new Regex(string.Concat("whsec", "_[0-9A-Za-z]{24,}"), RegexOptions.Compiled)),
-            ("OpenAI project key", new Regex(string.Concat("sk-", "proj-[0-9A-Za-z_-]{20,}"), RegexOptions.Compiled)),
-            ("Google API or OAuth secret", new Regex(string.Concat("AIza", "Sy[0-9A-Za-z_-]{25,}|GOC", "SPX-[0-9A-Za-z_-]{20,}"), RegexOptions.Compiled)),
-            ("GitHub personal token", new Regex(string.Concat("gh", "p_[0-9A-Za-z]{25,}|github_", "pat_[0-9A-Za-z_]{25,}"), RegexOptions.Compiled)),
-            ("PEM private key", new Regex(string.Concat("-----BEGIN", " [A-Z ]*PRIVATE KEY-----"), RegexOptions.Compiled)),
-            ("Azure Storage AccountKey", new Regex(string.Concat("Account", "Key=[A-Za-z0-9+/]{32,}="), RegexOptions.Compiled)),
-            ("Private cloud or lab host", new Regex(
-                string.Concat(
-                    "sren", "tal2|zasoby", "Polska|srad", "min|foundry", "polska|vault", "2127|eduedu\\.postgres|",
-                    "/home/hd", "tdtr|/mnt/nv", "me|/mnt/s", "sd|192\\.168\\.18\\.|\\br6", "20\\b|\\bsal", "dio\\b"),
-                RegexOptions.IgnoreCase | RegexOptions.Compiled)),
-            ("Private or third-party email", new Regex(
-                string.Concat(
-                    "hd", "tdtr@|sportrental\\.kontakt", "@|contact\\.sportrental", "@op|piotrek", "ze@|bikebrothers\\.jastarnia", "@"),
-                RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+            ("Stripe live secret key", new Regex(@"sk_live_[0-9A-Za-z]{16,}", RegexOptions.Compiled)),
+            ("Stripe live restricted key", new Regex(@"rk_live_[0-9A-Za-z]{16,}", RegexOptions.Compiled)),
+            ("Stripe real test key", new Regex(@"sk_test_51[0-9A-Za-z]{16,}", RegexOptions.Compiled)),
+            ("Stripe real webhook secret", new Regex(@"whsec_[0-9A-Za-z]{24,}", RegexOptions.Compiled)),
+            ("OpenAI API or project key", new Regex(@"\bsk-(?:proj-)?[0-9A-Za-z_-]{24,}", RegexOptions.Compiled)),
+            ("Google API or OAuth secret", new Regex(@"AIzaSy[0-9A-Za-z_-]{25,}|GOCSPX-[0-9A-Za-z_-]{20,}", RegexOptions.Compiled)),
+            ("GitHub personal token", new Regex(@"ghp_[0-9A-Za-z]{25,}|github_pat_[0-9A-Za-z_]{25,}", RegexOptions.Compiled)),
+            ("PEM private key", new Regex(@"-----BEGIN [A-Z ]*PRIVATE KEY-----", RegexOptions.Compiled)),
+            ("Azure Storage AccountKey or SAS", new Regex(@"AccountKey=[A-Za-z0-9+/]{32,}=|[?&]sig=[A-Za-z0-9%+/]{24,}", RegexOptions.Compiled)),
+            ("Remote PostgreSQL password in connection string", new Regex(@"Host=(?!localhost\b|127\.0\.0\.1\b|<|\$)[^;\r\n""']+;\s*(?:Port=\d+;\s*)?(?:Database=[^;\r\n""']+;\s*)?(?:Username=[^;\r\n""']+;\s*)?Password=(?!<|\$|postgres\b|your[_-]|changeme\b)[^;\s""']{6,}", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+            ("Private Linux lab path or LAN IP", new Regex(@"/mnt/(?:nvme|ssd|dane)\b|\b192\.168\.18\.\d+\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
         };
 
+        var compoundTokenRegex = new Regex(@"[a-z0-9][a-z0-9._-]{2,}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        var simpleWordRegex = new Regex(@"[a-z0-9]{4,}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         var violations = new List<string>();
 
         foreach (var file in files)
@@ -137,10 +157,35 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
                     violations.Add($"{relPath} matched [{name}]");
                 }
             }
+
+            foreach (Match m in compoundTokenRegex.Matches(text))
+            {
+                if (MatchesBlockedDigest(m.Value))
+                {
+                    violations.Add($"{relPath} matched blocked private identifier digest");
+                    break;
+                }
+            }
+
+            foreach (Match m in simpleWordRegex.Matches(text))
+            {
+                if (MatchesBlockedDigest(m.Value))
+                {
+                    violations.Add($"{relPath} matched blocked private token digest");
+                    break;
+                }
+            }
         }
 
         violations.Should().BeEmpty(
             "public repository files must contain zero live API keys, private cloud/lab resource names, or personal email addresses");
+    }
+
+    private static bool MatchesBlockedDigest(string token)
+    {
+        var bytes = Encoding.UTF8.GetBytes("sr-public-hygiene-v1:" + token.ToLowerInvariant());
+        var digest = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        return BlockedPrivateTokenDigests.Contains(digest);
     }
 
     [Fact]
@@ -462,14 +507,24 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
         }
 
         var exporter = new KsefInvoiceExportService(factory);
+        XDocument? validSample = null;
         foreach (var invoiceId in new[] { b2bInvoiceId, b2cInvoiceId, exemptInvoiceId })
         {
             var (xmlBytes, _, invoiceNumber) = await exporter.GenerateKsefFa3XmlAsync(invoiceId, tenantId);
             var xmlDoc = XDocument.Parse(Encoding.UTF8.GetString(xmlBytes));
+            validSample ??= new XDocument(xmlDoc);
             var schemaErrors = new List<string>();
             xmlDoc.Validate(schemaSet, (_, e) => schemaErrors.Add($"{invoiceNumber} [{e.Severity}]: {e.Message}"));
             schemaErrors.Should().BeEmpty($"invoice {invoiceNumber} must pass strict MF KSeF FA(3) 1-0E XSD validation");
         }
+
+        // Kontrola negatywna: uszkodzenie wymaganego pola KodWaluty musi zostać odrzucone przez oficjalne XSD MF.
+        validSample.Should().NotBeNull();
+        var currencyEl = validSample!.Descendants().First(e => e.Name.LocalName == "KodWaluty");
+        currencyEl.Value = "INVALID_CURRENCY";
+        var negativeErrors = new List<string>();
+        validSample.Validate(schemaSet, (_, e) => negativeErrors.Add(e.Message));
+        negativeErrors.Should().NotBeEmpty("official MF KSeF FA(3) XSD validator must actively reject malformed elements");
     }
 
     [Fact]
@@ -483,52 +538,127 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
         var factory = new TestInMemoryDbContextFactory(options);
         var tenantId = Guid.NewGuid();
         var todayLocal = PolishTimeZone.Today;
+        var todayStartUtc = PolishTimeZone.ToUtc(todayLocal);
+        var tomorrowStartUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(1));
+        var monthStartLocal = new DateTime(todayLocal.Year, todayLocal.Month, 1);
+        var monthStartUtc = PolishTimeZone.ToUtc(monthStartLocal);
+        var nextMonthStartUtc = PolishTimeZone.ToUtc(monthStartLocal.AddMonths(1));
         var todayNoonUtc = PolishTimeZone.ToUtc(todayLocal.AddHours(12));
         var yesterdayNoonUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(-1).AddHours(12));
 
+        Rental[] seededRentals;
         await using (var db = await factory.CreateDbContextAsync())
         {
             db.RequireTenant(tenantId);
             var customerId = Guid.NewGuid();
             db.Tenants.Add(new Tenant { Id = tenantId, Name = "Hel Surf" });
             db.Customers.Add(new Customer { Id = customerId, TenantId = tenantId, FullName = "Jan Testowy" });
-            db.Rentals.Add(new Rental
-            {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                CustomerId = customerId,
-                StartDateUtc = yesterdayNoonUtc,
-                EndDateUtc = todayNoonUtc.AddDays(1),
-                TotalAmount = 1240m,
-                DepositAmount = 400m,
-                PaidAmount = 1240m,
-                DepositPaidAtUtc = yesterdayNoonUtc,
-                PaidAtUtc = todayNoonUtc,
-                PaymentStatus = "Paid",
-                Status = RentalStatus.Active
-            });
+
+            seededRentals =
+            [
+                // 1) Zaliczka 400 zł wczoraj + dopłata 840 zł dzisiaj -> dziś 840 zł
+                new Rental
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    CustomerId = customerId,
+                    StartDateUtc = yesterdayNoonUtc,
+                    EndDateUtc = todayNoonUtc.AddDays(1),
+                    TotalAmount = 1240m,
+                    DepositAmount = 400m,
+                    PaidAmount = 1240m,
+                    DepositPaidAtUtc = yesterdayNoonUtc,
+                    PaidAtUtc = todayNoonUtc,
+                    PaymentStatus = "Paid",
+                    Status = RentalStatus.Active
+                },
+                // 2) Anulowana rezerwacja z PaidAmount > 0 -> 0 zł w obu widokach
+                new Rental
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    CustomerId = customerId,
+                    StartDateUtc = todayNoonUtc,
+                    EndDateUtc = todayNoonUtc.AddDays(1),
+                    TotalAmount = 300m,
+                    PaidAmount = 300m,
+                    PaidAtUtc = todayNoonUtc,
+                    PaymentStatus = "Paid",
+                    Status = RentalStatus.Cancelled
+                },
+                // 3) Nadpłata PaidAmount (550 zł) ponad TotalAmount (500 zł) -> ograniczona do 500 zł
+                new Rental
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    CustomerId = customerId,
+                    StartDateUtc = todayNoonUtc,
+                    EndDateUtc = todayNoonUtc.AddDays(1),
+                    TotalAmount = 500m,
+                    PaidAmount = 550m,
+                    PaidAtUtc = todayNoonUtc,
+                    PaymentStatus = "Paid",
+                    Status = RentalStatus.Completed
+                },
+                // 4) DepositRefunded bez ReturnDepositRefund i bez PaidAtUtc -> 0 zł
+                new Rental
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    CustomerId = customerId,
+                    StartDateUtc = todayNoonUtc,
+                    EndDateUtc = todayNoonUtc.AddDays(1),
+                    TotalAmount = 600m,
+                    DepositAmount = 200m,
+                    PaidAmount = 200m,
+                    DepositPaidAtUtc = todayNoonUtc,
+                    PaymentStatus = "DepositRefunded",
+                    Status = RentalStatus.Completed
+                },
+                // 5) Pojedyncza pełna płatność dzisiaj (320 zł) -> 320 zł
+                new Rental
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    CustomerId = customerId,
+                    StartDateUtc = todayNoonUtc,
+                    EndDateUtc = todayNoonUtc.AddDays(1),
+                    TotalAmount = 320m,
+                    PaidAmount = 320m,
+                    PaidAtUtc = todayNoonUtc,
+                    PaymentStatus = "Paid",
+                    Status = RentalStatus.Active
+                }
+            ];
+
+            db.Rentals.AddRange(seededRentals);
             await db.SaveChangesAsync();
         }
 
         var metricsService = new DashboardMetricsService(factory);
         var metrics = await metricsService.GetAsync(tenantId);
 
-        // Zaliczka 400 zł wpłynęła wczoraj, dopłata 840 zł dzisiaj -> PaidTodayAmount musi wynosić dokładnie 840 zł (zgodnie z /admin/payments).
-        metrics.PaidTodayAmount.Should().Be(840m);
+        var expectedToday = seededRentals.Sum(r =>
+            RentalGuards.GetCollectedInUtcWindow(r, todayStartUtc, tomorrowStartUtc));
+        var expectedMonth = seededRentals.Sum(r =>
+            RentalGuards.GetCollectedInUtcWindow(r, monthStartUtc, nextMonthStartUtc));
 
+        // 840 + 0 + 500 + 0 + 320 = 1660 zł dzisiaj, 100% zgodne ze wspólną funkcją RentalGuards używaną w Payments.razor.
+        expectedToday.Should().Be(1660m);
+        metrics.PaidTodayAmount.Should().Be(expectedToday);
+        metrics.MonthRevenue.Should().Be(expectedMonth);
+
+        // Rzeczywiste wywołanie Program.ConfigureIdentityOptions przez kontener DI (ASVS L2: 5 prób -> 15 min blokady, min. 12 znaków).
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddIdentityCore<ApplicationUser>(opts =>
-        {
-            opts.Lockout.MaxFailedAccessAttempts = 5;
-            opts.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-            opts.Lockout.AllowedForNewUsers = true;
-        });
+        services.AddIdentityCore<ApplicationUser>(Program.ConfigureIdentityOptions);
+        await using var sp = services.BuildServiceProvider();
+        var identityOpts = sp.GetRequiredService<IOptions<IdentityOptions>>().Value;
 
-        // Dodatkowo weryfikujemy, że Program.cs faktycznie zawiera jawną konfigurację 15-minutowego Lockoutu (SEC ASVS L2).
-        var programCs = File.ReadAllText(Path.Combine(FindSolutionRoot(), "SportRental.Admin", "Program.cs"));
-        programCs.Should().Contain("DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15)");
-        programCs.Should().Contain("MaxFailedAccessAttempts = 5");
+        identityOpts.Lockout.MaxFailedAccessAttempts.Should().Be(5);
+        identityOpts.Lockout.DefaultLockoutTimeSpan.Should().Be(TimeSpan.FromMinutes(15));
+        identityOpts.Lockout.AllowedForNewUsers.Should().BeTrue();
+        identityOpts.Password.RequiredLength.Should().Be(12);
     }
 
     private sealed class TestInMemoryDbContextFactory(DbContextOptions<ApplicationDbContext> options) : IDbContextFactory<ApplicationDbContext>
@@ -565,34 +695,33 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
                         .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
                         .Select(rel => Path.Combine(repoRoot, rel.Replace('/', Path.DirectorySeparatorChar)))
                         .Where(File.Exists)
-                        .Where(path => !IsExcludedPath(repoRoot, path))
+                        .Where(path => !IsExcludedPath(repoRoot, path, isGitTracked: true))
                         .ToList();
                 }
             }
         }
 
-        return Directory.EnumerateFiles(repoRoot, "*.*", SearchOption.AllDirectories)
-            .Where(path => !IsExcludedPath(repoRoot, path))
+        return Directory.EnumerateFiles(repoRoot, "*", SearchOption.AllDirectories)
+            .Where(path => !IsExcludedPath(repoRoot, path, isGitTracked: false))
             .ToList();
     }
 
-    private static bool IsExcludedPath(string repoRoot, string fullPath)
+    private static bool IsExcludedPath(string repoRoot, string fullPath, bool isGitTracked)
     {
         var rel = Path.GetRelativePath(repoRoot, fullPath).Replace('\\', '/');
         var fileName = Path.GetFileName(rel);
 
-        // Lokalne pliki developerskie/testowe ignorowane przez .gitignore.
-        if (fileName.StartsWith("appsettings.", StringComparison.OrdinalIgnoreCase) &&
-            !fileName.Equals("appsettings.json", StringComparison.OrdinalIgnoreCase) &&
-            !fileName.Equals("appsettings.Development.json.example", StringComparison.OrdinalIgnoreCase))
+        if (!isGitTracked)
         {
-            return true;
-        }
-
-        if (fileName.Equals("test-data.json", StringComparison.OrdinalIgnoreCase) ||
-            fileName.StartsWith("secrets.", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
+            // Wyłącznie w trybie bez .git (np. lokalny rozpakowany katalog): pomijamy nieśledzone pliki developerskie.
+            // Jeśli jakikolwiek plik appsettings.*.json zostanie omyłkowo dodany do Gita (isGitTracked == true), ZOSTANIE przeskanowany!
+            if (fileName.Equals("appsettings.Development.json", StringComparison.OrdinalIgnoreCase) ||
+                fileName.Equals("appsettings.Test.json", StringComparison.OrdinalIgnoreCase) ||
+                fileName.Equals("test-data.json", StringComparison.OrdinalIgnoreCase) ||
+                fileName.StartsWith("secrets.", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
         }
 
         if (rel.StartsWith(".git/", StringComparison.OrdinalIgnoreCase) ||
