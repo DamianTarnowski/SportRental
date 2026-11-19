@@ -22,37 +22,44 @@ public interface IPostgresJobLock
 
 /// <summary>
 /// Implementacja <see cref="IPostgresJobLock"/> oparta o sesyjne blokady doradcze PostgreSQL
-/// (<c>pg_try_advisory_lock</c> / <c>pg_advisory_unlock</c>). W środowiskach bez realnego
-/// <see cref="NpgsqlDataSource"/> (np. testy jednostkowe InMemory) zwraca bezpieczną pustą dzierżawę.
+/// (<c>pg_try_advisory_lock</c> / <c>pg_advisory_unlock</c>) na dedykowanym, niepulowanym
+/// połączeniu (<c>Pooling=false;Keepalive=30</c>). Zamknięcie połączenia zawsze natychmiast kończy
+/// sesję po stronie PostgreSQL i zwalnia blokadę (eliminuje ryzyko wycieku blokady na połączeniu
+/// zwróconym do puli oraz chroni długie przebiegi przed wygaszeniem bezczynnego gniazda SNAT).
+/// Wymaga bezpośredniego połączenia z PostgreSQL (bez trybu transaction pooling w PgBouncer).
+/// W środowiskach bez realnego połączenia PostgreSQL (np. testy jednostkowe InMemory) zwraca pustą dzierżawę.
 /// </summary>
 public sealed class PostgresAdvisoryJobLock : IPostgresJobLock
 {
-    private readonly NpgsqlDataSource? _dataSource;
+    private readonly string? _dedicatedConnectionString;
     private readonly ILogger<PostgresAdvisoryJobLock> _logger;
 
     public PostgresAdvisoryJobLock(
-        NpgsqlDataSource? dataSource,
+        string? connectionString,
         ILogger<PostgresAdvisoryJobLock> logger)
     {
-        _dataSource = dataSource;
         _logger = logger;
+        _dedicatedConnectionString = BuildDedicatedLockConnectionString(connectionString);
     }
 
     public async Task<IAsyncDisposable?> TryAcquireAsync(string jobName, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(jobName);
 
-        if (_dataSource is null)
+        if (string.IsNullOrWhiteSpace(_dedicatedConnectionString))
         {
             return NoOpLease.Instance;
         }
 
         var lockKey = ComputeLockKey(jobName);
-        var connection = await _dataSource.OpenConnectionAsync(ct);
+        var connection = new NpgsqlConnection(_dedicatedConnectionString);
 
         try
         {
+            await connection.OpenAsync(ct);
+
             await using var cmd = connection.CreateCommand();
+            cmd.CommandTimeout = 10;
             cmd.CommandText = "SELECT pg_try_advisory_lock(@key)";
             cmd.Parameters.AddWithValue("key", lockKey);
 
@@ -76,6 +83,27 @@ public sealed class PostgresAdvisoryJobLock : IPostgresJobLock
             await connection.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Buduje dedykowany connection string bez puli połączeń i z keepalive TCP 30 s,
+    /// aby zamknięcie połączenia gwarantowało natychmiastowe zwolnienie sesyjnej blokady doradczej.
+    /// </summary>
+    public static string? BuildDedicatedLockConnectionString(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString) ||
+            connectionString.Contains("__test_placeholder__", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var csb = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Pooling = false,
+            KeepAlive = 30,
+            ApplicationName = "SportRental.JobLock"
+        };
+        return csb.ConnectionString;
     }
 
     /// <summary>
@@ -112,8 +140,13 @@ public sealed class PostgresAdvisoryJobLock : IPostgresJobLock
             }
             catch (Exception ex)
             {
-                // Zerwane połączenie automatycznie zwalnia sesyjną blokadę doradczą po stronie PostgreSQL.
-                logger.LogDebug(ex, "Nie udało się jawnie zwolnić blokady doradczej {JobName} ({LockKey}); połączenie zostanie zamknięte.", jobName, lockKey);
+                // Ponieważ połączenie działa z Pooling=false, DisposeAsync() natychmiast zamyka gniazdo TCP,
+                // co powoduje automatyczne zwolnienie blokady sesyjnej po stronie PostgreSQL.
+                logger.LogWarning(
+                    ex,
+                    "Nie udało się jawnie wykonać pg_advisory_unlock dla zadania {JobName} ({LockKey}); zamykam dedykowane połączenie (Pooling=false).",
+                    jobName,
+                    lockKey);
             }
             finally
             {

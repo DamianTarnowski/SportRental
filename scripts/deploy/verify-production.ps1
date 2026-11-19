@@ -132,16 +132,18 @@ try {
         $ref  = & $getHdr "Referrer-Policy"
         $perm = & $getHdr "Permissions-Policy"
 
-        if ([string]::IsNullOrWhiteSpace($hsts)) { Fail "Brak nagłówka Strict-Transport-Security na /home" }
-        if ($xcto -ne "nosniff") { Fail "X-Content-Type-Options='$xcto' (oczekiwane nosniff)" }
-        if ($xfo -ne "DENY") { Fail "X-Frame-Options='$xfo' (oczekiwane DENY)" }
-        if ([string]::IsNullOrWhiteSpace($ref)) { Fail "Brak nagłówka Referrer-Policy" }
-        if ($perm -notmatch "camera=\(self\)" -or $perm -notmatch "microphone=\(self\)") { Fail "Nieoczekiwany Permissions-Policy='$perm'" }
+        $homeFailed = $false
+        if ([string]::IsNullOrWhiteSpace($hsts)) { Fail "Brak nagłówka Strict-Transport-Security na /home"; $homeFailed = $true }
+        if ($xcto -ne "nosniff") { Fail "X-Content-Type-Options='$xcto' (oczekiwane nosniff)"; $homeFailed = $true }
+        if ($xfo -ne "DENY") { Fail "X-Frame-Options='$xfo' (oczekiwane DENY)"; $homeFailed = $true }
+        if ([string]::IsNullOrWhiteSpace($ref)) { Fail "Brak nagłówka Referrer-Policy"; $homeFailed = $true }
+        if ($perm -notmatch "camera=\(self\)" -or $perm -notmatch "microphone=\(self\)") { Fail "Nieoczekiwany Permissions-Policy='$perm'"; $homeFailed = $true }
         if ($csp -notmatch "default-src 'self'" -or $csp -notmatch "object-src 'none'" -or $csp -notmatch "frame-ancestors 'none'") {
             Fail "Content-Security-Policy niepełny lub nieobecny: '$csp'"
+            $homeFailed = $true
         }
 
-        if ($failures.Count -eq 0) {
+        if (-not $homeFailed) {
             Pass "/home -> 200 + komplet nagłówków bezpieczeństwa (HSTS, CSP, XFO, nosniff, Referrer, Permissions)"
         }
     }

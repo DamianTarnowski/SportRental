@@ -4,7 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Npgsql;
 using SportRental.Admin.Health;
+using SportRental.Admin.Services.Concurrency;
 using SportRental.Admin.Services.Operations;
 using Xunit;
 
@@ -32,15 +34,18 @@ public sealed class ProductionReadinessHardeningTests
                 })
                 .Build();
 
-            // Production: fail-closed (nie wolno spaść po cichu do ulotnych kluczy in-memory).
-            var prodServices = new ServiceCollection();
-            var prodAction = () => Program.ConfigureDataProtection(
-                prodServices,
-                invalidConfig,
-                new StubHostEnvironment(Environments.Production));
+            // Production i Staging: fail-closed (nie wolno spaść po cichu do ulotnych kluczy in-memory).
+            foreach (var strictEnv in new[] { Environments.Production, Environments.Staging })
+            {
+                var services = new ServiceCollection();
+                var act = () => Program.ConfigureDataProtection(
+                    services,
+                    invalidConfig,
+                    new StubHostEnvironment(strictEnv));
 
-            prodAction.Should().Throw<InvalidOperationException>()
-                .WithMessage("*DataProtection*Production*");
+                act.Should().Throw<InvalidOperationException>()
+                    .WithMessage($"*DataProtection*{strictEnv}*");
+            }
 
             // Development: bezpieczny fallback bez wywalenia środowiska lokalnego.
             var devServices = new ServiceCollection();
@@ -81,20 +86,23 @@ public sealed class ProductionReadinessHardeningTests
     [Fact]
     public void ConfigureKeyVault_FailsClosedInProduction_WhenConfiguredVaultFails_AndFallsBackInDevelopment()
     {
-        var prodConfig = new ConfigurationManager();
-        prodConfig.AddInMemoryCollection(new Dictionary<string, string?>
+        foreach (var strictEnv in new[] { Environments.Production, Environments.Staging })
         {
-            ["KeyVault:Url"] = "https://example-vault.vault.azure.net/"
-        });
+            var strictConfig = new ConfigurationManager();
+            strictConfig.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["KeyVault:Url"] = "https://example-vault.vault.azure.net/"
+            });
 
-        var prodAction = () => Program.ConfigureKeyVault(
-            prodConfig,
-            new ServiceCollection(),
-            new StubHostEnvironment(Environments.Production),
-            _ => throw new InvalidOperationException("simulated managed identity outage"));
+            var strictAction = () => Program.ConfigureKeyVault(
+                strictConfig,
+                new ServiceCollection(),
+                new StubHostEnvironment(strictEnv),
+                _ => throw new InvalidOperationException("simulated managed identity outage"));
 
-        prodAction.Should().Throw<InvalidOperationException>()
-            .WithMessage("*Azure Key Vault*Production*");
+            strictAction.Should().Throw<InvalidOperationException>()
+                .WithMessage($"*Azure Key Vault*{strictEnv}*");
+        }
 
         // Niepoprawny schemat HTTP w Production również musi zostać odrzucony.
         var httpConfig = new ConfigurationManager();
@@ -151,6 +159,7 @@ public sealed class ProductionReadinessHardeningTests
         prodCsp.Should().Contain("frame-ancestors 'none'");
         prodCsp.Should().Contain("base-uri 'self'");
         prodCsp.Should().Contain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'");
+        prodCsp.Should().Contain("img-src 'self' data: blob: https:");
         prodCsp.Should().Contain("https://cdn.example-rental.pl");
         prodCsp.Should().Contain("https://ai-gw.example-rental.pl");
         prodCsp.Should().Contain("https://voice.example-rental.pl");
@@ -161,6 +170,17 @@ public sealed class ProductionReadinessHardeningTests
         var testingCsp = Program.BuildContentSecurityPolicy(config, new StubHostEnvironment("Testing"));
         testingCsp.Should().Contain(" ws: wss:");
         testingCsp.Should().NotContain("upgrade-insecure-requests");
+
+        // Weryfikacja dedykowanego connection stringa blokady doradczej PostgreSQL (Pooling=false, Keepalive=30).
+        var lockCs = PostgresAdvisoryJobLock.BuildDedicatedLockConnectionString(
+            "Host=localhost;Port=5432;Database=sr_test;Username=postgres;Password=postgres");
+        lockCs.Should().NotBeNull();
+        var csb = new NpgsqlConnectionStringBuilder(lockCs!);
+        csb.Pooling.Should().BeFalse();
+        csb.KeepAlive.Should().Be(30);
+        csb.ApplicationName.Should().Be("SportRental.JobLock");
+        PostgresAdvisoryJobLock.BuildDedicatedLockConnectionString("Host=localhost;Database=__test_placeholder__;Username=na;Password=na")
+            .Should().BeNull();
     }
 
     [Fact]
@@ -175,8 +195,11 @@ public sealed class ProductionReadinessHardeningTests
                 ["Stripe:PublishableKey"] = "pk_test_unit_dummy",
                 ["Stripe:SuccessUrl"] = "https://legacy-host.azurewebsites.net/checkout/success",
                 ["Stripe:CancelUrl"] = "https://legacy-host.azurewebsites.net/checkout/cancel",
-                ["Email:Smtp:Enabled"] = "false",
-                ["Sms:Provider"] = "Console"
+                ["Email:Smtp:Enabled"] = "true",
+                ["Email:Smtp:Host"] = "smtp.example.pl",
+                ["Email:Smtp:SenderEmail"] = "sportrental@localhost",
+                ["Sms:Provider"] = "ConsoleSms",
+                ["APPLICATIONINSIGHTS_CONNECTION_STRING"] = "InstrumentationKey=unused"
             })
             .Build();
 
@@ -187,24 +210,47 @@ public sealed class ProductionReadinessHardeningTests
         incompleteReport.IsReadyForCommercialTraffic.Should().BeFalse();
         incompleteReport.StripeMode.Should().Be("test");
         incompleteReport.LegalOperatorComplete.Should().BeFalse();
+        incompleteReport.TelemetryConfigured.Should().BeFalse("brak SDK Azure Monitor — jedynym wspieranym eksporterem jest OTLP");
 
         var codes = incompleteReport.Findings.Select(f => f.Code).ToList();
         codes.Should().Contain([
+            "keyvault.url.missing",
             "legal.operator.incomplete",
             "stripe.test_mode",
             "stripe.webhook_secret.missing",
             "stripe.redirect_host_mismatch",
-            "email.smtp.disabled",
-            "sms.provider.console"
+            "email.smtp.incomplete",
+            "sms.provider.console",
+            "observability.otlp.not_configured"
         ]);
 
         // Żaden komunikat diagnostyczny nie może zawierać wartości sekretu.
         string.Join("\n", incompleteReport.Findings.Select(f => f.Message))
             .Should().NotContain(secretSentinel);
 
+        // Brak smsApi:authToken przy Sms:Provider=SmsApi musi oznaczyć sms.credentials.incomplete,
+        // a pusty Sms:Provider musi raportować SerwerSms zgodnie z SmsSenderRouter.
+        var missingSmsTokenReport = ProductionReadinessAudit.Evaluate(
+            new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Sms:Provider"] = "SmsApi",
+                    ["smsApi:isEnabled"] = "true"
+                })
+                .Build(),
+            new StubHostEnvironment(Environments.Production));
+        missingSmsTokenReport.Findings.Select(f => f.Code).Should().Contain("sms.credentials.incomplete");
+
+        var blankSmsReport = ProductionReadinessAudit.Evaluate(
+            new ConfigurationBuilder().Build(),
+            new StubHostEnvironment(Environments.Production));
+        blankSmsReport.SmsProvider.Should().Be("SerwerSms");
+        blankSmsReport.Findings.Select(f => f.Code).Should().Contain("sms.credentials.incomplete");
+
         var completeConfig = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["KeyVault:Url"] = "https://example-vault.vault.azure.net/",
                 ["Legal:OperatorName"] = "RentSpot Sp. z o.o.",
                 ["Legal:OperatorAddress"] = "ul. Przykładowa 10, 00-001 Warszawa",
                 ["Legal:OperatorNip"] = "5252000000",
@@ -217,7 +263,12 @@ public sealed class ProductionReadinessHardeningTests
                 ["Stripe:WebhookSecret"] = "whsec_unit_dummy",
                 ["Email:Smtp:Enabled"] = "true",
                 ["Email:Smtp:Host"] = "smtp.example.pl",
+                ["Email:Smtp:SenderEmail"] = "powiadomienia@example.pl",
+                ["Email:Smtp:Username"] = "smtp-user",
+                ["Email:Smtp:Password"] = "smtp-pass",
                 ["Sms:Provider"] = "SmsApi",
+                ["smsApi:isEnabled"] = "true",
+                ["smsApi:authToken"] = "unit-sms-token",
                 ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "https://otel.example.pl"
             })
             .Build();
@@ -255,6 +306,7 @@ public sealed class ProductionReadinessHardeningTests
         var completeConfig = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["KeyVault:Url"] = "https://example-vault.vault.azure.net/",
                 ["Legal:OperatorName"] = "RentSpot Sp. z o.o.",
                 ["Legal:OperatorAddress"] = "ul. Przykładowa 10, 00-001 Warszawa",
                 ["Legal:OperatorNip"] = "5252000000",
@@ -267,7 +319,10 @@ public sealed class ProductionReadinessHardeningTests
                 ["Stripe:WebhookSecret"] = "whsec_unit_dummy",
                 ["Email:Smtp:Enabled"] = "true",
                 ["Email:Smtp:Host"] = "smtp.example.pl",
-                ["Sms:Provider"] = "SmsApi"
+                ["Email:Smtp:SenderEmail"] = "powiadomienia@example.pl",
+                ["Sms:Provider"] = "SmsApi",
+                ["smsApi:isEnabled"] = "true",
+                ["smsApi:authToken"] = "unit-sms-token"
             })
             .Build();
 

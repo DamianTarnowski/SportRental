@@ -16,11 +16,11 @@ Praktyczny przewodnik uruchomienia komercyjnego na **Azure App Service (Linux)**
 
 ---
 
-## 2. Fail-closed fundamenty środowiska (`Production`)
+## 2. Fail-closed fundamenty środowiska (`Production` / `Staging`)
 
-W trybie `ASPNETCORE_ENVIRONMENT=Production` aplikacja **celowo przerywa start (fail-closed)**, jeżeli brakuje któregokolwiek z krytycznych komponentów:
+W środowiskach chmurowych (`ASPNETCORE_ENVIRONMENT=Production` oraz `Staging`) aplikacja **celowo przerywa start (fail-closed)**, jeżeli brakuje któregokolwiek z krytycznych komponentów:
 
-- [ ] **`KeyVault__Url`** — dostępny przez Managed Identity (RBAC `Key Vault Secrets User`); błąd połączenia przerywa start.
+- [ ] **`KeyVault__Url`** — dostępny przez Managed Identity (RBAC `Key Vault Secrets User`; w przypadku *User-Assigned Managed Identity* ustaw także `AZURE_CLIENT_ID`); błąd połączenia przerywa start.
 - [ ] **`Jwt__SigningKey`** — obecny w Key Vault (`Jwt--SigningKey`, min. 256 bitów).
 - [ ] **`Storage__Provider=AzureBlob`** oraz **`Storage--AzureBlob--ConnectionString`** w Key Vault.
 - [ ] **`DataProtection__KeysDirectory=/home/data/dpkeys`** oraz **`WEBSITES_ENABLE_APP_SERVICE_STORAGE=true`** — przy starcie aplikacja weryfikuje realne prawo zapisu w katalogu kluczy, aby sesje, linki PDF, kanały iCal oraz zaszyfrowane tokeny OAuth (`enc:v1:...`) nie straciły ważności po restarcie.
@@ -72,11 +72,11 @@ Szczegółowa procedura DNS + Managed TLS znajduje się w [CUSTOM_DOMAIN_SETUP.m
 ## 5. Observability, alerty i ograniczenia skalowania
 
 - [ ] **Log startowy `Production readiness audit`**: po wdrożeniu sprawdź w `az webapp log tail`, że `CommercialReady=True` i nie ma ostrzeżeń (`Warning`).
-- [ ] **Telemetria i alerty:** podłącz `OTEL_EXPORTER_OTLP_ENDPOINT` (natywne wsparcie OpenTelemetry OTLP w binariach hosta) lub Azure Monitor / Application Insights + alerty na:
+- [ ] **Telemetria i alerty:** podłącz `OTEL_EXPORTER_OTLP_ENDPOINT` (binaria hosta zawierają natywny `OpenTelemetry.Exporter.OpenTelemetryProtocol`) oraz skonfiguruj w Azure Monitor alerty na:
   - odpowiedzi HTTP `5xx` (> 0 w oknie 5 min),
   - test dostępności (*Availability Test*) co 5 min na `https://<TWOJA_DOMENA>/health`,
   - zajętość dysku i CPU bazy Azure Database for PostgreSQL.
-- [ ] **Skalowanie poziome (>1 instancja):** zadania w tle (`RentalReminderService`, `ReviewRequestService`, `ExpiredHoldsCleaner`, `DemoTenantCleanupService`) chronione są sesyjnymi blokadami doradczymi PostgreSQL (`pg_try_advisory_lock`) — bezpieczne podczas rolling deployu i na wielu instancjach. Przy docelowym scale-out >1 instancji dla ruchu WebSocket SignalR / Blazor Server wymagane jest włączenie *ARR Affinity* lub dodanie backplane Azure SignalR / Redis.
+- [ ] **Skalowanie poziome (>1 instancja) i bezpośredni PostgreSQL:** zadania w tle (`RentalReminderService`, `ReviewRequestService`, `ExpiredHoldsCleaner`, `DemoTenantCleanupService`) chronione są sesyjnymi blokadami doradczymi PostgreSQL (`pg_try_advisory_lock`) na dedykowanych połączeniach (`Pooling=false;Keepalive=30`), co wymaga bezpośredniego połączenia z PostgreSQL (port `5432`, bez trybu *transaction pooling* w PgBouncer). Przy docelowym scale-out >1 instancji dla ruchu WebSocket SignalR / Blazor Server wymagane jest włączenie *ARR Affinity* lub dodanie backplane Azure SignalR / Redis.
 - [ ] **KSeF 2.0 (B2B):** aplikacja generuje walidowany XSD plik **KSeF FA(3) XML** oraz rejestr CSV dla księgowości; bezpośrednia wysyłka sesyjna do API MF i pobieranie UPO jest zaplanowane w [ROADMAP.md](ROADMAP.md) (Etap A).
 - [ ] **Sprzątanie starych zasobów:** wyłącz/usuń wycofane instancje testowe oraz nieużywane sekrety w Key Vault.
 

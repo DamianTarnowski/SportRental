@@ -363,13 +363,23 @@
             .Take(500)
             .ToListAsync();
 
-        // Dla dużych wypożyczalni (>= 500 rekordów) karty KPI liczymy po pełnym zbiorze skalarów bez obcięcia Take(500),
-        // zachowując 100% zgodności z DashboardMetricsService.
+        // Dla dużych wypożyczalni (>= 500 rekordów) karty KPI liczymy po ograniczonym w SQL podzbiorze
+        // (bieżący miesiąc wpływów LUB otwarte należności/zaległości), bez ładowania wieloletniej historii opłaconych wynajmów.
+        // Wpływy dzisiejsze i miesięczne korzystają z tej samej reguły RentalGuards.GetCollectedInUtcWindow co DashboardMetricsService.
         IReadOnlyList<Rental> kpiSource = rentals.Count < 500
             ? rentals
             : await db.Rentals
                 .AsNoTracking()
-                .Where(r => r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Draft)
+                .Where(r => r.Status != RentalStatus.Cancelled
+                            && r.Status != RentalStatus.Draft
+                            && ((r.PaidAtUtc != null && r.PaidAtUtc >= monthStartUtc && r.PaidAtUtc < nextMonthStartUtc)
+                                || (r.DepositPaidAtUtc != null && r.DepositPaidAtUtc >= monthStartUtc && r.DepositPaidAtUtc < nextMonthStartUtc)
+                                || (r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc)
+                                || r.PaidAmount < r.TotalAmount
+                                || r.DamageCharge > 0m
+                                || r.PaymentStatus == null
+                                || (r.PaymentStatus != "Paid" && r.PaymentStatus != "paid"
+                                    && r.PaymentStatus != "Succeeded" && r.PaymentStatus != "succeeded")))
                 .Select(r => new Rental
                 {
                     Status = r.Status,
