@@ -47,6 +47,7 @@ test.describe('KSeF 2.0 UI, fail-closed demo guard & .NET 11 Zstandard compressi
   test('ksef-v2-ui-and-demo-guard: karta KSeF 2.0 w /admin/company-settings i /admin/payments działa, a demo blokuje wysyłkę fail-closed (403)', async ({
     page,
   }) => {
+    expectRefusal('ksef.demo.forbidden');
     await signInAsDemo(page);
 
     // 1. Karta KSeF 2.0 w /admin/company-settings
@@ -56,7 +57,7 @@ test.describe('KSeF 2.0 UI, fail-closed demo guard & .NET 11 Zstandard compressi
     const ksefCard = page.getByTestId('ksef-settings-card');
     await expect(ksefCard).toBeVisible({ timeout: 15_000 });
     await expect(ksefCard.getByText(/KSeF 2\.0/i).first()).toBeVisible();
-    await expect(ksefCard.getByText(/piaskownicy demonstracyjnej|piaskownicy demo/i).first()).toBeVisible();
+    await expect(ksefCard.getByText(/piaskownic[ay]\s+(demonstracyjn|demo)/i).first()).toBeVisible();
 
     // 2. API GET /api/ksef/config dla sesji demo zwraca bezpieczne podsumowanie (IsDemoTenant=true, HasToken=false)
     const cfgResp = await page.request.get('/api/ksef/config');
@@ -71,7 +72,6 @@ test.describe('KSeF 2.0 UI, fail-closed demo guard & .NET 11 Zstandard compressi
     expect(cfg.environment).toBe('Disabled');
 
     // 3. Próba zapisu tokenu KSeF w demo jest odrzucana fail-closed (403 ksef.demo.forbidden)
-    expectRefusal('ksef.demo.forbidden');
     const saveDemoResp = await page.request.put('/api/ksef/config', {
       data: {
         environment: 'Test',
