@@ -192,7 +192,7 @@ sequenceDiagram
 | **`SportRental.Client`** | Public marketplace pages, multi-tenant cart, checkout, interactive Leaflet map, customer portal & shell layouts rendered via `InteractiveAuto` | Blazor WebAssembly + Server DI parity, MudBlazor `9.14.0`, TailwindCSS |
 | **`SportRental.Infrastructure`** | `ApplicationDbContext` (fail-closed `RequireTenant` filters), 30+ domain entities, `PostgresSerializationRetry`, EF Core migrations | EF Core `10.0.15`, Npgsql `10.0.2` |
 | **`SportRental.Shared`** | Shared DTO contracts, `PolishNipValidator`, `PolishTimeZone` (`Europe/Warsaw`), PLN formatters, legal metadata & reusable Razor components | `.NET 11` Razor Class Library |
-| **`SportRental.Admin.Tests`** | Backend, API, real PostgreSQL 17 concurrency, Stripe Clover webhook, KSeF 2.0 API & FA(3) XSD, `.NET 11` Zstandard, QuestPDF, Ziarno AI, GDPR & public-hygiene regression tests (`797` gate cases) | xUnit `2.9.3`, Testcontainers.PostgreSql `4.16.0`, FluentAssertions `8.7.1` |
+| **`SportRental.Admin.Tests`** | Backend, API, real PostgreSQL 17 concurrency, Stripe Clover webhook, KSeF 2.0 API & FA(3) XSD, `.NET 11` Zstandard, QuestPDF, Ziarno AI, GDPR & public-hygiene regression tests (`798` gate cases) | xUnit `2.9.3`, Testcontainers.PostgreSql `4.16.0`, FluentAssertions `8.7.1` |
 | **`SportRental.Client.Tests`** | `140` deterministic component & contract tests for marketplace, cart, checkout, auth & theme switching | bUnit `2.15.2`, xUnit `2.9.3`, MudBlazor `9.14.0` |
 | **`tests/e2e`** | `102` browser E2E, mobile (`390×844`), `320px` reflow, read-only SQL oracle (`_ro`), SMTP sink & `@axe-core/playwright` WCAG 2.1 AA specs | Playwright TypeScript, Kombajn Fixture Protocol v2 |
 
@@ -243,7 +243,7 @@ dotnet build SportRentalHybrid.sln -c Release
 # Client bUnit & contract suite (140 tests)
 dotnet test SportRental.Client.Tests -c Release
 
-# Admin, API, PostgreSQL 17, Stripe, KSeF 2.0 & FA(3) XSD, Ziarno & security suite (797+ tests)
+# Admin, API, PostgreSQL 17, Stripe, KSeF 2.0 & FA(3) XSD, Ziarno & security suite (798+ tests)
 export SR_TEST_DB="Host=localhost;Port=5432;Database=sportrental_test;Username=postgres;Password=postgres"
 dotnet test SportRental.Admin.Tests -c Release
 ```
