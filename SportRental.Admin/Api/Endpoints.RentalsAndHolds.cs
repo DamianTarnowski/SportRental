@@ -278,7 +278,7 @@ namespace SportRental.Admin.Api
                             var disc = isPostgres
                                 ? await txDb.DiscountCodes
                                     .FromSqlInterpolated($"SELECT * FROM \"DiscountCodes\" WHERE \"TenantId\" = {tid} AND \"Code\" = {normDiscount} FOR UPDATE")
-                                    .FirstOrDefaultAsync(innerCt)
+                                    .SingleOrDefaultAsync(innerCt)
                                 : await txDb.DiscountCodes
                                     .FirstOrDefaultAsync(d => d.TenantId == tid && d.Code == normDiscount, innerCt);
 
@@ -323,7 +323,7 @@ namespace SportRental.Admin.Api
                             var voucher = isPostgres
                                 ? await txDb.Vouchers
                                     .FromSqlInterpolated($"SELECT * FROM \"Vouchers\" WHERE \"TenantId\" = {tid} AND \"Code\" = {normVoucher} FOR UPDATE")
-                                    .FirstOrDefaultAsync(innerCt)
+                                    .SingleOrDefaultAsync(innerCt)
                                 : await txDb.Vouchers
                                     .FirstOrDefaultAsync(v => v.TenantId == tid && v.Code == normVoucher, innerCt);
 

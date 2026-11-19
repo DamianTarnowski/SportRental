@@ -113,7 +113,7 @@ public class DashboardMetricsService
                     && r.EndDateUtc < nowUtc
                     && r.ReturnedAtUtc == null)
             })
-            .FirstOrDefaultAsync(ct);
+            .SingleOrDefaultAsync(ct);
 
         if (agg == null)
         {
@@ -214,51 +214,43 @@ public class DashboardMetricsService
         var todayStartUtc = PolishTimeZone.ToUtc(todayLocal);
         var tomorrowStartUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(1));
 
-        var pickups = await db.Rentals.AsNoTracking()
-            .Where(r => r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc
-                && r.IssuedAtUtc == null
-                && r.Status != RentalStatus.Cancelled
-                && r.Status != RentalStatus.Draft)
+        // Jedno skonsolidowane zapytanie zamiast 3 sekwencyjnych rund SQL (wydania dziś + zwroty dziś + spóźnione aktywne)
+        var candidates = await db.Rentals.AsNoTracking()
+            .Where(r => r.Status != RentalStatus.Cancelled
+                && r.Status != RentalStatus.Draft
+                && ((r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc && r.IssuedAtUtc == null)
+                    || (r.EndDateUtc >= todayStartUtc && r.EndDateUtc < tomorrowStartUtc && r.ReturnedAtUtc == null)
+                    || (r.Status == RentalStatus.Active && r.EndDateUtc < todayStartUtc && r.ReturnedAtUtc == null)))
+            .Select(r => new
+            {
+                r.Id,
+                r.Status,
+                r.StartDateUtc,
+                r.EndDateUtc,
+                r.IssuedAtUtc,
+                r.ReturnedAtUtc,
+                CustomerName = r.Customer != null ? r.Customer.FullName : "—",
+                ItemQty = r.Items.Sum(i => (int?)i.Quantity) ?? 0
+            })
+            .ToListAsync(ct);
+
+        var pickups = candidates
+            .Where(r => r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc && r.IssuedAtUtc == null)
             .OrderBy(r => r.StartDateUtc)
             .Take(50)
-            .Select(r => new
-            {
-                r.Id,
-                r.StartDateUtc,
-                CustomerName = r.Customer != null ? r.Customer.FullName : "—",
-                ItemQty = r.Items.Sum(i => (int?)i.Quantity) ?? 0
-            })
-            .ToListAsync(ct);
+            .ToList();
 
-        var returns = await db.Rentals.AsNoTracking()
-            .Where(r => r.EndDateUtc >= todayStartUtc && r.EndDateUtc < tomorrowStartUtc
-                && r.ReturnedAtUtc == null
-                && r.Status != RentalStatus.Cancelled
-                && r.Status != RentalStatus.Draft)
+        var returns = candidates
+            .Where(r => r.EndDateUtc >= todayStartUtc && r.EndDateUtc < tomorrowStartUtc && r.ReturnedAtUtc == null)
             .OrderBy(r => r.EndDateUtc)
             .Take(50)
-            .Select(r => new
-            {
-                r.Id,
-                r.EndDateUtc,
-                CustomerName = r.Customer != null ? r.Customer.FullName : "—",
-                ItemQty = r.Items.Sum(i => (int?)i.Quantity) ?? 0
-            })
-            .ToListAsync(ct);
+            .ToList();
 
-        var overdue = await db.Rentals.AsNoTracking()
-            .Where(r => r.Status == RentalStatus.Active
-                && r.EndDateUtc < todayStartUtc
-                && r.ReturnedAtUtc == null)
+        var overdue = candidates
+            .Where(r => r.Status == RentalStatus.Active && r.EndDateUtc < todayStartUtc && r.ReturnedAtUtc == null)
             .OrderByDescending(r => r.EndDateUtc)
             .Take(20)
-            .Select(r => new
-            {
-                r.Id,
-                r.EndDateUtc,
-                CustomerName = r.Customer != null ? r.Customer.FullName : "—"
-            })
-            .ToListAsync(ct);
+            .ToList();
 
         var events = new List<TimelineEvent>(pickups.Count + returns.Count + overdue.Count);
         events.AddRange(pickups.Select(r => new TimelineEvent(

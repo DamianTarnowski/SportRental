@@ -576,6 +576,9 @@ else
     private bool _isMobile = false;
     private DotNetObjectReference<ProductDetails>? _dotNetRef;
 
+    [PersistentState(AllowUpdates = false)]
+    public ProductDetailsInitialSnapshot? InitialState { get; set; }
+
     protected override async Task OnParametersSetAsync()
     {
         await LoadProductAsync();
@@ -591,35 +594,58 @@ else
         _tenantReviewSummary = null;
         relatedProducts.Clear();
 
+        if (InitialState is { } snapshot && snapshot.ProductId == Id)
+        {
+            InitialState = null;
+            notFound = snapshot.NotFound;
+            product = snapshot.Product;
+            _tenantLocation = snapshot.TenantLocation;
+            _tenantReviewSummary = snapshot.TenantReviewSummary;
+            relatedProducts = snapshot.RelatedProducts ?? new List<ProductDto>();
+
+            if (product is not null)
+            {
+                ApplyDefaultRentalWindowAndCartTemplate(product);
+            }
+
+            isLoading = false;
+            return;
+        }
+
         try
         {
             product = await ApiService.GetProductAsync(Id);
             if (product is null)
             {
                 notFound = true;
+                InitialState = new ProductDetailsInitialSnapshot
+                {
+                    ProductId = Id,
+                    NotFound = true
+                };
                 return;
             }
 
-            var todayInPoland = PolishRentalTime.TodayLocal;
-            startDate ??= todayInPoland.AddDays(1).AddHours(9);
-            endDate ??= todayInPoland.AddDays(2).AddHours(17);
+            ApplyDefaultRentalWindowAndCartTemplate(product);
 
-            // Products from one shop form one rental. If this shop is already in the
-            // cart, show its canonical terms instead of suggesting that this product
-            // can have a separate period or rental type.
-            var tenantTemplate = CartService.GetCart().Items
-                .FirstOrDefault(item => item.TenantId == product.TenantId);
-            if (tenantTemplate is not null)
+            var locationTask = FetchTenantLocationAsync(product.TenantId);
+            var reviewTask = FetchTenantReviewSummaryAsync(product.TenantId);
+            var relatedTask = FetchRelatedProductsAsync(product);
+            await Task.WhenAll(locationTask, reviewTask, relatedTask);
+
+            _tenantLocation = locationTask.Result;
+            _tenantReviewSummary = reviewTask.Result;
+            relatedProducts = relatedTask.Result;
+
+            InitialState = new ProductDetailsInitialSnapshot
             {
-                startDate = tenantTemplate.StartDate;
-                endDate = tenantTemplate.EndDate;
-                selectedRentalType = (int)tenantTemplate.RentalType;
-                selectedHours = tenantTemplate.HoursRented ?? 1;
-            }
-
-            await LoadTenantLocationAsync(product.TenantId);
-            await LoadTenantReviewSummaryAsync(product.TenantId);
-            await LoadRelatedProductsAsync(product);
+                ProductId = Id,
+                Product = product,
+                NotFound = false,
+                TenantLocation = _tenantLocation,
+                TenantReviewSummary = _tenantReviewSummary,
+                RelatedProducts = relatedProducts.ToList()
+            };
         }
         catch (Exception ex)
         {
@@ -631,6 +657,36 @@ else
         {
             isLoading = false;
         }
+    }
+
+    private void ApplyDefaultRentalWindowAndCartTemplate(ProductDto currentProduct)
+    {
+        var todayInPoland = PolishRentalTime.TodayLocal;
+        startDate ??= todayInPoland.AddDays(1).AddHours(9);
+        endDate ??= todayInPoland.AddDays(2).AddHours(17);
+
+        // Products from one shop form one rental. If this shop is already in the
+        // cart, show its canonical terms instead of suggesting that this product
+        // can have a separate period or rental type.
+        var tenantTemplate = CartService.GetCart().Items
+            .FirstOrDefault(item => item.TenantId == currentProduct.TenantId);
+        if (tenantTemplate is not null)
+        {
+            startDate = tenantTemplate.StartDate;
+            endDate = tenantTemplate.EndDate;
+            selectedRentalType = (int)tenantTemplate.RentalType;
+            selectedHours = tenantTemplate.HoursRented ?? 1;
+        }
+    }
+
+    public sealed class ProductDetailsInitialSnapshot
+    {
+        public Guid ProductId { get; set; }
+        public ProductDto? Product { get; set; }
+        public bool NotFound { get; set; }
+        public TenantLocationDto? TenantLocation { get; set; }
+        public ReviewSummaryDto? TenantReviewSummary { get; set; }
+        public List<ProductDto> RelatedProducts { get; set; } = new();
     }
     
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -668,7 +724,7 @@ else
         _dotNetRef?.Dispose();
     }
 
-    private async Task LoadRelatedProductsAsync(ProductDto current)
+    private async Task<List<ProductDto>> FetchRelatedProductsAsync(ProductDto current)
     {
         try
         {
@@ -689,7 +745,7 @@ else
                 }
             }
 
-            relatedProducts = candidates
+            return candidates
                 .OrderByDescending(p => p.IsAvailable)
                 .ThenBy(p => Math.Abs(p.DailyPrice - current.DailyPrice))
                 .Take(4)
@@ -698,38 +754,38 @@ else
         catch
         {
             // Recommendations are optional
+            return new List<ProductDto>();
         }
     }
 
-    private async Task LoadTenantLocationAsync(Guid tenantId)
+    private async Task<TenantLocationDto?> FetchTenantLocationAsync(Guid tenantId)
     {
         try
         {
-            _tenantLocation = (await ApiService.GetTenantLocationsAsync())
+            return (await ApiService.GetTenantLocationsAsync())
                 .FirstOrDefault(location => location.TenantId == tenantId);
         }
         catch
         {
             // Dane punktu są pomocnicze; produkt nadal pozostaje możliwy do obejrzenia.
+            return null;
         }
     }
 
-    private async Task LoadTenantReviewSummaryAsync(Guid tenantId)
+    private async Task<ReviewSummaryDto?> FetchTenantReviewSummaryAsync(Guid tenantId)
     {
         if (tenantId == Guid.Empty)
-            return;
+            return null;
 
         try
         {
             var summary = await ApiService.GetTenantReviewSummaryAsync(tenantId);
-            if (summary is { Count: > 0 })
-            {
-                _tenantReviewSummary = summary;
-            }
+            return summary is { Count: > 0 } ? summary : null;
         }
         catch
         {
             // Podsumowanie ocen jest pomocnicze.
+            return null;
         }
     }
 

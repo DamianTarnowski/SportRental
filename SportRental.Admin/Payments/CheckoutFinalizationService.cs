@@ -407,7 +407,7 @@ public sealed class CheckoutFinalizationService
                     ? await db.DiscountCodes
                         .FromSqlInterpolated($"SELECT * FROM \"DiscountCodes\" WHERE \"TenantId\" = {tenantPayload.TenantId} AND \"Code\" = {normDiscount} FOR UPDATE")
                         .IgnoreQueryFilters()
-                        .FirstOrDefaultAsync(ct)
+                        .SingleOrDefaultAsync(ct)
                     : await db.DiscountCodes
                         .IgnoreQueryFilters()
                         .FirstOrDefaultAsync(d => d.TenantId == tenantPayload.TenantId && d.Code == normDiscount, ct);
@@ -444,7 +444,7 @@ public sealed class CheckoutFinalizationService
                     ? await db.Vouchers
                         .FromSqlInterpolated($"SELECT * FROM \"Vouchers\" WHERE \"TenantId\" = {tenantPayload.TenantId} AND \"Code\" = {normVoucher} FOR UPDATE")
                         .IgnoreQueryFilters()
-                        .FirstOrDefaultAsync(ct)
+                        .SingleOrDefaultAsync(ct)
                     : await db.Vouchers
                         .IgnoreQueryFilters()
                         .FirstOrDefaultAsync(v => v.TenantId == tenantPayload.TenantId && v.Code == normVoucher, ct);

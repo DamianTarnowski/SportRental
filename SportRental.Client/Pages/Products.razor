@@ -849,10 +849,13 @@ else
         }
     }
 
+    [PersistentState(AllowUpdates = false)]
+    public ProductCatalogInitialSnapshot? InitialState { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         ApplyQueryParameters();
-        await LoadInitialData();
+        await LoadInitialDataAsync(allowPersistedState: true);
         _initialDataLoaded = true;
     }
 
@@ -862,7 +865,7 @@ else
         // Ponownie pobierz dane tylko wtedy, gdy faktycznie zmienił się filtr z URL.
         if (_initialDataLoaded && ApplyQueryParameters())
         {
-            await LoadInitialData();
+            await LoadInitialDataAsync(allowPersistedState: false);
         }
     }
 
@@ -970,52 +973,62 @@ else
         public double Lon { get; set; }
     }
 
-    private async Task LoadInitialData()
+    private Task LoadInitialData() => LoadInitialDataAsync(allowPersistedState: false);
+
+    private async Task LoadInitialDataAsync(bool allowPersistedState)
     {
         isLoading = true;
         _loadError = null;
+
+        if (allowPersistedState &&
+            InitialState is { } snapshot &&
+            MatchesInitialState(snapshot))
+        {
+            InitialState = null;
+            ApplyFacets(snapshot.Facets);
+            ApplyPagedResponse(snapshot.FirstPage);
+            isLoading = false;
+            return;
+        }
+
         try
         {
-            var facets = await ApiService.GetProductCatalogFacetsAsync();
-            marketplaceLocations = facets.Locations;
+            var initialFilter = new ProductFilterRequest
+            {
+                Page = currentPage,
+                PageSize = PageSize,
+                Search = string.IsNullOrWhiteSpace(searchText) ? null : searchText,
+                Category = string.IsNullOrWhiteSpace(selectedCategory) ? null : selectedCategory,
+                City = string.IsNullOrWhiteSpace(selectedCity) ? null : selectedCity,
+                Voivodeship = string.IsNullOrWhiteSpace(selectedVoivodeship) ? null : selectedVoivodeship,
+                TenantId = selectedTenantId,
+                Available = showOnlyAvailable ? true : null,
+                Sort = selectedSort,
+                UserLat = userLat,
+                UserLon = userLon
+            };
 
-            categories = facets.Categories;
+            var facetsTask = ApiService.GetProductCatalogFacetsAsync();
+            var pagedTask = ApiService.GetProductsPagedAsync(initialFilter);
+            await Task.WhenAll(facetsTask, pagedTask);
 
-            voivodeships = facets.Locations
-                .Where(location => !string.IsNullOrWhiteSpace(location.Voivodeship))
-                .Select(location => location.Voivodeship!)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(v => v)
-                .ToList();
+            var facets = facetsTask.Result;
+            var response = pagedTask.Result;
 
-            cities = facets.Locations
-                .Where(location => !string.IsNullOrWhiteSpace(location.City))
-                .Select(location => location.City!)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(c => c)
-                .ToList();
-            
-            UpdateFilteredCities();
+            ApplyFacets(facets);
+            ApplyPagedResponse(response);
 
-            tenants = facets.Tenants
-                .Where(tenant => tenant.TenantId != Guid.Empty && !string.IsNullOrWhiteSpace(tenant.Name))
-                .Select(tenant => new TenantOption(tenant.TenantId, tenant.Name))
-                .OrderBy(t => t.Name)
-                .ToList();
-            
-            filteredTenants = tenants;
-
-            minPrice = facets.MinimumPrice;
-            maxPrice = facets.MaximumPrice;
-            selectedMinPrice = minPrice;
-            selectedMaxPrice = maxPrice;
-            resultMinPrice = minPrice;
-            totalProductCount = facets.TotalCount;
-            availableProductCount = facets.AvailableCount;
-            avgPrice = facets.AveragePrice;
-
-            // Now load first page with actual filters
-            await LoadProductsAsync();
+            if (allowPersistedState)
+            {
+                InitialState = new ProductCatalogInitialSnapshot
+                {
+                    SearchQuery = _lastSearchQuery,
+                    CategoryQuery = _lastCategoryQuery,
+                    TenantIdQuery = _lastTenantIdQuery,
+                    Facets = facets,
+                    FirstPage = response
+                };
+            }
         }
         catch (Exception ex)
         {
@@ -1027,6 +1040,70 @@ else
         {
             isLoading = false;
         }
+    }
+
+    private bool MatchesInitialState(ProductCatalogInitialSnapshot snapshot) =>
+        string.Equals(snapshot.SearchQuery, _lastSearchQuery, StringComparison.Ordinal) &&
+        string.Equals(snapshot.CategoryQuery, _lastCategoryQuery, StringComparison.Ordinal) &&
+        string.Equals(snapshot.TenantIdQuery, _lastTenantIdQuery, StringComparison.Ordinal);
+
+    private void ApplyFacets(ProductCatalogFacetsDto facets)
+    {
+        marketplaceLocations = facets.Locations;
+        categories = facets.Categories;
+
+        voivodeships = facets.Locations
+            .Where(location => !string.IsNullOrWhiteSpace(location.Voivodeship))
+            .Select(location => location.Voivodeship!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(v => v)
+            .ToList();
+
+        cities = facets.Locations
+            .Where(location => !string.IsNullOrWhiteSpace(location.City))
+            .Select(location => location.City!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c)
+            .ToList();
+
+        UpdateFilteredCities();
+
+        tenants = facets.Tenants
+            .Where(tenant => tenant.TenantId != Guid.Empty && !string.IsNullOrWhiteSpace(tenant.Name))
+            .Select(tenant => new TenantOption(tenant.TenantId, tenant.Name))
+            .OrderBy(t => t.Name)
+            .ToList();
+
+        filteredTenants = tenants;
+
+        minPrice = facets.MinimumPrice;
+        maxPrice = facets.MaximumPrice;
+        selectedMinPrice = minPrice;
+        selectedMaxPrice = maxPrice;
+        resultMinPrice = minPrice;
+        totalProductCount = facets.TotalCount;
+        availableProductCount = facets.AvailableCount;
+        avgPrice = facets.AveragePrice;
+    }
+
+    private void ApplyPagedResponse(ProductsPagedResponse response)
+    {
+        filteredProducts = response.Items;
+        totalProductCount = response.TotalCount;
+        availableProductCount = response.AvailableCount;
+        avgPrice = response.AveragePrice;
+        resultMinPrice = response.MinimumPrice;
+        totalPages = response.TotalPages > 0 ? response.TotalPages : 1;
+        currentPage = Math.Clamp(response.Page, 1, totalPages);
+    }
+
+    public sealed class ProductCatalogInitialSnapshot
+    {
+        public string? SearchQuery { get; set; }
+        public string? CategoryQuery { get; set; }
+        public string? TenantIdQuery { get; set; }
+        public ProductCatalogFacetsDto Facets { get; set; } = new();
+        public ProductsPagedResponse FirstPage { get; set; } = new();
     }
 
     private async Task LoadProductsAsync()
@@ -1053,14 +1130,7 @@ else
             };
 
             var response = await ApiService.GetProductsPagedAsync(filter);
-            
-            filteredProducts = response.Items;
-            totalProductCount = response.TotalCount;
-            availableProductCount = response.AvailableCount;
-            avgPrice = response.AveragePrice;
-            resultMinPrice = response.MinimumPrice;
-            totalPages = response.TotalPages > 0 ? response.TotalPages : 1;
-            currentPage = Math.Clamp(response.Page, 1, totalPages);
+            ApplyPagedResponse(response);
         }
         catch (Exception ex)
         {

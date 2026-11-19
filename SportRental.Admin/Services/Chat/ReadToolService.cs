@@ -405,7 +405,7 @@ public sealed class ReadToolService
                                     && r.Status != RentalStatus.Completed
                                     && r.Status != RentalStatus.Cancelled)
             })
-            .FirstOrDefaultAsync(ct);
+            .SingleOrDefaultAsync(ct);
 
         return JsonSerializer.Serialize(stats ?? new
         {
@@ -444,7 +444,7 @@ public sealed class ReadToolService
                 completedAmount = g.Where(r => r.Status == RentalStatus.Completed).Sum(r => r.TotalAmount),
                 averageAmount = g.Average(r => (decimal?)r.TotalAmount) ?? 0m
             })
-            .FirstOrDefaultAsync(ct);
+            .SingleOrDefaultAsync(ct);
 
         return JsonSerializer.Serialize(revenue ?? new
         {
@@ -760,7 +760,7 @@ public sealed class ReadToolService
                 startingToday = g.Count(r => r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowUtc),
                 upcomingThisWeek = g.Count(r => r.StartDateUtc >= tomorrowUtc && r.StartDateUtc < weekAheadUtc)
             })
-            .FirstOrDefaultAsync(ct);
+            .SingleOrDefaultAsync(ct);
 
         return JsonSerializer.Serialize(stats ?? new
         {

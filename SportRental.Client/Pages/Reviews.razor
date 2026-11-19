@@ -141,11 +141,14 @@
     private readonly List<RentalReviewDto> _reviews = new();
     private string? _loadError;
 
+    [PersistentState(AllowUpdates = false)]
+    public ReviewsInitialSnapshot? InitialState { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            await LoadFirstPageAsync();
+            await LoadFirstPageAsync(allowPersistedState: true);
         }
         catch
         {
@@ -163,7 +166,7 @@
         _loadError = null;
         try
         {
-            await LoadFirstPageAsync();
+            await LoadFirstPageAsync(allowPersistedState: false);
         }
         catch
         {
@@ -175,14 +178,45 @@
         }
     }
 
-    private async Task LoadFirstPageAsync()
+    private async Task LoadFirstPageAsync(bool allowPersistedState)
     {
-        _summary = await Api.GetReviewSummaryAsync();
-        var first = await Api.GetReviewsAsync(1, _pageSize);
+        if (allowPersistedState && InitialState is { } snapshot)
+        {
+            InitialState = null;
+            _summary = snapshot.Summary ?? new ReviewSummaryDto();
+            _reviews.Clear();
+            if (snapshot.Reviews is { Count: > 0 })
+                _reviews.AddRange(snapshot.Reviews);
+            _page = 1;
+            _hasMore = _reviews.Count == _pageSize && _reviews.Count < _summary.Count;
+            return;
+        }
+
+        var summaryTask = Api.GetReviewSummaryAsync();
+        var firstPageTask = Api.GetReviewsAsync(1, _pageSize);
+        await Task.WhenAll(summaryTask, firstPageTask);
+
+        _summary = summaryTask.Result;
+        var first = firstPageTask.Result;
         _reviews.Clear();
         _reviews.AddRange(first);
         _page = 1;
         _hasMore = first.Count == _pageSize && _reviews.Count < _summary.Count;
+
+        if (allowPersistedState)
+        {
+            InitialState = new ReviewsInitialSnapshot
+            {
+                Summary = _summary,
+                Reviews = first.ToList()
+            };
+        }
+    }
+
+    public sealed class ReviewsInitialSnapshot
+    {
+        public ReviewSummaryDto? Summary { get; set; }
+        public List<RentalReviewDto> Reviews { get; set; } = new();
     }
 
     private async Task LoadMoreAsync()

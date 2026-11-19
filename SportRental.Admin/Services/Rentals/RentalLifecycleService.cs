@@ -56,7 +56,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 var rental = isPostgres
                     ? await db.Rentals
                         .FromSqlInterpolated($"SELECT * FROM \"Rentals\" WHERE \"Id\" = {command.RentalId} AND \"TenantId\" = {command.TenantId} FOR UPDATE")
-                        .FirstOrDefaultAsync(innerCt)
+                        .SingleOrDefaultAsync(innerCt)
                     : await db.Rentals
                         .FirstOrDefaultAsync(r => r.Id == command.RentalId && r.TenantId == command.TenantId, innerCt);
 
@@ -221,7 +221,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     ? await db.Rentals
                         .FromSqlInterpolated($"SELECT * FROM \"Rentals\" WHERE \"Id\" = {command.RentalId} AND \"TenantId\" = {command.TenantId} FOR UPDATE")
                         .Include(r => r.Customer)
-                        .FirstOrDefaultAsync(innerCt)
+                        .SingleOrDefaultAsync(innerCt)
                     : await db.Rentals
                         .Include(r => r.Customer)
                         .FirstOrDefaultAsync(r => r.Id == command.RentalId && r.TenantId == command.TenantId, innerCt);
@@ -258,7 +258,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                         ? await db.MarketplaceOrders
                             .FromSqlInterpolated($"SELECT * FROM \"MarketplaceOrders\" WHERE \"Id\" = {rental.MarketplaceOrderId.Value} FOR UPDATE")
                             .IgnoreQueryFilters()
-                            .FirstOrDefaultAsync(innerCt)
+                            .SingleOrDefaultAsync(innerCt)
                         : await db.MarketplaceOrders
                             .IgnoreQueryFilters()
                             .FirstOrDefaultAsync(o => o.Id == rental.MarketplaceOrderId.Value, innerCt);
@@ -510,7 +510,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     ? await db.Rentals
                         .FromSqlInterpolated($"SELECT * FROM \"Rentals\" WHERE \"Id\" = {command.RentalId} FOR UPDATE")
                         .IgnoreQueryFilters()
-                        .FirstOrDefaultAsync(innerCt)
+                        .SingleOrDefaultAsync(innerCt)
                     : await db.Rentals
                         .IgnoreQueryFilters()
                         .FirstOrDefaultAsync(r => r.Id == command.RentalId, innerCt);
@@ -592,7 +592,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                         ? await db.MarketplaceOrders
                             .FromSqlInterpolated($"SELECT * FROM \"MarketplaceOrders\" WHERE \"Id\" = {rental.MarketplaceOrderId.Value} FOR UPDATE")
                             .IgnoreQueryFilters()
-                            .FirstOrDefaultAsync(innerCt)
+                            .SingleOrDefaultAsync(innerCt)
                         : await db.MarketplaceOrders
                             .IgnoreQueryFilters()
                             .FirstOrDefaultAsync(o => o.Id == rental.MarketplaceOrderId.Value, innerCt);
@@ -605,7 +605,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                         ? await db.Vouchers
                             .FromSqlInterpolated($"SELECT * FROM \"Vouchers\" WHERE \"Id\" = {vr.VoucherId} AND \"TenantId\" = {rental.TenantId} FOR UPDATE")
                             .IgnoreQueryFilters()
-                            .FirstOrDefaultAsync(innerCt)
+                            .SingleOrDefaultAsync(innerCt)
                         : await db.Vouchers
                             .IgnoreQueryFilters()
                             .FirstOrDefaultAsync(v => v.Id == vr.VoucherId && v.TenantId == rental.TenantId, innerCt);
@@ -642,7 +642,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                         ? await db.DiscountCodes
                             .FromSqlInterpolated($"SELECT * FROM \"DiscountCodes\" WHERE \"Id\" = {dr.DiscountCodeId} AND \"TenantId\" = {rental.TenantId} FOR UPDATE")
                             .IgnoreQueryFilters()
-                            .FirstOrDefaultAsync(innerCt)
+                            .SingleOrDefaultAsync(innerCt)
                         : await db.DiscountCodes
                             .IgnoreQueryFilters()
                             .FirstOrDefaultAsync(d => d.Id == dr.DiscountCodeId && d.TenantId == rental.TenantId, innerCt);
@@ -833,7 +833,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 var rental = isPostgres
                     ? await db.Rentals
                         .FromSqlInterpolated($"SELECT * FROM \"Rentals\" WHERE \"Id\" = {command.RentalId} AND \"TenantId\" = {command.TenantId} FOR UPDATE")
-                        .FirstOrDefaultAsync(innerCt)
+                        .SingleOrDefaultAsync(innerCt)
                     : await db.Rentals
                         .FirstOrDefaultAsync(r => r.Id == command.RentalId && r.TenantId == command.TenantId, innerCt);
 
@@ -869,7 +869,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                         ? await db.MarketplaceOrders
                             .FromSqlInterpolated($"SELECT * FROM \"MarketplaceOrders\" WHERE \"Id\" = {rental.MarketplaceOrderId.Value} FOR UPDATE")
                             .IgnoreQueryFilters()
-                            .FirstOrDefaultAsync(innerCt)
+                            .SingleOrDefaultAsync(innerCt)
                         : await db.MarketplaceOrders
                             .IgnoreQueryFilters()
                             .FirstOrDefaultAsync(o => o.Id == rental.MarketplaceOrderId.Value, innerCt);
@@ -973,7 +973,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 var tracked = isPostgres
                     ? await db.Rentals
                         .FromSqlInterpolated($"SELECT * FROM \"Rentals\" WHERE \"Id\" = {command.RentalId} AND \"TenantId\" = {command.TenantId} FOR UPDATE")
-                        .FirstOrDefaultAsync(innerCt)
+                        .SingleOrDefaultAsync(innerCt)
                     : await db.Rentals
                         .FirstOrDefaultAsync(r => r.Id == command.RentalId && r.TenantId == command.TenantId, innerCt);
 
@@ -1025,7 +1025,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                             ? await db.Vouchers
                                 .FromSqlInterpolated($"SELECT * FROM \"Vouchers\" WHERE \"Id\" = {vr.VoucherId} AND \"TenantId\" = {command.TenantId} FOR UPDATE")
                                 .IgnoreQueryFilters()
-                                .FirstOrDefaultAsync(innerCt)
+                                .SingleOrDefaultAsync(innerCt)
                             : await db.Vouchers
                                 .IgnoreQueryFilters()
                                 .FirstOrDefaultAsync(v => v.Id == vr.VoucherId && v.TenantId == command.TenantId, innerCt);
@@ -1050,7 +1050,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                             ? await db.DiscountCodes
                                 .FromSqlInterpolated($"SELECT * FROM \"DiscountCodes\" WHERE \"Id\" = {dr.DiscountCodeId} AND \"TenantId\" = {command.TenantId} FOR UPDATE")
                                 .IgnoreQueryFilters()
-                                .FirstOrDefaultAsync(innerCt)
+                                .SingleOrDefaultAsync(innerCt)
                             : await db.DiscountCodes
                                 .IgnoreQueryFilters()
                                 .FirstOrDefaultAsync(d => d.Id == dr.DiscountCodeId && d.TenantId == command.TenantId, innerCt);
@@ -1158,7 +1158,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 ? await db.Products
                     .FromSqlInterpolated($"SELECT * FROM \"Products\" WHERE \"Id\" = {productId} AND \"TenantId\" = {tenantId} FOR UPDATE")
                     .IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(ct)
+                    .SingleOrDefaultAsync(ct)
                 : await db.Products
                     .IgnoreQueryFilters()
                     .FirstOrDefaultAsync(p => p.Id == productId && p.TenantId == tenantId, ct);

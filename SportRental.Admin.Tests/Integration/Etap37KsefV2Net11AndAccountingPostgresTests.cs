@@ -754,6 +754,129 @@ public sealed class Etap37KsefV2Net11AndAccountingPostgresTests(PostgresFixture 
         metrics.PaidTodayAmount.Should().Be(750m); // 300 (Partial) + 250 (DepositRefunded) + 200 (Active with damage)
     }
 
+    [Fact]
+    public async Task DashboardMetricsService_GetTodayTimelineAsync_ConsolidatesPickupsReturnsAndOverdueInSingleQuery()
+    {
+        var tenantId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var todayLocal = PolishTimeZone.Today;
+        var pickupStartUtc = PolishTimeZone.ToUtc(todayLocal.AddHours(10));
+        var pickupEndUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(2).AddHours(17));
+        var returnStartUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(-2).AddHours(9));
+        var returnEndUtc = PolishTimeZone.ToUtc(todayLocal.AddHours(15));
+        var overdueStartUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(-4).AddHours(9));
+        var overdueEndUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(-1).AddHours(16));
+
+        var pickupRentalId = Guid.NewGuid();
+        var returnRentalId = Guid.NewGuid();
+        var overdueRentalId = Guid.NewGuid();
+
+        await using (var db = pg.CreateDbContext())
+        {
+            db.EnableSystemCrossTenantAccess();
+            db.Tenants.Add(new Tenant { Id = tenantId, Name = "Timeline Test Shop", IsDemo = false, CreatedAtUtc = DateTime.UtcNow });
+            db.Customers.Add(new Customer { Id = customerId, TenantId = tenantId, FullName = "Anna Kowalska", Email = "anna@timeline.test" });
+            db.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Name = "Narty All-Mountain",
+                Sku = "TL-001",
+                DailyPrice = 100m,
+                AvailableQuantity = 5,
+                IsActive = true
+            });
+
+            var rentals = new List<Rental>
+            {
+                // 1) Dzisiejsze wydanie (jeszcze niewydane)
+                new()
+                {
+                    Id = pickupRentalId,
+                    TenantId = tenantId,
+                    CustomerId = customerId,
+                    StartDateUtc = pickupStartUtc,
+                    EndDateUtc = pickupEndUtc,
+                    Status = RentalStatus.Confirmed,
+                    TotalAmount = 200m
+                },
+                // 2) Dzisiejszy zwrot (jeszcze niezwrócony)
+                new()
+                {
+                    Id = returnRentalId,
+                    TenantId = tenantId,
+                    CustomerId = customerId,
+                    StartDateUtc = returnStartUtc,
+                    EndDateUtc = returnEndUtc,
+                    IssuedAtUtc = returnStartUtc,
+                    Status = RentalStatus.Active,
+                    TotalAmount = 300m
+                },
+                // 3) Spóźniony aktywny wynajem sprzed północy
+                new()
+                {
+                    Id = overdueRentalId,
+                    TenantId = tenantId,
+                    CustomerId = customerId,
+                    StartDateUtc = overdueStartUtc,
+                    EndDateUtc = overdueEndUtc,
+                    IssuedAtUtc = overdueStartUtc,
+                    Status = RentalStatus.Active,
+                    TotalAmount = 400m
+                },
+                // 4) Anulowany i Draft w tym samym oknie — muszą zostać wykluczone
+                new()
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    CustomerId = customerId,
+                    StartDateUtc = pickupStartUtc,
+                    EndDateUtc = returnEndUtc,
+                    Status = RentalStatus.Cancelled,
+                    TotalAmount = 150m
+                },
+                new()
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    CustomerId = customerId,
+                    StartDateUtc = pickupStartUtc,
+                    EndDateUtc = returnEndUtc,
+                    Status = RentalStatus.Draft,
+                    TotalAmount = 150m
+                }
+            };
+
+            db.Rentals.AddRange(rentals);
+            db.RentalItems.AddRange(
+                new RentalItem { Id = Guid.NewGuid(), RentalId = pickupRentalId, ProductId = productId, Quantity = 2, PricePerDay = 100m, Subtotal = 200m },
+                new RentalItem { Id = Guid.NewGuid(), RentalId = returnRentalId, ProductId = productId, Quantity = 3, PricePerDay = 100m, Subtotal = 300m },
+                new RentalItem { Id = Guid.NewGuid(), RentalId = overdueRentalId, ProductId = productId, Quantity = 1, PricePerDay = 100m, Subtotal = 400m }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        var metricsService = new DashboardMetricsService(new SimplePostgresFactory(pg));
+        var events = await metricsService.GetTodayTimelineAsync(tenantId);
+
+        events.Should().HaveCount(3);
+        events.Should().BeInAscendingOrder(e => e.LocalTime);
+
+        var overdueEvt = events.Single(e => e.Type == TimelineEventType.Overdue);
+        overdueEvt.RentalId.Should().Be(overdueRentalId);
+        overdueEvt.CustomerName.Should().Be("Anna Kowalska");
+        overdueEvt.Summary.Should().StartWith("Spóźniony zwrot");
+
+        var pickupEvt = events.Single(e => e.Type == TimelineEventType.Pickup);
+        pickupEvt.RentalId.Should().Be(pickupRentalId);
+        pickupEvt.Summary.Should().Be("Wydanie · 2 szt.");
+
+        var returnEvt = events.Single(e => e.Type == TimelineEventType.Return);
+        returnEvt.RentalId.Should().Be(returnRentalId);
+        returnEvt.Summary.Should().Be("Zwrot · 3 szt.");
+    }
+
     private static string MintStaffToken(Guid userId, Guid tenantId, string role)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestSigningKey));
