@@ -81,6 +81,10 @@ Kombajn__Blazor__ReadyMarker = "true"
 DOTNET_CLI_TELEMETRY_OPTOUT = "1"
 DOTNET_NOLOGO = "1"
 
+# client nie używa bazy, admin ma własny klon, a e2e instancje przebiegu, więc idą razem.
+[gate]
+parallel_suites = true
+
 [suites.client]
 adapter = "trx"
 results = "client/client.trx"
@@ -139,6 +143,7 @@ DOTNET_NOLOGO = "1"
 
 [suites.e2e]
 adapter = "playwright"
+workers = 4   # każdy worker ma własną instancję i klon bazy
 database = "read"
 mail = "read"
 results = "playwright/results.json"
