@@ -17,6 +17,7 @@
     <PackageReference Include="CodeBeam.MudBlazor.Extensions" />
     <PackageReference Include="Heron.MudCalendar" />
     <PackageReference Include="MailKit" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Markdig" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
