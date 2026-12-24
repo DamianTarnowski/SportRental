@@ -455,6 +455,55 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task CheckoutClaims_AreIdempotentAndRejectOverlappingOrdersAndChangedQuotes()
+    {
+        await pg.ResetDataAsync();
+        await using var factory = new UnifiedWebAppFactory(pg.ConnectionString);
+        using var scope = factory.Services.CreateScope();
+        var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
+        await using var db = pg.CreateDbContext();
+        var tenant = Guid.NewGuid();
+        var start = PolishRentalTime.ToUtc(PolishRentalTime.TodayLocal.AddDays(6).AddHours(10));
+        db.Tenants.Add(new Tenant { Id = tenant, Name = "Narty i sprzęt" });
+        foreach (var name in new[] { "Narty", "Kask" })
+        {
+            var id = Guid.NewGuid();
+            db.Products.Add(new Product { Id = id, TenantId = tenant, Sku = name, Name = name, DailyPrice = 80m });
+            db.ReservationHolds.Add(new ReservationHold
+            {
+                Id = Guid.NewGuid(), ProductId = id, TenantId = tenant, Quantity = 1,
+                StartDateUtc = start, EndDateUtc = start.AddHours(3), ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10)
+            });
+        }
+        await db.SaveChangesAsync();
+        var holds = await db.ReservationHolds.AsNoTracking().OrderBy(h => h.Id).ToArrayAsync();
+        var customer = Guid.NewGuid();
+        CheckoutRentalPayload Quote(params Guid[] ids) => new()
+        {
+            Customer = new CheckoutCustomerSnapshot { CustomerId = customer },
+            HoldIds = [.. ids], IdempotencyKey = CheckoutIdempotencyKey.Create(customer, ids),
+            TotalAmount = 80m * ids.Length
+        };
+        var first = Quote(holds[0].Id);
+        var initial = await CheckoutReservations.ClaimAsync(dbFactory, first, [holds[0]], null, default);
+        var same = await CheckoutReservations.ClaimAsync(dbFactory, first, [holds[0]], null, default);
+        Assert.True(initial is CheckoutSession order && same is CheckoutSession repeated && order.Id == repeated.Id);
+
+        var changed = await CheckoutReservations.ClaimAsync(dbFactory,
+            first with { TotalAmount = first.TotalAmount + 1m }, [holds[0]], null, default);
+        var overlap = await CheckoutReservations.ClaimAsync(dbFactory, Quote(holds[0].Id, holds[1].Id), holds, null, default);
+        Assert.True(changed is ReservationRefused);
+        Assert.True(overlap is ReservationRefused);
+        var only = await db.CheckoutSessions.AsNoTracking().SingleAsync();
+        var after = await db.ReservationHolds.AsNoTracking().OrderBy(h => h.Id).ToArrayAsync();
+        after[0].CheckoutSessionId.Should().Be(only.Id);
+        after[0].ExpiresAtUtc.Should().Be(only.ExpiresAtUtc);
+        after[1].CheckoutSessionId.Should().BeNull();
+        after[1].ExpiresAtUtc.Should().Be(holds[1].ExpiresAtUtc);
+        System.Text.Json.JsonSerializer.Deserialize<CheckoutRentalPayload>(only.PayloadJson)!.TotalAmount.Should().Be(80m);
+    }
+
+    [Fact]
     public async Task CheckoutAndRebooking_CannotBothClaimTheSameUnits()
     {
         await pg.ResetDataAsync();
