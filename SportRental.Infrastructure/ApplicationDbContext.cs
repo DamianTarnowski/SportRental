@@ -233,6 +233,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.Property(h => h.ExpiresAtUtc).IsRequired();
             entity.HasIndex(h => new { h.TenantId, h.ProductId, h.StartDateUtc, h.EndDateUtc });
             entity.HasIndex(h => h.ExpiresAtUtc);
+            entity.HasIndex(h => new { h.RebookOperationId, h.ProductId }).IsUnique();
+            entity.Property(h => h.CheckoutSessionId).IsConcurrencyToken();
+            entity.HasOne<CheckoutSession>()
+                .WithMany()
+                .HasForeignKey(h => h.CheckoutSessionId)
+                .OnDelete(DeleteBehavior.SetNull);
             entity.HasQueryFilter(h => TenantId == null || h.TenantId == TenantId);
         });
 

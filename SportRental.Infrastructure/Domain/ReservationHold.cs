@@ -16,5 +16,9 @@ namespace SportRental.Infrastructure.Domain
 
         public Guid? CustomerId { get; set; }
         public string? SessionId { get; set; }
+
+        // A checkout claims its exact set of holds before any payment-provider I/O.
+        public Guid? CheckoutSessionId { get; set; }
+        public Guid? RebookOperationId { get; set; }
     }
 }
