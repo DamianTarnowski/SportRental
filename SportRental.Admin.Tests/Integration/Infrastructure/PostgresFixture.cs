@@ -12,7 +12,8 @@ namespace SportRental.Admin.Tests.Integration.Infrastructure;
 /// Udostępnia izolowaną bazę PostgreSQL dla testów integracyjnych.
 /// Gdy zmienna `SR_TEST_DB` jest ustawiona, tworzy tymczasową bazę
 /// bezpośrednio na lokalnym klastrze PostgreSQL (bez Dockera) i usuwa ją po zakończeniu kolekcji.
-/// Gdy `SR_TEST_DB` nie jest ustawiona, fallbackuje do Testcontainers.PostgreSql.
+/// Kontener testowy wymaga jawnego SR_TEST_USE_CONTAINERS=1. Bez konfiguracji
+/// nie uruchamiamy usług ani nie szukamy domyślnej bazy aplikacji.
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
@@ -56,7 +57,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             };
             ConnectionString = testDbBuilder.ConnectionString;
         }
-        else
+        else if (Environment.GetEnvironmentVariable("SR_TEST_USE_CONTAINERS") == "1")
         {
             _container = new PostgreSqlBuilder("postgres:17-alpine")
                 .WithLogger(NullLogger.Instance)
@@ -68,6 +69,12 @@ public sealed class PostgresFixture : IAsyncLifetime
 
             await _container.StartAsync();
             ConnectionString = _container.GetConnectionString();
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                "Testy PostgreSQL wymagają izolowanej bazy. Ustaw SR_TEST_DB dla klastra testowego z prawem " +
+                "tworzenia baz albo uruchom bramkę Kombajnu. Instrukcja w doc/TESTING_GUIDE.md.");
         }
 
         await using var ctx = CreateDbContext();
@@ -114,84 +121,37 @@ public sealed class PostgresFixture : IAsyncLifetime
         return new ApplicationDbContext(options);
     }
 
-    /// <summary>
-    /// Czyści wszystkie tabele danych domenowych zachowując schemat.
-    /// </summary>
+    // All targets are part of the migrated model or EnsureZiarnoSchemasAsync.
+    // PostgreSQL clears them atomically, acquiring each table lock once. Never
+    // hide a partial cleanup: the next test cannot assume isolation after a failure.
+    private const string ResetSql = """
+        TRUNCATE TABLE
+            public."RentalItemReviews", public."RentalReviews", public."CustomerReviews",
+            public."RentalConfirmations", public."RentalReminderDeliveries", public."RentalItems",
+            public."Rentals", public."GuestOrderAccessTokens", public."MarketplaceOrders",
+            public."ReservationHolds", public."CheckoutSessions", public."SmsConfirmations",
+            public."AuditLogs", public."ErrorLogs", public."kombajn_error_occurrences",
+            ziarno_usage.llm_usage, ziarno_usage.llm_budget_reservations, ziarno_usage.llm_budget_settlements,
+            ziarno_usage.llm_budget_spent, public."UserFeedbacks", public."ChatMessages",
+            public."ChatConversations", public."ChatSettings", public."PriceRules",
+            public."Invoices", public."InvoiceCounters", public."KsefConfigs",
+            public."DiscountRedemptions", public."DiscountCodes", public."VoucherRedemptions",
+            public."Vouchers", public."GoogleCalendarEvents", public."GoogleCalendarConfigs",
+            public."BusinessHoursExceptions", public."BusinessHoursDays", public."BusinessHoursSchedules",
+            public."EmployeeInvitations", public."EmployeePermissions", public."Employees",
+            public."TenantInvitations", public."TenantUsers", public."RefreshTokens",
+            public."Customers", public."Products", public."ProductCategories",
+            public."ContractTemplates", public."CompanyInfos", public."Tenants",
+            public."AspNetUserRoles", public."AspNetUserClaims", public."AspNetUserLogins",
+            public."AspNetUserTokens", public."AspNetUsers", public."AspNetRoles",
+            public."AspNetRoleClaims"
+        CASCADE
+        """;
+
     public async Task ResetDataAsync()
     {
-        await using var ctx = CreateDbContext();
-        var tables = new[]
-        {
-            "\"RentalItemReviews\"",
-            "\"RentalReviews\"",
-            "\"CustomerReviews\"",
-            "\"RentalConfirmations\"",
-            "\"RentalReminderDeliveries\"",
-            "\"RentalItems\"",
-            "\"Rentals\"",
-            "\"GuestOrderAccessTokens\"",
-            "\"MarketplaceOrders\"",
-            "\"ReservationHolds\"",
-            "\"CheckoutSessions\"",
-            "\"SmsConfirmations\"",
-            "\"AuditLogs\"",
-            "\"ErrorLogs\"",
-            "\"kombajn_error_occurrences\"",
-            "ziarno_usage.llm_usage",
-            "ziarno_usage.llm_budget_reservations",
-            "ziarno_usage.llm_budget_settlements",
-            "ziarno_usage.llm_budget_spent",
-            "\"UserFeedbacks\"",
-            "\"ChatMessages\"",
-            "\"ChatConversations\"",
-            "\"ChatSettings\"",
-            "\"PriceRules\"",
-            "\"Invoices\"",
-            "\"InvoiceCounters\"",
-            "\"KsefConfigs\"",
-            "\"DiscountRedemptions\"",
-            "\"DiscountCodes\"",
-            "\"VoucherRedemptions\"",
-            "\"Vouchers\"",
-            "\"GoogleCalendarEvents\"",
-            "\"GoogleCalendarConfigs\"",
-            "\"BusinessHoursExceptions\"",
-            "\"BusinessHoursDays\"",
-            "\"BusinessHoursSchedules\"",
-            "\"EmployeeInvitations\"",
-            "\"EmployeePermissions\"",
-            "\"Employees\"",
-            "\"TenantInvitations\"",
-            "\"TenantUsers\"",
-            "\"RefreshTokens\"",
-            "\"Customers\"",
-            "\"Products\"",
-            "\"ProductCategories\"",
-            "\"ContractTemplates\"",
-            "\"CompanyInfos\"",
-            "\"Tenants\"",
-            "\"AspNetUserRoles\"",
-            "\"AspNetUserClaims\"",
-            "\"AspNetUserLogins\"",
-            "\"AspNetUserTokens\"",
-            "\"AspNetUsers\"",
-            "\"AspNetRoles\"",
-            "\"AspNetRoleClaims\""
-        };
-
-        foreach (var t in tables)
-        {
-            try
-            {
-#pragma warning disable EF1002 // Stała lista nazw tabel testowych bez wejścia zewnętrznego
-                await ctx.Database.ExecuteSqlRawAsync($"TRUNCATE {t} CASCADE");
-#pragma warning restore EF1002
-            }
-            catch
-            {
-                // Tabela może nie istnieć jeśli model się różni — pomijamy.
-            }
-        }
+        await using var db = CreateDbContext();
+        await db.Database.ExecuteSqlRawAsync(ResetSql);
     }
 }
 
