@@ -70,6 +70,75 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     }
 
     [Fact]
+    public void Products_RestoresDatesAndFiltersAndUsesSelectedWindowForQuickBooking()
+    {
+        var start = PolishRentalTime.TodayLocal.AddDays(4).AddHours(12);
+        var end = start.AddDays(2);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"products?city=%C5%81%C3%B3d%C5%BA&page=2&sort=price-asc&minPrice=22.50&available=true&pickup={RentalPeriod.Format(start)}&returnAt={RentalPeriod.Format(end)}");
+        var product = new ProductDto
+        {
+            Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), Name = "Narty dla dwojga", City = "Łódź",
+            DailyPrice = 50m, AvailableQuantity = 4, PeriodPrice = 112.49m
+        };
+        _apiService.Setup(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()))
+            .ReturnsAsync(new ProductsPagedResponse { Items = [product], TotalCount = 13, AvailableCount = 13, Page = 2, TotalPages = 2 });
+        Render<MudPopoverProvider>();
+        var component = Render<Products>();
+        component.Find(".product-card").TextContent.Should().Contain("112,49 zł").And.Contain("Wolne sztuki: 4");
+        var link = component.Find(".product-card-title-link").GetAttribute("href");
+        link.Should().StartWith($"products/{product.Id:D}?page=2&").And.Contain("pickup=").And.Contain("city=");
+        _apiService.Verify(s => s.GetProductsPagedAsync(It.Is<ProductFilterRequest>(f =>
+            f.Period != null && f.Period.PickupLocal == start && f.Period.ReturnLocal == end &&
+            f.MinPrice == 22.50m && f.City == "Łódź" && f.Available == true && f.Page == 2 && f.Sort == "price-asc")), Times.Once);
+        component.Find("button.product-add-btn").Click();
+        _cartService.Verify(s => s.AddToCartAsync(product, 1, start, end), Times.Once);
+    }
+
+    [Fact]
+    public void Products_RejectsReversedDatesBeforeLoadingAndClearsPeriodWithoutLosingSearch()
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("products?search=rower");
+        Render<MudPopoverProvider>();
+        var component = Render<Products>();
+        var start = PolishRentalTime.TodayLocal.AddDays(4).AddHours(12);
+        component.Find("[data-testid=catalog-pickup]").Change(RentalPeriod.Format(start));
+        component.Find("[data-testid=catalog-return]").Change(RentalPeriod.Format(start.AddHours(-2)));
+        component.Find("#period-form").Submit();
+        component.Find(".period-error").TextContent.Should().Contain("po odbiorze");
+        _apiService.Verify(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()), Times.Once);
+        component.Find("[data-testid=catalog-return]").Change(RentalPeriod.Format(start.AddHours(2)));
+        component.Find("#period-form").Submit();
+        component.WaitForAssertion(() => navigation.Uri.Should().Contain("pickup=").And.Contain("search=rower"));
+        component.Find(".clear-period").Click();
+        component.WaitForAssertion(() => navigation.Uri.Should().EndWith("/products?search=rower"));
+        _apiService.Verify(s => s.GetProductCatalogFacetsAsync(), Times.Once);
+        _apiService.Verify(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()), Times.Exactly(3));
+    }
+
+    [Fact]
+    public void Products_PreventsSilentSwitchToExistingCartDates()
+    {
+        var product = new ProductDto
+        {
+            Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), Name = "Deska", DailyPrice = 50m, AvailableQuantity = 4
+        };
+        var start = PolishRentalTime.TodayLocal.AddDays(4).AddHours(12);
+        _cart.AddItem(product, 1, start.AddDays(2), start.AddDays(3));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(
+            $"products?pickup={RentalPeriod.Format(start)}&returnAt={RentalPeriod.Format(start.AddHours(5))}");
+        _apiService.Setup(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()))
+            .ReturnsAsync(new ProductsPagedResponse { Items = [product], TotalCount = 1, Page = 1, TotalPages = 1 });
+        Render<MudPopoverProvider>();
+        var component = Render<Products>();
+        component.Find("button.product-add-btn").Click();
+        component.WaitForElement(".catalog-cart-notice a").GetAttribute("href").Should().Be("cart");
+        _cartService.Verify(s => s.AddToCartAsync(It.IsAny<ProductDto>(), It.IsAny<int>(),
+            It.IsAny<DateTime?>(), It.IsAny<DateTime?>()), Times.Never);
+    }
+
+    [Fact]
     public void Products_DoesNotSilentlyRestrictMarketplaceToSavedTenant()
     {
         var tenantId = Guid.NewGuid();
