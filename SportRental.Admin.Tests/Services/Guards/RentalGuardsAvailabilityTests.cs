@@ -12,6 +12,30 @@ public sealed class RentalGuardsAvailabilityTests
     private static readonly DateTime RequestedEndUtc = new(2026, 7, 13, 8, 0, 0, DateTimeKind.Utc);
 
     [Fact]
+    public async Task Inventory_CountsIdenticalReservationsSeparatelyAndNeverOffersZeroCapacity()
+    {
+        await using var fixture = await AvailabilityFixture.CreateAsync(availableQuantity: 4);
+        await fixture.AddRentalAsync(2, RentalStatus.Confirmed);
+        await fixture.AddRentalAsync(2, RentalStatus.Confirmed);
+        var stock = await InventoryAvailability.ForTenantAsync(
+            fixture.Db, fixture.TenantId, [fixture.ProductId], RequestedStartUtc, RequestedEndUtc, DateTime.UtcNow, default);
+        stock.Free(fixture.ProductId, 4).Should().Be(0);
+        stock.FullyBooked.Should().Contain(fixture.ProductId);
+
+        var product = await fixture.Db.Products.SingleAsync();
+        product.AvailableQuantity = 0;
+        await fixture.Db.SaveChangesAsync();
+        var noStock = await InventoryAvailability.ForTenantAsync(
+            fixture.Db, fixture.TenantId, [fixture.ProductId], RequestedStartUtc, RequestedEndUtc, DateTime.UtcNow, default);
+        noStock.Free(fixture.ProductId, 0).Should().Be(0);
+        noStock.FullyBooked.Should().BeEmpty();
+        var noBookings = await InventoryAvailability.ForTenantAsync(
+            fixture.Db, fixture.TenantId, [], RequestedStartUtc, RequestedEndUtc, DateTime.UtcNow, default);
+        noBookings.Free(fixture.ProductId, 0).Should().Be(0);
+        noBookings.FullyBooked.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task ReservationConflict_AllowsQuantityWithinRemainingStock()
     {
         await using var fixture = await AvailabilityFixture.CreateAsync(availableQuantity: 20);
