@@ -290,7 +290,10 @@ public sealed class PublicRepositoryHygieneAndDocsIntegrityTests
             "07-heron-calendar-ical-light.png",
             "08-invoices-ksef-fa3-light.png",
             "09-ai-assistant-budgets-light.png",
-            "10-mobile-marketplace-dark.png"
+            "10-mobile-marketplace-dark.png",
+            "11-product-availability.png",
+            "12-partner-landing.png",
+            "13-mobile-search-dark.png"
         };
 
         foreach (var fileName in expectedFiles)
