@@ -7,6 +7,7 @@ public class CheckoutSession
     public string PayloadJson { get; set; } = string.Empty;
     public string? StripeSessionId { get; set; }
     public DateTime CreatedAtUtc { get; set; }
+    public DateTime? ProviderAttemptAtUtc { get; set; }
     public DateTime ExpiresAtUtc { get; set; }
     public bool IsProcessed { get; set; }
     public string? FailureReason { get; set; }

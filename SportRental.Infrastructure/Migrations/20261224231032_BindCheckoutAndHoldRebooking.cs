@@ -11,6 +11,12 @@ namespace SportRental.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<DateTime>(
+                name: "ProviderAttemptAtUtc",
+                table: "CheckoutSessions",
+                type: "timestamp with time zone",
+                nullable: true);
+
             migrationBuilder.AddColumn<Guid>(
                 name: "CheckoutSessionId",
                 table: "ReservationHolds",
@@ -74,6 +80,10 @@ namespace SportRental.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropColumn(
+                name: "ProviderAttemptAtUtc",
+                table: "CheckoutSessions");
+
             migrationBuilder.DropForeignKey(
                 name: "FK_ReservationHolds_CheckoutSessions_CheckoutSessionId",
                 table: "ReservationHolds");

@@ -2334,6 +2334,34 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task RebookHolds_RecoversConfirmedResponseEvenAfterTheBookingLeadTimeElapses()
+    {
+        var client = await CreateClientAsync(authenticated: false);
+        var product = await SeedQuoteProductAsync(TestTenantId, 120m);
+        var start = DateTime.UtcNow.AddMinutes(1);
+        var session = Guid.NewGuid().ToString("N");
+        var request = new RebookHoldsRequest(start, start.AddHours(2), RentalTypeDto.Daily, session,
+            [new(product, 1, Guid.NewGuid())]);
+        var existingId = Guid.NewGuid();
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        db.ReservationHolds.Add(new ReservationHold
+        {
+            Id = existingId, TenantId = TestTenantId, ProductId = product, StartDateUtc = start,
+            EndDateUtc = request.EndDateUtc, CreatedAtUtc = start.AddMinutes(-3),
+            ExpiresAtUtc = start.AddMinutes(7), RebookOperationId = request.OperationId, Quantity = 1, SessionId = session
+        });
+        await db.SaveChangesAsync();
+        var replay = await client.PostAsJsonAsync("/api/holds/rebook", request);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        var result = await replay.Content.ReadFromJsonAsync<RebookedHolds>();
+        Assert.Equal(existingId, Assert.Single(result!.Items).HoldId);
+        var newRequest = await client.PostAsJsonAsync("/api/holds/rebook", request with { OperationId = Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.BadRequest, newRequest.StatusCode);
+        Assert.Equal(existingId, (await db.ReservationHolds.SingleAsync()).Id);
+    }
+
+    [Fact]
     public async Task RebookHolds_ClosedReturnAndDuplicateItemsLeaveTheOriginalHoldUntouched()
     {
         var client = await CreateClientAsync(authenticated: false);

@@ -482,6 +482,7 @@ namespace SportRental.Admin.Api
                     if (claim is not Infrastructure.Domain.CheckoutSession checkoutSession)
                         throw new InvalidOperationException("Brak potwierdzenia rezerwacji.");
 
+                    idempotencyKey = checkoutSession.IdempotencyKey;
                     // Provider I/O is outside the serializable reservation transaction.
                     var metadata = new Dictionary<string, string>
                     {
@@ -501,22 +502,8 @@ namespace SportRental.Admin.Api
                         var existingStripeSession = await sessionService.GetAsync(
                             checkoutSession.StripeSessionId,
                             cancellationToken: ct);
-                        if (string.Equals(existingStripeSession.Status, "open", StringComparison.OrdinalIgnoreCase) &&
-                            !string.IsNullOrWhiteSpace(existingStripeSession.Url))
-                        {
-                            return Results.Ok(new SharedModels.CheckoutSessionResponse(
-                                existingStripeSession.Id,
-                                existingStripeSession.Url,
-                                existingStripeSession.ExpiresAt,
-                                checkoutSession.ExpiresAtUtc));
-                        }
-
-                        return Results.Conflict(new
-                        {
-                            error = string.Equals(existingStripeSession.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase)
-                                ? "Płatność została przyjęta i jest rozliczana."
-                                : "Poprzednia sesja płatności wygasła. Odśwież koszyk."
-                        });
+                        return CheckoutLinkResult(await Payments.CheckoutProviderState.RecordAsync(
+                            dbFactory, checkoutSession.Id, existingStripeSession));
                     }
 
                     var sessionOptions = Payments.StripeCheckoutOptionsBuilder.BuildSessionCreateOptions(
@@ -531,47 +518,43 @@ namespace SportRental.Admin.Api
                         tenantRoutings: connectRoutings,
                         expiresAtUtc: checkoutSession.CreatedAtUtc.AddMinutes(35));
 
+                    // Once the short claim has committed, a closed browser must not
+                    // interrupt persisting the provider response. Bound both phases.
+                    using var providerTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                     Stripe.Checkout.Session session;
                     try
                     {
-                        session = await sessionService.CreateAsync(
-                            sessionOptions,
-                            new Stripe.RequestOptions { IdempotencyKey = idempotencyKey },
-                            ct);
+                        try
+                        {
+                            session = await sessionService.CreateAsync(sessionOptions,
+                                new Stripe.RequestOptions { IdempotencyKey = idempotencyKey }, providerTimeout.Token);
+                        }
+                        catch (Stripe.StripeException ex) when (
+                            Payments.StripeCheckoutOptionsBuilder.ShouldRetryCheckoutWithCardOnly(
+                                ex, sessionOptions.PaymentMethodTypes))
+                        {
+                            loggerFactory.CreateLogger("Checkout").LogWarning(
+                                "Stripe odrzucił rozszerzone metody płatności. Ponawiam utworzenie sesji z samą kartą.");
+                            sessionOptions.PaymentMethodTypes = ["card"];
+                            session = await sessionService.CreateAsync(sessionOptions,
+                                new Stripe.RequestOptions { IdempotencyKey = $"{idempotencyKey}:card" }, providerTimeout.Token);
+                        }
                     }
                     catch (Stripe.StripeException ex) when (
-                        Payments.StripeCheckoutOptionsBuilder.ShouldRetryCheckoutWithCardOnly(
-                            ex,
-                            sessionOptions.PaymentMethodTypes))
+                        ex.HttpStatusCode == System.Net.HttpStatusCode.BadRequest &&
+                        ex.StripeError?.Type == "invalid_request_error")
                     {
-                        loggerFactory.CreateLogger("Checkout").LogWarning(
-                            ex,
-                            "Stripe odrzucił rozszerzone metody płatności (BLIK/P24) — ponawiam utworzenie sesji z samą kartą (card).");
-                        sessionOptions.PaymentMethodTypes = ["card"];
-                        session = await sessionService.CreateAsync(
-                            sessionOptions,
-                            new Stripe.RequestOptions { IdempotencyKey = $"{idempotencyKey}:card" },
-                            ct);
+                        await Payments.CheckoutProviderState.RejectFirstAttemptAsync(dbFactory, checkoutSession.Id);
+                        throw;
+                    }
+                    catch (OperationCanceledException) when (providerTimeout.IsCancellationRequested)
+                    {
+                        return Results.Json(new { error = "Trwa sprawdzanie płatności. Spróbuj ponownie za chwilę." },
+                            statusCode: StatusCodes.Status504GatewayTimeout);
                     }
 
-                    if (string.IsNullOrWhiteSpace(session.Url))
-                        return Results.BadRequest(new { error = "Stripe nie zwrócił adresu płatności." });
-
-                    db.CheckoutSessions.Attach(checkoutSession);
-                    checkoutSession.StripeSessionId = session.Id;
-                    checkoutSession.ExpiresAtUtc = session.ExpiresAt.AddMinutes(5);
-                    var claimedHolds = await db.ReservationHolds.IgnoreQueryFilters()
-                        .Where(h => h.CheckoutSessionId == checkoutSession.Id)
-                        .ToListAsync(ct);
-                    foreach (var hold in claimedHolds)
-                        hold.ExpiresAtUtc = checkoutSession.ExpiresAtUtc;
-                    await db.SaveChangesAsync(ct);
-
-                    return Results.Ok(new SharedModels.CheckoutSessionResponse(
-                        session.Id,
-                        session.Url,
-                        session.ExpiresAt,
-                        checkoutSession.ExpiresAtUtc));
+                    return CheckoutLinkResult(await Payments.CheckoutProviderState.RecordAsync(
+                        dbFactory, checkoutSession.Id, session));
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -621,6 +604,7 @@ namespace SportRental.Admin.Api
             api.MapPost("/payments/webhook", [AllowAnonymous] async (
                 HttpRequest request,
                 Payments.CheckoutFinalizationService finalizer,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
                 Microsoft.Extensions.Options.IOptions<Payments.StripeOptions> stripeOptions,
                 ILoggerFactory loggerFactory,
                 CancellationToken ct) =>
@@ -724,11 +708,13 @@ namespace SportRental.Admin.Api
                             result.Message);
                     }
                 }
-                else if (string.Equals(eventType, "checkout.session.async_payment_failed", StringComparison.Ordinal))
+                else if (eventType is Payments.CheckoutProviderState.Failed or Payments.CheckoutProviderState.Expired)
                 {
-                    logger.LogWarning(
-                        "Stripe webhook: asynchroniczna płatność nie powiodła się dla sesji {SessionId}",
-                        sessionId ?? "(brak)");
+                    if (!string.IsNullOrWhiteSpace(sessionId) &&
+                        !string.Equals(paymentStatus, "paid", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await Payments.CheckoutProviderState.EndUnpaidAsync(dbFactory, sessionId, eventType, ct);
+                    }
                 }
                 else
                 {
@@ -740,6 +726,13 @@ namespace SportRental.Admin.Api
 
         }
         
+        private static IResult CheckoutLinkResult(Payments.CheckoutLink result) => result switch
+        {
+            SharedModels.CheckoutSessionResponse response => Results.Ok(response),
+            SharedModels.ReservationRefused refusal => Results.Conflict(new { error = refusal.Message }),
+            null => Results.Problem("Brak wyniku przygotowania płatności.")
+        };
+
         private static string SanitizeSmsLog(string? value)
         {
             if (string.IsNullOrEmpty(value))

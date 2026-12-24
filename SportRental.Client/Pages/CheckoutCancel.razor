@@ -10,17 +10,17 @@
         <MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-4 font-weight-bold">Płatność anulowana</MudText>
         
         <MudText Typo="Typo.body1" Class="mb-6">
-            Proces płatności został przerwany. Twoja rezerwacja nie została utworzona.
+            Wróciłeś ze strony płatności bez potwierdzenia zamówienia.
         </MudText>
 
         <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
             <MudText Typo="Typo.body2">
-                Nie martw się — żadne środki nie zostały pobrane z Twojego konta.
+                Jeśli bank potwierdził płatność, sprawdź status w swoich wynajmach lub w wiadomości e-mail przed kolejną próbą.
             </MudText>
         </MudAlert>
 
         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-6">
-            Możesz wrócić do koszyka i spróbować ponownie lub kontynuować przeglądanie produktów.
+            Dopóki sesja płatności jest aktywna, sprzęt pozostaje zarezerwowany. Możesz wrócić do podsumowania i dokończyć płatność.
         </MudText>
 
         <MudStack Row="true" Spacing="2" Justify="Justify.Center" Wrap="Wrap.Wrap">
@@ -33,9 +33,9 @@
             
             <MudButton Variant="Variant.Outlined" 
                        Color="Color.Primary" 
-                       Href="home"
-                       StartIcon="@Icons.Material.Filled.Home">
-                Strona główna
+                       Href="my-rentals"
+                       StartIcon="@Icons.Material.Filled.ReceiptLong">
+                Moje wynajmy
             </MudButton>
         </MudStack>
     </MudPaper>

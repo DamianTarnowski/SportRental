@@ -25,7 +25,6 @@ internal static class CheckoutReservations
             !ids.SequenceEqual(validated.Select(h => h.Id).Order()))
             return new ReservationRefused("Sprawdź pozycje rezerwacji przed płatnością.");
 
-        var json = JsonSerializer.Serialize(payload);
         var expected = validated.ToDictionary(h => h.Id);
         try
         {
@@ -34,34 +33,58 @@ internal static class CheckoutReservations
                 {
                     db.EnableSystemCrossTenantAccess();
                     var now = DateTime.UtcNow;
-                    var session = await db.CheckoutSessions
-                        .SingleOrDefaultAsync(s => s.IdempotencyKey == payload.IdempotencyKey, token);
-                    if (session?.IsProcessed == true)
-                        return (new ReservationRefused("Ta płatność została już rozliczona."), false);
-                    if (session is not null && (session.ExpiresAtUtc <= now ||
-                        !string.Equals(session.PayloadJson, json, StringComparison.Ordinal)))
-                        return (new ReservationRefused("Dane zamówienia uległy zmianie. Sprawdź rezerwację w koszyku."), false);
-
                     var holds = await db.ReservationHolds
                         .Where(h => ids.Contains(h.Id) && h.ExpiresAtUtc > now)
                         .OrderBy(h => h.Id)
                         .ToListAsync(token);
                     if (holds.Count != ids.Length || holds.Any(h => !Matches(expected[h.Id], h)))
                         return (new ReservationRefused("Rezerwacja zmieniła się lub wygasła. Odśwież koszyk."), false);
-                    if (holds.Any(h => h.CheckoutSessionId.HasValue && h.CheckoutSessionId != session?.Id))
+                    var owners = holds.Select(h => h.CheckoutSessionId).Distinct().ToArray();
+                    if (owners.Length != 1)
                         return (new ReservationRefused("Trwa już płatność za część tej rezerwacji."), false);
 
+                    // Existing claims always resume the same provider reference. A
+                    // confirmed, unpaid, terminal session permits a fresh payment.
+                    var session = owners[0] is Guid current
+                        ? await db.CheckoutSessions.SingleAsync(s => s.Id == current, token)
+                        : await db.CheckoutSessions.SingleOrDefaultAsync(s => s.IdempotencyKey == payload.IdempotencyKey, token);
+                    var newId = Guid.NewGuid();
+                    var key = session?.IdempotencyKey ?? payload.IdempotencyKey;
+                    if (session is { IsProcessed: true })
+                    {
+                        if (owners[0].HasValue || !CheckoutProviderState.WasReleased(session))
+                            return (new ReservationRefused("Ta płatność została już rozliczona."), false);
+                        key = CheckoutIdempotencyKey.Create(payload.Customer.CustomerId, [.. ids, newId]);
+                        session = null;
+                    }
+
+                    var json = JsonSerializer.Serialize(payload with { IdempotencyKey = key });
                     if (session is null)
                     {
                         session = new CheckoutSession
                         {
-                            Id = Guid.NewGuid(), IdempotencyKey = payload.IdempotencyKey, PayloadJson = json,
+                            Id = newId, IdempotencyKey = key, PayloadJson = json,
                             CreatedAtUtc = now, ExpiresAtUtc = now.AddMinutes(40),
                             AcceptedTermsVersion = LegalDocumentVersions.Terms,
                             AcknowledgedPrivacyVersion = LegalDocumentVersions.Privacy,
                             LegalAcceptedAtUtc = now
                         };
                         db.CheckoutSessions.Add(session);
+                    }
+                    else if (session.ExpiresAtUtc <= now || !string.Equals(session.PayloadJson, json, StringComparison.Ordinal))
+                    {
+                        return (new ReservationRefused("Dane zamówienia uległy zmianie. Sprawdź rezerwację w koszyku."), false);
+                    }
+
+                    if (string.IsNullOrWhiteSpace(session.StripeSessionId))
+                    {
+                        if (session.ProviderAttemptAtUtc > now.AddSeconds(-90))
+                            return (new ReservationRefused("Trwa przygotowanie płatności. Spróbuj ponownie za chwilę."), false);
+                        // Stripe requires at least 30 minutes at creation. Never
+                        // change the original expiry under the same idempotency key.
+                        if (session.CreatedAtUtc <= now.AddMinutes(-4))
+                            return (new ReservationRefused("Nie udało się potwierdzić sesji płatności. Sprawdź status zamówienia przed ponowną próbą."), false);
+                        session.ProviderAttemptAtUtc = now;
                     }
 
                     foreach (var hold in holds)
