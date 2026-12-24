@@ -720,7 +720,7 @@ else
         </MudStack>
     </TitleContent>
     <DialogContent>
-        <MudStack Spacing="4" Class="pa-2">
+        <MudStack Spacing="4" Class="pa-2" inert="@_saving">
             @* SEKCJA: KLIENT I DATY — flat outlined zamiast pink gradient *@
             <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 16px;">
                 <MudStack Spacing="3">
@@ -863,24 +863,39 @@ else
                         }
                     </MudGrid>
                     
-                    @if (startDate.HasValue && endDate.HasValue)
+                    @if (_availabilityError is not null)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="rounded-lg">
+                            @_availabilityError
+                            @if (_canRetryAvailability)
+                            {
+                                <MudButton OnClick="UpdateReservedMap">Spróbuj ponownie</MudButton>
+                            }
+                        </MudAlert>
+                    }
+                    else if (_inventory is null)
+                    {
+                        <span role="status">Sprawdzam dostępność sprzętu…</span>
+                    }
+                    else if (startDate.HasValue && endDate.HasValue)
                     {
                         @if (editModel.RentalType == RentalType.Hourly && editModel.HoursRented.HasValue)
                         {
                             <MudAlert Severity="Severity.Info" Dense="true" NoIcon="true" Class="rounded-lg">
                                 <MudStack Row="true" Class="mud-align-center" Spacing="2">
                                     <MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Small" />
-                                    <MudText Typo="Typo.body2">Czas trwania: <strong>@editModel.HoursRented.Value godzin</strong></MudText>
+                                    <MudText Typo="Typo.body2">Rozliczenie za <strong>@editModel.HoursRented.Value godz.</strong></MudText>
                                 </MudStack>
                             </MudAlert>
                         }
                         else
                         {
-                            var days = Math.Max(1, (int)Math.Ceiling((endDate.Value - startDate.Value).TotalDays));
+                            var days = BillableDays;
                             <MudAlert Severity="Severity.Info" Dense="true" NoIcon="true" Class="rounded-lg">
                                 <MudStack Row="true" Class="mud-align-center" Spacing="2">
                                     <MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Small" />
-                                    <MudText Typo="Typo.body2">Czas trwania: <strong>@days dni</strong></MudText>
+                                    <MudText Typo="Typo.body2">Czas trwania: <strong>@days @(days == 1 ? "dzień" : "dni")</strong>
+                                        · Odbiór @FormatTime(startTime), zwrot @FormatTime(endTime)</MudText>
                                 </MudStack>
                             </MudAlert>
                         }
@@ -951,7 +966,7 @@ else
                             <MudNumericField T="int" @bind-Value="selectedQty" 
                                               Label="Ilość" 
                                               Min="1" 
-                                              Max="@CurrentAvail"
+                                              Max="@Math.Max(1, CurrentAvail)"
                                               Variant="Variant.Outlined"
                                               Class="rounded-lg" />
                         </MudItem>
@@ -970,7 +985,7 @@ else
                                        Variant="Variant.Filled" 
                                        Color="Color.Success"
                                        StartIcon="@Icons.Material.Filled.Add" 
-                                       Disabled="@(selectedProduct is null || CurrentAvail == 0)" 
+                                       Disabled="@(_saving || selectedProduct is null || CurrentAvail == 0)"
                                        OnClick="AddSelectedProduct"
                                        Style="height: 56px;"
                                        Class="rounded-lg">
@@ -999,6 +1014,7 @@ else
                                        Variant="Variant.Filled" 
                                        Color="Color.Primary"
                                        StartIcon="@Icons.Material.Filled.Bolt" 
+                                       Disabled="@(_inventory is null || _saving)"
                                        OnClick="AddItemBySku"
                                        Style="height: 56px;"
                                        Class="rounded-lg">
@@ -1108,7 +1124,7 @@ else
                                             }
                                             else
                                             {
-                                                var days = Math.Max(1, (int)Math.Ceiling((endDate.Value - startDate.Value).TotalDays));
+                                                var days = BillableDays;
                                                 <MudText Typo="Typo.caption" Color="Color.Secondary">@days dni</MudText>
                                             }
                                         }
@@ -1158,16 +1174,16 @@ else
             <MudButton Variant="Variant.Text"
                        Color="Color.Default"
                        StartIcon="@Icons.Material.Filled.Close"
-                       OnClick="CancelRentalDialog">
+                       Disabled="@_saving" OnClick="CancelRentalDialog">
                 Anuluj
             </MudButton>
             <MudButton Variant="Variant.Filled"
                        Color="Color.Primary"
                        StartIcon="@Icons.Material.Filled.Save"
-                       Disabled="@(editModel.CustomerId == Guid.Empty || !editItems.Any())"
+                       Disabled="@(_saving || _inventory is null || editModel.CustomerId == Guid.Empty || !editItems.Any())"
                        OnClick="Save"
                        Class="rounded-pill px-6">
-                @(editModel.Id == Guid.Empty ? "Utwórz wynajem" : "Zapisz zmiany")
+                @(_saving ? "Zapisywanie…" : editModel.Id == Guid.Empty ? "Utwórz wynajem" : "Zapisz zmiany")
             </MudButton>
         </MudStack>
     </DialogActions>
@@ -1392,7 +1408,11 @@ else
     private List<Customer> customers = new();
     private Dictionary<Guid, Customer> customersDict = new();
     private Dictionary<Guid, Product> productsDict = new();
-    private Dictionary<Guid, int> reservedByProduct = new();
+    private InventoryAvailability? _inventory;
+    private int _inventoryRequest;
+    private string? _availabilityError;
+    private bool _canRetryAvailability;
+    private bool _saving;
     private readonly HashSet<Guid> _manualPriceItemIds = new();
 
     private bool dialogOpen;
@@ -1455,14 +1475,14 @@ else
             // 3 równoległe konteksty (zamiast 6 sekwencyjnych zapytań lub 6 osobnych połączeń z puli Npgsql)
             var rentalsTask = FetchInitialRentalsAsync(tenantId);
             var catalogMetaTask = FetchCatalogAndSettingsAsync(tenantId);
-            var customersAndReservedTask = FetchCustomersAndReservedAsync(tenantId);
+            var customersTask = FetchCustomersAsync(tenantId);
 
-            await Task.WhenAll(rentalsTask, catalogMetaTask, customersAndReservedTask);
+            await Task.WhenAll(rentalsTask, catalogMetaTask, customersTask);
 
             rentals = rentalsTask.Result;
             (products, priceRules, _smsConfirmationEnabled) = catalogMetaTask.Result;
             productsDict = products.ToDictionary(p => p.Id, p => p);
-            (customers, reservedByProduct) = customersAndReservedTask.Result;
+            customers = customersTask.Result;
             customersDict = customers.ToDictionary(c => c.Id, c => c);
 
             if (RendererInfo.IsInteractive)
@@ -1489,12 +1509,10 @@ else
         return (loadedProducts, loadedRules, smsEnabled);
     }
 
-    private async Task<(List<Customer> Customers, Dictionary<Guid, int> Reserved)> FetchCustomersAndReservedAsync(Guid tenantId)
+    private async Task<List<Customer>> FetchCustomersAsync(Guid tenantId)
     {
         await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-        var loadedCustomers = await db.Customers.AsNoTracking().OrderBy(c => c.FullName).ToListAsync();
-        var reserved = await QueryReservedMapAsync(db);
-        return (loadedCustomers, reserved);
+        return await db.Customers.AsNoTracking().OrderBy(c => c.FullName).ToListAsync();
     }
 
     private async Task<List<Rental>> FetchInitialRentalsAsync(Guid tenantId)
@@ -1502,32 +1520,6 @@ else
         await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
         return await db.Rentals.Include(r => r.Items).Include(r => r.MarketplaceOrder)
             .AsNoTracking().OrderByDescending(r => r.CreatedAtUtc).Take(200).ToListAsync();
-    }
-
-    private async Task<Dictionary<Guid, int>> QueryReservedMapAsync(ApplicationDbContext db)
-    {
-        try
-        {
-            var sUtc = PolishTimeZone.ToUtc((startDate ?? PolishTimeZone.Today).Date);
-            var eUtc = PolishTimeZone.ToUtc((endDate ?? PolishTimeZone.Today.AddDays(1)).Date);
-
-            var blockingRentals = db.Rentals.WhereInventoryBlocking();
-            if (editModel.Id != Guid.Empty)
-                blockingRentals = blockingRentals.Where(rental => rental.Id != editModel.Id);
-
-            var query = await db.RentalItems.AsNoTracking()
-                .Join(blockingRentals, ri => ri.RentalId, r => r.Id, (ri, r) => new { ri, r })
-                .Where(x => x.r.EndDateUtc > sUtc && x.r.StartDateUtc < eUtc)
-                .GroupBy(x => x.ri.ProductId)
-                .Select(g => new { ProductId = g.Key, Qty = g.Sum(x => x.ri.Quantity) })
-                .ToListAsync();
-
-            return query.ToDictionary(x => x.ProductId, x => x.Qty);
-        }
-        catch
-        {
-            return new Dictionary<Guid, int>();
-        }
     }
 
     private Task ConnectToSignalRAsync()
@@ -1564,7 +1556,7 @@ else
         return ValueTask.CompletedTask;
     }
 
-    private void CreateNew()
+    private async Task CreateNew()
     {
         editModel = new Rental
         {
@@ -1576,15 +1568,15 @@ else
         _manualPriceItemIds.Clear();
         startDate = PolishTimeZone.Today;
         endDate = PolishTimeZone.Today.AddDays(1);
-        startTime = TimeSpan.FromHours(9);
-        endTime = TimeSpan.FromHours(10);
-        RecalculateHoursFromTime();
+        startTime = endTime = TimeSpan.FromHours(9);
+        selectedProduct = null;
+        selectedQty = 1;
         customTotalPrice = null;
         dialogOpen = true;
-        _ = UpdateReservedMap();
+        await UpdateReservedMap();
     }
 
-    private bool Edit(Rental r)
+    private async Task<bool> Edit(Rental r, bool extend = false)
     {
         if (r.MarketplaceOrderId.HasValue)
         {
@@ -1621,7 +1613,7 @@ else
         customTotalPrice = null;
         editItems = Db.RentalItems.Where(i => i.RentalId == r.Id).ToList();
         _manualPriceItemIds.Clear();
-        var editDays = Math.Max(1, (int)Math.Ceiling((localEnd.Date - localStart.Date).TotalDays));
+        var editDays = PolishRentalTime.CalculateBillableDays(r.StartDateUtc, r.EndDateUtc);
         var editFirstDay = DateOnly.FromDateTime(localStart.Date);
         foreach (var existingItem in editItems)
         {
@@ -1643,8 +1635,16 @@ else
                 _manualPriceItemIds.Add(existingItem.Id);
             }
         }
+        selectedProduct = null;
+        selectedQty = 1;
+        if (extend && editModel.RentalType == RentalType.Daily)
+        {
+            var anchor = localEnd.Date > PolishTimeZone.Today ? localEnd.Date : PolishTimeZone.Today;
+            endDate = anchor.AddDays(7);
+            Recalculate();
+        }
         dialogOpen = true;
-        _ = UpdateReservedMap();
+        await UpdateReservedMap();
         return true;
     }
 
@@ -1678,7 +1678,7 @@ else
             Snackbar.Add($"Dostępnych jest {available} szt. Dodano maksymalną dostępną ilość.", Severity.Warning);
             qty = available;
         }
-        var days = Math.Max(1, (int)Math.Ceiling(((endDate ?? PolishTimeZone.Today.AddDays(1)) - (startDate ?? PolishTimeZone.Today)).TotalDays));
+        var days = BillableDays;
         var subtotal = product.DailyPrice * qty * days;
         editItems.Add(new RentalItem
         {
@@ -1717,7 +1717,7 @@ else
     {
         if (selectedProduct is null) return;
         var qty = Math.Max(1, selectedQty);
-        var days = Math.Max(1, (int)Math.Ceiling(((endDate ?? PolishTimeZone.Today.AddDays(1)) - (startDate ?? PolishTimeZone.Today)).TotalDays));
+        var days = BillableDays;
         var available = GetAvail(selectedProduct.Id);
         if (qty > available)
         {
@@ -1799,7 +1799,7 @@ else
             }
             else
             {
-                var days = Math.Max(1, (int)Math.Ceiling(((endDate ?? PolishTimeZone.Today.AddDays(1)) - (startDate ?? PolishTimeZone.Today)).TotalDays));
+                var days = BillableDays;
                 editItems.Add(new RentalItem
                 {
                     Id = Guid.NewGuid(),
@@ -1828,8 +1828,7 @@ else
     private void Recalculate()
     {
         var start = startDate ?? PolishTimeZone.Today;
-        var end = endDate ?? PolishTimeZone.Today.AddDays(1);
-        var days = Math.Max(1, (int)Math.Ceiling((end - start).TotalDays));
+        var days = BillableDays;
         var firstDay = DateOnly.FromDateTime(start);
         var hours = editModel.HoursRented ?? 1;
         
@@ -1872,52 +1871,76 @@ else
         }
     }
 
+    private RentalPeriodResult SelectedPeriod => RentalPeriod.FromLocal(
+        startDate?.Date + startTime, endDate?.Date + endTime, editModel.RentalType == RentalType.Hourly);
+
+    private int BillableDays => SelectedPeriod is RentalPeriod period ? period.Days : 1;
+
     private int GetAvail(Guid productId)
     {
-        var baseQty = products.FirstOrDefault(p => p.Id == productId)?.AvailableQuantity ?? 0;
-        var alreadyReserved = reservedByProduct.GetValueOrDefault(productId);
-        var inCart = editItems.Where(i => i.ProductId == productId).Sum(i => i.Quantity);
-        return Math.Max(0, baseQty - alreadyReserved - inCart);
+        if (_inventory is null || !productsDict.TryGetValue(productId, out var product))
+            return 0;
+
+        var free = _inventory.Free(productId, product.AvailableQuantity);
+        var inCart = editItems.Where(i => i.ProductId == productId).Sum(i => (long)i.Quantity);
+        return (int)Math.Max(0, free - inCart);
     }
 
-    private async Task OnStartDateChanged(DateTime? date)
+    private Task OnStartDateChanged(DateTime? date)
     {
         startDate = date;
-        await UpdateReservedMap();
-        Recalculate();
+        return PeriodChangedAsync();
     }
 
-    private async Task OnEndDateChanged(DateTime? date)
+    private Task OnEndDateChanged(DateTime? date)
     {
         endDate = date;
-        await UpdateReservedMap();
-        Recalculate();
+        return PeriodChangedAsync();
     }
 
-    private void OnRentalTypeChanged(RentalType type)
+    private Task OnRentalTypeChanged(RentalType type)
     {
+        if (editModel.RentalType == type)
+            return Task.CompletedTask;
+
         editModel.RentalType = type;
         if (type == RentalType.Hourly)
         {
-            if (!startTime.HasValue) startTime = TimeSpan.FromHours(9);
-            if (!endTime.HasValue) endTime = TimeSpan.FromHours(10);
-            RecalculateHoursFromTime();
+            startTime ??= TimeSpan.FromHours(9);
+            if (startDate.HasValue && RentalPeriod.ByHours(startDate.Value.Date + startTime.Value, 1) is RentalPeriod hour)
+            {
+                endDate = hour.ReturnLocal.Date;
+                endTime = hour.ReturnLocal.TimeOfDay;
+            }
         }
-        Recalculate();
+        else
+        {
+            startTime = endTime = TimeSpan.FromHours(9);
+            if (startDate.HasValue && endDate <= startDate)
+                endDate = startDate.Value.AddDays(1);
+        }
+        return PeriodChangedAsync();
     }
 
-    private void OnStartTimeChanged(TimeSpan? time)
+    private Task OnStartTimeChanged(TimeSpan? time)
     {
         startTime = time;
-        RecalculateHoursFromTime();
-        Recalculate();
+        return PeriodChangedAsync();
     }
 
-    private void OnEndTimeChanged(TimeSpan? time)
+    private Task OnEndTimeChanged(TimeSpan? time)
     {
         endTime = time;
-        RecalculateHoursFromTime();
+        return PeriodChangedAsync();
+    }
+
+    private Task PeriodChangedAsync()
+    {
+        editModel.HoursRented = editModel.RentalType == RentalType.Hourly && SelectedPeriod is RentalPeriod period
+            ? period.Hours
+            : null;
         Recalculate();
+        return UpdateReservedMap();
     }
 
     private static string FormatTime(TimeSpan? time) =>
@@ -1932,59 +1955,44 @@ else
         dialogOpen = false;
     }
 
-    private void RecalculateHoursFromTime()
-    {
-        if (startTime.HasValue && endTime.HasValue)
-        {
-            var diff = endTime.Value - startTime.Value;
-            if (diff.TotalHours <= 0) diff = diff.Add(TimeSpan.FromHours(24));
-            editModel.HoursRented = Math.Max(1, (int)Math.Ceiling(diff.TotalHours));
-        }
-        else
-        {
-            editModel.HoursRented = null;
-        }
-    }
-
     private async Task UpdateReservedMap()
     {
+        var request = ++_inventoryRequest;
+        _inventory = null;
+        _canRetryAvailability = false;
+        _availabilityError = null;
+        var selected = SelectedPeriod;
+        if (selected is not RentalPeriod period)
+        {
+            _availabilityError = selected is RentalPeriodError error ? error.Message : "Wybierz termin.";
+            return;
+        }
+        var tenantId = CurrentTenantId();
+        var excludedRental = editModel.Id == Guid.Empty ? (Guid?)null : editModel.Id;
         try
         {
-            var tenantId = CurrentTenantId();
-            if (tenantId == Guid.Empty)
-            {
-                reservedByProduct = new();
-                return;
-            }
-            await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.RequireTenant(tenantId);
-            var sUtc = (startDate ?? PolishTimeZone.Today).Date;
-            var eUtc = (endDate ?? PolishTimeZone.Today.AddDays(1)).Date;
-            sUtc = PolishTimeZone.ToUtc(sUtc);
-            eUtc = PolishTimeZone.ToUtc(eUtc);
-
-            var blockingRentals = Db.Rentals.WhereInventoryBlocking();
-            if (editModel.Id != Guid.Empty)
-                blockingRentals = blockingRentals.Where(rental => rental.Id != editModel.Id);
-
-            var query = await Db.RentalItems
-                .Join(blockingRentals, ri => ri.RentalId, r => r.Id, (ri, r) => new { ri, r })
-                .Where(x => x.r.EndDateUtc > sUtc
-                            && x.r.StartDateUtc < eUtc)
-                .GroupBy(x => x.ri.ProductId)
-                .Select(g => new { ProductId = g.Key, Qty = g.Sum(x => x.ri.Quantity) })
-                .ToListAsync();
-
-            reservedByProduct = query.ToDictionary(x => x.ProductId, x => x.Qty);
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
+            var inventory = await InventoryAvailability.ForTenantAsync(
+                db, tenantId, [.. productsDict.Keys], period.StartUtc, period.EndUtc,
+                DateTime.UtcNow, CancellationToken.None, excludeRentalId: excludedRental);
+            if (request == _inventoryRequest)
+                _inventory = inventory;
         }
-        catch
+        catch (Exception ex)
         {
-            reservedByProduct = new();
+            if (request != _inventoryRequest)
+                return;
+            Logger.LogWarning(ex, "Unable to load equipment availability for tenant {TenantId}", tenantId);
+            _availabilityError = "Nie udało się sprawdzić dostępności sprzętu.";
+            _canRetryAvailability = true;
         }
     }
 
     private async Task Save()
     {
+        if (_saving || _inventory is null)
+            return;
+        _saving = true;
         try
         {
             if (editModel.CustomerId == Guid.Empty)
@@ -2022,12 +2030,11 @@ else
                 Snackbar.Add("Brak kontekstu wypożyczalni.", MudBlazor.Severity.Warning);
                 return;
             }
-            var sLocal = startDate.Value.Date;
-            var eLocal = endDate.Value.Date;
-            if (startTime.HasValue) sLocal = sLocal.Add(startTime.Value);
-            if (endTime.HasValue) eLocal = eLocal.Add(endTime.Value);
-            editModel.StartDateUtc = PolishTimeZone.ToUtc(sLocal);
-            editModel.EndDateUtc = PolishTimeZone.ToUtc(eLocal);
+            if (SelectedPeriod is not RentalPeriod period)
+                return;
+            editModel.StartDateUtc = period.StartUtc;
+            editModel.EndDateUtc = period.EndUtc;
+            editModel.HoursRented = editModel.RentalType == RentalType.Hourly ? period.Hours : null;
             editModel.TotalAmount = effectiveTotal;
 
             // Blokady (Maciej): nie zarezerwujesz egzemplarza, który jest zajęty.
@@ -2144,6 +2151,7 @@ else
             if (saveAttempt.Conflict is not null)
             {
                 Snackbar.Add($"Termin zajęty: {saveAttempt.Conflict}", MudBlazor.Severity.Warning);
+                await UpdateReservedMap();
                 return;
             }
 
@@ -2261,7 +2269,11 @@ else
         catch (Exception ex)
         {
             Logger.LogError(ex, "Error saving rental");
-            Snackbar.Add($"Błąd zapisu: {ex.Message}", MudBlazor.Severity.Error);
+            Snackbar.Add("Nie udało się zapisać wynajmu. Spróbuj ponownie.", MudBlazor.Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
         }
     }
 
@@ -2958,22 +2970,12 @@ else
             confirmColor: Color.Error);
     }
 
-    private void ExtendRental(Rental rental)
+    private async Task ExtendRental(Rental rental)
     {
-        if (!Edit(rental))
-            return;
-
-        // BUG sprzed 2026-04-25: brałem DateTime.Now (local) i zapisywał z Kind=Utc bez
-        // konwersji — efekt: rental kończył się 2h za późno (Polska UTC+2 latem), a
-        // RentalReminderService wysyłał SMS "kończy się o {godzina}" 2h za wcześnie niż
-        // klient się spodziewał. Maciej zgłosił "Mamy 11:47 a przychodzi SMS że kończy się 10:00".
-        var newEndDate = PolishTimeZone.Now.AddDays(7);
-        endDate = newEndDate;
-        editModel.EndDateUtc = PolishTimeZone.ToUtc(newEndDate);
-
-        Snackbar.Add("Zmień datę zakończenia aby przedłużyć wynajem", MudBlazor.Severity.Warning);
+        if (await Edit(rental, extend: true))
+            Snackbar.Add("Sprawdź termin zwrotu i cenę przed zapisaniem zmian.", MudBlazor.Severity.Info);
     }
-    
+
     private void OpenCustomSmsDialog(Rental rental)
     {
         var customer = customersDict.GetValueOrDefault(rental.CustomerId);

@@ -122,15 +122,8 @@ internal static class PaymentCalculator
         var isHourly = req.RentalType == RentalTypeDto.Hourly;
         if (isHourly && req.HoursRented is not (>= 1 and <= 24))
             throw new InvalidOperationException("Wynajem godzinowy musi trwać od 1 do 24 godzin.");
-        if (isHourly)
-        {
-            var billedHours = (int)Math.Ceiling(duration.TotalHours);
-            if (duration > TimeSpan.FromHours(24) || billedHours != req.HoursRented)
-            {
-                throw new InvalidOperationException(
-                    "Liczba godzin wynajmu nie odpowiada wybranemu terminowi.");
-            }
-        }
+        if (isHourly && !RentalPeriod.MatchesHourlyCharge(req.StartDateUtc, req.EndDateUtc, req.HoursRented))
+            throw new InvalidOperationException("Liczba godzin wynajmu nie odpowiada wybranemu terminowi.");
 
         var productIds = req.Items.Select(i => i.ProductId).ToList();
         var products = await db.Products

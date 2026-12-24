@@ -20,9 +20,15 @@ public sealed class RentalsAvailabilitySourceTests
     {
         var source = LoadRentalsSource();
 
-        source.Should().Contain("if (editModel.Id != Guid.Empty)");
-        source.Should().Contain("blockingRentals = blockingRentals.Where(rental => rental.Id != editModel.Id);");
-        source.Should().Contain(".Join(blockingRentals");
+        source.Should().Contain("var excludedRental = editModel.Id == Guid.Empty ? (Guid?)null : editModel.Id;");
+        source.Should().Contain("InventoryAvailability.ForTenantAsync(");
+        source.Should().Contain("excludeRentalId: excludedRental");
+        source.Should().Contain("period.StartUtc, period.EndUtc");
+        var inventory = LoadAdminSource("Services", "Guards", "InventoryAvailability.cs");
+        inventory.Should().Contain("if (excludeRentalId.HasValue)");
+        inventory.Should().Contain("blockingRentals = blockingRentals.Where(rental => rental.Id != excludeRentalId.Value);");
+        inventory.Should().Contain(".Join(blockingRentals");
+        inventory.Should().Contain("h.ExpiresAtUtc > nowUtc");
     }
 
     [Fact]
@@ -35,18 +41,15 @@ public sealed class RentalsAvailabilitySourceTests
         source.Should().Contain("nie ma wolnych sztuk w wybranym terminie");
     }
 
-    private static string LoadRentalsSource()
+    private static string LoadRentalsSource() =>
+        LoadAdminSource("Components", "Pages", "Admin", "Rentals.razor");
+
+    private static string LoadAdminSource(params string[] parts)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null)
         {
-            var candidate = Path.Combine(
-                directory.FullName,
-                "SportRental.Admin",
-                "Components",
-                "Pages",
-                "Admin",
-                "Rentals.razor");
+            var candidate = Path.Combine(directory.FullName, "SportRental.Admin", Path.Combine(parts));
 
             if (File.Exists(candidate))
                 return File.ReadAllText(candidate);
@@ -54,6 +57,6 @@ public sealed class RentalsAvailabilitySourceTests
             directory = directory.Parent;
         }
 
-        throw new FileNotFoundException("Nie znaleziono pliku Rentals.razor względem katalogu testowego.");
+        throw new FileNotFoundException("Nie znaleziono źródeł panelu.", Path.Combine(parts));
     }
 }

@@ -19,6 +19,7 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Api.ContactApiTests.Contact_
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsAvailabilityTests.ReservationConflict_ExcludesEditedRentalFromReservedQuantity
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Holds_AdjacentRentalAndHold_AllowLastUnitAndRefreshButRejectAnotherBooking
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Holds_OneMinuteOverlapAndLargeRequest_CannotOverbookStock
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_RejectsHourlyChargeForOneHourWhenBookingSpansTwoDatesAnd25Hours
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.InventoryAvailabilityPostgresTests.PeakUsage_MatchesMinuteByMinuteCountsAcrossProductsAndTenants
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSettingsTests.SectionName_ShouldBe_smsApi
 SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalInventoryAvailabilityTests.BlocksInventory_ReflectsCompleteRentalLifecycle(status: Draft, expected: True)

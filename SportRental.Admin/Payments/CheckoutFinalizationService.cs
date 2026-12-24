@@ -6,6 +6,7 @@ using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Guards;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Time;
 using SportRentalShared = SportRental.Shared.Models;
 
 namespace SportRental.Admin.Payments;
@@ -321,18 +322,12 @@ public sealed class CheckoutFinalizationService
                     existingRentals.Count == 0);
             }
 
-            if (groupRentalType == SportRentalShared.RentalTypeDto.Hourly)
+            if (groupRentalType == SportRentalShared.RentalTypeDto.Hourly &&
+                !RentalPeriod.MatchesHourlyCharge(groupStartDateUtc, groupEndDateUtc, groupHoursRented))
             {
-                var duration = groupEndDateUtc - groupStartDateUtc;
-                var billedHours = (int)Math.Ceiling(duration.TotalHours);
-                if (groupHoursRented is not (>= 1 and <= 24) ||
-                    duration > TimeSpan.FromHours(24) ||
-                    billedHours != groupHoursRented)
-                {
-                    return PersistResult.Failed(
-                        "Checkout payload contains invalid hourly rental data.",
-                        existingRentals.Count == 0);
-                }
+                return PersistResult.Failed(
+                    "Checkout payload contains invalid hourly rental data.",
+                    existingRentals.Count == 0);
             }
 
             if (existingByTenant.ContainsKey(tenantPayload.TenantId))
