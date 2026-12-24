@@ -345,6 +345,9 @@ public class DemoTenantSeeder
             Sku = t.Sku,
             Category = t.Cat,
             DailyPrice = t.Price,
+            HourlyPrice = t.Cat is "Rowery" or "Kajaki" or "SUP"
+                ? Math.Round(t.Price / 4m, 2, MidpointRounding.AwayFromZero)
+                : null,
             AvailableQuantity = t.Qty,
             Producer = t.Producer,
             Model = t.Model,
