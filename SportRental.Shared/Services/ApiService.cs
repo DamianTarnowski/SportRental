@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using SportRental.Shared.Legal;
 using SportRental.Shared.Models;
+using SportRental.Shared.Time;
 
 namespace SportRental.Shared.Services;
 
@@ -82,13 +83,19 @@ public class ApiService : IApiService
                ?? new ProductCatalogFacetsDto();
     }
 
-    public async Task<ProductDto?> GetProductAsync(Guid id)
+    public Task<ProductDto?> GetProductAsync(Guid id) =>
+        ReadProductAsync($"{_baseUrl}/api/products/{id}", CancellationToken.None);
+
+    public Task<ProductDto?> GetProductForPeriodAsync(Guid id, RentalPeriod period, CancellationToken ct = default) =>
+        ReadProductAsync($"{_baseUrl}/api/products/{id}?{period.ToQueryString()}", ct);
+
+    private async Task<ProductDto?> ReadProductAsync(string url, CancellationToken ct)
     {
-        var response = await _httpClient.GetAsync($"{_baseUrl}/api/products/{id}");
+        using var response = await _httpClient.GetAsync(url, ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
             return null;
         await EnsureApiSuccessAsync(response);
-        return await response.Content.ReadFromJsonAsync<ProductDto>(_jsonOptions);
+        return await response.Content.ReadFromJsonAsync<ProductDto>(_jsonOptions, ct);
     }
 
     public async Task<CustomerDto?> UpdateCustomerAsync(Guid id, CreateCustomerRequest request)

@@ -1,3 +1,5 @@
+using SportRental.Shared.Time;
+
 namespace SportRental.Shared.Models
 {
     public class ProductsPagedResponse
@@ -28,6 +30,7 @@ namespace SportRental.Shared.Models
         public string? Sort { get; set; }
         public double? UserLat { get; set; }
         public double? UserLon { get; set; }
+        public RentalPeriod? Period { get; set; }
 
         public string ToQueryString()
         {
@@ -49,6 +52,7 @@ namespace SportRental.Shared.Models
             if (!string.IsNullOrWhiteSpace(Sort)) parts.Add($"sort={Uri.EscapeDataString(Sort)}");
             if (UserLat.HasValue) parts.Add($"userLat={UserLat.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
             if (UserLon.HasValue) parts.Add($"userLon={UserLon.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            if (Period is not null) parts.Add(Period.ToQueryString());
 
             return string.Join("&", parts);
         }
@@ -73,6 +77,8 @@ namespace SportRental.Shared.Models
         public string? FullImageUrl { get; set; }
         public bool IsAvailable { get; set; } = true;
         public int AvailableQuantity { get; set; }
+        public string? AvailabilityMessage { get; set; }
+        public decimal? PeriodPrice { get; set; }
         
         // Location
         public string? PickupAddress { get; set; }

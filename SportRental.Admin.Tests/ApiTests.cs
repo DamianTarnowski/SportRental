@@ -171,6 +171,133 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task GetProducts_TimedSearch_CombinesStockOpeningHoursAndExceptionsBeforePaging()
+    {
+        var client = await CreateClientAsync(authenticated: false);
+        var pickup = PolishRentalTime.TodayLocal.AddDays(9).AddHours(10);
+        var dropoff = pickup.AddHours(6);
+        var startUtc = PolishRentalTime.ToUtc(pickup);
+        var endUtc = PolishRentalTime.ToUtc(dropoff);
+        var occupied = await SeedInventoryRentalAsync(RentalStatus.Pending, startUtc, endUtc, 3, 2);
+        var closedTenant = await SeedTenantAsync("Zamknięte przy zwrocie");
+        var closedProduct = await SeedQuoteProductAsync(closedTenant, 5m);
+        var openTenant = await SeedTenantAsync("Wyjątkowo otwarte");
+        var openProduct = await SeedQuoteProductAsync(openTenant, 150m, availableQuantity: 4);
+        var demo = await SeedTenantAsync("Demo", isDemo: true);
+        await SeedQuoteProductAsync(demo, 2m);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        db.ReservationHolds.Add(new ReservationHold
+        {
+            Id = Guid.NewGuid(), ProductId = occupied.ProductId, TenantId = TestTenantId, Quantity = 1,
+            StartDateUtc = startUtc, EndDateUtc = endUtc, ExpiresAtUtc = DateTime.UtcNow.AddMinutes(5)
+        });
+        db.BusinessHoursSchedules.Add(new BusinessHoursSchedule
+        {
+            Id = Guid.NewGuid(), TenantId = openTenant,
+            Days = [new BusinessHoursDay { Id = Guid.NewGuid(), DayOfWeek = pickup.DayOfWeek, IsClosed = true }]
+        });
+        foreach (var shop in new[] { closedTenant, openTenant })
+        {
+            db.BusinessHoursExceptions.Add(new BusinessHoursException
+            {
+                Id = Guid.NewGuid(), TenantId = shop, Date = DateOnly.FromDateTime(pickup),
+                CustomOpen = new TimeOnly(10, 0), CustomClose = new TimeOnly(shop == openTenant ? 17 : 16, 0)
+            });
+        }
+        await db.SaveChangesAsync();
+
+        var query = $"pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(dropoff)}";
+        var result = await client.GetFromJsonAsync<ProductsPagedResponse>($"/api/products?{query}");
+        Assert.NotNull(result);
+        Assert.Equal(3, result.TotalCount);
+        Assert.Equal(1, result.AvailableCount);
+        Assert.Equal(openProduct, result.Items.First().Id);
+        var soldOut = result.Items.Single(p => p.Id == occupied.ProductId);
+        Assert.False(soldOut.IsAvailable);
+        Assert.Equal(0, soldOut.AvailableQuantity);
+        Assert.Contains("Brak wolnych", soldOut.AvailabilityMessage);
+        var closed = result.Items.Single(p => p.Id == closedProduct);
+        Assert.False(closed.IsAvailable);
+        Assert.Contains("zwrotu", closed.AvailabilityMessage);
+
+        var page = await client.GetFromJsonAsync<ProductsPagedResponse>(
+            $"/api/products?{query}&available=true&pageSize=1&page=2147483647&sort=price-asc");
+        Assert.NotNull(page);
+        Assert.Equal(1, page.TotalCount);
+        Assert.Equal(1, page.Page);
+        Assert.Equal(1, page.TotalPages);
+        Assert.Equal(150m, page.MinimumPrice);
+        Assert.Equal(150m, page.AveragePrice);
+        Assert.Equal(4, Assert.Single(page.Items).AvailableQuantity);
+        Assert.Equal(openProduct, page.Items[0].Id);
+        var unchanged = await client.GetFromJsonAsync<ProductDto>($"/api/products/{occupied.ProductId}");
+        Assert.Equal(3, unchanged!.AvailableQuantity);
+        Assert.True(unchanged.IsAvailable);
+        Assert.Null(unchanged.PeriodPrice);
+        Assert.Equal(1, await db.ReservationHolds.CountAsync());
+    }
+
+    [Fact]
+    public async Task GetProducts_DatedPriceAndQuantityAgreeWithProductAndSeasonalQuote()
+    {
+        var client = await CreateClientAsync(authenticated: false);
+        var pickup = new DateTime(FutureYear, 8, 1, 10, 0, 0);
+        var dropoff = pickup.AddDays(2);
+        var startUtc = PolishRentalTime.ToUtc(pickup);
+        var endUtc = PolishRentalTime.ToUtc(dropoff);
+        var seeded = await SeedInventoryRentalAsync(RentalStatus.Active, startUtc.AddHours(-2), startUtc.AddHours(4), 6, 2);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var day = DateOnly.FromDateTime(pickup).AddDays(1);
+        db.PriceRules.Add(new PriceRule
+        {
+            Id = Guid.NewGuid(), ProductId = seeded.ProductId, TenantId = TestTenantId, IsActive = true,
+            Name = "Drugi dzień", Type = PriceRuleType.FixedReplace, Value = 68.49m, FromDate = day, ToDate = day
+        });
+        await db.SaveChangesAsync();
+
+        var query = $"pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(dropoff)}";
+        var page = await client.GetFromJsonAsync<ProductsPagedResponse>($"/api/products?{query}");
+        var card = Assert.Single(page!.Items);
+        var product = await client.GetFromJsonAsync<ProductDto>($"/api/products/{seeded.ProductId}?{query}");
+        Assert.NotNull(product);
+        Assert.Equal(4, card.AvailableQuantity);
+        Assert.Equal(4, product.AvailableQuantity);
+        Assert.Equal(118.49m, card.PeriodPrice);
+        Assert.Equal(card.PeriodPrice, product.PeriodPrice);
+        var response = await client.PostAsJsonAsync("/api/payments/quote",
+            CreateDailyQuoteRequest(seeded.ProductId, startUtc, endUtc));
+        response.EnsureSuccessStatusCode();
+        var quote = await response.Content.ReadFromJsonAsync<PaymentQuoteResponse>();
+        Assert.Equal(quote!.TotalAmount, product.PeriodPrice);
+        Assert.Empty(await db.ReservationHolds.ToListAsync());
+    }
+
+    [Fact]
+    public async Task GetProducts_BadOrIncompletePeriod_IsRefusedForListAndDetails()
+    {
+        var client = await CreateClientAsync(authenticated: false);
+        var id = await SeedQuoteProductAsync(TestTenantId, 100m);
+        var start = PolishRentalTime.TodayLocal.AddDays(4).AddHours(9);
+        var pickup = RentalPeriod.Format(start);
+        foreach (var query in new[]
+                 {
+                     $"pickup={pickup}", $"returnAt={pickup}", $"pickup={pickup}&returnAt={pickup}",
+                     $"pickup={pickup}Z&returnAt={pickup}", $"pickup=2000-01-01T10:00&returnAt={pickup}",
+                     $"pickup={pickup}&returnAt={RentalPeriod.Format(start.AddDays(370))}"
+                 })
+        {
+            foreach (var path in new[] { "/api/products", $"/api/products/{id}" })
+            {
+                var response = await client.GetAsync($"{path}?{query}");
+                Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            }
+        }
+    }
+
+    [Fact]
     public async Task GetProducts_TenantIdFilterUsesStableIdentifier()
     {
         var client = await CreateClientAsync(authenticated: false);

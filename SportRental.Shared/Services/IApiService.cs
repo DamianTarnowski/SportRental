@@ -1,5 +1,6 @@
 using SportRental.Shared.Models;
 using SportRental.Shared.Legal;
+using SportRental.Shared.Time;
 
 namespace SportRental.Shared.Services;
 
@@ -25,6 +26,7 @@ public interface IApiService
     Task<ProductsPagedResponse> GetProductsPagedAsync(ProductFilterRequest filter);
     Task<ProductCatalogFacetsDto> GetProductCatalogFacetsAsync();
     Task<ProductDto?> GetProductAsync(Guid id);
+    Task<ProductDto?> GetProductForPeriodAsync(Guid id, RentalPeriod period, CancellationToken ct = default);
 
     // Klienci
     Task<CustomerDto?> UpdateCustomerAsync(Guid id, CreateCustomerRequest request);

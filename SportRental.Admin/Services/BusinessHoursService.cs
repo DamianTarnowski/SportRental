@@ -27,9 +27,6 @@ public sealed class BusinessHoursService : IBusinessHoursService
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly ILogger<BusinessHoursService> _logger;
 
-    /// <summary>Strefa lokalna wypożyczalni — Europe/Warsaw.</summary>
-    private static readonly TimeZoneInfo LocalTz = ResolveWarsaw();
-
     public BusinessHoursService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
         ILogger<BusinessHoursService> logger)
@@ -40,62 +37,20 @@ public sealed class BusinessHoursService : IBusinessHoursService
 
     public async Task<bool> IsOpenAtAsync(Guid tenantId, DateTime utc, CancellationToken ct = default)
     {
-        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), LocalTz);
-        var date = DateOnly.FromDateTime(local);
-        var time = TimeOnly.FromDateTime(local);
-
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         db.RequireTenant(tenantId);
-
-        // 1) wyjątek dla konkretnej daty wygrywa nad harmonogramem tygodniowym
-        var ex = await db.BusinessHoursExceptions
-            .AsNoTracking()
-            .FirstOrDefaultAsync(e => e.Date == date, ct);
-        if (ex != null)
-        {
-            if (ex.IsClosed) return false;
-            if (ex.CustomOpen.HasValue && ex.CustomClose.HasValue)
-                return time >= ex.CustomOpen.Value && time < ex.CustomClose.Value;
-            return true;
-        }
-
-        // 2) standardowy harmonogram per dzień tygodnia
-        var dow = local.DayOfWeek;
-        var schedule = await db.BusinessHoursSchedules
-            .AsNoTracking()
-            .Include(s => s.Days)
-            .FirstOrDefaultAsync(s => s.TenantId == tenantId, ct);
-
-        if (schedule == null || schedule.Days.Count == 0)
-        {
-            return time >= new TimeOnly(8, 0) && time < new TimeOnly(20, 0);
-        }
-
-        var day = schedule.Days.FirstOrDefault(d => d.DayOfWeek == dow);
-        if (day == null || day.IsClosed) return false;
-        if (!day.OpenFrom.HasValue || !day.OpenTo.HasValue) return false;
-
-        return time >= day.OpenFrom.Value && time < day.OpenTo.Value;
+        var calendar = await ShopCalendar.LoadAsync(db, [tenantId], utc, utc, ct);
+        return calendar.IsOpen(tenantId, utc);
     }
 
     public async Task<BusinessHoursValidationResult> ValidateRentalWindowAsync(
         Guid tenantId, DateTime startUtc, DateTime endUtc, CancellationToken ct = default)
     {
-        if (!await IsOpenAtAsync(tenantId, startUtc, ct))
-        {
-            var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(startUtc, DateTimeKind.Utc), LocalTz);
-            return new BusinessHoursValidationResult(false,
-                $"Wypożyczalnia jest zamknięta o godzinie odbioru ({local:dd.MM.yyyy HH:mm}).");
-        }
-
-        if (!await IsOpenAtAsync(tenantId, endUtc, ct))
-        {
-            var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(endUtc, DateTimeKind.Utc), LocalTz);
-            return new BusinessHoursValidationResult(false,
-                $"Wypożyczalnia jest zamknięta o godzinie zwrotu ({local:dd.MM.yyyy HH:mm}).");
-        }
-
-        return new BusinessHoursValidationResult(true, null);
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        db.RequireTenant(tenantId);
+        var calendar = await ShopCalendar.LoadAsync(db, [tenantId], startUtc, endUtc, ct);
+        var reason = calendar.ClosedReason(tenantId, startUtc, endUtc);
+        return new BusinessHoursValidationResult(reason is null, reason);
     }
 
     public async Task<BusinessHoursSchedule> GetOrCreateScheduleAsync(Guid tenantId, CancellationToken ct = default)
@@ -244,13 +199,4 @@ public sealed class BusinessHoursService : IBusinessHoursService
         _logger.LogInformation("Deleted business hours exception {ExceptionId} for tenant {TenantId}", exceptionId, tenantId);
     }
 
-    private static TimeZoneInfo ResolveWarsaw()
-    {
-        try { return TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw"); }
-        catch
-        {
-            try { return TimeZoneInfo.FindSystemTimeZoneById("Central European Standard Time"); }
-            catch { return TimeZoneInfo.Utc; }
-        }
-    }
 }

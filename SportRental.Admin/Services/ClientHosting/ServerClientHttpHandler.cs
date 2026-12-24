@@ -250,12 +250,17 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
                 ReadBool(query, "available"),
                 ReadString(query, "sort"),
                 ReadDouble(query, "userLat"),
-                ReadDouble(query, "userLon"));
+                ReadDouble(query, "userLon"),
+                ReadString(query, "pickup"),
+                ReadString(query, "returnAt"),
+                ct);
         }
         else if (path.StartsWith("/api/products/", StringComparison.OrdinalIgnoreCase) &&
                  Guid.TryParse(path["/api/products/".Length..], out var productId))
         {
-            result = await Endpoints.GetProductByIdResultAsync(syntheticContext.Request, dbFactory, productId, ct);
+            result = await Endpoints.GetProductByIdResultAsync(
+                syntheticContext.Request, dbFactory, productId, ct,
+                ReadString(query, "pickup"), ReadString(query, "returnAt"));
         }
         else if (string.Equals(path, "/api/tenants/locations", StringComparison.OrdinalIgnoreCase))
         {
