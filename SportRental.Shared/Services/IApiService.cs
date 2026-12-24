@@ -48,6 +48,7 @@ public interface IApiService
 
     // Holds (tymczasowe rezerwacje)
     Task<CreateHoldResponse?> CreateHoldAsync(CreateHoldRequest request);
+    Task<RebookingResult> RebookHoldsAsync(RebookHoldsRequest request);
     Task<CreateHoldResponse?> RefreshHoldAsync(Guid holdId, string sessionId, int ttlMinutes = 10);
     Task<bool> DeleteHoldAsync(Guid holdId, string? sessionId = null);
 

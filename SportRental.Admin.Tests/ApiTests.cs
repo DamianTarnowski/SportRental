@@ -2334,6 +2334,39 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task RebookHolds_ClosedReturnAndDuplicateItemsLeaveTheOriginalHoldUntouched()
+    {
+        var client = await CreateClientAsync(authenticated: false);
+        var product = await SeedQuoteProductAsync(TestTenantId, 120m, hourlyPrice: 40m);
+        var start = PolishRentalTime.ToUtc(PolishRentalTime.TodayLocal.AddDays(3).AddHours(9));
+        var session = Guid.NewGuid().ToString("N");
+        var original = await client.PostAsJsonAsync("/api/holds", new CreateHoldRequest
+        {
+            ProductId = product, StartDateUtc = start, EndDateUtc = start.AddHours(8), SessionId = session
+        });
+        Assert.Equal(HttpStatusCode.Created, original.StatusCode);
+        var hold = await original.Content.ReadFromJsonAsync<CreateHoldResponse>();
+        var line = new RebookLine(product, 2, hold!.Id);
+        var request = new RebookHoldsRequest(start, start.AddHours(3), RentalTypeDto.Hourly, session, [line]);
+        var closed = await client.PostAsJsonAsync("/api/holds/rebook", request with { EndDateUtc = start.AddHours(11) });
+        Assert.Equal(HttpStatusCode.BadRequest, closed.StatusCode);
+        var duplicates = await client.PostAsJsonAsync("/api/holds/rebook", request with { Items = [line, line] });
+        Assert.Equal(HttpStatusCode.BadRequest, duplicates.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var before = await db.ReservationHolds.AsNoTracking().SingleAsync();
+        Assert.Equal(hold.Id, before.Id);
+        Assert.Equal(1, before.Quantity);
+        var revised = await client.PostAsJsonAsync("/api/holds/rebook", request);
+        Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
+        var after = await db.ReservationHolds.AsNoTracking().SingleAsync();
+        Assert.NotEqual(before.Id, after.Id);
+        Assert.Equal(2, after.Quantity);
+        Assert.Equal(start.AddHours(3), after.EndDateUtc);
+    }
+
+    [Fact]
     public async Task Holds_CompletedRentalDoesNotReserveInventory()
     {
         var client = await CreateClientAsync(authenticated: false);
