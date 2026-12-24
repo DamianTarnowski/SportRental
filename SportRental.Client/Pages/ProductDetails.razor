@@ -153,7 +153,7 @@
                 @if (!_adding && CartService.GetCart().TotalItems > 0)
                 {
                     <a href="cart" class="product-mobile-cart-cta">
-                        Koszyk (@CartService.GetCart().TotalItems) →
+                        Koszyk (@CartService.GetCart().TotalItems)
                     </a>
                 }
             </div>
@@ -220,8 +220,8 @@ else
         else
         {
             <div class="product-details-grid">
-                <!-- Image Section -->
-                <div>
+                <!-- Product image and pickup details -->
+                <div class="product-details-info product-media">
                     @{
                         var imageUrl = product.GetImageUrl(1280);
                         var imageSrcSet = product.GetImageSrcSet();
@@ -258,10 +258,39 @@ else
                             <p>Zdjęcie wkrótce dostępne</p>
                         </div>
                     }
+                    <div class="product-shop mt-4 p-4 bg-gray-50 border border-gray-200 rounded-xl">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="font-semibold text-gray-900">@(product.TenantName ?? "Wypożyczalnia")</div>
+                            @if (_tenantReviewSummary is { Count: > 0 })
+                            {
+                                <a href="reviews" class="rs-crumb text-sm font-semibold" data-testid="product-shop-rating">
+                                    ★ @_tenantReviewSummary.AverageOverall.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')/10 (@_tenantReviewSummary.Count @ReviewPlural(_tenantReviewSummary.Count))
+                                </a>
+                            }
+                        </div>
+                        <div class="text-sm text-gray-600 mt-1">Odbiór: @ProductPickupDisplay(product)</div>
+                        @if (_tenantLocation is not null)
+                        {
+                            @if (!string.IsNullOrWhiteSpace(_tenantLocation.OpeningHours))
+                            {
+                                <div class="text-sm text-gray-600 mt-1">Godziny: @_tenantLocation.OpeningHours</div>
+                            }
+                            <div class="flex flex-wrap gap-4 mt-2 text-sm">
+                                @if (!string.IsNullOrWhiteSpace(_tenantLocation.PhoneNumber))
+                                {
+                                    <a href="@($"tel:{_tenantLocation.PhoneNumber}")" class="rs-crumb">@_tenantLocation.PhoneNumber</a>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(_tenantLocation.Email))
+                                {
+                                    <a href="@($"mailto:{_tenantLocation.Email}")" class="rs-crumb">@_tenantLocation.Email</a>
+                                }
+                            </div>
+                        }
+                    </div>
+
                 </div>
 
-                <!-- Info Section -->
-                <div class="product-details-info">
+                <div class="product-purchase">
                     @if (!string.IsNullOrWhiteSpace(product.Category))
                     {
                         <div class="product-details-category">
@@ -289,52 +318,9 @@ else
                         {
                             <span class="product-details-availability unavailable">Niedostępny</span>
                         }
-                        @if (!_checking && _periodError is null && product.IsAvailable)
-                        {
-                            <span class="product-details-stock">@product.AvailableQuantity szt. w terminie</span>
-                        }
-                    </div>
-
-                    <div class="mt-4 p-4 bg-gray-50 border border-gray-200 rounded-xl">
-                        <div class="flex items-center justify-between gap-2 flex-wrap">
-                            <div class="font-semibold text-gray-900">@(product.TenantName ?? "Wypożyczalnia")</div>
-                            @if (_tenantReviewSummary is { Count: > 0 })
-                            {
-                                <a href="reviews" class="rs-crumb text-sm font-semibold" data-testid="product-shop-rating">
-                                    ★ @_tenantReviewSummary.AverageOverall.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')/10 (@_tenantReviewSummary.Count @ReviewPlural(_tenantReviewSummary.Count))
-                                </a>
-                            }
-                        </div>
-                        <div class="text-sm text-gray-600 mt-1">Odbiór: @ProductPickupDisplay(product)</div>
-                        @if (_tenantLocation is not null)
-                        {
-                            @if (!string.IsNullOrWhiteSpace(_tenantLocation.OpeningHours))
-                            {
-                                <div class="text-sm text-gray-600 mt-1">Godziny: @_tenantLocation.OpeningHours</div>
-                            }
-                            <div class="flex gap-4 mt-2 text-sm">
-                                @if (!string.IsNullOrWhiteSpace(_tenantLocation.PhoneNumber))
-                                {
-                                    <a href="@($"tel:{_tenantLocation.PhoneNumber}")" class="rs-crumb">@_tenantLocation.PhoneNumber</a>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(_tenantLocation.Email))
-                                {
-                                    <a href="@($"mailto:{_tenantLocation.Email}")" class="rs-crumb">@_tenantLocation.Email</a>
-                                }
-                            </div>
-                        }
                     </div>
 
                     @BookingPanel(product)
-
-                    @if (!string.IsNullOrWhiteSpace(product.Description))
-                    {
-                        <p class="product-details-description">@product.Description</p>
-                    }
-                    else
-                    {
-                        <p class="product-details-description text-gray-400 italic">Szczegółowy opis będzie wkrótce dostępny.</p>
-                    }
 
                     <div class="product-details-actions">
                         <button class="product-details-add-btn"
@@ -345,13 +331,17 @@ else
                         @if (!_adding && CartService.GetCart().TotalItems > 0)
                         {
                             <a href="cart" class="product-details-cart-link">
-                                Koszyk (@CartService.GetCart().TotalItems) →
+                                Koszyk (@CartService.GetCart().TotalItems)
                             </a>
                         }
                         <button class="product-details-back-btn" @onclick="GoBack">
-                            ← Wróć
+                            Wróć do katalogu
                         </button>
                     </div>
+                    @if (!string.IsNullOrWhiteSpace(product.Description))
+                    {
+                        <p class="product-details-description">@product.Description</p>
+                    }
                 </div>
             </div>
 

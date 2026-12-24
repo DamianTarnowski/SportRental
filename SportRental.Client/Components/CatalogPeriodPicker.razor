@@ -1,15 +1,35 @@
 <section class="period-picker" aria-label="Termin wypożyczenia">
-    @if (Mobile)
+    @if (Mobile || Value is not null)
     {
-        <button type="button" class="period-toggle" @onclick="Toggle"
-                aria-expanded="@(_expanded ? "true" : "false")" aria-controls="period-form">
-            <MudIcon Icon="@Icons.Material.Outlined.CalendarMonth" Size="Size.Small" />
-            <span>@(Value is null ? "Wybierz termin" : $"{Value.PickupLocal:dd.MM HH:mm} – {Value.ReturnLocal:dd.MM HH:mm}")</span>
-            <MudIcon Icon="@(_expanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
-        </button>
+        <div class="period-summary">
+            <button type="button" class="period-toggle" @onclick="Toggle"
+                    aria-expanded="@(_expanded ? "true" : "false")" aria-controls="period-form">
+                <MudIcon Icon="@Icons.Material.Outlined.CalendarMonth" Size="Size.Small" />
+                @if (Value is null)
+                {
+                    <span>Wybierz termin</span>
+                }
+                else
+                {
+                    <span data-testid="catalog-current-period">
+                        <strong>@PeriodLabel(Value)</strong>
+                        <span class="period-days">@Value.Days @(Value.Days == 1 ? "dzień" : "dni")</span>
+                    </span>
+                    @if (!Mobile)
+                    {
+                        <span class="period-action">@(_expanded ? "Zwiń" : "Zmień termin")</span>
+                    }
+                }
+                <MudIcon Icon="@(_expanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+            </button>
+            @if (!Mobile && Value is not null)
+            {
+                <button type="button" class="clear-period" @onclick="Clear" disabled="@Busy">Usuń termin</button>
+            }
+        </div>
     }
 
-    <form id="period-form" hidden="@(Mobile && !_expanded)" novalidate
+    <form id="period-form" hidden="@((Mobile || Value is not null) && !_expanded)" novalidate
           @onsubmit="Apply" @onsubmit:preventDefault>
         <div class="period-row">
             <label>
@@ -34,7 +54,7 @@
         <div class="period-footer">
             <button type="button" disabled="@Busy" @onclick="Tomorrow">Jutro</button>
             <button type="button" disabled="@Busy" @onclick="Weekend">Weekend</button>
-            @if (Value is not null || _error is not null || _pickup.HasValue || _return.HasValue)
+            @if ((Mobile || Value is null) && (Value is not null || _error is not null || _pickup.HasValue || _return.HasValue))
             {
                 <button type="button" class="clear-period" @onclick="Clear" disabled="@Busy">Usuń termin</button>
             }
@@ -54,13 +74,6 @@
     @if (_error is not null)
     {
         <div class="period-error" role="alert">@_error</div>
-    }
-    @if (Value is not null)
-    {
-        <div class="period-current" role="status" data-testid="catalog-current-period">
-            <span>Wyniki dla terminu <strong>@Value.PickupLocal.ToString("dd.MM.yyyy, HH:mm") – @Value.ReturnLocal.ToString("dd.MM.yyyy, HH:mm")</strong></span>
-            <span>@Value.Days @(Value.Days == 1 ? "dzień" : "dni")</span>
-        </div>
     }
 </section>
 
@@ -92,6 +105,11 @@
     }
 
     private void Toggle() => _expanded = !_expanded;
+
+    private static string PeriodLabel(RentalPeriod period) =>
+        period.PickupLocal.Date == period.ReturnLocal.Date
+            ? $"{period.PickupLocal:dd.MM.yyyy} · {period.PickupLocal:HH:mm}–{period.ReturnLocal:HH:mm}"
+            : $"{period.PickupLocal:dd.MM.yyyy HH:mm} – {period.ReturnLocal:dd.MM.yyyy HH:mm}";
 
     private Task Tomorrow() => Preset(PolishRentalTime.TodayLocal.AddDays(1), 0);
 

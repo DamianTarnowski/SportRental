@@ -1,3 +1,10 @@
+.product-media, .product-purchase { min-width: 0; overflow-wrap: anywhere; }
+.product-details-info.product-media { padding: 0; }
+.product-purchase .product-details-title { font-size: clamp(1.7rem, 2.5vw, 2.25rem); }
+.product-purchase .product-details-price-row { gap: .55rem 1rem; margin-bottom: .85rem; }
+.product-purchase .product-details-price { font-size: clamp(1.4rem, 2.1vw, 1.8rem); }
+.product-purchase .product-details-description { margin-top: 1.5rem; }
+.product-media .product-shop { line-height: 1.6; }
 .booking-panel {
     margin-top: 1.15rem;
     color: #23315a;

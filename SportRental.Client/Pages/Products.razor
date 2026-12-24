@@ -75,8 +75,8 @@
         {
             <div class="products-mobile-filters" id="mobile-product-filters">
                 <!-- Search -->
-                <MudTextField @bind-Value="searchText"
-                              Placeholder="Wpisz nazwę i naciśnij Enter"
+                <MudTextField @bind-Value="searchText" Label="Szukaj produktów"
+                              Placeholder="Nazwa sprzętu"
                               Immediate="true"
                               Variant="Variant.Outlined"
                               Margin="Margin.Dense"
@@ -353,7 +353,7 @@ else
             <MudItem xs="12" md="4">
                 <MudTextField @bind-Value="searchText"
                               Label="Szukaj produktów"
-                              Placeholder="Wpisz nazwę i naciśnij Enter"
+                              Placeholder="Nazwa sprzętu"
                               Immediate="true"
                               Variant="Variant.Outlined"
                               Adornment="Adornment.End"
@@ -365,21 +365,17 @@ else
             </MudItem>
 
             <MudItem xs="12" md="2">
-                <MudButton Variant="Variant.Text"
-                           Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Refresh"
-                           OnClick="ClearFilters"
-                           FullWidth="true"
-                           Class="products-reset-filter-button"
-                           Style="height: 56px;">
-                    Resetuj
-                </MudButton>
+                <button type="button" class="catalog-filter-toggle"
+                        aria-expanded="@(_showMoreFilters ? "true" : "false")" aria-controls="catalog-more"
+                        @onclick="() => _showMoreFilters = !_showMoreFilters">
+                    <Icon Name="filter" Size="17" /> @(_showMoreFilters ? "Zwiń filtry" : "Więcej filtrów")
+                </button>
             </MudItem>
 
             <!-- Category chips -->
             <MudItem xs="12">
-                <div class="filter-section-title">Kategorie</div>
-                <div class="filter-chips">
+                <div class="catalog-quick-filters">
+                <div class="filter-chips" role="group" aria-label="Kategorie">
                     <button type="button"
                             class="filter-chip @(string.IsNullOrEmpty(_filters.Category) ? "active" : "")"
                             aria-pressed="@(string.IsNullOrEmpty(_filters.Category) ? "true" : "false")"
@@ -410,50 +406,51 @@ else
                         </button>
                     }
                 </div>
-            </MudItem>
-
-            <!-- Additional filters row -->
-            <MudItem xs="12" md="3">
-                <MudSelect T="Guid?" Label="Wypożyczalnia"
-                           Value="_filters.TenantId"
-                           ValueChanged="OnTenantChangedAsync"
-                           Variant="Variant.Outlined"
-                           Clearable="true">
-                    @foreach (var t in tenants)
-                    {
-                        <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
-
-            <MudItem xs="12" md="3">
-                <MudSelect T="string" Label="Sortuj" Value="@_filters.Sort" ValueChanged="SortChanged" Variant="Variant.Outlined">
-                    <MudSelectItem Value="@("featured")">Polecane</MudSelectItem>
-                    @if (userLat.HasValue && userLon.HasValue)
-                    {
-                        <MudSelectItem Value="@("distance")">Najbliżej mnie</MudSelectItem>
-                    }
-                    <MudSelectItem Value="@("price-asc")">Najtańsze</MudSelectItem>
-                    <MudSelectItem Value="@("price-desc")">Najdroższe</MudSelectItem>
-                    <MudSelectItem Value="@("name")">Nazwa A-Z</MudSelectItem>
-                </MudSelect>
-            </MudItem>
-
-            <MudItem xs="6" md="2">
-                <MudNumericField T="decimal?" Label="Za dzień od" Value="_filters.MinPrice" ValueChanged="OnMinPriceChanged"
-                                 Variant="Variant.Outlined" Adornment="Adornment.End" AdornmentText="zł"
-                                 Min="@(0m)" Max="_filters.MaxPrice" Clearable="true" />
-            </MudItem>
-            <MudItem xs="6" md="2">
-                <MudNumericField T="decimal?" Label="Za dzień do" Value="_filters.MaxPrice" ValueChanged="OnMaxPriceChanged"
-                                 Variant="Variant.Outlined" Adornment="Adornment.End" AdornmentText="zł"
-                                 Min="@(_filters.MinPrice ?? 0m)" Clearable="true" />
-            </MudItem>
-
-            <MudItem xs="12" md="2" Class="d-flex align-center">
                 <MudSwitch T="bool" Value="@(_filters.Available == true)" ValueChanged="AvailabilityChanged" Color="Color.Success" Label="Tylko dostępne" />
+                </div>
             </MudItem>
         </MudGrid>
+
+        <div id="catalog-more" hidden="@(!_showMoreFilters)">
+            <MudGrid Spacing="3">
+                <MudItem xs="12" md="3">
+                    <MudSelect T="Guid?" Label="Wypożyczalnia"
+                               Value="_filters.TenantId"
+                               ValueChanged="OnTenantChangedAsync"
+                               Variant="Variant.Outlined"
+                               Clearable="true">
+                        @foreach (var t in tenants)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12" md="3">
+                    <MudSelect T="string" Label="Sortuj" Value="@_filters.Sort" ValueChanged="SortChanged" Variant="Variant.Outlined">
+                        <MudSelectItem Value="@("featured")">Polecane</MudSelectItem>
+                        @if (userLat.HasValue && userLon.HasValue)
+                        {
+                            <MudSelectItem Value="@("distance")">Najbliżej mnie</MudSelectItem>
+                        }
+                        <MudSelectItem Value="@("price-asc")">Najtańsze</MudSelectItem>
+                        <MudSelectItem Value="@("price-desc")">Najdroższe</MudSelectItem>
+                        <MudSelectItem Value="@("name")">Nazwa A-Z</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="6" md="3">
+                    <MudNumericField T="decimal?" Label="Za dzień od" Value="_filters.MinPrice" ValueChanged="OnMinPriceChanged"
+                                     Variant="Variant.Outlined" Adornment="Adornment.End" AdornmentText="zł"
+                                     Min="@(0m)" Max="_filters.MaxPrice" Clearable="true" />
+                </MudItem>
+                <MudItem xs="6" md="3">
+                    <MudNumericField T="decimal?" Label="Za dzień do" Value="_filters.MaxPrice" ValueChanged="OnMaxPriceChanged"
+                                     Variant="Variant.Outlined" Adornment="Adornment.End" AdornmentText="zł"
+                                     Min="@(_filters.MinPrice ?? 0m)" Clearable="true" />
+                </MudItem>
+            </MudGrid>
+        </div>
 
         @if (HasActiveFilters())
         {
@@ -655,10 +652,10 @@ else
                                 aria-label="Zobacz szczegóły produktu @product.Name">
                             Szczegóły
                         </button>
-                        <button class="product-add-btn"
+                        <button class="product-add-btn" aria-label="Dodaj @product.Name do koszyka"
                                 disabled="@CannotAdd(product)"
                                 @onclick="@(async () => await AddToCart(product))">
-                            <Icon Name="cart-plus" Size="18" /> Dodaj do koszyka
+                            <Icon Name="cart-plus" Size="17" /> Do koszyka
                         </button>
                     </div>
                 </article>

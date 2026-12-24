@@ -29,6 +29,13 @@
 }
 
 .sr-home { background: var(--home-surface); color: var(--home-ink); }
+.sr-nav-wordmark { font-family: 'Outfit', system-ui, sans-serif; font-weight: 700; }
+@media (max-width: 639px) {
+    .sr-nav-wordmark { font-size: 1.07rem; }
+}
+@media (max-width: 374px) {
+    .sr-nav-wordmark { display: none; }
+}
 .sr-home-wrap { width: min(100% - 4rem, 76rem); margin-inline: auto; }
 .sr-home :is(h1,h2,h3,p), .sr-footer :is(h2,p) { margin: 0; color: inherit; }
 .sr-home :is(a,button):focus-visible, .sr-footer a:focus-visible {

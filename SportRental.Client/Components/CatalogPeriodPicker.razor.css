@@ -6,7 +6,7 @@
 }
 
 .period-picker [hidden] { display: none; }
-.period-row, .period-footer, .period-current, .period-toggle, .period-submit {
+.period-row, .period-footer, .period-summary, .period-toggle, .period-submit {
     display: flex;
     align-items: center;
     gap: .75rem;
@@ -59,8 +59,8 @@
     padding: .6rem .8rem;
     font-size: .87rem;
 }
-.period-toggle + form { margin-top: .75rem; }
-.period-footer, .period-current {
+.period-summary + form { margin-top: .75rem; }
+.period-footer {
     margin-top: .8rem;
     font-size: .87rem;
     flex-wrap: wrap;
@@ -77,7 +77,18 @@
     line-height: 1.35;
     font-weight: 550;
 }
-.period-footer .clear-period { text-decoration: underline; background: transparent; border-color: transparent; }
+.period-picker .clear-period {
+    text-decoration: underline;
+    text-underline-offset: .15rem;
+    background: transparent;
+    border-color: transparent;
+    color: #fff;
+    min-height: 40px;
+    white-space: nowrap;
+    font-weight: 500;
+    font-size: .9rem;
+}
+.period-picker .clear-period:hover { color: #ffb6b7; }
 .period-footer button:hover, .period-toggle:hover { background: #424e82; }
 .period-picker :is(button,input):focus-visible {
     outline: 3px solid #ffbd80;
@@ -91,12 +102,9 @@
     color: #681621;
     background: #ffe4e8;
 }
-.period-current {
-    justify-content: space-between;
-    border-top: 1px solid #465181;
-    padding-top: .75rem;
-    line-height: 1.5;
-}
+.period-toggle > span { flex: 1; text-align: left; }
+.period-toggle .period-action { flex: 0 0 auto; }
+.period-days { display: inline-block; font-weight: 400; color: #e5e9ff; margin-left: .55rem; }
 
 @container (max-width: 670px) {
     .period-row { flex-wrap: wrap; }
@@ -108,5 +116,6 @@
 @container (max-width: 480px) {
     .period-row { display: grid; grid-template-columns: minmax(0, 1fr); }
     .period-row input { padding: .5rem; }
-    .period-current { font-size: .8rem; }
+    .period-toggle { font-size: .84rem; }
+    .period-days { display: block; margin-left: 0; }
 }

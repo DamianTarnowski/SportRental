@@ -24,6 +24,7 @@ public partial class Products
     private bool _isMobile;
     private bool _showMobileFilters;
     private bool _showAllCategories;
+    private bool _showMoreFilters;
     private bool _disposed;
     private int _pickerKey;
     private int _request;
@@ -89,6 +90,8 @@ public partial class Products
 
         _lastPath = path;
         _filters = next;
+        _showMoreFilters = next.MinPrice.HasValue || next.MaxPrice.HasValue ||
+                           next.TenantId.HasValue || next.Sort is not "featured";
         _periodError = error;
         searchText = next.Search ?? string.Empty;
         _pickerKey++;
@@ -233,6 +236,7 @@ public partial class Products
     private async Task ClearFilters()
     {
         searchText = string.Empty;
+        _showMoreFilters = false;
         _pickerKey++;
         _periodError = null;
         await Task.WhenAll(ApplyAsync(new ProductFilterRequest { Sort = "featured" }), TenantService.ClearSelectedTenantAsync());
