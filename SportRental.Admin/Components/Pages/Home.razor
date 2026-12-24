@@ -3,6 +3,10 @@
 @inject NavigationManager Nav
 
 <PageTitle>RentSpot — wynajem sprzętu sportowego online</PageTitle>
+<HeadContent>
+    <meta name="description" content="Panel wypożyczalni sprzętu sportowego. Prowadź kalendarz rezerwacji, wydawaj sprzęt, rozliczaj zwroty i wystawiaj faktury. Wypróbuj demo RentSpot." />
+    <meta property="og:title" content="RentSpot — system dla wypożyczalni sprzętu sportowego" />
+</HeadContent>
 
 <div class="admin-home">
     <AuthorizeView>
@@ -17,14 +21,14 @@
                 @* ========== HERO ========== *@
                 <div class="rs-landing-hero">
                     <div class="rs-landing-hero-text">
-                        <span class="rs-landing-eyebrow">RentSpot.eu</span>
+                        <span class="rs-landing-eyebrow">Dla wypożyczalni</span>
                         <h1 class="rs-landing-h1">
                             Wynajem sprzętu sportowego
-                            <span class="rs-landing-h1-accent">w&nbsp;jednym&nbsp;miejscu.</span>
+                            <span class="rs-landing-h1-accent">od rezerwacji po zwrot</span>
                         </h1>
                         <p class="rs-landing-sub">
-                            System online dla wypożyczalni rowerów, kajaków, nart, SUP-ów i sprzętu outdoor.
-                            Rezerwacja, kalendarz, klienci, faktury — bez Excela.
+                            Sprawdzaj wolne terminy, wydawaj sprzęt i rozliczaj zwroty.
+                            Rezerwacje z internetu i z punktu obsłużysz w jednym kalendarzu.
                         </p>
                         <div class="rs-landing-cta-row">
                             <MudButton Href="/Account/Login"
@@ -43,83 +47,16 @@
                             </MudButton>
                         </div>
                         <a href="/home" class="rs-landing-tertiary">
-                            Mam konto klienta — przejdź do rezerwacji →
+                            Szukasz sprzętu? Zobacz oferty wypożyczalni
                         </a>
                     </div>
 
-                    @* ========== SVG ART ========== *@
                     <div class="rs-landing-hero-art">
-                        <svg viewBox="0 0 480 480" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                            <defs>
-                                <radialGradient id="rsBgRing" cx="50%" cy="50%" r="50%">
-                                    <stop offset="60%" stop-color="#FFE9EA" stop-opacity="0.6"/>
-                                    <stop offset="100%" stop-color="#FFE9EA" stop-opacity="0"/>
-                                </radialGradient>
-                            </defs>
-
-                            @* Background atmospheric ring *@
-                            <circle cx="240" cy="240" r="220" fill="url(#rsBgRing)"/>
-
-                            @* Center coral disk with R mark *@
-                            <circle cx="240" cy="240" r="120" fill="#F96167"/>
-                            <text x="240" y="298" font-family="Outfit, Inter, sans-serif"
-                                  font-size="160" font-weight="900" text-anchor="middle" fill="#FFFFFF">R</text>
-
-                            @* Floating tile — bike (top-left) *@
-                            <g transform="translate(40 60)">
-                                <rect width="96" height="96" rx="20" fill="#FFFFFF" stroke="#DDE2EC" stroke-width="1.5"/>
-                                @* bike icon *@
-                                <g transform="translate(20 22)" stroke="#1B2350" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                                    <circle cx="12" cy="38" r="10"/>
-                                    <circle cx="44" cy="38" r="10"/>
-                                    <path d="M12 38 L28 14 L44 38" stroke="#F96167"/>
-                                    <path d="M28 14 L34 14" stroke="#F96167"/>
-                                    <line x1="28" y1="14" x2="20" y2="14" stroke="#1B2350"/>
-                                </g>
-                            </g>
-
-                            @* Floating tile — kayak (top-right) *@
-                            <g transform="translate(344 80)">
-                                <rect width="96" height="96" rx="20" fill="#FFFFFF" stroke="#DDE2EC" stroke-width="1.5"/>
-                                @* kayak icon *@
-                                <g transform="translate(14 36) rotate(-12)">
-                                    <ellipse cx="34" cy="12" rx="32" ry="9" fill="none" stroke="#F96167" stroke-width="3"/>
-                                    <line x1="2" y1="-2" x2="66" y2="26" stroke="#1B2350" stroke-width="3" stroke-linecap="round"/>
-                                    <circle cx="34" cy="12" r="4" fill="#1B2350"/>
-                                </g>
-                            </g>
-
-                            @* Floating tile — skis (bottom-left) *@
-                            <g transform="translate(20 320)">
-                                <rect width="96" height="96" rx="20" fill="#FFFFFF" stroke="#DDE2EC" stroke-width="1.5"/>
-                                @* skis icon *@
-                                <g transform="translate(22 22)" stroke-linecap="round">
-                                    <path d="M6 6 L46 46" stroke="#1B2350" stroke-width="4"/>
-                                    <path d="M6 14 L46 46" stroke="#1B2350" stroke-width="4"/>
-                                    <circle cx="46" cy="46" r="4" fill="#F96167"/>
-                                    <path d="M4 4 Q8 0 12 4" stroke="#1B2350" stroke-width="3" fill="none"/>
-                                    <path d="M4 12 Q8 8 12 12" stroke="#1B2350" stroke-width="3" fill="none"/>
-                                </g>
-                            </g>
-
-                            @* Floating tile — SUP / paddleboard (bottom-right) *@
-                            <g transform="translate(340 332)">
-                                <rect width="96" height="96" rx="20" fill="#FFFFFF" stroke="#DDE2EC" stroke-width="1.5"/>
-                                @* SUP icon *@
-                                <g transform="translate(18 16)">
-                                    <ellipse cx="30" cy="48" rx="28" ry="8" fill="none" stroke="#1B2350" stroke-width="3"/>
-                                    <line x1="30" y1="4" x2="30" y2="60" stroke="#F96167" stroke-width="3" stroke-linecap="round"/>
-                                    <path d="M24 4 L36 4 L30 14 Z" fill="#F96167"/>
-                                </g>
-                            </g>
-
-                            @* Map pin accent (center-bottom outside R disk) *@
-                            <g transform="translate(220 410)">
-                                <circle cx="20" cy="20" r="16" fill="#FFFFFF" stroke="#DDE2EC" stroke-width="1.5"/>
-                                <path d="M20 10 C16 10 13 13 13 17 C13 22 20 30 20 30 C20 30 27 22 27 17 C27 13 24 10 20 10 Z" fill="#F96167"/>
-                                <circle cx="20" cy="17" r="2.5" fill="#FFFFFF"/>
-                            </g>
-                        </svg>
+                        <img src="/images/outdoors/bikes.webp" width="768" height="512" fetchpriority="high" alt="" />
+                        <a href="/Account/Demo" class="rs-preview-link">
+                            <MudIcon Icon="@Icons.Material.Outlined.PlayCircle" />
+                            Wypróbuj panel na przykładowych danych
+                        </a>
                     </div>
                 </div>
 
@@ -132,8 +69,8 @@
                                 <MudIcon Icon="@Icons.Material.Filled.Storefront" />
                             </div>
                             <h3>Prowadzę wypożyczalnię</h3>
-                            <p>Chcę zarządzać sprzętem, rezerwacjami i klientami w jednym systemie.</p>
-                            <span class="rs-role-cta">Załóż konto firmowe →</span>
+                            <p>Dodaj sprzęt, ustal ceny i udostępnij klientom swoją ofertę.</p>
+                            <span class="rs-role-cta">Załóż konto firmowe</span>
                         </a>
 
                         <a href="/home" class="rs-role-card">
@@ -141,44 +78,44 @@
                                 <MudIcon Icon="@Icons.Material.Filled.DirectionsBike" />
                             </div>
                             <h3>Chcę wynająć sprzęt</h3>
-                            <p>Szukam wypożyczalni — rower, kajak, narty, SUP, sprzęt outdoor.</p>
-                            <span class="rs-role-cta">Przejdź do rezerwacji →</span>
+                            <p>Znajdź narty, kajak lub rower i sprawdź dostępność w wybranym terminie.</p>
+                            <span class="rs-role-cta">Przejdź do rezerwacji</span>
                         </a>
 
-                        <a href="/Account/Demo" class="rs-role-card rs-role-card-accent">
+                        <a href="/guest-access" class="rs-role-card">
                             <div class="rs-role-icon-wrap rs-role-icon-gold">
-                                <MudIcon Icon="@Icons.Material.Filled.PlayCircleOutline" />
+                                <MudIcon Icon="@Icons.Material.Filled.ReceiptLong" />
                             </div>
-                            <h3>Wypróbuj demo</h3>
-                            <p>Zobacz panel partnera z przykładowymi danymi — bez rejestracji.</p>
-                            <span class="rs-role-cta">Wejdź na demo →</span>
+                            <h3>Mam już rezerwację</h3>
+                            <p>Sprawdź termin, adres odbioru i szczegóły zamówienia złożonego bez konta.</p>
+                            <span class="rs-role-cta">Odszukaj rezerwację</span>
                         </a>
                     </div>
                 </div>
 
                 @* ========== FEATURE STRIP ========== *@
                 <div class="rs-landing-features">
-                    <h2 class="rs-landing-h2">Co dostajesz w pakiecie</h2>
+                    <h2 class="rs-landing-h2">Codzienna obsługa wypożyczalni</h2>
                     <div class="rs-landing-features-grid">
                         <div class="rs-feature-card">
                             <MudIcon Icon="@Icons.Material.Filled.CalendarMonth" Class="rs-feature-icon" />
                             <h3>Kalendarz sprzętu</h3>
-                            <p>Wszystkie wynajmy w jednym widoku. Wykrywanie kolizji, drag &amp; drop, multi-sprzęt.</p>
+                            <p>Zobacz, co dziś wydać, co odebrać i ile sztuk zostało na kolejny termin.</p>
                         </div>
                         <div class="rs-feature-card">
                             <MudIcon Icon="@Icons.Material.Filled.Receipt" Class="rs-feature-icon" />
-                            <h3>Klienci &amp; faktury</h3>
-                            <p>Baza klientów, automatyczne umowy PDF, faktury VAT, eksport do księgowości.</p>
+                            <h3>Umowy i faktury</h3>
+                            <p>Przygotuj umowę PDF, wystaw fakturę i wyeksportuj dane do księgowości.</p>
                         </div>
                         <div class="rs-feature-card">
                             <MudIcon Icon="@Icons.Material.Filled.LocalOffer" Class="rs-feature-icon" />
-                            <h3>Vouchery &amp; rabaty</h3>
-                            <p>Karty podarunkowe z saldem, kody promocyjne, sezony cenowe, weekendy.</p>
+                            <h3>Ceny i rabaty</h3>
+                            <p>Ustaw stawki sezonowe, kody promocyjne i vouchery z saldem.</p>
                         </div>
                         <div class="rs-feature-card">
                             <MudIcon Icon="@Icons.Material.Filled.Public" Class="rs-feature-icon" />
-                            <h3>Booking online 24/7</h3>
-                            <p>Klienci rezerwują przez stronę partnera. Google Calendar sync, SMS przypomnienia.</p>
+                            <h3>Rezerwacje online</h3>
+                            <p>Klient wybiera termin i opłaca depozyt. W panelu widzisz jego zamówienie.</p>
                         </div>
                     </div>
                 </div>
@@ -201,46 +138,6 @@
 
 <style>
     .admin-home { animation: fadeInUp 0.4s ease-out; }
-
-    /* ============================================
-       AUTHORIZED hero (po loginie) — zostaje navy
-       ============================================ */
-    .rs-hero {
-        background: var(--navy-900, #1B2350) !important;
-        color: #E8EBF5 !important;
-        border-radius: 16px !important;
-        border: 1px solid var(--navy-800, #242E61) !important;
-    }
-    .rs-hero-title { color: #FFFFFF !important; font-weight: 700; letter-spacing: -0.01em; }
-    .rs-hero-subtitle { color: rgba(232, 235, 245, 0.75) !important; }
-
-    /* Quick action card — outlined + flat */
-    .rs-quick-action {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.5rem;
-        padding: 1.25rem 1.5rem;
-        background: var(--surface-card, #FFFFFF);
-        border: 1px solid var(--line, #DDE2EC);
-        border-radius: 16px;
-        color: var(--text-body, #1C2438);
-        text-decoration: none;
-        box-shadow: var(--shadow-xs, 0 1px 2px rgba(24,31,69,0.06));
-        transition: transform 200ms cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 200ms, border-color 200ms;
-    }
-    .rs-quick-action:hover {
-        transform: translateY(-2px);
-        box-shadow: var(--shadow-md, 0 2px 4px rgba(24,31,69,0.05), 0 12px 28px -8px rgba(24,31,69,0.14));
-        border-color: var(--line-strong, #C3CAD9);
-        text-decoration: none;
-        color: var(--text-body, #1C2438);
-    }
-    .rs-quick-action-icon { font-size: 2rem !important; color: var(--coral-500, #F96167) !important; margin-bottom: 0.25rem; }
-    .rs-quick-action h3 { font-size: 1.1rem; font-weight: 600; margin: 0; color: var(--text-body, #1C2438); }
-    .rs-quick-action p { font-size: 0.875rem; color: var(--text-secondary, #5B6B82); margin: 0; }
-
-    .rs-info-card { border-radius: 16px !important; }
 
     /* ============================================
        LANDING (NotAuthorized) — light cream hero
@@ -269,11 +166,11 @@
     }
     @@media (max-width: 900px) {
         .rs-landing-hero { grid-template-columns: 1fr; padding: 1.5rem 1rem 1rem; gap: 1.25rem; }
-        .rs-landing-hero-art { order: -1; max-width: min(280px, 70vw); margin: 0 auto; }
+        .rs-landing-hero-art { margin: 0 auto; }
     }
     @@media (max-width: 480px) {
         .rs-landing-hero { padding: 1.25rem 0.875rem 0.75rem; }
-        .rs-landing-hero-art { max-width: min(240px, 65vw); }
+        .rs-landing-cta-row .mud-button { width: 100%; }
     }
 
     .rs-landing-eyebrow {
@@ -298,7 +195,8 @@
         text-wrap: balance;
         max-width: 100%;
     }
-    .rs-landing-h1-accent { color: #F96167; white-space: nowrap; }
+    .rs-landing-h1-accent { color: #b92b3b; }
+    :is([data-theme="dark"], .mud-theme-dark) .rs-landing-h1-accent { color: #ff9695; }
     .rs-landing-sub {
         font-size: clamp(0.95rem, 2vw, 1.125rem);
         line-height: 1.5;
@@ -340,13 +238,31 @@
         color: #1B2350;
     }
 
-    /* SVG art */
     .rs-landing-hero-art {
         width: 100%;
-        max-width: 480px;
+        max-width: 555px;
         margin-left: auto;
+        border-radius: 22px;
+        overflow: hidden;
+        background: #1B2350;
     }
-    .rs-landing-hero-art svg { width: 100%; height: auto; display: block; }
+    .rs-landing-hero-art img { width: 100%; height: auto; display: block; }
+    .rs-preview-link {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem 1.25rem;
+        gap: .75rem;
+        font-weight: 600;
+        color: #fff;
+        text-decoration: none;
+    }
+    .rs-preview-link:hover, .rs-preview-link:focus-visible {
+        background: #2e396e;
+        color: #fff;
+        text-decoration: underline;
+        outline-offset: -4px;
+    }
 
     /* ============================================
        ROLE CHOOSER
@@ -553,16 +469,6 @@
     .mud-theme-dark .rs-landing-features {
         background: rgba(255, 255, 255, 0.04);
         border: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    /* Floating tile cards w hero art — dark variants */
-    [data-theme="dark"] .rs-landing-hero-art svg rect[fill="#FFFFFF"],
-    .mud-theme-dark .rs-landing-hero-art svg rect[fill="#FFFFFF"] {
-        fill: #1B2350;
-        stroke: rgba(255, 255, 255, 0.15);
-    }
-    [data-theme="dark"] .rs-landing-hero-art svg [stroke="#1B2350"],
-    .mud-theme-dark .rs-landing-hero-art svg [stroke="#1B2350"] {
-        stroke: #E8EBF5;
     }
     [data-theme="dark"] .rs-landing-footer-text strong,
     .mud-theme-dark .rs-landing-footer-text strong { color: #FFFFFF; }

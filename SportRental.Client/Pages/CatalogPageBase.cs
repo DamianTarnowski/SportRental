@@ -30,7 +30,7 @@ public abstract class CatalogPageBase : ComponentBase
         var filter = new ProductFilterRequest
         {
             Search = Clean(SearchQuery),
-            Category = Clean(CategoryQuery),
+            Category = CatalogCategory.FilterName(Clean(CategoryQuery)),
             City = Clean(CityQuery),
             Voivodeship = Clean(RegionQuery),
             TenantId = Guid.TryParse(TenantIdQuery, out var tenantId) && tenantId != Guid.Empty ? tenantId : null,
