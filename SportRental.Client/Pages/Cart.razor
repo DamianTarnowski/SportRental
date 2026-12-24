@@ -435,7 +435,7 @@ else
     private int _quoteVersion;
     private bool _isMobile = false;
     private DateTime EarliestStartLocal => PolishRentalTime.EarliestStartLocal();
-    private DotNetObjectReference<Cart>? _dotNetRef;
+    private MobileViewport<Cart>? _viewport;
 
     private CartRefreshLoop? _refreshLoop;
     private int _termsVersion;
@@ -496,14 +496,8 @@ else
             _cart = CartService.GetCart();
             CartService.CartChanged += OnCartChanged;
             _refreshLoop = new CartRefreshLoop(() => CartService.RefreshHoldsIfNeededAsync());
-            _dotNetRef = DotNetObjectReference.Create(this);
-            try
-            {
-                await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
-            }
-            catch
-            {
-            }
+            _viewport = new MobileViewport<Cart>(JS, this);
+            await _viewport.StartAsync();
             await RefreshQuoteAsync();
             StateHasChanged();
         }
@@ -814,12 +808,8 @@ else
         ++_quoteVersion;
         if (_refreshLoop is not null)
             await _refreshLoop.DisposeAsync();
-        try
-        {
-            await JS.InvokeVoidAsync("removeMobileDetection");
-        }
-        catch { }
-        _dotNetRef?.Dispose();
+        if (_viewport is not null)
+            await _viewport.DisposeAsync();
     }
 
     private sealed record CartTenantGroupView(

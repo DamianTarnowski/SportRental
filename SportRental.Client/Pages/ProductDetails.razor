@@ -450,7 +450,7 @@ else
 
     // Mobile state
     private bool _isMobile = false;
-    private DotNetObjectReference<ProductDetails>? _dotNetRef;
+    private MobileViewport<ProductDetails>? _viewport;
 
     [PersistentState(AllowUpdates = false)]
     public ProductDetailsInitialSnapshot? InitialState { get; set; }
@@ -752,14 +752,8 @@ else
     {
         if (firstRender)
         {
-            _dotNetRef = DotNetObjectReference.Create(this);
-            try
-            {
-                await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
-            }
-            catch
-            {
-            }
+            _viewport = new MobileViewport<ProductDetails>(JS, this);
+            await _viewport.StartAsync();
         }
     }
 
@@ -777,12 +771,8 @@ else
     {
         _loadVersion++;
         CancelPreview();
-        try
-        {
-            await JS.InvokeVoidAsync("removeMobileDetection");
-        }
-        catch { }
-        _dotNetRef?.Dispose();
+        if (_viewport is not null)
+            await _viewport.DisposeAsync();
     }
 
     private async Task<List<ProductDto>> FetchRelatedProductsAsync(ProductDto current)

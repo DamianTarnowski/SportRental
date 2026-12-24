@@ -1,39 +1,28 @@
-// Mobile detection helper for Blazor WASM
-(function() {
-    let dotNetRef = null;
-    let mediaQuery = null;
-    
-    const MOBILE_BREAKPOINT = 768;
-    
-    function checkMobile() {
-        return window.innerWidth < MOBILE_BREAKPOINT;
+// The route that is leaving can be disposed after the next page has subscribed.
+(() => {
+    const mobile = window.matchMedia('(max-width: 767px)');
+    let current;
+
+    function notify() {
+        const owner = current;
+        if (!owner) return;
+        return owner.ref.invokeMethodAsync('OnScreenResize', mobile.matches).catch(error => {
+            if (owner === current) {
+                window.removeMobileDetection(owner.id);
+                console.warn('Nie udało się odświeżyć układu strony.', error);
+            }
+        });
     }
-    
-    function notifyDotNet() {
-        if (dotNetRef) {
-            dotNetRef.invokeMethodAsync('OnScreenResize', checkMobile());
-        }
-    }
-    
-    window.setupMobileDetection = function(ref) {
-        dotNetRef = ref;
-        
-        // Initial check
-        notifyDotNet();
-        
-        // Setup media query listener
-        mediaQuery = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
-        mediaQuery.addEventListener('change', notifyDotNet);
-        
-        // Also listen to resize for edge cases
-        window.addEventListener('resize', notifyDotNet);
+
+    window.setupMobileDetection = (ref, id) => {
+        current = { ref, id };
+        mobile.addEventListener('change', notify);
+        return notify();
     };
-    
-    window.removeMobileDetection = function() {
-        if (mediaQuery) {
-            mediaQuery.removeEventListener('change', notifyDotNet);
-        }
-        window.removeEventListener('resize', notifyDotNet);
-        dotNetRef = null;
+
+    window.removeMobileDetection = id => {
+        if (current?.id !== id) return;
+        mobile.removeEventListener('change', notify);
+        current = undefined;
     };
 })();
