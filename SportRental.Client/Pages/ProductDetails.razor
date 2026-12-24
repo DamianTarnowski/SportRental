@@ -1,5 +1,6 @@
 @page "/products/{id:guid}"
 @rendermode InteractiveAuto
+@inherits CatalogPageBase
 @using MudBlazor
 @using SportRental.Shared.Models
 @inject IApiService ApiService
@@ -61,13 +62,17 @@
                         <span>Zdjęcie wkrótce</span>
                     </div>
                 }
-                
+
                 <!-- Back button -->
                 <button class="product-mobile-back" @onclick="GoBack" aria-label="Wróć"><Icon Name="arrow-left" Size="20" /></button>
-                
+
                 <!-- Badges -->
                 <div class="product-mobile-image-badges">
-                    @if (product.IsAvailable && product.AvailableQuantity > 0)
+                    @if (_checking || _periodError is not null)
+                    {
+                        <span class="booking-status">Wybór terminu</span>
+                    }
+                    else if (product.IsAvailable && product.AvailableQuantity > 0)
                     {
                         <span class="badge-available">Dostępny</span>
                     }
@@ -84,24 +89,27 @@
                 {
                     <span class="product-mobile-category">@product.Category</span>
                 }
-                
+
                 <h1 class="product-mobile-title">@product.Name</h1>
-                
+
                 <div class="product-mobile-prices">
                     <div class="price-main">
-                        <span class="price-value">@product.DailyPrice.PlnInt()</span>
+                        <span class="price-value">@product.DailyPrice.PlnCompact()</span>
                         <span class="price-period">/ dzień</span>
                     </div>
                     @if (product.HourlyPrice.HasValue && product.HourlyPrice.Value > 0)
                     {
                         <div class="price-hourly">
-                            <span>@product.HourlyPrice.Value.PlnInt()</span>
+                            <span>@product.HourlyPrice.Value.PlnCompact()</span>
                             <span>/ godz.</span>
                         </div>
                     }
                 </div>
 
-                <div class="product-mobile-stock">@product.AvailableQuantity szt. w magazynie</div>
+                @if (!_checking && _periodError is null && product.IsAvailable)
+                {
+                    <div class="product-mobile-stock">@product.AvailableQuantity szt. w wybranym terminie</div>
+                }
 
                 <div class="product-mobile-description">
                     <h3>Wypożyczalnia i odbiór</h3>
@@ -124,65 +132,7 @@
                     }
                 </div>
 
-                <!-- Dates selection -->
-                <div class="product-mobile-dates">
-                    <h3>Okres wypożyczenia</h3>
-                    <div class="dates-row">
-                        <div class="date-input">
-                            <label for="mobile-rental-start">Od</label>
-                            <input id="mobile-rental-start"
-                                   aria-label="Data rozpoczęcia wynajmu"
-                                   type="datetime-local" @bind="startDate" @bind:format="yyyy-MM-ddTHH:mm"
-                                   min="@EarliestStartLocal.ToString("yyyy-MM-ddTHH:mm")" />
-                        </div>
-                        <div class="date-input">
-                            <label for="mobile-rental-end">Do</label>
-                            <input id="mobile-rental-end"
-                                   aria-label="Data zakończenia wynajmu"
-                                   type="datetime-local" @bind="endDate" @bind:format="yyyy-MM-ddTHH:mm"
-                                   min="@startDate?.AddHours(1).ToString("yyyy-MM-ddTHH:mm")" />
-                        </div>
-                    </div>
-                    
-                    <div class="rental-type-row">
-                        <select id="mobile-rental-type" aria-label="Typ wynajmu" @bind="selectedRentalType" class="rental-type-select">
-                            <option value="0">Wynajem dzienny</option>
-                            @if (product.HourlyPrice.HasValue && product.HourlyPrice.Value > 0)
-                            {
-                                <option value="1">Wynajem godzinowy</option>
-                            }
-                        </select>
-                        @if (selectedRentalType == 1)
-                        {
-                            <input id="mobile-rental-hours" aria-label="Liczba godzin wynajmu" type="number" @bind="selectedHours" min="1" max="24" 
-                                   class="hours-input" placeholder="Godz." />
-                        }
-                    </div>
-
-                    @if (startDate.HasValue && endDate.HasValue && endDate > startDate)
-                    {
-                        var days = Math.Max(1, (int)Math.Ceiling((endDate.Value - startDate.Value).TotalDays));
-                        decimal totalPrice;
-                        string priceDescription;
-                        
-                        if (selectedRentalType == 1 && product.HourlyPrice.HasValue)
-                        {
-                            totalPrice = product.HourlyPrice.Value * selectedHours;
-                            priceDescription = $"{selectedHours} godz. × {product.HourlyPrice.Value.PlnInt()}";
-                        }
-                        else
-                        {
-                            totalPrice = product.DailyPrice * days;
-                            priceDescription = $"{days} dni × {product.DailyPrice.PlnInt()}";
-                        }
-                        
-                        <div class="price-summary">
-                            <span>@priceDescription</span>
-                            <span class="price-total">= @totalPrice.PlnInt()</span>
-                        </div>
-                        <p class="text-xs text-gray-500 mt-1">Cena orientacyjna; dokładna wycena z regułami sezonowymi pojawi się w koszyku.</p>
-                    }
-                </div>
+                @BookingPanel(product)
 
                 @if (!string.IsNullOrWhiteSpace(product.Description))
                 {
@@ -195,10 +145,10 @@
 
             <!-- Mobile Add to Cart - Sticky -->
             <div class="product-mobile-actions">
-                <button class="product-mobile-add" 
-                        disabled="@(product.AvailableQuantity <= 0 || !product.IsAvailable)"
+                <button class="product-mobile-add"
+                        disabled="@CannotAdd"
                         @onclick="AddToCart">
-                    Dodaj do koszyka
+                    @(_adding ? "Rezerwuję…" : "Dodaj do koszyka")
                 </button>
                 @if (CartService.GetCart().TotalItems > 0)
                 {
@@ -223,10 +173,10 @@ else
             .rs-crumb:hover { color:#BC3138; text-decoration:underline; }
         </style>
         <div class="mb-6">
-            <nav class="flex items-center gap-2 text-sm text-gray-500">
+            <nav class="flex flex-wrap items-center gap-2 text-sm text-gray-500" aria-label="Ścieżka nawigacji">
                 <a href="home" class="rs-crumb">Strona główna</a>
                 <span>/</span>
-                <a href="products" class="rs-crumb">Katalog</a>
+                <a href="@_catalog.ToCatalogPath()" class="rs-crumb" data-testid="catalog-back">Katalog</a>
                 <span>/</span>
                 <span class="text-gray-800 font-medium">@(product?.Name ?? "...")</span>
             </nav>
@@ -279,7 +229,7 @@ else
                     }
                     @if (!string.IsNullOrWhiteSpace(imageUrl))
                     {
-                        <div class="product-details-image-wrapper" @onclick="@(() => ShowImageLightbox(originalUrl, product.Name, product.ImageUrl))">
+                        <button type="button" class="product-details-image-wrapper" aria-label="Powiększ zdjęcie produktu @product.Name" @onclick="@(() => ShowImageLightbox(originalUrl, product.Name, product.ImageUrl))">
                             @if (!string.IsNullOrEmpty(imageSrcSet))
                             {
                                 <img src="@imageUrl"
@@ -296,10 +246,10 @@ else
                                      alt="@product.Name"
                                      class="product-details-image" onerror="srImg(this)" />
                             }
-                            <div class="product-details-zoom-hint">
-                                Kliknij aby powiększyć
-                            </div>
-                        </div>
+                            <span class="product-details-zoom-hint">
+                                Powiększ zdjęcie
+                            </span>
+                        </button>
                     }
                     else
                     {
@@ -327,7 +277,11 @@ else
                         {
                             <span class="product-details-price-hourly">@product.HourlyPrice.Value.Pln() / godz.</span>
                         }
-                        @if (product.IsAvailable && product.AvailableQuantity > 0)
+                        @if (_checking || _periodError is not null)
+                        {
+                            <span class="booking-status">Wybór terminu</span>
+                        }
+                        else if (product.IsAvailable && product.AvailableQuantity > 0)
                         {
                             <span class="product-details-availability available">Dostępny</span>
                         }
@@ -335,7 +289,10 @@ else
                         {
                             <span class="product-details-availability unavailable">Niedostępny</span>
                         }
-                        <span class="product-details-stock">@product.AvailableQuantity szt.</span>
+                        @if (!_checking && _periodError is null && product.IsAvailable)
+                        {
+                            <span class="product-details-stock">@product.AvailableQuantity szt. w terminie</span>
+                        }
                     </div>
 
                     <div class="mt-4 p-4 bg-gray-50 border border-gray-200 rounded-xl">
@@ -368,87 +325,7 @@ else
                         }
                     </div>
 
-                    <!-- Date Selection -->
-                    <div class="product-details-dates">
-                        <h3>Wybierz okres wypożyczenia</h3>
-                        <div class="product-details-dates-grid">
-                            <div>
-                                <label for="desktop-rental-start" class="block text-sm font-medium text-gray-600 mb-2">Data rozpoczęcia</label>
-                                <input id="desktop-rental-start"
-                                       aria-label="Data rozpoczęcia"
-                                       type="datetime-local"
-                                       @bind="startDate"
-                                       @bind:format="yyyy-MM-ddTHH:mm"
-                                       min="@EarliestStartLocal.ToString("yyyy-MM-ddTHH:mm")"
-                                       class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-red-700 focus:outline-none" />
-                            </div>
-                            <div>
-                                <label for="desktop-rental-end" class="block text-sm font-medium text-gray-600 mb-2">Data zakończenia</label>
-                                <input id="desktop-rental-end"
-                                       aria-label="Data zakończenia"
-                                       type="datetime-local"
-                                       @bind="endDate"
-                                       @bind:format="yyyy-MM-ddTHH:mm"
-                                       min="@startDate?.AddHours(1).ToString("yyyy-MM-ddTHH:mm")"
-                                       class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-red-700 focus:outline-none" />
-                            </div>
-                        </div>
-                        
-                        @* Typ wynajmu *@
-                        <div class="mt-4 flex items-center gap-4">
-                            <div class="flex-1">
-                                <label for="desktop-rental-type" class="block text-sm font-medium text-gray-600 mb-2">Typ wynajmu</label>
-                                <select id="desktop-rental-type"
-                                        aria-label="Typ wynajmu"
-                                        @bind="selectedRentalType"
-                                        class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-red-700 focus:outline-none">
-                                    <option value="0">Dzienny</option>
-                                    @if (product.HourlyPrice.HasValue && product.HourlyPrice.Value > 0)
-                                    {
-                                        <option value="1">Godzinowy</option>
-                                    }
-                                </select>
-                            </div>
-                            @if (selectedRentalType == 1)
-                            {
-                                <div class="flex-1">
-                                    <label for="desktop-rental-hours" class="block text-sm font-medium text-gray-600 mb-2">Liczba godzin</label>
-                                    <input id="desktop-rental-hours"
-                                           aria-label="Liczba godzin"
-                                           type="number" 
-                                           @bind="selectedHours"
-                                           min="1" max="24"
-                                           class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-red-700 focus:outline-none" />
-                                </div>
-                            }
-                        </div>
-                        
-                        @if (startDate.HasValue && endDate.HasValue && endDate > startDate)
-                        {
-                            var days = Math.Max(1, (int)Math.Ceiling((endDate.Value - startDate.Value).TotalDays));
-                            decimal totalPrice;
-                            string priceDescription;
-                            
-                            if (selectedRentalType == 1 && product.HourlyPrice.HasValue && product.HourlyPrice.Value > 0)
-                            {
-                                totalPrice = product.HourlyPrice.Value * selectedHours;
-                                priceDescription = $"{selectedHours} godz. × {product.HourlyPrice.Value.Pln()}";
-                            }
-                            else
-                            {
-                                totalPrice = product.DailyPrice * days;
-                                priceDescription = $"{days} dni × {product.DailyPrice.Pln()}";
-                            }
-                            
-                            <div class="mt-4 p-4 rounded-xl product-price-estimate">
-                                <div class="flex justify-between items-center">
-                                    <span class="product-price-estimate-label">@priceDescription</span>
-                                    <span class="text-xl font-bold product-price-estimate-value">= @totalPrice.Pln()</span>
-                                </div>
-                            </div>
-                            <p class="text-xs text-gray-500 mt-1">Cena orientacyjna; dokładna wycena z regułami sezonowymi pojawi się w koszyku.</p>
-                        }
-                    </div>
+                    @BookingPanel(product)
 
                     @if (!string.IsNullOrWhiteSpace(product.Description))
                     {
@@ -460,10 +337,10 @@ else
                     }
 
                     <div class="product-details-actions">
-                        <button class="product-details-add-btn" 
-                                disabled="@(product.AvailableQuantity <= 0 || !product.IsAvailable)"
+                        <button class="product-details-add-btn"
+                                disabled="@CannotAdd"
                                 @onclick="AddToCart">
-                            Dodaj do koszyka
+                            @(_adding ? "Rezerwuję…" : "Dodaj do koszyka")
                         </button>
                         @if (CartService.GetCart().TotalItems > 0)
                         {
@@ -569,9 +446,8 @@ else
     private DateTime? startDate;
     private DateTime? endDate;
     private int selectedRentalType = 0; // 0 = Daily, 1 = Hourly
-    private int selectedHours = 1;
-    private DateTime EarliestStartLocal => PolishRentalTime.EarliestStartLocal();
-    
+    private int? selectedHours = 1;
+
     // Mobile state
     private bool _isMobile = false;
     private DotNetObjectReference<ProductDetails>? _dotNetRef;
@@ -579,116 +455,287 @@ else
     [PersistentState(AllowUpdates = false)]
     public ProductDetailsInitialSnapshot? InitialState { get; set; }
 
-    protected override async Task OnParametersSetAsync()
-    {
-        await LoadProductAsync();
-    }
+    private RenderFragment BookingPanel(ProductDto current) => @<section class="@(_isMobile ? "product-mobile-dates" : "product-details-dates") booking-panel"
+            aria-label="Termin i wycena">
+        <h2>Termin wypożyczenia</h2>
+        @if (_cartTemplate is not null)
+        {
+            <p class="booking-note" data-testid="booking-cart-terms">
+                Sprzęt z tej wypożyczalni ma wspólny termin i taryfę.
+                <a href="cart">Zmień w koszyku</a>
+            </p>
+        }
+        <div class="booking-fields">
+            <label>
+                <span>Odbiór</span>
+                <input id="@($"{InputPrefix}-rental-start")" type="datetime-local"
+                       @bind="startDate" @bind:format="yyyy-MM-ddTHH:mm" @bind:after="DatesChangedAsync"
+                       min="@RentalPeriod.Format(PolishRentalTime.EarliestStartLocal())"
+                       disabled="@LockTerms" data-testid="product-pickup" />
+            </label>
+            <label>
+                <span>Zwrot</span>
+                <input id="@($"{InputPrefix}-rental-end")" type="datetime-local"
+                       @bind="endDate" @bind:format="yyyy-MM-ddTHH:mm" @bind:after="DatesChangedAsync"
+                       min="@(startDate is { } start ? RentalPeriod.Format(start) : null)"
+                       readonly="@(selectedRentalType == 1)" disabled="@LockTerms" data-testid="product-return" />
+            </label>
+            @if (current.HourlyPrice is > 0)
+            {
+                <label>
+                    <span>Typ wynajmu</span>
+                    <select id="@($"{InputPrefix}-rental-type")" @bind="selectedRentalType" @bind:after="DatesChangedAsync"
+                            disabled="@LockTerms" data-testid="product-tariff">
+                        <option value="0">Dzienny</option>
+                        <option value="1">Godzinowy</option>
+                    </select>
+                </label>
+                @if (selectedRentalType == 1)
+                {
+                    <label>
+                        <span>Liczba godzin</span>
+                        <input id="@($"{InputPrefix}-rental-hours")" type="number" @bind="selectedHours"
+                               @bind:after="DatesChangedAsync" min="1" max="24" disabled="@LockTerms"
+                               data-testid="product-hours" />
+                    </label>
+                }
+            }
+        </div>
+        <div class="booking-feedback" role="status" aria-live="polite">
+            @if (_checking)
+            {
+                <span>Sprawdzam dostępność i cenę…</span>
+            }
+            else if (_periodError is not null || !current.IsAvailable)
+            {
+                <p class="booking-warning">@(_periodError ?? current.AvailabilityMessage ?? "Sprzęt jest niedostępny.")</p>
+                @if (_retryPeriod)
+                {
+                    <button class="booking-retry" type="button" @onclick="DatesChangedAsync">Sprawdź ponownie</button>
+                }
+            }
+            else if (_period is { } period)
+            {
+                var hourly = selectedRentalType == 1;
+                var totalPrice = hourly
+                    ? current.HourlyPrice.GetValueOrDefault() * period.Hours
+                    : current.PeriodPrice ?? current.DailyPrice * period.Days;
+                <div class="booking-price" data-testid="product-period-price">
+                    <span>@(hourly ? $"{period.Hours} godz." : period.Days == 1 ? "1 dzień" : $"{period.Days} dni") · 1 szt.</span>
+                    <strong>@totalPrice.Pln()</strong>
+                </div>
+                <span class="booking-quantity">Wolne sztuki: @current.AvailableQuantity</span>
+            }
+        </div>
+    </section>;
+
+    private ProductFilterRequest _catalog = new();
+    private RentalPeriod? _period;
+    private CartItem? _cartTemplate;
+    private string? _periodError;
+    private bool _retryPeriod;
+    private bool _checking;
+    private bool _adding;
+    private int _loadVersion;
+    private CancellationTokenSource? _preview;
+    private string InputPrefix => _isMobile ? "mobile" : "desktop";
+    private bool LockTerms => _adding || _cartTemplate is not null;
+    private bool CannotAdd => _adding || _checking || _period is null || _periodError is not null ||
+                              product is not { IsAvailable: true, AvailableQuantity: > 0 };
+
+    protected override Task OnParametersSetAsync() => LoadProductAsync();
 
     private async Task LoadProductAsync()
     {
+        var version = ++_loadVersion;
+        CancelPreview();
         isLoading = true;
         notFound = false;
         _loadError = null;
+        _retryPeriod = false;
+        _cartTemplate = null;
         product = null;
         _tenantLocation = null;
         _tenantReviewSummary = null;
-        relatedProducts.Clear();
-
-        if (InitialState is { } snapshot && snapshot.ProductId == Id)
+        relatedProducts = [];
+        selectedRentalType = 0;
+        selectedHours = 1;
+        _catalog = ReadCatalogFilters(out _periodError);
+        _period = _catalog.Period;
+        if (_period is null && _periodError is null)
         {
-            InitialState = null;
-            notFound = snapshot.NotFound;
-            product = snapshot.Product;
-            _tenantLocation = snapshot.TenantLocation;
-            _tenantReviewSummary = snapshot.TenantReviewSummary;
-            relatedProducts = snapshot.RelatedProducts ?? new List<ProductDto>();
-
-            if (product is not null)
-            {
-                ApplyDefaultRentalWindowAndCartTemplate(product);
-            }
-
-            isLoading = false;
-            return;
+            var today = PolishRentalTime.TodayLocal;
+            if (RentalPeriod.FromLocal(today.AddDays(1).AddHours(9), today.AddDays(2).AddHours(17)) is RentalPeriod initial)
+                _period = initial;
         }
-
+        startDate = _period?.PickupLocal;
+        endDate = _period?.ReturnLocal;
+        var key = _period?.ToQueryString();
         try
         {
-            product = await ApiService.GetProductAsync(Id);
-            if (product is null)
+            var snapshot = InitialState;
+            InitialState = null;
+            if (snapshot?.ProductId == Id && snapshot.PeriodKey == key)
             {
-                notFound = true;
-                InitialState = new ProductDetailsInitialSnapshot
-                {
-                    ProductId = Id,
-                    NotFound = true
-                };
-                return;
+                notFound = snapshot.NotFound;
+                product = snapshot.Product;
+                _tenantLocation = snapshot.TenantLocation;
+                _tenantReviewSummary = snapshot.TenantReviewSummary;
+                relatedProducts = snapshot.RelatedProducts ?? [];
             }
-
-            ApplyDefaultRentalWindowAndCartTemplate(product);
-
-            var locationTask = FetchTenantLocationAsync(product.TenantId);
-            var reviewTask = FetchTenantReviewSummaryAsync(product.TenantId);
-            var relatedTask = FetchRelatedProductsAsync(product);
-            await Task.WhenAll(locationTask, reviewTask, relatedTask);
-
-            _tenantLocation = locationTask.Result;
-            _tenantReviewSummary = reviewTask.Result;
-            relatedProducts = relatedTask.Result;
-
-            InitialState = new ProductDetailsInitialSnapshot
+            else
             {
-                ProductId = Id,
-                Product = product,
-                NotFound = false,
-                TenantLocation = _tenantLocation,
-                TenantReviewSummary = _tenantReviewSummary,
-                RelatedProducts = relatedProducts.ToList()
-            };
+                var current = _period is null
+                    ? await ApiService.GetProductAsync(Id)
+                    : await ApiService.GetProductForPeriodAsync(Id, _period);
+                if (version != _loadVersion)
+                    return;
+                product = current;
+                notFound = current is null;
+                if (current is not null)
+                {
+                    var location = FetchTenantLocationAsync(current.TenantId);
+                    var review = FetchTenantReviewSummaryAsync(current.TenantId);
+                    var related = FetchRelatedProductsAsync(current);
+                    await Task.WhenAll(location, review, related);
+                    if (version != _loadVersion)
+                        return;
+                    _tenantLocation = location.Result;
+                    _tenantReviewSummary = review.Result;
+                    relatedProducts = related.Result;
+                }
+                if (!RendererInfo.IsInteractive)
+                {
+                    InitialState = new ProductDetailsInitialSnapshot
+                    {
+                        ProductId = Id, PeriodKey = key, Product = current, NotFound = notFound,
+                        TenantLocation = _tenantLocation, TenantReviewSummary = _tenantReviewSummary,
+                        RelatedProducts = relatedProducts
+                    };
+                }
+            }
+            if (product is not null && RendererInfo.IsInteractive)
+                await ApplyCartTermsAsync(version);
         }
         catch (Exception ex)
         {
+            if (version != _loadVersion)
+                return;
             _loadError = "Sprawdź połączenie i ponów próbę.";
-            Snackbar.Add("Nie udało się wczytać produktu.", Severity.Error);
             Console.Error.WriteLine($"Nie udało się wczytać produktu {Id}: {ex.Message}");
         }
         finally
         {
-            isLoading = false;
+            if (version == _loadVersion)
+                isLoading = false;
         }
     }
 
-    private void ApplyDefaultRentalWindowAndCartTemplate(ProductDto currentProduct)
+    private async Task ApplyCartTermsAsync(int version)
     {
-        var todayInPoland = PolishRentalTime.TodayLocal;
-        startDate ??= todayInPoland.AddDays(1).AddHours(9);
-        endDate ??= todayInPoland.AddDays(2).AddHours(17);
+        await CartService.EnsureLoadedAsync();
+        if (version != _loadVersion || product is not { } current)
+            return;
 
-        // Products from one shop form one rental. If this shop is already in the
-        // cart, show its canonical terms instead of suggesting that this product
-        // can have a separate period or rental type.
-        var tenantTemplate = CartService.GetCart().Items
-            .FirstOrDefault(item => item.TenantId == currentProduct.TenantId);
-        if (tenantTemplate is not null)
+        _cartTemplate = CartService.GetCart().Items.FirstOrDefault(item => item.TenantId == current.TenantId);
+        if (_cartTemplate is not { } template)
+            return;
+
+        startDate = template.StartDate;
+        endDate = template.EndDate;
+        selectedRentalType = (int)template.RentalType;
+        selectedHours = template.HoursRented ?? 1;
+        await DatesChangedAsync();
+    }
+
+    private void CancelPreview()
+    {
+        _preview?.Cancel();
+        _preview = null;
+        _checking = false;
+    }
+
+    private async Task DatesChangedAsync()
+    {
+        CancelPreview();
+        _period = null;
+        _retryPeriod = false;
+        if (selectedRentalType == 1 && product?.HourlyPrice is not > 0)
         {
-            startDate = tenantTemplate.StartDate;
-            endDate = tenantTemplate.EndDate;
-            selectedRentalType = (int)tenantTemplate.RentalType;
-            selectedHours = tenantTemplate.HoursRented ?? 1;
+            _periodError = "Ten sprzęt jest dostępny tylko na dni. Zmień taryfę w koszyku.";
+            return;
+        }
+        if (selectedRentalType == 1 && _cartTemplate is null)
+        {
+            var hourly = RentalPeriod.ByHours(startDate, selectedHours ?? 0);
+            if (hourly is not RentalPeriod calculated)
+            {
+                _periodError = hourly is RentalPeriodError error ? error.Message : RentalPeriod.InvalidHours;
+                endDate = null;
+                return;
+            }
+            endDate = calculated.ReturnLocal;
+        }
+
+        var requested = RentalPeriod.ForBooking(startDate, endDate, DateTime.UtcNow);
+        if (requested is not RentalPeriod period)
+        {
+            _periodError = requested is RentalPeriodError error ? error.Message : "Wybierz prawidłowy termin.";
+            return;
+        }
+        if (selectedRentalType == 1 && !RentalPeriod.MatchesHourlyCharge(period.StartUtc, period.EndUtc, selectedHours))
+        {
+            _periodError = "Sprawdź okres wynajmu godzinowego w koszyku.";
+            return;
+        }
+
+        _periodError = null;
+        using var request = new CancellationTokenSource();
+        _preview = request;
+        _checking = true;
+        try
+        {
+            var checkedProduct = await ApiService.GetProductForPeriodAsync(Id, period, request.Token);
+            if (_preview != request)
+                return;
+            if (checkedProduct is null)
+            {
+                _periodError = "Sprzętu nie ma już w ofercie.";
+                return;
+            }
+            product = checkedProduct;
+            _period = period;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (_preview == request)
+            {
+                _periodError = "Nie udało się sprawdzić dostępności.";
+                _retryPeriod = true;
+            }
+        }
+        finally
+        {
+            if (_preview == request)
+            {
+                _preview = null;
+                _checking = false;
+            }
         }
     }
 
     public sealed class ProductDetailsInitialSnapshot
     {
         public Guid ProductId { get; set; }
+        public string? PeriodKey { get; set; }
         public ProductDto? Product { get; set; }
         public bool NotFound { get; set; }
         public TenantLocationDto? TenantLocation { get; set; }
         public ReviewSummaryDto? TenantReviewSummary { get; set; }
         public List<ProductDto> RelatedProducts { get; set; } = new();
     }
-    
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
@@ -703,7 +750,7 @@ else
             }
         }
     }
-    
+
     [JSInvokable]
     public void OnScreenResize(bool isMobile)
     {
@@ -713,9 +760,11 @@ else
             InvokeAsync(StateHasChanged);
         }
     }
-    
+
     public async ValueTask DisposeAsync()
     {
+        _loadVersion++;
+        CancelPreview();
         try
         {
             await JS.InvokeVoidAsync("removeMobileDetection");
@@ -828,104 +877,61 @@ else
 
     private async Task AddToCart()
     {
-        if (product is null) return;
-
-        var tenantTemplate = product.TenantId == Guid.Empty
-            ? null
-            : CartService.GetCart().Items.FirstOrDefault(item => item.TenantId == product.TenantId);
-        var effectiveStartDate = tenantTemplate?.StartDate ?? startDate;
-        var requestedRentalType = (RentalTypeDto)selectedRentalType;
-        var rentalType = tenantTemplate?.RentalType ?? requestedRentalType;
-        var hours = rentalType == RentalTypeDto.Hourly
-            ? tenantTemplate?.HoursRented ?? selectedHours
-            : (int?)null;
-        var effectiveEndDate = tenantTemplate?.EndDate ??
-            (requestedRentalType == RentalTypeDto.Hourly && startDate.HasValue
-                ? startDate.Value.AddHours(Math.Clamp(selectedHours, 1, 24))
-                : endDate);
-
-        if (!effectiveStartDate.HasValue || !effectiveEndDate.HasValue || effectiveEndDate <= effectiveStartDate)
+        if (CannotAdd || product is not { } current || _period is not { } period)
+            return;
+        if (RentalPeriod.ForBooking(period.PickupLocal, period.ReturnLocal, DateTime.UtcNow) is RentalPeriodError error)
         {
-            Snackbar.Add("Wybierz poprawny okres wypożyczenia.", Severity.Warning);
+            _periodError = error.Message;
             return;
         }
 
-        if (!PolishRentalTime.TryToUtc(effectiveStartDate.Value, out var startUtc) ||
-            !PolishRentalTime.TryToUtc(effectiveEndDate.Value, out _))
-        {
-            Snackbar.Add("Wybrana godzina nie istnieje z powodu zmiany czasu. Wybierz inny termin.", Severity.Warning);
-            return;
-        }
-
-        if (!PolishRentalTime.IsStartSafelyInFuture(startUtc, DateTime.UtcNow))
-        {
-            Snackbar.Add("Data rozpoczęcia musi być co najmniej 2 minuty w przyszłości.", Severity.Warning);
-            return;
-        }
-
+        _adding = true;
+        var version = _loadVersion;
         try
         {
-            await CartService.AddToCartAsync(product, 1, effectiveStartDate, effectiveEndDate);
-
-            var tenantItems = CartService.GetCart().Items
-                .Where(item => item.TenantId == product.TenantId)
-                .ToList();
-            var addedItem = tenantItems.FirstOrDefault(item => item.ProductId == product.Id);
-            var reusedTenantTerms = tenantTemplate is not null ||
-                                    tenantItems.Count > 1 ||
-                                    addedItem?.Quantity > 1;
-
-            // For the first product the selected type initializes the tenant rental.
-            // Later products already inherit the complete canonical terms in CartService;
-            // overwriting only their type would split one tenant group into two contracts.
-            if (!reusedTenantTerms)
-                await CartService.UpdateRentalTypeAsync(product.Id, rentalType, hours);
-
-            if (reusedTenantTerms && addedItem is not null)
+            var template = CartService.GetCart().Items.FirstOrDefault(item => item.TenantId == current.TenantId);
+            if (template is not null &&
+                (template.StartDate != period.PickupLocal || template.EndDate != period.ReturnLocal ||
+                 template.RentalType != (RentalTypeDto)selectedRentalType))
             {
-                startDate = addedItem.StartDate;
-                endDate = addedItem.EndDate;
-                selectedRentalType = (int)addedItem.RentalType;
-                selectedHours = addedItem.HoursRented ?? 1;
-            }
-
-            var holdSecured = await CartService.EnsureHoldsAsync();
-            addedItem = CartService.GetCart().Items.FirstOrDefault(item => item.ProductId == product.Id);
-            if (!holdSecured || addedItem?.HoldId is null)
-            {
-                Snackbar.Add(
-                    CartService.LastHoldError
-                    ?? $"Nie udało się zarezerwować produktu {product.Name}. Produkt pozostał w koszyku bez aktywnej rezerwacji — zmień termin lub spróbuj ponownie.",
-                    Severity.Error);
+                await ApplyCartTermsAsync(version);
+                Snackbar.Add("Termin w koszyku się zmienił. Sprawdź wspólny termin wypożyczenia.", Severity.Warning);
                 return;
             }
 
-            var tenantName = string.IsNullOrWhiteSpace(product.TenantName)
-                ? "wypożyczalni"
-                : product.TenantName;
-            Snackbar.Add(
-                reusedTenantTerms
-                    ? $"Produkt {product.Name} dodany do rezerwacji w {tenantName}. Obowiązuje wspólny termin i typ wynajmu tej wypożyczalni."
-                    : $"Produkt {product.Name} zarezerwowany w {tenantName} i dodany do koszyka.",
-                Severity.Success);
+            var tariff = (RentalTypeDto)selectedRentalType;
+            await CartService.AddToCartAsync(current, 1, period.PickupLocal, period.ReturnLocal);
+            if (template is null && tariff == RentalTypeDto.Hourly)
+                await CartService.UpdateRentalTypeAsync(current.Id, tariff, period.Hours);
+
+            var addedItem = CartService.GetCart().Items.FirstOrDefault(item => item.ProductId == current.Id);
+            if (addedItem?.HoldId is null)
+            {
+                Snackbar.Add(CartService.LastHoldError ??
+                    $"Produkt {current.Name} jest w koszyku bez aktywnej rezerwacji. Zmień termin lub spróbuj ponownie.",
+                    Severity.Error);
+            }
+            else
+            {
+                Snackbar.Add($"Sprzęt {current.Name} zarezerwowany i dodany do koszyka.", Severity.Success);
+            }
+
+            if (version == _loadVersion)
+                await ApplyCartTermsAsync(version);
         }
         catch (Exception)
         {
-            Snackbar.Add(
-                $"Nie udało się dodać produktu {product.Name} do koszyka. Spróbuj ponownie.",
-                Severity.Error);
+            Snackbar.Add($"Nie udało się dodać produktu {current.Name} do koszyka. Spróbuj ponownie.", Severity.Error);
+        }
+        finally
+        {
+            _adding = false;
         }
     }
 
-    private void GoBack()
-    {
-        Navigation.NavigateTo("products");
-    }
+    private void GoBack() => Navigation.NavigateTo(_catalog.ToCatalogPath());
 
-    private void NavigateToProduct(Guid id)
-    {
-        Navigation.NavigateTo($"products/{id}");
-    }
+    private void NavigateToProduct(Guid id) => Navigation.NavigateTo(_catalog.ToCatalogPath(id));
 
     private void OpenRelatedProductFromKeyboard(KeyboardEventArgs args, Guid productId)
     {

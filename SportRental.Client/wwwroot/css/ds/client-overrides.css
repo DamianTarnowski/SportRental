@@ -311,6 +311,19 @@
     background: #FEF2F2;
     border: 1px solid #FECACA;
 }
+
+:is([data-theme="dark"], .mud-theme-dark) .booking-panel { color: #e6ecff; }
+:is([data-theme="dark"], .mud-theme-dark) .booking-panel .booking-quantity { color: #8cebc8; }
+:is([data-theme="dark"], .mud-theme-dark) .booking-panel .booking-warning { color: #ffafb7; }
+:is([data-theme="dark"], .mud-theme-dark) .booking-panel .booking-fields :is(input, select) {
+    color-scheme: dark;
+    color: #edf2ff;
+    background: #161e41;
+    border-color: #8392bd;
+}
+:is([data-theme="dark"], .mud-theme-dark) .booking-panel .booking-fields :is(input, select):disabled {
+    background: #202c53;
+}
 .product-price-estimate-label {
     color: #334155;
     font-weight: 500;

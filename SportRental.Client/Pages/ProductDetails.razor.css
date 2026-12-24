@@ -1,0 +1,88 @@
+.booking-panel {
+    margin-top: 1.15rem;
+    color: #23315a;
+    container-type: inline-size;
+    min-width: 0;
+}
+.booking-panel h2 {
+    color: inherit;
+    font-size: 1.08rem;
+    line-height: 1.3;
+    font-weight: 650;
+    margin: 0 0 .85rem;
+}
+.booking-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+    gap: .75rem;
+}
+.booking-fields label {
+    display: grid;
+    gap: .3rem;
+    min-width: 0;
+    font-weight: 550;
+    font-size: .9rem;
+}
+.booking-fields :is(input, select) {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    height: 46px;
+    background: #fff;
+    color: #1b2350;
+    border: 1px solid #8794b1;
+    border-radius: 9px;
+    padding: .5rem .65rem;
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 450;
+    color-scheme: light;
+}
+.booking-fields :is(input, select):disabled,
+.booking-fields input:read-only:not([type=number]) {
+    background: #e9edf6;
+    opacity: 1;
+    -webkit-text-fill-color: currentColor;
+}
+.booking-panel :is(input, select, a, button):focus-visible,
+.product-details-image-wrapper:focus-visible {
+    outline: 3px solid #c83645;
+    outline-offset: 3px;
+}
+.booking-panel .booking-feedback {
+    margin-top: 1rem;
+    padding-top: .75rem;
+    border-top: 1px solid #9faec7;
+    font-size: .95rem;
+}
+.booking-price {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .4rem;
+}
+.booking-price strong { font-size: 1.35rem; font-weight: 700; }
+.booking-quantity { color: #046343; font-size: .92rem; font-weight: 600; }
+.booking-note { margin: 0 0 1rem; line-height: 1.55; }
+.booking-note a, .booking-retry {
+    text-decoration: underline;
+    font-weight: 600;
+    color: inherit;
+    text-underline-offset: .15rem;
+}
+.booking-warning { margin: 0; color: #93212d; font-weight: 550; }
+.booking-status {
+    color: #1b2350;
+    background: #edf2ff;
+    border-radius: 8px;
+    padding: .3rem .6rem;
+    font-size: .85rem;
+}
+button.product-details-image-wrapper { display: block; padding: 0; width: 100%; }
+.product-mobile-add:disabled, .product-details-add-btn:disabled { cursor: not-allowed; }
+
+@container (max-width: 340px) {
+    .booking-fields :is(input, select) { padding-inline: .5rem; }
+    .booking-price strong { font-size: 1.14rem; }
+}

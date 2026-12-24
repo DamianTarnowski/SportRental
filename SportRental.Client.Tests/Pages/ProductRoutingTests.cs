@@ -28,6 +28,7 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddMudServices();
+        _snackbar.SetupGet(s => s.Configuration).Returns(new SnackbarConfiguration());
         Services.AddSingleton(_snackbar.Object);
         Services.AddSingleton(_apiService.Object);
         Services.AddSingleton(_cartService.Object);
@@ -58,7 +59,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         navigation.NavigateTo(
             $"products?search=%20%20narty%20%20&category=%20%20Zimowe%20%20&tenantId=%20%20{tenantId:D}%20%20");
 
-        Render<MudPopoverProvider>();
         Render<Products>();
 
         _apiService.Verify(x => x.GetProductsPagedAsync(
@@ -84,7 +84,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
                 Page = 1, TotalCount = 1, TotalPages = 1,
                 Items = [new ProductDto { Id = Guid.NewGuid(), Name = "Rower górski", AvailableQuantity = 4 }]
             });
-        Render<MudPopoverProvider>();
         var component = Render<Products>();
         var first = component.FindAll("button.filter-chip").Single(b => b.TextContent.Trim() == "Narty").ClickAsync();
         component.WaitForAssertion(() => _apiService.Verify(s =>
@@ -105,7 +104,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         var start = PolishRentalTime.TodayLocal.AddDays(3).AddHours(9);
         var uri = $"products?page=3&pickup={RentalPeriod.Format(start)}&returnAt={RentalPeriod.Format(start.AddDays(2))}";
         Services.GetRequiredService<NavigationManager>().NavigateTo(uri);
-        Render<MudPopoverProvider>();
         var component = Render<Products>();
         component.Instance.InitialState.Should().NotBeNull();
         component.Instance.InitialState!.Path.Should().Be(uri.Replace(":", "%3A"));
@@ -125,7 +123,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         };
         _apiService.Setup(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()))
             .ReturnsAsync(new ProductsPagedResponse { Items = [product], TotalCount = 13, AvailableCount = 13, Page = 2, TotalPages = 2 });
-        Render<MudPopoverProvider>();
         var component = Render<Products>();
         component.Find(".product-card").TextContent.Should().Contain("112,49 zł").And.Contain("Wolne sztuki: 4");
         var link = component.Find(".product-card-title-link").GetAttribute("href");
@@ -142,7 +139,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     {
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("products?search=rower");
-        Render<MudPopoverProvider>();
         var component = Render<Products>();
         var start = PolishRentalTime.TodayLocal.AddDays(4).AddHours(12);
         component.Find("[data-testid=catalog-pickup]").Change(RentalPeriod.Format(start));
@@ -172,7 +168,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
             $"products?pickup={RentalPeriod.Format(start)}&returnAt={RentalPeriod.Format(start.AddHours(5))}");
         _apiService.Setup(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()))
             .ReturnsAsync(new ProductsPagedResponse { Items = [product], TotalCount = 1, Page = 1, TotalPages = 1 });
-        Render<MudPopoverProvider>();
         var component = Render<Products>();
         component.Find("button.product-add-btn").Click();
         component.WaitForElement(".catalog-cart-notice a").GetAttribute("href").Should().Be("cart");
@@ -188,7 +183,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
             .Setup(storage => storage.GetItemAsync<string>("selected_tenant_id", default))
             .ReturnsAsync(tenantId.ToString("D"));
 
-        Render<MudPopoverProvider>();
         Render<Products>();
 
         _apiService.Verify(service => service.GetProductsPagedAsync(
@@ -235,7 +229,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
             .Returns(Task.CompletedTask);
         _cartService.Setup(service => service.EnsureHoldsAsync()).ReturnsAsync(true);
 
-        Render<MudPopoverProvider>();
         var component = Render<Products>();
         component.Find("button.product-add-btn").Click();
 
@@ -281,7 +274,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         _cartService.SetupGet(service => service.LastHoldError)
             .Returns("Wypożyczalnia jest zamknięta w wybranym terminie.");
 
-        Render<MudPopoverProvider>();
         var component = Render<Products>();
 
         component.WaitForAssertion(() =>
@@ -364,7 +356,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
                 AveragePrice = 90m
             });
 
-        Render<MudPopoverProvider>();
         var component = Render<Products>();
         component.InvokeAsync(() => component.Instance.OnScreenResize(true));
 
@@ -453,7 +444,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
                 TotalPages = 9
             });
 
-        Render<MudPopoverProvider>();
         var component = Render<Products>();
 
         component.WaitForAssertion(() =>
@@ -506,7 +496,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
                 TotalPages = 1
             });
 
-        Render<MudPopoverProvider>();
         var component = Render<Products>();
 
         component.WaitForAssertion(() =>
@@ -544,6 +533,67 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     }
 
     [Fact]
+    public void Details_UsesPeriodFromListAndRepricesWhenHourlyDurationChanges()
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        var pickup = PolishRentalTime.TodayLocal.AddDays(6).AddHours(9);
+        var product = new ProductDto
+        {
+            Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), Name = "Deska szkoleniowa", DailyPrice = 120m,
+            HourlyPrice = 25.25m, PeriodPrice = 299.50m, AvailableQuantity = 4
+        };
+        var query = $"page=2&category=SUP&pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(pickup.AddDays(2))}";
+        navigation.NavigateTo($"products/{product.Id:D}?{query}");
+        _apiService.Setup(s => s.GetProductForPeriodAsync(product.Id, It.IsAny<RentalPeriod>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(product);
+        var component = Render<ProductDetails>(p => p.Add(c => c.Id, product.Id));
+        component.Find("[data-testid=product-period-price]").TextContent.Should().Contain("299,50 zł");
+        component.Find("[data-testid=catalog-back]").GetAttribute("href").Should().Be($"products?{query.Replace(":", "%3A")}");
+        component.Find("[data-testid=product-tariff]").Change("1");
+        component.Find("[data-testid=product-hours]").Change("3");
+        component.WaitForAssertion(() =>
+        {
+            component.Find("[data-testid=product-return]").HasAttribute("readonly").Should().BeTrue();
+            component.Find("[data-testid=product-period-price]").TextContent.Should().Contain("75,75 zł");
+        });
+        _apiService.Verify(s => s.GetProductForPeriodAsync(product.Id,
+            It.Is<RentalPeriod>(p => p.PickupLocal == pickup && p.ReturnLocal == pickup.AddHours(3)),
+            It.IsAny<CancellationToken>()), Times.Once);
+        component.Find("[data-testid=product-hours]").Change("25");
+        component.Find("button.product-details-add-btn").HasAttribute("disabled").Should().BeTrue();
+        component.Find(".booking-warning").TextContent.Should().Contain("24 godzin");
+    }
+
+    [Fact]
+    public void Details_UnavailableWindowShowsReasonAndRecoversAfterDateChange()
+    {
+        var id = Guid.NewGuid();
+        var tenant = Guid.NewGuid();
+        var pickup = PolishRentalTime.TodayLocal.AddDays(5).AddHours(9);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(
+            $"products/{id}?pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(pickup.AddHours(6))}");
+        _apiService.Setup(s => s.GetProductForPeriodAsync(id, It.IsAny<RentalPeriod>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid _, RentalPeriod p, CancellationToken _) => new ProductDto
+            {
+                Id = id, TenantId = tenant, Name = "Rower", DailyPrice = 98m,
+                IsAvailable = p.Hours == 4, AvailableQuantity = p.Hours == 4 ? 1 : 0,
+                PeriodPrice = p.Hours == 4 ? 98m : null,
+                AvailabilityMessage = p.Hours == 4 ? null : "Brak wolnych sztuk w tym terminie."
+            });
+        var component = Render<ProductDetails>(parameters => parameters.Add(p => p.Id, id));
+        component.Find(".booking-warning").TextContent.Should().Contain("Brak wolnych sztuk");
+        component.Find("button.product-details-add-btn").HasAttribute("disabled").Should().BeTrue();
+        component.Find("[data-testid=product-return]").Change(RentalPeriod.Format(pickup.AddHours(4)));
+        component.WaitForAssertion(() =>
+        {
+            component.Find("button.product-details-add-btn").HasAttribute("disabled").Should().BeFalse();
+            component.Find(".booking-quantity").TextContent.Should().Contain("Wolne sztuki: 1");
+        });
+        _cartService.Verify(s => s.AddToCartAsync(It.IsAny<ProductDto>(), It.IsAny<int>(),
+            It.IsAny<DateTime?>(), It.IsAny<DateTime?>()), Times.Never);
+    }
+
+    [Fact]
     public void ProductDetails_AddingSecondProductKeepsExistingTenantTerms()
     {
         var tenantId = Guid.NewGuid();
@@ -577,7 +627,7 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         existingItem.HoursRented = 4;
         existingItem.HoldId = Guid.NewGuid();
 
-        _apiService.Setup(service => service.GetProductAsync(addedProduct.Id))
+        _apiService.Setup(service => service.GetProductForPeriodAsync(addedProduct.Id, It.IsAny<RentalPeriod>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(addedProduct);
         _apiService.Setup(service => service.GetTenantLocationsAsync())
             .ReturnsAsync([]);
@@ -600,7 +650,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
             .Returns(Task.CompletedTask);
         _cartService.Setup(service => service.EnsureHoldsAsync()).ReturnsAsync(true);
 
-        Render<MudPopoverProvider>();
         var component = Render<ProductDetails>(parameters => parameters
             .Add(page => page.Id, addedProduct.Id));
 
@@ -654,11 +703,11 @@ public sealed class ProductRoutingTests : AsyncBunitContext
             IsAvailable = true,
             AvailableQuantity = 3
         };
-        _apiService.Setup(service => service.GetProductAsync(product.Id)).ReturnsAsync(product);
+        _apiService.Setup(service => service.GetProductForPeriodAsync(product.Id, It.IsAny<RentalPeriod>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(product);
         _apiService.Setup(service => service.GetTenantLocationsAsync()).ReturnsAsync([]);
         _apiService.Setup(service => service.GetProductsAsync(1, 200)).ReturnsAsync([product, related]);
 
-        Render<MudPopoverProvider>();
         var component = Render<ProductDetails>(parameters => parameters
             .Add(page => page.Id, product.Id));
 
