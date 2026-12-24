@@ -486,6 +486,15 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         };
         var first = Quote(holds[0].Id);
         var initial = await CheckoutReservations.ClaimAsync(dbFactory, first, [holds[0]], null, default);
+        var busy = await CheckoutReservations.ClaimAsync(dbFactory, first, [holds[0]], null, default);
+        Assert.True(busy is ReservationRefused);
+        var checkout = initial is CheckoutSession opened ? opened : throw new InvalidOperationException();
+        var link = await CheckoutProviderState.RecordAsync(dbFactory, checkout.Id, new Stripe.Checkout.Session
+        {
+            Id = "cs_example_active", Url = "https://checkout.example.test/active",
+            Status = "open", PaymentStatus = "unpaid", ExpiresAt = DateTime.UtcNow.AddMinutes(35)
+        });
+        Assert.True(link is CheckoutSessionResponse { SessionId: "cs_example_active" });
         var same = await CheckoutReservations.ClaimAsync(dbFactory, first, [holds[0]], null, default);
         Assert.True(initial is CheckoutSession order && same is CheckoutSession repeated && order.Id == repeated.Id);
 
@@ -501,6 +510,22 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         after[1].CheckoutSessionId.Should().BeNull();
         after[1].ExpiresAtUtc.Should().Be(holds[1].ExpiresAtUtc);
         System.Text.Json.JsonSerializer.Deserialize<CheckoutRentalPayload>(only.PayloadJson)!.TotalAmount.Should().Be(80m);
+
+        var complete = await CheckoutProviderState.RecordAsync(dbFactory, checkout.Id, new Stripe.Checkout.Session
+        {
+            Id = "cs_example_active", Status = "complete", PaymentStatus = "unpaid",
+            Url = "https://checkout.example.test/already-completed", ExpiresAt = DateTime.UtcNow.AddMinutes(25)
+        });
+        Assert.True(complete is ReservationRefused);
+        (await db.ReservationHolds.AsNoTracking().SingleAsync(h => h.Id == holds[0].Id))
+            .CheckoutSessionId.Should().Be(checkout.Id);
+        await CheckoutProviderState.EndUnpaidAsync(dbFactory, "cs_example_active", CheckoutProviderState.Failed, default);
+        await CheckoutProviderState.EndUnpaidAsync(dbFactory, "cs_example_active", CheckoutProviderState.Failed, default);
+        (await db.ReservationHolds.AsNoTracking().SingleAsync(h => h.Id == holds[0].Id))
+            .CheckoutSessionId.Should().BeNull();
+        var next = await CheckoutReservations.ClaimAsync(dbFactory, first, [holds[0]], null, default);
+        Assert.True(next is CheckoutSession replacement &&
+                    replacement.Id != checkout.Id && replacement.IdempotencyKey != checkout.IdempotencyKey);
     }
 
     [Fact]

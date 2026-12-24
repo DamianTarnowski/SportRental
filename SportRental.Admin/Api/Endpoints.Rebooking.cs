@@ -43,9 +43,6 @@ public static partial class Endpoints
             async (db, _, token) =>
             {
                 var now = DateTime.UtcNow;
-                if (!PolishRentalTime.IsStartSafelyInFuture(request.StartDateUtc, now))
-                    return (Results.BadRequest(new { error = "Zaplanuj odbiór co najmniej 2 minuty od teraz." }), false);
-
                 // A response can be lost after commit. Replaying the same operation
                 // returns its original holds without extending the deadline.
                 var replay = await db.ReservationHolds.IgnoreQueryFilters().AsNoTracking()
@@ -62,6 +59,9 @@ public static partial class Endpoints
 
                     return (Results.Ok(Describe(replay.Values)), false);
                 }
+
+                if (!PolishRentalTime.IsStartSafelyInFuture(request.StartDateUtc, now))
+                    return (Results.BadRequest(new { error = "Zaplanuj odbiór co najmniej 2 minuty od teraz." }), false);
 
                 var previous = await db.ReservationHolds.IgnoreQueryFilters()
                     .Where(h => previousIds.Contains(h.Id) && h.ExpiresAtUtc > now)
