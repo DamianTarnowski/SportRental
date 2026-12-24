@@ -243,7 +243,6 @@ public sealed class B2bCheckoutAndCatalogPolishTests : AsyncBunitContext
             new HttpClient(new EmptyJsonArrayHandler()) { BaseAddress = new Uri("http://localhost/") },
             localStorage.Object));
 
-        Render<MudPopoverProvider>();
         SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         var cut = Render<Products>();
 
