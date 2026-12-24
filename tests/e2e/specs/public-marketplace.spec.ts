@@ -1,4 +1,4 @@
-import { test, expect, act, settle } from '../kombajn-fixture.mjs';
+import { test, expect, act, expectRefusal, settle } from '../kombajn-fixture.mjs';
 import { e2eShotPath, newTrackedContext, signInAsDemo, waitForBlazorReady, waitForCustomerPageReady } from '../helpers/demo';
 import { queryOracleScalar } from '../helpers/kombajn-oracle';
 
@@ -363,6 +363,31 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
           await expect(phone.locator('.cart-mobile-deposit-row')).toContainText('36,00 zł');
           expect(await holdsForThisProduct()).toBe('2');
         }
+
+        const more = phone.getByRole('button', { name: `Zwiększ liczbę: ${productName}` });
+        for (const amount of ['240,00 zł', '360,00 zł']) {
+          await more.click();
+          await expect(phone.locator('.cart-mobile-total')).toContainText(amount);
+          await expect(phone.locator('.cart-hold-missing')).toHaveCount(0);
+        }
+        // The first browser still holds the fourth unit. A refusal must keep the
+        // three confirmed units, their rate, and the original reservation IDs.
+        const holdState = () => queryOracleScalar(
+          `SELECT string_agg(h."Id"::text || ':' || h."Quantity"::text, ',' ORDER BY h."Id")
+           FROM "ReservationHolds" h JOIN "Products" p ON p."Id" = h."ProductId" WHERE p."Sku" = '${productSku}'`,
+        );
+        const before = await holdState();
+        expect(before.split(',').map(s => s.split(':')[1]).sort()).toEqual(['1', '3']);
+        expectRefusal('hold.rebook.insufficient_stock');
+        await more.click();
+        await expect(phone.getByText(/Poprzednia rezerwacja pozostaje bez zmian/).first()).toBeVisible();
+        await expect(phone.locator('.cart-mobile-total')).toContainText('360,00 zł');
+        await expect(phone.locator('.cart-hold-missing')).toHaveCount(0);
+        expect(await holdState()).toBe(before);
+        await phone.reload({ waitUntil: 'domcontentloaded' });
+        await waitForCustomerPageReady(phone);
+        await expect(phone.locator('.cart-mobile-total')).toContainText('360,00 zł');
+        await expect(phone.locator('.cart-mobile-hours')).toHaveValue('3');
       } finally {
         await mobile.close();
       }
