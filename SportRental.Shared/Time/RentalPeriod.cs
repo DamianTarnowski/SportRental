@@ -81,6 +81,11 @@ public sealed record RentalPeriod
 
     public static string Format(DateTime value) => value.ToString(InputFormat, CultureInfo.InvariantCulture);
 
+    // Blazor appends zero seconds to a minute-precision datetime-local value.
+    // Accept that browser event representation without changing the URL format.
+    public static DateTime? ParseInput(string? value) =>
+        Parse(value is { Length: 19 } && value.EndsWith(":00", StringComparison.Ordinal) ? value[..16] : value);
+
     public string ToQueryString() =>
         $"pickup={Uri.EscapeDataString(Format(PickupLocal))}&returnAt={Uri.EscapeDataString(Format(ReturnLocal))}";
 

@@ -14,4 +14,13 @@ public union RebookingResult(RebookedHolds, ReservationRefused);
 /// <summary>A declined edit preserves an existing reservation. A new line may be saved without a hold.</summary>
 public sealed record CartUpdated;
 public sealed record CartLineWithoutHold(string Reason);
-public union CartUpdateResult(CartUpdated, CartLineWithoutHold, ReservationRefused);
+public union CartUpdateResult(CartUpdated, CartLineWithoutHold, ReservationRefused)
+{
+    public string? Problem => this switch
+    {
+        CartUpdated => null,
+        CartLineWithoutHold line => line.Reason,
+        ReservationRefused refusal => refusal.Message,
+        null => "Nie udało się potwierdzić zmiany koszyka."
+    };
+}

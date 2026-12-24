@@ -469,14 +469,14 @@ else
             <label>
                 <span>Odbiór</span>
                 <input id="@($"{InputPrefix}-rental-start")" type="datetime-local"
-                       @bind="startDate" @bind:format="yyyy-MM-ddTHH:mm" @bind:after="DatesChangedAsync"
+                       value="@startDate?.ToString(RentalPeriod.InputFormat)" @onchange="PickupChangedAsync"
                        min="@RentalPeriod.Format(PolishRentalTime.EarliestStartLocal())"
                        disabled="@LockTerms" data-testid="product-pickup" />
             </label>
             <label>
                 <span>Zwrot</span>
                 <input id="@($"{InputPrefix}-rental-end")" type="datetime-local"
-                       @bind="endDate" @bind:format="yyyy-MM-ddTHH:mm" @bind:after="DatesChangedAsync"
+                       value="@endDate?.ToString(RentalPeriod.InputFormat)" @onchange="ReturnChangedAsync"
                        min="@(startDate is { } start ? RentalPeriod.Format(start) : null)"
                        readonly="@(selectedRentalType == 1)" disabled="@LockTerms" data-testid="product-return" />
             </label>
@@ -653,6 +653,18 @@ else
         _preview?.Cancel();
         _preview = null;
         _checking = false;
+    }
+
+    private Task PickupChangedAsync(ChangeEventArgs args)
+    {
+        startDate = RentalPeriod.ParseInput(args.Value?.ToString());
+        return DatesChangedAsync();
+    }
+
+    private Task ReturnChangedAsync(ChangeEventArgs args)
+    {
+        endDate = RentalPeriod.ParseInput(args.Value?.ToString());
+        return DatesChangedAsync();
     }
 
     private async Task DatesChangedAsync()
@@ -889,6 +901,9 @@ else
         var version = _loadVersion;
         try
         {
+            await CartService.EnsureLoadedAsync();
+            if (version != _loadVersion)
+                return;
             var template = CartService.GetCart().Items.FirstOrDefault(item => item.TenantId == current.TenantId);
             if (template is not null &&
                 (template.StartDate != period.PickupLocal || template.EndDate != period.ReturnLocal ||
@@ -899,22 +914,13 @@ else
                 return;
             }
 
-            if (template is null && selectedRentalType == 1)
-                await CartService.AddHourlyToCartAsync(current, period);
+            var update = selectedRentalType == 1
+                ? await CartService.AddHourlyToCartAsync(current, period)
+                : await CartService.AddToCartAsync(current, 1, period.PickupLocal, period.ReturnLocal);
+            if (update.Problem is { } message)
+                Snackbar.Add(message, Severity.Error);
             else
-                await CartService.AddToCartAsync(current, 1, period.PickupLocal, period.ReturnLocal);
-
-            var addedItem = CartService.GetCart().Items.FirstOrDefault(item => item.ProductId == current.Id);
-            if (addedItem?.HoldId is null)
-            {
-                Snackbar.Add(CartService.LastHoldError ??
-                    $"Produkt {current.Name} jest w koszyku bez aktywnej rezerwacji. Zmień termin lub spróbuj ponownie.",
-                    Severity.Error);
-            }
-            else
-            {
                 Snackbar.Add($"Sprzęt {current.Name} zarezerwowany i dodany do koszyka.", Severity.Success);
-            }
 
             if (version == _loadVersion)
                 await ApplyCartTermsAsync(version);

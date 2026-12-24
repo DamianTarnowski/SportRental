@@ -198,7 +198,7 @@ public partial class Products
     }
 
     private Task SelectCategory(string category) =>
-        ApplyAsync(_filters with { Category = string.IsNullOrEmpty(category) ? null : category });
+        ApplyAsync(_filters with { Category = string.IsNullOrEmpty(category) ? null : CatalogCategory.FilterName(category) });
 
     private Task SortChanged(string? sort) => ApplyAsync(_filters with { Sort = sort ?? "featured" });
     private Task AvailabilityChanged(bool only) => ApplyAsync(_filters with { Available = only ? true : null });
@@ -273,13 +273,16 @@ public partial class Products
                 return;
             }
 
-            await CartService.AddToCartAsync(product, 1, pickup, dropoff);
+            var update = await CartService.AddToCartAsync(product, 1, pickup, dropoff);
+            if (update.Problem is { } message)
+            {
+                Snackbar.Add(message, Severity.Error);
+                return;
+            }
             var added = CartService.GetCart().Items.FirstOrDefault(item => item.ProductId == product.Id);
             if (added?.HoldId is null)
             {
-                Snackbar.Add(CartService.LastHoldError ??
-                    $"Nie udało się zarezerwować produktu {product.Name}. Produkt pozostał w koszyku bez aktywnej rezerwacji — zmień termin lub spróbuj ponownie.",
-                    Severity.Error);
+                Snackbar.Add("Koszyk się zmienił. Sprawdź aktualną rezerwację.", Severity.Warning);
                 return;
             }
 

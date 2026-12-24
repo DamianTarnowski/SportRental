@@ -657,7 +657,18 @@ else
     }
 
     private Task UpdateQuantity(CartItem item, int newQuantity) =>
-        ChangeAsync(() => CartService.UpdateQuantityAsync(item.ProductId, newQuantity));
+        ChangeReservationAsync(() => CartService.UpdateQuantityAsync(item.ProductId, newQuantity));
+
+    private Task ChangeReservationAsync(Func<Task<CartUpdateResult>> change) => ChangeAsync(async () =>
+    {
+        var result = await change();
+        if (result.Problem is not { } message)
+            return;
+        // The browser has already changed the input. Restore the last accepted
+        // values when the server declines an edit, including on mobile.
+        _termsVersion++;
+        Snackbar.Add(message, Severity.Warning);
+    });
 
     private Task RemoveFromCart(Guid productId) => ChangeAsync(async () =>
     {
@@ -667,7 +678,7 @@ else
 
     private Task OnStartDateChanged(CartItem item, ChangeEventArgs e)
     {
-        var pickup = RentalPeriod.Parse(e.Value?.ToString());
+        var pickup = RentalPeriod.ParseInput(e.Value?.ToString());
         if (item.RentalType == RentalTypeDto.Hourly)
             return ApplyHoursAsync(item, pickup, item.HoursRented ?? 1);
         var dropoff = item.EndDate;
@@ -680,7 +691,7 @@ else
     }
 
     private Task OnEndDateChanged(CartItem item, ChangeEventArgs e) =>
-        ApplyPeriodAsync(item, item.StartDate, RentalPeriod.Parse(e.Value?.ToString()), item.RentalType);
+        ApplyPeriodAsync(item, item.StartDate, RentalPeriod.ParseInput(e.Value?.ToString()), item.RentalType);
 
     private Task OnRentalTypeChanged(CartItem item, ChangeEventArgs e)
     {
@@ -725,7 +736,7 @@ else
         if (hourly && _cart.Items.Any(i => i.TenantId == item.TenantId && i.HourlyPrice is not > 0m))
             return RejectPeriod("Nie każdy produkt z tej wypożyczalni można wynająć godzinowo.");
 
-        return ChangeAsync(() => CartService.UpdateTenantRentalTermsAsync(
+        return ChangeReservationAsync(() => CartService.UpdateTenantRentalTermsAsync(
             item.TenantId, period.PickupLocal, period.ReturnLocal, type, hourly ? period.Hours : null));
     }
 

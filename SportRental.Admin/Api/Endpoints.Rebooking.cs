@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services;
@@ -81,9 +82,8 @@ public static partial class Endpoints
 
                 // A checkout already sent to the payment provider owns the original
                 // hold set until settlement or expiry. Do not edit that set in place.
-                var references = previousIds.Select(id => id.ToString("D")).ToArray();
-                if (await db.CheckoutSessions.AnyAsync(s => !s.IsProcessed && s.ExpiresAtUtc > now &&
-                        references.Any(id => s.PayloadJson.Contains(id)), token))
+                if (await db.CheckoutSessions.Where(s => !s.IsProcessed && s.ExpiresAtUtc > now)
+                        .AnyAsync(ReferencesAnyHold(previousIds), token))
                     return (Results.Conflict(new { error = "Trwa płatność za tę rezerwację. Sprawdź jej status przed zmianą." }), false);
 
                 var inventory = await InventoryAvailability.ForTenantAsync(db, tenantId, productIds,
@@ -114,5 +114,22 @@ public static partial class Endpoints
                     [.. replacements.Select(h => new RebookedLine(h.ProductId, h.Id))])), true);
             },
             cancellationToken: ct);
+    }
+
+    // PayloadJson is a text column. Translate the OR to SQL with a captured
+    // parameter per hold. This avoids loading any customer payload into memory.
+    private static Expression<Func<CheckoutSession, bool>> ReferencesAnyHold(Guid[] holdIds)
+    {
+        var session = Expression.Parameter(typeof(CheckoutSession), "session");
+        var json = Expression.Property(session, nameof(CheckoutSession.PayloadJson));
+        Expression match = Expression.Constant(false);
+        foreach (var id in holdIds)
+        {
+            var quotedId = $"\"{id:D}\"";
+            Expression<Func<string>> parameter = () => quotedId;
+            match = Expression.OrElse(match,
+                Expression.Call(json, nameof(string.Contains), null, parameter.Body));
+        }
+        return Expression.Lambda<Func<CheckoutSession, bool>>(match, session);
     }
 }
