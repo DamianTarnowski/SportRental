@@ -235,6 +235,7 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.QuestPdfC
 SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidEmail_WithVariousInputs_ShouldReturnCorrectResult(email: "user@", expected: False)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPrice_WithVariousInputs_ShouldReturnCorrectResult(price: 0, expected: False)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsAvailabilityTests.ReservationConflict_AllowsQuantityWithinRemainingStock
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuardsAvailabilityTests.Inventory_CountsIdenticalReservationsSeparatelyAndNeverOffersZeroCapacity
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "test@test.com", subject: null, message: "message")
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.RegisterThenLogin_UsesPersistedCustomerIdClaimDespiteDuplicateEmailCustomer
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_ForHours_UsesPolishPlural(totalMinutes: 720, expected: "za 12 godzin")

@@ -13,6 +13,7 @@ internal sealed class InventoryAvailability
     private readonly Dictionary<Guid, int> _reserved = [];
     private readonly HashSet<Guid> _fullyBooked = [];
 
+    /// <summary>Products with positive stock exhausted by bookings in this window.</summary>
     public IReadOnlySet<Guid> FullyBooked => _fullyBooked;
 
     public int Free(Guid productId, int capacity) =>
@@ -24,6 +25,8 @@ internal sealed class InventoryAvailability
         Guid? excludeRentalId = null, Guid[]? excludeHoldIds = null)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(tenantId, Guid.Empty);
+        if (productIds.Length == 0)
+            return Task.FromResult(new InventoryAvailability());
         var products = db.Products.IgnoreQueryFilters()
             .Where(p => p.TenantId == tenantId && productIds.Contains(p.Id));
         return ReadAsync(db, products, startUtc, endUtc, nowUtc, ct, excludeRentalId, excludeHoldIds);
@@ -56,12 +59,15 @@ internal sealed class InventoryAvailability
         if (excludeHoldIds is { Length: > 0 })
             holds = holds.Where(h => !excludeHoldIds.Contains(h.Id));
 
-        var intervals = rentals.Concat(holds.Select(h => new
-            {
-                h.ProductId, h.TenantId, h.StartDateUtc, h.EndDateUtc, h.Quantity
-            }))
-            .Join(products, i => new { i.TenantId, i.ProductId }, p => new { p.TenantId, ProductId = p.Id },
-                (i, p) => new { i.ProductId, i.StartDateUtc, i.EndDateUtc, i.Quantity, p.AvailableQuantity })
+        // Scope both branches before UNION ALL. For a single SKU the database can
+        // use the product indexes without first combining unrelated allocations.
+        var rented = rentals.Join(products,
+            i => new { i.TenantId, i.ProductId }, p => new { p.TenantId, ProductId = p.Id },
+            (i, p) => new { i.ProductId, i.StartDateUtc, i.EndDateUtc, i.Quantity, p.AvailableQuantity });
+        var held = holds.Join(products,
+            h => new { h.TenantId, h.ProductId }, p => new { p.TenantId, ProductId = p.Id },
+            (h, p) => new { h.ProductId, h.StartDateUtc, h.EndDateUtc, h.Quantity, p.AvailableQuantity });
+        var intervals = rented.Concat(held)
             .Where(i => i.Quantity > 0 && i.EndDateUtc > i.StartDateUtc)
             .OrderBy(i => i.ProductId)
             .ThenBy(i => i.StartDateUtc);
@@ -90,7 +96,7 @@ internal sealed class InventoryAvailability
             var peak = (int)Math.Min(int.MaxValue, occupied);
             if (peak > result._reserved.GetValueOrDefault(interval.ProductId))
                 result._reserved[interval.ProductId] = peak;
-            if (peak >= interval.AvailableQuantity)
+            if (interval.AvailableQuantity > 0 && peak >= interval.AvailableQuantity)
                 result._fullyBooked.Add(interval.ProductId);
         }
         return result;
