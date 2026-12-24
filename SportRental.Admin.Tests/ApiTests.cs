@@ -2247,6 +2247,33 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task Rentals_Post_RejectsHourlyChargeForOneHourWhenBookingSpansTwoDatesAnd25Hours()
+    {
+        var client = await CreateClientAsync();
+        var start = PolishRentalTime.ToUtc(PolishRentalTime.TodayLocal.AddDays(10).AddHours(9));
+        var seeded = await SeedInventoryRentalAsync(RentalStatus.Completed, start, start.AddHours(1), 2, 1);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var product = await db.Products.SingleAsync(p => p.Id == seeded.ProductId);
+        product.HourlyPrice = 15m;
+        await db.SaveChangesAsync();
+
+        var response = await client.PostAsJsonAsync("/api/rentals", new
+        {
+            seeded.CustomerId,
+            StartDateUtc = start,
+            EndDateUtc = start.AddHours(25),
+            RentalType = RentalTypeDto.Hourly,
+            HoursRented = 1,
+            Items = new[] { new { seeded.ProductId, Quantity = 1 } }
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Liczba godzin", await response.Content.ReadFromJsonAsync<string>());
+        Assert.Equal(1, await db.Rentals.CountAsync());
+    }
+
+    [Fact]
     public async Task Rentals_Post_BadRequest_OnInvalidDatesAndDuplicates()
     {
         var client = await CreateClientAsync();

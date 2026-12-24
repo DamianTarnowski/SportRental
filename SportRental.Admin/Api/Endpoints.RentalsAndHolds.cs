@@ -130,6 +130,8 @@ namespace SportRental.Admin.Api
                 {
                     if (req.HoursRented is not (>= 1 and <= 24))
                         return Results.BadRequest("Wynajem godzinowy musi trwać od 1 do 24 godzin.");
+                    if (!RentalPeriod.MatchesHourlyCharge(req.StartDateUtc, req.EndDateUtc, req.HoursRented))
+                        return Results.BadRequest("Liczba godzin wynajmu nie odpowiada wybranemu terminowi.");
                     if (productMap.Values.Any(p => !p.HourlyPrice.HasValue || p.HourlyPrice.Value <= 0m))
                         return Results.BadRequest("Co najmniej jeden produkt nie jest dostępny w wynajmie godzinowym.");
                 }
