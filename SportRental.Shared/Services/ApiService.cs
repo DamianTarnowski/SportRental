@@ -303,23 +303,36 @@ public class ApiService : IApiService
     public async Task<RebookingResult> RebookHoldsAsync(RebookHoldsRequest request)
     {
         const string failure = "Nie udało się potwierdzić zmiany. Sprawdź rezerwację w koszyku.";
-        try
+        // A dropped response may follow a successful commit. Retry only an
+        // ambiguous transport result, once, with exactly the same operation ID.
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            using var response = await _httpClient.PostAsJsonAsync($"{_baseUrl}/api/holds/rebook", request);
-            if (!response.IsSuccessStatusCode)
-                return new ReservationRefused(ReadSafeError(await response.Content.ReadAsStringAsync()) ?? failure);
-            var result = await response.Content.ReadFromJsonAsync<RebookedHolds>(_jsonOptions);
-            if (result?.Items is null || result.Items.Length != request.Items.Length ||
-                result.Items.Any(i => i is null || i.HoldId == Guid.Empty) ||
-                result.Items.Select(i => i.HoldId).Distinct().Count() != request.Items.Length ||
-                !result.Items.Select(i => i.ProductId).ToHashSet().SetEquals(request.Items.Select(i => i.ProductId)))
-                return new ReservationRefused(failure);
-            return result;
+            try
+            {
+                using var response = await _httpClient.PostAsJsonAsync($"{_baseUrl}/api/holds/rebook", request);
+                if (!response.IsSuccessStatusCode)
+                {
+                    if (response.StatusCode is HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable
+                        or HttpStatusCode.GatewayTimeout or HttpStatusCode.RequestTimeout)
+                        continue;
+                    return new ReservationRefused(ReadSafeError(await response.Content.ReadAsStringAsync()) ?? failure);
+                }
+
+                var result = await response.Content.ReadFromJsonAsync<RebookedHolds>(_jsonOptions);
+                if (result?.Items is null || result.Items.Length != request.Items.Length ||
+                    result.Items.Any(i => i is null || i.HoldId == Guid.Empty) ||
+                    result.Items.Select(i => i.HoldId).Distinct().Count() != request.Items.Length ||
+                    !result.Items.Select(i => i.ProductId).ToHashSet().SetEquals(request.Items.Select(i => i.ProductId)))
+                    continue;
+                return result;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or IOException)
+            {
+                if (attempt == 1)
+                    return new ReservationRefused(failure);
+            }
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or IOException)
-        {
-            return new ReservationRefused(failure);
-        }
+        return new ReservationRefused(failure);
     }
 
     public async Task<bool> DeleteHoldAsync(Guid holdId, string? sessionId = null)

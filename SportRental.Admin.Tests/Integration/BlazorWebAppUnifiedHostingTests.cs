@@ -4,10 +4,15 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
+using SportRental.Admin.Payments;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Tests.Integration.Infrastructure;
+using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Infrastructure.Migrations;
 using SportRental.Shared.Models;
 using SportRental.Shared.Time;
 using Xunit;
@@ -371,9 +376,8 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         unchanged.Select(h => h.Id).Should().BeEquivalentTo([firstHold, secondHold]);
         unchanged.Should().OnlyContain(h => h.Quantity == 2 && h.StartDateUtc == start && h.EndDateUtc == start.AddHours(5));
 
-        var results = await Task.WhenAll(
-            client.PostAsJsonAsync("/api/holds/rebook", desired),
-            client.PostAsJsonAsync("/api/holds/rebook", desired));
+        var commands = new[] { desired, desired with { OperationId = Guid.NewGuid() } };
+        var results = await Task.WhenAll(commands.Select(command => client.PostAsJsonAsync("/api/holds/rebook", command)));
         results.Select(r => r.StatusCode).Should().BeEquivalentTo([HttpStatusCode.OK, HttpStatusCode.Conflict]);
         var updated = await results.Single(r => r.IsSuccessStatusCode).Content.ReadFromJsonAsync<RebookedHolds>();
         var rows = await db.ReservationHolds.AsNoTracking().ToListAsync();
@@ -383,6 +387,13 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         rows.Select(h => h.Id).Should().NotIntersectWith([firstHold, secondHold]);
         rows.Single(h => h.ProductId == first).Quantity.Should().Be(1);
         rows.Single(h => h.ProductId == second).Quantity.Should().Be(2);
+        var winningCommand = commands[Array.FindIndex(results, r => r.IsSuccessStatusCode)];
+        var replay = await client.PostAsJsonAsync("/api/holds/rebook", winningCommand);
+        replay.StatusCode.Should().Be(HttpStatusCode.OK);
+        var repeated = await replay.Content.ReadFromJsonAsync<RebookedHolds>();
+        repeated!.Items.Should().BeEquivalentTo(updated.Items);
+        repeated.ExpiresAtUtc.Should().BeCloseTo(updated.ExpiresAtUtc, TimeSpan.FromMilliseconds(1));
+        (await db.ReservationHolds.CountAsync()).Should().Be(2);
 
         var query = $"pickup={RentalPeriod.Format(pickup.AddHours(1))}&returnAt={RentalPeriod.Format(pickup.AddHours(4))}";
         var page = await client.GetFromJsonAsync<ProductsPagedResponse>($"/api/products?{query}&available=true&pageSize=1");
@@ -410,13 +421,24 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         db.Tenants.Add(new Tenant { Id = tenant, Name = "Rowerownia" });
         db.Products.Add(new Product { Id = product, TenantId = tenant, Sku = "ROWER", Name = "Rower", DailyPrice = 90m });
         db.ReservationHolds.Add(hold);
+        var pendingSession = Guid.NewGuid();
         db.CheckoutSessions.Add(new CheckoutSession
         {
-            Id = Guid.NewGuid(), CreatedAtUtc = DateTime.UtcNow, ExpiresAtUtc = hold.ExpiresAtUtc,
+            Id = pendingSession, CreatedAtUtc = DateTime.UtcNow, ExpiresAtUtc = hold.ExpiresAtUtc,
             IdempotencyKey = Guid.NewGuid().ToString("N"),
             PayloadJson = System.Text.Json.JsonSerializer.Serialize(new SportRental.Admin.Payments.CheckoutRentalPayload { HoldIds = [hold.Id] })
         });
+        db.CheckoutSessions.Add(new CheckoutSession
+        {
+            Id = Guid.NewGuid(), CreatedAtUtc = DateTime.UtcNow, ExpiresAtUtc = hold.ExpiresAtUtc,
+            IdempotencyKey = Guid.NewGuid().ToString("N"), PayloadJson = "invalid historical row"
+        });
         await db.SaveChangesAsync();
+
+        // A reservation that was open during the upgrade is protected as well.
+        var backfill = new BindCheckoutAndHoldRebooking().UpOperations.OfType<SqlOperation>().Single();
+        await db.Database.ExecuteSqlRawAsync(backfill.Sql);
+        (await db.ReservationHolds.AsNoTracking().SingleAsync()).CheckoutSessionId.Should().Be(pendingSession);
 
         var response = await client.PostAsJsonAsync("/api/holds/rebook",
             new RebookHoldsRequest(start, start.AddHours(2), RentalTypeDto.Daily, hold.SessionId, [new(product, 1, hold.Id)]));
@@ -424,6 +446,59 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("error")
             .GetString().Should().Contain("Trwa płatność");
         (await db.ReservationHolds.AsNoTracking().SingleAsync()).EndDateUtc.Should().Be(start.AddHours(6));
+        var refresh = await client.PostAsync($"/api/holds/{hold.Id:D}/refresh?sessionId={hold.SessionId}", null);
+        refresh.StatusCode.Should().Be(HttpStatusCode.OK);
+        var delete = await client.DeleteAsync($"/api/holds/{hold.Id:D}?sessionId={hold.SessionId}");
+        delete.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await db.ReservationHolds.AsNoTracking().SingleAsync()).ExpiresAtUtc
+            .Should().BeCloseTo(hold.ExpiresAtUtc, TimeSpan.FromMilliseconds(1));
+    }
+
+    [Fact]
+    public async Task CheckoutAndRebooking_CannotBothClaimTheSameUnits()
+    {
+        await pg.ResetDataAsync();
+        await using var factory = new UnifiedWebAppFactory(pg.ConnectionString);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        await using var db = pg.CreateDbContext();
+        var tenant = Guid.NewGuid();
+        var product = Guid.NewGuid();
+        var start = PolishRentalTime.ToUtc(PolishRentalTime.TodayLocal.AddDays(12).AddHours(9));
+        db.Tenants.Add(new Tenant { Id = tenant, Name = "Przystań" });
+        db.Products.Add(new Product { Id = product, TenantId = tenant, Sku = "SUP", Name = "Deska", DailyPrice = 80m });
+        await db.SaveChangesAsync();
+        var session = Guid.NewGuid().ToString("N");
+        var created = await client.PostAsJsonAsync("/api/holds", new CreateHoldRequest
+        {
+            ProductId = product, StartDateUtc = start, EndDateUtc = start.AddHours(6), SessionId = session
+        });
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        var checkedHold = await db.ReservationHolds.AsNoTracking().SingleAsync();
+        var payload = new CheckoutRentalPayload { HoldIds = [checkedHold.Id], IdempotencyKey = Guid.NewGuid().ToString("N") };
+        using var scope = factory.Services.CreateScope();
+        var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
+        var rebook = client.PostAsJsonAsync("/api/holds/rebook", new RebookHoldsRequest(
+            start.AddHours(1), start.AddHours(3), RentalTypeDto.Daily, session, [new(product, 1, checkedHold.Id)]));
+        var claim = CheckoutReservations.ClaimAsync(dbFactory, payload, [checkedHold], null, default);
+        await Task.WhenAll(claim, rebook);
+        var checkout = await claim;
+        var revision = await rebook;
+        var after = await db.ReservationHolds.AsNoTracking().SingleAsync();
+        if (checkout is CheckoutSession order)
+        {
+            revision.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            after.Id.Should().Be(checkedHold.Id);
+            after.CheckoutSessionId.Should().Be(order.Id);
+            after.ExpiresAtUtc.Should().BeAfter(checkedHold.ExpiresAtUtc);
+        }
+        else
+        {
+            Assert.True(checkout is ReservationRefused);
+            revision.StatusCode.Should().Be(HttpStatusCode.OK);
+            after.Id.Should().NotBe(checkedHold.Id);
+            after.CheckoutSessionId.Should().BeNull();
+            (await db.CheckoutSessions.CountAsync()).Should().Be(0);
+        }
     }
 
     private sealed class UnifiedWebAppFactory(string connectionString) : WebApplicationFactory<Program>

@@ -218,24 +218,12 @@ namespace SportRental.Admin.Api
                     }
 
                     var nowUtc = DateTime.UtcNow;
-                    if (!user.IsInRole("GuestCustomer") &&
-                        Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var applicationUserId))
-                    {
-                        var applicationUser = await db.Users
-                            .FirstOrDefaultAsync(candidate => candidate.Id == applicationUserId, ct);
-                        if (applicationUser is not null &&
-                            (!string.Equals(applicationUser.AcceptedTermsVersion, LegalDocumentVersions.Terms, StringComparison.Ordinal) ||
-                             !string.Equals(applicationUser.AcknowledgedPrivacyVersion, LegalDocumentVersions.Privacy, StringComparison.Ordinal) ||
-                             applicationUser.LegalAcceptedAtUtc is null))
-                        {
-                            applicationUser.AcceptedTermsVersion = LegalDocumentVersions.Terms;
-                            applicationUser.AcknowledgedPrivacyVersion = LegalDocumentVersions.Privacy;
-                            applicationUser.LegalAcceptedAtUtc = nowUtc;
-                        }
-                    }
+                    Guid? accountId = !user.IsInRole("GuestCustomer") &&
+                        Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var applicationUserId)
+                        ? applicationUserId : null;
 
                     var holdIds = checkoutItems.Select(i => i.HoldId!.Value).Distinct().ToList();
-                    var holds = await db.ReservationHolds.IgnoreQueryFilters()
+                    var holds = await db.ReservationHolds.IgnoreQueryFilters().AsNoTracking()
                         .Where(h => holdIds.Contains(h.Id) && h.ExpiresAtUtc > nowUtc)
                         .ToListAsync(ct);
                     if (holds.Count != checkoutItems.Count)
@@ -439,95 +427,11 @@ namespace SportRental.Admin.Api
                         return Results.BadRequest(new { error = "Brak pozycji do finalizacji." });
                     }
 
-                    var tenantIds = checkoutPayload.Tenants.Select(t => t.TenantId).Distinct().ToList();
-                    
-                    // Zapisz payload w bazie danych zamiast w metadata Stripe (limit 500 znaków)
-                    var payloadJson = System.Text.Json.JsonSerializer.Serialize(checkoutPayload);
-                    var checkoutSession = await db.CheckoutSessions
-                        .FirstOrDefaultAsync(cs => cs.IdempotencyKey == idempotencyKey, ct);
-                    if (checkoutSession is not null)
-                    {
-                        if (checkoutSession.IsProcessed)
-                            return Results.Conflict(new { error = "Ta płatność została już rozliczona." });
-                        if (!string.Equals(checkoutSession.PayloadJson, payloadJson, StringComparison.Ordinal))
-                        {
-                            if (string.IsNullOrWhiteSpace(checkoutSession.StripeSessionId))
-                            {
-                                checkoutSession.PayloadJson = payloadJson;
-                                await db.SaveChangesAsync(ct);
-                            }
-                            else
-                            {
-                                return Results.Conflict(new { error = "Dane koszyka zmieniły się. Odśwież rezerwację produktów." });
-                            }
-                        }
-                    }
-                    else
-                    {
-                        checkoutSession = new Infrastructure.Domain.CheckoutSession
-                        {
-                            Id = Guid.NewGuid(),
-                            IdempotencyKey = idempotencyKey,
-                            PayloadJson = payloadJson,
-                            CreatedAtUtc = DateTime.UtcNow,
-                            AcceptedTermsVersion = LegalDocumentVersions.Terms,
-                            AcknowledgedPrivacyVersion = LegalDocumentVersions.Privacy,
-                            LegalAcceptedAtUtc = DateTime.UtcNow,
-                            ExpiresAtUtc = DateTime.UtcNow.AddMinutes(40)
-                        };
-                        db.CheckoutSessions.Add(checkoutSession);
-                        try
-                        {
-                            await db.SaveChangesAsync(ct);
-                        }
-                        catch (DbUpdateException)
-                        {
-                            // Unikalny IdempotencyKey rozstrzyga równoległe żądania przed
-                            // kontaktem ze Stripe. Klient może bezpiecznie ponowić próbę.
-                            return Results.Conflict(new { error = "Płatność dla tego koszyka jest już inicjowana. Spróbuj ponownie za chwilę." });
-                        }
-                    }
-
-                    var metadata = new Dictionary<string, string>
-                    {
-                        ["tenant_ids"] = string.Join(",", tenantIds),
-                        ["customer_id"] = customer.Id.ToString(),
-                        ["rental_start"] = rentalGroups.Min(group => group.StartDateUtc).ToString("O"),
-                        ["rental_end"] = rentalGroups.Max(group => group.EndDateUtc).ToString("O"),
-                        ["items_count"] = checkoutItems.Count.ToString(),
-                        ["rentals_count"] = rentalGroups.Count.ToString(),
-                        ["idempotency_key"] = idempotencyKey,
-                        ["checkout_session_id"] = checkoutSession.Id.ToString()
-                    };
-
                     var customerEmail = customer.Email;
                     if (string.IsNullOrWhiteSpace(customerEmail))
                         return Results.BadRequest(new { error = "Konto klienta nie ma adresu e-mail." });
 
-                    var sessionService = new Stripe.Checkout.SessionService();
-                    if (!string.IsNullOrWhiteSpace(checkoutSession.StripeSessionId))
-                    {
-                        var existingStripeSession = await sessionService.GetAsync(
-                            checkoutSession.StripeSessionId,
-                            cancellationToken: ct);
-                        if (string.Equals(existingStripeSession.Status, "open", StringComparison.OrdinalIgnoreCase) &&
-                            !string.IsNullOrWhiteSpace(existingStripeSession.Url))
-                        {
-                            return Results.Ok(new SharedModels.CheckoutSessionResponse(
-                                existingStripeSession.Id,
-                                existingStripeSession.Url,
-                                existingStripeSession.ExpiresAt,
-                                checkoutSession.ExpiresAtUtc));
-                        }
-
-                        return Results.Conflict(new
-                        {
-                            error = string.Equals(existingStripeSession.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase)
-                                ? "Płatność została przyjęta i jest rozliczana."
-                                : "Poprzednia sesja płatności wygasła. Odśwież koszyk."
-                        });
-                    }
-
+                    var tenantIds = checkoutPayload.Tenants.Select(t => t.TenantId).Distinct().ToList();
                     var stripeLineItems = checkoutPayload.Tenants
                         .Select(tenant => new Stripe.Checkout.SessionLineItemOptions
                         {
@@ -572,6 +476,49 @@ namespace SportRental.Admin.Api
                         })
                         .ToList();
 
+                    var claim = await Payments.CheckoutReservations.ClaimAsync(dbFactory, checkoutPayload, holds, accountId, ct);
+                    if (claim is SharedModels.ReservationRefused refusal)
+                        return Results.Conflict(new { error = refusal.Message });
+                    if (claim is not Infrastructure.Domain.CheckoutSession checkoutSession)
+                        throw new InvalidOperationException("Brak potwierdzenia rezerwacji.");
+
+                    // Provider I/O is outside the serializable reservation transaction.
+                    var metadata = new Dictionary<string, string>
+                    {
+                        ["tenant_ids"] = string.Join(",", tenantIds),
+                        ["customer_id"] = customer.Id.ToString(),
+                        ["rental_start"] = rentalGroups.Min(group => group.StartDateUtc).ToString("O"),
+                        ["rental_end"] = rentalGroups.Max(group => group.EndDateUtc).ToString("O"),
+                        ["items_count"] = checkoutItems.Count.ToString(),
+                        ["rentals_count"] = rentalGroups.Count.ToString(),
+                        ["idempotency_key"] = idempotencyKey,
+                        ["checkout_session_id"] = checkoutSession.Id.ToString()
+                    };
+
+                    var sessionService = new Stripe.Checkout.SessionService();
+                    if (!string.IsNullOrWhiteSpace(checkoutSession.StripeSessionId))
+                    {
+                        var existingStripeSession = await sessionService.GetAsync(
+                            checkoutSession.StripeSessionId,
+                            cancellationToken: ct);
+                        if (string.Equals(existingStripeSession.Status, "open", StringComparison.OrdinalIgnoreCase) &&
+                            !string.IsNullOrWhiteSpace(existingStripeSession.Url))
+                        {
+                            return Results.Ok(new SharedModels.CheckoutSessionResponse(
+                                existingStripeSession.Id,
+                                existingStripeSession.Url,
+                                existingStripeSession.ExpiresAt,
+                                checkoutSession.ExpiresAtUtc));
+                        }
+
+                        return Results.Conflict(new
+                        {
+                            error = string.Equals(existingStripeSession.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase)
+                                ? "Płatność została przyjęta i jest rozliczana."
+                                : "Poprzednia sesja płatności wygasła. Odśwież koszyk."
+                        });
+                    }
+
                     var sessionOptions = Payments.StripeCheckoutOptionsBuilder.BuildSessionCreateOptions(
                         successUrl: successUrl,
                         cancelUrl: cancelUrl,
@@ -582,7 +529,7 @@ namespace SportRental.Admin.Api
                         metadata: metadata,
                         totalMinorUnits: depositUnitAmount,
                         tenantRoutings: connectRoutings,
-                        expiresAtUtc: DateTime.UtcNow.AddMinutes(35));
+                        expiresAtUtc: checkoutSession.CreatedAtUtc.AddMinutes(35));
 
                     Stripe.Checkout.Session session;
                     try
@@ -610,9 +557,13 @@ namespace SportRental.Admin.Api
                     if (string.IsNullOrWhiteSpace(session.Url))
                         return Results.BadRequest(new { error = "Stripe nie zwrócił adresu płatności." });
 
+                    db.CheckoutSessions.Attach(checkoutSession);
                     checkoutSession.StripeSessionId = session.Id;
                     checkoutSession.ExpiresAtUtc = session.ExpiresAt.AddMinutes(5);
-                    foreach (var hold in holds)
+                    var claimedHolds = await db.ReservationHolds.IgnoreQueryFilters()
+                        .Where(h => h.CheckoutSessionId == checkoutSession.Id)
+                        .ToListAsync(ct);
+                    foreach (var hold in claimedHolds)
                         hold.ExpiresAtUtc = checkoutSession.ExpiresAtUtc;
                     await db.SaveChangesAsync(ct);
 
