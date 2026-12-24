@@ -26,6 +26,7 @@ public sealed class ProductRoutingTests : AsyncBunitContext
 
     public ProductRoutingTests()
     {
+        SetRendererInfo(new RendererInfo("Server", true));
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddMudServices();
         Services.AddSingleton(_snackbar.Object);
@@ -67,6 +68,47 @@ public sealed class ProductRoutingTests : AsyncBunitContext
                 filter.Category == "Zimowe" &&
                 filter.TenantId == tenantId &&
                 filter.Tenant == null)), Times.Once);
+    }
+
+    [Fact]
+    public async Task Products_DelayedCategoryResponseCannotReplaceNewerResultsOrLink()
+    {
+        var delayed = new TaskCompletionSource<ProductsPagedResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _apiService.Setup(s => s.GetProductCatalogFacetsAsync())
+            .ReturnsAsync(new ProductCatalogFacetsDto { Categories = ["Narty", "Rowery"] });
+        _apiService.Setup(s => s.GetProductsPagedAsync(It.Is<ProductFilterRequest>(f => f.Category == "Narty")))
+            .Returns(delayed.Task);
+        _apiService.Setup(s => s.GetProductsPagedAsync(It.Is<ProductFilterRequest>(f => f.Category == "Rowery")))
+            .ReturnsAsync(new ProductsPagedResponse
+            {
+                Page = 1, TotalCount = 1, TotalPages = 1,
+                Items = [new ProductDto { Id = Guid.NewGuid(), Name = "Rower górski", AvailableQuantity = 4 }]
+            });
+        Render<MudPopoverProvider>();
+        var component = Render<Products>();
+        var first = component.FindAll("button.filter-chip").Single(b => b.TextContent.Trim() == "Narty").ClickAsync();
+        component.WaitForAssertion(() => _apiService.Verify(s =>
+            s.GetProductsPagedAsync(It.Is<ProductFilterRequest>(f => f.Category == "Narty")), Times.Once));
+        await component.FindAll("button.filter-chip").Single(b => b.TextContent.Trim() == "Rowery").ClickAsync();
+        component.WaitForAssertion(() => component.Find(".product-card").TextContent.Should().Contain("Rower górski"));
+        delayed.SetResult(new ProductsPagedResponse { Page = 1, TotalPages = 1, TotalCount = 0 });
+        await first;
+        component.Find(".product-card").TextContent.Should().Contain("Rower górski");
+        component.Find(".product-card-title-link").GetAttribute("href").Should().Contain("category=Rowery");
+        Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("products?category=Rowery");
+    }
+
+    [Fact]
+    public void Products_PrerenderedSnapshotMatchesSelectedPeriodAndPage()
+    {
+        SetRendererInfo(new RendererInfo("Static", false));
+        var start = PolishRentalTime.TodayLocal.AddDays(3).AddHours(9);
+        var uri = $"products?page=3&pickup={RentalPeriod.Format(start)}&returnAt={RentalPeriod.Format(start.AddDays(2))}";
+        Services.GetRequiredService<NavigationManager>().NavigateTo(uri);
+        Render<MudPopoverProvider>();
+        var component = Render<Products>();
+        component.Instance.InitialState.Should().NotBeNull();
+        component.Instance.InitialState!.Path.Should().Be(uri.Replace(":", "%3A"));
     }
 
     [Fact]

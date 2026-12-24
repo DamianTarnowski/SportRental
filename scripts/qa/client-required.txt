@@ -96,6 +96,8 @@ SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiAuthentication
 SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.NormalizeRelativeReturnUrl_AllowsOnlyLocalClientRoutes(input: "//example.test", expected: "home")
 SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiBaseUrlResolverTests.Resolve_UnifiedOrBundledHost_UsesSameOriginWhenUnconfigured(hostAddress: "https://app.example.com/", configuredBaseUrl: "", expected: "https://app.example.com")
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_AddToCartUsesDaytimeWindow
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_DelayedCategoryResponseCannotReplaceNewerResultsOrLink
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_PrerenderedSnapshotMatchesSelectedPeriodAndPage
 SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductFilterRequestTests.CatalogLinks_PreservePolishFiltersAndDatesButNeverIncludeDeviceCoordinates
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_RestoresDatesAndFiltersAndUsesSelectedWindowForQuickBooking
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_RejectsReversedDatesBeforeLoadingAndClearsPeriodWithoutLosingSearch

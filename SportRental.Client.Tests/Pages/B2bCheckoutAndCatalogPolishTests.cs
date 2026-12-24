@@ -215,6 +215,7 @@ public sealed class B2bCheckoutAndCatalogPolishTests : AsyncBunitContext
     [Fact]
     public void Products_CollapsesDesktopCategoryChipsAboveTen_AndExpandsOnToggle()
     {
+        SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddMudServices();
         Services.AddPolishMudLocalization();
