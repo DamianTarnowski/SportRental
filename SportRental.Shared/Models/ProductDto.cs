@@ -14,7 +14,7 @@ namespace SportRental.Shared.Models
         public decimal MinimumPrice { get; set; }
     }
 
-    public class ProductFilterRequest
+    public sealed record ProductFilterRequest
     {
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 12;
@@ -32,26 +32,34 @@ namespace SportRental.Shared.Models
         public double? UserLon { get; set; }
         public RentalPeriod? Period { get; set; }
 
-        public string ToQueryString()
+        public string ToQueryString() => BuildQuery(publicLink: false);
+
+        /// <summary>A shareable link never contains device coordinates or internal page size.</summary>
+        public string ToCatalogPath(Guid? productId = null)
         {
-            var parts = new List<string>
-            {
-                $"page={Page}",
-                $"pageSize={PageSize}"
-            };
+            var path = productId.HasValue ? $"products/{productId:D}" : "products";
+            var query = BuildQuery(publicLink: true);
+            return query.Length == 0 ? path : $"{path}?{query}";
+        }
+
+        private string BuildQuery(bool publicLink)
+        {
+            List<string> parts = [];
+            if (!publicLink || Page > 1) parts.Add($"page={Page}");
+            if (!publicLink) parts.Add($"pageSize={PageSize}");
 
             if (!string.IsNullOrWhiteSpace(Search)) parts.Add($"search={Uri.EscapeDataString(Search)}");
             if (!string.IsNullOrWhiteSpace(Category)) parts.Add($"category={Uri.EscapeDataString(Category)}");
             if (!string.IsNullOrWhiteSpace(City)) parts.Add($"city={Uri.EscapeDataString(City)}");
             if (!string.IsNullOrWhiteSpace(Voivodeship)) parts.Add($"voivodeship={Uri.EscapeDataString(Voivodeship)}");
-            if (!string.IsNullOrWhiteSpace(Tenant)) parts.Add($"tenant={Uri.EscapeDataString(Tenant)}");
+            if (!publicLink && !string.IsNullOrWhiteSpace(Tenant)) parts.Add($"tenant={Uri.EscapeDataString(Tenant)}");
             if (TenantId.HasValue) parts.Add($"tenantId={TenantId.Value:D}");
             if (MinPrice.HasValue) parts.Add($"minPrice={MinPrice.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
             if (MaxPrice.HasValue) parts.Add($"maxPrice={MaxPrice.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-            if (Available.HasValue) parts.Add($"available={Available.Value}");
-            if (!string.IsNullOrWhiteSpace(Sort)) parts.Add($"sort={Uri.EscapeDataString(Sort)}");
-            if (UserLat.HasValue) parts.Add($"userLat={UserLat.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-            if (UserLon.HasValue) parts.Add($"userLon={UserLon.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            if (Available.HasValue && (!publicLink || Available.Value)) parts.Add($"available={Available.Value.ToString().ToLowerInvariant()}");
+            if (!string.IsNullOrWhiteSpace(Sort) && (!publicLink || Sort != "featured")) parts.Add($"sort={Uri.EscapeDataString(Sort)}");
+            if (!publicLink && UserLat.HasValue) parts.Add($"userLat={UserLat.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            if (!publicLink && UserLon.HasValue) parts.Add($"userLon={UserLon.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
             if (Period is not null) parts.Add(Period.ToQueryString());
 
             return string.Join("&", parts);

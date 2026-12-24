@@ -18,4 +18,7 @@ public static class Money
     /// Bez groszy ("35 zł") gdy chcemy oszczędzić miejsca na małym chipie.
     public static string PlnInt(this decimal value)
         => Math.Round(value).ToString("N0", PolishCulture) + " zł";
+
+    public static string PlnCompact(this decimal value)
+        => value == decimal.Truncate(value) ? value.PlnInt() : value.Pln();
 }

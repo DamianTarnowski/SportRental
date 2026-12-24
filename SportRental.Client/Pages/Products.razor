@@ -1,5 +1,6 @@
 @page "/products"
 @rendermode InteractiveAuto
+@inherits CatalogPageBase
 @using MudBlazor
 @using Microsoft.AspNetCore.Components.Web
 @using SportRental.Shared.Models
@@ -7,7 +8,6 @@
 @inject IApiService ApiService
 @inject ICartService CartService
 @inject ISnackbar Snackbar
-@inject IDialogService DialogService
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject TenantService TenantService
@@ -47,17 +47,22 @@
             </button>
         </div>
 
+        <div class="catalog-mobile-period">
+            <CatalogPeriodPicker @key="_pickerKey" Mobile="true" Value="_filters.Period" ValueChanged="ChangePeriodAsync"
+                                 Busy="isLoading" Error="@_periodError" />
+        </div>
+
         <!-- Mobile Quick Stats -->
         <div class="products-mobile-stats">
             <div class="mobile-stat">
                 <span>@(isLoading && totalProductCount == 0 ? "— dostępnych" : $"{availableProductCount} {AvailabilityAdjective(availableProductCount)}")</span>
             </div>
             <div class="mobile-stat">
-                <span>@(isLoading && totalProductCount == 0 ? "od —" : $"od {resultMinPrice.PlnInt()}")</span>
+                <span>@(isLoading && totalProductCount == 0 ? "od —" : totalProductCount == 0 ? "Brak ofert" : $"od {resultMinPrice.PlnCompact()}/dzień")</span>
             </div>
         </div>
 
-        @if (selectedTenantId.HasValue)
+        @if (_filters.TenantId.HasValue)
         {
             <div class="products-mobile-tenant-context" role="status">
                 <span>Oferta: <strong>@SelectedTenantDisplayName</strong></span>
@@ -85,24 +90,24 @@
                 <!-- Category chips - horizontal scroll -->
                 <div class="mobile-filter-chips">
                     <button type="button"
-                            class="filter-chip-mobile @(string.IsNullOrEmpty(selectedCategory) ? "active" : "")"
-                            aria-pressed="@(string.IsNullOrEmpty(selectedCategory) ? "true" : "false")"
+                            class="filter-chip-mobile @(string.IsNullOrEmpty(_filters.Category) ? "active" : "")"
+                            aria-pressed="@(string.IsNullOrEmpty(_filters.Category) ? "true" : "false")"
                             @onclick="@(() => SelectCategory(string.Empty))">
                         Wszystkie
                     </button>
                     @foreach (var cat in GetCategoryChips())
                     {
                         <button type="button"
-                                class="filter-chip-mobile @(selectedCategory == cat.Name ? "active" : "")"
-                                aria-pressed="@(selectedCategory == cat.Name ? "true" : "false")"
-                                @onclick="@(() => SelectCategory(cat.Name))">
-                            @cat.Name
+                                class="filter-chip-mobile @(_filters.Category == cat ? "active" : "")"
+                                aria-pressed="@(_filters.Category == cat ? "true" : "false")"
+                                @onclick="@(() => SelectCategory(cat))">
+                            @cat
                         </button>
                     }
                 </div>
 
                 <MudSelect T="Guid?" Label="Wypożyczalnia"
-                           Value="selectedTenantId"
+                           Value="_filters.TenantId"
                            ValueChanged="OnTenantChangedAsync"
                            Variant="Variant.Outlined"
                            Dense="true"
@@ -117,14 +122,14 @@
 
                 <!-- Location selects -->
                 <div class="mobile-filter-row">
-                    <MudSelect T="string" Label="Województwo" @bind-Value="SelectedVoivodeship" 
+                    <MudSelect T="string" Label="Województwo" Value="@_filters.Voivodeship" ValueChanged="RegionChanged"
                                Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" Clearable="true">
                         @foreach (var v in voivodeships)
                         {
                             <MudSelectItem Value="@v">@v</MudSelectItem>
                         }
                     </MudSelect>
-                    <MudSelect T="string" Label="Miasto" @bind-Value="SelectedCity" 
+                    <MudSelect T="string" Label="Miasto" Value="@_filters.City" ValueChanged="CityChanged"
                                Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" Clearable="true">
                         @foreach (var c in filteredCities)
                         {
@@ -133,10 +138,19 @@
                     </MudSelect>
                 </div>
 
+                <div class="mobile-filter-row">
+                    <MudNumericField T="decimal?" Label="Za dzień od" Value="_filters.MinPrice" ValueChanged="OnMinPriceChanged"
+                                     Min="@(0m)" Max="_filters.MaxPrice" Clearable="true" Adornment="Adornment.End"
+                                     AdornmentText="zł" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudNumericField T="decimal?" Label="Za dzień do" Value="_filters.MaxPrice" ValueChanged="OnMaxPriceChanged"
+                                     Min="@(_filters.MinPrice ?? 0m)" Clearable="true" Adornment="Adornment.End"
+                                     AdornmentText="zł" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </div>
+
                 <!-- Availability & Sort -->
                 <div class="mobile-filter-row">
-                    <MudSwitch @bind-Value="ShowOnlyAvailable" Color="Color.Success" Label="Dostępne" />
-                    <MudSelect T="string" Label="Sortuj" @bind-Value="SelectedSort" 
+                    <MudSwitch T="bool" Value="@(_filters.Available == true)" ValueChanged="AvailabilityChanged" Color="Color.Success" Label="Dostępne" />
+                    <MudSelect T="string" Label="Sortuj" Value="@_filters.Sort" ValueChanged="SortChanged"
                                Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense">
                         <MudSelectItem Value="@("featured")">Polecane</MudSelectItem>
                         @if (userLat.HasValue && userLon.HasValue)
@@ -145,15 +159,21 @@
                         }
                         <MudSelectItem Value="@("price-asc")">Najtańsze</MudSelectItem>
                         <MudSelectItem Value="@("price-desc")">Najdroższe</MudSelectItem>
+                        <MudSelectItem Value="@("name")">Nazwa A-Z</MudSelectItem>
                     </MudSelect>
                 </div>
 
-                <MudButton Variant="Variant.Text" Color="Color.Secondary" 
+                <MudButton Variant="Variant.Text" Color="Color.Secondary"
                            StartIcon="@Icons.Material.Filled.Refresh"
                            OnClick="ClearFilters" Size="Size.Small" FullWidth="true">
                     Resetuj filtry
                 </MudButton>
             </div>
+        }
+
+        @if (_cartNotice is not null)
+        {
+            <div class="catalog-cart-notice" role="alert">@_cartNotice <a href="cart">Przejdź do koszyka</a></div>
         }
 
         <!-- Mobile Products Grid -->
@@ -170,7 +190,7 @@
                 <span class="empty-icon"><Icon Name="warning" Size="44" /></span>
                 <h3>Nie udało się pobrać katalogu</h3>
                 <p>@_loadError</p>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadInitialData">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadProductsAsync">
                     Spróbuj ponownie
                 </MudButton>
             </div>
@@ -192,7 +212,7 @@
                 @foreach (var product in filteredProducts)
                 {
                     var imageUrl = product.GetImageUrl(400);
-                    
+
                     <article class="product-mobile-card">
                         <div class="product-mobile-card-image">
                             @if (!string.IsNullOrEmpty(imageUrl))
@@ -227,16 +247,20 @@
                                 <span class="product-mobile-card-category">@product.Category</span>
                             }
                             <h2 class="product-mobile-card-name">
-                                <a href="@($"products/{product.Id}")" class="product-card-title-link">@product.Name</a>
+                                <a href="@_filters.ToCatalogPath(product.Id)" class="product-card-title-link">@product.Name</a>
                             </h2>
                             <div class="product-mobile-card-tenant">
                                 <span>@TenantDisplayName(product)</span>
                                 <span class="product-tenant-city">Odbiór: @product.GetPickupDisplayText()</span>
                             </div>
                             <div class="product-mobile-card-price">
-                                <span class="price-main">@product.DailyPrice.PlnInt()</span>
-                                <span class="price-period">/dzień</span>
+                                <span class="price-main">@((product.PeriodPrice ?? product.DailyPrice).PlnCompact())</span>
+                                <span class="price-period">@(product.PeriodPrice.HasValue ? "za termin" : "/ dzień")</span>
                             </div>
+                            @if (_filters.Period is not null)
+                            {
+                                <span class="catalog-stock-note">@(product.AvailabilityMessage ?? $"Wolne sztuki: {product.AvailableQuantity}")</span>
+                            }
                         </div>
                         <div class="product-mobile-card-actions">
                             <button class="product-mobile-details-btn"
@@ -245,7 +269,7 @@
                                 Zobacz szczegóły
                             </button>
                             <button class="product-mobile-cart-btn"
-                                    disabled="@(product.AvailableQuantity <= 0 || !product.IsAvailable)"
+                                    disabled="@CannotAdd(product)"
                                     @onclick="@(async () => await AddToCart(product))"
                                     aria-label="Dodaj @product.Name do koszyka">
                                 <Icon Name="cart-plus" Size="18" />
@@ -259,7 +283,7 @@
             {
                 <div class="products-mobile-pagination">
                     <MudPagination Count="totalPages"
-                                   @bind-Selected="CurrentPage"
+                                   Selected="_filters.Page" SelectedChanged="PageChanged"
                                    Color="Color.Primary"
                                    Size="Size.Small"
                                    BoundaryCount="1"
@@ -275,17 +299,14 @@
 else
 {
 <MudContainer MaxWidth="MaxWidth.ExtraExtraLarge" Class="py-4">
-    
+
     <!-- =============================================
          HERO SECTION
          ============================================= -->
     <div class="products-hero">
         <div class="products-hero-content">
-            <h1 class="products-hero-title">Znajdź swoją przygodę</h1>
-            <p class="products-hero-subtitle">
-                Przeglądaj nasz katalog profesjonalnego sprzętu sportowego
-            </p>
-            <div class="products-stats">
+            <h1 class="products-hero-title">Katalog sprzętu</h1>
+            <div class="products-stats" role="status" aria-label="Wyniki wyszukiwania">
                 <div class="products-stat">
                     <span class="products-stat-value">@(isLoading && totalProductCount == 0 ? "—" : totalProductCount.ToString())</span>
                     <span class="products-stat-label">@(isLoading && totalProductCount == 0 ? "produktów" : ProductNoun(totalProductCount))</span>
@@ -296,10 +317,12 @@ else
                 </div>
                 <div class="products-stat">
                     <span class="products-stat-value">@(isLoading && totalProductCount == 0 ? "—" : avgPrice.Pln())</span>
-                    <span class="products-stat-label">śr. cena</span>
+                    <span class="products-stat-label">śr. za dzień</span>
                 </div>
             </div>
         </div>
+        <CatalogPeriodPicker @key="_pickerKey" Value="_filters.Period" ValueChanged="ChangePeriodAsync"
+                             Busy="isLoading" Error="@_periodError" />
     </div>
 
     <!-- =============================================
@@ -309,23 +332,23 @@ else
         <MudGrid Spacing="3">
             <!-- Location filters FIRST (user request: lokalizacja najpierw) -->
             <MudItem xs="12" md="3">
-                <MudSelect T="string" Label="Województwo" @bind-Value="SelectedVoivodeship" Variant="Variant.Outlined" Clearable="true">
+                <MudSelect T="string" Label="Województwo" Value="@_filters.Voivodeship" ValueChanged="RegionChanged" Variant="Variant.Outlined" Clearable="true">
                     @foreach (var v in voivodeships)
                     {
                         <MudSelectItem Value="@v">@v</MudSelectItem>
                     }
                 </MudSelect>
             </MudItem>
-            
+
             <MudItem xs="12" md="3">
-                <MudSelect T="string" Label="Miasto" @bind-Value="SelectedCity" Variant="Variant.Outlined" Clearable="true">
+                <MudSelect T="string" Label="Miasto" Value="@_filters.City" ValueChanged="CityChanged" Variant="Variant.Outlined" Clearable="true">
                     @foreach (var c in filteredCities)
                     {
                         <MudSelectItem Value="@c">@c</MudSelectItem>
                     }
                 </MudSelect>
             </MudItem>
-            
+
             <!-- Search SECOND -->
             <MudItem xs="12" md="4">
                 <MudTextField @bind-Value="searchText"
@@ -340,10 +363,10 @@ else
                               OnKeyDown="OnSearchKeyDown"
                               Style="border-radius: 12px;" />
             </MudItem>
-            
+
             <MudItem xs="12" md="2">
-                <MudButton Variant="Variant.Text" 
-                           Color="Color.Primary" 
+                <MudButton Variant="Variant.Text"
+                           Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.Refresh"
                            OnClick="ClearFilters"
                            FullWidth="true"
@@ -352,14 +375,14 @@ else
                     Resetuj
                 </MudButton>
             </MudItem>
-            
+
             <!-- Category chips -->
             <MudItem xs="12">
                 <div class="filter-section-title">Kategorie</div>
                 <div class="filter-chips">
                     <button type="button"
-                            class="filter-chip @(string.IsNullOrEmpty(selectedCategory) ? "active" : "")"
-                            aria-pressed="@(string.IsNullOrEmpty(selectedCategory) ? "true" : "false")"
+                            class="filter-chip @(string.IsNullOrEmpty(_filters.Category) ? "active" : "")"
+                            aria-pressed="@(string.IsNullOrEmpty(_filters.Category) ? "true" : "false")"
                             @onclick="@(() => SelectCategory(string.Empty))">
                         Wszystkie
                     </button>
@@ -371,10 +394,10 @@ else
                     @foreach (var cat in visibleDesktopChips)
                     {
                         <button type="button"
-                                class="filter-chip @(selectedCategory == cat.Name ? "active" : "")"
-                                aria-pressed="@(selectedCategory == cat.Name ? "true" : "false")"
-                                @onclick="@(() => SelectCategory(cat.Name))">
-                            @cat.Name
+                                class="filter-chip @(_filters.Category == cat ? "active" : "")"
+                                aria-pressed="@(_filters.Category == cat ? "true" : "false")"
+                                @onclick="@(() => SelectCategory(cat))">
+                            @cat
                         </button>
                     }
                     @if (allDesktopChips.Count > MaxCollapsedDesktopCategories)
@@ -388,23 +411,23 @@ else
                     }
                 </div>
             </MudItem>
-            
+
             <!-- Additional filters row -->
             <MudItem xs="12" md="3">
                 <MudSelect T="Guid?" Label="Wypożyczalnia"
-                           Value="selectedTenantId"
+                           Value="_filters.TenantId"
                            ValueChanged="OnTenantChangedAsync"
                            Variant="Variant.Outlined"
                            Clearable="true">
-                    @foreach (var t in filteredTenants)
+                    @foreach (var t in tenants)
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name</MudSelectItem>
                     }
                 </MudSelect>
             </MudItem>
-            
+
             <MudItem xs="12" md="3">
-                <MudSelect T="string" Label="Sortuj" @bind-Value="SelectedSort" Variant="Variant.Outlined">
+                <MudSelect T="string" Label="Sortuj" Value="@_filters.Sort" ValueChanged="SortChanged" Variant="Variant.Outlined">
                     <MudSelectItem Value="@("featured")">Polecane</MudSelectItem>
                     @if (userLat.HasValue && userLon.HasValue)
                     {
@@ -415,33 +438,20 @@ else
                     <MudSelectItem Value="@("name")">Nazwa A-Z</MudSelectItem>
                 </MudSelect>
             </MudItem>
-            
+
             <MudItem xs="6" md="2">
-                <MudNumericField T="decimal"
-                                 Label="Cena od"
-                                 Variant="Variant.Outlined"
-                                 Value="selectedMinPrice"
-                                 ValueChanged="OnMinPriceChanged"
-                                 Adornment="Adornment.End"
-                                 AdornmentText="zł"
-                                 Min="@minPrice"
-                                 Max="@selectedMaxPrice" />
+                <MudNumericField T="decimal?" Label="Za dzień od" Value="_filters.MinPrice" ValueChanged="OnMinPriceChanged"
+                                 Variant="Variant.Outlined" Adornment="Adornment.End" AdornmentText="zł"
+                                 Min="@(0m)" Max="_filters.MaxPrice" Clearable="true" />
             </MudItem>
-            
             <MudItem xs="6" md="2">
-                <MudNumericField T="decimal"
-                                 Label="Cena do"
-                                 Variant="Variant.Outlined"
-                                 Value="selectedMaxPrice"
-                                 ValueChanged="OnMaxPriceChanged"
-                                 Adornment="Adornment.End"
-                                 AdornmentText="zł"
-                                 Min="@selectedMinPrice"
-                                 Max="@maxPrice" />
+                <MudNumericField T="decimal?" Label="Za dzień do" Value="_filters.MaxPrice" ValueChanged="OnMaxPriceChanged"
+                                 Variant="Variant.Outlined" Adornment="Adornment.End" AdornmentText="zł"
+                                 Min="@(_filters.MinPrice ?? 0m)" Clearable="true" />
             </MudItem>
-            
+
             <MudItem xs="12" md="2" Class="d-flex align-center">
-                <MudSwitch @bind-Value="ShowOnlyAvailable" Color="Color.Success" Label="Tylko dostępne" />
+                <MudSwitch T="bool" Value="@(_filters.Available == true)" ValueChanged="AvailabilityChanged" Color="Color.Success" Label="Tylko dostępne" />
             </MudItem>
         </MudGrid>
 
@@ -449,37 +459,45 @@ else
         {
             <div class="products-active-filters" role="status" aria-label="Aktywne filtry katalogu">
                 <span class="products-active-filters-label">Aktywne filtry:</span>
-                @if (!string.IsNullOrWhiteSpace(searchText))
+                @if (!string.IsNullOrWhiteSpace(_filters.Search))
                 {
                     <span class="products-active-pill">
-                        Szukaj: <strong>@searchText</strong>
+                        Szukaj: <strong>@_filters.Search</strong>
                     </span>
                 }
-                @if (!string.IsNullOrWhiteSpace(selectedCategory))
+                @if (!string.IsNullOrWhiteSpace(_filters.Category))
                 {
                     <span class="products-active-pill">
-                        Kategoria: <strong>@selectedCategory</strong>
+                        Kategoria: <strong>@_filters.Category</strong>
                     </span>
                 }
-                @if (!string.IsNullOrWhiteSpace(selectedVoivodeship))
+                @if (!string.IsNullOrWhiteSpace(_filters.Voivodeship))
                 {
                     <span class="products-active-pill">
-                        Województwo: <strong>@selectedVoivodeship</strong>
+                        Województwo: <strong>@_filters.Voivodeship</strong>
                     </span>
                 }
-                @if (!string.IsNullOrWhiteSpace(selectedCity))
+                @if (!string.IsNullOrWhiteSpace(_filters.City))
                 {
                     <span class="products-active-pill">
-                        Miasto: <strong>@selectedCity</strong>
+                        Miasto: <strong>@_filters.City</strong>
                     </span>
                 }
-                @if (selectedTenantId.HasValue)
+                @if (_filters.TenantId.HasValue)
                 {
                     <span class="products-active-pill">
                         Wypożyczalnia: <strong>@SelectedTenantDisplayName</strong>
                     </span>
                 }
-                @if (showOnlyAvailable)
+                @if (_filters.MinPrice.HasValue)
+                {
+                    <span class="products-active-pill">Od @_filters.MinPrice.Value.PlnCompact() za dzień</span>
+                }
+                @if (_filters.MaxPrice.HasValue)
+                {
+                    <span class="products-active-pill">Do @_filters.MaxPrice.Value.PlnCompact() za dzień</span>
+                }
+                @if (_filters.Available == true)
                 {
                     <span class="products-active-pill">Tylko dostępne</span>
                 }
@@ -489,6 +507,11 @@ else
             </div>
         }
     </div>
+
+    @if (_cartNotice is not null)
+    {
+        <div class="catalog-cart-notice" role="alert">@_cartNotice <a href="cart">Przejdź do koszyka</a></div>
+    }
 
     <!-- =============================================
          PRODUCTS GRID
@@ -515,7 +538,7 @@ else
             <div class="products-empty-icon"><Icon Name="warning" Size="44" /></div>
             <h3 class="products-empty-title">Nie udało się pobrać katalogu</h3>
             <p class="products-empty-text">@_loadError</p>
-            <button class="products-reset-btn" @onclick="LoadInitialData">
+            <button class="products-reset-btn" @onclick="LoadProductsAsync">
                 Spróbuj ponownie
             </button>
         </div>
@@ -537,7 +560,7 @@ else
             @foreach (var product in filteredProducts)
             {
                 var imageUrl = product.GetImageUrl(400);
-                
+
                 <article class="product-card">
                     <!-- Image section -->
                     <div class="product-card-image">
@@ -556,18 +579,18 @@ else
                                 <span>Zdjęcie wkrótce</span>
                             </div>
                         }
-                        
+
                         <!-- Badges -->
                         <div class="product-card-badges">
                             @if (product.IsAvailable && product.AvailableQuantity > 0)
                             {
-                                <span class="product-badge product-badge-available">Dostępny</span>
+                                <span class="product-badge product-badge-available">@(_filters.Period is null ? "W ofercie" : "Dostępny")</span>
                             }
                             else
                             {
                                 <span class="product-badge product-badge-unavailable">Niedostępny</span>
                             }
-                            
+
                             @if (!string.IsNullOrEmpty(product.Category))
                             {
                                 <span class="product-badge product-badge-category">
@@ -575,11 +598,11 @@ else
                                 </span>
                             }
                         </div>
-                        
+
                         <!-- Quick actions overlay -->
                         <div class="product-card-actions-overlay">
                             <button class="product-quick-btn product-quick-btn-primary"
-                                    disabled="@(product.AvailableQuantity <= 0 || !product.IsAvailable)"
+                                    disabled="@CannotAdd(product)"
                                     @onclick="@(async () => await AddToCart(product))">
                                 Do koszyka
                             </button>
@@ -590,37 +613,41 @@ else
                             </button>
                         </div>
                     </div>
-                    
+
                     <!-- Content section -->
                     <div class="product-card-content">
                         <h2 class="product-card-title">
-                            <a href="@($"products/{product.Id}")" class="product-card-title-link">@product.Name</a>
+                            <a href="@_filters.ToCatalogPath(product.Id)" class="product-card-title-link">@product.Name</a>
                         </h2>
 
                         <div class="product-card-tenant">
                             <span class="product-card-tenant-name">@TenantDisplayName(product)</span>
                             <span class="product-card-tenant-city">Odbiór: @product.GetPickupDisplayText()</span>
                         </div>
-                        
+
                         <div class="product-card-price">
-                            <span class="product-price-amount">@product.DailyPrice.PlnInt()</span>
-                            <span class="product-price-period">/ dzień</span>
-                            @if (product.HourlyPrice.HasValue && product.HourlyPrice.Value > 0)
+                            <span class="product-price-amount">@((product.PeriodPrice ?? product.DailyPrice).PlnCompact())</span>
+                            <span class="product-price-period">@(product.PeriodPrice.HasValue ? "za termin" : "/ dzień")</span>
+                            @if (_filters.Period is null && product.HourlyPrice is > 0)
                             {
                                 <div class="product-price-hourly">
-                                    <span class="product-price-amount-small">@product.HourlyPrice.Value.PlnInt()</span>
+                                    <span class="product-price-amount-small">@product.HourlyPrice.Value.PlnCompact()</span>
                                     <span class="product-price-period-small">/ godz.</span>
                                 </div>
                             }
                         </div>
-                        
                         <div class="product-card-meta">
-                            <div class="product-meta-item">
-                                <span>@product.AvailableQuantity szt.</span>
-                            </div>
+                            @if (_filters.Period is null)
+                            {
+                                <span>@product.AvailableQuantity szt. w magazynie</span>
+                            }
+                            else
+                            {
+                                <span class="catalog-stock-note">@(product.AvailabilityMessage ?? $"Wolne sztuki: {product.AvailableQuantity}")</span>
+                            }
                         </div>
                     </div>
-                    
+
                     <!-- Footer with button -->
                     <div class="product-card-footer">
                         <button class="product-details-link-btn"
@@ -629,7 +656,7 @@ else
                             Szczegóły
                         </button>
                         <button class="product-add-btn"
-                                disabled="@(product.AvailableQuantity <= 0 || !product.IsAvailable)"
+                                disabled="@CannotAdd(product)"
                                 @onclick="@(async () => await AddToCart(product))">
                             <Icon Name="cart-plus" Size="18" /> Dodaj do koszyka
                         </button>
@@ -642,7 +669,7 @@ else
         {
             <div class="products-pagination">
                 <MudPagination Count="totalPages"
-                               @bind-Selected="CurrentPage"
+                               Selected="_filters.Page" SelectedChanged="PageChanged"
                                Color="Color.Primary"
                                ShowFirstButton="true"
                                ShowLastButton="true"
@@ -653,679 +680,3 @@ else
     }
 </MudContainer>
 } @* End of Desktop UI *@
-
-@code {
-    // Mobile detection
-    private bool _isMobile = false;
-    private bool _showMobileFilters = false;
-    private DotNetObjectReference<Products>? _dotNetRef;
-    
-    private void ToggleMobileFilters() => _showMobileFilters = !_showMobileFilters;
-
-    private void OpenMobileTenantFilter() => _showMobileFilters = true;
-    
-    private bool HasActiveFilters() => 
-        !string.IsNullOrEmpty(searchText) || 
-        !string.IsNullOrEmpty(selectedCategory) || 
-        !string.IsNullOrEmpty(selectedVoivodeship) || 
-        !string.IsNullOrEmpty(selectedCity) ||
-        selectedTenantId.HasValue ||
-        showOnlyAvailable;
-    private List<ProductDto> filteredProducts = new();
-    private List<string> categories = new();
-    private bool isLoading = true;
-    private string? _loadError;
-
-    private string searchText = string.Empty;
-    private string selectedCategory = string.Empty;
-    private int currentPage = 1;
-    private int totalPages = 1;
-    private const int PageSize = 12;
-
-    private bool showOnlyAvailable;
-    private string selectedSort = "featured";
-    private decimal minPrice;
-    private decimal maxPrice;
-    private decimal selectedMinPrice;
-    private decimal selectedMaxPrice;
-    
-    // Location filters
-    private List<string> voivodeships = new();
-    private List<string> cities = new();
-    private List<string> filteredCities = new();
-    private List<ProductCatalogLocationFacetDto> marketplaceLocations = new();
-    private string? selectedVoivodeship;
-    private string? selectedCity;
-    
-    // Tenant (wypożyczalnia) filter
-    private List<TenantOption> tenants = new();
-    private List<TenantOption> filteredTenants = new();
-    private Guid? selectedTenantId;
-
-    private string SelectedTenantDisplayName => selectedTenantId.HasValue
-        ? tenants.FirstOrDefault(tenant => tenant.Id == selectedTenantId.Value)?.Name
-            ?? "Wybrana wypożyczalnia"
-        : "Wszystkie wypożyczalnie";
-    
-    // User location (from localStorage - set on map page)
-    private double? userLat;
-    private double? userLon;
-    
-    // Stats (loaded once at init)
-    private int totalProductCount;
-
-    private static string ProductNoun(int count)
-    {
-        var absolute = Math.Abs(count);
-        var lastTwoDigits = absolute % 100;
-        return absolute == 1
-            ? "produkt"
-            : lastTwoDigits is >= 12 and <= 14
-                ? "produktów"
-                : absolute % 10 is >= 2 and <= 4
-                    ? "produkty"
-                    : "produktów";
-    }
-
-    private static string AvailabilityAdjective(int count)
-    {
-        var absolute = Math.Abs(count);
-        var lastTwoDigits = absolute % 100;
-        return absolute == 1
-            ? "dostępny"
-            : lastTwoDigits is >= 12 and <= 14
-                ? "dostępnych"
-                : absolute % 10 is >= 2 and <= 4
-                    ? "dostępne"
-                    : "dostępnych";
-    }
-
-    private int availableProductCount;
-    private decimal avgPrice;
-    private decimal resultMinPrice;
-
-    [SupplyParameterFromQuery(Name = "search")]
-    private string? SearchQuery { get; set; }
-
-    [SupplyParameterFromQuery(Name = "category")]
-    private string? CategoryQuery { get; set; }
-
-    [SupplyParameterFromQuery(Name = "tenantId")]
-    private string? TenantIdQuery { get; set; }
-
-    private bool _queryParametersApplied;
-    private bool _initialDataLoaded;
-    private string? _lastSearchQuery;
-    private string? _lastCategoryQuery;
-    private string? _lastTenantIdQuery;
-
-    private const int MaxCollapsedDesktopCategories = 10;
-    private bool _showAllCategories;
-
-    private record CategoryChip(string Name, string Icon);
-    private sealed record TenantOption(Guid Id, string Name);
-
-    private List<CategoryChip> GetCategoryChips()
-    {
-        return categories.Select(c => new CategoryChip(c, GetCategoryIcon(c))).ToList();
-    }
-
-    private List<CategoryChip> GetVisibleDesktopCategoryChips(List<CategoryChip> allChips)
-    {
-        if (_showAllCategories || allChips.Count <= MaxCollapsedDesktopCategories)
-            return allChips;
-
-        var visible = allChips.Take(MaxCollapsedDesktopCategories).ToList();
-        if (!string.IsNullOrEmpty(selectedCategory) &&
-            visible.All(c => !string.Equals(c.Name, selectedCategory, StringComparison.Ordinal)))
-        {
-            var activeChip = allChips.FirstOrDefault(c => string.Equals(c.Name, selectedCategory, StringComparison.Ordinal));
-            if (activeChip is not null)
-                visible.Add(activeChip);
-        }
-
-        return visible;
-    }
-
-    private string GetCategoryIcon(string? category) => category?.ToLower() switch
-    {
-        "narty" or "ski" => "",
-        "snowboard" => "",
-        "rowery" or "bike" or "rower" => "",
-        "sporty wodne" or "water" or "sup" or "kajak" => "",
-        "buty" or "buty narciarskie" => "",
-        "kaski" or "kask" => "",
-        "akcesoria" => "",
-        _ => ""
-    };
-
-    private void SelectCategory(string category)
-    {
-        selectedCategory = category;
-        currentPage = 1;
-        _ = LoadProductsAsync();
-    }
-
-    private string SelectedSort
-    {
-        get => selectedSort;
-        set
-        {
-            var newValue = value ?? "featured";
-            if (selectedSort != newValue)
-            {
-                selectedSort = newValue;
-                currentPage = 1;
-                _ = LoadProductsAsync();
-            }
-        }
-    }
-
-    private bool ShowOnlyAvailable
-    {
-        get => showOnlyAvailable;
-        set
-        {
-            if (showOnlyAvailable != value)
-            {
-                showOnlyAvailable = value;
-                currentPage = 1;
-                _ = LoadProductsAsync();
-            }
-        }
-    }
-
-    private int CurrentPage
-    {
-        get => currentPage;
-        set
-        {
-            var clamped = Math.Clamp(value, 1, Math.Max(1, totalPages));
-            if (currentPage != clamped)
-            {
-                currentPage = clamped;
-                _ = LoadProductsAsync();
-            }
-        }
-    }
-
-    [PersistentState(AllowUpdates = false)]
-    public ProductCatalogInitialSnapshot? InitialState { get; set; }
-
-    protected override async Task OnInitializedAsync()
-    {
-        ApplyQueryParameters();
-        await LoadInitialDataAsync(allowPersistedState: true);
-        _initialDataLoaded = true;
-    }
-
-    protected override async Task OnParametersSetAsync()
-    {
-        // Router zachowuje instancję komponentu przy zmianie samego query stringa.
-        // Ponownie pobierz dane tylko wtedy, gdy faktycznie zmienił się filtr z URL.
-        if (_initialDataLoaded && ApplyQueryParameters())
-        {
-            await LoadInitialDataAsync(allowPersistedState: false);
-        }
-    }
-
-    private bool ApplyQueryParameters()
-    {
-        var nextSearch = NormalizeQueryValue(SearchQuery);
-        var nextCategory = NormalizeQueryValue(CategoryQuery);
-        var nextTenantId = NormalizeTenantId(TenantIdQuery);
-
-        if (_queryParametersApplied &&
-            string.Equals(_lastSearchQuery, nextSearch, StringComparison.Ordinal) &&
-            string.Equals(_lastCategoryQuery, nextCategory, StringComparison.Ordinal) &&
-            string.Equals(_lastTenantIdQuery, nextTenantId, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        _lastSearchQuery = nextSearch;
-        _lastCategoryQuery = nextCategory;
-        _lastTenantIdQuery = nextTenantId;
-        _queryParametersApplied = true;
-
-        searchText = nextSearch ?? string.Empty;
-        selectedCategory = nextCategory ?? string.Empty;
-        selectedTenantId = Guid.TryParse(nextTenantId, out var tenantId) ? tenantId : null;
-        currentPage = 1;
-
-        return true;
-    }
-
-    private static string? NormalizeQueryValue(string? value)
-        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static string? NormalizeTenantId(string? value)
-        => Guid.TryParse(value?.Trim(), out var tenantId) && tenantId != Guid.Empty
-            ? tenantId.ToString("D")
-            : null;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            // Setup mobile detection
-            _dotNetRef = DotNetObjectReference.Create(this);
-            try
-            {
-                await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
-            }
-            catch
-            {
-            }
-            
-            await LoadUserLocationFromStorage();
-        }
-    }
-    
-    [JSInvokable]
-    public void OnScreenResize(bool isMobile)
-    {
-        if (_isMobile != isMobile)
-        {
-            _isMobile = isMobile;
-            InvokeAsync(StateHasChanged);
-        }
-    }
-    
-    public async ValueTask DisposeAsync()
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("removeMobileDetection");
-        }
-        catch { }
-        _dotNetRef?.Dispose();
-    }
-
-    private async Task LoadUserLocationFromStorage()
-    {
-        try
-        {
-            var location = await JS.InvokeAsync<UserLocationData?>("leafletMap.getUserLocation");
-            if (location != null && location.Lat != 0 && location.Lon != 0)
-            {
-                userLat = location.Lat;
-                userLon = location.Lon;
-                
-                // If user has location, default to distance sorting
-                if (selectedSort == "featured")
-                {
-                    selectedSort = "distance";
-                }
-                
-                await LoadProductsAsync();
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error loading user location: {ex.Message}");
-        }
-    }
-
-    private class UserLocationData
-    {
-        public double Lat { get; set; }
-        public double Lon { get; set; }
-    }
-
-    private Task LoadInitialData() => LoadInitialDataAsync(allowPersistedState: false);
-
-    private async Task LoadInitialDataAsync(bool allowPersistedState)
-    {
-        isLoading = true;
-        _loadError = null;
-
-        if (allowPersistedState &&
-            InitialState is { } snapshot &&
-            MatchesInitialState(snapshot))
-        {
-            InitialState = null;
-            ApplyFacets(snapshot.Facets);
-            ApplyPagedResponse(snapshot.FirstPage);
-            isLoading = false;
-            return;
-        }
-
-        try
-        {
-            var initialFilter = new ProductFilterRequest
-            {
-                Page = currentPage,
-                PageSize = PageSize,
-                Search = string.IsNullOrWhiteSpace(searchText) ? null : searchText,
-                Category = string.IsNullOrWhiteSpace(selectedCategory) ? null : selectedCategory,
-                City = string.IsNullOrWhiteSpace(selectedCity) ? null : selectedCity,
-                Voivodeship = string.IsNullOrWhiteSpace(selectedVoivodeship) ? null : selectedVoivodeship,
-                TenantId = selectedTenantId,
-                Available = showOnlyAvailable ? true : null,
-                Sort = selectedSort,
-                UserLat = userLat,
-                UserLon = userLon
-            };
-
-            var facetsTask = ApiService.GetProductCatalogFacetsAsync();
-            var pagedTask = ApiService.GetProductsPagedAsync(initialFilter);
-            await Task.WhenAll(facetsTask, pagedTask);
-
-            var facets = facetsTask.Result;
-            var response = pagedTask.Result;
-
-            ApplyFacets(facets);
-            ApplyPagedResponse(response);
-
-            if (allowPersistedState)
-            {
-                InitialState = new ProductCatalogInitialSnapshot
-                {
-                    SearchQuery = _lastSearchQuery,
-                    CategoryQuery = _lastCategoryQuery,
-                    TenantIdQuery = _lastTenantIdQuery,
-                    Facets = facets,
-                    FirstPage = response
-                };
-            }
-        }
-        catch (Exception ex)
-        {
-            _loadError = "Sprawdź połączenie i ponów próbę.";
-            Snackbar.Add("Nie udało się załadować produktów.", Severity.Error);
-            Console.Error.WriteLine($"Nie udało się załadować katalogu: {ex.Message}");
-        }
-        finally
-        {
-            isLoading = false;
-        }
-    }
-
-    private bool MatchesInitialState(ProductCatalogInitialSnapshot snapshot) =>
-        string.Equals(snapshot.SearchQuery, _lastSearchQuery, StringComparison.Ordinal) &&
-        string.Equals(snapshot.CategoryQuery, _lastCategoryQuery, StringComparison.Ordinal) &&
-        string.Equals(snapshot.TenantIdQuery, _lastTenantIdQuery, StringComparison.Ordinal);
-
-    private void ApplyFacets(ProductCatalogFacetsDto facets)
-    {
-        marketplaceLocations = facets.Locations;
-        categories = facets.Categories;
-
-        voivodeships = facets.Locations
-            .Where(location => !string.IsNullOrWhiteSpace(location.Voivodeship))
-            .Select(location => location.Voivodeship!)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(v => v)
-            .ToList();
-
-        cities = facets.Locations
-            .Where(location => !string.IsNullOrWhiteSpace(location.City))
-            .Select(location => location.City!)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(c => c)
-            .ToList();
-
-        UpdateFilteredCities();
-
-        tenants = facets.Tenants
-            .Where(tenant => tenant.TenantId != Guid.Empty && !string.IsNullOrWhiteSpace(tenant.Name))
-            .Select(tenant => new TenantOption(tenant.TenantId, tenant.Name))
-            .OrderBy(t => t.Name)
-            .ToList();
-
-        filteredTenants = tenants;
-
-        minPrice = facets.MinimumPrice;
-        maxPrice = facets.MaximumPrice;
-        selectedMinPrice = minPrice;
-        selectedMaxPrice = maxPrice;
-        resultMinPrice = minPrice;
-        totalProductCount = facets.TotalCount;
-        availableProductCount = facets.AvailableCount;
-        avgPrice = facets.AveragePrice;
-    }
-
-    private void ApplyPagedResponse(ProductsPagedResponse response)
-    {
-        filteredProducts = response.Items;
-        totalProductCount = response.TotalCount;
-        availableProductCount = response.AvailableCount;
-        avgPrice = response.AveragePrice;
-        resultMinPrice = response.MinimumPrice;
-        totalPages = response.TotalPages > 0 ? response.TotalPages : 1;
-        currentPage = Math.Clamp(response.Page, 1, totalPages);
-    }
-
-    public sealed class ProductCatalogInitialSnapshot
-    {
-        public string? SearchQuery { get; set; }
-        public string? CategoryQuery { get; set; }
-        public string? TenantIdQuery { get; set; }
-        public ProductCatalogFacetsDto Facets { get; set; } = new();
-        public ProductsPagedResponse FirstPage { get; set; } = new();
-    }
-
-    private async Task LoadProductsAsync()
-    {
-        isLoading = true;
-        _loadError = null;
-        try
-        {
-            var filter = new ProductFilterRequest
-            {
-                Page = currentPage,
-                PageSize = PageSize,
-                Search = string.IsNullOrWhiteSpace(searchText) ? null : searchText,
-                Category = string.IsNullOrWhiteSpace(selectedCategory) ? null : selectedCategory,
-                City = string.IsNullOrWhiteSpace(selectedCity) ? null : selectedCity,
-                Voivodeship = string.IsNullOrWhiteSpace(selectedVoivodeship) ? null : selectedVoivodeship,
-                TenantId = selectedTenantId,
-                MinPrice = selectedMinPrice > minPrice ? selectedMinPrice : null,
-                MaxPrice = selectedMaxPrice < maxPrice ? selectedMaxPrice : null,
-                Available = showOnlyAvailable ? true : null,
-                Sort = selectedSort,
-                UserLat = userLat,
-                UserLon = userLon
-            };
-
-            var response = await ApiService.GetProductsPagedAsync(filter);
-            ApplyPagedResponse(response);
-        }
-        catch (Exception ex)
-        {
-            _loadError = "Sprawdź połączenie i ponów próbę.";
-            Snackbar.Add("Nie udało się odświeżyć katalogu.", Severity.Error);
-            Console.Error.WriteLine($"Nie udało się odświeżyć katalogu: {ex.Message}");
-        }
-        finally
-        {
-            isLoading = false;
-            StateHasChanged();
-        }
-    }
-
-    private void SearchProducts()
-    {
-        currentPage = 1;
-        _ = LoadProductsAsync();
-    }
-
-    private async Task ClearFilters()
-    {
-        searchText = string.Empty;
-        selectedCategory = string.Empty;
-        selectedVoivodeship = null;
-        selectedCity = null;
-        selectedTenantId = null;
-        filteredCities = cities;
-        filteredTenants = tenants;
-        selectedSort = "featured";
-        showOnlyAvailable = false;
-        currentPage = 1;
-        selectedMinPrice = minPrice;
-        selectedMaxPrice = maxPrice;
-        await TenantService.ClearSelectedTenantAsync();
-        await LoadProductsAsync();
-    }
-
-    private string? SelectedVoivodeship
-    {
-        get => selectedVoivodeship;
-        set
-        {
-            if (selectedVoivodeship != value)
-            {
-                selectedVoivodeship = value;
-                UpdateFilteredCities();
-                // Clear city if voivodeship changed
-                if (!string.IsNullOrWhiteSpace(selectedCity))
-                {
-                    selectedCity = null;
-                }
-                currentPage = 1;
-                _ = LoadProductsAsync();
-            }
-        }
-    }
-
-    private string? SelectedCity
-    {
-        get => selectedCity;
-        set
-        {
-            if (selectedCity != value)
-            {
-                selectedCity = value;
-                currentPage = 1;
-                _ = LoadProductsAsync();
-            }
-        }
-    }
-
-    private void UpdateFilteredCities()
-    {
-        filteredCities = string.IsNullOrWhiteSpace(selectedVoivodeship)
-            ? cities
-            : marketplaceLocations
-                .Where(location =>
-                    !string.IsNullOrWhiteSpace(location.City) &&
-                    string.Equals(location.Voivodeship, selectedVoivodeship, StringComparison.OrdinalIgnoreCase))
-                .Select(location => location.City!)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(city => city, StringComparer.CurrentCultureIgnoreCase)
-                .ToList();
-    }
-
-    private async Task OnTenantChangedAsync(Guid? tenantId)
-    {
-        if (selectedTenantId == tenantId)
-        {
-            return;
-        }
-
-        selectedTenantId = tenantId;
-        currentPage = 1;
-
-        var selectedTenant = tenantId.HasValue
-            ? tenants.FirstOrDefault(option => option.Id == tenantId.Value)
-            : null;
-
-        if (selectedTenant is null)
-        {
-            await TenantService.ClearSelectedTenantAsync();
-        }
-        else
-        {
-            await TenantService.SetSelectedTenantAsync(
-                selectedTenant.Id.ToString("D"), selectedTenant.Name);
-        }
-
-        await LoadProductsAsync();
-    }
-
-    private void OnMinPriceChanged(decimal value)
-    {
-        selectedMinPrice = Math.Clamp(value, minPrice, maxPrice);
-        currentPage = 1;
-        _ = LoadProductsAsync();
-    }
-
-    private void OnMaxPriceChanged(decimal value)
-    {
-        selectedMaxPrice = Math.Clamp(value, minPrice, maxPrice);
-        currentPage = 1;
-        _ = LoadProductsAsync();
-    }
-
-    private async Task OnSearchKeyDown(KeyboardEventArgs args)
-    {
-        if (args.Key == "Enter")
-        {
-            SearchProducts();
-            await Task.CompletedTask;
-        }
-    }
-
-    private async Task AddToCart(ProductDto product)
-    {
-        var todayInPoland = PolishRentalTime.TodayLocal;
-        var startDate = todayInPoland.AddDays(1).AddHours(9);
-        var endDate = todayInPoland.AddDays(2).AddHours(17);
-        try
-        {
-            await CartService.AddToCartAsync(product, 1, startDate, endDate);
-            var holdSecured = await CartService.EnsureHoldsAsync();
-            var addedItem = CartService.GetCart().Items.FirstOrDefault(item => item.ProductId == product.Id);
-
-            if (!holdSecured || addedItem?.HoldId is null)
-            {
-                Snackbar.Add(
-                    CartService.LastHoldError
-                    ?? $"Nie udało się zarezerwować produktu {product.Name}. Produkt pozostał w koszyku bez aktywnej rezerwacji — zmień termin lub spróbuj ponownie.",
-                    Severity.Error);
-                return;
-            }
-
-            Snackbar.Add(
-                $"{product.Name} dodany do koszyka w {TenantDisplayName(product)} na termin " +
-                $"{startDate:dd.MM, HH:mm}–{endDate:dd.MM, HH:mm}. Termin możesz zmienić w koszyku.",
-                Severity.Success);
-        }
-        catch (Exception)
-        {
-            Snackbar.Add(
-                $"Nie udało się dodać produktu {product.Name} do koszyka. Spróbuj ponownie.",
-                Severity.Error);
-        }
-    }
-
-    private static string TenantDisplayName(ProductDto product) =>
-        string.IsNullOrWhiteSpace(product.TenantName) ? "Wypożyczalnia" : product.TenantName;
-
-    private Task AddToCartFromDialog(ProductDto product) => AddToCart(product);
-
-    private async Task ViewProduct(ProductDto product)
-    {
-        var parameters = new DialogParameters
-        {
-            ["Product"] = product,
-            ["AddToCart"] = EventCallback.Factory.Create<ProductDto>(this, AddToCartFromDialog)
-        };
-
-        var options = new DialogOptions
-        {
-            CloseButton = true,
-            MaxWidth = MaxWidth.Medium,
-            FullWidth = true
-        };
-
-        await DialogService.ShowAsync<ProductDetailsDialog>("Szczegóły produktu", parameters, options);
-    }
-
-    private void NavigateToProduct(Guid id)
-    {
-        Navigation.NavigateTo($"products/{id}");
-    }
-
-}

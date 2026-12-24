@@ -1,0 +1,130 @@
+<section class="period-picker" aria-label="Termin wypożyczenia">
+    @if (Mobile)
+    {
+        <button type="button" class="period-toggle" @onclick="Toggle"
+                aria-expanded="@(_expanded ? "true" : "false")" aria-controls="period-form">
+            <MudIcon Icon="@Icons.Material.Outlined.CalendarMonth" Size="Size.Small" />
+            <span>@(Value is null ? "Wybierz termin" : $"{Value.PickupLocal:dd.MM HH:mm} – {Value.ReturnLocal:dd.MM HH:mm}")</span>
+            <MudIcon Icon="@(_expanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+        </button>
+    }
+
+    <form id="period-form" hidden="@(Mobile && !_expanded)" novalidate
+          @onsubmit="Apply" @onsubmit:preventDefault>
+        <div class="period-row">
+            <label>
+                <span>Odbiór</span>
+                <input type="datetime-local" @bind="_pickup" @bind:format="yyyy-MM-ddTHH:mm"
+                       min="@RentalPeriod.Format(PolishRentalTime.EarliestStartLocal())"
+                       aria-describedby="period-info" data-testid="catalog-pickup" />
+            </label>
+            <label>
+                <span>Zwrot</span>
+                <input type="datetime-local" @bind="_return" @bind:format="yyyy-MM-ddTHH:mm"
+                       min="@(_pickup is { } start ? RentalPeriod.Format(start) : null)"
+                       aria-describedby="period-info" data-testid="catalog-return" />
+            </label>
+            <button type="submit" class="period-submit" disabled="@Busy" data-testid="catalog-check">
+                <Icon Name="search" Size="18" />
+                Sprawdź termin
+            </button>
+        </div>
+        <div class="period-footer">
+            <button type="button" disabled="@Busy" @onclick="Tomorrow">Jutro</button>
+            <button type="button" disabled="@Busy" @onclick="Weekend">Weekend</button>
+            @if (Value is not null || _error is not null || _pickup.HasValue || _return.HasValue)
+            {
+                <button type="button" class="clear-period" @onclick="Clear" disabled="@Busy">Usuń termin</button>
+            }
+            <span id="period-info">
+                @if (Value is null)
+                {
+                    <span>Wybierz termin, aby poznać cenę i liczbę wolnych sztuk.</span>
+                }
+                else
+                {
+                    <span>Godziny w Polsce. Sprzęt rezerwujesz w koszyku.</span>
+                }
+            </span>
+        </div>
+    </form>
+
+    @if (_error is not null)
+    {
+        <div class="period-error" role="alert">@_error</div>
+    }
+    @if (Value is not null)
+    {
+        <div class="period-current" role="status" data-testid="catalog-current-period">
+            <span>Wyniki dla terminu <strong>@Value.PickupLocal.ToString("dd.MM.yyyy, HH:mm") – @Value.ReturnLocal.ToString("dd.MM.yyyy, HH:mm")</strong></span>
+            <span>@Value.Days @(Value.Days == 1 ? "dzień" : "dni")</span>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public bool Mobile { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public RentalPeriod? Value { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback<RentalPeriod?> ValueChanged { get; set; }
+
+    private DateTime? _pickup;
+    private DateTime? _return;
+    private RentalPeriod? _previous;
+    private string? _previousError;
+    private string? _error;
+    private bool _expanded;
+
+    protected override void OnParametersSet()
+    {
+        if (_previous == Value && _previousError == Error)
+            return;
+
+        _previous = Value;
+        _previousError = Error;
+        _pickup = Value?.PickupLocal;
+        _return = Value?.ReturnLocal;
+        _error = Error;
+        _expanded = Error is not null;
+    }
+
+    private void Toggle() => _expanded = !_expanded;
+
+    private Task Tomorrow() => Preset(PolishRentalTime.TodayLocal.AddDays(1), 0);
+
+    private Task Weekend()
+    {
+        var today = PolishRentalTime.TodayLocal;
+        var daysUntilSaturday = (7 + (int)DayOfWeek.Saturday - (int)today.DayOfWeek) % 7;
+        return Preset(today.AddDays(daysUntilSaturday == 0 ? 7 : daysUntilSaturday), 1);
+    }
+
+    private Task Preset(DateTime firstDay, int nights)
+    {
+        _pickup = firstDay.AddHours(9);
+        _return = firstDay.AddDays(nights).AddHours(17);
+        return Apply();
+    }
+
+    private Task Apply()
+    {
+        var result = RentalPeriod.ForBooking(_pickup, _return, DateTime.UtcNow);
+        if (result is RentalPeriodError error)
+        {
+            _error = error.Message;
+            return Task.CompletedTask;
+        }
+        _error = null;
+        _expanded = false;
+        return result is RentalPeriod period ? ValueChanged.InvokeAsync(period) : Task.CompletedTask;
+    }
+
+    private Task Clear()
+    {
+        _pickup = _return = null;
+        _error = null;
+        _expanded = false;
+        return ValueChanged.InvokeAsync(null);
+    }
+}
