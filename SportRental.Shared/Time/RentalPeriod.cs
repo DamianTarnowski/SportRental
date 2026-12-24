@@ -81,6 +81,9 @@ public sealed record RentalPeriod
 
     public static string Format(DateTime value) => value.ToString(InputFormat, CultureInfo.InvariantCulture);
 
+    public string ToQueryString() =>
+        $"pickup={Uri.EscapeDataString(Format(PickupLocal))}&returnAt={Uri.EscapeDataString(Format(ReturnLocal))}";
+
     public static DateTime? Parse(string? value) =>
         DateTime.TryParseExact(value, InputFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local)
             ? local

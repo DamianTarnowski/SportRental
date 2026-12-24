@@ -47,8 +47,12 @@ namespace SportRental.Admin.Api
                 bool? available,
                 string? sort,
                 double? userLat,
-                double? userLon) =>
-                GetProductsResultAsync(request, dbFactory, page, pageSize, search, category, city, voivodeship, tenant, tenantId, minPrice, maxPrice, available, sort, userLat, userLon));
+                double? userLon,
+                string? pickup,
+                string? returnAt,
+                CancellationToken ct) =>
+                GetProductsResultAsync(request, dbFactory, page, pageSize, search, category, city, voivodeship,
+                    tenant, tenantId, minPrice, maxPrice, available, sort, userLat, userLon, pickup, returnAt, ct));
 
             api.MapGet("/products/facets", [AllowAnonymous] (
                 IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -59,8 +63,10 @@ namespace SportRental.Admin.Api
                 HttpRequest request,
                 IDbContextFactory<ApplicationDbContext> dbFactory,
                 Guid id,
+                string? pickup,
+                string? returnAt,
                 CancellationToken ct) =>
-                GetProductByIdResultAsync(request, dbFactory, id, ct));
+                GetProductByIdResultAsync(request, dbFactory, id, ct, pickup, returnAt));
 
             api.MapGet("/tenants", [AllowAnonymous] (
                 IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -97,10 +103,18 @@ namespace SportRental.Admin.Api
             bool? available,
             string? sort,
             double? userLat,
-            double? userLon)
+            double? userLon,
+            string? pickup = null,
+            string? returnAt = null,
+            CancellationToken ct = default)
         {
             {
-                await using var db = await dbFactory.CreateDbContextAsync();
+                var window = ReadCatalogPeriod(pickup, returnAt);
+                if (window is RentalPeriodError invalid)
+                    return Results.BadRequest(new { error = invalid.Message });
+
+                await using var db = await dbFactory.CreateDbContextAsync(ct);
+                db.EnableSystemCrossTenantAccess();
                 var catalogTenantId = ResolvePublicCatalogTenantId(request, tenantId);
                 
                 // Publiczny katalog jest marketplace'em i nie może dziedziczyć tenant scope
@@ -201,68 +215,81 @@ namespace SportRental.Admin.Api
                     query = query.Where(p => p.DailyPrice <= maxPrice.Value);
                 }
 
-                if (available == true)
+                var preview = window is RentalPeriod period
+                    ? await CatalogAvailability.LoadAsync(db, query.Select(p => p.Id), period, ct)
+                    : null;
+                Guid[] closed = preview?.ClosedTenants ?? [];
+                Guid[] full = preview?.FullyBookedProducts ?? [];
+                var results = query.Select(p => new
                 {
-                    query = query.Where(p => p.IsAvailable);
-                }
+                    Product = p,
+                    IsAvailable = p.IsAvailable && !closed.Contains(p.TenantId) && !full.Contains(p.Id)
+                });
+                if (available == true)
+                    results = results.Where(row => row.IsAvailable);
 
-                // Get total count before pagination
-                var summary = await query
+                var summary = await results
                     .GroupBy(_ => 1)
                     .Select(g => new
                     {
                         TotalCount = g.Count(),
-                        AvailableCount = g.Count(product => product.IsAvailable),
-                        AveragePrice = g.Average(product => (decimal?)product.DailyPrice) ?? 0m,
-                        MinimumPrice = g.Min(product => (decimal?)product.DailyPrice) ?? 0m
+                        AvailableCount = g.Count(row => row.IsAvailable),
+                        AveragePrice = g.Average(row => (decimal?)row.Product.DailyPrice) ?? 0m,
+                        MinimumPrice = g.Min(row => (decimal?)row.Product.DailyPrice) ?? 0m
                     })
-                    .SingleOrDefaultAsync();
+                    .SingleOrDefaultAsync(ct);
                 var totalCount = summary?.TotalCount ?? 0;
                 var availableCount = summary?.AvailableCount ?? 0;
                 var averagePrice = summary?.AveragePrice ?? 0m;
                 var minimumPrice = summary?.MinimumPrice ?? 0m;
 
-                // Apply sorting
-                IOrderedQueryable<dynamic>? orderedQuery = sort?.ToLower() switch
+                var ordered = sort?.ToLowerInvariant() switch
                 {
-                    "price-asc" => query.OrderBy(p => p.DailyPrice),
-                    "price-desc" => query.OrderByDescending(p => p.DailyPrice),
-                    "name" => query.OrderBy(p => p.Name),
-                    "distance" when userLat.HasValue && userLon.HasValue => 
-                        query.OrderBy(p => p.Lat.HasValue && p.Lon.HasValue 
-                            ? Math.Sqrt(Math.Pow((p.Lat.Value - userLat.Value) * 111.32, 2) + 
-                                       Math.Pow((p.Lon.Value - userLon.Value) * 111.32 * Math.Cos(userLat.Value * Math.PI / 180), 2))
+                    "price-asc" => results.OrderBy(row => row.Product.DailyPrice),
+                    "price-desc" => results.OrderByDescending(row => row.Product.DailyPrice),
+                    "name" => results.OrderBy(row => row.Product.Name),
+                    "distance" when userLat.HasValue && userLon.HasValue =>
+                        results.OrderBy(row => row.Product.Lat.HasValue && row.Product.Lon.HasValue
+                            ? Math.Sqrt(Math.Pow((row.Product.Lat.Value - userLat.Value) * 111.32, 2) +
+                                        Math.Pow((row.Product.Lon.Value - userLon.Value) * 111.32 * Math.Cos(userLat.Value * Math.PI / 180), 2))
                             : 999999),
-                    _ => query.OrderByDescending(p => p.IsAvailable).ThenBy(p => p.Name)
+                    _ => results.OrderByDescending(row => row.IsAvailable).ThenBy(row => row.Product.Name)
                 };
 
-                // Pagination
-                var pageNum = Math.Max(1, page ?? 1);
                 var pageSizeNum = Math.Clamp(pageSize ?? 12, 1, 100);
-                
-                var items = await orderedQuery!
+                var totalPages = (int)Math.Ceiling(totalCount / (double)pageSizeNum);
+                var pageNum = Math.Clamp(page ?? 1, 1, Math.Max(1, totalPages));
+                var items = await ordered.ThenBy(row => row.Product.Id)
                     .Skip((pageNum - 1) * pageSizeNum)
                     .Take(pageSizeNum)
-                    .ToListAsync();
+                    .ToListAsync(ct);
+                if (preview is not null)
+                    await preview.LoadRatesAsync(db, [.. items.Select(row => row.Product.Id)], ct);
 
-                // Convert relative ImageUrls to absolute URLs
-                var itemsWithAbsoluteUrls = items.Select(p => new
+                var itemsWithAbsoluteUrls = items.Select(row =>
                 {
-                    p.Id,
-                    p.TenantId,
-                    TenantName = LegacyPublicTextNormalizer.Normalize((string?)p.TenantName),
-                    Name = LegacyPublicTextNormalizer.Normalize((string?)p.Name),
-                    p.Sku,
-                    Category = LegacyPublicTextNormalizer.Normalize((string?)p.Category),
-                    Description = LegacyPublicTextNormalizer.Normalize((string?)p.Description),
-                    ImageUrl = ToAbsoluteUrl(p.ImageUrl, request),
-                    p.ImageBasePath, p.ImageVariantWidths, p.HasOriginalImage,
-                    p.PricePerDay, p.DailyPrice, p.HourlyPrice, p.Quantity, p.AvailableQuantity,
-                    p.IsAvailable,
-                    PickupAddress = LegacyPublicTextNormalizer.Normalize((string?)p.PickupAddress),
-                    City = LegacyPublicTextNormalizer.Normalize((string?)p.City),
-                    Voivodeship = LegacyPublicTextNormalizer.Normalize((string?)p.Voivodeship),
-                    p.Lat, p.Lon
+                    var p = row.Product;
+                    return new
+                    {
+                        p.Id,
+                        p.TenantId,
+                        TenantName = LegacyPublicTextNormalizer.Normalize(p.TenantName),
+                        Name = LegacyPublicTextNormalizer.Normalize(p.Name),
+                        p.Sku,
+                        Category = LegacyPublicTextNormalizer.Normalize(p.Category),
+                        Description = LegacyPublicTextNormalizer.Normalize(p.Description),
+                        ImageUrl = ToAbsoluteUrl(p.ImageUrl, request),
+                        p.ImageBasePath, p.ImageVariantWidths, p.HasOriginalImage,
+                        p.PricePerDay, p.DailyPrice, p.HourlyPrice, p.Quantity,
+                        AvailableQuantity = preview?.Free(p.Id, p.AvailableQuantity, row.IsAvailable) ?? p.AvailableQuantity,
+                        row.IsAvailable,
+                        AvailabilityMessage = preview?.Reason(p.TenantId, p.Id, p.IsAvailable),
+                        PeriodPrice = row.IsAvailable ? preview?.Price(p.TenantId, p.Id, p.DailyPrice) : null,
+                        PickupAddress = LegacyPublicTextNormalizer.Normalize(p.PickupAddress),
+                        City = LegacyPublicTextNormalizer.Normalize(p.City),
+                        Voivodeship = LegacyPublicTextNormalizer.Normalize(p.Voivodeship),
+                        p.Lat, p.Lon
+                    };
                 }).ToList();
 
                 return Results.Ok(new
@@ -271,7 +298,7 @@ namespace SportRental.Admin.Api
                     TotalCount = totalCount,
                     Page = pageNum,
                     PageSize = pageSizeNum,
-                    TotalPages = (int)Math.Ceiling(totalCount / (double)pageSizeNum),
+                    TotalPages = totalPages,
                     AvailableCount = availableCount,
                     AveragePrice = Math.Round(averagePrice, 2),
                     MinimumPrice = minimumPrice
@@ -361,14 +388,26 @@ namespace SportRental.Admin.Api
             }
         }
 
+        private static RentalPeriodResult ReadCatalogPeriod(string? pickup, string? returnAt) =>
+            pickup is null && returnAt is null
+                ? default
+                : RentalPeriod.ForBooking(RentalPeriod.Parse(pickup), RentalPeriod.Parse(returnAt), DateTime.UtcNow);
+
         internal static async Task<IResult> GetProductByIdResultAsync(
             HttpRequest request,
             IDbContextFactory<ApplicationDbContext> dbFactory,
             Guid id,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            string? pickup = null,
+            string? returnAt = null)
         {
             {
+                var window = ReadCatalogPeriod(pickup, returnAt);
+                if (window is RentalPeriodError invalid)
+                    return Results.BadRequest(new { error = invalid.Message });
+
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
+                db.EnableSystemCrossTenantAccess();
                 var catalogTenantId = ResolvePublicCatalogTenantId(request);
 
                 var baseQuery = db.Products.IgnoreQueryFilters().AsNoTracking()
@@ -418,7 +457,14 @@ namespace SportRental.Admin.Api
 
                 if (product is null) return Results.NotFound();
                 
-                // Convert relative ImageUrl to absolute URL
+                var preview = window is RentalPeriod period
+                    ? await CatalogAvailability.LoadAsync(db, baseQuery.Where(p => p.Id == id).Select(p => p.Id), period, ct)
+                    : null;
+                var reason = preview?.Reason(product.TenantId, id, product.IsAvailable);
+                var isAvailable = product.IsAvailable && reason is null;
+                if (preview is not null && isAvailable)
+                    await preview.LoadRatesAsync(db, [id], ct);
+
                 return Results.Ok(new
                 {
                     product.Id,
@@ -431,7 +477,11 @@ namespace SportRental.Admin.Api
                     ImageUrl = ToAbsoluteUrl(product.ImageUrl, request),
                     product.ImageBasePath, product.ImageVariantWidths, product.HasOriginalImage,
                     product.PricePerDay, product.DailyPrice, product.HourlyPrice,
-                    product.Quantity, product.AvailableQuantity, product.IsAvailable,
+                    product.Quantity,
+                    AvailableQuantity = preview?.Free(id, product.AvailableQuantity, isAvailable) ?? product.AvailableQuantity,
+                    IsAvailable = isAvailable,
+                    AvailabilityMessage = reason,
+                    PeriodPrice = isAvailable ? preview?.Price(product.TenantId, id, product.DailyPrice) : null,
                     PickupAddress = LegacyPublicTextNormalizer.Normalize(product.PickupAddress),
                     City = LegacyPublicTextNormalizer.Normalize(product.City),
                     Voivodeship = LegacyPublicTextNormalizer.Normalize(product.Voivodeship)

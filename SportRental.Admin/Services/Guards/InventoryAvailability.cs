@@ -13,7 +13,7 @@ internal sealed class InventoryAvailability
     private readonly Dictionary<Guid, int> _reserved = [];
     private readonly HashSet<Guid> _fullyBooked = [];
 
-    public IEnumerable<Guid> FullyBooked => _fullyBooked;
+    public IReadOnlySet<Guid> FullyBooked => _fullyBooked;
 
     public int Free(Guid productId, int capacity) =>
         Math.Max(0, Math.Max(0, capacity) - _reserved.GetValueOrDefault(productId));

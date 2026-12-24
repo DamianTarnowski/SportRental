@@ -1,0 +1,76 @@
+using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Guards;
+using SportRental.Infrastructure.Data;
+using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Time;
+
+namespace SportRental.Admin.Services;
+
+/// <summary>
+/// A point-in-time preview, never a hold. Apply availability before sorting,
+/// counting and paging. Only load pricing rules for the final page.
+/// </summary>
+internal sealed class CatalogAvailability
+{
+    private readonly RentalPeriod _period;
+    private readonly InventoryAvailability _stock;
+    private readonly Dictionary<Guid, string> _closed = [];
+    private readonly DateOnly _firstDay;
+    private ILookup<(Guid Tenant, Guid Product), PriceRule>? _rules;
+
+    private CatalogAvailability(RentalPeriod period, InventoryAvailability stock)
+    {
+        _period = period;
+        _stock = stock;
+        _firstDay = DateOnly.FromDateTime(period.PickupLocal);
+    }
+
+    public Guid[] ClosedTenants => [.. _closed.Keys];
+    public Guid[] FullyBookedProducts => [.. _stock.FullyBooked];
+
+    public static async Task<CatalogAvailability> LoadAsync(
+        ApplicationDbContext db, IQueryable<Guid> matchingIds, RentalPeriod period, CancellationToken ct)
+    {
+        var products = db.Products.AsNoTracking()
+            .Where(p => p.IsActive && !p.Disabled && !p.IsDeleted && p.Available && p.AvailableQuantity > 0 &&
+                        matchingIds.Contains(p.Id) && db.Tenants.Any(t => t.Id == p.TenantId && !t.IsDemo));
+        var tenants = await products.Select(p => p.TenantId).Distinct().ToArrayAsync(ct);
+        if (tenants.Length == 0)
+            return new CatalogAvailability(period, new InventoryAvailability());
+
+        var calendar = await ShopCalendar.LoadAsync(db, tenants, period.StartUtc, period.EndUtc, ct);
+        var stock = await InventoryAvailability.ReadAsync(
+            db, products, period.StartUtc, period.EndUtc, DateTime.UtcNow, ct);
+        var result = new CatalogAvailability(period, stock);
+        foreach (var tenant in tenants)
+        {
+            if (calendar.ClosedReason(tenant, period.StartUtc, period.EndUtc) is { } reason)
+                result._closed.Add(tenant, reason);
+        }
+        return result;
+    }
+
+    public async Task LoadRatesAsync(ApplicationDbContext db, Guid[] productIds, CancellationToken ct)
+    {
+        if (productIds.Length == 0)
+            return;
+
+        var lastDay = _firstDay.AddDays(_period.Days - 1);
+        var rules = await db.PriceRules.AsNoTracking()
+            .Where(r => productIds.Contains(r.ProductId) && r.IsActive &&
+                        r.FromDate <= lastDay && r.ToDate >= _firstDay)
+            .ToListAsync(ct);
+        _rules = rules.ToLookup(r => (r.TenantId, r.ProductId));
+    }
+
+    public int Free(Guid product, int capacity, bool available) =>
+        available ? _stock.Free(product, capacity) : 0;
+
+    public string? Reason(Guid tenant, Guid product, bool listed) =>
+        !listed ? "Sprzęt jest niedostępny." :
+        _closed.TryGetValue(tenant, out var reason) ? reason :
+        _stock.FullyBooked.Contains(product) ? "Brak wolnych sztuk w tym terminie." : null;
+
+    public decimal Price(Guid tenant, Guid product, decimal dailyPrice) =>
+        PriceCalculator.CalculateDailySubtotal(dailyPrice, 1, _firstDay, _period.Days, _rules?[(tenant, product)] ?? []);
+}
