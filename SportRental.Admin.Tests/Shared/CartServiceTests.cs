@@ -11,6 +11,91 @@ namespace SportRental.Admin.Tests.Shared;
 public class CartServiceTests
 {
     [Fact]
+    public async Task HourlyBooking_OnlyPublishesTheCompleteHeldRateToStorageAndSubscribers()
+    {
+        var js = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        var pending = new TaskCompletionSource<CreateHoldResponse?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        api.Setup(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>())).Returns(pending.Task);
+        var service = await CreateServiceAsync(js.Object, api.Object);
+        var product = CreateProduct(Guid.NewGuid(), "Narty");
+        var pickup = PolishRentalTime.TodayLocal.AddDays(2).AddHours(9);
+        var period = RentalPeriod.ByHours(pickup, 3) is RentalPeriod value ? value : throw new InvalidOperationException();
+        var events = new List<string?>();
+        service.CartChanged += (_, _) => events.Add(js.Storage.GetValueOrDefault("sport-rental-cart"));
+
+        var booking = service.AddHourlyToCartAsync(product, period);
+        events.Should().BeEmpty();
+        service.GetCart().Items.Should().BeEmpty();
+        js.Storage.Should().NotContainKey("sport-rental-cart");
+        var hold = new CreateHoldResponse { Id = Guid.NewGuid(), ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10) };
+        pending.SetResult(hold);
+        await booking;
+
+        var persisted = System.Text.Json.JsonSerializer.Deserialize<Cart>(events.Should().ContainSingle().Subject!);
+        var item = persisted!.Items.Should().ContainSingle().Subject;
+        item.RentalType.Should().Be(RentalTypeDto.Hourly);
+        item.HoursRented.Should().Be(3);
+        item.EndDate.Should().Be(pickup.AddHours(3));
+        item.TotalPrice.Should().Be(75m);
+        item.HoldId.Should().Be(hold.Id);
+        var nextPage = await CreateServiceAsync(js.Object, api.Object);
+        nextPage.GetCart().Items.Single().Should().BeEquivalentTo(item);
+        api.Verify(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task PendingHold_ConcurrentEnsureAndRefreshDoNotDuplicateOrOverwriteReservation()
+    {
+        var js = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        var pending = new TaskCompletionSource<CreateHoldResponse?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        api.Setup(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>())).Returns(pending.Task);
+        var service = await CreateServiceAsync(js.Object, api.Object);
+        var product = CreateProduct(Guid.NewGuid(), "Kajak");
+        var pickup = PolishRentalTime.TodayLocal.AddDays(2).AddHours(9);
+        var changes = 0;
+        service.CartChanged += (_, _) => changes++;
+
+        var add = service.AddToCartAsync(product, 1, pickup, pickup.AddDays(1));
+        var ensure = service.EnsureHoldsAsync();
+        var refresh = service.RefreshHoldsIfNeededAsync();
+        var hold = new CreateHoldResponse { Id = Guid.NewGuid(), ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10) };
+        pending.SetResult(hold);
+        await Task.WhenAll(add, ensure, refresh).WaitAsync(TimeSpan.FromSeconds(5));
+
+        (await ensure).Should().BeTrue();
+        changes.Should().Be(1);
+        service.GetCart().Items.Single().HoldId.Should().Be(hold.Id);
+        api.Verify(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()), Times.Once);
+        var before = js.SetItemCallCount;
+        await service.RefreshHoldsIfNeededAsync();
+        js.SetItemCallCount.Should().Be(before);
+        changes.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Refresh_TransportFailureKeepsUnexpiredHoldInsteadOfBookingAgainstIt()
+    {
+        var js = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        var hold = new CreateHoldResponse { Id = Guid.NewGuid(), ExpiresAtUtc = DateTime.UtcNow.AddMinutes(1) };
+        api.Setup(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>())).ReturnsAsync(hold);
+        api.Setup(a => a.RefreshHoldAsync(hold.Id, It.IsAny<string>(), 10)).ReturnsAsync((CreateHoldResponse?)null);
+        var service = await CreateServiceAsync(js.Object, api.Object);
+        var pickup = PolishRentalTime.TodayLocal.AddDays(2).AddHours(9);
+        await service.AddToCartAsync(CreateProduct(Guid.NewGuid(), "Rower"), 1, pickup, pickup.AddDays(1));
+
+        await service.RefreshHoldsIfNeededAsync();
+
+        api.Verify(a => a.RefreshHoldAsync(hold.Id, It.IsAny<string>(), 10), Times.Once);
+        api.Verify(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()), Times.Once);
+        var item = service.GetCart().Items.Single();
+        item.HoldId.Should().Be(hold.Id);
+        item.HoldExpiresAtUtc.Should().Be(hold.ExpiresAtUtc);
+    }
+
+    [Fact]
     public async Task AddToCartAsync_WithDates_SetsDatesSecuresHoldAndStoresImage()
     {
         // Arrange

@@ -817,8 +817,7 @@ else
     private string? _lastLookupEmail;
     private bool _isLookupInProgress;
     private bool _canLookupOwnProfile;
-    private CancellationTokenSource? _refreshCts;
-    private Task? _refreshLoop;
+    private CartRefreshLoop? _refreshLoop;
     private PaymentQuoteResponse? _quote;
     private string? _quoteError;
     private int _quoteVersion;
@@ -883,10 +882,7 @@ else
         _customerEditContext = new EditContext(_customer);
         _cart = CartService.GetCart();
         _hasInvalidGroups = HasInvalidGroups(_cart);
-        CartService.CartChanged += OnCartChanged;
         await PrefillFromSessionAsync();
-        _ = RefreshPaymentSummaryAsync();
-        StartRefreshLoop();
     }
     
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -894,7 +890,10 @@ else
         if (firstRender)
         {
             await CartService.EnsureLoadedAsync();
+            await CartService.RefreshHoldsIfNeededAsync();
             _cart = CartService.GetCart();
+            CartService.CartChanged += OnCartChanged;
+            _refreshLoop = new CartRefreshLoop(RefreshCheckoutAsync);
             _hasInvalidGroups = HasInvalidGroups(_cart);
             _dotNetRef = DotNetObjectReference.Create(this);
             try
@@ -1030,7 +1029,7 @@ else
             {
                 quote = await Api.GetPaymentQuoteAsync(BuildPaymentQuoteRequest());
             }
-            catch when (_appliedDiscounts.Count > 0 || _appliedVouchers.Count > 0)
+            catch when (quoteVersion == _quoteVersion && (_appliedDiscounts.Count > 0 || _appliedVouchers.Count > 0))
             {
                 _appliedDiscounts.Clear();
                 _appliedVouchers.Clear();
@@ -1047,6 +1046,8 @@ else
         }
         catch (Exception ex)
         {
+            if (quoteVersion != _quoteVersion)
+                return;
             _quote = null;
             _quoteError = "Nie udało się obliczyć kosztu. Sprawdź terminy i spróbuj ponownie.";
             Console.Error.WriteLine($"Checkout quote failed: {ex.GetType().Name}");
@@ -1674,29 +1675,23 @@ else
         }
     }
 
-    private void StartRefreshLoop()
+    private async Task RefreshCheckoutAsync()
     {
-        _refreshCts = new CancellationTokenSource();
-        var token = _refreshCts.Token;
-        _refreshLoop = Task.Run(async () =>
-        {
-            try
-            {
-                while (!token.IsCancellationRequested)
-                {
-                    await CartService.RefreshHoldsIfNeededAsync();
-                    await RefreshPaymentSummaryAsync();
-                    await Task.Delay(TimeSpan.FromSeconds(60), token);
-                }
-            }
-            catch (TaskCanceledException) { }
-        }, token);
+        if (_isSubmitting || _isPaymentInProgress || _cart.Items.Count == 0)
+            return;
+
+        var version = _quoteVersion;
+        await CartService.RefreshHoldsIfNeededAsync();
+        if (version == _quoteVersion && !_isSubmitting && !_isPaymentInProgress)
+            await RefreshPaymentSummaryAsync();
     }
 
     public async ValueTask DisposeAsync()
     {
         CartService.CartChanged -= OnCartChanged;
-        _refreshCts?.Cancel();
+        ++_quoteVersion;
+        if (_refreshLoop is not null)
+            await _refreshLoop.DisposeAsync();
         try
         {
             await JS.InvokeVoidAsync("removeMobileDetection");

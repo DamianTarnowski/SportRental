@@ -1639,23 +1639,19 @@ body.mud-theme-dark {
     border: 1px solid rgba(255, 255, 255, 0.14) !important;
     color: #94A3B8 !important;
 }
-[data-theme="dark"] .cart-quantity,
-.mud-theme-dark .cart-quantity {
+:is([data-theme="dark"], .mud-theme-dark) :is(.cart-quantity, .cart-mobile-quantity) {
     background: #0F1530 !important;
     border: 1px solid rgba(255, 255, 255, 0.16) !important;
 }
-[data-theme="dark"] .cart-quantity button,
-.mud-theme-dark .cart-quantity button {
+:is([data-theme="dark"], .mud-theme-dark) :is(.cart-quantity, .cart-mobile-quantity) button {
     background: #1B2350 !important;
     color: #FFD1D4 !important;
 }
-[data-theme="dark"] .cart-quantity button:hover,
-.mud-theme-dark .cart-quantity button:hover {
+:is([data-theme="dark"], .mud-theme-dark) :is(.cart-quantity, .cart-mobile-quantity) button:hover {
     background: #C83645 !important;
     color: #FFFFFF !important;
 }
-[data-theme="dark"] .cart-quantity span,
-.mud-theme-dark .cart-quantity span {
+:is([data-theme="dark"], .mud-theme-dark) :is(.cart-quantity, .cart-mobile-quantity) span {
     color: #F8FAFC !important;
 }
 [data-theme="dark"] .products-mobile-stats .mobile-stat,
