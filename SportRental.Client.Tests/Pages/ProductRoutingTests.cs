@@ -26,7 +26,6 @@ public sealed class ProductRoutingTests : AsyncBunitContext
 
     public ProductRoutingTests()
     {
-        SetRendererInfo(new RendererInfo("Server", true));
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddMudServices();
         Services.AddSingleton(_snackbar.Object);
@@ -48,6 +47,7 @@ public sealed class ProductRoutingTests : AsyncBunitContext
             .Setup(x => x.GetProductCatalogFacetsAsync())
             .ReturnsAsync(new ProductCatalogFacetsDto());
         _cartService.Setup(service => service.GetCart()).Returns(_cart);
+        SetRendererInfo(new RendererInfo("Server", true));
     }
 
     [Fact]
