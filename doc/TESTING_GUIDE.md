@@ -1,102 +1,86 @@
-# Przewodnik testowania i weryfikacji — SportRental (RentSpot)
+# Jak sprawdzić RentSpot
 
-Kompletny przewodnik po strategii testów bez mockowania bazy danych, testach komponentów bUnit, pakiecie Playwright E2E z kontrolą WCAG 2.1 AA oraz deterministycznej bramce jakości **Kombajn**.
+Kod aplikacji, testy i dane przykładowe są rozdzielone od usług zewnętrznych. Uruchomienie testów lokalnych nie wymaga działającego konta Stripe, KSeF ani dostawcy AI.
 
----
+## Zestawy
 
-## Zasady nadrzędne
+| Zestaw | Wymagane przypadki | Co sprawdza |
+| --- | ---: | --- |
+| [Klient](../scripts/qa/client-required.txt) | 153 | bUnit, strony SSR i interaktywne, formularze, obsługa terminów oraz kontrakty HTTP. |
+| [Serwer](../scripts/qa/admin-required.txt) | 817 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
+| [Przeglądarka](../scripts/qa/e2e-required.txt) | 104 | Playwright w Chromium, zakup, panel partnera, dane w bazie, testowy odbiornik poczty i dostępność z axe-core. |
 
-1. **Zero mockowania bazy i potoku HTTP w testach integracyjnych:** Testy domenowe, księgowe, wielodostępności, płatności i bezpieczeństwa uruchamiamy na **prawdziwym PostgreSQL 17** (`PostgresFixture` z klonem bazy szablonowej lub `Testcontainers.PostgreSql`) oraz prawdziwym potoku `WebApplicationFactory<Program>` / `LoopbackSmtpServer`.
-2. **Ścisła bramka jakości (`kombajn gate`):** W bramce niedozwolone są: pomijanie testów w locie (`testInfo.skip`), ponowienia (`retries: 0`), testy niestabilne (`flaky`), wyjątki aplikacji (`app_error`), próby połączeń zewnętrznych (`egress_attempt`) ani rozbieżność z katalogami wymaganych przypadków (`scripts/qa/*-required.txt`).
-3. **Syntetyczne dane testowe:** Testy korzystają wyłącznie z deterministycznych danych syntetycznych (np. wypożyczalnie demonstracyjne tworzone przez `/Account/Demo`, domeny `.test`). Nigdy nie uruchamiamy testów automatycznych przeciwko środowisku produkcyjnemu.
+Łącznie bramka wymaga **1074 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
 
----
+## Szybki test z czystej kopii
 
-## Przegląd zestawów testowych (`1040` wymagane przypadki w bramce)
-
-| Zestaw | Lokalizacja | Katalog wymaganych przypadków | Zakres |
-|---|---|---|---|
-| **Client (bUnit + kontrakty)** | `SportRental.Client.Tests` | `scripts/qa/client-required.txt` (`140`) | Komponenty `InteractiveAuto`, bezszumowa hydracja sesji (`PersistentComponentState` + `GET /api/auth/status`), walidacja polskiego NIP (`PolishNipValidator`), brak migania SSR na `/profile` i `/cart`, debounce w `PhoneInput`, przełącznik motywu (`ClientThemeService`), suwaki ocen (w tym jawna ocena `0/10` per sprzęt), odpowiedzi właściciela na opinie (`OwnerReply`), rozbicie rabatów i kart podarunkowych w szczegółach zamówienia, koszyk, nawigacja, filtry statusów wypożyczeń, autouzupełnianie kontaktu, regresja Design Systemu v2 i dostępności WCAG AA. |
-| **Admin / API / Postgres** | `SportRental.Admin.Tests` | `scripts/qa/admin-required.txt` (`798`) | Izolacja `RequireTenant` i 100% filtrów `HasQueryFilter` (`0` ostrzeżeń EF Core `10622` oraz `0` ostrzeżeń `10103`), `ServerClientHttpHandler` (ukrywanie notatek CRM), spójny cennik sezonowy (`PriceCalculator` / `PriceRules`), potrącenia szkód z kaucji w `ReturnEquipmentDialog`, walidacja limitów znaków klienta (`CustomerEditDialog`), transakcyjne RODO eksport i usuwanie konta z blokadą otwartych wynajmów (`DownloadPersonalData` / `DeletePersonalData`), współbieżne blokady i `40001`, dedykowane blokady doradcze PostgreSQL (`PostgresAdvisoryJobLock`), `RentalLifecycleService`, atomowa numeracja faktur VAT z zamrożonym snapshotem sprzedawcy i nabywcy B2B/B2C, pełny protokół **API KSeF 2.0 (`v2.10.0`)** na serwerze pętli zwrotnej (RSA-OAEP-SHA256, AES-256-CBC, atomowy claim, obsługa duplikatów `440`, polling i samonaprawa UPO XML, blokada demo fail-closed) + eksport KSeF FA(3) XML i CSV, natywna kompresja **`.NET 11` Zstandard (`zstd`)** z ochroną BREACH, deklaratywna persystencja `[PersistentState]`, skonsolidowana oś dnia i spójność KPI `DashboardMetricsService` i `Payments.razor` (`DepositPaid`, `Refunded`, `DamageCharge`), fail-closed `KeyVault`/`DataProtection`, `ProductionReadinessAudit`, etykiety Code 128, XSS guard AST, `MudBlazor 9.14`, podpisany kanał iCal `.ics`, BLIK/P24 + Stripe Connect Express, domena kanoniczna `301`, `PublicRepositoryHygieneAndDocsIntegrityTests`, `Ziarno 0.1.0-eduedu.55` + `Kombajn 0.1.0-dev.560` oraz wysyłka SMTP na serwerze pętli zwrotnej. |
-| **Playwright E2E + WCAG AA** | `tests/e2e` | `scripts/qa/e2e-required.txt` (`102`) | Pełny przepływ od utworzenia wypożyczalni demo (`/Account/Demo`), wydania i zwrotu sprzętu (w tym ze szkodą i rozliczeniem kaucji), wyszukiwania umów `UM/RRRR/...`, płatności w Dark Mode, publicznych odpowiedzi właściciela na opinie, faktury B2B/B2C, karty konfiguracji **KSeF 2.0** z blokadą demo (`expectRefusal('ksef.demo.forbidden')`) i kompresji **`.NET 11` Zstandard (`zstd`)**, kodów rabatowych, kart podarunkowych, cennika (`MudComboBox`), próbnika `MudColorPicker`, kalendarza `Heron.MudCalendar`, iCal `.ics`, KSeF/CSV i budżetów AI, po pełną ścieżkę zakupową klienta z fakturą na firmę (NIP) bez błędów `401`, weryfikację poczty w `mail = "sink"`, wyrocznię SQL `<klon>_ro`, `KombajnWasmReady` (R15), tryb ciemny, widoki mobilne (`iPhone 14` + Reflow `320px` — `0` overflow) oraz ścisły audyt `@axe-core/playwright` (WCAG 2.1 A/AA). |
-
----
-
-## 1. Uruchamianie testów xUnit i bUnit
+W katalogu rozwiązania wykonaj [przygotowanie środowiska](../docs/QUICKSTART.md). Do testów komponentów klienta wystarczą SDK i przywrócone pakiety.
 
 ```bash
-# Zestaw kliencki (bUnit + xUnit)
-dotnet test SportRental.Client.Tests -c Release
-
-# Pełny zestaw serwerowy/integracyjny (z wyłączeniem testów wymagających zewnętrznych kont chmurowych)
-export SR_TEST_DB="Host=127.0.0.1;Port=5432;Database=sportrental_test;Username=postgres;Password=<HASLO>"
-dotnet test SportRental.Admin.Tests -c Release \
-  --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"
+dotnet restore SportRentalHybrid.sln --locked-mode
+dotnet build SportRentalHybrid.sln -c Release --no-restore -warnaserror
+dotnet test SportRental.Client.Tests -c Release --no-build
+dotnet test SportRental.Admin.Tests -c Release --no-build --filter "FullyQualifiedName~CartServiceTests|FullyQualifiedName~RentalGuardsAvailabilityTests"
 ```
 
-> [!NOTE]
-> Jeśli zmienna `SR_TEST_DB` nie jest ustawiona, `PostgresFixture` automatycznie uruchamia izolowany kontener PostgreSQL przez `Testcontainers.PostgreSql` (gdy dostępny jest daemon kontenerów). Na serwerze z bramką Kombajn baza jest klonowana z szablonu zdefiniowanego w `scripts/qa/baza.toml`.
+Ten ostatni filtr sprawdza operacje koszyka i reguły dostępności bez tworzenia bazy. Pełne potwierdzenie współbieżności wymaga PostgreSQL.
 
-### Testy z zewnętrznymi usługami (`Category=RequiresLiveServices`)
-Testy łączące się z rzeczywistym Azure Blob Storage, SMSAPI.pl lub zewnętrznym serwerem SMTP posiadają atrybut `[Trait("Category", "RequiresLiveServices")]` i są jawnie zadeklarowane z uzasadnieniem w `[[suites.admin.exclude]]` w pliku `kombajn.toml`. Do ich ręcznego uruchomienia ustaw odpowiednie zmienne środowiskowe (np. `SR_TEST_GMAIL_APP_PASSWORD`) i wywołaj:
-```bash
-dotnet test SportRental.Admin.Tests -c Release --filter "Category=RequiresLiveServices"
-```
+## PostgreSQL
 
----
+[PostgresFixture](../SportRental.Admin.Tests/Integration/Infrastructure/PostgresFixture.cs) wybiera bazę w następującej kolejności.
 
-## 2. Testy E2E Playwright (`tests/e2e`) i protokół `fixture_protocol = 2`
+1. W bramce używa klonu udostępnionego przez Kombajn. Zmienna `KOMBAJN_DB_CONNECTION_STRING` należy do środowiska testowego. Nie ustawiaj jej na własną bazę.
+2. Przy samodzielnym uruchomieniu ustaw `SR_TEST_DB` w środowisku testów. Użyj istniejącego klastra testowego i konta z prawem tworzenia baz. Zestaw utworzy i usunie własną bazę tymczasową.
+3. Istniejący wariant Testcontainers działa wyłącznie po świadomym włączeniu `SR_TEST_USE_CONTAINERS=1` w środowisku z dozwolonymi kontenerami. Domyślna konfiguracja nie uruchamia Dockera.
 
-Wszystkie specyfikacje w `tests/e2e/specs/*.spec.ts` importują narzędzia z wygenerowanej kopii `tests/e2e/kombajn-fixture.mjs` (zarządzanej wyłącznie przez `kombajn sync`), a nie bezpośrednio z `@playwright/test`:
-
-```ts
-import { test, expect, act, interactive, settle } from '../kombajn-fixture.mjs';
-```
-
-Kluczowe reguły w testach E2E:
-- **Zakaz `waitForTimeout` i `networkidle`:** Po `page.goto(...)` lub `page.reload()` używamy `await interactive(page)` (współpracującego z komponentami `<KombajnReady />` oraz `<KombajnWasmReady />`), a wokół interakcji w obwodzie Blazor używamy `await act(page, () => ...)`.
-- **Tryb offline dla mapy:** W środowisku testowym ustawiane jest `Kombajn:OfflineMapTiles = "true"` (`window.__rsOfflineTiles = true`), dzięki czemu Leaflet ładuje lokalny kafelek `/images/map-tile-offline.svg` i pomija zewnętrzne zapytania do OpenStreetMap / Nominatim (`0` `egress_attempt`).
-- **Aktualizacja katalogu przypadków:** Każde dodanie lub zmiana tytułu testu wymaga jednoczesnej aktualizacji `scripts/qa/e2e-required.txt` (lub `admin-required.txt` / `client-required.txt`) w tym samym commicie.
-
-Lokalne uruchomienie przeciwko działającej instancji `SportRental.Admin` (`http://127.0.0.1:5001`):
-```bash
-cd tests/e2e
-npm ci
-E2E_BASE_URL="http://127.0.0.1:5001" npx playwright test --config playwright.config.ts --project chromium
-```
-
----
-
-## 3. Pełna bramka jakości Kombajn (`kombajn gate`)
-
-Bramka buduje publikację z zapisanym pochodzeniem źródeł (`provenance`), klonuje bazę PostgreSQL z szablonu, uruchamia izolowaną instancję `SportRental.dll`, wykonuje kolejno zestawy `client`, `admin` oraz `e2e`, weryfikuje brak błędów aplikacji w `/kombajn/qa/errors`, brak prób wyjścia do sieci zewnętrznej i wystawia raport:
+Testy **czyszczą dane** w bazie roboczej. Wartość `SR_TEST_DB` zachowaj poza repozytorium i wyklucz poniższym filtrem testy wymagające wcześniej przygotowanej bazy lub zewnętrznych usług.
 
 ```bash
-# 1. Sprawdzenie zgodności plików zarządzanych przez Kombajn
-kombajn sync --app . --check
+dotnet test SportRental.Admin.Tests -c Release --no-build --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"
+```
 
-# 2. Publikacja z zapisem pochodzenia (provenance)
-PUB=/tmp/sportrental-pub-$(date -u +%Y%m%d%H%M%S)
-kombajn provenance record --manifest kombajn.toml --publish "$PUB" -- \
-  dotnet publish SportRental.Admin/SportRental.Admin.csproj \
-    -c Release -r linux-x64 --self-contained false -o "$PUB" \
-    -m:4 -nodeReuse:false -p:UseSharedCompilation=false
+## Pełna bramka
 
-# 3. Uruchomienie pełnej bramki (kod wyjścia 0 = pass)
+Na hoście z zainstalowanym Kombajnem ustaw `PUB` na bezwzględną ścieżkę nowego, pustego katalogu publikacji poza repozytorium. Pracuj na czystym commicie. [Manifest](../kombajn.toml) zawiera polecenia publikacji, kompilacji testów, migracji i uruchamiania zestawów.
+
+```bash
+kombajn provenance record --manifest kombajn.toml --publish "$PUB"
 kombajn gate --manifest kombajn.toml --publish "$PUB"
 ```
 
----
+Aby przetestować przejście z wcześniejszej wersji, ustaw `PREVIOUS_PUB` na jej zweryfikowaną publikację i uruchom dodatkowy przebieg.
 
-## 4. Ręczne testowanie płatności Stripe (tryb testowy)
+```bash
+kombajn gate --manifest kombajn.toml --publish "$PUB" --upgrade-from "$PREVIOUS_PUB"
+```
 
-1. Uruchom aplikację w jednym terminalu:
-   ```bash
-   dotnet run --project SportRental.Admin --urls "http://localhost:5001"
-   ```
-2. W drugim terminalu przekieruj webhooki Stripe CLI do lokalnego endpointu:
-   ```bash
-   stripe listen --forward-to http://localhost:5001/api/payments/webhook
-   ```
-   Skopiuj wyświetlony sekret podpisu webhooka do `dotnet user-secrets set "Stripe:WebhookSecret" "<STRIPE_WEBHOOK_SECRET>"` i zrestartuj `SportRental.Admin`.
-3. Otwórz `http://localhost:5001/products`, dodaj sprzęt do koszyka, przejdź do `/checkout` i użyj karty testowej Stripe (`4242 4242 4242 4242`, dowolna przyszła data ważności i dowolny kod CVC). Po opłaceniu webhook zaktualizuje `MarketplaceOrder` oraz `Rental`, wygeneruje prywatną umowę PDF i przekieruje na `/checkout/success`.
+Zestawy działają równocześnie. Testy serwera mają własny klon do zapisu. Każdy z czterech procesów Playwright dostaje osobną instancję, bazę i odbiornik SMTP. Dodatkowe kontrole stanu bazy w przeglądarce używają tylko roli odczytowej. Raport obejmuje również zakończenie procesów i usunięcie klonów.
+
+| Kod | Znaczenie |
+| ---: | --- |
+| 0 | Bramka zaliczona. |
+| 1 | Niespełnione wymagania, błąd testu lub regresja aplikacji. |
+| 2 | Błąd konfiguracji lub użycia polecenia. |
+| 3 | Wynik niezweryfikowany z powodu błędu platformy. |
+
+Pominięcie przypadku w czasie testu, ponowienie, wynik niestabilny, pusty zestaw lub brak wymaganego artefaktu blokują pozytywny wynik. Oczekiwane odmowy biznesowe deklarujemy przez `expectRefusal`. Błąd aplikacji wymaga naprawy. Zestawy odwołujące się do usług zewnętrznych wykluczamy przez wybór przypadków i jawny opis w manifeście.
+
+## Przeglądarka i scenariusze
+
+Testy importują `test`, `expect`, `act`, `interactive` i `settle` z [pliku integracji Kombajnu](../tests/e2e/kombajn-fixture.mjs). Plik aktualizuje `kombajn sync`. W interakcjach czekamy na stan komponentu lub konkretny efekt w DOM. Nie stosujemy sztywnych przerw.
+
+- [Katalog i terminy](../tests/e2e/specs/catalog-dates.spec.ts) sprawdza polskie litery, odświeżenie linku, zmianę szerokości ekranu i poprawę daty na 320 px.
+- [Zakup z dwóch urządzeń](../tests/e2e/specs/public-marketplace.spec.ts) sprawdza w bazie, że wycena nie rezerwuje sprzętu. Po odmowie zwiększenia liczby sztuk weryfikuje zachowanie poprzednich blokad.
+- [Pełny cykl wynajmu](../tests/e2e/specs/full-lifecycle.spec.ts) obejmuje pracę w panelu partnera.
+- [Kontrole dostępności](../tests/e2e/specs/a11y.spec.ts) obejmują reguły WCAG 2.1 A i AA. Wynik automatycznego skanu nie zastępuje testu klawiaturą i czytnikiem ekranu.
+
+Do pojedynczej próby bez wyroczni SQL i SMTP możesz użyć Node.js 24 oraz osobnej, syntetycznej instancji aplikacji. W poniższym poleceniu dla Bash zmienna `KOMBAJN_BASE_URL` powinna wskazywać tę instancję.
+
+```bash
+cd tests/e2e
+npm ci
+npx playwright install chromium
+npx playwright test specs/catalog-dates.spec.ts --project chromium
+```
+
+Weryfikacja rzeczywistej płatności wymaga oddzielnej, skonfigurowanej [piaskownicy Stripe](setup/STRIPE_SANDBOX_GUIDE.md). Testy fakturowania, wysyłki i dostawców AI z aktywnymi kontami także są oddzielnymi próbami. Sam wynik bramki nie potwierdza działania usług na produkcji.

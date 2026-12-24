@@ -25,11 +25,11 @@ tenants (rental shops); each tenant is isolated via EF Core global query filters
     + **`MudBlazor.FontIcons.MaterialSymbols` `1.5.0`** (all CSS/JS/fonts self-hosted, zero Google Fonts CDN) + TailwindCSS
     + RentSpot Design System v2 (Coral `#C83645` + Deep Navy `#1B2350`, WCAG 2.1 AA light & dark modes + `320px` reflow).
     SignalR with authenticated tenant verification.
-- **Data:** **EF Core `10.0.15`** + **Npgsql `10.0.2`** / **`Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.1`** →
+- **Data:** **EF Core `10.0.16`** + **Npgsql `10.0.2`** / **`Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.1`** →
   **PostgreSQL**. `ApplicationDbContext` enforces fail-closed multi-tenancy (`RequireTenant`, or explicit
   `EnableSystemCrossTenantAccess` for system-wide operations).
 - **AI & Quality Gate:** **Ziarno `0.1.0-eduedu.55`** (pinned SHA-256 12-package closure in `nuget/pakiety.props` +
-  `ziarno-packages/` via `tools/dostarcz-paczki.ps1`; chat, typed `ExtractAsync<T>` product assistant, `[ZiarnoTool]` / `Toolbox`
+  `ziarno-packages/` supplied by the upstream Ziarno project; chat, typed `ExtractAsync<T>` product assistant, `[ZiarnoTool]` / `Toolbox`
   with `UntrustedData`, `Ziarno.Blazor` `<ZiarnoPageContext>` across 100% of partner/admin views, `Ziarno.Polish`,
   `Ziarno.Usage.PostgreSql` multi-instance ledger & budgets in `Europe/Warsaw` with `ModelTransportAttempts`, and voice realtime
   on `gpt-6.1-sol-eu` / `gpt-6-luna-eu` without custom `temperature`; per-tenant `AiWriteMode.Suggest` vs `AutoExecute` with
@@ -67,16 +67,18 @@ tenants (rental shops); each tenant is isolated via EF Core global query filters
 
 ## Build · run · test
 ```bash
-dotnet build SportRentalHybrid.sln -c Release                        # solution build (0 errors, 0 warnings expected)
+dotnet restore SportRentalHybrid.sln --locked-mode                    # use the SDK from global.json
+dotnet build SportRentalHybrid.sln -c Release --no-restore -warnaserror
 dotnet run --project SportRental.Admin --urls http://localhost:5001  # unified Blazor Web App + REST API (+ Swagger in Dev)
 dotnet test SportRental.Client.Tests                                 # Client bUnit & contract tests
-dotnet test SportRental.Admin.Tests                                  # Admin/API/Postgres/Ziarno/Kombajn xUnit tests
+dotnet test SportRental.Admin.Tests --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"  # Admin/API/Postgres
 ```
-- The 2 in-sln xUnit projects total **938+ tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
-  and the Kombajn quality gate enforces **1040 required cases** (`140` Client + `798` Admin/Postgres + `102`
+- The 2 in-sln xUnit projects total **970 required tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
+  and the Kombajn quality gate enforces **1074 required cases** (`153` Client + `817` Admin/Postgres + `104`
   Playwright E2E + `@axe-core/playwright` WCAG AA in `tests/e2e`, defined in `kombajn.toml`).
 - **Environment for tests/dev (never hardcode these):**
-  - `SR_TEST_DB` — connection string for live-DB integration tests (PostgreSQL).
+  - `SR_TEST_DB` — test PostgreSQL cluster connection for a disposable database (requires CREATEDB).
+  - Kombajn supplies its own isolated database. Without either database configuration, the legacy Testcontainers path is opt-in only (`SR_TEST_USE_CONTAINERS=1`).
   - `SR_TEST_GMAIL_APP_PASSWORD` — Gmail app-password for the live email E2E test (`Category=RequiresLiveServices`).
   - `Admin:DevPassword` (user-secrets/env) — dev superadmin seed password; without it the seed is skipped.
 

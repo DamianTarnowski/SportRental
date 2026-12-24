@@ -1,0 +1,67 @@
+# ADR-0006. Dostępność sprzętu, zmiana rezerwacji i rozpoczęcie płatności
+
+Decyzja przyjęta 25 grudnia 2026 r. Uzupełnia [ADR-0003](0003-serializable-inventory-and-lock-free-stripe-io.md).
+
+## Problem
+
+Punkt ma trzy jednakowe deski. Wypożycza dwie od 09:00 do 12:00 i dwie od 12:00 do 16:00. Przez cały dzień pozostaje wolna jedna deska. Zsumowanie wszystkich pozycji przecinających dzień dałoby cztery zajęte sztuki i fałszywą odmowę.
+
+Drugi problem dotyczy zmiany koszyka. Jeśli aplikacja najpierw zwolni dotychczasową blokadę, ktoś inny może zarezerwować sprzęt przed zapisaniem nowego terminu. Szczególnej uwagi wymaga sytuacja, kiedy w drugim oknie użytkownik zaczyna płacić.
+
+## Decyzja
+
+### Jeden przedział na wypożyczalnię
+
+Klient wybiera czas lokalny w Polsce. [RentalPeriod](../../SportRental.Shared/Time/RentalPeriod.cs) przelicza go na granice UTC. Przy stawce dziennej liczy się czas kalendarzowy w Polsce, przy godzinowej rzeczywisty czas trwania zaokrąglony w górę do pełnej godziny.
+
+Termin obejmuje chwilę odbioru i kończy się tuż przed chwilą zwrotu. Dwa wynajmy mogą się zatem stykać. Wiosenna przerwa w zegarze powoduje odmowę. Jesienią dla powtarzającej się godziny aplikacja wybiera późniejsze wystąpienie. Gdy wyliczony zwrot godzinowy przypada na pierwsze wystąpienie i zapis lokalny zmieniłby długość najmu, użytkownik dostaje prośbę o wybór innej godziny.
+
+### Jednocześnie zajęte sztuki
+
+[InventoryAvailability](../../SportRental.Admin/Services/Guards/InventoryAvailability.cs) czyta blokujące wynajmy i aktywne blokady koszyka dla wybranego zbioru produktów. Obie części zapytania łączą produkty po identyfikatorach wypożyczalni i produktu. Zachowujemy identyczne pozycje, ponieważ mogą pochodzić od dwóch różnych klientów.
+
+Dla każdego produktu przedziały są uporządkowane po chwili rozpoczęcia. Kolejka priorytetowa przechowuje aktywne sztuki według czasu zwrotu. Przed każdym wydaniem zdejmujemy z niej wszystkie zwroty przypadające do tej chwili włącznie. Od stanu odejmujemy największą zaobserwowaną liczbę zajętych sztuk. Po odczycie uporządkowanych wierszy koszt przetwarzania wynosi O(n log k), gdzie k to liczba jednocześnie aktywnych przedziałów dla jednego produktu.
+
+[Katalog](../../SportRental.Admin/Services/CatalogAvailability.cs) uwzględnia godziny pracy, wyjątki kalendarzowe i zajętość przed sortowaniem i stronicowaniem. Reguły cenowe pobiera dla widocznej strony. Odczyt jest informacyjny. Zapis sprawdza stan ponownie w transakcji.
+
+### Zmiana rezerwacji i płatność
+
+```mermaid
+sequenceDiagram
+    actor K as Klient
+    participant H as Host RentSpot
+    participant D as PostgreSQL
+    participant S as Stripe
+    K->>H: Wybór terminu w katalogu
+    H->>D: Odczyt grafiku, zajętości i cen
+    K->>H: Dodanie sprzętu do koszyka
+    H->>D: Kontrola stanu i zapis blokady
+    K->>H: Zmiana liczby sztuk lub terminu
+    H->>D: Sprawdzenie i zamiana całej grupy
+    alt Wszystkie pozycje dostępne
+        D-->>H: Nowe blokady
+    else Brak sprzętu
+        D-->>H: Odmowa i poprzednie blokady
+    end
+    K->>H: Przejście do płatności
+    H->>D: Powiązanie zweryfikowanych blokad z sesją
+    D-->>H: Zatwierdzenie transakcji
+    H->>S: Utworzenie sesji płatności
+    S-->>H: Adres strony płatności
+    H-->>K: Przekierowanie
+```
+
+[Zmiana blokad](../../SportRental.Admin/Api/Endpoints.Rebooking.cs) obejmuje jeden punkt odbioru. Serwer sprawdza właściciela, zasoby i godziny pracy, pomijając wyłącznie zastępowane blokady. Po sukcesie nowe identyfikatory zastępują stare w jednej transakcji. Powtórzenie tej samej operacji w okresie ważności nowych blokad pozwala odzyskać odpowiedź po zerwaniu połączenia. [Koszyk](../../SportRental.Shared/Services/CartService.cs) publikuje zmianę dopiero po otrzymaniu kompletnej odpowiedzi. Nowy produkt może pozostać bez blokady, o czym informuje widok koszyka.
+
+[Przygotowanie płatności](../../SportRental.Admin/Payments/CheckoutReservations.cs) ponownie odczytuje dokładnie te blokady, które przeszły walidację, i wiąże je z sesją. Jeśli wcześniej zatwierdzono zmianę koszyka, zestaw identyfikatorów jest już inny. Jeśli pierwsza była płatność, zmiana zajętych przez nią pozycji zostaje odrzucona. Wywołanie operatora odbywa się po zakończeniu transakcji. [Finalizacja](../../SportRental.Admin/Payments/CheckoutFinalizationService.cs) ponownie weryfikuje dostępność, co ma znaczenie przy opóźnionym potwierdzeniu.
+
+## Konsekwencje
+
+- Dostępność dotyczy sztuk zamiennych jednego produktu. Katalog nie wybiera konkretnego egzemplarza o danym numerze seryjnym.
+- Godziny otwarcia dotyczą odbioru i zwrotu. Zamknięcie punktu w środku wielodniowego najmu nie blokuje rezerwacji.
+- Przed aktualizacją produkcji należy wykonać kopię bazy. [Migracja](../../SportRental.Infrastructure/Migrations/20261224231032_BindCheckoutAndHoldRebooking.cs) wiąże aktywne blokady z oczekującymi płatnościami zapisanymi w poprzednim formacie. Historyczne wynajmy pozostają bez zmian.
+- Przebieg testowy rozdziela sprawdzenie logiki bazy od transakcji u zewnętrznego operatora.
+
+## Weryfikacja
+
+[Porównanie z symulacją minuta po minucie](../../SportRental.Admin.Tests/Integration/InventoryAvailabilityPostgresTests.cs) · [Konkurencyjny zapis i płatność](../../SportRental.Admin.Tests/Integration/BlazorWebAppUnifiedHostingTests.cs) · [Zachowanie koszyka po odmowie](../../SportRental.Admin.Tests/Shared/CartServiceTests.cs) · [Dwie przeglądarki i odczyt bazy](../../tests/e2e/specs/public-marketplace.spec.ts)
