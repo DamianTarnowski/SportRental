@@ -62,6 +62,14 @@ sequenceDiagram
 - Przed aktualizacją produkcji należy wykonać kopię bazy. [Migracja](../../SportRental.Infrastructure/Migrations/20261224231032_BindCheckoutAndHoldRebooking.cs) wiąże aktywne blokady z oczekującymi płatnościami zapisanymi w poprzednim formacie. Historyczne wynajmy pozostają bez zmian.
 - Przebieg testowy rozdziela sprawdzenie logiki bazy od transakcji u zewnętrznego operatora.
 
+## Zerwanie połączenia i powtórzenie płatności
+
+Zapis chwili rozpoczęcia próby w bazie powstrzymuje równoległe tworzenie sesji. Po uzyskaniu odpowiedzi host ma osobny, ograniczony czas na [utrwalenie stanu operatora](../../SportRental.Admin/Payments/CheckoutProviderState.cs), także gdy klient zamknął kartę. Adres płatności jest zwracany tylko dla otwartej sesji z aktualnym terminem ważności.
+
+W razie braku odpowiedzi zachowujemy blokady. Kolejna próba korzysta z tego samego klucza i czasu ważności. Po upływie okna ponowienia host prosi o sprawdzenie stanu. [Zasady idempotencji Stripe](https://docs.stripe.com/api/idempotent_requests) i [minimalny czas ważności oferty płatności](https://docs.stripe.com/api/checkout/sessions/create) wyjaśniają te ograniczenia.
+
+Potwierdzone odrzucenie pierwszej próby, wygaśnięcie nieopłaconej sesji lub końcowa odmowa płatności asynchronicznej zwalniają powiązanie z zamówieniem. Klient może ponownie zmienić koszyk. Samo otwarcie strony anulowania nie potwierdza stanu środków. Obsługiwane zdarzenia opisuje [katalog zdarzeń Stripe](https://docs.stripe.com/api/events/types).
+
 ## Weryfikacja
 
 [Porównanie z symulacją minuta po minucie](../../SportRental.Admin.Tests/Integration/InventoryAvailabilityPostgresTests.cs) · [Konkurencyjny zapis i płatność](../../SportRental.Admin.Tests/Integration/BlazorWebAppUnifiedHostingTests.cs) · [Zachowanie koszyka po odmowie](../../SportRental.Admin.Tests/Shared/CartServiceTests.cs) · [Dwie przeglądarki i odczyt bazy](../../tests/e2e/specs/public-marketplace.spec.ts)

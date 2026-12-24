@@ -7,10 +7,10 @@ Kod aplikacji, testy i dane przykładowe są rozdzielone od usług zewnętrznych
 | Zestaw | Wymagane przypadki | Co sprawdza |
 | --- | ---: | --- |
 | [Klient](../scripts/qa/client-required.txt) | 153 | bUnit, strony SSR i interaktywne, formularze, obsługa terminów oraz kontrakty HTTP. |
-| [Serwer](../scripts/qa/admin-required.txt) | 817 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
+| [Serwer](../scripts/qa/admin-required.txt) | 822 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
 | [Przeglądarka](../scripts/qa/e2e-required.txt) | 104 | Playwright w Chromium, zakup, panel partnera, dane w bazie, testowy odbiornik poczty i dostępność z axe-core. |
 
-Łącznie bramka wymaga **1074 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
+Łącznie bramka wymaga **1079 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
 
 ## Szybki test z czystej kopii
 
@@ -81,6 +81,15 @@ cd tests/e2e
 npm ci
 npx playwright install chromium
 npx playwright test specs/catalog-dates.spec.ts --project chromium
+```
+
+### Dodatkowe testy w trzech silnikach
+
+Na osobnej instancji testowej projekty `desktop-*` sprawdzają te same scenariusze katalogu i pięć operacji panelu partnera w Chromium, Firefoksie i WebKit. Pełny przebieg daje 21 wyników poza bramką podstawową.
+
+```bash
+npx playwright install chromium firefox webkit
+npx playwright test --project=desktop-chromium --project=desktop-firefox --project=desktop-webkit --workers=1
 ```
 
 Weryfikacja rzeczywistej płatności wymaga oddzielnej, skonfigurowanej [piaskownicy Stripe](setup/STRIPE_SANDBOX_GUIDE.md). Testy fakturowania, wysyłki i dostawców AI z aktywnymi kontami także są oddzielnymi próbami. Sam wynik bramki nie potwierdza działania usług na produkcji.

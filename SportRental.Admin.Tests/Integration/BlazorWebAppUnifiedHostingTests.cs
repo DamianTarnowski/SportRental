@@ -32,6 +32,35 @@ namespace SportRental.Admin.Tests.Integration;
 public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
 {
     [Fact]
+    public async Task DevelopmentProfile_ServesThePublicCatalogAndCreatesAnIsolatedDemoWithoutCloudServices()
+    {
+        await pg.ResetDataAsync();
+        await using var factory = new UnifiedWebAppFactory(pg.ConnectionString, "Development");
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("http://localhost:5001"), AllowAutoRedirect = false
+        });
+        factory.Services.GetRequiredService<IWebHostEnvironment>().EnvironmentName.Should().Be("Development");
+        (await client.GetAsync("/health")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var home = await client.GetStringAsync("/home");
+        home.Should().Contain("action=\"products\"").And.Contain("id=\"gear-search\"");
+        (await client.GetAsync("/images/outdoors/rentspot-768.webp")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var before = await client.GetFromJsonAsync<ProductsPagedResponse>("/api/products");
+        var demo = await client.GetAsync("/Account/Demo");
+        demo.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        demo.Headers.Location!.ToString().Should().Be("/");
+        var entry = await client.GetAsync(demo.Headers.Location);
+        entry.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        entry.Headers.Location!.ToString().Should().Contain("/dashboard");
+        await using var db = pg.CreateDbContext().EnableSystemCrossTenantAccess();
+        var demoId = await db.Tenants.Where(t => t.IsDemo).Select(t => t.Id).SingleAsync();
+        (await db.Products.AnyAsync(p => p.TenantId == demoId)).Should().BeTrue();
+        var after = await client.GetFromJsonAsync<ProductsPagedResponse>("/api/products");
+        after!.TotalCount.Should().Be(before!.TotalCount);
+        after.Items.Should().NotContain(p => p.TenantId == demoId);
+    }
+
+    [Fact]
     public async Task StaticSsrPages_RenderPureServerHtmlWithoutSignalRCircuitOnLandingAndPartnerAuth()
     {
         await pg.ResetDataAsync();
@@ -575,11 +604,17 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         }
     }
 
-    private sealed class UnifiedWebAppFactory(string connectionString) : WebApplicationFactory<Program>
+    private sealed class UnifiedWebAppFactory(string connectionString, string environment = "Testing") : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Testing");
+            builder.UseEnvironment(environment);
+            if (environment == "Development")
+            {
+                builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
+                builder.UseSetting("Storage:Provider", "AppData");
+                builder.UseSetting("KeyVault:Url", "");
+            }
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?>
