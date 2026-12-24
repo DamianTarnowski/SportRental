@@ -1,5 +1,6 @@
 import { test, expect, act, settle } from '../kombajn-fixture.mjs';
-import { e2eShotPath, newTrackedContext, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
+import { e2eShotPath, newTrackedContext, signInAsDemo, waitForBlazorReady, waitForCustomerPageReady } from '../helpers/demo';
+import { queryOracleScalar } from '../helpers/kombajn-oracle';
 
 /**
  * Testy E2E zunifikowanego Blazor Web App:
@@ -251,6 +252,7 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
     await prodDialog.getByLabel(/Nazwa produktu/i).fill(productName);
     await prodDialog.getByLabel(/Kod SKU/i).fill(productSku);
     await prodDialog.getByLabel(/Cena za dzień/i).fill('150');
+    await prodDialog.getByLabel(/Cena za godzinę/i).fill('40');
     await prodDialog.getByLabel(/Dostępna ilość/i).fill('4');
     await prodDialog.getByLabel(/URL zdjęcia/i).fill('/images/map-tile-offline.svg');
     await settle(page).catch(() => {});
@@ -278,6 +280,21 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
       await expect(custPage.locator('.products-active-filters')).toContainText(tenantName, { timeout: 10_000 });
 
+      await custPage.getByRole('button', { name: 'Jutro', exact: true }).click();
+      await expect(custPage.getByTestId('catalog-current-period')).toContainText('1 dzień');
+      const currentResults = new URL(custPage.url());
+      const pickup = currentResults.searchParams.get('pickup')!;
+      const dropoff = currentResults.searchParams.get('returnAt')!;
+      expect(pickup).toMatch(/T09:00$/);
+      expect(dropoff).toMatch(/T17:00$/);
+      const card = custPage.locator('.product-card').filter({ hasText: productName });
+      await expect(card).toContainText('Wolne sztuki: 4');
+      await expect(card).toContainText('150 zł');
+      const holdsForThisProduct = () => queryOracleScalar(
+        `SELECT count(*) FROM "ReservationHolds" h JOIN "Products" p ON p."Id" = h."ProductId" WHERE p."Sku" = '${productSku}'`,
+      );
+      expect(await holdsForThisProduct()).toBe('0');
+
       const productLink = custPage.locator('a.product-card-title-link').filter({ hasText: productName }).first();
       await expect(productLink).toBeVisible({ timeout: 15_000 });
       await productLink.click();
@@ -285,6 +302,17 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       await custPage.waitForURL(/\/products\/[0-9a-f-]{36}/i, { timeout: 15_000 });
       await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
       await expect(custPage.locator('h1')).toContainText(productName, { timeout: 10_000 });
+      await expect(custPage.getByTestId('product-pickup')).toHaveValue(pickup);
+      await expect(custPage.getByTestId('product-return')).toHaveValue(dropoff);
+      await expect(custPage.getByTestId('product-period-price')).toContainText('150,00 zł');
+      await custPage.getByTestId('catalog-back').click();
+      await custPage.waitForURL(currentResults.href);
+      await waitForCustomerPageReady(custPage);
+      await expect(custPage.getByTestId('catalog-pickup')).toHaveValue(pickup);
+      await expect(custPage.locator('.products-active-filters')).toContainText(tenantName);
+      await productLink.click();
+      await waitForCustomerPageReady(custPage);
+      await expect(custPage.getByTestId('product-period-price')).toContainText('150,00 zł');
 
       const addToCartBtn = custPage.locator('button.product-details-add-btn').first();
       await expect(addToCartBtn).toBeEnabled({ timeout: 10_000 });
@@ -301,6 +329,43 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
         timeout: 10_000,
       });
       await expect(custPage.locator('.cart-hold-missing')).toHaveCount(0);
+      expect(await holdsForThisProduct()).toBe('1');
+      const remaining = await custPage.request.get(`/api/products${currentResults.search}`);
+      expect(remaining.ok()).toBeTruthy();
+      const afterHold = await remaining.json();
+      expect(afterHold.items.find((p: { sku: string }) => p.sku === productSku)?.availableQuantity).toBe(3);
+
+      // Another buyer immediately opens the cart after selecting the hourly tariff.
+      // The first saved state must already contain the rate, the return time and the hold.
+      const mobile = await newTrackedContext(browser, testInfo, { viewport: { width: 390, height: 844 } });
+      try {
+        const phone = await mobile.newPage();
+        await phone.goto(currentResults.href, { waitUntil: 'domcontentloaded' });
+        await waitForCustomerPageReady(phone);
+        const mobileCard = phone.locator('.product-mobile-card').filter({ hasText: productName });
+        await expect(mobileCard).toContainText('Wolne sztuki: 3');
+        await mobileCard.locator('.product-mobile-details-btn').click();
+        await waitForCustomerPageReady(phone);
+        await phone.getByTestId('product-tariff').selectOption('1');
+        await phone.getByTestId('product-hours').fill('3');
+        await phone.getByTestId('product-hours').press('Tab');
+        await expect(phone.getByTestId('product-period-price')).toContainText('120,00 zł');
+        await expect(phone.getByTestId('product-return')).toHaveValue(pickup.replace('T09:00', 'T12:00'));
+        await phone.locator('button.product-mobile-add').click();
+        await phone.locator('a.product-mobile-cart-cta').click();
+        await phone.waitForURL(/\/cart/);
+        for (const reload of [false, true]) {
+          if (reload) await phone.reload({ waitUntil: 'domcontentloaded' });
+          await waitForCustomerPageReady(phone);
+          await expect(phone.locator('.cart-mobile-hours')).toHaveValue('3');
+          await expect(phone.locator('.cart-mobile-total')).toContainText('120,00 zł');
+          await expect(phone.locator('.cart-hold-missing')).toHaveCount(0);
+          await expect(phone.locator('.cart-mobile-deposit-row')).toContainText('36,00 zł');
+          expect(await holdsForThisProduct()).toBe('2');
+        }
+      } finally {
+        await mobile.close();
+      }
 
       await custPage.goto('/checkout', { waitUntil: 'domcontentloaded' });
       await custPage.locator('[data-sr-interactive="true"]').first().waitFor({ state: 'attached', timeout: 15_000 });
