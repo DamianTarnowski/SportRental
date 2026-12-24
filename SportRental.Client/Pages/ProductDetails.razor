@@ -150,7 +150,7 @@
                         @onclick="AddToCart">
                     @(_adding ? "Rezerwuję…" : "Dodaj do koszyka")
                 </button>
-                @if (CartService.GetCart().TotalItems > 0)
+                @if (!_adding && CartService.GetCart().TotalItems > 0)
                 {
                     <a href="cart" class="product-mobile-cart-cta">
                         Koszyk (@CartService.GetCart().TotalItems) →
@@ -342,7 +342,7 @@ else
                                 @onclick="AddToCart">
                             @(_adding ? "Rezerwuję…" : "Dodaj do koszyka")
                         </button>
-                        @if (CartService.GetCart().TotalItems > 0)
+                        @if (!_adding && CartService.GetCart().TotalItems > 0)
                         {
                             <a href="cart" class="product-details-cart-link">
                                 Koszyk (@CartService.GetCart().TotalItems) →
@@ -899,10 +899,10 @@ else
                 return;
             }
 
-            var tariff = (RentalTypeDto)selectedRentalType;
-            await CartService.AddToCartAsync(current, 1, period.PickupLocal, period.ReturnLocal);
-            if (template is null && tariff == RentalTypeDto.Hourly)
-                await CartService.UpdateRentalTypeAsync(current.Id, tariff, period.Hours);
+            if (template is null && selectedRentalType == 1)
+                await CartService.AddHourlyToCartAsync(current, period);
+            else
+                await CartService.AddToCartAsync(current, 1, period.PickupLocal, period.ReturnLocal);
 
             var addedItem = CartService.GetCart().Items.FirstOrDefault(item => item.ProductId == current.Id);
             if (addedItem?.HoldId is null)

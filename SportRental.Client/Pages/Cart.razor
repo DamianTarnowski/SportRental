@@ -79,7 +79,7 @@
                             }
                         </header>
 
-                        <div class="cart-tenant-terms cart-tenant-terms-mobile">
+                        <div class="cart-tenant-terms cart-tenant-terms-mobile" @key="(tenantGroup.TenantId, _termsVersion)" inert="@_updating">
                             <p>Jeden termin dla wszystkich produktów z tego punktu</p>
                             <div class="cart-mobile-item-dates">
                                 <div class="cart-mobile-date">
@@ -93,7 +93,7 @@
                                     <label for="@endInputId">Do</label>
                                     <input id="@endInputId" type="datetime-local"
                                            value="@groupTerms.EndDate.ToString("yyyy-MM-ddTHH:mm")"
-                                           min="@groupTerms.StartDate.AddHours(1).ToString("yyyy-MM-ddTHH:mm")"
+                                           min="@RentalPeriod.Format(groupTerms.StartDate)"
                                            @onchange="@((e) => OnEndDateChanged(groupTerms, e))" />
                                 </div>
                             </div>
@@ -152,14 +152,14 @@
 
                         <div class="cart-mobile-item-footer">
                             <div class="cart-mobile-quantity">
-                                <button aria-label="Zmniejsz liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity - 1))">−</button>
-                                <span aria-label="Liczba sztuk">@item.Quantity</span>
-                                <button aria-label="Zwiększ liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity + 1))">+</button>
+                                <button disabled="@_updating" aria-label="Zmniejsz liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity - 1))">−</button>
+                                <span><span class="sr-only">Liczba sztuk: </span>@item.Quantity</span>
+                                <button disabled="@_updating" aria-label="Zwiększ liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity + 1))">+</button>
                             </div>
                             <div class="cart-mobile-total">@ItemTotal(item).Pln()</div>
                         </div>
 
-                        @if (item.HoldId is not null)
+                        @if (item.HoldId is not null && item.HoldExpiresAtUtc > DateTime.UtcNow)
                         {
                             <div class="cart-mobile-hold">
                                 Rezerwacja do @FormatPolishTime(item.HoldExpiresAtUtc, "HH:mm")
@@ -198,7 +198,7 @@
                 {
                     <div class="text-xs text-yellow-700 mb-2">@_quoteError</div>
                 }
-                <button class="cart-mobile-checkout" @onclick="ProceedToCheckout">
+                <button class="cart-mobile-checkout" disabled="@_updating" @onclick="ProceedToCheckout">
                     Przejdź do podsumowania
                 </button>
                 <a href="products" class="cart-mobile-continue">Kontynuuj zakupy</a>
@@ -269,7 +269,7 @@ else
                                 }
                             </header>
 
-                            <div class="cart-tenant-terms cart-tenant-terms-desktop">
+                            <div class="cart-tenant-terms cart-tenant-terms-desktop" @key="(tenantGroup.TenantId, _termsVersion)" inert="@_updating">
                                 <div class="cart-tenant-terms-copy">
                                     <strong>Termin tej rezerwacji</strong>
                                     <span>Dotyczy wszystkich produktów z tego punktu odbioru.</span>
@@ -286,7 +286,7 @@ else
                                         <span>Do</span>
                                         <input type="datetime-local"
                                                value="@groupTerms.EndDate.ToString("yyyy-MM-ddTHH:mm")"
-                                               min="@groupTerms.StartDate.AddHours(1).ToString("yyyy-MM-ddTHH:mm")"
+                                               min="@RentalPeriod.Format(groupTerms.StartDate)"
                                                @onchange="@((e) => OnEndDateChanged(groupTerms, e))" />
                                     </label>
                                     <label>
@@ -342,7 +342,7 @@ else
                                     }
                                 </p>
 
-                                @if (item.HoldId is not null)
+                                @if (item.HoldId is not null && item.HoldExpiresAtUtc > DateTime.UtcNow)
                                 {
                                     <div class="mt-2 px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-sm inline-flex items-center gap-1">
                                         Rezerwacja do @FormatPolishTime(item.HoldExpiresAtUtc, "HH:mm:ss")
@@ -359,9 +359,9 @@ else
                             <!-- Actions -->
                             <div class="cart-item-actions">
                                 <div class="cart-quantity">
-                                    <button aria-label="Zmniejsz liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity - 1))">−</button>
+                                    <button disabled="@_updating" aria-label="Zmniejsz liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity - 1))">−</button>
                                     <span>@item.Quantity</span>
-                                    <button aria-label="Zwiększ liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity + 1))">+</button>
+                                    <button disabled="@_updating" aria-label="Zwiększ liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity + 1))">+</button>
                                 </div>
                                 
                                 <div class="cart-item-total">@ItemTotal(item).Pln()</div>
@@ -409,7 +409,7 @@ else
                             <div class="text-sm text-yellow-700 mb-3">@_quoteError</div>
                         }
 
-                        <button class="cart-checkout-btn" @onclick="ProceedToCheckout">
+                        <button class="cart-checkout-btn" disabled="@_updating" @onclick="ProceedToCheckout">
                             Przejdź do podsumowania
                         </button>
                         
@@ -437,8 +437,9 @@ else
     private DateTime EarliestStartLocal => PolishRentalTime.EarliestStartLocal();
     private DotNetObjectReference<Cart>? _dotNetRef;
 
-    private CancellationTokenSource? _refreshCts;
-    private Task? _refreshLoop;
+    private CartRefreshLoop? _refreshLoop;
+    private int _termsVersion;
+    private bool _updating;
 
     private IReadOnlyList<CartTenantGroupView> TenantGroups => _cart.Items
         .GroupBy(TenantGroupKey)
@@ -472,8 +473,6 @@ else
     protected override void OnInitialized()
     {
         _cart = CartService.GetCart();
-        CartService.CartChanged += OnCartChanged;
-        StartRefreshLoop();
     }
 
     private bool IsStaticPrerender()
@@ -493,7 +492,10 @@ else
         if (firstRender)
         {
             await CartService.EnsureLoadedAsync();
+            await CartService.RefreshHoldsIfNeededAsync();
             _cart = CartService.GetCart();
+            CartService.CartChanged += OnCartChanged;
+            _refreshLoop = new CartRefreshLoop(() => CartService.RefreshHoldsIfNeededAsync());
             _dotNetRef = DotNetObjectReference.Create(this);
             try
             {
@@ -639,145 +641,97 @@ else
         }
     }
 
-    private async Task UpdateQuantity(CartItem item, int newQuantity)
+    private async Task ChangeAsync(Func<Task> update)
     {
-        await CartService.UpdateQuantityAsync(item.ProductId, newQuantity);
+        if (_updating)
+            return;
+        _updating = true;
+        try
+        {
+            await update();
+        }
+        finally
+        {
+            _updating = false;
+        }
     }
 
-    private async Task RemoveFromCart(Guid productId)
+    private Task UpdateQuantity(CartItem item, int newQuantity) =>
+        ChangeAsync(() => CartService.UpdateQuantityAsync(item.ProductId, newQuantity));
+
+    private Task RemoveFromCart(Guid productId) => ChangeAsync(async () =>
     {
         await CartService.RemoveFromCartAsync(productId);
         Snackbar.Add("Produkt został usunięty z koszyka", Severity.Success);
-    }
+    });
 
-    private async Task OnStartDateChanged(CartItem item, ChangeEventArgs e)
+    private Task OnStartDateChanged(CartItem item, ChangeEventArgs e)
     {
-        if (DateTime.TryParse(e.Value?.ToString(), out var newDate))
+        var pickup = RentalPeriod.Parse(e.Value?.ToString());
+        if (item.RentalType == RentalTypeDto.Hourly)
+            return ApplyHoursAsync(item, pickup, item.HoursRented ?? 1);
+        var dropoff = item.EndDate;
+        if (pickup is { } start && dropoff <= start && start <= DateTime.MaxValue.AddDays(-1))
         {
-            if (!PolishRentalTime.TryToUtc(newDate, out var startUtc))
-            {
-                Snackbar.Add("Wybrana godzina nie istnieje z powodu zmiany czasu. Wybierz inną godzinę.", Severity.Warning);
-                return;
-            }
-
-            if (!PolishRentalTime.IsStartSafelyInFuture(startUtc, DateTime.UtcNow))
-            {
-                Snackbar.Add("Data rozpoczęcia musi być co najmniej 2 minuty w przyszłości.", Severity.Warning);
-                return;
-            }
-
-            var endDate = item.EndDate;
-            if (item.RentalType == RentalTypeDto.Hourly)
-            {
-                endDate = newDate.AddHours(item.HoursRented ?? 1);
-            }
-            else if (endDate <= newDate)
-            {
-                endDate = newDate.AddDays(1);
-                Snackbar.Add("Data zakończenia została dostosowana", Severity.Info);
-            }
-
-            await UpdateTenantTermsAsync(item, newDate, endDate, item.RentalType, item.HoursRented);
+            dropoff = start.AddDays(1);
+            Snackbar.Add("Data zakończenia została dostosowana", Severity.Info);
         }
+        return ApplyPeriodAsync(item, pickup, dropoff, RentalTypeDto.Daily);
     }
 
-    private async Task OnEndDateChanged(CartItem item, ChangeEventArgs e)
+    private Task OnEndDateChanged(CartItem item, ChangeEventArgs e) =>
+        ApplyPeriodAsync(item, item.StartDate, RentalPeriod.Parse(e.Value?.ToString()), item.RentalType);
+
+    private Task OnRentalTypeChanged(CartItem item, ChangeEventArgs e)
     {
-        if (DateTime.TryParse(e.Value?.ToString(), out var newDate))
-        {
-            if (!PolishRentalTime.TryToUtc(newDate, out _))
-            {
-                Snackbar.Add("Wybrana godzina nie istnieje z powodu zmiany czasu. Wybierz inną godzinę.", Severity.Warning);
-                return;
-            }
-
-            if (newDate <= item.StartDate)
-            {
-                Snackbar.Add("Data zakończenia musi być późniejsza niż data rozpoczęcia", Severity.Warning);
-                return;
-            }
-
-            if (item.RentalType == RentalTypeDto.Hourly)
-            {
-                var hours = (int)Math.Ceiling((newDate - item.StartDate).TotalHours);
-                if (hours is < 1 or > 24)
-                {
-                    Snackbar.Add("Wynajem godzinowy może trwać od 1 do 24 godzin", Severity.Warning);
-                    return;
-                }
-                await UpdateTenantTermsAsync(item, item.StartDate, newDate, RentalTypeDto.Hourly, hours);
-                return;
-            }
-            else if ((newDate - item.StartDate).TotalDays > 365)
-            {
-                Snackbar.Add("Maksymalny okres wypożyczenia to 365 dni", Severity.Warning);
-                return;
-            }
-
-            await UpdateTenantTermsAsync(item, item.StartDate, newDate, item.RentalType, item.HoursRented);
-        }
+        if (e.Value?.ToString() == "1")
+            return ApplyHoursAsync(item, item.StartDate, item.HoursRented ?? 1);
+        return ApplyPeriodAsync(item, item.StartDate, item.EndDate, RentalTypeDto.Daily);
     }
 
-    private async Task OnRentalTypeChanged(CartItem item, ChangeEventArgs e)
+    private Task OnHoursChanged(CartItem item, ChangeEventArgs e) =>
+        ApplyHoursAsync(item, item.StartDate, int.TryParse(e.Value?.ToString(), out var hours) ? hours : 0);
+
+    private Task ApplyHoursAsync(CartItem item, DateTime? pickup, int hours)
     {
-        if (int.TryParse(e.Value?.ToString(), out var typeValue))
+        var window = RentalPeriod.ByHours(pickup, hours);
+        return window switch
         {
-            var rentalType = (RentalTypeDto)typeValue;
-            var hours = rentalType == RentalTypeDto.Hourly ? (item.HoursRented ?? 1) : (int?)null;
-            var group = TenantGroups.FirstOrDefault(candidate => candidate.TenantId == item.TenantId);
-            if (rentalType == RentalTypeDto.Hourly &&
-                (group is null || group.Items.Any(groupItem => groupItem.HourlyPrice is not > 0m)))
-            {
-                Snackbar.Add("Nie każdy produkt z tej wypożyczalni można wynająć godzinowo.", Severity.Warning);
-                return;
-            }
-
-            var endDate = rentalType == RentalTypeDto.Hourly
-                ? item.StartDate.AddHours(hours ?? 1)
-                : item.EndDate <= item.StartDate
-                    ? item.StartDate.AddDays(1)
-                    : item.EndDate;
-            await UpdateTenantTermsAsync(item, item.StartDate, endDate, rentalType, hours);
-        }
+            RentalPeriod period => ApplyPeriodAsync(item, period.PickupLocal, period.ReturnLocal, RentalTypeDto.Hourly),
+            RentalPeriodError error => RejectPeriod(error.Message),
+            null => RejectPeriod(RentalPeriod.InvalidHours)
+        };
     }
 
-    private async Task OnHoursChanged(CartItem item, ChangeEventArgs e)
+    private Task RejectPeriod(string message)
     {
-        if (int.TryParse(e.Value?.ToString(), out var hours))
-        {
-            if (hours < 1) hours = 1;
-            if (hours > 24) hours = 24;
-            await UpdateTenantTermsAsync(
-                item,
-                item.StartDate,
-                item.StartDate.AddHours(hours),
-                RentalTypeDto.Hourly,
-                hours);
-        }
+        _termsVersion++;
+        Snackbar.Add(message, Severity.Warning);
+        return Task.CompletedTask;
     }
 
-    private async Task UpdateTenantTermsAsync(
-        CartItem item,
-        DateTime startDate,
-        DateTime endDate,
-        RentalTypeDto rentalType,
-        int? hoursRented)
+    private Task ApplyPeriodAsync(CartItem item, DateTime? start, DateTime? end, RentalTypeDto type)
     {
         if (item.TenantId == Guid.Empty)
-        {
-            Snackbar.Add("Nie udało się rozpoznać wypożyczalni. Usuń produkt i dodaj go ponownie z katalogu.", Severity.Error);
-            return;
-        }
+            return RejectPeriod("Nie udało się rozpoznać wypożyczalni. Usuń produkt i dodaj go ponownie z katalogu.");
 
-        await CartService.UpdateTenantRentalTermsAsync(
-            item.TenantId,
-            startDate,
-            endDate,
-            rentalType,
-            hoursRented);
+        var window = RentalPeriod.ForBooking(start, end, DateTime.UtcNow);
+        if (window is not RentalPeriod period)
+            return RejectPeriod(window is RentalPeriodError error ? error.Message : "Wybierz prawidłowy termin.");
+
+        var hourly = type == RentalTypeDto.Hourly;
+        if (hourly && period.Hours > 24)
+            return RejectPeriod(RentalPeriod.InvalidHours);
+        if (hourly && _cart.Items.Any(i => i.TenantId == item.TenantId && i.HourlyPrice is not > 0m))
+            return RejectPeriod("Nie każdy produkt z tej wypożyczalni można wynająć godzinowo.");
+
+        return ChangeAsync(() => CartService.UpdateTenantRentalTermsAsync(
+            item.TenantId, period.PickupLocal, period.ReturnLocal, type, hourly ? period.Hours : null));
     }
 
-    private async Task ProceedToCheckout()
+    private Task ProceedToCheckout() => ChangeAsync(ProceedToCheckoutAsync);
+
+    private async Task ProceedToCheckoutAsync()
     {
         if (_cart.Items.Count == 0)
         {
@@ -843,28 +797,12 @@ else
         Navigation.NavigateTo("checkout");
     }
 
-    private void StartRefreshLoop()
-    {
-        _refreshCts = new CancellationTokenSource();
-        var token = _refreshCts.Token;
-        _refreshLoop = Task.Run(async () =>
-        {
-            try
-            {
-                while (!token.IsCancellationRequested)
-                {
-                    await CartService.RefreshHoldsIfNeededAsync();
-                    await Task.Delay(TimeSpan.FromSeconds(60), token);
-                }
-            }
-            catch (TaskCanceledException) { }
-        }, token);
-    }
-
     public async ValueTask DisposeAsync()
     {
         CartService.CartChanged -= OnCartChanged;
-        _refreshCts?.Cancel();
+        ++_quoteVersion;
+        if (_refreshLoop is not null)
+            await _refreshLoop.DisposeAsync();
         try
         {
             await JS.InvokeVoidAsync("removeMobileDetection");

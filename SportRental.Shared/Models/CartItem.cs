@@ -26,6 +26,8 @@ public class CartItem
     public Guid? HoldId { get; set; }
     public DateTime? HoldExpiresAtUtc { get; set; }
 
+    internal CartItem Copy() => (CartItem)MemberwiseClone();
+
     public int TotalDays => Math.Max(1, (int)Math.Ceiling((EndDate - StartDate).TotalDays));
     public decimal TotalPrice => RentalType == RentalTypeDto.Hourly && HourlyPrice.HasValue && HoursRented.HasValue
         ? HourlyPrice.Value * Quantity * HoursRented.Value
