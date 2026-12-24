@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using SportRental.Admin.Services;
 using SportRental.Admin.Services.Auth;
+using SportRental.Admin.Services.Guards;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Infrastructure.Tenancy;
@@ -218,33 +219,20 @@ namespace SportRental.Admin.Api
 
                         var items = new List<RentalItem>();
                         decimal subtotalBeforeDiscount = 0;
+                        var inventory = await InventoryAvailability.ForTenantAsync(
+                            txDb, tid, [.. productIds], req.StartDateUtc, req.EndDateUtc, nowUtc, innerCt);
 
                         foreach (var it in req.Items)
                         {
                             var product = txProducts[it.ProductId];
                             var isHourly = req.RentalType == SharedModels.RentalTypeDto.Hourly && product.HourlyPrice.HasValue && req.HoursRented.HasValue;
 
-                            var overlappingReservedQty = await txDb.RentalItems
-                                .Where(ri => ri.ProductId == it.ProductId)
-                                .Join(txDb.Rentals.WhereInventoryBlocking(), ri => ri.RentalId, r => r.Id, (ri, r) => new { ri, r })
-                                .Where(x => x.r.TenantId == tid
-                                            && x.r.EndDateUtc > req.StartDateUtc
-                                            && x.r.StartDateUtc < req.EndDateUtc)
-                                .SumAsync(x => (int?)x.ri.Quantity, innerCt) ?? 0;
-
-                            var activeHoldsQty = await txDb.ReservationHolds
-                                .Where(h => h.ProductId == it.ProductId
-                                            && h.TenantId == tid
-                                            && h.ExpiresAtUtc > nowUtc
-                                            && h.EndDateUtc > req.StartDateUtc
-                                            && h.StartDateUtc < req.EndDateUtc)
-                                .SumAsync(h => (int?)h.Quantity, innerCt) ?? 0;
-
-                            if (overlappingReservedQty + activeHoldsQty + it.Quantity > product.AvailableQuantity)
+                            var available = inventory.Free(product.Id, product.AvailableQuantity);
+                            if (it.Quantity > available)
                             {
                                 var conflict = Results.Conflict(new
                                 {
-                                    message = $"Brak dostępności dla produktu {product.Name}. Dostępne: {Math.Max(0, product.AvailableQuantity - overlappingReservedQty)}",
+                                    message = $"Brak dostępności dla produktu {product.Name}. Dostępne: {available}",
                                     productId = product.Id
                                 });
                                 return ((conflict, null, null, 0m, 0m), false);
@@ -1507,29 +1495,14 @@ namespace SportRental.Admin.Api
                             return (Results.NotFound("Nie znaleziono produktu"), false);
 
                         var currentUtc = DateTime.UtcNow;
-                        var overlappingReservedQty = await txDb.RentalItems
-                            .IgnoreQueryFilters()
-                            .Where(ri => ri.ProductId == req.ProductId)
-                            .Join(txDb.Rentals.IgnoreQueryFilters().WhereInventoryBlocking(), ri => ri.RentalId, r => r.Id, (ri, r) => new { ri, r })
-                            .Where(x => x.r.TenantId == tid
-                                        && x.r.EndDateUtc > req.StartDateUtc
-                                        && x.r.StartDateUtc < req.EndDateUtc)
-                            .SumAsync(x => (int?)x.ri.Quantity, innerCt) ?? 0;
-
-                        var activeHoldsQty = await txDb.ReservationHolds
-                            .IgnoreQueryFilters()
-                            .Where(h => h.ProductId == req.ProductId
-                                        && h.TenantId == tid
-                                        && h.ExpiresAtUtc > currentUtc
-                                        && h.EndDateUtc > req.StartDateUtc
-                                        && h.StartDateUtc < req.EndDateUtc)
-                            .SumAsync(h => (int?)h.Quantity, innerCt) ?? 0;
-
-                        if (overlappingReservedQty + activeHoldsQty + req.Quantity > txProduct.AvailableQuantity)
+                        var inventory = await InventoryAvailability.ForTenantAsync(
+                            txDb, tid, [req.ProductId], req.StartDateUtc, req.EndDateUtc, currentUtc, innerCt);
+                        var available = inventory.Free(txProduct.Id, txProduct.AvailableQuantity);
+                        if (req.Quantity > available)
                         {
                             var conflict = Results.Conflict(new
                             {
-                                message = $"Brak dostępności. Dostępne: {Math.Max(0, txProduct.AvailableQuantity - overlappingReservedQty - activeHoldsQty)}"
+                                message = $"Brak dostępności. Dostępne: {available}"
                             });
                             return (conflict, false);
                         }
@@ -1591,23 +1564,10 @@ namespace SportRental.Admin.Api
                         if (!PolishRentalTime.IsStartSafelyInFuture(hold.StartDateUtc, nowUtc))
                             return (Results.Conflict(new { error = "Termin wynajmu już się rozpoczął. Wybierz nowy termin." }), false);
 
-                        var reservedQty = await txDb.RentalItems.IgnoreQueryFilters()
-                            .Where(ri => ri.ProductId == hold.ProductId)
-                            .Join(txDb.Rentals.IgnoreQueryFilters().WhereInventoryBlocking(), ri => ri.RentalId, r => r.Id, (ri, r) => new { ri, r })
-                            .Where(x => x.r.TenantId == hold.TenantId &&
-                                        x.r.EndDateUtc > hold.StartDateUtc &&
-                                        x.r.StartDateUtc < hold.EndDateUtc)
-                            .SumAsync(x => (int?)x.ri.Quantity, innerCt) ?? 0;
-                        var otherHoldsQty = await txDb.ReservationHolds.IgnoreQueryFilters()
-                            .Where(h => h.Id != hold.Id &&
-                                        h.TenantId == hold.TenantId &&
-                                        h.ProductId == hold.ProductId &&
-                                        h.ExpiresAtUtc > nowUtc &&
-                                        h.EndDateUtc > hold.StartDateUtc &&
-                                        h.StartDateUtc < hold.EndDateUtc)
-                            .SumAsync(h => (int?)h.Quantity, innerCt) ?? 0;
-
-                        if (reservedQty + otherHoldsQty + hold.Quantity > product.AvailableQuantity)
+                        var inventory = await InventoryAvailability.ForTenantAsync(
+                            txDb, hold.TenantId, [hold.ProductId], hold.StartDateUtc, hold.EndDateUtc,
+                            nowUtc, innerCt, excludeHoldIds: [hold.Id]);
+                        if (hold.Quantity > inventory.Free(product.Id, product.AvailableQuantity))
                             return (Results.Conflict(new { error = "Wybrana ilość nie jest już dostępna." }), false);
 
                         hold.ExpiresAtUtc = nowUtc.AddMinutes(Math.Clamp(ttlMinutes ?? 10, 5, 30));
