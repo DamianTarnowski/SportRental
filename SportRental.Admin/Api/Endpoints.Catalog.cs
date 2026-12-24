@@ -168,11 +168,14 @@ namespace SportRental.Admin.Api
 
                 if (!string.IsNullOrWhiteSpace(category))
                 {
-                    var categoryCandidates = LegacyPublicTextNormalizer.GetFilterCandidates(category);
+                    var categoryCandidates = LegacyPublicTextNormalizer.GetFilterCandidates(
+                        SharedModels.CatalogCategory.FilterName(category)!);
+                    var alias = SharedModels.CatalogCategory.PluralAlias(categoryCandidates.Canonical);
                     query = query.Where(p =>
                         p.Category != null &&
-                        (p.Category.ToLower() == categoryCandidates.Canonical ||
-                         p.Category.ToLower() == categoryCandidates.Legacy));
+                        (p.Category.Trim().ToLower() == categoryCandidates.Canonical ||
+                         p.Category.Trim().ToLower() == categoryCandidates.Legacy ||
+                         (alias != null && p.Category.Trim().ToLower() == alias)));
                 }
 
                 if (!string.IsNullOrWhiteSpace(city))
@@ -349,7 +352,7 @@ namespace SportRental.Admin.Api
                 return Results.Ok(new SharedModels.ProductCatalogFacetsDto
                 {
                     Categories = rows
-                        .Select(row => LegacyPublicTextNormalizer.Normalize(row.Category))
+                        .Select(row => SharedModels.CatalogCategory.FilterName(LegacyPublicTextNormalizer.Normalize(row.Category)))
                         .Where(category => !string.IsNullOrWhiteSpace(category))
                         .Select(category => category!)
                         .Distinct(StringComparer.OrdinalIgnoreCase)

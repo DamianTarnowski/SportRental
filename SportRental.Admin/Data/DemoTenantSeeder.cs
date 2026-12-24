@@ -260,11 +260,11 @@ public class DemoTenantSeeder
         static string ResolveCategoryImageUrl(string category) =>
             category.Trim().ToLowerInvariant() switch
             {
-                "rowery" => "/images/demo/rowery.svg",
+                "rowery" => "/images/outdoors/bikes.webp",
                 "kajaki" => "/images/demo/kajaki.svg",
-                "sup" => "/images/demo/sup.svg",
-                "narty" => "/images/demo/narty.svg",
-                "snowboard" => "/images/demo/snowboard.svg",
+                "sup" => "/images/outdoors/sup.webp",
+                "narty" => "/images/outdoors/skis.webp",
+                "snowboard" => "/images/outdoors/snowboard.webp",
                 "buty" => "/images/demo/buty.svg",
                 "kaski" => "/images/demo/kaski.svg",
                 _ => "/images/demo/akcesoria.svg"

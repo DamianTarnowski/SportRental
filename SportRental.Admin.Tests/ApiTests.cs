@@ -330,6 +330,33 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task GetProducts_BikeShortcutIncludesLegacyPluralButPreservesSeparateSpecialties()
+    {
+        var client = await CreateClientAsync(authenticated: false);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        foreach (var category in new[] { "Rower", "Rowery", "Rowery elektryczne" })
+        {
+            db.Products.Add(new Product
+            {
+                Id = Guid.NewGuid(), TenantId = TestTenantId, Category = category,
+                Sku = Guid.NewGuid().ToString("N"), Name = category, DailyPrice = 80m
+            });
+        }
+        await db.SaveChangesAsync();
+        foreach (var filter in new[] { "Rower", "rowery" })
+        {
+            var result = await client.GetFromJsonAsync<ProductsPagedResponse>($"/api/products?category={filter}");
+            Assert.Equal(2, result!.TotalCount);
+            Assert.DoesNotContain(result.Items, p => p.Category == "Rowery elektryczne");
+        }
+        var facets = await client.GetFromJsonAsync<ProductCatalogFacetsDto>("/api/products/facets");
+        Assert.Contains("Rower", facets!.Categories);
+        Assert.Contains("Rowery elektryczne", facets.Categories);
+        Assert.DoesNotContain("Rowery", facets.Categories);
+    }
+
+    [Fact]
     public async Task ProductFacets_ReturnsCompactMarketplaceFiltersAndStats()
     {
         var client = await CreateClientAsync(authenticated: false);

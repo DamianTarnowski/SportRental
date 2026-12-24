@@ -774,6 +774,13 @@
     object-fit: cover;
 }
 
+.product-mobile-card-image img[src*="/images/demo/"] {
+    object-fit: contain;
+    background: #1b2350;
+}
+
+.product-mobile-card-image img[src$="/outdoors/skis.webp"] { object-position: 70% center; }
+
 .product-mobile-card-placeholder {
     width: 100%;
     height: 100%;

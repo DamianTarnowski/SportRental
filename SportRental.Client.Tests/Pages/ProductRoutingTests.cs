@@ -781,6 +781,12 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         component.Markup.Should().NotContain("Pełne ubezpieczenie");
         component.Markup.Should().NotContain("bez dodatkowych opłat");
         component.Markup.Should().Contain("Zobacz aktualną ofertę");
+        component.Find("form[role=search]").GetAttribute("method").Should().Be("get");
+        component.Find("form[role=search]").GetAttribute("action").Should().Be("products");
+        component.Find("input[type=search]").GetAttribute("name").Should().Be("search");
+        component.FindAll(".sr-category-card img").Should().HaveCount(4)
+            .And.OnlyContain(img => img.GetAttribute("src")!.StartsWith("/images/outdoors/"));
+        component.Find(".sr-hero-poster").GetAttribute("srcset").Should().Contain("768w").And.Contain("1536w");
     }
 
     private sealed class TenantListHandler : HttpMessageHandler
