@@ -4,6 +4,7 @@
 @using Microsoft.AspNetCore.SignalR.Client
 @using SportRental.Admin.Components.Dialogs
 @using SportRental.Admin.Services.Guards
+@using SportRental.Admin.Services.Rentals
 
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject IDialogService DialogService
@@ -735,7 +736,7 @@ else
                                          Label="Wybierz klienta"
                                          Placeholder="Zacznij pisać imię lub email..."
                                          Value="@(customers.FirstOrDefault(c => c.Id == editModel.CustomerId))"
-                                         ValueChanged="@(c => { if (c != null) editModel.CustomerId = c.Id; })"
+                                         ValueChanged="@(c => editModel.CustomerId = c?.Id ?? Guid.Empty)"
                                          SearchFunc="@((string s, CancellationToken ct) => Task.FromResult(customers.Where(c => string.IsNullOrWhiteSpace(s) || (c.FullName?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false) || (c.Email?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false))))"
                                          ToStringFunc="@(c => c?.FullName ?? "")"
                                          Variant="Variant.Outlined"
@@ -951,7 +952,7 @@ else
                                             <MudStack Row="true" Spacing="1" Class="mud-align-center">
                                                 <MudText Typo="Typo.caption" Color="Color.Default">@context.Sku</MudText>
                                                 <MudText Typo="Typo.caption">•</MudText>
-                                                <MudText Typo="Typo.caption" Color="Color.Success" Style="font-weight: 600;">@context.DailyPrice.Pln()/dzień</MudText>
+                                                <MudText Typo="Typo.caption" Color="Color.Success" Style="font-weight: 600;">@ProductRate(context)</MudText>
                                                 <MudText Typo="Typo.caption">•</MudText>
                                                 <MudChip T="string" Size="Size.Small" Color="@(GetAvail(context.Id) > 0 ? Color.Success : Color.Error)" Variant="Variant.Text">
                                                     @GetAvail(context.Id) szt.
@@ -985,7 +986,7 @@ else
                                        Variant="Variant.Filled" 
                                        Color="Color.Success"
                                        StartIcon="@Icons.Material.Filled.Add" 
-                                       Disabled="@(_saving || selectedProduct is null || CurrentAvail == 0)"
+                                       Disabled="@(_saving || selectedProduct is null || !SupportsSelectedRate(selectedProduct) || CurrentAvail == 0)"
                                        OnClick="AddSelectedProduct"
                                        Style="height: 56px;"
                                        Class="rounded-lg">
@@ -994,10 +995,17 @@ else
                         </MudItem>
                     </MudGrid>
 
+                    @if (selectedProduct is not null && !SupportsSelectedRate(selectedProduct))
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true">
+                            Ten sprzęt nie ma ceny godzinowej. Wybierz wynajem dzienny lub inny produkt.
+                        </MudAlert>
+                    }
+
                     @* Szybkie dodawanie / Skaner *@
                     <MudGrid Spacing="2" Class="mt-2">
                         <MudItem xs="12" md="5">
-                            <MudTextField @bind-Value="skuInput" 
+                            <MudTextField @bind-Value="skuInput" Immediate="true"
                                           Label="Szybkie dodawanie (SKU / Barcode)" 
                                           Placeholder="Wpisz SKU lub zeskanuj..." 
                                           Variant="Variant.Outlined"
@@ -1064,37 +1072,50 @@ else
                             <HeaderContent>
                                 <MudTh Style="font-weight: 600;">Produkt</MudTh>
                                 <MudTh Style="font-weight: 600; text-align: center;">Ilość</MudTh>
-                                <MudTh Style="font-weight: 600; text-align: right;">Cena/dzień</MudTh>
+                                <MudTh Style="font-weight: 600; text-align: right;">@RateLabel</MudTh>
                                 <MudTh Style="font-weight: 600; text-align: right;">Suma</MudTh>
                                 <MudTh Style="width: 50px;"></MudTh>
                             </HeaderContent>
                             <RowTemplate>
-                                <MudTd>
+                                <MudTd DataLabel="Produkt">
                                     <MudStack Row="true" Spacing="2" Class="mud-align-center">
                                         <MudAvatar Size="Size.Small" Color="Color.Default" aria-hidden="true">
                                             <MudIcon Icon="@Icons.Material.Filled.SportsTennis" Size="Size.Small" />
                                         </MudAvatar>
-                                        <MudText>@(products.FirstOrDefault(p => p.Id == context.ProductId)?.Name ?? "—")</MudText>
+                                        <MudText>@(productsDict.GetValueOrDefault(context.ProductId)?.Name ?? "—")</MudText>
                                     </MudStack>
                                 </MudTd>
-                                <MudTd Style="text-align: center;">
-                                    <MudNumericField T="int"
+                                <MudTd DataLabel="Ilość" Style="text-align: center;">
+                                    <MudNumericField T="int" aria-label="Liczba sztuk"
+                                                     Max="@Math.Max(context.Quantity, GetAvail(context.ProductId, context))"
                                                      Value="@context.Quantity"
                                                      ValueChanged="@(v => { context.Quantity = Math.Max(1, v); Recalculate(); })"
                                                      Min="1"
                                                      Variant="Variant.Text"
                                                      Style="width: 60px; text-align: center;" />
                                 </MudTd>
-                                <MudTd Style="text-align: right;">
-                                    <MudNumericField T="decimal" Value="@context.PricePerDay"
-                                                     ValueChanged="@(v => { context.PricePerDay = v; _manualPriceItemIds.Add(context.Id); Recalculate(); })"
-                                                     Min="0" Format="0.00"
-                                                     Variant="Variant.Text"
-                                                     Adornment="Adornment.End" AdornmentText="zł"
-                                                     Style="width: 100px; text-align: right;" />
+                                <MudTd DataLabel="@RateLabel" Style="text-align: right;">
+                                    @if (IsHourly && context.PricePerHour is null or <= 0m
+                                        && productsDict.GetValueOrDefault(context.ProductId)?.HourlyPrice is null or <= 0m)
+                                    {
+                                        <MudText Color="Color.Error">Tylko na dni</MudText>
+                                    }
+                                    else
+                                    {
+                                        <MudNumericField T="decimal" @key="(context.Id, editModel.RentalType)"
+                                                         aria-label="@RateLabel"
+                                                         Value="@RentalDraftPricing.Rate(context, editModel.RentalType)"
+                                                         ValueChanged="@(v => SetRate(context, v))"
+                                                         Min="0" Max="9999999999999999.99m" Format="0.00"
+                                                         Variant="Variant.Text" HideSpinButtons="true"
+                                                         Adornment="Adornment.End" AdornmentText="zł"
+                                                         Style="width: 100px; text-align: right;" />
+                                    }
                                 </MudTd>
-                                <MudTd Style="text-align: right;">
-                                    <MudText Color="Color.Success" Style="font-weight: 600;">@context.Subtotal.Pln()</MudText>
+                                <MudTd DataLabel="Suma" Style="text-align: right;">
+                                    <MudText Color="Color.Success" Style="font-weight: 600;">
+                                        @(SelectedPeriod is RentalPeriod && (!IsHourly || context.PricePerHour is > 0m) ? context.Subtotal.Pln() : "—")
+                                    </MudText>
                                 </MudTd>
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" 
@@ -1107,53 +1128,72 @@ else
                             </RowTemplate>
                         </MudTable>
 
-                        <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px; border-left: 4px solid var(--mud-palette-primary);">
-                            <MudStack Spacing="2">
-                                <MudStack Row="true" Class="mud-justify-space-between mud-align-center">
-                                    <MudStack Spacing="0">
-                                        <MudText Typo="Typo.body2" Color="Color.Secondary">Cena katalogowa</MudText>
-                                        <MudText Typo="Typo.h5" Style="@($"font-weight: 700;{(customTotalPrice.HasValue ? " text-decoration: line-through; opacity: 0.6;" : "")}")">@total.Pln()</MudText>
+                        @if (StockWarning is string warning)
+                        {
+                            <MudAlert Severity="Severity.Warning" Dense="true">@warning</MudAlert>
+                        }
+                        @if (MissingHourlyRate)
+                        {
+                            <MudAlert Severity="Severity.Warning" Dense="true">
+                                Każda pozycja wymaga dodatniej ceny godzinowej. Usuń sprzęt dostępny tylko na dni lub zmień typ wynajmu.
+                            </MudAlert>
+                        }
+                        else if (SelectedPeriod is RentalPeriod)
+                        {
+                            <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px; border-left: 4px solid var(--mud-palette-primary);">
+                                <MudStack Spacing="2">
+                                    <MudStack Row="true" Class="mud-justify-space-between mud-align-center">
+                                        <MudStack Spacing="0">
+                                            <MudText Typo="Typo.body2" Color="Color.Secondary">Suma pozycji</MudText>
+                                            <MudText Typo="Typo.h5" Style="@($"font-weight: 700;{(customTotalPrice.HasValue ? " text-decoration: line-through; opacity: 0.6;" : "")}")">@total.Pln()</MudText>
+                                        </MudStack>
+                                        <MudStack Spacing="0" Class="text-right">
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@editItems.Sum(i => (long)i.Quantity) szt.</MudText>
+                                            @if (startDate.HasValue && endDate.HasValue)
+                                            {
+                                                if (editModel.RentalType == RentalType.Hourly && editModel.HoursRented.HasValue)
+                                                {
+                                                    <MudText Typo="Typo.caption" Color="Color.Secondary">@editModel.HoursRented.Value godz.</MudText>
+                                                }
+                                                else
+                                                {
+                                                    var days = BillableDays;
+                                                    <MudText Typo="Typo.caption" Color="Color.Secondary">@days @(days == 1 ? "dzień" : "dni")</MudText>
+                                                }
+                                            }
+                                        </MudStack>
                                     </MudStack>
-                                    <MudStack Spacing="0" Class="text-right">
-                                        <MudText Typo="Typo.caption" Color="Color.Secondary">@editItems.Sum(i => i.Quantity) produktów</MudText>
-                                        @if (startDate.HasValue && endDate.HasValue)
+                                    <MudStack Row="true" Class="mud-align-center" Spacing="2">
+                                        @* Bug fix: usunięte Clearable — kolidował z spinnerem i adornmentem (× zł mush) *@
+                                        <div style="flex: 1; min-width: 0;">
+                                        <MudNumericField T="decimal?" @bind-Value="customTotalPrice"
+                                                         Label="Cena indywidualna (opcjonalnie)"
+                                                         Placeholder="@total.ToString("0.00")"
+                                                         Variant="Variant.Outlined"
+                                                         Adornment="Adornment.End" AdornmentText="zł"
+                                                         Min="0" Max="9999999999999999.99m"
+                                                         Step="1"
+                                                         Format="0.00"
+                                                         FullWidth="true"
+                                                         HideSpinButtons="true" />
+                                        </div>
+                                        @if (customTotalPrice.HasValue)
                                         {
-                                            if (editModel.RentalType == RentalType.Hourly && editModel.HoursRented.HasValue)
-                                            {
-                                                <MudText Typo="Typo.caption" Color="Color.Secondary">@editModel.HoursRented.Value godz.</MudText>
-                                            }
-                                            else
-                                            {
-                                                var days = BillableDays;
-                                                <MudText Typo="Typo.caption" Color="Color.Secondary">@days dni</MudText>
-                                            }
+                                            <MudStack Spacing="0">
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">Do zapłaty</MudText>
+                                                <MudText Typo="Typo.h4" Color="Color.Primary" Style="font-weight: 700;">@effectiveTotal.Pln()</MudText>
+                                            </MudStack>
                                         }
                                     </MudStack>
-                                </MudStack>
-                                <MudStack Row="true" Class="mud-align-center" Spacing="2">
-                                    @* Bug fix: usunięte Clearable — kolidował z spinnerem i adornmentem (× zł mush) *@
-                                    <div style="flex: 1; min-width: 0;">
-                                    <MudNumericField T="decimal?" @bind-Value="customTotalPrice"
-                                                     Label="Cena indywidualna (opcjonalnie)"
-                                                     Placeholder="@total.ToString("0.00")"
-                                                     Variant="Variant.Outlined"
-                                                     Adornment="Adornment.End" AdornmentText="zł"
-                                                     Min="0"
-                                                     Step="1"
-                                                     Format="0.00"
-                                                     FullWidth="true"
-                                                     HideSpinButtons="true" />
-                                    </div>
                                     @if (customTotalPrice.HasValue)
                                     {
-                                        <MudStack Spacing="0">
-                                            <MudText Typo="Typo.body2" Color="Color.Secondary">Do zapłaty</MudText>
-                                            <MudText Typo="Typo.h4" Color="Color.Primary" Style="font-weight: 700;">@effectiveTotal.Pln()</MudText>
-                                        </MudStack>
+                                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => customTotalPrice = null)">
+                                            Przywróć sumę pozycji
+                                        </MudButton>
                                     }
                                 </MudStack>
-                            </MudStack>
-                        </MudPaper>
+                            </MudPaper>
+                        }
                     </MudStack>
                 </MudPaper>
             }
@@ -1180,7 +1220,7 @@ else
             <MudButton Variant="Variant.Filled"
                        Color="Color.Primary"
                        StartIcon="@Icons.Material.Filled.Save"
-                       Disabled="@(_saving || _inventory is null || editModel.CustomerId == Guid.Empty || !editItems.Any())"
+                       Disabled="@(!CanSave)"
                        OnClick="Save"
                        Class="rounded-pill px-6">
                 @(_saving ? "Zapisywanie…" : editModel.Id == Guid.Empty ? "Utwórz wynajem" : "Zapisz zmiany")
@@ -1401,6 +1441,7 @@ else
     // ==================== DATA ====================
     [Parameter] [SupplyParameterFromQuery] public string? CustomerId { get; set; }
     [Parameter] [SupplyParameterFromQuery(Name = "productId")] public Guid? ProductId { get; set; }
+    [SupplyParameterFromQuery(Name = "new")] private string? OpenNew { get; set; }
 
     private List<Rental> rentals = new();
     private List<Product> products = new();
@@ -1413,7 +1454,7 @@ else
     private string? _availabilityError;
     private bool _canRetryAvailability;
     private bool _saving;
-    private readonly HashSet<Guid> _manualPriceItemIds = new();
+    private RentalDraftPricing _pricing = new([]);
 
     private bool dialogOpen;
     private readonly DialogOptions rentalDialogOptions = new()
@@ -1437,6 +1478,37 @@ else
     private Product? selectedProduct;
     private int selectedQty = 1;
     private int CurrentAvail => selectedProduct is null ? 0 : GetAvail(selectedProduct.Id);
+    private bool IsHourly => editModel.RentalType == RentalType.Hourly;
+    private string RateLabel => IsHourly ? "Cena za godzinę" : "Cena za dzień";
+    private bool MissingHourlyRate => IsHourly && editItems.Any(item => item.PricePerHour is null or <= 0m);
+    private bool CanSave => !_saving && _inventory is not null && editModel.CustomerId != Guid.Empty
+        && editItems.Count > 0 && !MissingHourlyRate && StockWarning is null;
+
+    private string? StockWarning
+    {
+        get
+        {
+            if (_inventory is null)
+                return null;
+
+            foreach (var group in editItems.GroupBy(i => i.ProductId))
+            {
+                if (!productsDict.TryGetValue(group.Key, out var product))
+                    return "Produktu nie ma już w katalogu. Usuń go z koszyka.";
+                var available = _inventory.Free(group.Key, product.AvailableQuantity);
+                var quantity = group.Sum(i => (long)i.Quantity);
+                if (quantity > available)
+                    return $"„{product.Name}” — wybrano {quantity} szt., w tym terminie dostępnych jest {available} szt.";
+            }
+            return null;
+        }
+    }
+
+    private string ProductRate(Product product) => IsHourly
+        ? product.HourlyPrice is > 0m ? $"{product.HourlyPrice.Pln()}/godz." : "Tylko na dni"
+        : $"{product.DailyPrice.Pln()}/dzień";
+
+    private bool SupportsSelectedRate(Product product) => !IsHourly || product.HourlyPrice is > 0m;
     private string? searchTerm;
     private bool cbStarted = true;
     private bool cbEnded = true;
@@ -1556,6 +1628,16 @@ else
         return ValueTask.CompletedTask;
     }
 
+    protected override async Task OnParametersSetAsync()
+    {
+        if (OpenNew == "true" && !dialogOpen && loadError is null && CurrentTenantId() != Guid.Empty)
+        {
+            // Consume the shortcut. Refreshing or going back must not reopen an empty form.
+            NavigationManager.NavigateTo("/admin/rentals", replace: true);
+            await CreateNew();
+        }
+    }
+
     private async Task CreateNew()
     {
         editModel = new Rental
@@ -1564,8 +1646,10 @@ else
             TenantId = CurrentTenantId(),
             Status = RentalStatus.Draft
         };
-        editItems = new();
-        _manualPriceItemIds.Clear();
+        editItems = [];
+        _pricing = new(priceRules);
+        skuInput = string.Empty;
+        skuQty = 1;
         startDate = PolishTimeZone.Today;
         endDate = PolishTimeZone.Today.AddDays(1);
         startTime = endTime = TimeSpan.FromHours(9);
@@ -1589,8 +1673,8 @@ else
         var tenantId = CurrentTenantId();
         if (tenantId == Guid.Empty) return false;
 
-        using var Db = DbFactory.CreateDbContext();
-        Db.RequireTenant(tenantId);
+        await using var Db = await DbFactory.CreateTenantDbContextAsync(tenantId);
+        var lines = await Db.RentalItems.AsNoTracking().Where(i => i.RentalId == r.Id).ToListAsync();
         editModel = new Rental
         {
             Id = r.Id,
@@ -1610,31 +1694,11 @@ else
         endDate = localEnd.Date;
         startTime = localStart.TimeOfDay;
         endTime = localEnd.TimeOfDay;
-        customTotalPrice = null;
-        editItems = Db.RentalItems.Where(i => i.RentalId == r.Id).ToList();
-        _manualPriceItemIds.Clear();
-        var editDays = PolishRentalTime.CalculateBillableDays(r.StartDateUtc, r.EndDateUtc);
-        var editFirstDay = DateOnly.FromDateTime(localStart.Date);
-        foreach (var existingItem in editItems)
-        {
-            if (r.RentalType == RentalType.Daily && productsDict.TryGetValue(existingItem.ProductId, out var existingProd))
-            {
-                var expectedSeasonalSubtotal = SportRental.Admin.Services.PriceCalculator.CalculateDailySubtotal(
-                    existingProd.DailyPrice,
-                    existingItem.Quantity,
-                    editFirstDay,
-                    editDays,
-                    priceRules.Where(pr => pr.ProductId == existingProd.Id));
-                if (existingItem.Subtotal != expectedSeasonalSubtotal)
-                {
-                    _manualPriceItemIds.Add(existingItem.Id);
-                }
-            }
-            else
-            {
-                _manualPriceItemIds.Add(existingItem.Id);
-            }
-        }
+        editItems = lines;
+        _pricing = new(priceRules);
+        customTotalPrice = _pricing.Restore(r, editItems, productsDict);
+        skuInput = string.Empty;
+        skuQty = 1;
         selectedProduct = null;
         selectedQty = 1;
         if (extend && editModel.RentalType == RentalType.Daily)
@@ -1648,49 +1712,64 @@ else
         return true;
     }
 
-    private void AddItem()
-    {
-        editItems.Add(new RentalItem
-        {
-            Id = Guid.NewGuid(),
-            ProductId = products.FirstOrDefault()?.Id ?? Guid.Empty,
-            Quantity = 1,
-            PricePerDay = products.FirstOrDefault()?.DailyPrice ?? 0,
-            Subtotal = products.FirstOrDefault()?.DailyPrice ?? 0
-        });
-        Recalculate();
-    }
-
     private void AddItemBySku()
     {
         if (string.IsNullOrWhiteSpace(skuInput)) return;
-        var product = products.FirstOrDefault(p => string.Equals(p.Sku, skuInput, StringComparison.OrdinalIgnoreCase));
-        if (product == null) return;
-        var qty = Math.Max(1, skuQty);
+        var sku = skuInput.Trim();
+        var product = products.FirstOrDefault(p => string.Equals(p.Sku, sku, StringComparison.OrdinalIgnoreCase));
+        if (product is null)
+        {
+            Snackbar.Add("Nie znaleziono sprzętu o tym kodzie.", Severity.Warning);
+            return;
+        }
+
         var available = GetAvail(product.Id);
+        if (!TryAddProduct(product, skuQty, available))
+            return;
+
+        skuQty = 1;
+        skuInput = string.Empty;
+    }
+
+    private bool TryAddProduct(Product product, int qty, int available, bool merge = false)
+    {
+        if (_inventory is null || _saving || !dialogOpen)
+            return false;
+        if (!SupportsSelectedRate(product))
+        {
+            Snackbar.Add($"„{product.Name}” nie ma ceny godzinowej. Wybierz wynajem dzienny lub inny sprzęt.", Severity.Warning);
+            return false;
+        }
         if (available <= 0)
         {
             Snackbar.Add($"Produkt „{product.Name}” nie ma wolnych sztuk w wybranym terminie.", Severity.Warning);
-            return;
+            return false;
         }
         if (qty > available)
         {
-            Snackbar.Add($"Dostępnych jest {available} szt. Dodano maksymalną dostępną ilość.", Severity.Warning);
+            Snackbar.Add($"Dodano maksymalną dostępną liczbę sztuk ({available}).", Severity.Warning);
             qty = available;
         }
-        var days = BillableDays;
-        var subtotal = product.DailyPrice * qty * days;
-        editItems.Add(new RentalItem
+
+        var line = merge ? editItems.FirstOrDefault(i => i.ProductId == product.Id) : null;
+        if (line is null)
         {
-            Id = Guid.NewGuid(),
-            ProductId = product.Id,
-            Quantity = qty,
-            PricePerDay = product.DailyPrice,
-            Subtotal = subtotal
-        });
-        skuQty = 1;
-        skuInput = string.Empty;
+            editItems.Add(new RentalItem
+            {
+                Id = Guid.NewGuid(),
+                ProductId = product.Id,
+                Quantity = Math.Max(1, qty),
+                PricePerDay = product.DailyPrice,
+                PricePerHour = product.HourlyPrice
+            });
+        }
+        else
+        {
+            line.Quantity += Math.Max(1, qty);
+        }
+
         Recalculate();
+        return true;
     }
 
     private void OnSkuKeyUp(KeyboardEventArgs e)
@@ -1715,28 +1794,11 @@ else
 
     private void AddSelectedProduct()
     {
-        if (selectedProduct is null) return;
-        var qty = Math.Max(1, selectedQty);
-        var days = BillableDays;
-        var available = GetAvail(selectedProduct.Id);
-        if (qty > available)
-        {
-            Snackbar.Add($"Dostępnych jest tylko {available} szt.", MudBlazor.Severity.Warning);
-            qty = available;
-            if (qty <= 0) return;
-        }
-        var subtotal = selectedProduct.DailyPrice * qty * days;
-        editItems.Add(new RentalItem
-        {
-            Id = Guid.NewGuid(),
-            ProductId = selectedProduct.Id,
-            Quantity = qty,
-            PricePerDay = selectedProduct.DailyPrice,
-            Subtotal = subtotal
-        });
+        if (selectedProduct is null || !TryAddProduct(selectedProduct, selectedQty, CurrentAvail))
+            return;
+
         selectedProduct = null;
         selectedQty = 1;
-        Recalculate();
     }
 
     private bool _showScanner = false;
@@ -1786,31 +1848,8 @@ else
         if (product != null)
         {
             var available = GetAvail(product.Id);
-            if (available <= 0)
-            {
-                Snackbar.Add($"Produkt „{product.Name}” nie ma wolnych sztuk w wybranym terminie.", Severity.Warning);
-                return;
-            }
-
-            var existingItem = editItems.FirstOrDefault(i => i.ProductId == product.Id);
-            if (existingItem != null)
-            {
-                existingItem.Quantity++;
-            }
-            else
-            {
-                var days = BillableDays;
-                editItems.Add(new RentalItem
-                {
-                    Id = Guid.NewGuid(),
-                    ProductId = product.Id,
-                    Quantity = 1,
-                    PricePerDay = product.DailyPrice,
-                    Subtotal = product.DailyPrice * days
-                });
-            }
-            Recalculate();
-            Snackbar.Add($"Dodano: {product.Name}", Severity.Success);
+            if (TryAddProduct(product, 1, available, merge: true))
+                Snackbar.Add($"Dodano: {product.Name}", Severity.Success);
         }
         else
         {
@@ -1821,54 +1860,22 @@ else
     private void RemoveItem(RentalItem item)
     {
         editItems.Remove(item);
-        _manualPriceItemIds.Remove(item.Id);
+        Recalculate();
+    }
+
+    private void SetRate(RentalItem item, decimal rate)
+    {
+        _pricing.SetRate(item, editModel.RentalType, rate);
         Recalculate();
     }
 
     private void Recalculate()
     {
-        var start = startDate ?? PolishTimeZone.Today;
-        var days = BillableDays;
-        var firstDay = DateOnly.FromDateTime(start);
-        var hours = editModel.HoursRented ?? 1;
-        
+        if (SelectedPeriod is not RentalPeriod period)
+            return;
+
         foreach (var item in editItems)
-        {
-            var product = products.FirstOrDefault(p => p.Id == item.ProductId);
-            
-            if (editModel.RentalType == RentalType.Hourly)
-            {
-                item.PricePerHour ??= product?.HourlyPrice;
-                if (item.PricePerDay == 0 && product is not null)
-                    item.PricePerDay = product.DailyPrice;
-                var effectiveHourly = item.PricePerHour ?? 0m;
-                item.Subtotal = effectiveHourly > 0m
-                    ? Math.Round(effectiveHourly * item.Quantity * hours, 2, MidpointRounding.AwayFromZero)
-                    : 0m;
-            }
-            else if (product is not null && !_manualPriceItemIds.Contains(item.Id))
-            {
-                var productRules = priceRules.Where(r => r.ProductId == product.Id);
-                item.PricePerHour ??= product.HourlyPrice;
-                item.PricePerDay = SportRental.Admin.Services.PriceCalculator.CalculateEffectiveDailyPrice(
-                    product.DailyPrice,
-                    firstDay,
-                    days,
-                    productRules);
-                item.Subtotal = SportRental.Admin.Services.PriceCalculator.CalculateDailySubtotal(
-                    product.DailyPrice,
-                    item.Quantity,
-                    firstDay,
-                    days,
-                    productRules);
-            }
-            else
-            {
-                if (item.PricePerDay == 0) item.PricePerDay = product?.DailyPrice ?? 0;
-                item.PricePerHour ??= product?.HourlyPrice;
-                item.Subtotal = Math.Round(item.PricePerDay * item.Quantity * days, 2, MidpointRounding.AwayFromZero);
-            }
-        }
+            _pricing.Recalculate(item, productsDict.GetValueOrDefault(item.ProductId), editModel.RentalType, period);
     }
 
     private RentalPeriodResult SelectedPeriod => RentalPeriod.FromLocal(
@@ -1876,13 +1883,13 @@ else
 
     private int BillableDays => SelectedPeriod is RentalPeriod period ? period.Days : 1;
 
-    private int GetAvail(Guid productId)
+    private int GetAvail(Guid productId, RentalItem? except = null)
     {
         if (_inventory is null || !productsDict.TryGetValue(productId, out var product))
             return 0;
 
         var free = _inventory.Free(productId, product.AvailableQuantity);
-        var inCart = editItems.Where(i => i.ProductId == productId).Sum(i => (long)i.Quantity);
+        var inCart = editItems.Where(i => i.ProductId == productId && i != except).Sum(i => (long)i.Quantity);
         return (int)Math.Max(0, free - inCart);
     }
 
@@ -1990,40 +1997,11 @@ else
 
     private async Task Save()
     {
-        if (_saving || _inventory is null)
+        if (!CanSave)
             return;
         _saving = true;
         try
         {
-            if (editModel.CustomerId == Guid.Empty)
-            {
-                Snackbar.Add("Wybierz klienta!", MudBlazor.Severity.Error);
-                return;
-            }
-            if (!editItems.Any())
-            {
-                Snackbar.Add("Dodaj przynajmniej jeden produkt!", MudBlazor.Severity.Error);
-                return;
-            }
-            if (!startDate.HasValue || !endDate.HasValue)
-            {
-                Snackbar.Add("Ustaw daty rozpoczęcia i zakończenia!", MudBlazor.Severity.Error);
-                return;
-            }
-            if (editModel.RentalType == RentalType.Hourly)
-            {
-                if (editModel.HoursRented is not (>= 1 and <= 24))
-                {
-                    Snackbar.Add("Wynajem godzinowy musi trwać od 1 do 24 godzin.", MudBlazor.Severity.Error);
-                    return;
-                }
-                if (editItems.Any(i => (i.PricePerHour ?? products.FirstOrDefault(p => p.Id == i.ProductId)?.HourlyPrice ?? 0m) <= 0m))
-                {
-                    Snackbar.Add("Co najmniej jeden produkt nie jest dostępny w wynajmie godzinowym.", MudBlazor.Severity.Error);
-                    return;
-                }
-            }
-
             var tenantId = CurrentTenantId();
             if (tenantId == Guid.Empty)
             {
@@ -2035,7 +2013,7 @@ else
             editModel.StartDateUtc = period.StartUtc;
             editModel.EndDateUtc = period.EndUtc;
             editModel.HoursRented = editModel.RentalType == RentalType.Hourly ? period.Hours : null;
-            editModel.TotalAmount = effectiveTotal;
+            editModel.TotalAmount = Math.Round(effectiveTotal, 2, MidpointRounding.AwayFromZero);
 
             // Blokady (Maciej): nie zarezerwujesz egzemplarza, który jest zajęty.
             // Sprawdzaj overlap dla każdego produktu w nowym/edytowanym wynajmie w transakcji Serializable (z 40001 retry).
@@ -2261,7 +2239,8 @@ else
             await TrySyncGoogleCalendarAsync(rentalToSave.Id);
 
             editModel = rentalToSave;
-            
+            _showScanner = false;
+
             rentals = await Db.Rentals.Include(r => r.Items).Include(r => r.MarketplaceOrder).AsNoTracking().OrderByDescending(r => r.CreatedAtUtc).Take(200).ToListAsync();
             dialogOpen = false;
             Snackbar.Add("Wynajem został zapisany!", MudBlazor.Severity.Success);
