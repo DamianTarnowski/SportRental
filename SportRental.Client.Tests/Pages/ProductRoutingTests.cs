@@ -78,7 +78,7 @@ public sealed class ProductRoutingTests : AsyncBunitContext
             .ReturnsAsync(new ProductCatalogFacetsDto { Categories = ["Narty", "Rowery"] });
         _apiService.Setup(s => s.GetProductsPagedAsync(It.Is<ProductFilterRequest>(f => f.Category == "Narty")))
             .Returns(delayed.Task);
-        _apiService.Setup(s => s.GetProductsPagedAsync(It.Is<ProductFilterRequest>(f => f.Category == "Rowery")))
+        _apiService.Setup(s => s.GetProductsPagedAsync(It.Is<ProductFilterRequest>(f => f.Category == "Rower")))
             .ReturnsAsync(new ProductsPagedResponse
             {
                 Page = 1, TotalCount = 1, TotalPages = 1,
@@ -93,8 +93,9 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         delayed.SetResult(new ProductsPagedResponse { Page = 1, TotalPages = 1, TotalCount = 0 });
         await first;
         component.Find(".product-card").TextContent.Should().Contain("Rower górski");
-        component.Find(".product-card-title-link").GetAttribute("href").Should().Contain("category=Rowery");
-        Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("products?category=Rowery");
+        component.Find(".product-card-title-link").GetAttribute("href").Should().EndWith("category=Rower");
+        Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("products?category=Rower");
+        _apiService.Verify(s => s.GetProductsPagedAsync(It.Is<ProductFilterRequest>(f => f.Category == "Rower")), Times.Once);
     }
 
     [Fact]
@@ -226,8 +227,7 @@ public sealed class ProductRoutingTests : AsyncBunitContext
                 _cart.AddItem(product, 1, start, end);
                 _cart.Items.Single().HoldId = Guid.NewGuid();
             })
-            .Returns(Task.CompletedTask);
-        _cartService.Setup(service => service.EnsureHoldsAsync()).ReturnsAsync(true);
+            .ReturnsAsync((CartUpdateResult)new CartUpdated());
 
         var component = Render<Products>();
         component.Find("button.product-add-btn").Click();
@@ -269,10 +269,7 @@ public sealed class ProductRoutingTests : AsyncBunitContext
                 product, 1, It.IsAny<DateTime?>(), It.IsAny<DateTime?>()))
             .Callback<ProductDto, int, DateTime?, DateTime?>((_, _, start, end) =>
                 _cart.AddItem(product, 1, start, end))
-            .Returns(Task.CompletedTask);
-        _cartService.Setup(service => service.EnsureHoldsAsync()).ReturnsAsync(false);
-        _cartService.SetupGet(service => service.LastHoldError)
-            .Returns("Wypożyczalnia jest zamknięta w wybranym terminie.");
+            .ReturnsAsync((CartUpdateResult)new CartLineWithoutHold("Wypożyczalnia jest zamknięta w wybranym terminie."));
 
         var component = Render<Products>();
 
@@ -634,11 +631,8 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         _apiService.Setup(service => service.GetProductsAsync(1, 200))
             .ReturnsAsync([existingProduct, addedProduct]);
         _cartService
-            .Setup(service => service.AddToCartAsync(
-                addedProduct,
-                1,
-                canonicalStart,
-                canonicalEnd))
+            .Setup(service => service.AddHourlyToCartAsync(addedProduct,
+                It.Is<RentalPeriod>(period => period.PickupLocal == canonicalStart && period.ReturnLocal == canonicalEnd && period.Hours == 4), 1))
             .Callback(() =>
             {
                 _cart.AddItem(addedProduct, 1, canonicalStart, canonicalEnd);
@@ -647,19 +641,19 @@ public sealed class ProductRoutingTests : AsyncBunitContext
                 addedItem.HoursRented = existingItem.HoursRented;
                 addedItem.HoldId = Guid.NewGuid();
             })
-            .Returns(Task.CompletedTask);
-        _cartService.Setup(service => service.EnsureHoldsAsync()).ReturnsAsync(true);
+            .ReturnsAsync((CartUpdateResult)new CartUpdated());
 
         var component = Render<ProductDetails>(parameters => parameters
             .Add(page => page.Id, addedProduct.Id));
 
         component.WaitForElement("button.product-details-add-btn").Click();
 
-        _cartService.Verify(service => service.AddToCartAsync(
+        _cartService.Verify(service => service.AddHourlyToCartAsync(
             addedProduct,
-            1,
-            canonicalStart,
-            canonicalEnd), Times.Once);
+            It.Is<RentalPeriod>(period => period.PickupLocal == canonicalStart && period.ReturnLocal == canonicalEnd && period.Hours == 4),
+            1), Times.Once);
+        _cartService.Verify(service => service.AddToCartAsync(
+            addedProduct, It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()), Times.Never);
         _cartService.Verify(service => service.UpdateRentalTypeAsync(
             It.IsAny<Guid>(),
             It.IsAny<RentalTypeDto>(),

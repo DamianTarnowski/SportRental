@@ -11,6 +11,81 @@ namespace SportRental.Admin.Tests.Shared;
 public class CartServiceTests
 {
     [Fact]
+    public async Task RefusedEdits_LeaveAllConfirmedTermsAndStoredHoldsIntact()
+    {
+        var storage = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        api.Setup(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()))
+            .ReturnsAsync(() => new CreateHoldResponse { Id = Guid.NewGuid(), ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10) });
+        api.Setup(a => a.RebookHoldsAsync(It.IsAny<RebookHoldsRequest>()))
+            .ReturnsAsync((RebookingResult)new ReservationRefused("Brak wolnych sztuk."));
+        var service = await CreateServiceAsync(storage.Object, api.Object);
+        var tenant = Guid.NewGuid();
+        var skis = CreateProduct(tenant, "Narty");
+        var helmet = CreateProduct(tenant, "Kask");
+        var start = PolishRentalTime.TodayLocal.AddDays(5).AddHours(9);
+        var end = start.AddDays(1);
+        await service.AddToCartAsync(skis, 1, start, end);
+        await service.AddToCartAsync(helmet, 1, start, end);
+        var persisted = storage.Storage["sport-rental-cart"];
+        var ids = service.GetCart().Items.Select(i => i.HoldId).ToArray();
+        var updates = 0;
+        service.CartChanged += (_, _) => updates++;
+
+        var add = await service.AddToCartAsync(skis, 1, start, end);
+        var quantity = await service.UpdateQuantityAsync(helmet.Id, 4);
+        var dates = await service.UpdateTenantRentalTermsAsync(tenant, start.AddDays(1), end.AddDays(1), RentalTypeDto.Daily, null);
+
+        foreach (var result in new[] { add, quantity, dates })
+            Assert.True(result is ReservationRefused { Message: "Brak wolnych sztuk." });
+        api.Verify(a => a.RebookHoldsAsync(It.Is<RebookHoldsRequest>(r => r.Items.Length == 2)), Times.Once);
+        api.Verify(a => a.DeleteHoldAsync(It.IsAny<Guid>(), It.IsAny<string?>()), Times.Never);
+        api.Verify(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()), Times.Exactly(2));
+        updates.Should().Be(0);
+        service.GetCart().Items.Select(i => i.HoldId).Should().Equal(ids);
+        service.GetCart().Items.Should().OnlyContain(i => i.StartDate == start && i.EndDate == end && i.Quantity == 1);
+        storage.Storage["sport-rental-cart"].Should().Be(persisted);
+    }
+
+    [Fact]
+    public async Task Rebooking_PublishesBothReplacementsTogetherAfterSuccessfulResponse()
+    {
+        var storage = CreateJsRuntimeMock();
+        var pending = new TaskCompletionSource<RebookingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var api = new Mock<IApiService>();
+        api.Setup(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()))
+            .ReturnsAsync(() => new CreateHoldResponse { Id = Guid.NewGuid(), ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10) });
+        api.Setup(a => a.RebookHoldsAsync(It.IsAny<RebookHoldsRequest>())).Returns(pending.Task);
+        var service = await CreateServiceAsync(storage.Object, api.Object);
+        var tenant = Guid.NewGuid();
+        var skis = CreateProduct(tenant, "Narty");
+        var helmet = CreateProduct(tenant, "Kask");
+        var start = PolishRentalTime.TodayLocal.AddDays(5).AddHours(9);
+        var end = start.AddDays(1);
+        await service.AddToCartAsync(skis, 1, start, end);
+        await service.AddToCartAsync(helmet, 1, start, end);
+        var revisions = new List<string?>();
+        service.CartChanged += (_, _) => revisions.Add(storage.Storage["sport-rental-cart"]);
+        var change = service.UpdateTenantRentalTermsAsync(tenant, start, start.AddHours(3), RentalTypeDto.Hourly, 3);
+        service.GetCart().Items.Should().OnlyContain(i => i.EndDate == end && i.RentalType == RentalTypeDto.Daily);
+        revisions.Should().BeEmpty();
+
+        var skiHold = Guid.NewGuid();
+        var helmetHold = Guid.NewGuid();
+        pending.SetResult(new RebookedHolds(DateTime.UtcNow.AddMinutes(10),
+            [new(helmet.Id, helmetHold), new(skis.Id, skiHold)]));
+        var outcome = await change;
+
+        Assert.True(outcome is CartUpdated);
+        var confirmed = System.Text.Json.JsonSerializer.Deserialize<Cart>(revisions.Should().ContainSingle().Subject!)!;
+        confirmed.Items.Should().OnlyContain(i => i.RentalType == RentalTypeDto.Hourly &&
+            i.HoursRented == 3 && i.StartDate == start && i.EndDate == start.AddHours(3));
+        confirmed.Items.Single(i => i.ProductId == skis.Id).HoldId.Should().Be(skiHold);
+        confirmed.Items.Single(i => i.ProductId == helmet.Id).HoldId.Should().Be(helmetHold);
+        confirmed.TotalAmount.Should().Be(150m);
+    }
+
+    [Fact]
     public async Task HourlyBooking_OnlyPublishesTheCompleteHeldRateToStorageAndSubscribers()
     {
         var js = CreateJsRuntimeMock();
@@ -162,16 +237,10 @@ public class CartServiceTests
         var js = CreateJsRuntimeMock();
         var api = new Mock<IApiService>();
 
-        var holdIds = new Queue<Guid>(new[] { Guid.NewGuid(), Guid.NewGuid() });
+        var replacement = Guid.NewGuid();
         api.Setup(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()))
-            .ReturnsAsync(() => new CreateHoldResponse
-            {
-                Id = holdIds.Dequeue(),
-                ExpiresAtUtc = DateTime.UtcNow.AddMinutes(5)
-            });
-        api.Setup(a => a.DeleteHoldAsync(It.IsAny<Guid>(), It.IsAny<string?>())).ReturnsAsync(true);
-        api.Setup(a => a.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>()))
-            .ReturnsAsync(new List<ProductDto>());
+            .ReturnsAsync(new CreateHoldResponse { Id = Guid.NewGuid(), ExpiresAtUtc = DateTime.UtcNow.AddMinutes(5) });
+        SetupRebooking(api, replacement);
 
         var service = await CreateServiceAsync(js.Object, api.Object);
         var product = new ProductDto
@@ -199,7 +268,11 @@ public class CartServiceTests
         await service.UpdateDatesAsync(product.Id, newStart, newEnd);
 
         // Assert
-        api.Verify(a => a.DeleteHoldAsync(initialHold!.Value, It.IsAny<string?>()), Times.Once);
+        api.Verify(a => a.DeleteHoldAsync(It.IsAny<Guid>(), It.IsAny<string?>()), Times.Never);
+        api.Verify(a => a.RebookHoldsAsync(It.Is<RebookHoldsRequest>(r =>
+            r.Items.Length == 1 && r.Items[0].PreviousHoldId == initialHold &&
+            r.StartDateUtc == PolishRentalTime.ToUtc(newStart) && r.EndDateUtc == PolishRentalTime.ToUtc(newEnd))), Times.Once);
+        item.HoldId.Should().Be(replacement);
         item.StartDate.Should().Be(newStart);
         item.EndDate.Should().Be(newEnd);
         item.HoldId.Should().NotBeNull();
@@ -213,19 +286,9 @@ public class CartServiceTests
         var api = new Mock<IApiService>();
         var firstHoldId = Guid.NewGuid();
         var replacementHoldId = Guid.NewGuid();
-        var holdIds = new Queue<Guid>(new[] { firstHoldId, replacementHoldId });
-        var holdRequests = new List<CreateHoldRequest>();
         api.Setup(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()))
-            .ReturnsAsync((CreateHoldRequest request) =>
-            {
-                holdRequests.Add(request);
-                return new CreateHoldResponse
-                {
-                    Id = holdIds.Dequeue(),
-                    ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10)
-                };
-            });
-        api.Setup(a => a.DeleteHoldAsync(It.IsAny<Guid>(), It.IsAny<string?>())).ReturnsAsync(true);
+            .ReturnsAsync(new CreateHoldResponse { Id = firstHoldId, ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10) });
+        SetupRebooking(api, replacementHoldId);
 
         var service = await CreateServiceAsync(js.Object, api.Object);
         var product = new ProductDto
@@ -242,10 +305,12 @@ public class CartServiceTests
 
         await service.UpdateQuantityAsync(product.Id, 3);
 
-        api.Verify(a => a.DeleteHoldAsync(firstHoldId, It.IsAny<string?>()), Times.Once);
-        holdRequests.Should().HaveCount(2);
-        holdRequests[0].Quantity.Should().Be(1);
-        holdRequests[1].Quantity.Should().Be(3);
+        api.Verify(a => a.DeleteHoldAsync(It.IsAny<Guid>(), It.IsAny<string?>()), Times.Never);
+        api.Verify(a => a.CreateHoldAsync(It.Is<CreateHoldRequest>(r => r.Quantity == 1)), Times.Once);
+        api.Verify(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()), Times.Once);
+        api.Verify(a => a.RebookHoldsAsync(It.Is<RebookHoldsRequest>(r => r.Items.Length == 1 &&
+            r.Items[0].ProductId == product.Id && r.Items[0].PreviousHoldId == firstHoldId &&
+            r.Items[0].Quantity == 3)), Times.Once);
         var item = service.GetCart().Items.Should().ContainSingle().Subject;
         item.Quantity.Should().Be(3);
         item.HoldId.Should().Be(replacementHoldId);
@@ -266,6 +331,7 @@ public class CartServiceTests
             .ReturnsAsync(true);
 
         var service = await CreateServiceAsync(js.Object, api.Object);
+        SetupRebooking(api);
         var firstTenantId = Guid.NewGuid();
         var secondTenantId = Guid.NewGuid();
         var firstStart = PolishRentalTime.TodayLocal.AddDays(2).AddHours(9);
@@ -327,6 +393,7 @@ public class CartServiceTests
 
         var service = await CreateServiceAsync(js.Object, api.Object);
         var tenantId = Guid.NewGuid();
+        SetupRebooking(api);
         var canonicalStart = PolishRentalTime.TodayLocal.AddDays(2).AddHours(10);
         var canonicalEnd = canonicalStart.AddHours(4);
         var firstProduct = CreateProduct(tenantId, "Narty");
@@ -524,6 +591,14 @@ public class CartServiceTests
         available.Should().BeFalse();
         service.LastUnavailableProductIds.Should().Contain(product.Id);
     }
+
+    private static void SetupRebooking(Mock<IApiService> api, Guid? replacement = null) =>
+        api.Setup(a => a.RebookHoldsAsync(It.IsAny<RebookHoldsRequest>()))
+            .ReturnsAsync((RebookHoldsRequest request) =>
+            {
+                RebookedLine[] lines = [.. request.Items.Select(line => new RebookedLine(line.ProductId, replacement ?? Guid.NewGuid()))];
+                return (RebookingResult)new RebookedHolds(DateTime.UtcNow.AddMinutes(10), lines);
+            });
 
     private static InMemoryLocalStorageJsRuntime CreateJsRuntimeMock() => new();
 

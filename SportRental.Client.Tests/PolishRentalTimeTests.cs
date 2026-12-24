@@ -41,6 +41,9 @@ public class PolishRentalTimeTests
         var pickup = new DateTime(2026, 7, 1, 9, 2, 0);
         RentalPeriod.Format(pickup).Should().Be("2026-07-01T09:02");
         RentalPeriod.Parse(RentalPeriod.Format(pickup)).Should().Be(pickup);
+        RentalPeriod.ParseInput("2026-07-01T09:02:00").Should().Be(pickup);
+        RentalPeriod.ParseInput("2026-07-01T09:02:15").Should().BeNull();
+        RentalPeriod.Parse("2026-07-01T09:02:00").Should().BeNull();
         RentalPeriod.Parse("2026-07-01T09:02Z").Should().BeNull();
         RentalPeriod.Parse("2026-02-29T09:02").Should().BeNull();
         Assert.True(RentalPeriod.ForBooking(pickup, pickup.AddDays(365), now) is RentalPeriod);

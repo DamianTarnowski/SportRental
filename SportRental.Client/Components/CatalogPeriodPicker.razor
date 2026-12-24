@@ -14,13 +14,15 @@
         <div class="period-row">
             <label>
                 <span>Odbiór</span>
-                <input type="datetime-local" @bind="_pickup" @bind:format="yyyy-MM-ddTHH:mm"
+                <input type="datetime-local" value="@_pickup?.ToString(RentalPeriod.InputFormat)"
+                       @onchange="e => _pickup = RentalPeriod.ParseInput(e.Value?.ToString())"
                        min="@RentalPeriod.Format(PolishRentalTime.EarliestStartLocal())"
                        aria-describedby="period-info" data-testid="catalog-pickup" />
             </label>
             <label>
                 <span>Zwrot</span>
-                <input type="datetime-local" @bind="_return" @bind:format="yyyy-MM-ddTHH:mm"
+                <input type="datetime-local" value="@_return?.ToString(RentalPeriod.InputFormat)"
+                       @onchange="e => _return = RentalPeriod.ParseInput(e.Value?.ToString())"
                        min="@(_pickup is { } start ? RentalPeriod.Format(start) : null)"
                        aria-describedby="period-info" data-testid="catalog-return" />
             </label>

@@ -10,13 +10,13 @@ public interface ICartService
     Task EnsureLoadedAsync() => Task.CompletedTask;
     IReadOnlyCollection<Guid> LastUnavailableProductIds { get; }
     string? LastHoldError { get; }
-    Task AddToCartAsync(ProductDto product, int quantity = 1, DateTime? startDate = null, DateTime? endDate = null);
-    Task AddHourlyToCartAsync(ProductDto product, RentalPeriod period, int quantity = 1);
+    Task<CartUpdateResult> AddToCartAsync(ProductDto product, int quantity = 1, DateTime? startDate = null, DateTime? endDate = null);
+    Task<CartUpdateResult> AddHourlyToCartAsync(ProductDto product, RentalPeriod period, int quantity = 1);
     Task RemoveFromCartAsync(Guid productId);
-    Task UpdateQuantityAsync(Guid productId, int quantity);
-    Task UpdateDatesAsync(Guid productId, DateTime startDate, DateTime endDate);
-    Task UpdateRentalTypeAsync(Guid productId, RentalTypeDto rentalType, int? hoursRented);
-    Task UpdateTenantRentalTermsAsync(
+    Task<CartUpdateResult> UpdateQuantityAsync(Guid productId, int quantity);
+    Task<CartUpdateResult> UpdateDatesAsync(Guid productId, DateTime startDate, DateTime endDate);
+    Task<CartUpdateResult> UpdateRentalTypeAsync(Guid productId, RentalTypeDto rentalType, int? hoursRented);
+    Task<CartUpdateResult> UpdateTenantRentalTermsAsync(
         Guid tenantId,
         DateTime startDate,
         DateTime endDate,
