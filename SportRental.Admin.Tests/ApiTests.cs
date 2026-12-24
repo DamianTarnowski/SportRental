@@ -2120,6 +2120,66 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task Holds_AdjacentRentalAndHold_AllowLastUnitAndRefreshButRejectAnotherBooking()
+    {
+        var client = await CreateClientAsync(authenticated: false);
+        var start = PolishRentalTime.ToUtc(PolishRentalTime.TodayLocal.AddDays(7).AddHours(9));
+        var split = start.AddHours(3);
+        var end = split.AddHours(4);
+        var seeded = await SeedInventoryRentalAsync(
+            RentalStatus.Confirmed, start, split, availableQuantity: 3, rentedQuantity: 2);
+
+        Task<HttpResponseMessage> Reserve(DateTime from, int quantity, string session) =>
+            client.PostAsJsonAsync("/api/holds", new CreateHoldRequest
+            {
+                ProductId = seeded.ProductId,
+                Quantity = quantity,
+                StartDateUtc = from,
+                EndDateUtc = end,
+                SessionId = session
+            });
+
+        var afternoon = await Reserve(split, 2, Guid.NewGuid().ToString("N"));
+        Assert.Equal(HttpStatusCode.Created, afternoon.StatusCode);
+
+        var session = Guid.NewGuid().ToString("N");
+        var wholeDay = await Reserve(start, 1, session);
+        Assert.Equal(HttpStatusCode.Created, wholeDay.StatusCode);
+        var hold = await wholeDay.Content.ReadFromJsonAsync<CreateHoldResponse>();
+        Assert.NotNull(hold);
+        var refresh = await client.PostAsync($"/api/holds/{hold.Id:D}/refresh?sessionId={session}", null);
+        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+
+        var excess = await Reserve(start, 1, Guid.NewGuid().ToString("N"));
+        Assert.Equal(HttpStatusCode.Conflict, excess.StatusCode);
+        var error = await excess.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains("Dostępne: 0", ReadProperty(error, "message").GetString());
+    }
+
+    [Fact]
+    public async Task Holds_OneMinuteOverlapAndLargeRequest_CannotOverbookStock()
+    {
+        var client = await CreateClientAsync(authenticated: false);
+        var start = PolishRentalTime.ToUtc(PolishRentalTime.TodayLocal.AddDays(8).AddHours(9));
+        var seeded = await SeedInventoryRentalAsync(
+            RentalStatus.Active, start, start.AddHours(3), availableQuantity: 2, rentedQuantity: 1);
+        foreach (var requested in new[] { 2, int.MaxValue })
+        {
+            var response = await client.PostAsJsonAsync("/api/holds", new CreateHoldRequest
+            {
+                ProductId = seeded.ProductId,
+                Quantity = requested,
+                StartDateUtc = start.AddHours(3).AddMinutes(-1),
+                EndDateUtc = start.AddHours(5),
+                SessionId = Guid.NewGuid().ToString("N")
+            });
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var error = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Contains("Dostępne: 1", ReadProperty(error, "message").GetString());
+        }
+    }
+
+    [Fact]
     public async Task Holds_CompletedRentalDoesNotReserveInventory()
     {
         var client = await CreateClientAsync(authenticated: false);

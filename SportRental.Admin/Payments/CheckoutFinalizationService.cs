@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SportRental.Admin.Services;
 using SportRental.Admin.Services.Contracts;
+using SportRental.Admin.Services.Guards;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRentalShared = SportRental.Shared.Models;
@@ -341,7 +342,9 @@ public sealed class CheckoutFinalizationService
                 existingRental.OrderSequence ??= orderSequence;
                 continue;
             }
-            if (tenantPayload.Items.Count == 0 || tenantPayload.Items.Any(i => i.Quantity <= 0))
+            var productIds = tenantPayload.Items.Select(i => i.ProductId).Distinct().ToArray();
+            if (productIds.Length == 0 || productIds.Length != tenantPayload.Items.Count ||
+                tenantPayload.Items.Any(i => i.Quantity <= 0))
                 return PersistResult.Failed("Checkout payload contains invalid items.", existingRentals.Count == 0);
 
             var itemsSubtotal = tenantPayload.Items.Sum(i => i.Subtotal);
@@ -483,31 +486,22 @@ public sealed class CheckoutFinalizationService
                 rental.PaymentMethod = "Voucher+Online";
             }
 
+            var products = await db.Products.IgnoreQueryFilters().AsNoTracking()
+                .Where(p => p.TenantId == tenantPayload.TenantId && productIds.Contains(p.Id) &&
+                            p.IsActive && p.Available && !p.Disabled && !p.IsDeleted)
+                .Select(p => new { p.Id, p.Name, p.AvailableQuantity })
+                .ToDictionaryAsync(p => p.Id, ct);
+            // An already finalized tenant was handled above. Only this checkout's holds
+            // may be consumed. All other commitments compete for the same units.
+            var inventory = await InventoryAvailability.ForTenantAsync(
+                db, tenantPayload.TenantId, productIds, groupStartDateUtc, groupEndDateUtc,
+                nowUtc, ct, excludeHoldIds: [.. ownHoldIds]);
+
             foreach (var item in tenantPayload.Items)
             {
-                var product = await db.Products.IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(p => p.Id == item.ProductId &&
-                                              p.TenantId == tenantPayload.TenantId &&
-                                              p.IsActive && p.Available && !p.Disabled && !p.IsDeleted, ct);
-                if (product is null)
+                if (!products.TryGetValue(item.ProductId, out var product))
                     return PersistResult.Failed($"Product {item.ProductId} is no longer available.", existingRentals.Count == 0);
-
-                var reservedQty = await db.RentalItems.IgnoreQueryFilters()
-                    .Where(ri => ri.ProductId == item.ProductId)
-                    .Join(db.Rentals.IgnoreQueryFilters().WhereInventoryBlocking(), ri => ri.RentalId, r => r.Id, (ri, r) => new { ri, r })
-                    .Where(x => x.r.IdempotencyKey != payload.IdempotencyKey &&
-                                x.r.EndDateUtc > groupStartDateUtc &&
-                                x.r.StartDateUtc < groupEndDateUtc)
-                    .SumAsync(x => (int?)x.ri.Quantity, ct) ?? 0;
-                var otherHoldsQty = await db.ReservationHolds.IgnoreQueryFilters()
-                    .Where(h => h.ProductId == item.ProductId &&
-                                !ownHoldIds.Contains(h.Id) &&
-                                h.ExpiresAtUtc > nowUtc &&
-                                h.EndDateUtc > groupStartDateUtc &&
-                                h.StartDateUtc < groupEndDateUtc)
-                    .SumAsync(h => (int?)h.Quantity, ct) ?? 0;
-
-                if (reservedQty + otherHoldsQty + item.Quantity > product.AvailableQuantity)
+                if (item.Quantity > inventory.Free(product.Id, product.AvailableQuantity))
                     return PersistResult.Failed($"Insufficient availability for product {product.Name}.", existingRentals.Count == 0);
 
                 rental.Items.Add(new RentalItem

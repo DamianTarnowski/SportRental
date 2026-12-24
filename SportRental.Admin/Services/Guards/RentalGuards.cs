@@ -189,42 +189,9 @@ public static class RentalGuards
         if (product is null)
             return "Produkt nie istnieje albo nie należy do tej wypożyczalni.";
 
-        var excludeId = excludeRentalId ?? Guid.Empty;
-
-        var blockingRentals = db.Rentals
-            .AsNoTracking()
-            .IgnoreQueryFilters()
-            .WhereInventoryBlocking()
-            .Where(rental => rental.TenantId == tenantId
-                && rental.StartDateUtc < endUtc
-                && rental.EndDateUtc > startUtc);
-
-        if (excludeId != Guid.Empty)
-            blockingRentals = blockingRentals.Where(rental => rental.Id != excludeId);
-
-        var reservedQuantity = await db.RentalItems
-            .AsNoTracking()
-            .IgnoreQueryFilters()
-            .Where(item => item.ProductId == productId)
-            .Join(
-                blockingRentals,
-                item => item.RentalId,
-                rental => rental.Id,
-                (item, rental) => item.Quantity)
-            .SumAsync(quantity => (int?)quantity, ct) ?? 0;
-
-        var nowUtc = DateTime.UtcNow;
-        var activeHoldQuantity = await db.ReservationHolds
-            .AsNoTracking()
-            .IgnoreQueryFilters()
-            .Where(hold => hold.TenantId == tenantId
-                && hold.ProductId == productId
-                && hold.ExpiresAtUtc > nowUtc
-                && hold.StartDateUtc < endUtc
-                && hold.EndDateUtc > startUtc)
-            .SumAsync(hold => (int?)hold.Quantity, ct) ?? 0;
-
-        var availableQuantity = Math.Max(0, product.AvailableQuantity - reservedQuantity - activeHoldQuantity);
+        var inventory = await InventoryAvailability.ForTenantAsync(
+            db, tenantId, [productId], startUtc, endUtc, DateTime.UtcNow, ct, excludeRentalId);
+        var availableQuantity = inventory.Free(productId, product.AvailableQuantity);
         if (requestedQuantity <= availableQuantity)
             return null;
 
