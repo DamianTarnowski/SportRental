@@ -1,50 +1,10 @@
-import { test, expect } from '../kombajn-fixture.mjs';
-import { signInAsDemo, waitForBlazorReady, setDarkMode } from '../helpers/demo';
+import { test, expect, act } from '../kombajn-fixture.mjs';
+import { e2eShotPath, signInAsDemo, waitForBlazorReady, setDarkMode } from '../helpers/demo';
 
-/**
- * Cross-browser matrix — Chromium + Firefox + WebKit smoke.
- *
- * SETUP WYMAGANY (NIE w tym pliku — sugestia do playwright.config.ts):
- *
- *   projects: [
- *     {
- *       name: 'desktop-chromium',
- *       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
- *     },
- *     {
- *       name: 'desktop-firefox',
- *       use: { ...devices['Desktop Firefox'], viewport: { width: 1440, height: 900 } },
- *     },
- *     {
- *       name: 'desktop-webkit',
- *       use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 } },
- *     },
- *   ]
- *
- * Następnie uruchom:
- *   npx playwright install firefox webkit
- *   npx playwright test cross-browser --project=desktop-firefox
- *   npx playwright test cross-browser  (all 3 projects)
- *
- * Cel: wyłapać Firefox-only flexbox issues, WebKit-only date input bugs,
- * różnice w renderze MudBlazor componentów, smooth scroll, CSS grid quirki etc.
- * Assertions są wspólne dla wszystkich browserów — różnice widzimy
- * w screenshotach test-results/cross-browser-<browser>-<test>.png.
- */
-
-const SUPPORTED_PROJECTS = ['desktop-chromium', 'desktop-firefox', 'desktop-webkit'];
-
+// The three desktop projects run these checks and the public catalog scenarios.
 test.describe('cross-browser', () => {
-  test.beforeEach(async ({}, testInfo) => {
-    // Spec dedykowany 3 projektom desktop-*. Jeśli ktoś uruchomi go z innym projektem
-    // (np. mobile / domyślny chromium), nie wywalamy testu — po prostu mu damy
-    // przejść z odpowiednim tagiem w screenshocie. Tag bierzemy z project.name.
-    if (!SUPPORTED_PROJECTS.includes(testInfo.project.name)) {
-      testInfo.annotations.push({
-        type: 'warn',
-        description: `cross-browser spec optimized for ${SUPPORTED_PROJECTS.join(', ')}; running under "${testInfo.project.name}"`,
-      });
-    }
+  test.afterEach(async ({ page }) => {
+    await expect(page.locator('#blazor-error-ui')).toBeHidden();
   });
 
   test('demo-signin-works', async ({ page }, testInfo) => {
@@ -66,7 +26,7 @@ test.describe('cross-browser', () => {
     await expect(demoChip).toBeVisible({ timeout: 10_000 });
 
     await page.screenshot({
-      path: `test-results/cross-browser-${browser}-demo-signin-works.png`,
+      path: e2eShotPath(`matrix/cross-browser-${browser}-demo-signin-works.png`),
       fullPage: true,
     });
   });
@@ -80,8 +40,6 @@ test.describe('cross-browser', () => {
 
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    // Daj momentowi czas — Blazor circuit + query KPI
-    await page.waitForTimeout(1500);
 
     // KPI cards (Dashboard używa .rs-kpi-card, NIE .rs-pay-kpi)
     const kpiCards = page.locator('.rs-kpi-card');
@@ -90,9 +48,7 @@ test.describe('cross-browser', () => {
     const kpiCount = await kpiCards.count();
     expect(kpiCount, `Dashboard KPI count on ${browser}`).toBeGreaterThanOrEqual(3);
 
-    // Sprawdź że KPI nie są pustymi blokami — mają jakąkolwiek nielisty
-    const firstKpiText = (await kpiCards.first().innerText()).trim();
-    expect(firstKpiText.length, `First KPI should have content on ${browser}`).toBeGreaterThan(0);
+    await expect(kpiCards.first(), `First KPI should have content on ${browser}`).toHaveText(/\S/);
 
     // Brak horizontal overflow na desktop 1440 — typowe miejsce gdzie Firefox/WebKit
     // pokazują flexbox/grid różnice względem Chromium.
@@ -106,7 +62,7 @@ test.describe('cross-browser', () => {
     ).toBeLessThanOrEqual(overflow.clientWidth + 2); // +2 px tolerance
 
     await page.screenshot({
-      path: `test-results/cross-browser-${browser}-dashboard-renders-correctly.png`,
+      path: e2eShotPath(`matrix/cross-browser-${browser}-dashboard-renders-correctly.png`),
       fullPage: true,
     });
   });
@@ -120,7 +76,7 @@ test.describe('cross-browser', () => {
 
     // Light baseline screenshot
     await page.screenshot({
-      path: `test-results/cross-browser-${browser}-dark-mode-toggle-light.png`,
+      path: e2eShotPath(`matrix/cross-browser-${browser}-dark-mode-toggle-light.png`),
       fullPage: true,
     });
 
@@ -144,7 +100,7 @@ test.describe('cross-browser', () => {
     expect(isDark, `Dark mode should be active on ${browser}`).toBeTruthy();
 
     await page.screenshot({
-      path: `test-results/cross-browser-${browser}-dark-mode-toggle.png`,
+      path: e2eShotPath(`matrix/cross-browser-${browser}-dark-mode-toggle.png`),
       fullPage: true,
     });
 
@@ -171,7 +127,6 @@ test.describe('cross-browser', () => {
 
     await page.goto('/admin/payments', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    await page.waitForTimeout(1500);
 
     // Payments KPI cards (UWAGA: na tej stronie klasa to .rs-pay-kpi!)
     const payKpis = page.locator('.rs-pay-kpi');
@@ -197,7 +152,7 @@ test.describe('cross-browser', () => {
     ).toBeLessThanOrEqual(tableOverflow.clientW + 8); // tolerancja na scrollbar
 
     await page.screenshot({
-      path: `test-results/cross-browser-${browser}-payments-list-visible.png`,
+      path: e2eShotPath(`matrix/cross-browser-${browser}-payments-list-visible.png`),
       fullPage: true,
     });
   });
@@ -211,7 +166,6 @@ test.describe('cross-browser', () => {
 
     await page.goto('/admin/rentals', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    await page.waitForTimeout(1500);
 
     // Desktop — bezpośrednio button (mobile widok użyty MudMenu, ale ten spec to desktop matrix)
     const markPaidButton = page
@@ -220,7 +174,7 @@ test.describe('cross-browser', () => {
 
     await expect(markPaidButton, `Mark-paid button visible on ${browser}`).toBeVisible({ timeout: 20_000 });
     await markPaidButton.scrollIntoViewIfNeeded();
-    await markPaidButton.click();
+    await act(page, () => markPaidButton.click());
 
     // Dialog otwarty
     const dialog = page.locator('.mud-dialog').first();
@@ -241,6 +195,7 @@ test.describe('cross-browser', () => {
     // Dialog nie wystaje poza viewport (Firefox bywa kłopotliwy z position: fixed + transform)
     const dialogBox = await dialog.boundingBox();
     const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
+    expect(dialogBox).not.toBeNull();
     if (dialogBox) {
       expect(dialogBox.x, `Dialog left edge on ${browser}`).toBeGreaterThanOrEqual(-2);
       expect(
@@ -250,7 +205,7 @@ test.describe('cross-browser', () => {
     }
 
     await page.screenshot({
-      path: `test-results/cross-browser-${browser}-mark-as-paid-dialog-functional.png`,
+      path: e2eShotPath(`matrix/cross-browser-${browser}-mark-as-paid-dialog-functional.png`),
       fullPage: true,
     });
 
