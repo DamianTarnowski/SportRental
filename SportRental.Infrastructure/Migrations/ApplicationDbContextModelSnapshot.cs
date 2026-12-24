@@ -17,7 +17,7 @@ namespace SportRental.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -2488,6 +2488,10 @@ namespace SportRental.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("CheckoutSessionId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -2506,6 +2510,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("RebookOperationId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("SessionId")
                         .HasColumnType("text");
 
@@ -2517,7 +2524,12 @@ namespace SportRental.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CheckoutSessionId");
+
                     b.HasIndex("ExpiresAtUtc");
+
+                    b.HasIndex("RebookOperationId", "ProductId")
+                        .IsUnique();
 
                     b.HasIndex("TenantId", "ProductId", "StartDateUtc", "EndDateUtc");
 
@@ -3356,6 +3368,14 @@ namespace SportRental.Infrastructure.Migrations
                     b.Navigation("Rental");
 
                     b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.ReservationHold", b =>
+                {
+                    b.HasOne("SportRental.Infrastructure.Domain.CheckoutSession", null)
+                        .WithMany()
+                        .HasForeignKey("CheckoutSessionId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("SportRental.Infrastructure.Domain.SmsConfirmation", b =>

@@ -1559,6 +1559,15 @@ namespace SportRental.Admin.Api
                         if (!managedByStaff && !ownedByCustomer && !ownedBySession)
                             return (Results.NotFound(), false);
 
+                        if (hold.CheckoutSessionId.HasValue)
+                        {
+                            // The checkout owns the deadline. The cart timer may
+                            // neither shorten an open payment nor revive an expired one.
+                            if (hold.ExpiresAtUtc <= DateTime.UtcNow)
+                                return (Results.Conflict(new { error = "Sesja płatności wygasła." }), false);
+                            return (Results.Ok(new { hold.Id, hold.ExpiresAtUtc, hold.SessionId }), false);
+                        }
+
                         var product = await txDb.Products.IgnoreQueryFilters()
                             .FirstOrDefaultAsync(p => p.Id == hold.ProductId && p.IsActive && p.Available && !p.Disabled && !p.IsDeleted, innerCt);
                         if (product is null)
@@ -1604,8 +1613,17 @@ namespace SportRental.Admin.Api
                     return Results.NotFound();
                 }
 
+                if (hold.CheckoutSessionId.HasValue && hold.ExpiresAtUtc > DateTime.UtcNow)
+                    return Results.Conflict(new { error = "Trwa płatność za tę rezerwację." });
                 db.ReservationHolds.Remove(hold);
-                await db.SaveChangesAsync();
+                try
+                {
+                    await db.SaveChangesAsync();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    return Results.Conflict(new { error = "Stan rezerwacji się zmienił. Odśwież koszyk." });
+                }
                 return Results.Ok();
             });
         }

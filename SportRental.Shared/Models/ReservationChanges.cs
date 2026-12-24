@@ -3,7 +3,10 @@ namespace SportRental.Shared.Models;
 /// <summary>All lines are for one shop. At least one line replaces a current hold.</summary>
 public sealed record RebookHoldsRequest(
     DateTime StartDateUtc, DateTime EndDateUtc, RentalTypeDto RentalType,
-    string SessionId, RebookLine[] Items);
+    string SessionId, RebookLine[] Items)
+{
+    public Guid OperationId { get; init; } = Guid.NewGuid();
+}
 
 public sealed record RebookLine(Guid ProductId, int Quantity, Guid? PreviousHoldId);
 public sealed record RebookedLine(Guid ProductId, Guid HoldId);
