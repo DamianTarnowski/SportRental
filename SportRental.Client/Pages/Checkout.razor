@@ -834,7 +834,7 @@ else
     // Mobile state
     private bool _isMobile = false;
     private bool _showMobileItems = true;
-    private DotNetObjectReference<Checkout>? _dotNetRef;
+    private MobileViewport<Checkout>? _viewport;
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthStateTask { get; set; }
@@ -895,14 +895,8 @@ else
             CartService.CartChanged += OnCartChanged;
             _refreshLoop = new CartRefreshLoop(RefreshCheckoutAsync);
             _hasInvalidGroups = HasInvalidGroups(_cart);
-            _dotNetRef = DotNetObjectReference.Create(this);
-            try
-            {
-                await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
-            }
-            catch
-            {
-            }
+            _viewport = new MobileViewport<Checkout>(JS, this);
+            await _viewport.StartAsync();
             await RefreshPaymentSummaryAsync();
             StateHasChanged();
         }
@@ -1692,12 +1686,8 @@ else
         ++_quoteVersion;
         if (_refreshLoop is not null)
             await _refreshLoop.DisposeAsync();
-        try
-        {
-            await JS.InvokeVoidAsync("removeMobileDetection");
-        }
-        catch { }
-        _dotNetRef?.Dispose();
+        if (_viewport is not null)
+            await _viewport.DisposeAsync();
     }
 
     private void ApplyCustomerDtoToForm(CustomerDto dto)

@@ -26,6 +26,11 @@ test.describe('Katalog i terminy', () => {
     await page.getByRole('button', { name: 'Usuń termin' }).click();
     await expect(page.getByTestId('catalog-current-period')).toHaveCount(0);
     expect(new URL(page.url()).searchParams.get('search')).toBe('Łódź & narty');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.products-mobile .period-toggle')).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(page.locator('.products-hero')).toBeVisible();
+    await expect(page.locator('.products-active-filters')).toContainText('Łódź & narty');
   });
 
   test('błędny termin na telefonie o szerokości 320 px można poprawić bez utraty filtrów', async ({ page }) => {

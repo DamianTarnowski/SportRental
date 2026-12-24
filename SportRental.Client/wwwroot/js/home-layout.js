@@ -13,8 +13,12 @@ window.rentSpotHomeLayout = (() => {
     function attachScroll(dotNetRef) {
         detachScroll();
         componentRef = dotNetRef;
+        let lastScrolled;
         scrollHandler = () => {
-            componentRef?.invokeMethodAsync('SetScrolled', window.scrollY > 50);
+            const scrolled = window.scrollY > 50;
+            if (lastScrolled === scrolled) return;
+            lastScrolled = scrolled;
+            componentRef?.invokeMethodAsync('SetScrolled', scrolled);
         };
         window.addEventListener('scroll', scrollHandler, { passive: true });
         scrollHandler();

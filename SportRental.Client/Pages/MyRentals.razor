@@ -453,7 +453,7 @@ else
     private string? _loadError;
     private string _statusFilter = "all";
     private bool _isMobile = false;
-    private DotNetObjectReference<MyRentals>? _dotNetRef;
+    private MobileViewport<MyRentals>? _viewport;
 
     private IReadOnlyList<RentalOrderView> RentalOrders => (_rentals ?? new List<MyRentalDto>())
         .Where(rental => MatchesStatusFilter(rental, _statusFilter))
@@ -503,14 +503,8 @@ else
     {
         if (firstRender)
         {
-            _dotNetRef = DotNetObjectReference.Create(this);
-            try
-            {
-                await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
-            }
-            catch
-            {
-            }
+            _viewport = new MobileViewport<MyRentals>(JS, this);
+            await _viewport.StartAsync();
         }
     }
     
@@ -526,12 +520,8 @@ else
     
     public async ValueTask DisposeAsync()
     {
-        try
-        {
-            await JS.InvokeVoidAsync("removeMobileDetection");
-        }
-        catch { }
-        _dotNetRef?.Dispose();
+        if (_viewport is not null)
+            await _viewport.DisposeAsync();
     }
 
     private async Task LoadRentalsAsync()

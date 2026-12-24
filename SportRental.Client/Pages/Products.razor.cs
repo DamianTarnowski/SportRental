@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
+using SportRental.Client.Services;
 using SportRental.Shared.Models;
 using SportRental.Shared.Time;
 
@@ -28,7 +29,7 @@ public partial class Products
     private int _request;
     private double? userLat;
     private double? userLon;
-    private DotNetObjectReference<Products>? _dotNetRef;
+    private MobileViewport<Products>? _viewport;
 
     private List<string> voivodeships = [];
     private List<string> filteredCities = [];
@@ -308,10 +309,12 @@ public partial class Products
         if (!firstRender)
             return;
 
-        _dotNetRef = DotNetObjectReference.Create(this);
+        _viewport = new MobileViewport<Products>(JS, this);
+        await _viewport.StartAsync();
+        if (_disposed)
+            return;
         try
         {
-            await JS.InvokeVoidAsync("setupMobileDetection", _dotNetRef);
             var location = await JS.InvokeAsync<UserLocationData?>("leafletMap.getUserLocation");
             if (!_disposed && location is { Lat: not 0, Lon: not 0 })
             {
@@ -326,6 +329,8 @@ public partial class Products
                     StateHasChanged();
             }
         }
+        catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
         catch (JSException) { }
     }
 
@@ -341,13 +346,8 @@ public partial class Products
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
-        try
-        {
-            if (_dotNetRef is not null)
-                await JS.InvokeVoidAsync("removeMobileDetection");
-        }
-        catch (JSException) { }
-        _dotNetRef?.Dispose();
+        if (_viewport is not null)
+            await _viewport.DisposeAsync();
     }
 
     private static string ProductNoun(int count)
