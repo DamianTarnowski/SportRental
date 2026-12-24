@@ -300,6 +300,28 @@ public class ApiService : IApiService
         return null;
     }
 
+    public async Task<RebookingResult> RebookHoldsAsync(RebookHoldsRequest request)
+    {
+        const string failure = "Nie udało się potwierdzić zmiany. Sprawdź rezerwację w koszyku.";
+        try
+        {
+            using var response = await _httpClient.PostAsJsonAsync($"{_baseUrl}/api/holds/rebook", request);
+            if (!response.IsSuccessStatusCode)
+                return new ReservationRefused(ReadSafeError(await response.Content.ReadAsStringAsync()) ?? failure);
+            var result = await response.Content.ReadFromJsonAsync<RebookedHolds>(_jsonOptions);
+            if (result?.Items is null || result.Items.Length != request.Items.Length ||
+                result.Items.Any(i => i is null || i.HoldId == Guid.Empty) ||
+                result.Items.Select(i => i.HoldId).Distinct().Count() != request.Items.Length ||
+                !result.Items.Select(i => i.ProductId).ToHashSet().SetEquals(request.Items.Select(i => i.ProductId)))
+                return new ReservationRefused(failure);
+            return result;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or IOException)
+        {
+            return new ReservationRefused(failure);
+        }
+    }
+
     public async Task<bool> DeleteHoldAsync(Guid holdId, string? sessionId = null)
     {
         try

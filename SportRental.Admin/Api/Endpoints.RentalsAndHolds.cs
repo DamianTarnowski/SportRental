@@ -1529,6 +1529,8 @@ namespace SportRental.Admin.Api
                     });
             });
 
+            api.MapPost("/holds/rebook", RebookHoldsAsync).AllowAnonymous();
+
             // Atomowe przedłużenie własnego holda. Nie tworzymy drugiego holda przed
             // usunięciem pierwszego, więc pełny stan magazynowy może być odświeżany.
             api.MapPost("/holds/{id:guid}/refresh", [AllowAnonymous] async (
