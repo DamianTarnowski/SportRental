@@ -17,7 +17,7 @@ public static partial class Endpoints
     // unavailable date must never cost the customer their previous booking.
     private static Task<IResult> RebookHoldsAsync(
         RebookHoldsRequest request, IDbContextFactory<ApplicationDbContext> factory,
-        ClaimsPrincipal user, CancellationToken ct)
+        ClaimsPrincipal user, Kombajn.AspNetCore.KombajnErrorReporter errorReporter, CancellationToken ct)
     {
         if (request.Items is not { Length: > 0 } ||
             request.Items.Any(i => i is null || i.ProductId == Guid.Empty || i.Quantity <= 0) ||
@@ -93,10 +93,11 @@ public static partial class Endpoints
                     var product = products[line.ProductId];
                     var free = inventory.Free(product.Id, product.AvailableQuantity);
                     if (line.Quantity > free)
-                        return (Results.Conflict(new
-                        {
-                            error = $"Brakuje sztuk produktu „{product.Name}”. Dostępne: {free}. Poprzednia rezerwacja pozostaje bez zmian."
-                        }), false);
+                    {
+                        var message = $"Brakuje sztuk produktu „{product.Name}”. Dostępne: {free}. Poprzednia rezerwacja pozostaje bez zmian.";
+                        errorReporter.ReportRefusal("hold.rebook.insufficient_stock", message);
+                        return (Results.Conflict(new { error = message }), false);
+                    }
                 }
 
                 var expiry = now.AddMinutes(10);
