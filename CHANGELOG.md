@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## Zmiany oczekujące na wydanie
+
+- Katalog pokazuje wolne sztuki i cenę sezonową dla wybranego terminu. Filtry, termin i numer strony można zachować w linku.
+- Wyszukiwarka na stronie głównej i nowe ilustracje prowadzą do ofert sprzętu. [Galeria](docs/SHOWCASE.md) zawiera aktualne widoki na telefonie i komputerze.
+- Panel, koszyk i finalizacja płatności korzystają ze wspólnej reguły jednoczesnego zajęcia sprzętu. Zmiana liczby sztuk lub terminu nie zwalnia poprzedniej rezerwacji przed jej potwierdzeniem.
+- [Migracja blokad](doc/adr/0006-availability-and-checkout.md) wiąże aktywne rezerwacje z rozpoczętymi płatnościami. Zmianę koszyka można ponowić po utracie odpowiedzi.
+- Odświeżono pliki blokady NuGet, ustalono wersję SDK i włączono równoległe zestawy Kombajnu na osobnych bazach. Testcontainers wymaga jawnego wyboru.
+
 ## [2.0.0] - 2026-11 — Unified .NET 11 Architecture, KSeF 2.0 Live Integration, Ziarno AI & 1,040-Test Gate
 
 ### Highlights

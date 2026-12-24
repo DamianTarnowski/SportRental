@@ -45,6 +45,26 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `POST` | `/api/payments/quote` | Publiczny | Kalkulacja kwoty najmu (z uwzględnieniem sezonowych reguł `PriceRule`, kodów rabatowych `DiscountCode` i kart podarunkowych `Voucher`) oraz zwrotnej kaucji. |
 | `GET` | `/api/legal/info` | Publiczny | Metadane operatora platformy oraz aktualne wersje regulaminu i polityki prywatności. |
 
+#### Wyszukiwanie na konkretny termin
+
+Lista i szczegóły produktu przyjmują dwa opcjonalne parametry `pickup` i `returnAt`. Podaj je razem, w formacie `yyyy-MM-ddTHH:mm` według czasu w Polsce. Poniższe zapytanie wybiera wyłącznie dostępne narty, z odbiorem i zwrotem tego samego dnia. Przy próbie dobierz przyszłą datę.
+
+```http
+GET /api/products?category=Narty&pickup=2027-02-13T09%3A00&returnAt=2027-02-13T17%3A00&available=true&pageSize=12
+```
+
+| Pole | Bez terminu | Z terminem |
+| --- | --- | --- |
+| `quantity` | Stan magazynu | Stan magazynu |
+| `availableQuantity` | Liczba sztuk w ofercie | Wolne sztuki przez cały okres. Zero także wtedy, gdy punkt nie obsługuje odbioru lub zwrotu w wybranej godzinie. |
+| `isAvailable` | Aktywna oferta z dodatnim stanem | Oferta spełniająca również warunki terminowe |
+| `availabilityMessage` | Puste | Przyczyna niedostępności po polsku, jeśli występuje |
+| `periodPrice` | Puste | Kwota za jedną sztukę w taryfie dziennej, z regułami sezonowymi i przed rabatami, dla dostępnego sprzętu |
+
+Odczyt nie rezerwuje sprzętu. `available=true` działa przed wyliczeniem statystyk i podziałem na strony. Filtr `minPrice` / `maxPrice`, sortowanie po cenie, `averagePrice` i `minimumPrice` odnoszą się do stawki bazowej za dzień. Przy tej samej wartości sortowania kolejność stabilizuje identyfikator produktu. Numer strony trafia do zakresu aktualnych wyników.
+
+Niepełny zakres, nieistniejąca godzina wiosennej zmiany czasu, odbiór za mniej niż dwie minuty i okres dłuższy niż 365 dób powodują HTTP 400. Jesienią obowiązuje późniejsze wystąpienie powtarzającej się godziny. Przy zapisie blokady i zamówienia pola `startDateUtc` i `endDateUtc` zawierają już czas UTC.
+
 ### 2. Uwierzytelnianie klienta, sesje gościa i profil (`Endpoints.Auth.cs`, `Endpoints.CustomersAndReviews.cs`)
 
 | Metoda | Ścieżka | Polityka / Auth | Opis |
@@ -73,6 +93,7 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | Metoda | Ścieżka | Uwierzytelnianie | Opis |
 |---|---|---|---|
 | `POST` | `/api/holds` | Publiczny | Utworzenie tymczasowej blokady rezerwacyjnej (`ReservationHold` z TTL) chroniącej dostępność sprzętu w koszyku; odporne na konflikty serializacji PostgreSQL (`40001`). |
+| `POST` | `/api/holds/rebook` | Właściciel blokad | Zmiana liczby sztuk lub wspólnego terminu produktów z jednej wypożyczalni w jednej transakcji. |
 | `POST` | `/api/holds/{id:guid}/refresh` | Publiczny | Przedłużenie ważności aktywnej blokady koszyka (z weryfikacją tokenu właściciela blokady i indeksem po `TenantId`). |
 | `DELETE` | `/api/holds/{id:guid}` | Publiczny | Zwolnienie blokady koszyka. |
 | `POST` | `/api/discount-codes/validate` | Publiczny | Walidacja kodu rabatowego (`DiscountCode`) dla podanego tenanta i kwoty koszyka. |
@@ -105,6 +126,16 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `GET/POST` | `/api/sms/incoming`, `/api/sms/callback` | Webhooki przychodzących odpowiedzi i raportów doręczeń SMS (SMSAPI.pl / SerwerSMS). |
 | `POST` | `/api/sms/send-confirmation/{rentalId:guid}` | Wysłanie linku potwierdzenia warunków najmu SMS-em przez personel wypożyczalni. |
 | `GET/POST` | `/confirm/{token}` | Strona potwierdzenia warunków najmu (dobowego `zł/dzień` i godzinowego `zł/godz.`) oraz regulaminu przez klienta z linku SMS/e-mail (w stylistyce RentSpot DS v2, z czystymi ikonami SVG i znacznikami czasu w `Europe/Warsaw`). |
+
+#### Zmiana koszyka i rozpoczęcie płatności
+
+[Kontrakt zmiany](../SportRental.Shared/Models/ReservationChanges.cs) zawiera `operationId`, termin w UTC, taryfę, kontekst sesji i pozycje z identyfikatorem produktu, ilością oraz identyfikatorem poprzedniej blokady. Co najmniej jedna pozycja musi wskazywać aktywną blokadę. Serwer wyznacza wypożyczalnię z tej blokady i weryfikuje powiązanie wszystkich produktów.
+
+- Zapis udany. HTTP 200 zwraca `expiresAtUtc` i tablicę `items` z parami `productId` / `holdId`. Do aktualizacji koszyka użyj całej odpowiedzi, dopasowując pozycje po `productId`.
+- Brak sprzętu lub rozpoczęta płatność. HTTP 409 pozostawia wcześniejsze blokady bez zmian. Popraw termin lub sprawdź status płatności.
+- Brak odpowiedzi po wysłaniu żądania. Powtórz tę samą operację z tym samym `operationId`. Dopóki nowe blokady pozostają aktywne, serwer może zwrócić istniejący wynik bez wydłużenia ich ważności.
+
+Przed kontaktem z operatorem [obsługa płatności](../SportRental.Admin/Payments/CheckoutReservations.cs) ponownie sprawdza blokady i atomowo przypisuje je do sesji. Zwykłe odświeżanie koszyka nie zmienia terminu ważności przejętego przez płatność. Szczegóły opisuje [ADR-0006](adr/0006-availability-and-checkout.md).
 
 ### 5. Google Calendar OAuth2, asystent AI (`Ziarno`) i SEO (`Endpoints.RentalsAndHolds.cs`, `ChatEndpoints.cs`, `RealtimeEndpoints.cs`, `Program.cs`)
 
