@@ -228,6 +228,13 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
         hourly.First().PickupLocal.Should().Be(new DateTime(2027, 3, 29, 1, 0, 0));
         hourly.Should().OnlyContain(p => p.Hours == 3 && p.PickupLocal.Hour == 1 && p.ReturnLocal.Hour == 4);
         NextRentalWindow.Candidates(Shift(2, 5), false, before).First().PickupLocal.Day.Should().Be(29);
+
+        var autumn = RentalPeriod.FromLocal(new DateTime(2027, 10, 30, 1, 0, 0),
+            new DateTime(2027, 10, 30, 4, 0, 0)) is RentalPeriod fall ? fall : throw new InvalidOperationException();
+        NextRentalWindow.Candidates(autumn, false, before).First().Hours.Should().Be(4);
+        var firstHourly = NextRentalWindow.Candidates(autumn, true, before).First();
+        firstHourly.PickupLocal.Should().Be(new DateTime(2027, 11, 1, 1, 0, 0));
+        firstHourly.Hours.Should().Be(3);
     }
 
     private sealed class CatalogReads : DbCommandInterceptor

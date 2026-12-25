@@ -5,7 +5,7 @@ using SportRental.Shared.Time;
 
 namespace SportRental.Admin.Services;
 
-/// <summary>One read of weekly schedules and one of the two relevant dates, regardless of shop count.</summary>
+/// <summary>One read of weekly schedules and one of all required dates, regardless of shop count.</summary>
 internal sealed class ShopCalendar(
     Dictionary<Guid, BusinessHoursSchedule> schedules,
     Dictionary<(Guid TenantId, DateOnly Date), BusinessHoursException> exceptions)
@@ -21,6 +21,8 @@ internal sealed class ShopCalendar(
     internal static async Task<ShopCalendar> LoadDatesAsync(
         ApplicationDbContext db, Guid[] tenantIds, DateOnly[] dates, CancellationToken ct)
     {
+        if (db.TenantId is { } scope && tenantIds.Any(id => id != scope))
+            throw new InvalidOperationException("Kontekst wypożyczalni nie odpowiada sprawdzanemu grafikowi.");
         var schedules = await db.BusinessHoursSchedules.AsNoTracking()
             .Where(s => tenantIds.Contains(s.TenantId))
             .Include(s => s.Days)
