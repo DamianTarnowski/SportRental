@@ -31,6 +31,9 @@ public class Invoice
 
     public InvoiceStatus Status { get; set; } = InvoiceStatus.Issued;
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public InvoiceRentalSnapshot? RentalSnapshot { get; set; }
+
     /// <summary>Blob storage path do PDF, jeśli wygenerowany.</summary>
     [MaxLength(512)]
     public string? PdfUrl { get; set; }

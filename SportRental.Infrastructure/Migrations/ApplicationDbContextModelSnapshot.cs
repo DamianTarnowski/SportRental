@@ -1584,6 +1584,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<Guid>("RentalId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("RentalSnapshot")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("SellerAddress")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
