@@ -549,6 +549,8 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         component.Find("[data-testid=product-period-price]").TextContent.Should().Contain("299,50 zł");
         component.Find("[data-testid=catalog-back]").GetAttribute("href").Should().Be($"products?{query.Replace(":", "%3A")}");
         component.Find("[data-testid=product-tariff]").Change("1");
+        component.Find(".booking-warning").TextContent.Should().Contain("24 godziny");
+        component.Find(".product-details-add-btn").HasAttribute("disabled").Should().BeTrue();
         component.Find("[data-testid=product-hours]").Change("3");
         component.WaitForAssertion(() =>
         {
@@ -561,6 +563,20 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         component.Find("[data-testid=product-hours]").Change("25");
         component.Find("button.product-details-add-btn").HasAttribute("disabled").Should().BeTrue();
         component.Find(".booking-warning").TextContent.Should().Contain("24 godzin");
+
+        component.Find("[data-testid=product-tariff]").Change("0");
+        var end = pickup.AddMinutes(150);
+        component.Find("[data-testid=product-return]").Change(RentalPeriod.Format(end));
+        component.Find("[data-testid=product-tariff]").Change("1");
+        component.WaitForAssertion(() =>
+        {
+            component.Find("[data-testid=product-hours]").GetAttribute("value").Should().Be("3");
+            component.Find("[data-testid=product-return]").GetAttribute("value").Should().Be(RentalPeriod.Format(end));
+            component.Find("[data-testid=product-period-price]").TextContent.Should()
+                .Contain("2 godz. 30 min · opłata za 3 godz.").And.Contain("75,75 zł");
+        });
+        component.Find("[data-testid=product-pickup]").Change(RentalPeriod.Format(pickup.AddHours(1)));
+        component.Find("[data-testid=product-return]").GetAttribute("value").Should().Be(RentalPeriod.Format(end.AddHours(1)));
     }
 
     [Fact]

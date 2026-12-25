@@ -46,7 +46,7 @@
     [Parameter] public bool Hourly { get; set; }
 
     private string Duration => Hourly
-        ? $"{Period.Hours} godz."
+        ? Period.HourlyLabel()
         : Period.Days == 1 ? "1 dzień" : $"{Period.Days} dni";
 
     private string OfferUrl(Guid id)

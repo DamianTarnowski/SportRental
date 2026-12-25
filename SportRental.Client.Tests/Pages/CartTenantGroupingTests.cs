@@ -257,6 +257,53 @@ public sealed class CartTenantGroupingTests : AsyncBunitContext
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>()), Times.Never);
     }
 
+    [Fact]
+    public async Task ChangingTariff_PreservesMinutesAndRefusesToShortenAMultiDayReservation()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddMudServices();
+        var start = PolishRentalTime.TodayLocal.AddDays(5).AddHours(9);
+        var end = start.AddMinutes(150);
+        var item = CreateItem(Guid.NewGuid(), Guid.NewGuid(), "Port", "Molo 1", "Sopot", "Kajak", start, end,
+            hourlyPrice: 15m);
+        var longItem = CreateItem(Guid.NewGuid(), Guid.NewGuid(), "Góry", "Stok 2", "Karpacz", "Kask",
+            start, start.AddDays(3), hourlyPrice: 10m);
+        var cart = new Cart { Items = [item, longItem] };
+        var service = new Mock<ICartService>();
+        service.Setup(s => s.GetCart()).Returns(cart);
+        service.Setup(s => s.UpdateTenantRentalTermsAsync(item.TenantId, start, end, RentalTypeDto.Hourly, 3))
+            .Callback(() => { item.RentalType = RentalTypeDto.Hourly; item.HoursRented = 3; })
+            .ReturnsAsync((CartUpdateResult)new CartUpdated());
+        var moved = start.AddHours(1);
+        service.Setup(s => s.UpdateTenantRentalTermsAsync(item.TenantId, moved, end.AddHours(1), RentalTypeDto.Hourly, 3))
+            .ReturnsAsync((CartUpdateResult)new CartUpdated());
+        var api = new Mock<IApiService>();
+        api.Setup(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>()))
+            .ReturnsAsync(new PaymentQuoteResponse { TotalAmount = 280m, RentalCount = 2,
+                Items = [new() { ProductId = item.ProductId, UnitPrice = 70m, Subtotal = 70m },
+                    new() { ProductId = longItem.ProductId, UnitPrice = 70m, Subtotal = 210m }] });
+        Services.AddSingleton(service.Object);
+        Services.AddSingleton(api.Object);
+        Render<MudBlazor.MudPopoverProvider>();
+        var page = Render<CartPage>();
+        page.WaitForElement(".cart-tenant-group");
+        var groups = page.FindAll(".cart-tenant-group");
+        groups.Single(g => g.TextContent.Contains("Góry")).QuerySelector("select")!.Change("1");
+        service.Verify(s => s.UpdateTenantRentalTermsAsync(longItem.TenantId, It.IsAny<DateTime>(),
+            It.IsAny<DateTime>(), It.IsAny<RentalTypeDto>(), It.IsAny<int?>()), Times.Never);
+        longItem.EndDate.Should().Be(start.AddDays(3));
+
+        page.FindAll(".cart-tenant-group").Single(g => g.TextContent.Contains("Port"))
+            .QuerySelector("select")!.Change("1");
+        service.Verify(s => s.UpdateTenantRentalTermsAsync(item.TenantId, start, end, RentalTypeDto.Hourly, 3), Times.Once);
+        await page.InvokeAsync(() => page.Instance.OnScreenResize(true));
+        page.WaitForAssertion(() => page.FindAll(".cart-mobile-duration")
+            .Should().Contain(line => line.TextContent.Contains("2 godz. 30 min · opłata za 3 godz.")));
+        var port = page.FindAll(".cart-mobile-tenant-group").Single(g => g.TextContent.Contains("Port"));
+        port.QuerySelector("input[type=datetime-local]")!.Change(RentalPeriod.Format(moved));
+        service.Verify(s => s.UpdateTenantRentalTermsAsync(item.TenantId, moved, end.AddHours(1), RentalTypeDto.Hourly, 3), Times.Once);
+    }
+
     private static CartItem CreateItem(
         Guid productId,
         Guid tenantId,

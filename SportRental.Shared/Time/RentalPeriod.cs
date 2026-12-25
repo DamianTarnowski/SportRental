@@ -54,21 +54,33 @@ public sealed record RentalPeriod
         return new RentalPeriod(start, end);
     }
 
-    public static RentalPeriodResult ByHours(DateTime? pickup, int hours)
+    public static RentalPeriodResult ByHours(DateTime? pickup, int hours) =>
+        ByDuration(pickup, hours is >= 1 and <= 24 ? TimeSpan.FromHours(hours) : TimeSpan.Zero);
+
+    public static RentalPeriodResult ByDuration(DateTime? pickup, TimeSpan duration)
     {
         if (pickup is null)
             return new RentalPeriodError("Wybierz datę i godzinę odbioru.");
         if (!PolishRentalTime.TryToUtc(pickup.Value, out var start))
             return new RentalPeriodError(InvalidTime);
-        if (hours is < 1 or > 24 || start > DateTime.MaxValue.AddHours(-hours))
+        if (duration <= TimeSpan.Zero || duration > TimeSpan.FromDays(1) ||
+            start > DateTime.MaxValue - duration)
             return new RentalPeriodError(InvalidHours);
 
-        var end = start.AddHours(hours);
+        var end = start + duration;
         // The cart stores local wall-clock values. It cannot represent the first
         // occurrence of an autumn 02:xx distinct from the second one.
         if (PolishRentalTime.ToUtc(PolishRentalTime.FromUtc(end)) != end)
             return new RentalPeriodError("Godzina zwrotu wypada podczas zmiany czasu. Wybierz inną godzinę.");
         return new RentalPeriod(start, end);
+    }
+
+    public string HourlyLabel()
+    {
+        var elapsed = EndUtc - StartUtc;
+        if (elapsed.Minutes == 0) return $"{Hours} godz.";
+        var whole = elapsed.Hours == 0 ? "" : $"{elapsed.Hours} godz. ";
+        return $"{whole}{elapsed.Minutes} min · opłata za {Hours} godz.";
     }
 
     public static RentalPeriodResult ForBooking(DateTime? pickup, DateTime? dropoff, DateTime nowUtc)

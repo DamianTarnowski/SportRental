@@ -515,6 +515,20 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
           expect(await holdsForThisProduct()).toBe('2');
         }
 
+        await test.step('Zmiana taryfy w koszyku nie skraca rezerwacji z trzech godzin do jednej', async () => {
+          const tariff = phone.locator('.cart-mobile-select');
+          const dates = phone.locator('.cart-mobile-date input');
+          for (const [type, price] of [['0', '150,00 zł'], ['1', '120,00 zł']] as const) {
+            await tariff.selectOption(type);
+            await expect(phone.locator('.cart-mobile-total')).toContainText(price);
+            await expect(dates.first()).toHaveValue(pickup);
+            await expect(dates.last()).toHaveValue(pickup.replace('T09:00', 'T12:00'));
+            await expect(phone.locator('.cart-hold-missing')).toHaveCount(0);
+            expect(await holdsForThisProduct()).toBe('2');
+          }
+          await expect(phone.locator('.cart-mobile-hours')).toHaveValue('3');
+        });
+
         const more = phone.getByRole('button', { name: `Zwiększ liczbę: ${productName}` });
         for (const amount of ['240,00 zł', '360,00 zł']) {
           await more.click();
