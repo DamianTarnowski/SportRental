@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services;
 using SportRental.Infrastructure.Data;
 using SportRental.Shared.Time;
@@ -35,12 +36,13 @@ public static partial class Endpoints
         if (!string.IsNullOrWhiteSpace(search))
         {
             var searchCandidates = LegacyPublicTextNormalizer.GetFilterCandidates(search);
+            var legacy = searchCandidates.Legacy != searchCandidates.Canonical;
             query = query.Where(p =>
                 p.Name.ToLower().Contains(searchCandidates.Canonical) ||
-                p.Name.ToLower().Contains(searchCandidates.Legacy) ||
+                (legacy && p.Name.ToLower().Contains(searchCandidates.Legacy)) ||
                 (p.Description != null &&
                  (p.Description.ToLower().Contains(searchCandidates.Canonical) ||
-                  p.Description.ToLower().Contains(searchCandidates.Legacy))));
+                  (legacy && p.Description.ToLower().Contains(searchCandidates.Legacy)))));
         }
 
         if (!string.IsNullOrWhiteSpace(category))
@@ -94,9 +96,38 @@ public static partial class Endpoints
             query = query.Where(p => p.DailyPrice <= maxPrice.Value);
         }
 
-        var preview = window is RentalPeriod period
-            ? await CatalogAvailability.LoadAsync(db, query.Select(p => p.Id), period, ct)
-            : null;
+        CatalogAvailability? preview = null;
+        if (window is RentalPeriod period)
+        {
+            // Search descriptions once per snapshot instead of rescanning text
+            // for stock, counts and each price rule query. Bound both the first
+            // result and all subsequent array parameters. A broad search that
+            // exceeds the cap falls through to the full database predicate.
+            if (!string.IsNullOrWhiteSpace(search) && db.Database.IsNpgsql())
+            {
+                const int limit = 16_384;
+                var candidates = available == true ? query.Where(p => p.IsAvailable) : query;
+                var keys = await candidates.OrderBy(p => p.TenantId).Take(limit + 1)
+                    .GroupBy(p => new { p.TenantId, p.IsAvailable })
+                    .Select(g => new
+                    {
+                        g.Key.TenantId,
+                        g.Key.IsAvailable,
+                        Ids = EF.Functions.ArrayAgg(g.Select(p => p.Id))
+                    }).ToListAsync(ct);
+                if (keys.Sum(group => group.Ids.Length) <= limit)
+                {
+                    var ids = keys.SelectMany(group => group.Ids).ToArray();
+                    var active = keys.Where(group => group.IsAvailable).ToArray();
+                    var tenants = active.Select(group => group.TenantId).ToArray();
+                    var stockIds = active.Length == keys.Count ? ids : active.SelectMany(group => group.Ids).ToArray();
+                    query = PublicListings(db, catalogTenantId).Where(p => ids.Contains(p.Id));
+                    preview = await CatalogAvailability.ForSelectedAsync(db, stockIds, tenants, period, ct);
+                }
+            }
+            preview ??= await CatalogAvailability.LoadAsync(db, query.Select(p => p.Id), period, ct);
+        }
+
         Guid[] closed = preview?.ClosedTenants ?? [];
         Guid[] full = preview?.FullyBookedProducts ?? [];
         var results = query.Select(p => new CatalogMatch

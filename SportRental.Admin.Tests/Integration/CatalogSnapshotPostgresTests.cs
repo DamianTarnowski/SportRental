@@ -503,13 +503,78 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
         after.MinimumPrice.Should().Be(15m);
     }
 
+    [Fact]
+    public async Task DatedTextSearch_VisitsDescriptionsOnceWithinBudgetAndNeverTruncatesLargerResults()
+    {
+        await pg.ResetDataAsync();
+        const int budget = 16_384;
+        var tenant = Guid.NewGuid();
+        var pickup = PolishRentalTime.TodayLocal.AddDays(10).AddHours(9);
+        var dropoff = pickup.AddHours(5);
+        var start = RentalPeriod.Format(pickup);
+        var end = RentalPeriod.Format(dropoff);
+        await using (var seed = pg.CreateDbContext().EnableSystemCrossTenantAccess())
+        {
+            seed.Tenants.Add(new Tenant { Id = tenant, Name = "Port" });
+            await seed.SaveChangesAsync();
+
+            // Build a deterministic boundary case in one round trip. The item
+            // just beyond the optimization budget is the cheapest free offer.
+            await seed.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "Products" ("Id", "TenantId", "Name", "Sku", "Description",
+                        "Type", "DailyPrice", "IsActive", "Available", "Disabled", "Rented",
+                        "AvailableQuantity", "HowManyRented", "IsDeleted", "CreatedAtUtc")
+                SELECT ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid,
+                        {tenant}, 'Kajak ' || n, 'K-' || n,
+                        CASE WHEN n <= {budget} THEN 'Seria letnia' ELSE 'Dodatkowa sztuka' END,
+                        11, CASE WHEN n > {budget} THEN 7 WHEN n = 1 THEN 10 ELSE 30 END,
+                        true, n <> 2, false, false, 1, 0, false, now()
+                FROM generate_series(1, {budget + 1}) AS n
+                """);
+            seed.ReservationHolds.Add(new ReservationHold
+            {
+                Id = Guid.NewGuid(), ProductId = new Guid("00000000-0000-0000-0000-000000000001"),
+                TenantId = tenant, Quantity = 1, SessionId = Guid.NewGuid().ToString("N"),
+                StartDateUtc = PolishRentalTime.ToUtc(pickup), EndDateUtc = PolishRentalTime.ToUtc(dropoff),
+                ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10)
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        foreach (var (search, count, minimum) in new[] { ("letnia", budget, 30m), ("kajak", budget + 1, 7m) })
+        {
+            var reads = new CatalogReads();
+            var factory = new Factory(pg.ConnectionString, reads);
+            var request = new DefaultHttpContext().Request;
+            var map = await Endpoints.GetCatalogMapResultAsync(request, factory, new(Search: search), start, end);
+            var shop = Assert.IsType<CatalogMapResponse>(Assert.IsAssignableFrom<IValueHttpResult>(map).Value).Shops.Single();
+            shop.ProductCount.Should().Be(count);
+            shop.AvailableCount.Should().Be(count - 2);
+            shop.MinimumPrice.Should().Be(minimum);
+            if (count == budget)
+                reads.TextQueries.Should().Be(1, "stock and price reads reuse the bounded public search");
+
+            var listing = await Endpoints.GetProductsResultAsync(request, factory, 1, 1, search, null, null, null,
+                null, null, null, null, true, "period-asc", null, null, start, end);
+            var page = JsonSerializer.SerializeToElement(Assert.IsAssignableFrom<IValueHttpResult>(listing).Value)
+                .Deserialize<ProductsPagedResponse>()!;
+            page.TotalCount.Should().Be(shop.AvailableCount);
+            page.Items.Single().PeriodPrice.Should().Be(minimum);
+            if (count == budget)
+                reads.TextQueries.Should().Be(2, "one text query per endpoint");
+        }
+    }
+
     private sealed class CatalogReads : DbCommandInterceptor
     {
         public List<int> Rows { get; } = [];
+        public int TextQueries { get; private set; }
 
         public override ValueTask<InterceptionResult> DataReaderClosingAsync(
             DbCommand command, DataReaderClosingEventData eventData, InterceptionResult result)
         {
+            if (command.CommandText.Contains("lower(", StringComparison.OrdinalIgnoreCase))
+                TextQueries++;
             // ToListAsync reads once past the final row.
             Rows.Add(eventData.ReadCount - 1);
             return ValueTask.FromResult(result);

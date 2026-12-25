@@ -80,7 +80,27 @@ Klient może wybrać firmę do pojedynczego zamówienia albo zrobić rezerwację
 
 [ADR o danych faktury i eksporcie KSeF FA(3)](doc/adr/0004-immutable-vat-snapshots-and-ksef-fa3-xsd.md) · [Testy dokumentów i rozliczeń](SportRental.Admin.Tests/Integration/Etap37KsefV2Net11AndAccountingPostgresTests.cs)
 
-## Dwa pomiary wydajności
+## Pomiary wydajności
+
+### Ile razy trzeba przeczytać opisy produktów
+
+Gdy klient wpisywał „Jezioro” i wybierał termin, zapytanie o mapę przeszukiwało te same opisy w pięciu poleceniach SQL. Każde dotyczyło innej części wyniku, między innymi zajętych sztuk, liczników i cen sezonowych.
+
+[Wspólne wyszukiwanie katalogu i mapy](SportRental.Admin/Api/Endpoints.ProductSelection.cs) odczytuje identyfikatory dopasowanych produktów raz w tej samej transakcji co wycena. Na PostgreSQL przechowuje maksymalnie 16 384 dopasowania. Jeżeli znajdzie choć jedno więcej, nadal liczy **cały wynik** za pomocą pełnego warunku wyszukiwania. [Test graniczny](SportRental.Admin.Tests/Integration/CatalogSnapshotPostgresTests.cs) umieszcza najtańszą ofertę dopiero na pozycji 16 385.
+
+Test porównuje czas wywołania dwóch metod API dla 24 wypożyczalni, 12 000 produktów i 480 reguł sezonowych. Wybrany termin obejmował dwa dni. Ceny i liczby dostępnych pozycji w obu wersjach zgodziły się z niezależnym wyliczeniem.
+
+| Fraza | Pasuje | Dostępne | Mapa wcześniej | Mapa po zmianie | Lista wcześniej | Lista po zmianie |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Jezioro | 480 | 312 | 309,2 ms | 103,4 ms | 245,5 ms | 93,1 ms |
+| Stok | 2 880 | 2 880 | 238,6 ms | 111,7 ms | 318,1 ms | 130,3 ms |
+| rodzinne | 12 000 | 11 832 | 581,4 ms | 225,4 ms | 585,0 ms | 218,1 ms |
+| Nieistniejący | 0 | 0 | 239,0 ms | 131,0 ms | 246,6 ms | 127,6 ms |
+| Bez frazy | 12 000 | 11 832 | 95,1 ms | 98,8 ms | 73,3 ms | 83,6 ms |
+
+Dla frazy „Jezioro” mediana czasu odczytu mapy spadła o **66,6%**. Przypadek bez frazy, który omija optymalizację, w tych seriach był wolniejszy w obu widokach. Test działał na współdzielonej maszynie. Wynik obejmuje zapytania do lokalnego PostgreSQL i kalkulacje w .NET, z pominięciem sieci między klientem a serwerem, serializacji odpowiedzi i renderowania.
+
+[Wszystkie czasy i liczba zapytań tekstowych](doc/measurements/catalog-search.json) · [Procedura pomiaru](doc/TESTING_GUIDE.md#pomiar-wyszukiwania-w-katalogu) · [Kod testu](SportRental.Admin.Tests/Integration/CatalogSearchProfileTests.cs)
 
 ### Ile kosztuje wycena sezonowa
 
