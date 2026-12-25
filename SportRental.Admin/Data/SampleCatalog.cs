@@ -11,7 +11,7 @@ namespace SportRental.Admin.Data;
 /// </summary>
 internal static class SampleCatalog
 {
-    internal const string PreviewMessage = "To przykładowa oferta. Możesz sprawdzić wycenę bez podawania danych i bez płatności.";
+    internal const string PreviewMessage = "Oferta przykładowa pozwala sprawdzić wycenę. Aby zapłacić za pozostały sprzęt, usuń z koszyka oferty przykładowe.";
     private static readonly Guid Mountain = new("53a46481-105a-4a46-82ad-1535e31f12e8");
     private static readonly Guid Coast = new("16f2e4a4-6dd9-4bf8-ac70-17c0161fccee");
 
@@ -38,8 +38,9 @@ internal static class SampleCatalog
                     await db.Database.ExecuteSqlRawAsync(
                         "LOCK TABLE \"Tenants\" IN SHARE ROW EXCLUSIVE MODE", token);
                 }
-                if (await db.Products.IgnoreQueryFilters().AnyAsync(token) ||
-                    await db.Rentals.IgnoreQueryFilters().AnyAsync(token) ||
+                var privateDemo = db.Tenants.Where(t => t.IsDemo).Select(t => t.Id);
+                if (await db.Products.IgnoreQueryFilters().AnyAsync(p => !privateDemo.Contains(p.TenantId), token) ||
+                    await db.Rentals.IgnoreQueryFilters().AnyAsync(r => !privateDemo.Contains(r.TenantId), token) ||
                     await db.Tenants.AnyAsync(t => t.Id == Mountain || t.Id == Coast, token))
                     return (false, false);
 
@@ -52,6 +53,8 @@ internal static class SampleCatalog
                             "Deska o średniej sztywności z wiązaniami. Ustawienie kąta na miejscu."),
                         new("BOOT-26", "Buty narciarskie 26,5 cm", "Buty", 55m, 18m, 5,
                             "Buty z czterema klamrami i regulacją obwodu cholewki."),
+                        new("HELM-M", "Kask narciarski M", "Kaski", 25m, 8m, 6,
+                            "Regulowany kask na obwód głowy 54–58 cm. Dopasowanie w punkcie odbioru."),
                         new("BIKE-29", "Rower górski Trail 29", "Rowery", 145m, 34m, 2,
                             "Aluminiowa rama w rozmiarze M, amortyzowany widelec i koła 29 cali.")
                     ]);
@@ -60,12 +63,10 @@ internal static class SampleCatalog
                     [
                         new("SUP-32", "Deska SUP Laguna 320", "SUP", 95m, 28m, 4,
                             "Pompowana deska turystyczna z regulowanym wiosłem, pompką i plecakiem."),
-                        new("KAY-2", "Kajak turystyczny Duo", "Kajaki", 135m, 42m, 2,
-                            "Kajak dla dwóch osób z regulowanymi oparciami, dwoma wiosłami i kamizelkami."),
+                        new("KAY-1", "Kajak turystyczny Solo", "Kajaki", 135m, 42m, 2,
+                            "Kajak jednoosobowy z regulowanym oparciem, wiosłem i kamizelką."),
                         new("BIKE-28", "Rower miejski Marina", "Rower", 75m, 22m, 3,
-                            "Rower z niską ramą, koszykiem na kierownicy i zapięciem."),
-                        new("HELM-M", "Kask rowerowy M", "Kaski", 25m, 8m, 6,
-                            "Regulowany kask na obwód głowy 54–58 cm. Dopasowanie w punkcie odbioru.")
+                            "Rower z niską ramą, koszykiem na kierownicy i zapięciem.")
                     ]);
                 await db.SaveChangesAsync(token);
                 return (true, true);
@@ -83,7 +84,8 @@ internal static class SampleCatalog
         db.CompanyInfos.Add(new CompanyInfo
         {
             Id = Guid.NewGuid(), TenantId = id, Name = name, Address = address, City = city, Voivodeship = region,
-            OpeningHours = "Codziennie 8:00–20:00", Description = PreviewMessage, Lat = lat, Lon = lon
+            OpeningHours = "Codziennie 8:00–20:00", Description = "Fikcyjna wypożyczalnia do sprawdzenia katalogu i wyceny.",
+            Lat = lat, Lon = lon
         });
         db.BusinessHoursSchedules.Add(new BusinessHoursSchedule
         {

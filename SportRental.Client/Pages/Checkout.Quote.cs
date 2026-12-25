@@ -14,6 +14,8 @@ public partial class Checkout
     private string? _priceNotice;
     private int _quoteVersion;
     private bool _readingQuote;
+    private bool _cartReady;
+    private bool _lastQuoteWasPreview;
     private bool _checkingPromotion;
     private bool _removingItem;
     private bool _disposed;
@@ -103,6 +105,7 @@ public partial class Checkout
                 _quote = null;
                 _quoteError = null;
                 _priceNotice = null;
+                _lastQuoteWasPreview = false;
                 return;
             }
             if (_hasInvalidGroups)
@@ -136,6 +139,7 @@ public partial class Checkout
 
             ReconcileAcceptedRentalTerms(quote);
             _displayedPrice = price;
+            _lastQuoteWasPreview = quote.IsPreview;
             _quote = quote;
             _quoteError = null;
         }

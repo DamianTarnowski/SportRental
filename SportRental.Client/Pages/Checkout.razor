@@ -49,6 +49,22 @@
         </section>
     </div>
 }
+else if (!_cartReady || (_cart.Items.Count > 0 && _quote is null && _quoteError is null))
+{
+    <div class="success-container" role="status" data-testid="checkout-loading">
+        <p>Wczytujemy koszyk i sprawdzamy ceny…</p>
+    </div>
+}
+else if (_lastQuoteWasPreview && _quoteError is not null)
+{
+    <section class="success-container">
+        <div class="success-card">
+            <h1 class="success-title">Podsumowanie wyceny</h1>
+            @QuoteProblem
+            <a href="cart">Wróć do koszyka</a>
+        </div>
+    </section>
+}
 else if (_quote is { IsPreview: true } preview && _cart.Items.Count > 0)
 {
     <CheckoutPreview Quote="preview" Items="_cart.Items" Updating="_readingQuote" />
@@ -979,6 +995,7 @@ else
             await CartService.RefreshHoldsIfNeededAsync();
             if (_disposed) return;
             ReloadCart();
+            _cartReady = true;
             CartService.CartChanged += OnCartChanged;
             _refreshLoop = new CartRefreshLoop(RefreshCheckoutAsync);
             _viewport = new MobileViewport<Checkout>(JS, this);

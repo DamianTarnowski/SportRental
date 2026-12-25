@@ -2,7 +2,14 @@
     <header>
         <span>Oferta przykładowa</span>
         <h1 id="preview-title">Podsumowanie wyceny</h1>
-        <p>Możesz porównać terminy, stawki i kaucje. Ten koszyk służy do ćwiczeń. Nie musisz podawać danych ani płacić.</p>
+        @if (Mixed)
+        {
+            <p>W koszyku jest też sprzęt przykładowy. Aby zamówić pozostałe produkty, wróć do koszyka i usuń pozycje z punktów oznaczonych „Przykład”.</p>
+        }
+        else
+        {
+            <p>Możesz porównać terminy, stawki i kaucje. Ten koszyk służy do ćwiczeń. Nie musisz podawać danych ani płacić.</p>
+        }
     </header>
     @if (Updating)
     {
@@ -14,14 +21,18 @@
         {
             <article @key="shop.TenantId">
                 <h2>@shop.TenantName</h2>
+                @if (Mixed && shop.IsPreview)
+                {
+                    <p class="sample-mark">Przykład · usuń sprzęt z tego punktu, aby przejść do płatności</p>
+                }
                 <p>@shop.PickupCity · @Period(shop)</p>
                 <ul>
                     @foreach (var item in Items.Where(i => i.TenantId == shop.TenantId))
                     {
-                        var price = Quote.Items.Single(line => line.ProductId == item.ProductId);
+                        var price = Quote.Items.FirstOrDefault(line => line.ProductId == item.ProductId);
                         <li @key="item.ProductId">
                             <span>@item.ProductName × @item.Quantity</span>
-                            <strong>@price.Subtotal.Pln()</strong>
+                            <strong>@(price is null ? "Wycena niedostępna" : price.Subtotal.Pln())</strong>
                         </li>
                     }
                 </ul>
@@ -53,6 +64,8 @@
     [Parameter, EditorRequired] public PaymentQuoteResponse Quote { get; set; } = default!;
     [Parameter, EditorRequired] public IReadOnlyList<CartItem> Items { get; set; } = [];
     [Parameter] public bool Updating { get; set; }
+
+    private bool Mixed => Quote.Tenants.Any(t => t.IsPreview) && Quote.Tenants.Any(t => !t.IsPreview);
 
     private static string Period(TenantQuoteBreakdown shop)
     {
