@@ -1,22 +1,22 @@
-# 🐋 Deployment na mikr.us (VPS) - Docker Compose
+# Archiwalna instrukcja wdrożenia na mikr.us
 
-Kompletny przewodnik publikacji SportRental na polskim VPS mikr.us z użyciem Docker.
+Ten dokument opisuje starszą architekturę i zachowuje historyczne przykłady konfiguracji. Przy pracy z obecną wersją skorzystaj z [instrukcji uruchomienia lokalnego](../../docs/QUICKSTART.md) lub [przewodnika wdrożenia na Azure](../AZURE_DEPLOYMENT.md).
 
 ---
 
-## 📋 **Spis treści**
+## Spis treści
 
 1. [Przegląd](#przegląd)
 2. [Wymagania zasobów](#wymagania-zasobów)
 3. [Przygotowanie projektu](#przygotowanie-projektu)
-4. [Konfiguracja serwera](#konfiguracja-serwera)
-5. [Deployment](#deployment)
+4. [Wdrożenie](#wdrożenie)
+5. [Konfiguracja serwera](#krok-2-konfiguracja-serwera)
 6. [Monitorowanie](#monitorowanie)
 7. [Backup](#backup)
 
 ---
 
-## 🏗️ **Przegląd**
+## Przegląd
 
 ### **Plan mikr.us Mikrus 3.5**
 
@@ -34,7 +34,7 @@ Kompletny przewodnik publikacji SportRental na polskim VPS mikr.us z użyciem Do
 
 ---
 
-## 💾 **Wymagania zasobów - SportRental**
+## Wymagania zasobów
 
 ### **Architektura:**
 
@@ -103,7 +103,7 @@ Kompletny przewodnik publikacji SportRental na polskim VPS mikr.us z użyciem Do
 
 ---
 
-## 🐳 **Przygotowanie projektu**
+## Przygotowanie projektu
 
 ### **KROK 1: Utwórz Dockerfile dla każdej aplikacji**
 
@@ -488,7 +488,7 @@ http {
 
 ---
 
-## 🚀 **Deployment krok po kroku**
+## Wdrożenie
 
 ### **KROK 1: Zakup VPS na mikr.us**
 
@@ -502,7 +502,7 @@ http {
 
 ---
 
-### **KROK 2: Konfiguracja serwera**
+### Krok 2. Konfiguracja serwera
 
 ```bash
 # 1. Połącz się przez SSH
@@ -642,7 +642,7 @@ cloudflared tunnel run sportrental
 
 ---
 
-## 📊 **Monitorowanie**
+## Monitorowanie
 
 ### **Sprawdź zużycie zasobów:**
 
@@ -687,7 +687,7 @@ docker run -d -p 9000:9000 \
 
 ---
 
-## 💾 **Backup**
+## Backup
 
 ### **Automatyczny backup bazy danych:**
 

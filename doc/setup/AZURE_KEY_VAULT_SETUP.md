@@ -46,7 +46,7 @@ dotnet run --project SportRental.Admin
 ```
 
 ✅ **Działa?** Gratulacje! Wszystkie sekrety są teraz z Key Vault!  
-❌ **Błąd?** Sprawdź [Troubleshooting](#🔍-troubleshooting) poniżej.
+W razie błędu przejdź do sekcji [Rozwiązywanie problemów](#rozwiązywanie-problemów).
 
 ---
 
@@ -519,7 +519,7 @@ az webapp log tail \
 
 ---
 
-## 🔍 Troubleshooting
+## Rozwiązywanie problemów
 
 ### **Problem: "Azure.Identity: DefaultAzureCredentialcredentialUnavailableException"**
 
