@@ -83,7 +83,7 @@
                     </article>
                 </div>
                 <div class="policy-sheet">
-                    <fieldset disabled="@_isSavingTenant">
+                    <fieldset disabled="@(_isSavingTenant || _newerPolicy is not null)">
                         <legend id="tenant-policy-title">Kiedy asystent zapisuje zmiany?</legend>
                         <div class="policy-modes">
                             <label class="policy-choice">
@@ -104,7 +104,7 @@
                             </label>
                         </div>
                     </fieldset>
-                    <fieldset disabled="@_isSavingTenant" aria-describedby="budget-hint">
+                    <fieldset disabled="@(_isSavingTenant || _newerPolicy is not null)" aria-describedby="budget-hint">
                         <legend>Limity kosztów wypożyczalni</legend>
                         <p id="budget-hint">Dzień i miesiąc liczymy według czasu w Polsce. Puste pole przywraca limit platformy.</p>
                         <div class="budget-fields">
@@ -126,19 +126,25 @@
                     {
                         <p class="policy-error" data-testid="ai-limit-error" role="alert">@problem</p>
                     }
-                    @if (_newerPolicy is { } latest)
+                    else if (MonthlyLimitAppliesFirst)
+                    {
+                        <p role="status" class="inherited-limit">Po uwzględnieniu ustawień platformy limit miesięczny jest niższy od dziennego. Po wykorzystaniu limitu miesięcznego asystent wstrzyma płatne wywołania do następnego miesiąca.</p>
+                    }
+                    @if (_newerPolicy is not null)
                     {
                         <div class="policy-error" role="alert" data-testid="ai-policy-conflict">
-                            <p>Ustawienia zmieniły się w innym oknie. Twoje poprawki są nadal widoczne. Wczytanie bieżących wartości je zastąpi.</p>
-                            <button type="button" class="policy-reset" @onclick="() => ReadLatest(latest)">Wczytaj aktualne ustawienia</button>
+                            <p>Ustawienia zmieniły się w innym oknie. @(HasEdits
+                                ? "Twoje poprawki są nadal widoczne. Wczytanie bieżących wartości je zastąpi."
+                                : "Nie cofnięto zapisu, aby zachować nowsze ustawienia.")</p>
+                            <button type="button" class="policy-reset" disabled="@_isSavingTenant" @onclick="RefreshPolicyAsync">Wczytaj aktualne ustawienia</button>
                         </div>
                     }
-                    else if (_saveError is { } error)
+                    @if (_saveError is { } error)
                     {
                         <p class="policy-error" role="alert">@error</p>
                     }
                     <div class="policy-footer">
-                        <span role="status">@(HasEdits ? "Niezapisane zmiany" : "Ustawienia wypożyczalni")</span>
+                        <span role="status">@(_newerPolicy is not null ? "Wymagane odświeżenie" : HasEdits ? "Niezapisane zmiany" : "Ustawienia wypożyczalni")</span>
                         @if (_newerPolicy is null && HasEdits)
                         {
                             <button type="button" class="policy-reset" disabled="@_isSavingTenant" @onclick="() => UseSaved(saved)">Odrzuć zmiany</button>

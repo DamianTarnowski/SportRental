@@ -96,6 +96,8 @@ public sealed class TenantPolicyPostgresTests(PostgresFixture pg)
             new TenantPolicyEdit.SetMode((AiWriteMode)77),
             new TenantPolicyEdit.SetLimits(AiWriteMode.AutoExecute, 10m, 9.99m),
             new TenantPolicyEdit.SetLimits(AiWriteMode.AutoExecute, -0.01m, 25m),
+            new TenantPolicyEdit.SetLimits(AiWriteMode.AutoExecute, 0.00005m, 25m),
+            new TenantPolicyEdit.SetLimits(null, null, 25.00001m),
             new TenantPolicyEdit.SetLimits(null, null, 100000.01m)
         ];
         foreach (var proposal in invalid)

@@ -16,6 +16,9 @@ internal sealed record TenantAiPreferences(AiWriteMode Mode, decimal? Daily, dec
         { Mode: not (AiWriteMode.Suggest or AiWriteMode.AutoExecute) } => "Wybierz sposób zapisu zmian.",
         { Daily: < 0m or > 10_000m } => "Limit dzienny musi wynosić od 0 do 10 000 USD.",
         { Monthly: < 0m or > 100_000m } => "Limit miesięczny musi wynosić od 0 do 100 000 USD.",
+        _ when Daily is decimal day && day != decimal.Round(day, 4) ||
+               Monthly is decimal month && month != decimal.Round(month, 4)
+            => "Podaj kwotę z dokładnością do czterech miejsc po przecinku.",
         _ when Daily > Monthly => "Limit miesięczny nie może być niższy od dziennego.",
         _ => null
     };
@@ -99,7 +102,6 @@ public sealed partial class ChatSettingsService
                 };
                 if (next.Error is { } problem)
                     return (new PolicyInvalid(problem), false);
-                next = next with { Daily = Round(next.Daily), Monthly = Round(next.Monthly) };
                 if (before == next)
                     return (current, false);
 
@@ -127,6 +129,4 @@ public sealed partial class ChatSettingsService
         return result;
     }
 
-    private static decimal? Round(decimal? amount) =>
-        amount is decimal value ? decimal.Round(value, 4) : null;
 }
