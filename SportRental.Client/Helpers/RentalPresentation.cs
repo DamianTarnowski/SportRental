@@ -15,6 +15,10 @@ internal static class RentalPresentation
         "DiscountCovered"
     };
 
+    public static bool IsCancelled(MyRentalDto rental) =>
+        string.Equals(rental.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(rental.Status, "Canceled", StringComparison.OrdinalIgnoreCase);
+
     public static bool IsPaymentConfirmed(MyRentalDto rental) =>
         PaidStatuses.Contains(rental.PaymentStatus?.Trim() ?? string.Empty);
 
@@ -22,6 +26,9 @@ internal static class RentalPresentation
     {
         if (rental.TotalAmount <= 0m)
             return 0m;
+
+        if (rental.CreditedAmount is { } credited)
+            return Math.Clamp(credited, 0m, rental.TotalAmount);
 
         if (rental.PaidAmount > 0m)
             return Math.Min(rental.TotalAmount, rental.PaidAmount);
@@ -36,6 +43,11 @@ internal static class RentalPresentation
 
     public static decimal OutstandingAmount(MyRentalDto rental)
     {
+        if (IsCancelled(rental))
+            return 0m;
+        if (rental.AmountDue is { } due)
+            return Math.Max(0m, due);
+
         var rentalFeeOutstanding = Math.Max(0m, rental.TotalAmount - PaidAmount(rental));
         var damageOutstanding = Math.Max(
             0m,
@@ -60,6 +72,8 @@ internal static class RentalPresentation
     public static bool IsDepositCollected(MyRentalDto rental) =>
         rental.DepositAmount > 0m &&
         !rental.ReturnDepositRefund.HasValue &&
+        !string.Equals(rental.PaymentStatus?.Trim(), "DepositRefunded", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(rental.PaymentStatus?.Trim(), "Refunded", StringComparison.OrdinalIgnoreCase) &&
         (rental.DepositPaidAtUtc.HasValue ||
          string.Equals(rental.PaymentStatus?.Trim(), "DepositPaid", StringComparison.OrdinalIgnoreCase));
 
@@ -109,6 +123,9 @@ internal static class RentalPresentation
     public static string PaymentStatusText(MyRentalDto rental)
     {
         var status = rental.PaymentStatus?.Trim() ?? string.Empty;
+        if (status is "Succeeded" or "succeeded" or "Paid" or "paid" or "VoucherPaid" or "voucherpaid" &&
+            PaidAmount(rental) is > 0m and var paid && paid < rental.TotalAmount)
+            return "Opłacono część wynajmu";
         if (string.Equals(status, "DepositPaid", StringComparison.OrdinalIgnoreCase))
             return "Depozyt opłacony";
         if (string.Equals(status, "VoucherPaid", StringComparison.OrdinalIgnoreCase))

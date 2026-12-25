@@ -120,7 +120,12 @@ public partial class CheckoutSuccess : IDisposable
         try
         {
             if (order.RentalIds is { Count: > 0 } || order.RentalId.HasValue || order.MarketplaceOrderId.HasValue)
-                rentals = SelectCompleteOrder(order, await ApiService.GetMyRentalsAsync());
+            {
+                var ids = order.RentalIds is { Count: > 0 } ? order.RentalIds.ToArray() :
+                    order.RentalId is { } id ? [id] : Array.Empty<Guid>();
+                rentals = SelectCompleteOrder(order,
+                    await ApiService.GetRentalSelectionAsync(ids, order.MarketplaceOrderId, token));
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or System.Text.Json.JsonException)
         {

@@ -24,7 +24,7 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
     public void MyRentals_ShowsHourlyTenantPickupPaymentAndItems()
     {
         var rental = CreateHourlyRental();
-        _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { rental });
+        HistoryResponses.Arrange(_api, rental);
 
         var component = Render<MyRentals>();
 
@@ -49,7 +49,7 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
     public void MyRentals_MobileViewKeepsTheSameFunctionalRentalData()
     {
         var rental = CreateHourlyRental();
-        _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { rental });
+        HistoryResponses.Arrange(_api, rental);
         var component = Render<MyRentals>();
         component.WaitForAssertion(() => component.FindAll(".rental-card").Should().ContainSingle());
 
@@ -73,7 +73,8 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
     [Fact]
     public void MyRentals_ShowsLoadFailureInsteadOfFalseEmptyState()
     {
-        _api.Setup(GetMyRentalsCall()).ThrowsAsync(new HttpRequestException("offline"));
+        _api.Setup(s => s.GetRentalHistoryAsync(It.IsAny<RentalHistoryRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("offline"));
 
         var component = Render<MyRentals>();
 
@@ -91,7 +92,7 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
         var rental = CreateHourlyRental();
         rental.CanCancel = false;
         rental.Status = "Confirmed";
-        _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { rental });
+        HistoryResponses.Arrange(_api, rental);
 
         var component = Render<RentalDetails>(parameters => parameters.Add(p => p.Id, rental.Id));
 
@@ -117,7 +118,7 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
         var rental = CreateHourlyRental();
         rental.Status = "Pending";
         rental.CanCancel = true;
-        _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { rental });
+        HistoryResponses.Arrange(_api, rental);
 
         var component = Render<RentalDetails>(parameters => parameters.Add(p => p.Id, rental.Id));
 
@@ -132,7 +133,7 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
         rental.HoursRented = null;
         rental.StartDateUtc = new DateTime(2026, 7, 14, 8, 0, 0, DateTimeKind.Utc);
         rental.EndDateUtc = new DateTime(2026, 7, 15, 20, 0, 0, DateTimeKind.Utc);
-        _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { rental });
+        HistoryResponses.Arrange(_api, rental);
 
         var component = Render<RentalDetails>(parameters => parameters.Add(p => p.Id, rental.Id));
 
@@ -157,7 +158,7 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
         active.Status = "Active";
         active.HasReview = false;
 
-        _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { completed, active });
+        HistoryResponses.Arrange(_api, completed, active);
 
         var component = Render<MyRentals>();
 
@@ -179,7 +180,7 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
         rental.DepositPaidAtUtc = DateTime.UtcNow.AddDays(-1);
         rental.ReturnDepositRefund = 200m;
         rental.DamageCharge = 100m;
-        _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { rental });
+        HistoryResponses.Arrange(_api, rental);
 
         var component = Render<MyRentals>();
 
@@ -216,7 +217,7 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
         second.PaymentStatus = "DepositRefunded";
         second.Status = "Cancelled";
 
-        _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { second, first });
+        HistoryResponses.Arrange(_api, second, first);
 
         var component = Render<MyRentals>();
 
@@ -256,7 +257,7 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
         promoRental.PaymentStatus = "DiscountCovered";
         promoRental.PaymentMethod = "DiscountCovered";
 
-        _api.Setup(GetMyRentalsCall()).ReturnsAsync(new List<MyRentalDto> { voucherRental, promoRental });
+        HistoryResponses.Arrange(_api, voucherRental, promoRental);
 
         var component = Render<MyRentals>();
 
@@ -270,13 +271,6 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
             text.Should().NotContain("DiscountCovered");
         });
     }
-
-    private static System.Linq.Expressions.Expression<Func<IApiService, Task<List<MyRentalDto>>>> GetMyRentalsCall() =>
-        api => api.GetMyRentalsAsync(
-            It.IsAny<string?>(),
-            It.IsAny<DateTime?>(),
-            It.IsAny<DateTime?>(),
-            It.IsAny<Guid?>());
 
     private static MyRentalDto CreateHourlyRental() => new()
     {

@@ -27,8 +27,7 @@ public sealed class CustomerUxAndAccessibilityTests : AsyncBunitContext
 
         var api = new Mock<IApiService>();
         var nowUtc = new DateTime(2026, 7, 15, 10, 0, 0, DateTimeKind.Utc);
-        api.Setup(x => x.GetMyRentalsAsync(It.IsAny<string?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<Guid?>()))
-            .ReturnsAsync(new List<MyRentalDto>
+        HistoryResponses.Arrange(api, new MyRentalDto[]
         {
             new()
             {
@@ -101,8 +100,7 @@ public sealed class CustomerUxAndAccessibilityTests : AsyncBunitContext
         var confirmedId = Guid.Parse("a1b2c3d4-1111-4222-8333-444455556666");
         var cancelledId = Guid.Parse("f9e8d7c6-1111-4222-8333-444455556666");
         var api = new Mock<IApiService>();
-        api.Setup(x => x.GetMyRentalsAsync(It.IsAny<string?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<Guid?>()))
-            .ReturnsAsync(new List<MyRentalDto>
+        HistoryResponses.Arrange(api, new MyRentalDto[]
         {
             new()
             {

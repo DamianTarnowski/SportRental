@@ -86,7 +86,7 @@ public sealed class OvernightReviewsAndDetailsPolishTests : AsyncBunitContext
     {
         var rentalId = Guid.NewGuid();
         var api = new Mock<IApiService>();
-        api.Setup(x => x.GetMyRentalsAsync(null, null, null, null))
+        api.Setup(x => x.GetRentalSelectionAsync(It.Is<Guid[]>(ids => ids.Length == 1 && ids[0] == rentalId), null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(
             [
                 new MyRentalDto
