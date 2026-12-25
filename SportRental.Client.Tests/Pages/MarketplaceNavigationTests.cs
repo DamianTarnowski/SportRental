@@ -108,12 +108,32 @@ public sealed class MarketplaceNavigationTests : AsyncBunitContext
         detach.Arguments[0].Should().Be(attach.Arguments[0]);
     }
 
+    [Fact]
+    public async Task ChangeAccount_PrefersTheLatestSavedProfileOverAnOlderRequest()
+    {
+        var old = new CustomerDto { Id = Guid.NewGuid(), Email = "test@example.test", FullName = "Poprzednie dane" };
+        var pending = new TaskCompletionSource<CustomerDto?>();
+        _api.Setup(s => s.GetCustomerAsync(old.Id)).Returns(pending.Task);
+        var page = Render<ClientShellNavigation>();
+        await page.InvokeAsync(() => _accounts.Change(old));
+        _api.Verify(s => s.GetCustomerAsync(old.Id), Times.Once);
+        var session = Services.GetRequiredService<ICustomerSessionService>();
+        await page.InvokeAsync(() => session.SetCustomerAsync(new CustomerDto
+        {
+            Id = old.Id, Email = old.Email, FullName = "Aktualne dane"
+        }));
+        await page.InvokeAsync(() => pending.SetResult(old));
+        page.WaitForAssertion(() => page.Find(".sr-sidebar-user-name").TextContent.Should().Be("Aktualne dane"));
+        JSInterop.Invocations.Count(call => call.Identifier == "sessionStorage.setItem").Should().Be(1);
+        _api.Verify(s => s.GetCustomerAsync(old.Id), Times.Once);
+    }
+
     private sealed class Accounts : AuthenticationStateProvider
     {
         private AuthenticationState _state = new(new ClaimsPrincipal(new ClaimsIdentity()));
         public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(_state);
 
-        public void Change(CustomerDto? customer)
+        internal void Change(CustomerDto? customer)
         {
             var identity = customer is null ? new ClaimsIdentity() : new ClaimsIdentity(
             [
