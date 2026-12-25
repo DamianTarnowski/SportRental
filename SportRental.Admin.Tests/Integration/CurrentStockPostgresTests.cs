@@ -1,6 +1,8 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Dashboard;
+using SportRental.Admin.Services.Rentals;
+using SportRental.Admin.Services.Time;
 using SportRental.Admin.Services.Search;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Data;
@@ -109,6 +111,61 @@ public sealed class CurrentStockPostgresTests(PostgresFixture pg)
         highlighted.Products[0].Id.Should().Be(oldest.Id);
         var last = await query.ReadAsync(db, tenant, first.Pages, now);
         last.Products[^1].Id.Should().Be(oldest.Id);
+    }
+
+    [Fact]
+    public async Task DashboardActivity_UsesOneWarsawDayAndNeverListsReturnedEquipmentAsUpcomingOrActive()
+    {
+        await pg.ResetDataAsync();
+        var tenant = Guid.NewGuid();
+        var customer = Guid.NewGuid();
+        var now = new DateTime(2026, 3, 29, 10, 0, 0, DateTimeKind.Utc);
+        var localToday = new DateTime(2026, 3, 29);
+        var startUtc = PolishTimeZone.ToUtc(localToday);
+        var endUtc = PolishTimeZone.ToUtc(localToday.AddDays(1));
+        (endUtc - startUtc).TotalHours.Should().Be(23);
+
+        Rental Booking(DateTime start, DateTime end, RentalStatus status) => new()
+        {
+            Id = Guid.NewGuid(), TenantId = tenant, CustomerId = customer, TotalAmount = 100m,
+            StartDateUtc = start, EndDateUtc = end, Status = status, CreatedAtUtc = start.AddDays(-1)
+        };
+        var active = Booking(startUtc, endUtc.AddMinutes(-1), RentalStatus.Active);
+        active.IssuedAtUtc = startUtc;
+        var completed = Booking(startUtc.AddMinutes(30), endUtc.AddMinutes(-2), RentalStatus.Completed);
+        completed.IssuedAtUtc = startUtc.AddMinutes(30);
+        completed.ReturnedAtUtc = now.AddHours(-1);
+        var later = Booking(endUtc, endUtc.AddDays(1), RentalStatus.Confirmed);
+        var overdue = Booking(startUtc.AddDays(-1), now.AddMinutes(-1), RentalStatus.Active);
+        overdue.IssuedAtUtc = overdue.StartDateUtc;
+
+        await using (var seed = pg.CreateDbContext())
+        {
+            seed.EnableSystemCrossTenantAccess();
+            seed.Tenants.Add(new Tenant { Id = tenant, Name = "Sklep" });
+            seed.Customers.Add(new Customer { Id = customer, TenantId = tenant, FullName = "Jan Testowy" });
+            seed.Rentals.AddRange(active, completed, later, overdue,
+                Booking(startUtc, endUtc, RentalStatus.Cancelled), Booking(startUtc, endUtc, RentalStatus.Draft));
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = pg.CreateDbContext();
+        db.RequireTenant(tenant);
+        var data = await DashboardActivity.ReadAsync(db, now);
+        data.ActiveNow.Should().ContainSingle().Which.Id.Should().Be(active.Id);
+        data.UpcomingReturns.Select(r => r.Id).Should().Equal(active.Id, later.Id);
+        data.Week.Should().HaveCount(7);
+        data.Week[^1].Should().Be(new DailyBookings(localToday, 2));
+        data.Week[^2].Count.Should().Be(1);
+
+        var service = new DashboardMetricsService(new Factory(pg));
+        var metrics = await service.GetAtAsync(tenant, now);
+        metrics.ActiveRentals.Should().Be(1);
+        metrics.PendingReturns.Should().Be(2);
+        metrics.OverdueReturns.Should().Be(1);
+        var view = new RentalListQuery(RentalView.Parse(null, "active"));
+        var result = await view.ReadAsync(db, 1, now);
+        result.Rows.Select(r => r.Id).Should().Equal(data.ActiveNow.Select(r => r.Id));
     }
 
     private static Product Equipment(Guid tenant, string sku, DateTime createdUtc) => new()
