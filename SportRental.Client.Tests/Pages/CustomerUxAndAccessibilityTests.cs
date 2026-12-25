@@ -172,6 +172,7 @@ public sealed class CustomerUxAndAccessibilityTests : AsyncBunitContext
     [Fact]
     public void ClientShellNavigation_ThemeToggleButton_SwitchesClientThemeServiceAndPersistsStorageKey()
     {
+        SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddMudServices();
         Services.AddAuthorizationCore();
