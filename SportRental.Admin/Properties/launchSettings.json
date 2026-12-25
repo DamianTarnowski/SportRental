@@ -11,6 +11,21 @@
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
     },
+    "katalog": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": true,
+      "launchUrl": "home",
+      "applicationUrl": "http://localhost:5001",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Samples__Catalog": "true",
+        "BackgroundServices__Enabled": "false",
+        "Email__Smtp__Enabled": "false",
+        "Sms__Provider": "Console",
+        "Storage__Provider": "AppData"
+      }
+    },
     "https": {
       "commandName": "Project",
       "dotnetRunMessages": true,

@@ -808,6 +808,7 @@ namespace SportRental.Admin.Api
 
                     return Results.Ok(new SharedModels.PaymentQuoteResponse
                     {
+                        IsPreview = tenantIds.Any(SportRental.Admin.Data.SampleCatalog.IsSample),
                         SubtotalBeforeDiscounts = computation.SubtotalBeforeDiscounts,
                         DiscountAmount = computation.DiscountAmount,
                         TotalAmount = computation.TotalAmount,

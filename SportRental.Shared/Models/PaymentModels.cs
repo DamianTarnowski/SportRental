@@ -55,6 +55,7 @@ public class RentalGroupQuoteRequest
 
 public class PaymentQuoteResponse
 {
+    public bool IsPreview { get; set; }
     public decimal SubtotalBeforeDiscounts { get; set; }
     public decimal DiscountAmount { get; set; }
     public decimal TotalAmount { get; set; }

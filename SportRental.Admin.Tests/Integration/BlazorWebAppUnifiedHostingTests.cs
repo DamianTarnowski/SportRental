@@ -7,7 +7,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
+using SportRental.Admin.Data;
 using SportRental.Admin.Payments;
+using SportRental.Shared.Legal;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Data;
@@ -679,11 +681,88 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         after.Nip.Should().BeNull();
     }
 
-    private sealed class UnifiedWebAppFactory(string connectionString, string environment = "Testing") : WebApplicationFactory<Program>
+    [Fact]
+    public async Task OptInCatalog_ShowsBothSampleShopsAndAllowsRealHoldsAndQuotesButNoCheckout()
+    {
+        await pg.ResetDataAsync();
+        await using var factory = new UnifiedWebAppFactory(pg.ConnectionString, "Development", samples: true);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var catalog = (await client.GetFromJsonAsync<ProductsPagedResponse>("/api/products"))!;
+        catalog.TotalCount.Should().Be(8);
+        catalog.Items.Select(item => item.TenantId).Distinct().Should().HaveCount(2);
+        catalog.Items.Should().OnlyContain(item => SampleCatalog.IsSample(item.TenantId));
+        var skis = catalog.Items.Single(item => item.Name == "Narty zjazdowe Sport 165");
+        skis.AvailableQuantity.Should().Be(1);
+        skis.DailyPrice.Should().Be(115m);
+        skis.HourlyPrice.Should().Be(40m);
+        var pickup = PolishRentalTime.TodayLocal.AddDays(3).AddHours(9);
+        var start = PolishRentalTime.ToUtc(pickup);
+        var end = start.AddHours(3);
+        var session = Guid.NewGuid().ToString("N");
+        var hold = await client.PostAsJsonAsync("/api/holds", new CreateHoldRequest
+        {
+            ProductId = skis.Id, SessionId = session, Quantity = 1, StartDateUtc = start, EndDateUtc = end
+        });
+        hold.StatusCode.Should().Be(HttpStatusCode.Created);
+        var holdId = (await hold.Content.ReadFromJsonAsync<CreateHoldResponse>())!.Id;
+        var quoted = await client.PostAsJsonAsync("/api/payments/quote", new PaymentQuoteRequest
+        {
+            StartDateUtc = start, EndDateUtc = end, Items = [new() { ProductId = skis.Id, Quantity = 1 }]
+        });
+        quoted.StatusCode.Should().Be(HttpStatusCode.OK);
+        var quote = (await quoted.Content.ReadFromJsonAsync<PaymentQuoteResponse>())!;
+        quote.IsPreview.Should().BeTrue();
+        quote.TotalAmount.Should().Be(115m);
+        quote.DepositAmount.Should().Be(34.50m);
+
+        var email = "test-katalog@example.test";
+        var guest = await client.PostAsJsonAsync("/api/auth/guest-session", new
+        {
+            FullName = "Jan Testowy", Email = email, PhoneNumber = "+48500600700"
+        });
+        guest.StatusCode.Should().Be(HttpStatusCode.OK);
+        List<CheckoutItem> items = [new(skis.Id, 1, holdId)];
+        var rejected = await client.PostAsJsonAsync("/api/checkout/create-session", new CreateCheckoutSessionRequest(
+            start, end, items, email, HoldSessionId: session, AcceptedTermsVersion: LegalDocumentVersions.Terms,
+            AcknowledgedPrivacyVersion: LegalDocumentVersions.Privacy,
+            RentalGroups: [new(skis.TenantId, start, end, items, AcceptedRegulationsHash: quote.Tenants.Single().RentalTerms.ContentHash)],
+            ExpectedPrice: CheckoutPrice.From(quote)));
+        rejected.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await rejected.Content.ReadAsStringAsync()).Should().Contain("checkout.preview_only");
+        await using var db = pg.CreateDbContext().EnableSystemCrossTenantAccess();
+        (await db.CheckoutSessions.CountAsync()).Should().Be(0);
+        (await db.ReservationHolds.SingleAsync(h => h.Id == holdId)).CheckoutSessionId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SampleProfile_DoesNotReseedAnExistingCatalogOrApplyOutsideDevelopment()
+    {
+        await pg.ResetDataAsync();
+        await using var factory = new UnifiedWebAppFactory(pg.ConnectionString, "Testing", samples: true);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        (await client.GetFromJsonAsync<ProductsPagedResponse>("/api/products"))!.TotalCount.Should().Be(0);
+
+        await using var db = pg.CreateDbContext().EnableSystemCrossTenantAccess();
+        var owner = Guid.NewGuid();
+        var product = new Product { Id = Guid.NewGuid(), TenantId = owner, Name = "Własny rower", Sku = "BIKE", DailyPrice = 77m };
+        db.Tenants.Add(new Tenant { Id = owner, Name = "Mój punkt" });
+        db.Products.Add(product);
+        await db.SaveChangesAsync();
+        await using var preview = new UnifiedWebAppFactory(pg.ConnectionString, "Development", samples: true);
+        using var second = preview.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var current = (await second.GetFromJsonAsync<ProductsPagedResponse>("/api/products"))!;
+        current.TotalCount.Should().Be(1);
+        current.Items.Single().Id.Should().Be(product.Id);
+        current.Items.Single().DailyPrice.Should().Be(77m);
+        (await db.Tenants.AsNoTracking().Select(t => t.Id).ToListAsync()).Should().NotContain(id => SampleCatalog.IsSample(id));
+    }
+
+    private sealed class UnifiedWebAppFactory(string connectionString, string environment = "Testing", bool samples = false) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment(environment);
+            builder.UseSetting("Samples:Catalog", samples.ToString());
             if (environment == "Development")
             {
                 builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);

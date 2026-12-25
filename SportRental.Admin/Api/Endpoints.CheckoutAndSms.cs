@@ -195,6 +195,13 @@ namespace SportRental.Admin.Api
                 try
                 {
                     var rentalGroups = await NormalizeCheckoutRentalGroupsAsync(request, db, ct);
+                    if (rentalGroups.Any(group => SportRental.Admin.Data.SampleCatalog.IsSample(group.TenantId)))
+                    {
+                        const string code = "checkout.preview_only";
+                        const string message = SportRental.Admin.Data.SampleCatalog.PreviewMessage;
+                        errorReporter.ReportRefusal(code, message);
+                        return Results.Conflict(new { error = message, code });
+                    }
                     var checkoutItems = rentalGroups.SelectMany(group => group.Items).ToList();
                     if (checkoutItems.Any(item => !item.HoldId.HasValue))
                         return Results.Conflict(new { error = "Rezerwacja produktów wygasła. Odśwież koszyk." });

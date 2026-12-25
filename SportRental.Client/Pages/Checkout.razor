@@ -49,6 +49,10 @@
         </section>
     </div>
 }
+else if (_quote is { IsPreview: true } preview && _cart.Items.Count > 0)
+{
+    <CheckoutPreview Quote="preview" Items="_cart.Items" Updating="_readingQuote" />
+}
 else if (_isMobile)
 {
     <div class="checkout-mobile">

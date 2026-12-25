@@ -1,0 +1,64 @@
+<section class="checkout-preview" data-testid="checkout-preview" aria-labelledby="preview-title" aria-busy="@(Updating ? "true" : "false")">
+    <header>
+        <span>Oferta przykładowa</span>
+        <h1 id="preview-title">Podsumowanie wyceny</h1>
+        <p>Możesz porównać terminy, stawki i kaucje. Ten koszyk służy do ćwiczeń. Nie musisz podawać danych ani płacić.</p>
+    </header>
+    @if (Updating)
+    {
+        <p role="status">Aktualizujemy wycenę…</p>
+    }
+    else
+    {
+        @foreach (var shop in Quote.Tenants)
+        {
+            <article @key="shop.TenantId">
+                <h2>@shop.TenantName</h2>
+                <p>@shop.PickupCity · @Period(shop)</p>
+                <ul>
+                    @foreach (var item in Items.Where(i => i.TenantId == shop.TenantId))
+                    {
+                        var price = Quote.Items.Single(line => line.ProductId == item.ProductId);
+                        <li @key="item.ProductId">
+                            <span>@item.ProductName × @item.Quantity</span>
+                            <strong>@price.Subtotal.Pln()</strong>
+                        </li>
+                    }
+                </ul>
+                @if (shop.DiscountAmount > 0m)
+                {
+                    <div class="line"><span>Rabat</span><strong>−@shop.DiscountAmount.Pln()</strong></div>
+                }
+                @if (shop.VoucherAmount > 0m)
+                {
+                    <div class="line"><span>Voucher</span><strong>−@shop.VoucherAmount.Pln()</strong></div>
+                }
+                <div class="line"><span>Kaucja zwrotna w tym punkcie</span><strong>@shop.DepositAmount.Pln()</strong></div>
+            </article>
+        }
+        <dl aria-label="Płatności">
+            <div><dt>Wartość wynajmu</dt><dd>@Quote.TotalAmount.Pln()</dd></div>
+            <div><dt>Kaucja online</dt><dd>@Quote.DepositAmount.Pln()</dd></div>
+            <div><dt>Przy odbiorze</dt><dd>@Quote.AmountDueAtPickup.Pln()</dd></div>
+        </dl>
+        <p>Kaucja jest zwrotna i nie pomniejsza ceny wynajmu. Sprzęt pozostaje czasowo zablokowany w koszyku.</p>
+    }
+    <footer>
+        <a href="cart">Wróć do koszyka</a>
+        <a href="products">Przeglądaj katalog</a>
+    </footer>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public PaymentQuoteResponse Quote { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<CartItem> Items { get; set; } = [];
+    [Parameter] public bool Updating { get; set; }
+
+    private static string Period(TenantQuoteBreakdown shop)
+    {
+        var pickup = PolishRentalTime.FromUtc(shop.StartDateUtc);
+        var dropoff = PolishRentalTime.FromUtc(shop.EndDateUtc);
+        var rate = shop.RentalType == RentalTypeDto.Hourly ? "godzinowa" : "dzienna";
+        return $"{pickup:dd.MM.yyyy HH:mm} – {dropoff:dd.MM.yyyy HH:mm} · taryfa {rate}";
+    }
+}

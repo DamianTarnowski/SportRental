@@ -743,6 +743,25 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         return saved;
     }
 
+    [Fact]
+    public void Checkout_PreviewShowsAQuoteWithoutRequestingCustomerDataOrPayment()
+    {
+        var item = SetUpCart();
+        var quote = Quote(item, 115m);
+        quote.IsPreview = true;
+        quote.Tenants.Single().PickupCity = "Zakopane";
+        _api.Setup(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>())).ReturnsAsync(quote);
+        Render<MudPopoverProvider>();
+        var page = Render<Checkout>();
+        var summary = page.WaitForElement("[data-testid=checkout-preview]");
+        summary.TextContent.Should().Contain("Test Sport").And.Contain("Zakopane").And.Contain("Narty");
+        summary.TextContent.Should().Contain("115,00 zł").And.Contain("34,50 zł");
+        page.FindAll("input, .checkout-submit-btn, .checkout-mobile-submit").Should().BeEmpty();
+        summary.QuerySelector("a[href='cart']").Should().NotBeNull();
+        _api.Verify(s => s.CreateGuestSessionAsync(It.IsAny<GuestSessionPayload>()), Times.Never);
+        _api.Verify(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()), Times.Never);
+    }
+
     private CartItem SetUpCart()
     {
         var start = PolishRentalTime.TodayLocal.AddDays(4).AddHours(9);
