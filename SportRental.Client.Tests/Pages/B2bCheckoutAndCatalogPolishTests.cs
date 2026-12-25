@@ -239,6 +239,7 @@ public sealed class B2bCheckoutAndCatalogPolishTests : AsyncBunitContext
 
         Services.AddSingleton(api.Object);
         Services.AddSingleton(cartSvc.Object);
+        Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton(new TenantService(
             new HttpClient(new EmptyJsonArrayHandler()) { BaseAddress = new Uri("http://localhost/") },
             localStorage.Object));

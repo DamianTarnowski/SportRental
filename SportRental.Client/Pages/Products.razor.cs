@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
-using MudBlazor;
 using SportRental.Client.Services;
 using SportRental.Shared.Models;
 using SportRental.Shared.Time;
@@ -54,7 +53,8 @@ public partial class Products
         _filters.Available == true || _filters.MinPrice.HasValue || _filters.MaxPrice.HasValue;
 
     private bool CannotAdd(ProductDto product) =>
-        _adding || _periodError is not null || product.AvailableQuantity <= 0 || !product.IsAvailable;
+        _adding || _periodError is not null || product.AvailableQuantity <= 0 || !product.IsAvailable ||
+        CartLine(product) is { Until: null };
 
     private void ToggleMobileFilters() => _showMobileFilters = !_showMobileFilters;
     private void OpenMobileTenantFilter() => _showMobileFilters = true;
@@ -81,6 +81,8 @@ public partial class Products
         public ProductsPagedResponse FirstPage { get; set; } = new();
     }
 
+    protected override void OnInitialized() => _stock = new(Clock);
+
     protected override async Task OnParametersSetAsync()
     {
         var next = ReadCatalogFilters(out var error);
@@ -96,6 +98,7 @@ public partial class Products
         searchText = next.Search ?? string.Empty;
         _pickerKey++;
         _cartNotice = null;
+        _lastAdded = null;
         var snapshot = InitialState;
         InitialState = null;
         if (snapshot?.Path == path)
@@ -143,10 +146,12 @@ public partial class Products
         _filters = _filters with { Page = Math.Clamp(results.Page, 1, totalPages) };
     }
 
-    private async Task LoadProductsAsync()
+    private Task LoadProductsAsync() => RequestProductsAsync(quiet: false);
+
+    private async Task RequestProductsAsync(bool quiet)
     {
         var request = ++_request;
-        isLoading = true;
+        if (!quiet) isLoading = true;
         _loadError = null;
         var filter = _filters with { UserLat = userLat, UserLon = userLon };
         try
@@ -159,6 +164,12 @@ public partial class Products
             if (_facets is null)
                 ApplyFacets(facets.Result);
             ApplyResults(results.Result);
+            if (results.Result.StockCheckedAtUtc is { } asOf)
+            {
+                _stock.Observe(asOf);
+                if (_watchingCart)
+                    CaptureCart();
+            }
             if (!RendererInfo.IsInteractive)
             {
                 InitialState = new ProductCatalogInitialSnapshot
@@ -187,6 +198,7 @@ public partial class Products
     {
         _filters = keepPage ? next : next with { Page = 1 };
         _cartNotice = null;
+        _lastAdded = null;
         UpdateFilteredCities();
         var path = _filters.ToCatalogPath();
         _lastPath = path;
@@ -244,67 +256,6 @@ public partial class Products
 
     private void NavigateToProduct(Guid id) => Navigation.NavigateTo(_filters.ToCatalogPath(id));
 
-    private async Task AddToCart(ProductDto product)
-    {
-        if (CannotAdd(product))
-            return;
-
-        _adding = true;
-        _cartNotice = null;
-        try
-        {
-            await CartService.EnsureLoadedAsync();
-            var existing = CartService.GetCart().Items.FirstOrDefault(item => item.TenantId == product.TenantId);
-            var period = _filters.Period;
-            if (existing is not null && period is not null &&
-                (existing.StartDate != period.PickupLocal || existing.EndDate != period.ReturnLocal ||
-                 existing.RentalType != RentalTypeDto.Daily))
-            {
-                _cartNotice = $"W koszyku jest już sprzęt z {TenantDisplayName(product)} na inny termin lub w taryfie godzinowej. Zmień warunki dla całej wypożyczalni w koszyku.";
-                return;
-            }
-            if (existing?.RentalType == RentalTypeDto.Hourly && product.HourlyPrice is not > 0)
-            {
-                _cartNotice = "Ten sprzęt jest dostępny tylko na dni. Zmień taryfę tej wypożyczalni w koszyku.";
-                return;
-            }
-
-            var today = PolishRentalTime.TodayLocal;
-            var pickup = existing?.StartDate ?? period?.PickupLocal ?? today.AddDays(1).AddHours(9);
-            var dropoff = existing?.EndDate ?? period?.ReturnLocal ?? today.AddDays(2).AddHours(17);
-            if (RentalPeriod.ForBooking(pickup, dropoff, DateTime.UtcNow) is RentalPeriodError error)
-            {
-                Snackbar.Add(error.Message, Severity.Warning);
-                return;
-            }
-
-            var update = await CartService.AddToCartAsync(product, 1, pickup, dropoff);
-            if (update.Problem is { } message)
-            {
-                Snackbar.Add(message, Severity.Error);
-                return;
-            }
-            var added = CartService.GetCart().Items.FirstOrDefault(item => item.ProductId == product.Id);
-            if (added?.HoldId is null)
-            {
-                Snackbar.Add("Koszyk się zmienił. Sprawdź aktualną rezerwację.", Severity.Warning);
-                return;
-            }
-
-            Snackbar.Add($"{product.Name} dodany do koszyka w {TenantDisplayName(product)} na termin " +
-                $"{added.StartDate:dd.MM, HH:mm}–{added.EndDate:dd.MM, HH:mm}. Termin możesz zmienić w koszyku.",
-                Severity.Success);
-        }
-        catch (Exception)
-        {
-            Snackbar.Add($"Nie udało się dodać produktu {product.Name} do koszyka. Spróbuj ponownie.", Severity.Error);
-        }
-        finally
-        {
-            _adding = false;
-        }
-    }
-
     private static string TenantDisplayName(ProductDto product) =>
         string.IsNullOrWhiteSpace(product.TenantName) ? "Wypożyczalnia" : product.TenantName;
 
@@ -315,6 +266,14 @@ public partial class Products
 
         _viewport = new MobileViewport<Products>(JS, this);
         await _viewport.StartAsync();
+        if (_disposed)
+            return;
+        await CartService.EnsureLoadedAsync();
+        if (_disposed)
+            return;
+        CartService.CartChanged += CartChanged;
+        _watchingCart = true;
+        await SyncCartAsync();
         if (_disposed)
             return;
         try
@@ -350,6 +309,8 @@ public partial class Products
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        _stock.Stop();
+        CartService.CartChanged -= CartChanged;
         if (_viewport is not null)
             await _viewport.DisposeAsync();
     }

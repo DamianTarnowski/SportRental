@@ -5,6 +5,7 @@ namespace SportRental.Shared.Models
     public class ProductsPagedResponse
     {
         public List<ProductDto> Items { get; set; } = new();
+        public DateTime? StockCheckedAtUtc { get; set; }
         public int TotalCount { get; set; }
         public int Page { get; set; }
         public int PageSize { get; set; }

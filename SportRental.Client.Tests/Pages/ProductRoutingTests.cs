@@ -825,6 +825,98 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     };
 
     [Fact]
+    public async Task QuickAdd_UpdatesAvailableUnitsAndShowsTheLastReservedUnitUntilExpiry()
+    {
+        var now = DateTime.UtcNow;
+        _clock.SetUtcNow(now);
+        var item = SetUpReservedProduct(now);
+        _cart.Items.Clear();
+        var offer = Availability(item, 1);
+        _apiService.Setup(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()))
+            .ReturnsAsync(() =>
+            {
+                var active = _cart.Items.Count != 0 && item.HoldExpiresAtUtc > _clock.GetUtcNow().UtcDateTime;
+                return new ProductsPagedResponse
+                {
+                    Page = 1, TotalCount = 1, AvailableCount = active ? 0 : 1,
+                    StockCheckedAtUtc = _clock.GetUtcNow().UtcDateTime,
+                    Items = [active ? Availability(item, 0) : offer]
+                };
+            });
+        _cartService.Setup(s => s.AddToCartAsync(offer, 1, item.StartDate, item.EndDate))
+            .Callback(() =>
+            {
+                _cart.Items.Add(item);
+                _cartService.Raise(s => s.CartChanged += null, EventArgs.Empty);
+            })
+            .ReturnsAsync((CartUpdateResult)new CartUpdated());
+
+        var page = Render<Products>();
+        page.WaitForElement(".catalog-stock-note").TextContent.Should().Contain("Wolne sztuki: 1");
+        await page.Find(".product-add-btn").ClickAsync();
+
+        page.WaitForAssertion(() =>
+        {
+            page.Find(".catalog-cart-link").TextContent.Should().Contain("W koszyku · 1 szt.");
+            page.Find(".catalog-cart-link").GetAttribute("href").Should().Be("cart");
+            page.Find(".catalog-stock-note").TextContent.Should().Contain("Brak dodatkowych sztuk");
+            page.Find(".product-add-btn").HasAttribute("disabled").Should().BeTrue();
+        });
+        await page.InvokeAsync(() => page.Instance.OnScreenResize(true));
+        page.WaitForElement(".product-mobile-card .catalog-cart-link");
+        page.Find(".product-mobile-cart-btn").HasAttribute("disabled").Should().BeTrue();
+
+        await page.InvokeAsync(_clock.Pending!.Fire);
+        page.WaitForAssertion(() =>
+        {
+            page.Find(".catalog-cart-link").TextContent.Should().Contain("bez rezerwacji");
+            page.Find(".catalog-stock-note").TextContent.Should().Contain("Wolne sztuki: 1");
+            page.Find(".product-mobile-cart-btn").HasAttribute("disabled").Should().BeTrue();
+        });
+        _apiService.Verify(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()), Times.Exactly(3));
+        _cartService.Verify(s => s.RefreshHoldsIfNeededAsync(It.IsAny<TimeSpan?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task OnlyAvailable_KeepsCartLinkAfterLastUnitAndRestoresResultWhenAnotherTabRemovesIt()
+    {
+        var now = DateTime.UtcNow;
+        _clock.SetUtcNow(now);
+        var item = SetUpReservedProduct(now);
+        _cart.Items.Clear();
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo(nav.Uri + "&available=true");
+        var offer = Availability(item, 1);
+        _apiService.Setup(s => s.GetProductsPagedAsync(It.Is<ProductFilterRequest>(r => r.Available == true)))
+            .ReturnsAsync(() => _cart.Items.Count == 0
+                ? new ProductsPagedResponse { Page = 1, TotalCount = 1, AvailableCount = 1, Items = [offer] }
+                : new ProductsPagedResponse { Page = 1 });
+        _cartService.Setup(s => s.AddToCartAsync(offer, 1, item.StartDate, item.EndDate))
+            .Callback(() => _cart.Items.Add(item))
+            .ReturnsAsync((CartUpdateResult)new CartUpdated());
+
+        var page = Render<Products>();
+        await page.WaitForElement(".product-add-btn").ClickAsync();
+        page.WaitForElement(".catalog-cart-confirmed a").GetAttribute("href").Should().Be("cart");
+        page.FindAll(".product-card").Should().BeEmpty();
+
+        var old = _clock.Pending!;
+        item.HoldExpiresAtUtc = now.AddMinutes(18);
+        await page.InvokeAsync(() => _cartService.Raise(s => s.CartChanged += null, EventArgs.Empty));
+        old.Stopped.Should().BeTrue();
+        _clock.Pending!.Delay.Should().Be(TimeSpan.FromMinutes(18));
+        _apiService.Verify(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()), Times.Exactly(2));
+
+        _cart.Items.Clear();
+        await page.InvokeAsync(() => _cartService.Raise(s => s.CartChanged += null, EventArgs.Empty));
+        page.WaitForElement(".product-card .catalog-stock-note").TextContent.Should().Contain("Wolne sztuki: 1");
+        page.FindAll(".catalog-cart-confirmed").Should().BeEmpty();
+        page.Find(".product-add-btn").HasAttribute("disabled").Should().BeFalse();
+        _clock.Pending!.Stopped.Should().BeTrue();
+        _apiService.Verify(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()), Times.Exactly(3));
+    }
+
+    [Fact]
     public async Task ProductExpiry_RechecksFreeUnitsOnceWithoutRenewingOrAddingAnotherItem()
     {
         var now = PolishRentalTime.ToUtc(PolishRentalTime.TodayLocal.AddHours(13).AddMinutes(13));

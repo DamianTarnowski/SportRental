@@ -1065,6 +1065,34 @@
 
 .products-mobile-header { background: var(--navy-900, #1B2350); }
 
+.catalog-cart-confirmed {
+    margin: .75rem;
+    padding: .8rem 1rem;
+    border-radius: .75rem;
+    background: var(--status-success-bg);
+    color: var(--status-success-fg);
+    overflow-wrap: anywhere;
+}
+.catalog-cart-confirmed a, .catalog-cart-link {
+    display: inline-block;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+    font-weight: 650;
+}
+.catalog-cart-link {
+    display: block;
+    padding-block: .4rem;
+    font-size: .86rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.catalog-cart-link span { display: block; font-size: .8rem; }
+.catalog-cart-confirmed a:focus-visible, .catalog-cart-link:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
 /* The server cannot know the viewport. Until MobileViewport switches templates,
    show the same results and links in a narrow column, with no inert controls. */
 .catalog-first-view { display: none; }
