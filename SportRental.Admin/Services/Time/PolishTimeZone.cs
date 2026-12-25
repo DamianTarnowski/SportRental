@@ -17,6 +17,11 @@ namespace SportRental.Admin.Services.Time
 
         public static DateTime Today => PolishRentalTime.TodayLocal;
 
+        extension(TimeProvider clock)
+        {
+            public DateTime WarsawToday => FromUtc(clock.GetUtcNow().UtcDateTime).Date;
+        }
+
         public static DateTime FromUtc(DateTime utc) => PolishRentalTime.FromUtc(utc);
 
         public static DateTime ToUtc(DateTime polishLocal) => PolishRentalTime.ToUtcLenient(polishLocal);

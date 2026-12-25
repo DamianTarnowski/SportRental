@@ -91,7 +91,7 @@ public partial class Payments : IDisposable
             else
                 db.EnableSystemCrossTenantAccess();
 
-            var now = DateTime.UtcNow;
+            var now = Clock.GetUtcNow().UtcDateTime;
             var known = !refreshSummary && _register.TenantId == tenantId && _register.IsSuperAdmin == superAdmin
                 && _register.MeasuredAtUtc > now.AddMinutes(-2)
                 && _register.MeasuredAtUtc.ToPolishTime().Date == now.ToPolishTime().Date ? Overview : null;

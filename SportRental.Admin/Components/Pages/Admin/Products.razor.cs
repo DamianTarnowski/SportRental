@@ -8,6 +8,7 @@ namespace SportRental.Admin.Components.Pages.Admin;
 
 public partial class Products : IDisposable
 {
+    [Inject] private TimeProvider Clock { get; set; } = default!;
     [Inject] private ILogger<Products> Logger { get; set; } = default!;
     [PersistentState(AllowUpdates = false)] public PartnerProductPage? InitialState { get; set; }
 
@@ -81,7 +82,7 @@ public partial class Products : IDisposable
 
             await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId, ct);
             var known = initialize || refreshCategories || _catalog.TenantId != tenantId ? null : _catalog.Categories;
-            return await query.ReadAsync(db, tenantId, page, DateTime.UtcNow, known, ct);
+            return await query.ReadAsync(db, tenantId, page, Clock.GetUtcNow().UtcDateTime, known, ct);
         }, result =>
         {
             _catalog = result;

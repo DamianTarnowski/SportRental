@@ -6,6 +6,10 @@
   "scripts": {
     "test": "playwright test",
     "test:gate": "playwright test --project=chromium",
+    "test:visual": "playwright test --workers=1 --project=desktop --project=mobile specs/visual-regression.spec.ts --update-snapshots=none",
+    "test:browsers": "playwright test --workers=1 --project=desktop-chromium --project=desktop-firefox --project=desktop-webkit",
+    "test:usability": "playwright test --workers=1 --project=desktop --project=mobile specs/a11y-deep.spec.ts specs/mobile-audit-adhoc.spec.ts",
+    "test:resilience": "playwright test --workers=1 --project=desktop specs/stress-resilience.spec.ts specs/performance.spec.ts",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
     "test:demo": "playwright test specs/demo-signin",

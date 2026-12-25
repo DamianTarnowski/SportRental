@@ -168,13 +168,20 @@ public sealed class CurrentStockPostgresTests(PostgresFixture pg)
         data.Week[^1].Should().Be(new DailyBookings(localToday, 2));
         data.Week[^2].Count.Should().Be(1);
 
-        var service = new DashboardMetricsService(new Factory(pg));
+        var clock = new FixedClock(now);
+        var service = new DashboardMetricsService(new Factory(pg), clock);
         var metrics = await service.GetAtAsync(tenant, now);
+        (await service.GetAsync(tenant)).Should().Be(metrics);
+        (await service.GetTodayTimelineAsync(tenant)).Should().Equal(await service.GetTimelineAtAsync(tenant, now));
+        new FixedClock(startUtc.AddTicks(-1)).WarsawToday.Should().Be(localToday.AddDays(-1));
+        new FixedClock(startUtc).WarsawToday.Should().Be(localToday);
+        new FixedClock(endUtc).WarsawToday.Should().Be(localToday.AddDays(1));
         metrics.ActiveRentals.Should().Be(1);
         metrics.PendingReturns.Should().Be(2);
         metrics.OverdueReturns.Should().Be(1);
         var view = new RentalListQuery(RentalView.Parse(null, "active"));
         var result = await view.ReadAsync(db, 1, now);
+        result.MeasuredAtUtc.Should().Be(now);
         result.Rows.Select(r => r.Id).Should().Equal(data.ActiveNow.Select(r => r.Id));
     }
 
@@ -183,6 +190,11 @@ public sealed class CurrentStockPostgresTests(PostgresFixture pg)
         Id = Guid.NewGuid(), TenantId = tenant, Name = $"Sprzęt {sku}", Sku = sku, DailyPrice = 80m,
         Category = "Rowery", AvailableQuantity = 1, CreatedAtUtc = createdUtc
     };
+
+    private sealed class FixedClock(DateTime nowUtc) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(nowUtc);
+    }
 
     private sealed class Factory(PostgresFixture fixture) : IDbContextFactory<ApplicationDbContext>
     {

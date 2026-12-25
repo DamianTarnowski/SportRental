@@ -42,14 +42,16 @@ public record TimelineEvent(
 public class DashboardMetricsService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
+    private readonly TimeProvider _clock;
 
-    public DashboardMetricsService(IDbContextFactory<ApplicationDbContext> dbFactory)
+    public DashboardMetricsService(IDbContextFactory<ApplicationDbContext> dbFactory, TimeProvider? clock = null)
     {
         _dbFactory = dbFactory;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public Task<DashboardMetrics> GetAsync(Guid tenantId, CancellationToken ct = default) =>
-        GetAtAsync(tenantId, DateTime.UtcNow, ct);
+        GetAtAsync(tenantId, _clock.GetUtcNow().UtcDateTime, ct);
 
     internal async Task<DashboardMetrics> GetAtAsync(Guid tenantId, DateTime nowUtc, CancellationToken ct = default)
     {
@@ -145,7 +147,7 @@ public class DashboardMetricsService
     }
 
     public Task<List<TimelineEvent>> GetTodayTimelineAsync(Guid tenantId, CancellationToken ct = default) =>
-        GetTimelineAtAsync(tenantId, DateTime.UtcNow, ct);
+        GetTimelineAtAsync(tenantId, _clock.GetUtcNow().UtcDateTime, ct);
 
     internal async Task<List<TimelineEvent>> GetTimelineAtAsync(Guid tenantId, DateTime nowUtc, CancellationToken ct = default)
     {
