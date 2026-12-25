@@ -599,7 +599,8 @@ else
 
     private static string Duration(CartItem item) =>
         item.RentalType == RentalTypeDto.Hourly && item.HoursRented is int hours
-            ? $"{hours} godz."
+            ? RentalPeriod.FromLocal(item.StartDate, item.EndDate, hourly: true) is RentalPeriod period && period.Hours == hours
+                ? period.HourlyLabel() : $"{hours} godz."
             : item.TotalDays == 1 ? "1 dzień" : $"{item.TotalDays} dni";
 
     private bool HasInvalidTenantGroups()
@@ -723,7 +724,12 @@ else
     {
         var pickup = RentalPeriod.ParseInput(e.Value?.ToString());
         if (item.RentalType == RentalTypeDto.Hourly)
-            return ApplyHoursAsync(item, pickup, item.HoursRented ?? 1);
+        {
+            // Moving pickup preserves elapsed minutes, not the rounded number of billed hours.
+            var length = RentalPeriod.FromLocal(item.StartDate, item.EndDate, hourly: true) is RentalPeriod before
+                ? before.EndUtc - before.StartUtc : TimeSpan.Zero;
+            return ApplyHourlyPeriodAsync(item, RentalPeriod.ByDuration(pickup, length));
+        }
         var dropoff = item.EndDate;
         if (pickup is { } start && dropoff <= start && start <= DateTime.MaxValue.AddDays(-1))
         {
@@ -736,19 +742,16 @@ else
     private Task OnEndDateChanged(CartItem item, ChangeEventArgs e) =>
         ApplyPeriodAsync(item, item.StartDate, RentalPeriod.ParseInput(e.Value?.ToString()), item.RentalType);
 
-    private Task OnRentalTypeChanged(CartItem item, ChangeEventArgs e)
-    {
-        if (e.Value?.ToString() == "1")
-            return ApplyHoursAsync(item, item.StartDate, item.HoursRented ?? 1);
-        return ApplyPeriodAsync(item, item.StartDate, item.EndDate, RentalTypeDto.Daily);
-    }
+    private Task OnRentalTypeChanged(CartItem item, ChangeEventArgs e) =>
+        ApplyPeriodAsync(item, item.StartDate, item.EndDate,
+            e.Value?.ToString() == "1" ? RentalTypeDto.Hourly : RentalTypeDto.Daily);
 
     private Task OnHoursChanged(CartItem item, ChangeEventArgs e) =>
-        ApplyHoursAsync(item, item.StartDate, int.TryParse(e.Value?.ToString(), out var hours) ? hours : 0);
+        ApplyHourlyPeriodAsync(item, RentalPeriod.ByHours(item.StartDate,
+            int.TryParse(e.Value?.ToString(), out var hours) ? hours : 0));
 
-    private Task ApplyHoursAsync(CartItem item, DateTime? pickup, int hours)
+    private Task ApplyHourlyPeriodAsync(CartItem item, RentalPeriodResult window)
     {
-        var window = RentalPeriod.ByHours(pickup, hours);
         return window switch
         {
             RentalPeriod period => ApplyPeriodAsync(item, period.PickupLocal, period.ReturnLocal, RentalTypeDto.Hourly),
@@ -775,7 +778,7 @@ else
 
         var hourly = type == RentalTypeDto.Hourly;
         if (hourly && period.Hours > 24)
-            return RejectPeriod(RentalPeriod.InvalidHours);
+            return RejectPeriod("Taryfa godzinowa obejmuje najwyżej 24 godziny. Najpierw wybierz wcześniejszy zwrot.");
         if (hourly && _cart.Items.Any(i => i.TenantId == item.TenantId && i.HourlyPrice is not > 0m))
             return RejectPeriod("Nie każdy produkt z tej wypożyczalni można wynająć godzinowo.");
 

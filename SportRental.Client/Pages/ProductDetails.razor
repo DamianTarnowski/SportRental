@@ -493,7 +493,7 @@ else
                     ? Math.Round(current.HourlyPrice.GetValueOrDefault() * period.Hours, 2, MidpointRounding.AwayFromZero)
                     : current.PeriodPrice ?? current.DailyPrice * period.Days;
                 <div class="booking-price" data-testid="product-period-price">
-                    <span>@(hourly ? $"{period.Hours} godz." : period.Days == 1 ? "1 dzień" : $"{period.Days} dni") · 1 szt.</span>
+                    <span>@(hourly ? period.HourlyLabel() : period.Days == 1 ? "1 dzień" : $"{period.Days} dni") · 1 szt.</span>
                     <strong>@totalPrice.Pln()</strong>
                 </div>
                 <span class="booking-quantity">Wolne sztuki: @current.AvailableQuantity</span>
@@ -693,19 +693,32 @@ else
     {
         if (LockTerms) return Task.CompletedTask;
         selectedRentalType = tariff;
-        if (selectedRentalType == 1 && _period is { } current && current.FitsHourSelector())
+        if (selectedRentalType == 1 && _period is { } current)
+        {
+            if (current.Hours > 24)
+            {
+                CancelPreview();
+                selectedHours = null;
+                _periodError = "Termin przekracza 24 godziny. Wpisz liczbę godzin lub wróć do taryfy dziennej.";
+                _retryPeriod = false;
+                return Task.CompletedTask;
+            }
             selectedHours = current.Hours;
+        }
         return DatesChangedAsync();
     }
 
     private async Task DatesChangedAsync()
     {
         CancelPreview();
+        var previous = _period;
         _period = null;
         _retryPeriod = false;
         if (selectedRentalType == 1 && _cartTemplate is null)
         {
-            var hourly = RentalPeriod.ByHours(startDate, selectedHours ?? 0);
+            var hourly = previous is not null && previous.Hours == selectedHours
+                ? RentalPeriod.ByDuration(startDate, previous.EndUtc - previous.StartUtc)
+                : RentalPeriod.ByHours(startDate, selectedHours ?? 0);
             if (hourly is not RentalPeriod calculated)
             {
                 _periodError = hourly is RentalPeriodError error ? error.Message : RentalPeriod.InvalidHours;
