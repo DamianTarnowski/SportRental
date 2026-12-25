@@ -1,4 +1,7 @@
 @page "/admin/schedule"
+@implements IDisposable
+@inject Kombajn.Blazor.KombajnBusy Busy
+@inject ILogger<Schedule> Logger
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
@@ -15,6 +18,11 @@
                    Title="Kalendarz rezerwacji i kanał iCal"
                    Summary="Harmonogram wydań i zwrotów sprzętu oraz konfiguracja podpisanego kanału subskrypcji iCal (.ics)."
                    EntityType="schedule" />
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-2">@_error</MudAlert>
+}
 
 @if (_isMobile)
 {
@@ -33,8 +41,13 @@
         </MudPaper>
         
         @* Zakres dat mobilny (dwa osobne pola z jawnym <label for> dla WCAG 2.1 AA) *@
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="my-2">
+            <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" aria-label="Poprzedni okres" OnClick="@(() => ShiftRange(-1))" />
+            <MudButton Variant="Variant.Text" OnClick="SetToday">Dzisiaj</MudButton>
+            <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" aria-label="Następny okres" OnClick="@(() => ShiftRange(1))" />
+        </MudStack>
         <MudGrid Spacing="2" Class="mb-2">
-            <MudItem xs="6">
+            <MudItem xs="12" sm="6">
                 <MudDatePicker Date="@range.Start"
                                DateChanged="OnStartDateChanged"
                                Label="Data od"
@@ -42,7 +55,7 @@
                                Variant="Variant.Outlined"
                                Margin="Margin.Dense" />
             </MudItem>
-            <MudItem xs="6">
+            <MudItem xs="12" sm="6">
                 <MudDatePicker Date="@range.End"
                                DateChanged="OnEndDateChanged"
                                Label="Data do"
@@ -57,13 +70,13 @@
         {
             <div class="d-flex gap-2 mb-2 flex-wrap">
                 <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small">
-                    @UniqueRentalCount rezerwacji
+                    Rezerwacje: @UniqueRentalCount
                 </MudChip>
                 <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">
-                    @grouped.Count dni
+                    Dni z rezerwacjami: @grouped.Count
                 </MudChip>
                 <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">
-                    @UniqueCustomerCount klientów
+                    Klienci: @UniqueCustomerCount
                 </MudChip>
             </div>
         }
@@ -97,7 +110,7 @@
                             <div class="d-flex justify-space-between align-center">
                                 <div>
                                     <MudText Typo="Typo.body1" Style="font-weight: 600; color: white;">@GetDayName(group.Key)</MudText>
-                                    <MudText Typo="Typo.caption" Style="color: rgba(255,255,255,0.8);">@group.Key.ToString("dd.MM")</MudText>
+                                    <MudText Typo="Typo.caption" Style="color: #fff;">@group.Key.ToString("dd.MM")</MudText>
                                 </div>
                                 <MudChip T="string" Size="Size.Small" Style="background-color: #1B2350; color: #FFFFFF; font-weight: 600;">
                                     @group.Value.Count
@@ -107,9 +120,9 @@
                         
                         @* Lista rezerwacji *@
                         <MudCardContent Class="pa-0">
-                            @foreach (var item in group.Value.OrderBy(x => x.StartLocal))
+                            @foreach (var item in group.Value.OrderBy(ActionTime).ThenBy(x => x.CustomerName))
                             {
-                                <div class="pa-2" style="border-bottom: 1px solid var(--mud-palette-divider);">
+                                <a class="rs-scheduled-rental pa-2" href="@($"/admin/rentals?focus={item.RentalId}")">
                                     <div class="d-flex align-center gap-2">
                                         <MudAvatar Size="Size.Small" Color="Color.Primary" aria-hidden="true">
                                             <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />
@@ -118,16 +131,14 @@
                                             <MudText Typo="Typo.body2" Style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                                 <MudIcon Icon="@TrustIcon(item.CustomerTrustLevel)" Color="@TrustColor(item.CustomerTrustLevel)" Size="Size.Small" Class="mr-1" Style="vertical-align: text-bottom;" aria-hidden="true" />@item.CustomerName
                                             </MudText>
-                                            <div class="d-flex align-center gap-2">
-                                                <MudText Typo="Typo.caption" Color="Color.Success">@item.StartLocal.ToString("HH:mm")</MudText>
-                                                <MudText Typo="Typo.caption">-</MudText>
-                                                <MudText Typo="Typo.caption" Color="Color.Error">@item.EndLocal.ToString("HH:mm")</MudText>
-                                                <MudText Typo="Typo.caption">•</MudText>
-                                                <MudText Typo="Typo.caption">@item.ItemsSummary</MudText>
+                                            <div class="rs-schedule-info">
+                                                <span>@When(item)</span>
+                                                <span>@item.ItemsSummary</span>
                                             </div>
                                         </div>
+                                        <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" />
                                     </div>
-                                </div>
+                                </a>
                             }
                         </MudCardContent>
                     </MudCard>
@@ -342,7 +353,7 @@ else
         {
             @* Month view — 7×N grid z heat-map intensity per dzień (Maciej: „widać obłożenie dnia") *@
             var monthStart = new DateTime(range.Start.Value.Year, range.Start.Value.Month, 1);
-            var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+            var monthLength = DateTime.DaysInMonth(monthStart.Year, monthStart.Month);
             var firstDow = ((int)monthStart.DayOfWeek + 6) % 7; // Pon = 0
             var maxCount = grouped.Values.DefaultIfEmpty(new List<ItemVm>()).Max(v => v?.Count ?? 0);
             <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 16px;">
@@ -355,21 +366,24 @@ else
                     {
                         <div class="rs-month-cell rs-month-cell-empty"></div>
                     }
-                    @for (var d = monthStart; d <= monthEnd; d = d.AddDays(1))
+                    @for (var offset = 0; offset < monthLength; offset++)
                     {
-                        var dayItems = grouped.TryGetValue(d.Date, out var lst) ? lst : new List<ItemVm>();
-                        var intensity = maxCount > 0 ? (double)dayItems.Count / maxCount : 0;
-                        var bgOpacity = (intensity * 0.65).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-                        var isToday = d.Date == PolishTimeZone.Today;
-                        <div class="rs-month-cell @(isToday ? "rs-month-cell-today" : "")"
-                             style="@(dayItems.Any() ? $"background: rgba(200,54,69,{bgOpacity});" : "")"
-                             @onclick="@(() => OnDayClick(d))">
-                            <div class="rs-month-cell-num">@d.Day</div>
-                            @if (dayItems.Any())
+                        var day = monthStart.AddDays(offset);
+                        var count = grouped.GetValueOrDefault(day)?.Count ?? 0;
+                        var intensity = maxCount > 0 ? (double)count / maxCount : 0;
+                        var bgOpacity = (intensity * 0.2).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                        var isToday = day == PolishTimeZone.Today;
+                        <button type="button" class="rs-month-cell @(isToday ? "rs-month-cell-today" : "")"
+                             aria-label="@($"{day.ToString("dd MMMM yyyy", PlCulture)}, liczba rezerwacji: {count}")"
+                             data-day="@day.ToString("yyyy-MM-dd")"
+                             style="@(count > 0 ? $"background: rgba(200,54,69,{bgOpacity});" : "")"
+                             @onclick="@(() => OnDayClick(day))">
+                            <span class="rs-month-cell-num">@day.Day</span>
+                            @if (count > 0)
                             {
-                                <div class="rs-month-cell-count">@dayItems.Count rez.</div>
+                                <span class="rs-month-cell-count">@count rez.</span>
                             }
-                        </div>
+                        </button>
                     }
                 </div>
             </MudPaper>
@@ -396,7 +410,7 @@ else
                                 <MudStack Row="true" Class="mud-space-between mud-align-center">
                                     <div>
                                         <MudText Typo="Typo.h6" Class="white-text fw-bold">@GetDayName(group.Key)</MudText>
-                                        <MudText Typo="Typo.body2" Class="white-text" Style="opacity: 0.9;">@group.Key.ToString("dd MMMM yyyy", PlCulture)</MudText>
+                                        <MudText Typo="Typo.body2" Class="white-text" Style="color: #fff;">@group.Key.ToString("dd MMMM yyyy", PlCulture)</MudText>
                                     </div>
                                     <MudChip T="string" Color="Color.Primary" Size="Size.Small" Style="background-color: #1B2350; color: #FFFFFF; font-weight: 600;">
                                         @group.Value.Count rezerwacji
@@ -406,9 +420,9 @@ else
                             
                             <!-- Reservations List -->
                             <MudCardContent Class="pa-0">
-                                @foreach (var item in group.Value.OrderBy(x => x.StartLocal))
+                                @foreach (var item in group.Value.OrderBy(ActionTime).ThenBy(x => x.CustomerName))
                                 {
-                                    <div class="pa-4 border-bottom" style="@GetReservationStyle()">
+                                    <a class="rs-scheduled-rental pa-4" href="@($"/admin/rentals?focus={item.RentalId}")">
                                         <MudStack Row="true" Class="mud-space-between mud-align-center">
                                             <div class="flex-grow-1">
                                                 <MudStack Row="true" Spacing="2" Class="mud-align-center mb-2">
@@ -420,29 +434,15 @@ else
                                                         <span>@item.CustomerName</span>
                                                     </MudText>
                                                 </MudStack>
-                                                <MudStack Row="true" Spacing="4">
-                                                    <MudStack Row="true" Spacing="1" Class="mud-align-center">
-                                                        <MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Small" Color="Color.Success" />
-                                                        <MudText Typo="Typo.body2" Color="Color.Default">@item.StartLocal.ToString("HH:mm")</MudText>
-                                                    </MudStack>
-                                                    <MudStack Row="true" Spacing="1" Class="mud-align-center">
-                                                        <MudIcon Icon="@Icons.Material.Filled.AccessTime" Size="Size.Small" Color="Color.Error" />
-                                                        <MudText Typo="Typo.body2" Color="Color.Default">@item.EndLocal.ToString("HH:mm")</MudText>
-                                                    </MudStack>
-                                                    <MudStack Row="true" Spacing="1" Class="mud-align-center">
-                                                        <MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" Color="Color.Info" />
-                                                        <MudText Typo="Typo.body2" Color="Color.Default">@item.ItemsSummary</MudText>
-                                                    </MudStack>
-                                                </MudStack>
+                                                <div class="rs-schedule-info">
+                                                    <span>@When(item)</span>
+                                                    <span>@item.ItemsSummary</span>
+                                                </div>
                                             </div>
-                                            <MudChip T="string" 
-                                                   Color="@GetTimeChipColor(item.StartLocal, item.EndLocal)" 
-                                                   Size="Size.Small"
-                                                   Variant="Variant.Text">
-                                                @GetDurationText(item.StartLocal, item.EndLocal)
-                                            </MudChip>
+                                            <span class="rs-booking-duration">@item.Duration</span>
+                                            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" />
                                         </MudStack>
-                                    </div>
+                                    </a>
                                 }
                             </MudCardContent>
                         </MudCard>
@@ -456,6 +456,31 @@ else
 <MudBreakpointProvider OnBreakpointChanged="OnBreakpointChanged" />
 
 <style>
+    .rs-scheduled-rental {
+        display: block;
+        color: var(--text-display);
+        border-bottom: 1px solid var(--mud-palette-divider);
+        text-decoration: none;
+    }
+    .rs-scheduled-rental:hover {
+        color: var(--text-display);
+        text-decoration: none;
+        background-color: var(--surface-sunken);
+    }
+    .rs-scheduled-rental:focus-visible, .rs-month-cell:focus-visible {
+        outline: 3px solid var(--text-brand);
+        outline-offset: -3px;
+    }
+    .rs-schedule-info {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 12px;
+        font-size: .82rem;
+        color: var(--text-secondary);
+        font-variant-numeric: tabular-nums;
+    }
+    .rs-schedule-info span:first-child { color: var(--text-display); font-weight: 500; }
+    .rs-booking-duration { color: var(--text-link); font-size: .83rem; white-space: nowrap; }
     /* Month view grid — heat-map per dzień (Maciej) */
     .rs-month-grid {
         display: grid;
@@ -471,6 +496,8 @@ else
         text-transform: uppercase;
     }
     .rs-month-cell {
+        display: flex;
+        align-items: flex-start;
         position: relative;
         min-height: 84px;
         padding: 0.4rem;
@@ -509,7 +536,7 @@ else
         text-align: center;
     }
     .rs-month-cell-today { border-color: #C83645; border-width: 2px; box-shadow: 0 0 0 3px rgba(200,54,69,0.14); }
-    .rs-month-cell-today .rs-month-cell-num { color: #C83645; }
+    .rs-month-cell-today .rs-month-cell-num { color: #921932; }
     @@media (max-width: 700px) {
         .rs-month-cell { min-height: 56px; padding: 0.25rem; }
         .rs-month-cell-num { font-size: 0.85rem; }
@@ -584,15 +611,29 @@ else
     private Task<AuthenticationState>? AuthStateTask { get; set; }
 
     // ==================== BREAKPOINT ====================
-    private bool _isMobile = false;
+    private bool _isMobile;
+    private bool _disposed;
+    private IDisposable? _initialViewport;
+    private CancellationTokenSource? _request;
+    private string? _error;
     
     private void OnBreakpointChanged(Breakpoint breakpoint)
     {
         _isMobile = breakpoint < Breakpoint.Md;
+        StateHasChanged();
+        _initialViewport?.Dispose();
+        _initialViewport = null;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _initialViewport?.Dispose();
+        _request?.Cancel();
     }
 
     // ==================== DATA ====================
-    private MudBlazor.DateRange range = new(PolishTimeZone.Today, PolishTimeZone.Today.AddDays(7));
+    private MudBlazor.DateRange range = new(PolishTimeZone.Today, PolishTimeZone.Today.AddDays(6));
     private DateTime _plannerDay = PolishTimeZone.Today;
     private Dictionary<DateTime, List<ItemVm>> grouped = new();
     private List<RentalCalendarItem> _calendarItems = new();
@@ -609,8 +650,8 @@ else
         {
             ViewMode.Day => new MudBlazor.DateRange(today, today),
             ViewMode.Week => new MudBlazor.DateRange(today, today.AddDays(6)),
-            ViewMode.Month => new MudBlazor.DateRange(new DateTime(today.Year, today.Month, 1), new DateTime(today.Year, today.Month, 1).AddMonths(1).AddDays(-1)),
-            ViewMode.Planner => new MudBlazor.DateRange(new DateTime(today.Year, today.Month, 1).AddDays(-7), new DateTime(today.Year, today.Month, 1).AddMonths(1).AddDays(13)),
+            ViewMode.Month => MonthRange(today),
+            ViewMode.Planner => MonthRange(today, planner: true),
             _ => range
         };
         await Load();
@@ -621,8 +662,7 @@ else
         _plannerDay = newDay;
         if (!range.Start.HasValue || !range.End.HasValue || newDay.Date < range.Start.Value.Date || newDay.Date > range.End.Value.Date)
         {
-            var monthStart = new DateTime(newDay.Year, newDay.Month, 1);
-            range = new MudBlazor.DateRange(monthStart.AddDays(-7), monthStart.AddMonths(1).AddDays(13));
+            range = MonthRange(newDay, planner: true);
             await Load();
         }
     }
@@ -639,21 +679,39 @@ else
 
     private Task OnCalendarItemClicked(RentalCalendarItem item) => OnDayClick(item.Start.Date);
 
+    private static DateTime OffsetDay(DateTime day, int offset)
+    {
+        var index = DateOnly.FromDateTime(day).DayNumber + offset;
+        return DateOnly.FromDayNumber(Math.Clamp(index, 0, DateOnly.MaxValue.DayNumber)).ToDateTime(TimeOnly.MinValue);
+    }
+
+    private static MudBlazor.DateRange MonthRange(DateTime day, bool planner = false)
+    {
+        var start = new DateTime(day.Year, day.Month, 1);
+        var end = new DateTime(day.Year, day.Month, DateTime.DaysInMonth(day.Year, day.Month));
+        return planner
+            ? new MudBlazor.DateRange(OffsetDay(start, -7), OffsetDay(end, 14))
+            : new MudBlazor.DateRange(start, end);
+    }
+
     private async Task ShiftRange(int dir)
     {
         if (!range.Start.HasValue || !range.End.HasValue) return;
         if (_view == ViewMode.Month || _view == ViewMode.Planner)
         {
-            var nextMonthStart = new DateTime(range.Start.Value.Year, range.Start.Value.Month, 1).AddMonths(dir);
+            var anchor = _view == ViewMode.Planner ? _plannerDay : range.Start.Value;
+            if ((dir < 0 && anchor is { Year: 1, Month: 1 }) ||
+                (dir > 0 && anchor is { Year: 9999, Month: 12 })) return;
+            var nextMonthStart = new DateTime(anchor.Year, anchor.Month, 1).AddMonths(dir);
             _plannerDay = nextMonthStart;
-            range = _view == ViewMode.Planner
-                ? new MudBlazor.DateRange(nextMonthStart.AddDays(-7), nextMonthStart.AddMonths(1).AddDays(13))
-                : new MudBlazor.DateRange(nextMonthStart, nextMonthStart.AddMonths(1).AddDays(-1));
+            range = MonthRange(nextMonthStart, _view == ViewMode.Planner);
             await Load();
             return;
         }
 
-        var step = _view == ViewMode.Week ? 7 : 1;
+        var step = (range.End.Value.Date - range.Start.Value.Date).Days + 1;
+        if ((dir < 0 && DateOnly.FromDateTime(range.Start.Value).DayNumber < step) ||
+            (dir > 0 && DateOnly.FromDateTime(range.End.Value).DayNumber > DateOnly.MaxValue.DayNumber - step)) return;
         range = new MudBlazor.DateRange(
             range.Start.Value.AddDays(step * dir),
             range.End.Value.AddDays(step * dir));
@@ -721,6 +779,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        if (RendererInfo.IsInteractive)
+            _initialViewport = Busy.Begin("schedule-viewport");
 #pragma warning disable BL0013
         var authState = AuthStateTask is not null
             ? await AuthStateTask
@@ -813,7 +873,7 @@ else
     private async Task OnStartDateChanged(DateTime? newStart)
     {
         if (!newStart.HasValue) return;
-        var end = range.End is { } e && e >= newStart.Value ? e : newStart.Value.AddDays(6);
+        var end = range.End is { } e && e >= newStart.Value ? e : OffsetDay(newStart.Value, 6);
         range = new MudBlazor.DateRange(newStart.Value.Date, end.Date);
         await Load();
     }
@@ -821,125 +881,140 @@ else
     private async Task OnEndDateChanged(DateTime? newEnd)
     {
         if (!newEnd.HasValue) return;
-        var start = range.Start is { } s && s <= newEnd.Value ? s : newEnd.Value.AddDays(-6);
+        var start = range.Start is { } s && s <= newEnd.Value ? s : OffsetDay(newEnd.Value, -6);
         range = new MudBlazor.DateRange(start.Date, newEnd.Value.Date);
         await Load();
     }
 
     private async Task Reload() => await Load();
     
-    private async Task SetToday()
-    {
-        var today = PolishTimeZone.Today;
-        range = new MudBlazor.DateRange(today, today.AddDays(7));
-        await Load();
-    }
+    private Task SetToday() => SetView(_view);
 
     private int UniqueRentalCount => grouped.Values.SelectMany(x => x).Select(x => x.RentalId).Distinct().Count();
     private int UniqueCustomerCount => grouped.Values.SelectMany(x => x).Select(x => x.CustomerId).Distinct().Count();
-    private int UniqueItemCount => grouped.Values.SelectMany(x => x)
+    private long UniqueItemCount => grouped.Values.SelectMany(x => x)
         .GroupBy(x => x.RentalId)
         .Sum(g => g.First().ItemQuantity);
 
     private async Task Load()
     {
+        if (_disposed) return;
+        using var request = new CancellationTokenSource();
+        var previous = _request;
+        _request = request;
+        previous?.Cancel();
+        _error = null;
         var tid = _cachedTenantId;
         if (tid == Guid.Empty)
         {
-            grouped = new();
-            _calendarItems = new();
+            _request = null;
+            grouped = [];
+            _calendarItems = [];
             return;
         }
 
-        await using var Db = await DbFactory.CreateTenantDbContextAsync(tid);
-
-        var startLocal = (range.Start ?? PolishTimeZone.Today).Date;
-        var endLocalDate = (range.End ?? startLocal.AddDays(7)).Date;
-        var endLocal = endLocalDate.AddDays(1).AddTicks(-1);
-        var start = PolishTimeZone.ToUtc(startLocal);
-        var end = PolishTimeZone.ToUtc(endLocal);
-        var baseQuery = await Db.Rentals.AsNoTracking()
-            .Where(r => r.TenantId == tid && r.Status != RentalStatus.Cancelled && r.EndDateUtc >= start && r.StartDateUtc <= end)
-            .Select(r => new { r.Id, r.CustomerId, r.StartDateUtc, r.EndDateUtc })
-            .ToListAsync();
-
-        if (baseQuery.Count == 0)
+        try
         {
-            grouped = new();
-            _calendarItems = new();
-            return;
-        }
+            var startLocal = (range.Start ?? PolishTimeZone.Today).Date;
+            var endLocal = (range.End ?? startLocal).Date;
+            var startUtc = PolishTimeZone.ToUtc(startLocal);
+            var endUtc = endLocal == DateTime.MaxValue.Date
+                ? DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc)
+                : PolishTimeZone.ToUtc(endLocal.AddDays(1));
 
-        var customerIds = baseQuery.Select(b => b.CustomerId).Distinct().ToList();
-        var rentalIds = baseQuery.Select(b => b.Id).ToList();
-
-        // Globalny filtr Customer w ApplicationDbContext przepuszcza zarówno klientów lokalnych (c.TenantId == tid),
-        // jak i klientów marketplace (c.TenantId == Guid.Empty) posiadających wynajem w tym tenancie.
-        var customerMap = await Db.Customers.AsNoTracking()
-            .Where(c => customerIds.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, c => new { c.FullName, c.TrustLevel });
-
-        var itemsMap = await Db.RentalItems.AsNoTracking()
-            .Where(ri => rentalIds.Contains(ri.RentalId))
-            .GroupBy(ri => ri.RentalId)
-            .ToDictionaryAsync(g => g.Key, g => g.Sum(x => x.Quantity));
-
-        var list = new List<ItemVm>();
-        var calList = new List<RentalCalendarItem>(baseQuery.Count);
-        foreach (var b in baseQuery)
-        {
-            var c = customerMap.GetValueOrDefault(b.CustomerId);
-            var rentalStartLocal = b.StartDateUtc.ToPolishTime();
-            var rentalEndLocal = b.EndDateUtc.ToPolishTime();
-            var firstDay = rentalStartLocal.Date < startLocal ? startLocal : rentalStartLocal.Date;
-            var lastDay = rentalEndLocal.Date > endLocalDate ? endLocalDate : rentalEndLocal.Date;
-            var qty = itemsMap.GetValueOrDefault(b.Id, 0);
-            var customerName = c?.FullName ?? b.CustomerId.ToString();
-            var trustLevel = c?.TrustLevel ?? CustomerTrustLevel.Unverified;
-            var summary = $"{qty} szt.";
-
-            calList.Add(new RentalCalendarItem
-            {
-                RentalId = b.Id,
-                CustomerName = customerName,
-                CustomerTrustLevel = trustLevel,
-                ItemsSummary = summary,
-                Start = rentalStartLocal,
-                End = rentalEndLocal > rentalStartLocal ? rentalEndLocal : rentalStartLocal.AddHours(1),
-                Text = $"{customerName} ({summary})"
-            });
-
-            for (var d = firstDay; d <= lastDay; d = d.AddDays(1))
-            {
-                list.Add(new ItemVm
+            // Return events at midnight belong on that day's calendar. The stock
+            // calculation independently releases those units at the same instant.
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tid, request.Token);
+            var entries = await db.Rentals.AsNoTracking()
+                .Where(r => r.Status != RentalStatus.Cancelled && r.EndDateUtc >= startUtc && r.StartDateUtc < endUtc)
+                .Select(r => new
                 {
-                    RentalId = b.Id,
-                    CustomerId = b.CustomerId,
-                    Day = d,
-                    CustomerName = customerName,
-                    CustomerTrustLevel = trustLevel,
-                    StartLocal = rentalStartLocal,
-                    EndLocal = rentalEndLocal,
-                    ItemQuantity = qty,
-                    ItemsSummary = summary
+                    r.Id, r.CustomerId, r.StartDateUtc, r.EndDateUtc, r.RentalType, r.HoursRented,
+                    Name = r.Customer != null ? r.Customer.FullName : "Klient bez nazwy",
+                    Trust = r.Customer != null ? r.Customer.TrustLevel : CustomerTrustLevel.Unverified,
+                    Quantity = r.Items.Sum(i => (long)i.Quantity)
+                })
+                .OrderBy(x => x.StartDateUtc).ThenBy(x => x.Id)
+                .ToListAsync(request.Token);
+            if (!ReferenceEquals(_request, request) || _disposed)
+                return;
+
+            var days = new Dictionary<DateTime, List<ItemVm>>();
+            var items = new List<RentalCalendarItem>(entries.Count);
+            foreach (var row in entries)
+            {
+                var pickup = row.StartDateUtc.ToPolishTime();
+                var dropoff = row.EndDateUtc.ToPolishTime();
+                var first = pickup.Date < startLocal ? startLocal : pickup.Date;
+                var last = dropoff.Date > endLocal ? endLocal : dropoff.Date;
+                var summary = $"{row.Quantity} szt.";
+                var duration = row.RentalType == RentalType.Hourly && row.HoursRented is > 0
+                    ? $"{row.HoursRented} godz."
+                    : FormatDays(PolishRentalTime.CalculateBillableDays(row.StartDateUtc, row.EndDateUtc));
+                items.Add(new RentalCalendarItem
+                {
+                    RentalId = row.Id, CustomerName = row.Name, CustomerTrustLevel = row.Trust,
+                    ItemsSummary = summary, Start = pickup, End = dropoff, Text = $"{row.Name} ({summary})"
                 });
+
+                for (var day = first; day <= last;)
+                {
+                    if (!days.TryGetValue(day, out var bookings))
+                        days[day] = bookings = [];
+                    bookings.Add(new ItemVm
+                    {
+                        RentalId = row.Id, CustomerId = row.CustomerId, Day = day, CustomerName = row.Name,
+                        CustomerTrustLevel = row.Trust, StartLocal = pickup, EndLocal = dropoff,
+                        ItemQuantity = row.Quantity, ItemsSummary = summary, Duration = duration
+                    });
+                    if (day == last) break;
+                    day = day.AddDays(1);
+                }
+            }
+
+            grouped = days;
+            _calendarItems = items;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (!request.IsCancellationRequested)
+            {
+                grouped = [];
+                _calendarItems = [];
+                Logger.LogWarning(ex, "Unable to load reservation calendar for tenant {TenantId}", tid);
+                _error = "Nie udało się odczytać rezerwacji. Odśwież kalendarz.";
             }
         }
-
-        _calendarItems = calList.OrderBy(x => x.Start).ToList();
-
-        grouped = list
-            .OrderBy(x => x.Day)
-            .ThenBy(x => x.StartLocal)
-            .GroupBy(x => x.Day)
-            .ToDictionary(g => g.Key, g => g.ToList());
+        finally
+        {
+            if (ReferenceEquals(_request, request))
+                _request = null;
+        }
     }
-    
+
+    private static string FormatDays(int count) => count == 1 ? "1 dzień" : $"{count} dni";
+
+    private static string When(ItemVm item)
+    {
+        if (item.StartLocal.Date == item.EndLocal.Date)
+            return $"{item.StartLocal:HH:mm} – {item.EndLocal:HH:mm}";
+        if (item.Day == item.StartLocal.Date)
+            return $"Odbiór {item.StartLocal:HH:mm}";
+        if (item.Day == item.EndLocal.Date)
+            return $"Zwrot {item.EndLocal:HH:mm}";
+        return $"W trakcie · zwrot {item.EndLocal:dd.MM HH:mm}";
+    }
+
+    private static DateTime ActionTime(ItemVm item) =>
+        item.Day == item.StartLocal.Date ? item.StartLocal :
+        item.Day == item.EndLocal.Date ? item.EndLocal : DateTime.MaxValue;
+
     private string GetHeaderStyle(DateTime date)
     {
         var today = PolishTimeZone.Today;
         if (date.Date == today)
-            return "background: #047857; border-radius: 10px 10px 0 0;";
+            return "background: #056448; border-radius: 10px 10px 0 0;";
         if (date.Date > today)
             return "background: #1B2350; border-radius: 10px 10px 0 0;";
         return "background: #475569; border-radius: 10px 10px 0 0;";
@@ -954,32 +1029,6 @@ else
         return date.ToString("dddd", PlCulture);
     }
     
-    private string GetReservationStyle()
-    {
-        return "transition: background-color 0.2s; cursor: pointer;" +
-               "background-color: var(--mud-palette-background);" +
-               "border-bottom: 1px solid var(--mud-palette-divider);";
-    }
-    
-    private Color GetTimeChipColor(DateTime start, DateTime end)
-    {
-        var duration = end - start;
-        if (duration.TotalHours >= 8) return Color.Success;
-        if (duration.TotalHours >= 4) return Color.Info;
-        if (duration.TotalHours >= 2) return Color.Warning;
-        return Color.Error;
-    }
-    
-    private string GetDurationText(DateTime start, DateTime end)
-    {
-        var duration = end - start;
-        if (duration.TotalDays >= 1)
-            return $"{Math.Floor(duration.TotalDays)}d {duration.Hours}h";
-        if (duration.TotalHours >= 1)
-            return $"{Math.Floor(duration.TotalHours)}h {duration.Minutes}min";
-        return $"{duration.Minutes}min";
-    }
-
     private static string TrustIcon(CustomerTrustLevel level) => level switch
     {
         CustomerTrustLevel.Good => Icons.Material.Filled.VerifiedUser,
@@ -1005,7 +1054,8 @@ else
         public CustomerTrustLevel CustomerTrustLevel { get; set; } = CustomerTrustLevel.Unverified;
         public DateTime StartLocal { get; set; }
         public DateTime EndLocal { get; set; }
-        public int ItemQuantity { get; set; }
+        public long ItemQuantity { get; set; }
+        public string Duration { get; set; } = string.Empty;
         public string ItemsSummary { get; set; } = string.Empty;
     }
 

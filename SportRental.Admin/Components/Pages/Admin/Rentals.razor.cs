@@ -22,7 +22,7 @@ public partial class Rentals
     private CancellationTokenSource? _listRequest;
     private bool _disposed;
     private bool _initializing = true;
-    private bool _loadingList => _initializing || _listRequest is not null;
+    private bool _loadingList => _initializing || !_viewportReady || _listRequest is not null;
     private string? _listError;
     private string? searchTerm;
     private bool cbStarted = true;

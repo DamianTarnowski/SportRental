@@ -1,5 +1,7 @@
 @rendermode InteractiveServer
+@implements IDisposable
 
+@inject Kombajn.Blazor.KombajnBusy Busy
 @inject SportRental.Admin.Services.UI.ThemeService Theme
 @inject NavigationManager Nav
 @inject SportRental.Admin.Services.Search.SearchService SearchSvc
@@ -13,6 +15,8 @@
                 <MudIconButton Icon="@Icons.Material.Filled.Menu"
                                title="Otwórz/zamknij menu"
                                aria-label="Otwórz/zamknij menu"
+                               aria-controls="partner-navigation"
+                               aria-expanded="@(_drawerOpen ? "true" : "false")"
                                Color="Color.Default"
                                Edge="Edge.Start"
                                OnClick="ToggleDrawer" />
@@ -113,7 +117,9 @@
 
 <AuthorizeView>
     <Authorized Context="drawerCtx">
-        <MudDrawer @bind-Open="_drawerOpen"
+        <MudDrawer @key="(_breakpoint >= Breakpoint.Md)" id="partner-navigation"
+                   Open="@(_breakpoint >= Breakpoint.Md || _drawerOpen)"
+                   OpenChanged="OnDrawerChanged"
                    ClipMode="DrawerClipMode.Always"
                    Elevation="0"
                    Variant="@(_breakpoint >= Breakpoint.Md ? DrawerVariant.Responsive : DrawerVariant.Temporary)"
@@ -269,8 +275,17 @@
 </style>
 
 @code {
-    private bool _drawerOpen = true;
+    private bool _drawerOpen;
     private Breakpoint _breakpoint = Breakpoint.Md;
+    private IDisposable? _initialViewport;
+
+    protected override void OnInitialized()
+    {
+        if (RendererInfo.IsInteractive)
+            _initialViewport = Busy.Begin("partner-navigation");
+    }
+
+    public void Dispose() => _initialViewport?.Dispose();
 
     private static bool IsDemoUser(AuthenticationState ctx)
     {
@@ -283,14 +298,17 @@
         _drawerOpen = !_drawerOpen;
     }
 
+    private void OnDrawerChanged(bool open) =>
+        _drawerOpen = _breakpoint < Breakpoint.Md && open;
+
     private void OnBreakpointChanged(Breakpoint breakpoint)
     {
-        _breakpoint = breakpoint;
-
-        if (_breakpoint < Breakpoint.Md)
-        {
+        if (_breakpoint >= Breakpoint.Md || breakpoint >= Breakpoint.Md)
             _drawerOpen = false;
-        }
+        _breakpoint = breakpoint;
+        StateHasChanged();
+        _initialViewport?.Dispose();
+        _initialViewport = null;
     }
 
     private async Task<IEnumerable<SportRental.Admin.Services.Search.SearchHit>> DoSearchAsync(string? query, CancellationToken ct)
