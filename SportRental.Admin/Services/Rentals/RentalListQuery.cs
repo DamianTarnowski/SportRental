@@ -54,8 +54,14 @@ internal sealed record RentalListQuery(RentalView View)
         ApplicationDbContext db, int requestedPage, DateTime nowUtc, CancellationToken ct = default)
     {
         var query = Filter(db.Rentals.AsNoTracking(), nowUtc);
-        if (View is RentalView.Unpaid || (View is not RentalView.Single && NeedsAttention))
-            query = await FilterByBalanceAsync(query, nowUtc, ct);
+        if (View is RentalView.Unpaid)
+            query = RentalCredit.Unpaid(query);
+        else if (View is not RentalView.Single && NeedsAttention)
+        {
+            var unpaid = RentalCredit.Unpaid(query).Select(r => r.Id);
+            query = query.Where(r => unpaid.Contains(r.Id) || r.ContractUrl == null || r.ContractUrl == ""
+                || (r.Status == RentalStatus.Active && r.EndDateUtc < nowUtc && r.ReturnedAtUtc == null));
+        }
 
         var count = await query.CountAsync(ct);
         var page = Math.Clamp(requestedPage, 1, RentalListPage.PageCount(count));
@@ -106,28 +112,5 @@ internal sealed record RentalListQuery(RentalView View)
             RentalView.Pickups => onCalendar.Where(r => r.StartDateUtc >= startUtc && r.StartDateUtc < tomorrowUtc && r.IssuedAtUtc == null),
             RentalView.Returns => onCalendar.Where(r => r.EndDateUtc >= startUtc && r.EndDateUtc < tomorrowUtc && r.ReturnedAtUtc == null)
         };
-    }
-
-    private async Task<IQueryable<Rental>> FilterByBalanceAsync(
-        IQueryable<Rental> query, DateTime nowUtc, CancellationToken ct)
-    {
-        // Older rows can have the payment recorded in the status alone. Evaluate
-        // only the compact financial projection with the same guard as the dashboard.
-        var candidates = query.Select(r => new Rental
-        {
-            Id = r.Id, Status = r.Status, PaidAmount = r.PaidAmount, TotalAmount = r.TotalAmount,
-            PaymentStatus = r.PaymentStatus, PaidAtUtc = r.PaidAtUtc, ReturnDepositRefund = r.ReturnDepositRefund
-        });
-        var unpaid = new List<Guid>();
-        await foreach (var rental in candidates.AsAsyncEnumerable().WithCancellation(ct))
-        {
-            if (!RentalGuards.IsRentalPaid(rental))
-                unpaid.Add(rental.Id);
-        }
-
-        return View is RentalView.Unpaid
-            ? query.Where(r => unpaid.Contains(r.Id))
-            : query.Where(r => unpaid.Contains(r.Id) || r.ContractUrl == null || r.ContractUrl == ""
-                || (r.Status == RentalStatus.Active && r.EndDateUtc < nowUtc && r.ReturnedAtUtc == null));
     }
 }

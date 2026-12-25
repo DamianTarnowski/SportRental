@@ -233,6 +233,7 @@ button.refresh:disabled { cursor: progress; }
     flex: 1;
 }
 .payments .rs-kpi-card + .rs-kpi-card { border-top: 1px solid var(--stroke); }
+.payments .rs-kpi-card:hover { background-color: var(--wash); }
 .payments .rs-kpi-value { font-size: 1rem; text-align: end; }
 .payments .rs-kpi-icon { color: var(--text-link); background: var(--wash); width: 30px; height: 30px; border-radius: 8px; }
 

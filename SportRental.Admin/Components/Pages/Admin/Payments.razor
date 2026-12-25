@@ -6,6 +6,7 @@
 @using SportRental.Admin.Services.Guards
 @using SportRental.Admin.Services.Logging
 @using SportRental.Admin.Services.Rentals
+@using SportRental.Admin.Services.Search
 @using SportRental.Infrastructure.Domain
 @using SportRental.Shared.Formatting
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
@@ -41,53 +42,74 @@
 
     <MudGrid Class="mb-3" Spacing="3">
         <MudItem xs="6" md="3">
-            <MudPaper Class="pa-3 rs-pay-kpi rs-pay-kpi-pending" Elevation="0">
-                <div class="rs-pay-kpi-label">Do zapłaty dziś</div>
-                <div class="rs-pay-kpi-value">@DueTodayAmount.Pln()</div>
-                <div class="rs-pay-kpi-sub">@DueTodayCount wynajmów</div>
-            </MudPaper>
+            <a href="/admin/payments?view=due-today" class="rs-payment-tile">
+                <MudPaper Class="pa-3 rs-pay-kpi rs-pay-kpi-pending" Elevation="0">
+                    <div class="rs-pay-kpi-label">Do zapłaty dziś</div>
+                    <div class="rs-pay-kpi-value">@Overview.DueToday.Pln()</div>
+                    <div class="rs-pay-kpi-sub">Wynajmy: @Overview.DueTodayCount</div>
+                </MudPaper>
+            </a>
         </MudItem>
         <MudItem xs="6" md="3">
-            <MudPaper Class="pa-3 rs-pay-kpi rs-pay-kpi-overdue" Elevation="0">
-                <div class="rs-pay-kpi-label">Zaległe</div>
-                <div class="rs-pay-kpi-value">@OverdueAmount.Pln()</div>
-                <div class="rs-pay-kpi-sub">@OverdueCount wynajmów</div>
-            </MudPaper>
+            <a href="/admin/payments?view=overdue" class="rs-payment-tile">
+                <MudPaper Class="pa-3 rs-pay-kpi rs-pay-kpi-overdue" Elevation="0">
+                    <div class="rs-pay-kpi-label">Zaległe</div>
+                    <div class="rs-pay-kpi-value">@Overview.Overdue.Pln()</div>
+                    <div class="rs-pay-kpi-sub">Wynajmy: @Overview.OverdueCount</div>
+                </MudPaper>
+            </a>
         </MudItem>
         <MudItem xs="6" md="3">
-            <MudPaper Class="pa-3 rs-pay-kpi rs-pay-kpi-paid" Elevation="0">
-                <div class="rs-pay-kpi-label">Opłacone dziś</div>
-                <div class="rs-pay-kpi-value">@PaidTodayAmount.Pln()</div>
-                <div class="rs-pay-kpi-sub">@PaidTodayCount transakcji</div>
-            </MudPaper>
+            <a href="/admin/payments?view=paid-today" class="rs-payment-tile">
+                <MudPaper Class="pa-3 rs-pay-kpi rs-pay-kpi-paid" Elevation="0">
+                    <div class="rs-pay-kpi-label">Opłacone dziś</div>
+                    <div class="rs-pay-kpi-value">@Overview.PaidToday.Pln()</div>
+                    <div class="rs-pay-kpi-sub">Wpłaty: @Overview.ReceiptsToday</div>
+                </MudPaper>
+            </a>
         </MudItem>
         <MudItem xs="6" md="3">
-            <MudPaper Class="pa-3 rs-pay-kpi rs-pay-kpi-month" Elevation="0">
-                <div class="rs-pay-kpi-label">Przychód miesiąca</div>
-                <div class="rs-pay-kpi-value">@MonthRevenueAmount.Pln()</div>
-                <div class="rs-pay-kpi-sub">@FormatMonthYearLabel(PolishTimeZone.Today)</div>
-            </MudPaper>
+            <a href="/admin/payments?view=month" class="rs-payment-tile">
+                <MudPaper Class="pa-3 rs-pay-kpi rs-pay-kpi-month" Elevation="0">
+                    <div class="rs-pay-kpi-label">Przychód miesiąca</div>
+                    <div class="rs-pay-kpi-value">@Overview.PaidThisMonth.Pln()</div>
+                    <div class="rs-pay-kpi-sub">@FormatMonthYearLabel(PolishTimeZone.Today)</div>
+                </MudPaper>
+            </a>
         </MudItem>
     </MudGrid>
+
+    @if (_window is not null)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-3" data-testid="payment-window">
+            <div class="d-flex align-center justify-space-between gap-3 flex-wrap">
+                <span>
+                    <strong>@_window.Label · @_register.WindowAmount.Pln()</strong>
+                    <span>Wyróżniona kwota wskazuje udział danego wynajmu w tej sumie.</span>
+                </span>
+                <MudButton Href="/admin/payments" Size="Size.Small" Variant="Variant.Text">Pokaż wszystkie płatności</MudButton>
+            </div>
+        </MudAlert>
+    }
 
     <MudPaper Elevation="0" Outlined="true" Class="pa-3 rs-payments-table-wrap" Style="border-radius: 16px;">
         <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-2" Style="flex-wrap: wrap; gap: 8px;">
             <div class="rs-payments-filters" style="margin-bottom: 0;">
-                <MudChip T="string" Variant="@(_filter == Filter.All ? Variant.Filled : Variant.Outlined)"
-                         Color="@(_filter == Filter.All ? Color.Primary : Color.Default)"
-                         OnClick="@(() => SetFilter(Filter.All))">Wszystkie · @AllCount</MudChip>
-                <MudChip T="string" Variant="@(_filter == Filter.Pending ? Variant.Filled : Variant.Outlined)"
+                <MudChip T="string" Variant="@(_filter is PaymentSelection.All ? Variant.Filled : Variant.Outlined)"
+                         Color="@(_filter is PaymentSelection.All ? Color.Primary : Color.Default)"
+                         OnClick="@(() => SetFilter(new PaymentSelection.All()))">Wszystkie · @_register.Counts.All</MudChip>
+                <MudChip T="string" Variant="@(_filter is PaymentSelection.Pending ? Variant.Filled : Variant.Outlined)"
                          Color="Color.Warning"
-                         OnClick="@(() => SetFilter(Filter.Pending))">Oczekujące · @PendingCount</MudChip>
-                <MudChip T="string" Variant="@(_filter == Filter.Overdue ? Variant.Filled : Variant.Outlined)"
+                         OnClick="@(() => SetFilter(new PaymentSelection.Pending()))">Oczekujące · @_register.Counts.Pending</MudChip>
+                <MudChip T="string" Variant="@(_filter is PaymentSelection.Overdue ? Variant.Filled : Variant.Outlined)"
                          Color="Color.Error"
-                         OnClick="@(() => SetFilter(Filter.Overdue))">Zaległe · @OverdueCount</MudChip>
-                <MudChip T="string" Variant="@(_filter == Filter.Paid ? Variant.Filled : Variant.Outlined)"
+                         OnClick="@(() => SetFilter(new PaymentSelection.Overdue()))">Zaległe · @_register.Counts.Overdue</MudChip>
+                <MudChip T="string" Variant="@(_filter is PaymentSelection.Paid ? Variant.Filled : Variant.Outlined)"
                          Color="Color.Success"
-                         OnClick="@(() => SetFilter(Filter.Paid))">Opłacone · @PaidCount</MudChip>
-                <MudChip T="string" Variant="@(_filter == Filter.Cancelled ? Variant.Filled : Variant.Outlined)"
+                         OnClick="@(() => SetFilter(new PaymentSelection.Paid()))">Opłacone · @_register.Counts.Paid</MudChip>
+                <MudChip T="string" Variant="@(_filter is PaymentSelection.Cancelled ? Variant.Filled : Variant.Outlined)"
                          Color="Color.Default"
-                         OnClick="@(() => SetFilter(Filter.Cancelled))">Anulowane · @CancelledCount</MudChip>
+                         OnClick="@(() => SetFilter(new PaymentSelection.Cancelled()))">Anulowane · @_register.Counts.Cancelled</MudChip>
             </div>
             <MudButton Variant="Variant.Outlined"
                        Color="Color.Primary"
@@ -99,19 +121,27 @@
                 Eksport CSV faktur
             </MudButton>
         </MudStack>
-        <MudTextField @bind-Value="_search" Placeholder="Szukaj klient / # wynajmu"
-                      aria-label="Szukaj płatności po kliencie lub numerze wynajmu"
+        <MudTextField T="string" Value="@_search" ValueChanged="ChangeSearchAsync"
+                      Placeholder="Klient, wynajem, faktura lub numer KSeF"
+                      aria-label="Szukaj płatności po kliencie lub numerze wynajmu, faktury i KSeF"
                       Immediate="true"
                       Clearable="true"
                       Variant="Variant.Outlined" Margin="Margin.Dense"
                       Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                       FullWidth="true" Class="mb-3" Style="max-width: 100%;" />
 
-        @if (_loading)
+        @if (_request is not null)
         {
             <MudProgressLinear Indeterminate="true" aria-label="Ładowanie..." />
         }
-        else if (FilteredRows.Count == 0)
+        else if (_listError is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true">
+                @_listError
+                <MudButton OnClick="Load">Spróbuj ponownie</MudButton>
+            </MudAlert>
+        }
+        else if (_register.Rows.Count == 0)
         {
             <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
                 Brak płatności pasujących do filtra.
@@ -119,7 +149,12 @@
         }
         else
         {
-            <MudTable Items="FilteredRows" Hover="true" Dense="true" Elevation="0">
+            @if (Pages > 1)
+            {
+                <MudPagination Count="@Pages" Selected="@_register.Number" SelectedChanged="PageChangedAsync"
+                               Color="Color.Primary" Size="Size.Small" BoundaryCount="1" MiddleCount="1" Class="mb-3" />
+            }
+            <MudTable Items="_register.Rows" Hover="true" Dense="true" Elevation="0">
                 <HeaderContent>
                     <MudTh>Wynajem</MudTh>
                     <MudTh>Klient</MudTh>
@@ -132,9 +167,17 @@
                 <RowTemplate Context="row">
                     <MudTd DataLabel="Wynajem">
                         <a href="@($"/admin/rentals?focus={row.RentalId}")" class="rs-pay-link">#@row.RentalId.ToString()[..8].ToUpperInvariant()</a>
+                        @if (!string.IsNullOrWhiteSpace(row.InvoiceNumber))
+                        {
+                            <MudText Typo="Typo.caption">@row.InvoiceNumber</MudText>
+                        }
                     </MudTd>
                     <MudTd DataLabel="Klient">@row.CustomerName</MudTd>
                     <MudTd DataLabel="Rozliczenie" Style="font-weight: 600;">
+                        @if (row.Contribution is decimal amount)
+                        {
+                            <div class="rs-pay-contribution" data-testid="payment-contribution">@amount.Pln()</div>
+                        }
                         @row.PaidAmount.Pln() / @row.TotalAmount.Pln()
                         @if (row.OutstandingAmount > 0m)
                         {
@@ -250,6 +293,9 @@
 </MudContainer>
 
 <style>
+    .rs-payment-tile { display: block; color: inherit; text-decoration: none; }
+    .rs-payment-tile:is(:hover, :focus-visible) .rs-pay-kpi { border-color: var(--text-brand); }
+    .rs-pay-contribution { color: var(--text-brand); font-weight: 700; }
     .rs-pay-kpi {
         border-radius: 12px;
         background: #FFFFFF;
@@ -313,55 +359,18 @@
         return $"{char.ToUpper(monthName[0], PlCulture)}{monthName[1..]} {date.Year}";
     }
 
-    private enum Filter { All, Pending, Overdue, Paid, Cancelled }
-
-    private bool _loading = true;
-    private Filter _filter = Filter.All;
-    private string _search = string.Empty;
-    private List<PaymentRow> _rows = new();
-
     public sealed record PaymentRow(
         Guid RentalId, Guid TenantId, string CustomerName, decimal TotalAmount, decimal DepositAmount,
         decimal PaidAmount, decimal OutstandingAmount, DateTime DueDate,
         DateTime? PaidAtUtc, DateTime? DepositPaidAtUtc,
         RentalStatus Status, bool IsFullyPaid, bool HasPayment, bool HasDeposit, bool IsOverdue, string? Method,
         string StatusText, Color StatusColor, Guid? InvoiceId, string? InvoiceNumber,
-        KsefSubmissionStatus KsefStatus, string? KsefNumber, bool HasKsefUpo, string? KsefLastError);
-
-    public sealed class AdminPaymentsInitialSnapshot
-    {
-        public Guid TenantId { get; set; }
-        public bool IsSuperAdmin { get; set; }
-        public List<PaymentRow> Rows { get; set; } = new();
-        public decimal DueTodayAmount { get; set; }
-        public int DueTodayCount { get; set; }
-        public decimal OverdueAmount { get; set; }
-        public decimal PaidTodayAmount { get; set; }
-        public int PaidTodayCount { get; set; }
-        public decimal MonthRevenueAmount { get; set; }
-    }
-
-    [PersistentState(AllowUpdates = false)]
-    public AdminPaymentsInitialSnapshot? InitialState { get; set; }
+        KsefSubmissionStatus KsefStatus, string? KsefNumber, bool HasKsefUpo, string? KsefLastError, decimal? Contribution);
 
     private Guid? _ksefBusyInvoiceId;
 
-    private decimal _dueTodayAmount;
-    private int _dueTodayCount;
-    private decimal _overdueAmount;
-    private decimal _paidTodayAmount;
-    private int _paidTodayCount;
-    private decimal _monthRevenueAmount;
-
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
-
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadInternalAsync(allowPersistedState: true);
-    }
-
-    private Task Load() => LoadInternalAsync(allowPersistedState: false);
 
     private async Task<(Guid TenantId, bool IsSuperAdmin, Guid? ActorUserId, string? ActorName)> ResolveCallerAsync()
     {
@@ -381,192 +390,10 @@
         return (tenantId, user.IsInRole("SuperAdmin"), actorId, actorName);
     }
 
-    private async Task LoadInternalAsync(bool allowPersistedState)
-    {
-        _loading = true;
-        var (tenantId, isSuperAdmin, _, _) = await ResolveCallerAsync();
-
-        if (allowPersistedState &&
-            InitialState is { } snapshot &&
-            snapshot.TenantId == tenantId &&
-            snapshot.IsSuperAdmin == isSuperAdmin)
-        {
-            InitialState = null;
-            _rows = snapshot.Rows ?? new();
-            _dueTodayAmount = snapshot.DueTodayAmount;
-            _dueTodayCount = snapshot.DueTodayCount;
-            _overdueAmount = snapshot.OverdueAmount;
-            _paidTodayAmount = snapshot.PaidTodayAmount;
-            _paidTodayCount = snapshot.PaidTodayCount;
-            _monthRevenueAmount = snapshot.MonthRevenueAmount;
-            _loading = false;
-            return;
-        }
-
-        await using var db = await DbFactory.CreateDbContextAsync();
-        if (tenantId != Guid.Empty)
-        {
-            db.RequireTenant(tenantId);
-        }
-        else if (isSuperAdmin)
-        {
-            db.EnableSystemCrossTenantAccess();
-        }
-        else
-        {
-            _rows = new();
-            _dueTodayAmount = 0m;
-            _dueTodayCount = 0;
-            _overdueAmount = 0m;
-            _paidTodayAmount = 0m;
-            _paidTodayCount = 0;
-            _monthRevenueAmount = 0m;
-            _loading = false;
-            return;
-        }
-
-        var nowUtc = DateTime.UtcNow;
-        var todayLocal = PolishTimeZone.Today;
-        var todayStartUtc = PolishTimeZone.ToUtc(todayLocal);
-        var tomorrowStartUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(1));
-        var monthStartLocal = new DateTime(todayLocal.Year, todayLocal.Month, 1);
-        var monthStartUtc = PolishTimeZone.ToUtc(monthStartLocal);
-        var nextMonthStartUtc = PolishTimeZone.ToUtc(monthStartLocal.AddMonths(1));
-
-        var rentals = await db.Rentals
-            .Include(r => r.Customer)
-            .AsNoTracking()
-            .OrderByDescending(r => r.CreatedAtUtc)
-            .Take(500)
-            .ToListAsync();
-
-        // Dla dużych wypożyczalni (>= 500 rekordów) karty KPI liczymy po ograniczonym w SQL podzbiorze
-        // (bieżący miesiąc wpływów LUB otwarte należności/zaległości), bez ładowania wieloletniej historii opłaconych wynajmów.
-        // Wpływy dzisiejsze i miesięczne korzystają z tej samej reguły RentalGuards.GetCollectedInUtcWindow co DashboardMetricsService.
-        IReadOnlyList<Rental> kpiSource = rentals.Count < 500
-            ? rentals
-            : await db.Rentals
-                .AsNoTracking()
-                .Where(r => r.Status != RentalStatus.Cancelled
-                            && r.Status != RentalStatus.Draft
-                            && ((r.PaidAtUtc != null && r.PaidAtUtc >= monthStartUtc && r.PaidAtUtc < nextMonthStartUtc)
-                                || (r.DepositPaidAtUtc != null && r.DepositPaidAtUtc >= monthStartUtc && r.DepositPaidAtUtc < nextMonthStartUtc)
-                                || (r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc)
-                                || r.PaidAmount < r.TotalAmount
-                                || r.DamageCharge > 0m
-                                || r.PaymentStatus == null
-                                || (r.PaymentStatus != "Paid" && r.PaymentStatus != "paid"
-                                    && r.PaymentStatus != "Succeeded" && r.PaymentStatus != "succeeded")))
-                .Select(r => new Rental
-                {
-                    Status = r.Status,
-                    PaymentStatus = r.PaymentStatus,
-                    TotalAmount = r.TotalAmount,
-                    DepositAmount = r.DepositAmount,
-                    PaidAmount = r.PaidAmount,
-                    StartDateUtc = r.StartDateUtc,
-                    DepositPaidAtUtc = r.DepositPaidAtUtc,
-                    PaidAtUtc = r.PaidAtUtc,
-                    ReturnDepositRefund = r.ReturnDepositRefund,
-                    DamageCharge = r.DamageCharge
-                })
-                .ToListAsync();
-
-        ComputeSummaryKpis(kpiSource, nowUtc, todayStartUtc, tomorrowStartUtc, monthStartUtc, nextMonthStartUtc);
-
-        var rentalIds = rentals.Select(r => r.Id).ToList();
-        var invoicesByRental = rentalIds.Count == 0
-            ? new Dictionary<Guid, (Guid Id, string Number, KsefSubmissionStatus KsefStatus, string? KsefNumber, bool HasUpo, string? KsefError)>()
-            : (await db.Invoices
-                .AsNoTracking()
-                .Where(i => rentalIds.Contains(i.RentalId) && i.Status != InvoiceStatus.Cancelled)
-                .Select(i => new
-                {
-                    i.RentalId,
-                    i.Id,
-                    i.Number,
-                    i.KsefStatus,
-                    i.KsefNumber,
-                    HasUpo = i.KsefUpoStoragePath != null && i.KsefUpoStoragePath != "",
-                    i.KsefLastError
-                })
-                .ToListAsync())
-                .GroupBy(i => i.RentalId)
-                .ToDictionary(g => g.Key, g =>
-                {
-                    var first = g.First();
-                    return (first.Id, first.Number, first.KsefStatus, first.KsefNumber, first.HasUpo, KsefError: first.KsefLastError);
-                });
-
-        _rows = rentals.Select(r =>
-        {
-            var paidAmount = RentalGuards.GetPaidAmount(r);
-            var outstandingAmount = RentalGuards.GetOutstandingAmount(r);
-            var fullyPaid = RentalGuards.IsRentalPaid(r);
-            var hasPayment = paidAmount > 0m;
-            var hasDeposit = RentalGuards.IsDepositCollected(r);
-            var overdue = !fullyPaid && r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Completed
-                          && r.Status != RentalStatus.Draft && r.StartDateUtc < nowUtc;
-            var (txt, col) = (fullyPaid, hasPayment, hasDeposit, r.Status, overdue) switch
-            {
-                (_, _, _, RentalStatus.Cancelled, _) => ("Anulowane", Color.Default),
-                (true, _, _, _, _)                   => ("Opłacone", Color.Success),
-                (_, true, _, _, _)                   => ("Częściowo opłacone", Color.Warning),
-                (_, _, true, _, _)                   => ("Depozyt pobrany", Color.Info),
-                (_, _, _, _, true)                   => ("Zaległe", Color.Error),
-                _                                    => ("Oczekuje", Color.Warning)
-            };
-            var hasInv = invoicesByRental.TryGetValue(r.Id, out var invMeta);
-            return new PaymentRow(
-                RentalId: r.Id,
-                TenantId: r.TenantId,
-                CustomerName: r.Customer?.FullName ?? "—",
-                TotalAmount: r.TotalAmount,
-                DepositAmount: r.DepositAmount,
-                PaidAmount: paidAmount,
-                OutstandingAmount: outstandingAmount,
-                DueDate: r.StartDateUtc.ToPolishTime(),
-                PaidAtUtc: r.PaidAtUtc,
-                DepositPaidAtUtc: r.DepositPaidAtUtc,
-                Status: r.Status,
-                IsFullyPaid: fullyPaid,
-                HasPayment: hasPayment,
-                HasDeposit: hasDeposit,
-                IsOverdue: overdue,
-                Method: r.PaymentMethod,
-                StatusText: txt,
-                StatusColor: col,
-                InvoiceId: hasInv ? invMeta.Id : null,
-                InvoiceNumber: hasInv ? invMeta.Number : null,
-                KsefStatus: hasInv ? invMeta.KsefStatus : KsefSubmissionStatus.NotSent,
-                KsefNumber: hasInv ? invMeta.KsefNumber : null,
-                HasKsefUpo: hasInv && invMeta.HasUpo,
-                KsefLastError: hasInv ? invMeta.KsefError : null);
-        }).ToList();
-
-        if (allowPersistedState && _rows.Count <= 100)
-        {
-            InitialState = new AdminPaymentsInitialSnapshot
-            {
-                TenantId = tenantId,
-                IsSuperAdmin = isSuperAdmin,
-                Rows = _rows,
-                DueTodayAmount = _dueTodayAmount,
-                DueTodayCount = _dueTodayCount,
-                OverdueAmount = _overdueAmount,
-                PaidTodayAmount = _paidTodayAmount,
-                PaidTodayCount = _paidTodayCount,
-                MonthRevenueAmount = _monthRevenueAmount
-            };
-        }
-
-        _loading = false;
-    }
-
     private static (string Label, Color Color) FormatKsefChip(KsefSubmissionStatus status, string? ksefNumber) =>
         status switch
         {
-            KsefSubmissionStatus.Accepted => (!string.IsNullOrWhiteSpace(ksefNumber) ? $"KSeF ✓" : "KSeF OK", Color.Success),
+            KsefSubmissionStatus.Accepted => (!string.IsNullOrWhiteSpace(ksefNumber) ? "KSeF przyjęto" : "KSeF OK", Color.Success),
             KsefSubmissionStatus.Submitting => ("KSeF: wysyłanie...", Color.Info),
             KsefSubmissionStatus.Pending => ("KSeF: oczekuje", Color.Info),
             KsefSubmissionStatus.Rejected => ("KSeF: odrzucono", Color.Error),
@@ -689,93 +516,6 @@
             "discountcovered" => "Kod rabatowy (100%)",
             _ => method
         };
-    }
-
-    private void SetFilter(Filter f) => _filter = f;
-
-    private List<PaymentRow> FilteredRows
-    {
-        get
-        {
-            IEnumerable<PaymentRow> q = _rows;
-            q = _filter switch
-            {
-                Filter.Pending   => q.Where(r => !r.IsFullyPaid && !r.IsOverdue && r.Status != RentalStatus.Cancelled),
-                Filter.Overdue   => q.Where(r => r.IsOverdue),
-                Filter.Paid      => q.Where(r => r.IsFullyPaid),
-                Filter.Cancelled => q.Where(r => r.Status == RentalStatus.Cancelled),
-                _                => q
-            };
-            if (!string.IsNullOrWhiteSpace(_search))
-            {
-                var s = _search.Trim();
-                q = q.Where(r => r.CustomerName.Contains(s, StringComparison.OrdinalIgnoreCase)
-                              || r.RentalId.ToString().Contains(s, StringComparison.OrdinalIgnoreCase));
-            }
-            return q.ToList();
-        }
-    }
-
-    private int AllCount => _rows.Count;
-    private int PendingCount => _rows.Count(r => !r.IsFullyPaid && !r.IsOverdue && r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Draft);
-    private int OverdueCount => _rows.Count(r => r.IsOverdue);
-    private int PaidCount => _rows.Count(r => r.IsFullyPaid);
-    private int CancelledCount => _rows.Count(r => r.Status == RentalStatus.Cancelled);
-
-    private decimal DueTodayAmount => _dueTodayAmount;
-    private int DueTodayCount => _dueTodayCount;
-    private decimal OverdueAmount => _overdueAmount;
-    private decimal PaidTodayAmount => _paidTodayAmount;
-    private int PaidTodayCount => _paidTodayCount;
-    private decimal MonthRevenueAmount => _monthRevenueAmount;
-
-    private void ComputeSummaryKpis(
-        IReadOnlyList<Rental> source,
-        DateTime nowUtc,
-        DateTime todayStartUtc,
-        DateTime tomorrowStartUtc,
-        DateTime monthStartUtc,
-        DateTime nextMonthStartUtc)
-    {
-        decimal dueToday = 0m, overdue = 0m, paidToday = 0m, monthRevenue = 0m;
-        int dueTodayCount = 0, paidTodayCount = 0;
-
-        foreach (var r in source)
-        {
-            if (r.Status is RentalStatus.Cancelled or RentalStatus.Draft)
-                continue;
-
-            var effectivePaid = RentalGuards.GetPaidAmount(r);
-            var outstanding = RentalGuards.GetOutstandingAmount(r);
-
-            if (outstanding > 0m)
-            {
-                if (r.StartDateUtc >= todayStartUtc && r.StartDateUtc < tomorrowStartUtc)
-                {
-                    dueToday += outstanding;
-                    dueTodayCount++;
-                }
-
-                if (r.Status != RentalStatus.Completed && r.StartDateUtc < nowUtc)
-                {
-                    overdue += outstanding;
-                }
-            }
-
-            paidToday += RentalGuards.GetCollectedInUtcWindow(
-                r.Status, effectivePaid, r.DepositAmount, r.DepositPaidAtUtc, r.PaidAtUtc, todayStartUtc, tomorrowStartUtc);
-            paidTodayCount += RentalGuards.GetReceiptCountInUtcWindow(
-                r.Status, effectivePaid, r.DepositAmount, r.DepositPaidAtUtc, r.PaidAtUtc, todayStartUtc, tomorrowStartUtc);
-            monthRevenue += RentalGuards.GetCollectedInUtcWindow(
-                r.Status, effectivePaid, r.DepositAmount, r.DepositPaidAtUtc, r.PaidAtUtc, monthStartUtc, nextMonthStartUtc);
-        }
-
-        _dueTodayAmount = dueToday;
-        _dueTodayCount = dueTodayCount;
-        _overdueAmount = overdue;
-        _paidTodayAmount = paidToday;
-        _paidTodayCount = paidTodayCount;
-        _monthRevenueAmount = monthRevenue;
     }
 
     private async Task MarkPaid(PaymentRow row)

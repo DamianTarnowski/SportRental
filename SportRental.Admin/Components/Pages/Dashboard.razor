@@ -69,7 +69,7 @@
                 <span class="rs-kpi-label">Wolne produkty</span>
                 <strong class="rs-kpi-value">@metrics.AvailableProducts</strong>
             </a>
-            <a href="/admin/payments" class="rs-kpi-card" title="Wartość umów z odbiorem dzisiaj, również nieopłaconych">
+            <a href="/admin/payments?view=plan" class="rs-kpi-card" title="Wartość umów z odbiorem dzisiaj, również nieopłaconych">
                 <span class="rs-kpi-icon sales"><MudIcon Icon="@Icons.Material.Filled.TrendingUp" /></span>
                 <span class="rs-kpi-label">Przychód dziś · plan</span>
                 <strong class="rs-kpi-value">@metrics.TodayRevenue.Pln()</strong>
@@ -176,26 +176,26 @@
                     <h2>Rozliczenia</h2>
                     <a href="/admin/payments">Płatności <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
                 </div>
-                <div class="rs-kpi-card">
+                <a href="/admin/payments?view=due-today" class="rs-kpi-card">
                     <span class="rs-kpi-icon rs-kpi-icon-pay-pending"><MudIcon Icon="@Icons.Material.Filled.HourglassEmpty" Size="Size.Small" /></span>
                     <span class="rs-kpi-label">Do zapłaty dziś</span>
                     <strong class="rs-kpi-value">@metrics.DueTodayAmount.Pln()</strong>
-                </div>
-                <div class="rs-kpi-card">
+                </a>
+                <a href="/admin/payments?view=overdue" class="rs-kpi-card">
                     <span class="rs-kpi-icon rs-kpi-icon-pay-overdue"><MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" /></span>
                     <span class="rs-kpi-label">Zaległe</span>
                     <strong class="rs-kpi-value">@metrics.OverdueAmount.Pln()</strong>
-                </div>
-                <div class="rs-kpi-card">
+                </a>
+                <a href="/admin/payments?view=paid-today" class="rs-kpi-card">
                     <span class="rs-kpi-icon rs-kpi-icon-pay-ok"><MudIcon Icon="@Icons.Material.Filled.Paid" Size="Size.Small" /></span>
                     <span class="rs-kpi-label">Opłacone dziś</span>
                     <strong class="rs-kpi-value">@metrics.PaidTodayAmount.Pln()</strong>
-                </div>
-                <div class="rs-kpi-card">
+                </a>
+                <a href="/admin/payments?view=month" class="rs-kpi-card">
                     <span class="rs-kpi-icon rs-kpi-icon-pay-month"><MudIcon Icon="@Icons.Material.Filled.CalendarMonth" Size="Size.Small" /></span>
                     <span class="rs-kpi-label">Przychód miesiąca</span>
                     <strong class="rs-kpi-value">@metrics.MonthRevenue.Pln()</strong>
-                </div>
+                </a>
             </section>
         </div>
 
