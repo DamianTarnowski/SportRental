@@ -73,8 +73,8 @@ dotnet run --project SportRental.Admin --urls http://localhost:5001  # unified B
 dotnet test SportRental.Client.Tests                                 # Client bUnit & contract tests
 dotnet test SportRental.Admin.Tests --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"  # Admin/API/Postgres
 ```
-- The 2 in-sln xUnit projects total **1153 required tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
-  and the Kombajn quality gate enforces **1276 required cases** (`215` Client + `938` Admin/Postgres + `123`
+- The 2 in-sln xUnit projects total **1155 required tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
+  and the Kombajn quality gate enforces **1278 required cases** (`217` Client + `938` Admin/Postgres + `123`
   Playwright E2E + `@axe-core/playwright` WCAG AA in `tests/e2e`, defined in `kombajn.toml`).
 - **Environment for tests/dev (never hardcode these):**
   - `SR_TEST_DB` — test PostgreSQL cluster connection for a disposable database (requires CREATEDB).

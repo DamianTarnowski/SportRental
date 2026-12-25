@@ -531,6 +531,7 @@ else
 
     protected override void OnInitialized()
     {
+        _stock = new(Clock);
         if (RendererInfo.IsInteractive)
             CartService.CartChanged += CartChanged;
     }
@@ -545,11 +546,11 @@ else
         notFound = false;
         _loadError = null;
         _retryPeriod = false;
-        StopWatching();
+        _stock.Stop();
         _cartTemplate = null;
         _reservation = null;
         _cartChangedWhileBusy = false;
-        _stockClockOffset = TimeSpan.Zero;
+        _stock.Observe(null);
         product = null;
         _tenantLocation = null;
         _tenantReviewSummary = null;
@@ -779,7 +780,7 @@ else
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
-        StopWatching();
+        _stock.Stop();
         CartService.CartChanged -= CartChanged;
         _loadVersion++;
         CancelPreview();

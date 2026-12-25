@@ -19,13 +19,15 @@ internal sealed class CatalogAvailability
     private readonly DateOnly _firstDay;
     private ILookup<(Guid Tenant, Guid Product), PriceRule>? _rules;
 
-    private CatalogAvailability(RentalPeriod period, InventoryAvailability stock)
+    private CatalogAvailability(RentalPeriod period, InventoryAvailability stock, DateTime asOfUtc)
     {
         _period = period;
         _stock = stock;
+        AsOfUtc = asOfUtc;
         _firstDay = DateOnly.FromDateTime(period.PickupLocal);
     }
 
+    public DateTime AsOfUtc { get; }
     public Guid[] ClosedTenants => [.. _closed.Keys];
     public Guid[] FullyBookedProducts => [.. _stock.FullyBooked];
     public bool NoUnitsLeft(Guid tenant, Guid product) =>
@@ -56,12 +58,12 @@ internal sealed class CatalogAvailability
         DateTime asOfUtc, CancellationToken ct)
     {
         if (tenants.Length == 0)
-            return new CatalogAvailability(period, new InventoryAvailability());
+            return new CatalogAvailability(period, new InventoryAvailability(), asOfUtc);
 
         var calendar = await ShopCalendar.LoadAsync(db, tenants, period.StartUtc, period.EndUtc, ct);
         var stock = await InventoryAvailability.ReadAsync(
             db, products, period.StartUtc, period.EndUtc, asOfUtc, ct);
-        var result = new CatalogAvailability(period, stock);
+        var result = new CatalogAvailability(period, stock, asOfUtc);
         foreach (var tenant in tenants)
         {
             if (calendar.ClosedReason(tenant, period.StartUtc, period.EndUtc) is { } reason)

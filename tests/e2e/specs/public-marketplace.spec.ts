@@ -397,6 +397,7 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       const remaining = await custPage.request.get(`/api/products${currentResults.search}`);
       expect(remaining.ok()).toBeTruthy();
       const afterHold = await remaining.json();
+      expect(Number.isFinite(Date.parse(afterHold.stockCheckedAtUtc))).toBe(true);
       expect(afterHold.items.find((p: { sku: string }) => p.sku === productSku)?.availableQuantity).toBe(3);
 
       await test.step('Dwie karty przeglądarki zachowują oba produkty i równoczesne zmiany liczby sztuk', async () => {
@@ -439,6 +440,19 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
         expect(await queryOracleScalar(
           `SELECT count(*) FROM "ReservationHolds" h JOIN "Products" p ON p."Id" = h."ProductId"
            WHERE p."Sku" = '${secondSku}'`)).toBe('0');
+        // The list should match the new stock without a navigation, then recover
+        // when the second line is removed from the other tab.
+        await peer.goto(currentResults.href, { waitUntil: 'domcontentloaded' });
+        await waitForCustomerPageReady(peer);
+        const helmet = peer.locator('.product-card').filter({ hasText: secondName });
+        await expect(helmet).toContainText('Wolne sztuki: 4');
+        await helmet.locator('.product-add-btn').click();
+        await expect(helmet).toContainText('Wolne sztuki: 3');
+        await expect(helmet.locator('.catalog-cart-link')).toContainText('W koszyku · 1 szt.');
+        await custPage.locator('.cart-item').filter({ hasText: secondName }).getByRole('button', { name: 'Usuń' }).click();
+        await expect(helmet).toContainText('Wolne sztuki: 4');
+        await expect(helmet.locator('.catalog-cart-link')).toHaveCount(0);
+        await expect(custPage.locator('.cart-item')).toHaveCount(1);
         await peer.close();
       });
 

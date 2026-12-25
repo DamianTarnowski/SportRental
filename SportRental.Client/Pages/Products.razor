@@ -7,6 +7,7 @@
 @using SportRental.Client.Services
 @inject IApiService ApiService
 @inject ICartService CartService
+@inject TimeProvider Clock
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -171,10 +172,7 @@
             </div>
         }
 
-        @if (_cartNotice is not null)
-        {
-            <div class="catalog-cart-notice" role="alert">@_cartNotice <a href="cart">Przejdź do koszyka</a></div>
-        }
+        @CartMessage
 
         <!-- Mobile Products Grid -->
         @if (isLoading)
@@ -227,7 +225,12 @@
                             {
                                 <EquipmentPlaceholder Product="@product" Class="product-mobile-card-placeholder" />
                             }
-                            @if (product.IsAvailable && product.AvailableQuantity > 0)
+                            @if (LastUnitInCart(product))
+                            {
+                                <span class="product-mobile-card-badge available" aria-hidden="true"></span>
+                                <span class="sr-only">W koszyku</span>
+                            }
+                            else if (product.IsAvailable && product.AvailableQuantity > 0)
                             {
                                 <span class="product-mobile-card-badge available" aria-hidden="true"></span>
                                 <span class="sr-only">Dostępny</span>
@@ -256,8 +259,9 @@
                             </div>
                             @if (_filters.Period is not null)
                             {
-                                <span class="catalog-stock-note">@(product.AvailabilityMessage ?? $"Wolne sztuki: {product.AvailableQuantity}")</span>
+                                <span class="catalog-stock-note">@StockNote(product)</span>
                             }
+                            @CartLink(product)
                         </div>
                         <div class="product-mobile-card-actions">
                             <button class="product-mobile-details-btn"
@@ -522,10 +526,7 @@ else
         }
     </div>
 
-    @if (_cartNotice is not null)
-    {
-        <div class="catalog-cart-notice" role="alert">@_cartNotice <a href="cart">Przejdź do koszyka</a></div>
-    }
+    @CartMessage
 
     <!-- =============================================
          PRODUCTS GRID
@@ -594,7 +595,11 @@ else
 
                         <!-- Badges -->
                         <div class="product-card-badges">
-                            @if (product.IsAvailable && product.AvailableQuantity > 0)
+                            @if (LastUnitInCart(product))
+                            {
+                                <span class="product-badge product-badge-available">W koszyku</span>
+                            }
+                            else if (product.IsAvailable && product.AvailableQuantity > 0)
                             {
                                 <span class="product-badge product-badge-available">@(_filters.Period is null ? "W ofercie" : "Dostępny")</span>
                             }
@@ -655,9 +660,10 @@ else
                             }
                             else
                             {
-                                <span class="catalog-stock-note">@(product.AvailabilityMessage ?? $"Wolne sztuki: {product.AvailableQuantity}")</span>
+                                <span class="catalog-stock-note">@StockNote(product)</span>
                             }
                         </div>
+                        @CartLink(product)
                     </div>
 
                     <!-- Footer with button -->
@@ -692,3 +698,36 @@ else
     }
 </MudContainer>
 } @* End of Desktop UI *@
+
+@code {
+    private RenderFragment CartMessage => @<text>
+        @if (_cartNotice is not null)
+        {
+            <div class="catalog-cart-notice" role="alert">@_cartNotice <a href="cart">Przejdź do koszyka</a></div>
+        }
+        else if (MovedToCart is { } added)
+        {
+            <div class="catalog-cart-confirmed" role="status">
+                <strong>@added.Name</strong> · @added.Quantity szt. w koszyku.
+                <a href="cart">Przejdź do koszyka</a>
+            </div>
+        }
+    </text>;
+
+    private RenderFragment CartLink(ProductDto product) => @<text>
+        @if (CartLine(product) is { } selected)
+        {
+            <a class="catalog-cart-link" href="cart">
+                W koszyku · @selected.Quantity szt.
+                @if (selected.Until is null)
+                {
+                    <span>bez rezerwacji</span>
+                }
+                else if (_filters.Period is null)
+                {
+                    <span>@selected.Pickup.ToString("dd.MM, HH:mm") – @selected.Return.ToString("dd.MM, HH:mm")</span>
+                }
+            </a>
+        }
+    </text>;
+}
