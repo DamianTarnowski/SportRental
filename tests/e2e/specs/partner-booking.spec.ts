@@ -237,4 +237,30 @@ test.describe('Panel wypożyczalni', () => {
     await expect(page.getByTestId('products-free-filter')).toBeHidden();
     await expect(page).toHaveURL(/\/admin\/products$/);
   });
+
+  test('plan przychodu otwiera składające się na niego kwoty i pozwala wyszukać numer wynajmu', async ({ page }) => {
+    await signInAsDemo(page);
+    const plan = page.getByRole('link', { name: /Przychód dziś/ });
+    const cents = (text: string) => Number(text.replace(/\D/g, ''));
+    const expected = cents(await plan.locator('.rs-kpi-value').innerText());
+    expect(expected).toBeGreaterThan(0);
+    await plan.click();
+    await waitForBlazorReady(page);
+    await expect(page.getByTestId('payment-window')).toContainText('Wartość umów z odbiorem dzisiaj');
+
+    const amounts = page.getByTestId('payment-contribution');
+    await expect(amounts).toHaveCount(2);
+    expect((await amounts.allTextContents()).map(cents).reduce((a, b) => a + b, 0)).toEqual(expected);
+    const links = page.locator('a.rs-pay-link');
+    const number = (await links.first().innerText()).trim();
+    expect(number).toMatch(/^#[A-F0-9]{8}$/);
+    const search = page.getByLabel(/Szukaj płatności po kliencie/);
+    await act(page, () => search.fill(number));
+    await expect(links).toHaveCount(1);
+    await expect(links).toHaveText(number);
+    await page.getByRole('link', { name: 'Pokaż wszystkie płatności' }).click();
+    await expect(page.getByTestId('payment-window')).toBeHidden();
+    await expect(links).toHaveCount(20);
+    await expect(search).toHaveValue('');
+  });
 });
