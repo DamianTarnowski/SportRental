@@ -92,6 +92,7 @@ chromium › platform-features-etap24.spec.ts › Platform features Etap 24 — 
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › seo-endpoints: /robots.txt oraz /sitemap.xml zwracają poprawne metadane bez wycieku demo
 chromium › catalog-dates.spec.ts › Katalog i terminy › wyszukiwanie ze strony głównej zachowuje polskie znaki i wybrany termin
 chromium › catalog-dates.spec.ts › Katalog i terminy › koszyk i konto pozostają w zasięgu od małego telefonu po szeroki pulpit
+chromium › catalog-dates.spec.ts › Katalog i terminy › sortowanie według kosztu terminu mieści się na 320 px i zachowuje szukaną frazę
 chromium › catalog-dates.spec.ts › Katalog i terminy › błędny termin na telefonie o szerokości 320 px można poprawić bez utraty filtrów
 chromium › catalog-dates.spec.ts › Katalog i terminy › katalog ładuje mapę dopiero po jej otwarciu, bez edytora zdjęć i skanera
 chromium › customer-profile.spec.ts › Dane klienta › zmiana profilu w jednej karcie zachowuje poprawki w drugiej i wymaga odświeżenia starszych danych
