@@ -589,6 +589,12 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         await context.SaveChangesAsync();
         Assert.Equal(5m, (await FirstAsync("period-asc", dates)).PeriodPrice);
         Assert.Equal(10m, (await FirstAsync("period-desc", dates)).PeriodPrice);
+
+        var unavailable = await SeedQuoteProductAsync(TestTenantId, 5m, availableQuantity: 0);
+        var mixed = await client.GetFromJsonAsync<ProductsPagedResponse>(
+            $"/api/products?pageSize=3&sort=period-asc{otherDay}");
+        Assert.Equal(new[] { cheap, seasonal, unavailable }, mixed!.Items.Select(row => row.Id));
+        Assert.Null(mixed.Items[^1].PeriodPrice);
     }
 
     [Fact]

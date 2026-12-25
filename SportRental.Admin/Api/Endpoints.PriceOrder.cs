@@ -27,11 +27,14 @@ public static partial class Endpoints
 
         var rates = preview.ActiveRates(db);
         var prices = await SeasonalAmountsAsync(preview, available, rates, ct);
-        if (prices.Count == 0 && count == take)
+        if (prices.Count == 0)
         {
             // With a common duration and no seasonal changes, daily order is exact.
             var basic = descending ? available.OrderByDescending(p => p.DailyPrice) : available.OrderBy(p => p.DailyPrice);
-            return await basic.ThenBy(p => p.Id).Skip(skip).Take(take).ToListAsync(ct);
+            var plainPage = await basic.ThenBy(p => p.Id).Skip(skip).Take(count).ToListAsync(ct);
+            if (count < take)
+                plainPage.AddRange(await tail.Take(take - count).ToListAsync(ct));
+            return plainPage;
         }
 
         // At most S seasonal products can precede an ordinary one. Ordinary
@@ -66,7 +69,16 @@ public static partial class Endpoints
         CatalogAvailability preview, IQueryable<Listing> available, IQueryable<PriceRule> rates, CancellationToken ct)
     {
         var changes = available.Join(rates, p => new { p.TenantId, ProductId = p.Id },
-                r => new { r.TenantId, r.ProductId }, (p, rule) => new { p.DailyPrice, Rule = rule })
+                r => new { r.TenantId, r.ProductId }, (p, rule) => new
+                {
+                    p.DailyPrice,
+                    Rule = new PriceRule
+                    {
+                        Id = rule.Id, ProductId = rule.ProductId, FromDate = rule.FromDate, ToDate = rule.ToDate,
+                        Type = rule.Type, Value = rule.Value, Priority = rule.Priority, IsActive = rule.IsActive,
+                        CreatedAtUtc = rule.CreatedAtUtc
+                    }
+                })
             .OrderBy(row => row.Rule.ProductId);
 
         // Only one product's rules are retained at a time, even in a shop-wide sale.
