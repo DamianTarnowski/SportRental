@@ -1,6 +1,5 @@
 @page "/admin/schedule"
 @implements IDisposable
-@inject Kombajn.Blazor.KombajnBusy Busy
 @inject ILogger<Schedule> Logger
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
@@ -614,13 +613,19 @@ else
     private bool _isMobile;
     private bool _disposed;
     private IDisposable? _initialViewport;
+    private bool _viewportReady;
     private CancellationTokenSource? _request;
     private string? _error;
     
     private void OnBreakpointChanged(Breakpoint breakpoint)
     {
         _isMobile = breakpoint < Breakpoint.Md;
-        StateHasChanged();
+        _viewportReady = true;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!_viewportReady) return;
         _initialViewport?.Dispose();
         _initialViewport = null;
     }
@@ -780,7 +785,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         if (RendererInfo.IsInteractive)
-            _initialViewport = Busy.Begin("schedule-viewport");
+            _initialViewport = Services.GetService<Kombajn.Blazor.KombajnBusy>()?.Begin("schedule-viewport");
 #pragma warning disable BL0013
         var authState = AuthStateTask is not null
             ? await AuthStateTask

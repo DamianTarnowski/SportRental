@@ -278,6 +278,7 @@
     private bool _drawerOpen;
     private Breakpoint _breakpoint = Breakpoint.Md;
     private IDisposable? _initialViewport;
+    private bool _viewportReady;
 
     protected override void OnInitialized()
     {
@@ -286,6 +287,13 @@
     }
 
     public void Dispose() => _initialViewport?.Dispose();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!_viewportReady) return;
+        _initialViewport?.Dispose();
+        _initialViewport = null;
+    }
 
     private static bool IsDemoUser(AuthenticationState ctx)
     {
@@ -306,9 +314,7 @@
         if (_breakpoint >= Breakpoint.Md || breakpoint >= Breakpoint.Md)
             _drawerOpen = false;
         _breakpoint = breakpoint;
-        StateHasChanged();
-        _initialViewport?.Dispose();
-        _initialViewport = null;
+        _viewportReady = true;
     }
 
     private async Task<IEnumerable<SportRental.Admin.Services.Search.SearchHit>> DoSearchAsync(string? query, CancellationToken ct)
