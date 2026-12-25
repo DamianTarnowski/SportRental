@@ -134,14 +134,24 @@
                 Eksport CSV faktur
             </MudButton>
         </MudStack>
-        <MudTextField T="string" Value="@_search" ValueChanged="ChangeSearchAsync"
-                      Placeholder="Klient, wynajem, faktura lub numer KSeF"
-                      aria-label="Szukaj płatności po kliencie lub numerze wynajmu, faktury i KSeF"
-                      Immediate="true"
-                      Clearable="true"
-                      Variant="Variant.Outlined" Margin="Margin.Dense"
-                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
-                      FullWidth="true" Class="mb-3" Style="max-width: 100%;" />
+        @if (_focusedId is Guid focused)
+        {
+            <div class="rs-pay-focus" data-testid="payment-focus">
+                <span>Rozliczenie wynajmu <strong>#@focused.ToString()[..8].ToUpperInvariant()</strong></span>
+                <MudButton Href="/admin/payments" Color="Color.Primary" Size="Size.Small">Pokaż wszystkie płatności</MudButton>
+            </div>
+        }
+        else
+        {
+            <MudTextField T="string" Value="@_search" ValueChanged="ChangeSearchAsync"
+                          Placeholder="Klient, wynajem, faktura lub numer KSeF"
+                          aria-label="Szukaj płatności po kliencie lub numerze wynajmu, faktury i KSeF"
+                          Immediate="true"
+                          Clearable="true"
+                          Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                          FullWidth="true" Class="mb-3" Style="max-width: 100%;" />
+        }
 
         @if (_load.IsBusy)
         {
@@ -179,178 +189,186 @@
                 </HeaderContent>
                 <RowTemplate Context="row">
                     <MudTd DataLabel="Wynajem">
-                        <a href="@($"/admin/rentals?focus={row.RentalId}")" class="rs-pay-link">#@row.RentalId.ToString()[..8].ToUpperInvariant()</a>
-                        @if (!string.IsNullOrWhiteSpace(row.InvoiceNumber))
-                        {
-                            <MudText Typo="Typo.caption">@row.InvoiceNumber</MudText>
-                        }
+                        <div class="rs-pay-number">
+                            <a href="@($"/admin/rentals?focus={row.RentalId}")" class="rs-pay-link">#@row.RentalId.ToString()[..8].ToUpperInvariant()</a>
+                            @if (!string.IsNullOrWhiteSpace(row.InvoiceNumber))
+                            {
+                                <MudText Typo="Typo.caption">@row.InvoiceNumber</MudText>
+                            }
+                        </div>
                     </MudTd>
                     <MudTd DataLabel="Klient">@row.CustomerName</MudTd>
                     <MudTd DataLabel="Rozliczenie" Style="font-weight: 600;">
-                        @if (row.Contribution is decimal amount)
-                        {
-                            <div class="rs-pay-contribution" data-testid="payment-contribution">@amount.Pln()</div>
-                        }
-                        @row.PaidAmount.Pln() / @row.TotalAmount.Pln()
-                        @if (row.Refund.VoucherAmount > 0m)
-                        {
-                            <MudText Typo="Typo.caption">W tym voucher @row.Refund.VoucherAmount.Pln()</MudText>
-                        }
-                        @if (row.OutstandingAmount > 0m && row.Status != RentalStatus.Cancelled)
-                        {
-                            <MudText Typo="Typo.caption" Color="Color.Warning">
-                                Pozostało @row.OutstandingAmount.Pln()
-                            </MudText>
-                            @if (row.OutstandingAmount > row.FeeDue && row.FeeDue > 0m)
+                        <div class="rs-pay-breakdown">
+                            @if (row.Contribution is decimal amount)
                             {
-                                <MudText Typo="Typo.caption">W tym za wynajem @row.FeeDue.Pln()</MudText>
+                                <div class="rs-pay-contribution" data-testid="payment-contribution">@amount.Pln()</div>
                             }
-                        }
-                        @if (row.HasDeposit && row.DepositAmount > 0m)
-                        {
-                            <MudText Typo="Typo.caption" Color="Color.Info">
-                                Depozyt pobrany: @row.DepositAmount.Pln()
-                            </MudText>
-                        }
-                        @if (row.Damage is { } damage)
-                        {
-                            <MudText Typo="Typo.caption" data-testid="damage-amount">
-                                Szkoda @damage.Charge.Pln() · z kaucji @damage.CoveredByDeposit.Pln()
-                            </MudText>
-                            @if (damage.Receipt is { } receipt)
+                            <span class="rs-pay-price">@row.PaidAmount.Pln() / @row.TotalAmount.Pln()</span>
+                            @if (row.Refund.VoucherAmount > 0m)
                             {
-                                <MudText Typo="Typo.caption" data-testid="damage-receipt">
-                                    Dopłacono @receipt.Amount.Pln() · @FormatMethod(receipt.Method) · @PolishTimeZone.FromUtc(receipt.PaidAtUtc).ToString("dd.MM.yyyy HH:mm")
+                                <MudText Typo="Typo.caption">W tym voucher @row.Refund.VoucherAmount.Pln()</MudText>
+                            }
+                            @if (row.OutstandingAmount > 0m && row.Status != RentalStatus.Cancelled)
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Warning">
+                                    Pozostało @row.OutstandingAmount.Pln()
+                                </MudText>
+                                @if (row.OutstandingAmount > row.FeeDue && row.FeeDue > 0m)
+                                {
+                                    <MudText Typo="Typo.caption">W tym za wynajem @row.FeeDue.Pln()</MudText>
+                                }
+                            }
+                            @if (row.HasDeposit && row.DepositAmount > 0m)
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Info">
+                                    Depozyt pobrany: @row.DepositAmount.Pln()
                                 </MudText>
                             }
-                        }
+                            @if (row.Damage is { } damage)
+                            {
+                                <MudText Typo="Typo.caption" data-testid="damage-amount">
+                                    Szkoda @damage.Charge.Pln() · z kaucji @damage.CoveredByDeposit.Pln()
+                                </MudText>
+                                @if (damage.Receipt is { } receipt)
+                                {
+                                    <MudText Typo="Typo.caption" data-testid="damage-receipt">
+                                        Dopłacono @receipt.Amount.Pln() · @FormatMethod(receipt.Method) · @PolishTimeZone.FromUtc(receipt.PaidAtUtc).ToString("dd.MM.yyyy HH:mm")
+                                    </MudText>
+                                }
+                            }
+                        </div>
                     </MudTd>
                     <MudTd DataLabel="Termin">@row.DueDate.ToString("dd.MM.yyyy")</MudTd>
                     <MudTd DataLabel="Status">
-                        <MudChip T="string" Size="Size.Small" Color="@row.StatusColor" Variant="Variant.Filled">
-                            @row.StatusText
-                        </MudChip>
-                        @if (row.PendingNote is { } notice)
-                        {
-                            <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere;" data-testid="pending-refund">@notice</MudText>
-                        }
-                        @if (row.InvoiceId.HasValue && row.KsefStatus != KsefSubmissionStatus.NotSent)
-                        {
-                            var (ksefLabel, ksefColor) = FormatKsefChip(row.KsefStatus, row.KsefNumber);
-                            <MudTooltip Text="@(row.KsefLastError ?? row.KsefNumber ?? ksefLabel)">
-                                <MudChip T="string" Size="Size.Small" Color="@ksefColor" Variant="Variant.Outlined" Class="ml-1" data-testid="payments-ksef-status">
-                                    @ksefLabel
-                                </MudChip>
-                            </MudTooltip>
-                        }
+                        <div class="rs-pay-state">
+                            <MudChip T="string" Size="Size.Small" Color="@row.StatusColor" Variant="Variant.Filled">
+                                @row.StatusText
+                            </MudChip>
+                            @if (row.PendingNote is { } notice)
+                            {
+                                <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere;" data-testid="pending-refund">@notice</MudText>
+                            }
+                            @if (row.InvoiceId.HasValue && row.KsefStatus != KsefSubmissionStatus.NotSent)
+                            {
+                                var (ksefLabel, ksefColor) = FormatKsefChip(row.KsefStatus, row.KsefNumber);
+                                <MudTooltip Text="@(row.KsefLastError ?? row.KsefNumber ?? ksefLabel)">
+                                    <MudChip T="string" Size="Size.Small" Color="@ksefColor" Variant="Variant.Outlined" Class="ml-1" data-testid="payments-ksef-status">
+                                        @ksefLabel
+                                    </MudChip>
+                                </MudTooltip>
+                            }
+                        </div>
                     </MudTd>
                     <MudTd DataLabel="Metoda">@FormatMethod(row.Method)</MudTd>
                     <MudTd DataLabel="Akcje" Style="text-align: right;">
-                        @if (!row.IsFullyPaid && row.Status != RentalStatus.Cancelled && row.PendingAttempt is null)
-                        {
-                            <MudTooltip Text="Oznacz jako opłacone">
-                                <MudIconButton Icon="@Icons.Material.Filled.Paid" Color="Color.Success"
-                                               title="Oznacz jako opłacone" aria-label="Oznacz jako opłacone"
-                                               OnClick="() => MarkPaid(row)" Size="Size.Small" />
-                            </MudTooltip>
-                            <MudTooltip Text="Wyślij przypomnienie SMS">
-                                <MudIconButton Icon="@Icons.Material.Filled.Sms" Color="Color.Warning"
-                                               title="Wyślij przypomnienie SMS" aria-label="Wyślij przypomnienie SMS"
-                                               OnClick="() => SendPaymentReminder(row)" Size="Size.Small" />
-                            </MudTooltip>
-                        }
-                        @if (row.PendingAttempt is null && row.Status == RentalStatus.Completed && row.Damage is { } balance)
-                        {
-                            @if (balance.Receipt is { } recorded)
+                        <div class="rs-pay-actions">
+                            @if (!row.IsFullyPaid && row.Status != RentalStatus.Cancelled && row.PendingAttempt is null)
                             {
-                                <MudButton Color="Color.Primary" Size="Size.Small" OnClick="() => ReverseDamagePayment(balance, recorded)"
-                                           data-testid="reverse-damage">Cofnij dopłatę</MudButton>
-                            }
-                            else if (balance.Due > 0m)
-                            {
-                                <MudButton Color="Color.Primary" Size="Size.Small" OnClick="() => CollectDamagePayment(balance)"
-                                           data-testid="collect-damage">Rozlicz szkodę</MudButton>
-                            }
-                        }
-                        @if (row.PendingAttempt is Guid attempt)
-                        {
-                            <MudButton Color="Color.Primary" Size="Size.Small" OnClick="() => ResumeRefund(row, attempt)"
-                                       data-testid="resume-refund">Dokończ zwrot</MudButton>
-                        }
-                        else if (row.Refund.CanRefund)
-                        {
-                            @if (row.Refund.PaidWithMoney > 0m)
-                            {
-                                <MudTooltip Text="Zwrot opłaty za wynajem">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Undo" Color="Color.Error"
-                                                   title="Zwrot opłaty za wynajem" aria-label="Zwrot opłaty za wynajem"
-                                                   OnClick="() => RefundPayment(row, row.Refund.Target)" Size="Size.Small" />
+                                <MudTooltip Text="Oznacz jako opłacone">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Paid" Color="Color.Success"
+                                                   title="Oznacz jako opłacone" aria-label="Oznacz jako opłacone"
+                                                   OnClick="() => MarkPaid(row)" Size="Size.Small" />
+                                </MudTooltip>
+                                <MudTooltip Text="Wyślij przypomnienie SMS">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Sms" Color="Color.Warning"
+                                                   title="Wyślij przypomnienie SMS" aria-label="Wyślij przypomnienie SMS"
+                                                   OnClick="() => SendPaymentReminder(row)" Size="Size.Small" />
                                 </MudTooltip>
                             }
-                            @if (row.Refund.Deposit > 0m)
+                            @if (row.PendingAttempt is null && row.Status == RentalStatus.Completed && row.Damage is { } balance)
                             {
-                                <MudTooltip Text="Zwrot kaucji">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Savings" Color="Color.Warning"
-                                                   title="Zwrot kaucji" aria-label="Zwrot kaucji"
-                                                   OnClick="() => RefundPayment(row, row.Refund.DepositTarget)" Size="Size.Small" />
-                                </MudTooltip>
+                                @if (balance.Receipt is { } recorded)
+                                {
+                                    <MudButton Color="Color.Primary" Size="Size.Small" OnClick="() => ReverseDamagePayment(balance, recorded)"
+                                               data-testid="reverse-damage">Cofnij dopłatę</MudButton>
+                                }
+                                else if (balance.Due > 0m)
+                                {
+                                    <MudButton Color="Color.Primary" Size="Size.Small" OnClick="() => CollectDamagePayment(balance)"
+                                               data-testid="collect-damage">Rozlicz szkodę</MudButton>
+                                }
                             }
-                        }
-                        @if (row.InvoiceId.HasValue)
-                        {
-                            <MudTooltip Text="@($"Pobierz PDF ({row.InvoiceNumber})")">
-                                <MudIconButton Icon="@Icons.Material.Filled.PictureAsPdf" Color="Color.Primary"
-                                               Href="@($"/api/invoices/{row.InvoiceId.Value}/pdf")" Target="_blank"
-                                               title="Pobierz fakturę PDF" aria-label="Pobierz fakturę PDF"
-                                               Size="Size.Small" />
-                            </MudTooltip>
-                            <MudTooltip Text="@($"Eksport KSeF FA(3) XML ({row.InvoiceNumber})")">
-                                <MudIconButton Icon="@Icons.Material.Filled.Code" Color="Color.Secondary"
-                                               Href="@($"/api/invoices/{row.InvoiceId.Value}/ksef-xml")" Target="_blank"
-                                               title="Eksportuj KSeF FA(3) XML" aria-label="Eksportuj KSeF FA(3) XML"
-                                               data-testid="payments-download-ksef-xml"
-                                               Size="Size.Small" />
-                            </MudTooltip>
-                            @if (row.KsefStatus is KsefSubmissionStatus.NotSent or KsefSubmissionStatus.Rejected or KsefSubmissionStatus.Error)
+                            @if (row.PendingAttempt is Guid attempt)
                             {
-                                <MudTooltip Text="@($"Wyślij fakturę {row.InvoiceNumber} do API KSeF 2.0")">
-                                    <MudIconButton Icon="@Icons.Material.Filled.CloudUpload" Color="Color.Info"
-                                                   title="Wyślij do KSeF 2.0" aria-label="Wyślij do KSeF 2.0"
-                                                   data-testid="payments-ksef-send"
-                                                   Disabled="@(_ksefBusyInvoiceId == row.InvoiceId.Value)"
-                                                   OnClick="() => SendInvoiceToKsef(row)" Size="Size.Small" />
-                                </MudTooltip>
+                                <MudButton Color="Color.Primary" Size="Size.Small" OnClick="() => ResumeRefund(row, attempt)"
+                                           data-testid="resume-refund">Dokończ zwrot</MudButton>
                             }
-                            else if (row.KsefStatus == KsefSubmissionStatus.Pending)
+                            else if (row.Refund.CanRefund)
                             {
-                                <MudTooltip Text="Odśwież status w KSeF 2.0 i pobierz UPO">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Sync" Color="Color.Warning"
-                                                   title="Odśwież status KSeF 2.0" aria-label="Odśwież status KSeF 2.0"
-                                                   data-testid="payments-ksef-refresh"
-                                                   Disabled="@(_ksefBusyInvoiceId == row.InvoiceId.Value)"
-                                                   OnClick="() => RefreshInvoiceKsef(row)" Size="Size.Small" />
-                                </MudTooltip>
+                                @if (row.Refund.PaidWithMoney > 0m)
+                                {
+                                    <MudTooltip Text="Zwrot opłaty za wynajem">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Undo" Color="Color.Error"
+                                                       title="Zwrot opłaty za wynajem" aria-label="Zwrot opłaty za wynajem"
+                                                       OnClick="() => RefundPayment(row, row.Refund.Target)" Size="Size.Small" />
+                                    </MudTooltip>
+                                }
+                                @if (row.Refund.Deposit > 0m)
+                                {
+                                    <MudTooltip Text="Zwrot kaucji">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Savings" Color="Color.Warning"
+                                                       title="Zwrot kaucji" aria-label="Zwrot kaucji"
+                                                       OnClick="() => RefundPayment(row, row.Refund.DepositTarget)" Size="Size.Small" />
+                                    </MudTooltip>
+                                }
                             }
-                            @if (row.HasKsefUpo)
+                            @if (row.InvoiceId.HasValue)
                             {
-                                <MudTooltip Text="@($"Pobierz oficjalne UPO XML ({row.KsefNumber ?? row.InvoiceNumber})")">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Verified" Color="Color.Success"
-                                                   Href="@($"/api/invoices/{row.InvoiceId.Value}/ksef-upo")" Target="_blank"
-                                                   title="Pobierz UPO XML z KSeF" aria-label="Pobierz UPO XML z KSeF"
-                                                   data-testid="payments-ksef-upo"
+                                <MudTooltip Text="@($"Pobierz PDF ({row.InvoiceNumber})")">
+                                    <MudIconButton Icon="@Icons.Material.Filled.PictureAsPdf" Color="Color.Primary"
+                                                   Href="@($"/api/invoices/{row.InvoiceId.Value}/pdf")" Target="_blank"
+                                                   title="Pobierz fakturę PDF" aria-label="Pobierz fakturę PDF"
                                                    Size="Size.Small" />
                                 </MudTooltip>
+                                <MudTooltip Text="@($"Eksport KSeF FA(3) XML ({row.InvoiceNumber})")">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Code" Color="Color.Secondary"
+                                                   Href="@($"/api/invoices/{row.InvoiceId.Value}/ksef-xml")" Target="_blank"
+                                                   title="Eksportuj KSeF FA(3) XML" aria-label="Eksportuj KSeF FA(3) XML"
+                                                   data-testid="payments-download-ksef-xml"
+                                                   Size="Size.Small" />
+                                </MudTooltip>
+                                @if (row.KsefStatus is KsefSubmissionStatus.NotSent or KsefSubmissionStatus.Rejected or KsefSubmissionStatus.Error)
+                                {
+                                    <MudTooltip Text="@($"Wyślij fakturę {row.InvoiceNumber} do API KSeF 2.0")">
+                                        <MudIconButton Icon="@Icons.Material.Filled.CloudUpload" Color="Color.Info"
+                                                       title="Wyślij do KSeF 2.0" aria-label="Wyślij do KSeF 2.0"
+                                                       data-testid="payments-ksef-send"
+                                                       Disabled="@(_ksefBusyInvoiceId == row.InvoiceId.Value)"
+                                                       OnClick="() => SendInvoiceToKsef(row)" Size="Size.Small" />
+                                    </MudTooltip>
+                                }
+                                else if (row.KsefStatus == KsefSubmissionStatus.Pending)
+                                {
+                                    <MudTooltip Text="Odśwież status w KSeF 2.0 i pobierz UPO">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Sync" Color="Color.Warning"
+                                                       title="Odśwież status KSeF 2.0" aria-label="Odśwież status KSeF 2.0"
+                                                       data-testid="payments-ksef-refresh"
+                                                       Disabled="@(_ksefBusyInvoiceId == row.InvoiceId.Value)"
+                                                       OnClick="() => RefreshInvoiceKsef(row)" Size="Size.Small" />
+                                    </MudTooltip>
+                                }
+                                @if (row.HasKsefUpo)
+                                {
+                                    <MudTooltip Text="@($"Pobierz oficjalne UPO XML ({row.KsefNumber ?? row.InvoiceNumber})")">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Verified" Color="Color.Success"
+                                                       Href="@($"/api/invoices/{row.InvoiceId.Value}/ksef-upo")" Target="_blank"
+                                                       title="Pobierz UPO XML z KSeF" aria-label="Pobierz UPO XML z KSeF"
+                                                       data-testid="payments-ksef-upo"
+                                                       Size="Size.Small" />
+                                    </MudTooltip>
+                                }
                             }
-                        }
-                        else if (row.Status != RentalStatus.Cancelled)
-                        {
-                            <MudTooltip Text="Wystaw fakturę VAT">
-                                <MudIconButton Icon="@Icons.Material.Filled.ReceiptLong" Color="Color.Default"
-                                               title="Wystaw fakturę VAT" aria-label="Wystaw fakturę VAT"
-                                               data-testid="payments-issue-invoice"
-                                               OnClick="() => IssueInvoiceFromPayments(row)" Size="Size.Small" />
-                            </MudTooltip>
-                        }
+                            else if (row.Status != RentalStatus.Cancelled)
+                            {
+                                <MudTooltip Text="Wystaw fakturę VAT">
+                                    <MudIconButton Icon="@Icons.Material.Filled.ReceiptLong" Color="Color.Default"
+                                                   title="Wystaw fakturę VAT" aria-label="Wystaw fakturę VAT"
+                                                   data-testid="payments-issue-invoice"
+                                                   OnClick="() => IssueInvoiceFromPayments(row)" Size="Size.Small" />
+                                </MudTooltip>
+                            }
+                        </div>
                     </MudTd>
                 </RowTemplate>
             </MudTable>
@@ -385,6 +403,33 @@
     }
     .rs-pay-link:hover { text-decoration: underline; }
 
+    .rs-pay-focus {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .45rem;
+        flex-wrap: wrap;
+        padding: .6rem .85rem;
+        margin-block: .8rem;
+        border-radius: .65rem;
+        background: var(--surface-sunken);
+        color: var(--text-display);
+    }
+    .rs-pay-number, .rs-pay-breakdown, .rs-pay-state {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: .16rem;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums;
+    }
+    .rs-pay-breakdown { line-height: 1.4; }
+    .rs-pay-breakdown .mud-typography-caption, .rs-pay-state .mud-typography-caption { line-height: 1.45; }
+    .rs-pay-state .mud-chip { max-width: 100%; margin-inline: 0; height: auto; min-height: 1.5rem; }
+    .rs-pay-state .mud-chip-content { white-space: normal; text-align: start; }
+    .rs-pay-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .2rem; }
+    .rs-pay-actions .mud-button-root:not(.mud-icon-button) { min-width: 0; white-space: normal; }
     .rs-payments-filters {
         display: flex;
         flex-wrap: wrap;
@@ -399,8 +444,21 @@
         .rs-payments-table-wrap .mud-table-cell {
             white-space: normal;
             overflow-wrap: anywhere;
-            padding: 8px 12px !important;
+            padding: 9px 10px !important;
+            gap: .6rem;
+            align-items: flex-start;
         }
+        .rs-payments-table-wrap .mud-table-cell::before {
+            flex: 0 0 auto;
+            padding-inline-end: 0;
+            overflow-wrap: normal;
+            white-space: nowrap;
+        }
+        .rs-pay-number, .rs-pay-state, .rs-pay-breakdown { align-items: flex-end; text-align: end; }
+        .rs-payments-table-wrap .rs-pay-price { font-size: .88rem; }
+        .rs-pay-breakdown .mud-typography-caption { font-size: .82rem; }
+        .rs-pay-actions .mud-button-root { min-height: 44px; }
+        .rs-pay-actions .mud-icon-button { min-width: 44px; }
         .rs-pay-kpi-value { font-size: 1.2rem; }
     }
     [data-theme="dark"] .rs-pay-kpi,

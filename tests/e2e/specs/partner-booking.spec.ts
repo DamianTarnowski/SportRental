@@ -277,9 +277,21 @@ test.describe('Panel wypożyczalni', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
+    await expect(page.getByTestId('payment-focus')).toContainText('#' + id.slice(0, 8).toUpperCase());
+    await expect(page.getByTestId('payment-focus').getByRole('link', { name: 'Pokaż wszystkie płatności' }))
+      .toHaveAttribute('href', '/admin/payments');
     await expect(page.getByTestId('damage-receipt')).toContainText('Dopłacono 45,00 zł · Karta');
     await expect(page.getByTestId('collect-damage')).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await settle(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      const charge = await page.getByTestId('damage-amount').boundingBox();
+      const payment = await page.getByTestId('damage-receipt').boundingBox();
+      expect(payment!.y).toBeGreaterThanOrEqual(charge!.y + charge!.height - 1);
+      expect(payment!.width).toBeGreaterThan(100);
+      await expect(page.getByTestId('reverse-damage')).toBeVisible();
+    }
     await act(page, () => page.getByTestId('reverse-damage').click());
     await expect(dialog).toContainText('45,00 zł');
     await act(page, () => dialog.getByTestId('confirm-dialog-accept').click());
