@@ -596,6 +596,58 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         _cart.Verify(c => c.CompleteCheckoutAsync(It.IsAny<Guid>()), Times.Never);
     }
 
+    [Fact]
+    public async Task Receipt_RetryingCartCleanupRetainsOrderDetailsAndDoesNotCallHistoryAgain()
+    {
+        var item = ReceiptRental("Tatry", 1, 150m);
+        item.OrderRentalCount = 1;
+        var reference = Guid.NewGuid();
+        _api.Setup(s => s.FinalizeCheckoutSessionAsync("cart"))
+            .ReturnsAsync(new FinalizeSessionResponse(true, "", item.Id, CartReference: reference));
+        _cart.SetupSequence(c => c.CompleteCheckoutAsync(reference))
+            .ReturnsAsync((CartUpdateResult)new CartNotPersisted("Problem z zapisem"))
+            .ThrowsAsync(new Microsoft.JSInterop.JSDisconnectedException("Tab disconnected"))
+            .ReturnsAsync((CartUpdateResult)new CartUpdated());
+        _api.Setup(s => s.GetRentalSelectionAsync(It.Is<Guid[]>(ids => ids.Single() == item.Id), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([item]);
+
+        var page = ReceiptPage("cart");
+        page.WaitForElement("[data-testid=receipt-cart-warning]");
+        await page.Find(".success-actions button").ClickAsync();
+        page.Find(".success-rental-group h2").TextContent.Should().Be(item.TenantName);
+        page.Find(".success-actions button").HasAttribute("disabled").Should().BeFalse();
+        await page.Find(".success-actions button").ClickAsync();
+        page.FindAll("[data-testid=receipt-cart-warning]").Should().BeEmpty();
+        page.Find(".success-order-summary").TextContent.Should().Contain("150,00 zł");
+        _api.Verify(s => s.GetRentalSelectionAsync(It.IsAny<Guid[]>(), null, It.IsAny<CancellationToken>()), Times.Once);
+        _api.Verify(s => s.FinalizeCheckoutSessionAsync("cart"), Times.Once);
+        _cart.Verify(c => c.CompleteCheckoutAsync(reference), Times.Exactly(3));
+    }
+
+    [Fact]
+    public async Task Receipt_WhenHistoryReturnsDifferentOrders_DoesNotSumThemOrRepeatSuccessfulCartCleanup()
+    {
+        var first = ReceiptRental("Tatry", 1, 150m);
+        var second = ReceiptRental("Pieniny", 2, 100m);
+        var reference = Guid.NewGuid();
+        first.MarketplaceOrderId = Guid.NewGuid();
+        second.MarketplaceOrderId = Guid.NewGuid();
+        _api.Setup(s => s.FinalizeCheckoutSessionAsync("mixed"))
+            .ReturnsAsync(new FinalizeSessionResponse(true, "", first.Id, [first.Id, second.Id], CartReference: reference));
+        _cart.Setup(c => c.CompleteCheckoutAsync(reference)).ReturnsAsync((CartUpdateResult)new CartUpdated());
+        _api.Setup(s => s.GetRentalSelectionAsync(It.IsAny<Guid[]>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([first, second]);
+
+        var page = ReceiptPage("mixed");
+        page.WaitForElement(".success-actions button");
+        page.FindAll(".success-order-summary").Should().BeEmpty();
+        second.MarketplaceOrderId = first.MarketplaceOrderId;
+        await page.Find(".success-actions button").ClickAsync();
+        page.Find(".success-order-summary").TextContent.Should().Contain("250,00 zł");
+        _cart.Verify(c => c.CompleteCheckoutAsync(reference), Times.Once);
+        _api.Verify(s => s.FinalizeCheckoutSessionAsync("mixed"), Times.Once);
+    }
+
     private IRenderedComponent<CheckoutSuccess> ReceiptPage(string session)
     {
         var navigation = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();

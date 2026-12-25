@@ -16,8 +16,10 @@ public partial class CheckoutSuccess : IDisposable
     private sealed record Refunded;
     private sealed record Receipt(FinalizeSessionResponse Order, List<MyRentalDto> Rentals, bool CartNeedsAttention)
     {
-        public string? Number => Order.MarketplaceOrderNumber ??
-            Rentals.Select(rental => rental.MarketplaceOrderNumber).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
+        public string? Number => !string.IsNullOrWhiteSpace(Order.MarketplaceOrderNumber)
+            ? Order.MarketplaceOrderNumber
+            : Rentals.Select(rental => rental.MarketplaceOrderNumber).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
+        public bool CanRefresh => CartNeedsAttention || Rentals.Count == 0 && HasSelection(Order);
     }
 
     private union Confirmation(Checking, Unconfirmed, Refunded, Receipt);
@@ -94,20 +96,42 @@ public partial class CheckoutSuccess : IDisposable
     {
         if (_refreshing || _confirmation is not Receipt receipt || _request is null)
             return;
+        var token = _request.Token;
         _refreshing = true;
-        await LoadReceiptAsync(receipt.Order, _request.Token);
+        try
+        {
+            await LoadReceiptAsync(receipt.Order, token, receipt);
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+                _refreshing = false;
+        }
     }
 
-    private async Task LoadReceiptAsync(FinalizeSessionResponse order, CancellationToken token)
+    private static bool HasSelection(FinalizeSessionResponse order)
+    {
+        if (order.MarketplaceOrderId == Guid.Empty)
+            return false;
+        if (order.RentalIds is { Count: > 0 } ids)
+            return ids.Count <= CheckoutLimits.Shops && !ids.Contains(Guid.Empty) && ids.Distinct().Count() == ids.Count;
+        return order.MarketplaceOrderId.HasValue || order.RentalId is { } id && id != Guid.Empty;
+    }
+
+    private static bool DetailsUnavailable(Exception ex) =>
+        ex is HttpRequestException or OperationCanceledException or InvalidOperationException or IOException
+            or System.Text.Json.JsonException or Microsoft.JSInterop.JSException or Microsoft.JSInterop.JSDisconnectedException;
+
+    private async Task LoadReceiptAsync(FinalizeSessionResponse order, CancellationToken token, Receipt? previous = null)
     {
         var cartNeedsAttention = false;
-        if (order.CartReference is { } reference)
+        if ((previous is null || previous.CartNeedsAttention) && order.CartReference is { } reference && reference != Guid.Empty)
         {
             try
             {
                 cartNeedsAttention = await CartService.CompleteCheckoutAsync(reference) is not CartUpdated;
             }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
+            catch (Exception ex) when (DetailsUnavailable(ex))
             {
                 cartNeedsAttention = true;
             }
@@ -116,26 +140,25 @@ public partial class CheckoutSuccess : IDisposable
         if (token.IsCancellationRequested)
             return;
 
-        List<MyRentalDto> rentals = [];
-        try
+        // A cart-only retry leaves the loaded receipt intact, and vice versa.
+        var rentals = previous?.Rentals ?? [];
+        if (rentals.Count == 0 && HasSelection(order))
         {
-            if (order.RentalIds is { Count: > 0 } || order.RentalId.HasValue || order.MarketplaceOrderId.HasValue)
+            try
             {
                 var ids = order.RentalIds is { Count: > 0 } ? order.RentalIds.ToArray() :
                     order.RentalId is { } id ? [id] : Array.Empty<Guid>();
                 rentals = SelectCompleteOrder(order,
                     await ApiService.GetRentalSelectionAsync(ids, order.MarketplaceOrderId, token));
             }
+            catch (Exception ex) when (DetailsUnavailable(ex))
+            {
+                // Leave the order number and the link to the customer's history available.
+            }
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or System.Text.Json.JsonException)
-        {
-            // The link to the customer's history remains available.
-        }
-        if (token.IsCancellationRequested)
-            return;
 
-        _confirmation = new Receipt(order, rentals, cartNeedsAttention);
-        _refreshing = false;
+        if (!token.IsCancellationRequested)
+            _confirmation = new Receipt(order, rentals, cartNeedsAttention);
     }
 
     // An old link may have no identifiers. Never guess from the customer's
@@ -145,15 +168,15 @@ public partial class CheckoutSuccess : IDisposable
         HashSet<Guid> expected = order.RentalIds is { Count: > 0 } ? [.. order.RentalIds]
             : !order.MarketplaceOrderId.HasValue && order.RentalId is { } rentalId ? [rentalId] : [];
         var selected = history
-            .Where(rental => expected.Count > 0
-                ? expected.Contains(rental.Id)
-                : order.MarketplaceOrderId is { } id && id != Guid.Empty && rental.MarketplaceOrderId == id)
+            .Where(rental => (expected.Count == 0 || expected.Contains(rental.Id)) &&
+                (!order.MarketplaceOrderId.HasValue || rental.MarketplaceOrderId == order.MarketplaceOrderId))
             .OrderBy(rental => rental.OrderSequence ?? int.MaxValue)
             .ThenBy(rental => rental.Id)
             .ToList();
 
         if (expected.Contains(Guid.Empty) || (expected.Count > 0 && !expected.SetEquals(selected.Select(r => r.Id))) ||
-            selected.Any(r => r.OrderRentalCount > selected.Count) ||
+            selected.Any(r => r.OrderRentalCount > selected.Count || r.OrderSequence > selected.Count) ||
+            selected.Select(r => r.MarketplaceOrderId).Distinct().Count() > 1 ||
             selected.Select(r => r.Id).Distinct().Count() != selected.Count)
             return [];
         return selected;

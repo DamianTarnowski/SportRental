@@ -141,7 +141,7 @@
             }
 
             <div class="success-actions">
-                @if (receipt.Rentals.Count == 0 || receipt.CartNeedsAttention)
+                @if (receipt.CanRefresh)
                 {
                     <button type="button" disabled="@_refreshing" class="product-details-back-btn" @onclick="RefreshReceiptAsync">
                         @(_refreshing ? "Odświeżamy dane…" : "Odśwież dane zamówienia")
