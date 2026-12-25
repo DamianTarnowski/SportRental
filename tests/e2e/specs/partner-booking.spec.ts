@@ -1,0 +1,105 @@
+import type { Locator, Page } from '@playwright/test';
+import { test, expect, act, settle } from '../kombajn-fixture.mjs';
+import { signInAsDemo, waitForBlazorReady } from '../helpers/demo';
+import { queryOracleJson, queryOracleScalar } from '../helpers/kombajn-oracle';
+
+async function enter(page: Page, field: Locator, text: string) {
+  await field.fill(text);
+  await act(page, () => field.press('Tab'));
+}
+
+async function pick(page: Page, field: Locator, text: string) {
+  await field.click();
+  await field.fill(text);
+  const option = page.locator('.mud-popover-open .mud-list-item').filter({ hasText: text });
+  await expect(option).toHaveCount(1);
+  await act(page, () => option.click());
+}
+
+async function demoId(page: Page) {
+  const title = page.locator('.rs-dash-hero h1');
+  const pattern = /^Demo Wypożyczalnia \[[A-F0-9]{8}\]$/;
+  await expect(title).toHaveText(pattern);
+  const name = (await title.innerText()).trim();
+  expect(name).toMatch(pattern);
+  const id = await queryOracleScalar(
+    `SELECT "Id" FROM "Tenants" WHERE "IsDemo" AND "Name" = '${name}'`,
+  );
+  expect(id).toMatch(/^[a-f0-9-]{36}$/);
+  return id;
+}
+
+function readBikeRental(tenantId: string) {
+  return queryOracleJson<{
+    Id: string; HoursRented: number; Quantity: number; PricePerHour: number;
+    PricePerDay: number; Subtotal: number; TotalAmount: number; Seconds: number;
+  }>(`
+    SELECT r."Id", r."HoursRented", i."Quantity", i."PricePerHour", i."PricePerDay",
+           i."Subtotal", r."TotalAmount", EXTRACT(EPOCH FROM r."EndDateUtc" - r."StartDateUtc") AS "Seconds"
+    FROM "Rentals" r JOIN "RentalItems" i ON i."RentalId" = r."Id"
+    JOIN "Products" p ON p."Id" = i."ProductId" AND p."TenantId" = r."TenantId"
+    WHERE r."TenantId" = '${tenantId}' AND r."RentalType" = 1 AND p."Sku" = 'BIKE-MTB-001'`);
+}
+
+test.describe('Panel wypożyczalni', () => {
+  test('wynajem godzinowy z pulpitu zachowuje stawkę i cenę uzgodnioną z klientem', async ({ page }) => {
+    await signInAsDemo(page);
+    const tenantId = await demoId(page);
+    await page.getByRole('link', { name: 'Nowy wynajem' }).click();
+    await waitForBlazorReady(page);
+    const dialog = page.locator('.mud-dialog').filter({ hasText: 'Nowy wynajem' });
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/rentals$/);
+    await pick(page, dialog.getByLabel('Wybierz klienta'), 'Anna Nowak');
+
+    // Beyond all pre-existing demo reservations. Enter the return date first.
+    const now = Date.now();
+    const dateIn = (days: number) => new Date(now + days * 86_400_000)
+      .toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', year: 'numeric' });
+    await enter(page, dialog.getByLabel('Data zakończenia'), dateIn(36));
+    await enter(page, dialog.getByLabel('Data rozpoczęcia'), dateIn(35));
+    await dialog.locator('.mud-select').filter({ hasText: 'Typ wynajmu' }).click();
+    await act(page, () => page.locator('.mud-popover-open .mud-list-item').filter({ hasText: 'Godzinowy' }).click());
+    await expect(dialog.getByLabel('Data zakończenia')).toHaveValue(dateIn(35));
+    await enter(page, dialog.getByLabel('Godzina do'), '12:00');
+    await expect(dialog).toContainText('Rozliczenie za 3 godz.');
+
+    const product = dialog.getByLabel('Wyszukaj produkt');
+    const add = dialog.getByRole('button', { name: 'Dodaj', exact: true }).first();
+    await pick(page, product, 'HELM-SKI-001');
+    await expect(add).toBeDisabled();
+    await expect(dialog).toContainText('Ten sprzęt nie ma ceny godzinowej');
+    await pick(page, product, 'BIKE-MTB-001');
+    await act(page, () => add.click());
+    const row = dialog.getByRole('row').filter({ hasText: 'Rower MTB Trek Marlin 6' });
+    await expect(row).toContainText('60,00 zł');
+    await enter(page, row.getByLabel('Liczba sztuk'), '2');
+    await expect(row).toContainText('120,00 zł');
+    await enter(page, row.getByLabel('Cena za godzinę'), '17');
+    await expect(row).toContainText('102,00 zł');
+    await enter(page, dialog.getByLabel('Cena indywidualna'), '95');
+    await expect(dialog).toContainText('95,00 zł');
+    await act(page, () => dialog.getByRole('button', { name: 'Utwórz wynajem' }).click());
+    await expect(dialog).toBeHidden();
+
+    const saved = await readBikeRental(tenantId);
+    expect(saved).toEqual([{
+      Id: expect.any(String), HoursRented: 3, Seconds: 10800, Quantity: 2,
+      PricePerHour: 17, PricePerDay: 80, Subtotal: 102, TotalAmount: 95,
+    }]);
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    await expect(dialog).toBeHidden();
+    const card = page.locator('.mud-card').filter({ hasText: 'Anna Nowak' }).filter({ hasText: 'Rower MTB Trek Marlin 6' });
+    await act(page, () => card.getByRole('button', { name: 'Edytuj', exact: true }).click());
+    const edit = page.locator('.mud-dialog').filter({ hasText: 'Edytuj wynajem' });
+    await expect(edit).toContainText('95,00 zł');
+    await expect(edit.getByLabel('Cena za godzinę')).toHaveValue(/^17[,.]00$/);
+    await expect(edit.getByLabel('Cena indywidualna')).toHaveValue(/^95[,.]00$/);
+    await act(page, () => edit.getByRole('button', { name: 'Zapisz zmiany' }).click());
+    await expect(edit).toBeHidden();
+    await settle(page);
+    expect(await readBikeRental(tenantId)).toEqual(saved);
+  });
+});
