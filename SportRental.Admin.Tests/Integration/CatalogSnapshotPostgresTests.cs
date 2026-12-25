@@ -288,6 +288,221 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
         }
     }
 
+    [Fact]
+    public async Task PickupPoints_AggregateEveryPageAndKeepShopsWithoutCoordinates()
+    {
+        await pg.ResetDataAsync();
+        var north = Guid.NewGuid();
+        var south = Guid.NewGuid();
+        var demo = Guid.NewGuid();
+        await using (var seed = pg.CreateDbContext().EnableSystemCrossTenantAccess())
+        {
+            seed.Tenants.AddRange(
+                new Tenant { Id = north, Name = "Wybrzeże" },
+                new Tenant { Id = south, Name = "Góry" },
+                new Tenant { Id = demo, Name = "Próba", IsDemo = true });
+            seed.CompanyInfos.Add(new CompanyInfo
+            {
+                Id = Guid.NewGuid(), TenantId = north, Name = "Port północny", Lat = 54.41, Lon = 18.62,
+                Address = "Przy plaży 9", City = "Gdańsk", Voivodeship = "pomorskie"
+            });
+            seed.Products.AddRange(Enumerable.Range(1, 150).Select(n => new Product
+            {
+                Id = Guid.NewGuid(), TenantId = north, Sku = $"P-{n}", Name = $"Sprzęt {n:D3}",
+                Category = n % 2 == 0 ? "Rowery" : "Rower", Description = "Trasa leśna",
+                DailyPrice = 160m - n, AvailableQuantity = n % 5 == 0 ? 0 : 3
+            }));
+            seed.Products.AddRange(
+                new Product { Id = Guid.NewGuid(), TenantId = north, Name = "Ukryty", Sku = "X", Disabled = true },
+                new Product { Id = Guid.NewGuid(), TenantId = north, Name = "Usunięty", Sku = "Y", IsDeleted = true },
+                new Product { Id = Guid.NewGuid(), TenantId = north, Name = "Szkic", Sku = "Z", IsActive = false },
+                new Product { Id = Guid.NewGuid(), TenantId = south, Name = "Kask", Sku = "S", Available = false },
+                new Product { Id = Guid.NewGuid(), TenantId = demo, Name = "Deska", Sku = "D", DailyPrice = 5m });
+            await seed.SaveChangesAsync();
+        }
+
+        var reads = new CatalogReads();
+        var factory = new Factory(pg.ConnectionString, reads);
+        var request = new DefaultHttpContext().Request;
+        async Task<List<CatalogShopDto>> ReadAsync(Endpoints.CatalogFilters filters)
+        {
+            var result = await Endpoints.GetCatalogMapResultAsync(request, factory, filters);
+            return Assert.IsType<CatalogMapResponse>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value).Shops;
+        }
+
+        var all = await ReadAsync(new());
+        reads.Rows.Should().Equal([2], "one SQL row per public shop, even for a catalog with over 100 products");
+        all.Select(s => s.TenantId).Should().BeEquivalentTo([north, south]);
+        var coast = all.Single(s => s.TenantId == north);
+        coast.TenantName.Should().Be("Port północny");
+        (coast.Lat, coast.Lon).Should().Be((54.41, 18.62));
+        coast.ProductCount.Should().Be(150);
+        coast.AvailableCount.Should().Be(120);
+        coast.MinimumPrice.Should().Be(11m);
+        var unpinned = all.Single(s => s.TenantId == south);
+        unpinned.Lat.Should().BeNull();
+        unpinned.AvailableCount.Should().Be(0);
+        unpinned.MinimumPrice.Should().BeNull();
+
+        var query = new Endpoints.CatalogFilters("leśna", "Rowery", "Gdańsk", "pomorskie",
+            MinPrice: 75m, MaxPrice: 80m, Available: true);
+        var narrowed = (await ReadAsync(query)).Should().ContainSingle().Which;
+        narrowed.TenantId.Should().Be(north);
+        narrowed.ProductCount.Should().Be(4);
+        narrowed.AvailableCount.Should().Be(4);
+        narrowed.MinimumPrice.Should().Be(76m);
+        (await ReadAsync(query with { City = "Malbork" })).Should().BeEmpty();
+        (await ReadAsync(query with { Search = "kajak" })).Should().BeEmpty();
+        (await ReadAsync(query with { TenantId = south })).Should().BeEmpty();
+        (await ReadAsync(query with { Category = "Kaski" })).Should().BeEmpty();
+        (await ReadAsync(new(Tenant: "Wybrzeże"))).Should().ContainSingle().Which.TenantId.Should().Be(north);
+        request.Headers["X-Tenant-Id"] = south.ToString("D");
+        (await ReadAsync(new())).Should().ContainSingle().Which.TenantId.Should().Be(south);
+        (await ReadAsync(query with { TenantId = north })).Should().ContainSingle().Which.TenantId.Should().Be(north);
+    }
+
+    [Fact]
+    public async Task PickupPoints_PriceOnlyBookableOffersAfterHoldsClosuresAndSeasonalChanges()
+    {
+        await pg.ResetDataAsync();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var third = Guid.NewGuid();
+        var fourth = Guid.NewGuid();
+        var pickup = PolishRentalTime.TodayLocal.AddDays(9).AddHours(9);
+        var dropoff = pickup.AddDays(1).AddHours(1);
+        var day = DateOnly.FromDateTime(pickup);
+        var start = RentalPeriod.Format(pickup);
+        var end = RentalPeriod.Format(dropoff);
+        Product Item(Guid shop, string sku, decimal daily) => new()
+        {
+            Id = Guid.NewGuid(), TenantId = shop, Sku = sku, Name = $"Deska {sku}",
+            DailyPrice = daily, AvailableQuantity = 1
+        };
+        var surcharge = Item(first, "A", 9);
+        var plain = Item(first, "B", 25);
+        var reserved = Item(first, "C", 5);
+        var promotion = Item(second, "D", 120);
+        var closed = Item(third, "E", 12);
+        var unmodified = Item(fourth, "F", 35);
+        PriceRule Rate(Product product, decimal fixedRate, int priority = 1) => new()
+        {
+            Id = Guid.NewGuid(), TenantId = product.TenantId, ProductId = product.Id, Name = "Cennik",
+            FromDate = day, ToDate = day.AddDays(1), Type = PriceRuleType.FixedReplace,
+            Value = fixedRate, Priority = priority
+        };
+        await using (var seed = pg.CreateDbContext().EnableSystemCrossTenantAccess())
+        {
+            seed.Tenants.AddRange(
+                new Tenant { Id = first, Name = "Zatoka" }, new Tenant { Id = second, Name = "Promenada" },
+                new Tenant { Id = third, Name = "Plaża" }, new Tenant { Id = fourth, Name = "Kemping" });
+            seed.Products.AddRange(surcharge, plain, reserved, promotion, closed, unmodified);
+            seed.PriceRules.AddRange(Rate(surcharge, 70m), Rate(promotion, 42m), Rate(promotion, 7.75m, 4),
+                Rate(reserved, 1m), Rate(closed, 2m));
+            seed.ReservationHolds.Add(new ReservationHold
+            {
+                Id = Guid.NewGuid(), ProductId = reserved.Id, TenantId = reserved.TenantId, Quantity = 1,
+                StartDateUtc = PolishRentalTime.ToUtc(pickup), EndDateUtc = PolishRentalTime.ToUtc(dropoff),
+                SessionId = Guid.NewGuid().ToString("N"), ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10)
+            });
+            seed.BusinessHoursExceptions.Add(new BusinessHoursException
+            {
+                Id = Guid.NewGuid(), TenantId = third, Date = day.AddDays(1), IsClosed = true
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        var request = new DefaultHttpContext().Request;
+        var factory = new Factory(pg.ConnectionString, new CatalogReads());
+        var invalid = await Endpoints.GetCatalogMapResultAsync(request, factory, new(), start);
+        Assert.IsAssignableFrom<IStatusCodeHttpResult>(invalid).StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+
+        async Task<CatalogMapResponse> MapAsync(Endpoints.CatalogFilters filters)
+        {
+            var result = await Endpoints.GetCatalogMapResultAsync(request, factory, filters, start, end);
+            return Assert.IsType<CatalogMapResponse>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
+        }
+
+        var before = DateTime.UtcNow;
+        var map = await MapAsync(new());
+        map.StockCheckedAtUtc.Should().BeOnOrAfter(before).And.BeOnOrBefore(DateTime.UtcNow);
+        map.Shops.Count.Should().Be(4);
+        var bay = map.Shops.Single(s => s.TenantId == first);
+        bay.ProductCount.Should().Be(3);
+        bay.AvailableCount.Should().Be(2);
+        bay.MinimumPrice.Should().Be(50m, "the cheaper base rate carries a surcharge");
+        map.Shops.Single(s => s.TenantId == second).MinimumPrice.Should().Be(15.50m);
+        map.Shops.Single(s => s.TenantId == third).MinimumPrice.Should().BeNull();
+        map.Shops.Single(s => s.TenantId == fourth).MinimumPrice.Should().Be(70m);
+        var bookable = await MapAsync(new(Available: true));
+        bookable.Shops.Select(s => s.TenantId).Should().BeEquivalentTo([first, second, fourth]);
+        bookable.Shops.Single(s => s.TenantId == first).ProductCount.Should().Be(2);
+        (await MapAsync(new(MaxPrice: 10m, Available: true))).Shops.Should().ContainSingle()
+            .Which.MinimumPrice.Should().Be(140m, "daily price filters apply to the base rate");
+
+        foreach (var shop in map.Shops)
+        {
+            var page = await Endpoints.GetProductsResultAsync(request, factory, 1, 1, null, null, null, null,
+                null, shop.TenantId, null, null, null, "period-asc", null, null, start, end);
+            var result = JsonSerializer.SerializeToElement(Assert.IsAssignableFrom<IValueHttpResult>(page).Value)
+                .Deserialize<ProductsPagedResponse>()!;
+            result.TotalCount.Should().Be(shop.ProductCount);
+            result.AvailableCount.Should().Be(shop.AvailableCount);
+            result.Items.Single().PeriodPrice.Should().Be(shop.MinimumPrice);
+        }
+    }
+
+    [Fact]
+    public async Task PickupPoints_ConcurrentEditCannotMixAnOldProductWithANewRateOrAddress()
+    {
+        await pg.ResetDataAsync();
+        var tenant = Guid.NewGuid();
+        var product = Guid.NewGuid();
+        var pickup = PolishRentalTime.TodayLocal.AddDays(7).AddHours(9);
+        var day = DateOnly.FromDateTime(pickup);
+        await using (var seed = pg.CreateDbContext().EnableSystemCrossTenantAccess())
+        {
+            seed.Tenants.Add(new Tenant { Id = tenant, Name = "Przystań" });
+            seed.CompanyInfos.Add(new CompanyInfo
+            {
+                Id = Guid.NewGuid(), TenantId = tenant, Name = "Przystań", Address = "Molo 1"
+            });
+            seed.Products.Add(new Product
+            {
+                Id = product, TenantId = tenant, Sku = "K-1", Name = "Kajak", AvailableQuantity = 2, DailyPrice = 60m
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        var observer = new AfterFirstRead(async ct =>
+        {
+            await using var edit = pg.CreateDbContext();
+            edit.RequireTenant(tenant);
+            (await edit.CompanyInfos.SingleAsync(ct)).Address = "Molo 3";
+            edit.PriceRules.Add(new PriceRule
+            {
+                Id = Guid.NewGuid(), TenantId = tenant, ProductId = product, Name = "Wyprzedaż",
+                FromDate = day, ToDate = day, Type = PriceRuleType.FixedReplace, Value = 15m
+            });
+            await edit.SaveChangesAsync(ct);
+        });
+        var factory = new Factory(pg.ConnectionString, observer);
+        async Task<CatalogShopDto> ReadAsync()
+        {
+            var result = await Endpoints.GetCatalogMapResultAsync(new DefaultHttpContext().Request, factory, new(),
+                RentalPeriod.Format(pickup), RentalPeriod.Format(pickup.AddHours(6)));
+            return Assert.IsType<CatalogMapResponse>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value).Shops.Single();
+        }
+
+        var before = await ReadAsync();
+        observer.FirstIsolation.Should().Be(IsolationLevel.RepeatableRead);
+        before.Address.Should().Be("Molo 1");
+        before.MinimumPrice.Should().Be(60m);
+        var after = await ReadAsync();
+        after.Address.Should().Be("Molo 3");
+        after.MinimumPrice.Should().Be(15m);
+    }
+
     private sealed class CatalogReads : DbCommandInterceptor
     {
         public List<int> Rows { get; } = [];

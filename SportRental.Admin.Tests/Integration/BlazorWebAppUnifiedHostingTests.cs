@@ -232,6 +232,21 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         var api = new SportRental.Shared.Services.ApiService(client);
         (await api.GetTenantLocationsAsync(tenantId)).Should().ContainSingle().Which.ProductCount.Should().Be(2);
         (await api.GetTenantLocationsAsync(Guid.NewGuid())).Should().BeEmpty();
+        var mapFilter = new ProductFilterRequest
+        {
+            Search = "rekreacyjne", Category = "Narty", City = "Zakopane", TenantId = tenantId,
+            MinPrice = 119.99m, MaxPrice = 120m, Available = true, Page = 2,
+            Period = RentalPeriod.FromLocal(pickup, pickup.AddHours(3)) is RentalPeriod dateRange
+                ? dateRange : throw new InvalidOperationException("Niepoprawny termin testowy.")
+        };
+        var pickupPoint = (await api.GetCatalogMapAsync(mapFilter)).Shops.Should().ContainSingle().Which;
+        pickupPoint.TenantId.Should().Be(tenantId);
+        pickupPoint.TenantName.Should().Be("Tatrzańska Wypożyczalnia Pro");
+        pickupPoint.ProductCount.Should().Be(1);
+        pickupPoint.AvailableCount.Should().Be(1);
+        pickupPoint.MinimumPrice.Should().Be(120m);
+        (await api.GetCatalogMapAsync(mapFilter with { Search = "sanki" })).Shops.Should().BeEmpty();
+        (await client.GetAsync("/api/products/locations?pickup=invalid")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var reviewsResp = await client.GetAsync("/reviews");
         reviewsResp.StatusCode.Should().Be(HttpStatusCode.OK);

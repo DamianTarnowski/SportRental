@@ -17,6 +17,7 @@ public interface IApiService
 
     // Lokalizacje wypożyczalni
     Task<List<TenantLocationDto>> GetTenantLocationsAsync(Guid? tenantId = null);
+    Task<CatalogMapResponse> GetCatalogMapAsync(ProductFilterRequest filter, CancellationToken ct = default);
 
     // Kontakt z wybraną wypożyczalnią
     Task SendContactMessageAsync(ContactMessageRequest request);

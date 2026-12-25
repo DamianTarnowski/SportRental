@@ -54,6 +54,15 @@ namespace SportRental.Admin.Api
                 GetProductsResultAsync(request, dbFactory, page, pageSize, search, category, city, voivodeship,
                     tenant, tenantId, minPrice, maxPrice, available, sort, userLat, userLon, pickup, returnAt, ct));
 
+            api.MapGet("/products/locations", [AllowAnonymous] (
+                HttpRequest request,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                [AsParameters] CatalogFilters filters,
+                string? pickup,
+                string? returnAt,
+                CancellationToken ct) =>
+                GetCatalogMapResultAsync(request, dbFactory, filters, pickup, returnAt, ct));
+
             api.MapGet("/products/lookup", [AllowAnonymous] (
                 HttpRequest request,
                 IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -129,88 +138,8 @@ namespace SportRental.Admin.Api
                 // all come from one version even if the shop edits the offer mid-read.
                 await using var snapshot = window is RentalPeriod && db.Database.IsRelational()
                     ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct) : null;
-                var catalogTenantId = ResolvePublicCatalogTenantId(request, tenantId);
-                
-                // Publiczny katalog jest marketplace'em i nie może dziedziczyć tenant scope
-                // z JWT Ownera/SuperAdmina. Wypożyczalnię zawężamy wyłącznie jawnym
-                // filtrem, identycznie dla gościa i zalogowanego klienta.
-                var query = PublicListings(db, catalogTenantId);
-
-                // Apply filters
-                if (!string.IsNullOrWhiteSpace(search))
-                {
-                    var searchCandidates = LegacyPublicTextNormalizer.GetFilterCandidates(search);
-                    query = query.Where(p =>
-                        p.Name.ToLower().Contains(searchCandidates.Canonical) ||
-                        p.Name.ToLower().Contains(searchCandidates.Legacy) ||
-                        (p.Description != null &&
-                         (p.Description.ToLower().Contains(searchCandidates.Canonical) ||
-                          p.Description.ToLower().Contains(searchCandidates.Legacy))));
-                }
-
-                if (!string.IsNullOrWhiteSpace(category))
-                {
-                    var categoryCandidates = LegacyPublicTextNormalizer.GetFilterCandidates(
-                        SharedModels.CatalogCategory.FilterName(category)!);
-                    var alias = SharedModels.CatalogCategory.PluralAlias(categoryCandidates.Canonical);
-                    query = query.Where(p =>
-                        p.Category != null &&
-                        (p.Category.Trim().ToLower() == categoryCandidates.Canonical ||
-                         p.Category.Trim().ToLower() == categoryCandidates.Legacy ||
-                         (alias != null && p.Category.Trim().ToLower() == alias)));
-                }
-
-                if (!string.IsNullOrWhiteSpace(city))
-                {
-                    var cityCandidates = LegacyPublicTextNormalizer.GetFilterCandidates(city);
-                    query = query.Where(p =>
-                        p.City != null &&
-                        (p.City.ToLower() == cityCandidates.Canonical ||
-                         p.City.ToLower() == cityCandidates.Legacy));
-                }
-
-                if (!string.IsNullOrWhiteSpace(voivodeship))
-                {
-                    var voivodeshipCandidates = LegacyPublicTextNormalizer.GetFilterCandidates(voivodeship);
-                    query = query.Where(p =>
-                        p.Voivodeship != null &&
-                        (p.Voivodeship.ToLower() == voivodeshipCandidates.Canonical ||
-                         p.Voivodeship.ToLower() == voivodeshipCandidates.Legacy));
-                }
-
-                if (!catalogTenantId.HasValue && !string.IsNullOrWhiteSpace(tenant))
-                {
-                    var tenantCandidates = LegacyPublicTextNormalizer.GetFilterCandidates(tenant);
-                    query = query.Where(p =>
-                        p.RegisteredName.Trim().ToLower() == tenantCandidates.Canonical ||
-                        p.RegisteredName.Trim().ToLower() == tenantCandidates.Legacy ||
-                        p.TenantName != null &&
-                        (p.TenantName.Trim().ToLower() == tenantCandidates.Canonical ||
-                         p.TenantName.Trim().ToLower() == tenantCandidates.Legacy));
-                }
-
-                if (minPrice.HasValue)
-                {
-                    query = query.Where(p => p.DailyPrice >= minPrice.Value);
-                }
-
-                if (maxPrice.HasValue)
-                {
-                    query = query.Where(p => p.DailyPrice <= maxPrice.Value);
-                }
-
-                var preview = window is RentalPeriod period
-                    ? await CatalogAvailability.LoadAsync(db, query.Select(p => p.Id), period, ct)
-                    : null;
-                Guid[] closed = preview?.ClosedTenants ?? [];
-                Guid[] full = preview?.FullyBookedProducts ?? [];
-                var results = query.Select(p => new
-                {
-                    Product = p,
-                    IsAvailable = p.IsAvailable && !closed.Contains(p.TenantId) && !full.Contains(p.Id)
-                });
-                if (available == true)
-                    results = results.Where(row => row.IsAvailable);
+                var filters = new CatalogFilters(search, category, city, voivodeship, tenant, tenantId, minPrice, maxPrice, available);
+                var (query, results, preview) = await SelectCatalogAsync(request, db, filters, window, ct);
 
                 var summary = await results
                     .GroupBy(_ => 1)

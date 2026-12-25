@@ -43,9 +43,16 @@ namespace SportRental.Shared.Models
         public string ToQueryString() => BuildQuery(publicLink: false);
 
         /// <summary>A shareable link never contains device coordinates or internal page size.</summary>
-        public string ToCatalogPath(Guid? productId = null)
+        public string ToCatalogPath(Guid? productId = null) =>
+            PublicPath(productId.HasValue ? $"products/{productId:D}" : "products");
+
+        public string ToMapPath() => PublicPath("map");
+
+        // A map spans all pages. Keep the caller's page in the return link only.
+        public string ToMapQueryString() => (this with { Page = 1, Sort = null }).BuildQuery(publicLink: true);
+
+        private string PublicPath(string path)
         {
-            var path = productId.HasValue ? $"products/{productId:D}" : "products";
             var query = BuildQuery(publicLink: true);
             return query.Length == 0 ? path : $"{path}?{query}";
         }

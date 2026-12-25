@@ -228,6 +228,17 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
                 Roles = user.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray()
             });
         }
+        else if (string.Equals(path, "/api/products/locations", StringComparison.OrdinalIgnoreCase))
+        {
+            var filters = new Endpoints.CatalogFilters(
+                ReadString(query, "search"), ReadString(query, "category"),
+                ReadString(query, "city"), ReadString(query, "voivodeship"),
+                ReadString(query, "tenant"), ReadGuid(query, "tenantId"),
+                ReadDecimal(query, "minPrice"), ReadDecimal(query, "maxPrice"),
+                ReadBool(query, "available"));
+            result = await Endpoints.GetCatalogMapResultAsync(
+                syntheticContext.Request, dbFactory, filters, ReadString(query, "pickup"), ReadString(query, "returnAt"), ct);
+        }
         else if (string.Equals(path, "/api/products/lookup", StringComparison.OrdinalIgnoreCase))
         {
             result = await Endpoints.GetCartProductsAsync(syntheticContext.Request, dbFactory, ReadString(query, "ids"), ct);
