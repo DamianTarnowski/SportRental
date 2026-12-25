@@ -15,6 +15,14 @@ namespace SportRental.Infrastructure.Migrations
                 table: "Invoices",
                 type: "jsonb",
                 nullable: true);
+
+            // Both the literal regular expression and the ordering match the
+            // lookup in InvoiceService, including numbers after 9999.
+            migrationBuilder.Sql("""
+                CREATE INDEX "IX_Invoices_Tenant_Series_Serial" ON "Invoices"
+                    ("TenantId", (left("Number", 8)),
+                    ((substring("Number" FROM '^FV/[0-9]{4}/([0-9]{1,18})$'))::bigint) DESC NULLS LAST);
+                """);
         }
 
         /// <inheritdoc />
@@ -29,6 +37,7 @@ namespace SportRental.Infrastructure.Migrations
                 END;
                 $rollback$;
                 """);
+            migrationBuilder.Sql("""DROP INDEX "IX_Invoices_Tenant_Series_Serial";""");
             migrationBuilder.DropColumn(
                 name: "RentalSnapshot",
                 table: "Invoices");

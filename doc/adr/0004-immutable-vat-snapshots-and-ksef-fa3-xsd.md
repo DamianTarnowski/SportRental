@@ -14,6 +14,8 @@ Dla istniejącej faktury ponowne żądanie zwraca dotychczasowy dokument. Dla no
 
 Przy braku licznika albo jego zaniżonej wartości liczy się najwyższy numer z cyfrową końcówką w danej serii. Jeśli w rejestrze znajdują się numery 0001, 0003 oraz anulowany 0008, kolejnym numerem będzie 0009. Oddzielne serie i inne formaty pozostają bez zmian.
 
+[Indeks serii](../../SportRental.Infrastructure/Migrations/20261225085614_FreezeInvoiceRental.cs) porządkuje numery liczbowo, również po przekroczeniu 9999. [Próba na 60 003 przykładowych wierszach](../../scripts/qa/measure-invoice-series.sql) korzysta z tabeli tymczasowej. W PostgreSQL 17 odczyt ostatniego numeru wymagał jednego wiersza z indeksu. Referencyjne `MAX` z wyrażeniem regularnym skanowało całą tabelę. Ten pomiar obejmuje tylko wybór ostatniego numeru.
+
 ## Co zapisujemy
 
 | Dane | Zapis przy wystawieniu | Wykorzystanie |

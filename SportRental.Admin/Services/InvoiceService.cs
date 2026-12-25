@@ -177,17 +177,17 @@ public sealed class InvoiceService : IInvoiceService
         ApplicationDbContext db, Guid tenantId, int year, CancellationToken ct)
     {
         // Older ledgers may have no counter, gaps or unrelated suffixes.
-        // Count only canonical numeric serials, including cancelled documents.
+        // Read the highest numeric serial, including cancelled documents.
+        // Keep the expression aligned with IX_Invoices_Tenant_Series_Serial.
         var prefix = FormattableString.Invariant($"FV/{year}/");
-        var pattern = "^" + prefix + "([0-9]{1,18})$";
-        var likePrefix = prefix + "%";
         var counterId = Guid.NewGuid();
-        var rows = await db.Database.SqlQuery<long>($"""
+        var rows = await db.Database.SqlQuery<long>($$"""
             INSERT INTO "InvoiceCounters" ("Id", "TenantId", "Year", "NextNumber")
-            VALUES ({counterId}, {tenantId}, {year}, COALESCE((
-                SELECT MAX(substring(i."Number" FROM {pattern})::bigint)
+            VALUES ({{counterId}}, {{tenantId}}, {{year}}, COALESCE((
+                SELECT substring(i."Number" FROM '^FV/[0-9]{4}/([0-9]{1,18})$')::bigint AS serial
                 FROM "Invoices" i
-                WHERE i."TenantId" = {tenantId} AND i."Number" LIKE {likePrefix}
+                WHERE i."TenantId" = {{tenantId}} AND left(i."Number", 8) = {{prefix}}
+                ORDER BY serial DESC NULLS LAST LIMIT 1
             ), 0) + 2)
             ON CONFLICT ("TenantId", "Year")
             DO UPDATE SET "NextNumber" = GREATEST(
