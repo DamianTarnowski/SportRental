@@ -31,17 +31,23 @@ internal readonly record struct RentalCredit
                     || (rental.PaymentStatus ?? "").Trim() == "succeeded"
                     || (rental.PaymentStatus ?? "").Trim() == "Succeeded"
                     ? rental.TotalAmount : 0m,
-        UncoveredDamage = Math.Max(0m, (rental.DamageCharge ?? 0m) -
-            (rental.ReturnDepositRefund.HasValue &&
-                (rental.DepositPaidAtUtc.HasValue || rental.ReturnDepositRefund > 0m
-                    || (rental.PaymentStatus ?? "").Trim().ToLower() == "depositpaid")
-                ? Math.Max(0m, rental.DepositAmount - Math.Max(0m, rental.ReturnDepositRefund ?? 0m))
-                : 0m))
+        // New returns persist the amount applied at handover. Older bookings
+        // need evidence of a collected deposit before inferring a deduction.
+        UncoveredDamage = Math.Max(0m, (rental.DamageCharge ?? 0m)
+            - (rental.DepositAppliedToDamage ??
+                (rental.ReturnDepositRefund.HasValue &&
+                    (rental.DepositPaidAtUtc.HasValue || rental.ReturnDepositRefund > 0m
+                        || (rental.PaymentStatus ?? "").Trim().ToLower() == "depositpaid"
+                        || (rental.PaymentStatus ?? "").Trim().ToLower() == "depositretained")
+                    ? Math.Max(0m, rental.DepositAmount - Math.Max(0m, rental.ReturnDepositRefund ?? 0m))
+                    : 0m))
+            - (rental.DamagePayment == null ? 0m : rental.DamagePayment.Amount))
     };
 
     private static readonly Func<Rental, RentalCredit> Calculate = Projection.Compile();
 
     internal static decimal Credited(Rental rental) => Calculate(rental).Amount;
+    internal static decimal DamageDue(Rental rental) => Calculate(rental).UncoveredDamage;
     internal static decimal Outstanding(Rental rental)
     {
         var credit = Calculate(rental);

@@ -228,7 +228,7 @@ public sealed partial class PaymentRegisterPostgresTests(PostgresFixture pg)
         await using var db = pg.CreateDbContext();
         db.RequireTenant(_shop);
         var register = await PaymentRegister.ReadAsync(db, new PaymentSelection.All(), null, null, 1, Now);
-        register.Counts.Should().Be(new PaymentCounts(All: 3, Pending: 1, Paid: 1, Overdue: 1));
+        register.Counts.Should().Be(new PaymentCounts(All: 3, Pending: 1, Paid: 1, Overdue: 1, Damages: 1));
         register.Overview.Overdue.Should().Be(150m);
         register.Overview.UnpaidRentals.Should().Be(0, "the equipment fee is fully paid");
         var late = await PaymentRegister.ReadAsync(db, new PaymentSelection.Overdue(), new PaymentWindow.Overdue(), null, 1, Now);

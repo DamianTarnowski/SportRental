@@ -169,12 +169,24 @@
                     @if (rental.DamageCharge is { } charge && charge > 0m)
                     {
                         <div><dt>Opłata za uszkodzenia</dt><dd>@charge.Pln()</dd></div>
+                        @if (RentalPresentation.DamageCoveredByDeposit(rental) is > 0m and var coverage)
+                        {
+                            <div><dt>Pokryto z depozytu</dt><dd>@coverage.Pln()</dd></div>
+                        }
+                        @if (rental.DamagePaidAmount is > 0m and var damagePaid)
+                        {
+                            <div><dt>Dopłacono za uszkodzenia</dt><dd>@damagePaid.Pln()</dd></div>
+                        }
                     }
                     @if (!cancelled)
                     {
                         <div class="emphasis"><dt>Pozostało do zapłaty</dt><dd>@due.Pln()</dd></div>
                     }
                 </dl>
+                @if (rental.DamagePaidAtUtc is { } damagePaidAt)
+                {
+                    <p class="note">Dopłatę za uszkodzenia zapisano @Moment(damagePaidAt).</p>
+                }
                 @if (RentalPresentation.DepositSettlementText(rental) is { } settlement)
                 {
                     <p class="note">@settlement</p>

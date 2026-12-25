@@ -42,6 +42,9 @@ namespace SportRental.Shared.Models
         public string? PaymentMethod { get; set; }
         public DateTime? PaidAtUtc { get; set; }
         public decimal? DamageCharge { get; set; }
+        public decimal? DepositAppliedToDamage { get; set; }
+        public decimal? DamagePaidAmount { get; set; }
+        public DateTime? DamagePaidAtUtc { get; set; }
         public bool IsSmsConfirmed { get; set; }
         public List<MyRentalItemDto> Items { get; set; } = new();
         

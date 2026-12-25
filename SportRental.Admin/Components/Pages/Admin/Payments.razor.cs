@@ -1,11 +1,14 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor;
+using SportRental.Admin.Components.Dialogs;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Reports;
 using SportRental.Admin.Services.Rentals;
 using SportRental.Admin.Services.Search;
 using SportRental.Shared.Services;
+using SportRental.Shared.Components;
+using SportRental.Shared.Formatting;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Shared.Time;
@@ -123,6 +126,48 @@ public partial class Payments : IDisposable
 
     public void Dispose() => _load.Dispose();
 
+    private Task CollectDamagePayment(DamageBalance balance)
+    {
+        var parameters = new DialogParameters<MarkAsPaidDialog>
+        {
+            { x => x.Damage, balance },
+            { x => x.OnConfirmAsync, method => ApplyDamageAsync(balance, new DamageAction.Collect(method)) }
+        };
+        return DialogService.ShowAsync<MarkAsPaidDialog>("Rozliczenie szkody", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+    }
+
+    private Task ReverseDamagePayment(DamageBalance balance, DamageReceipt receipt) =>
+        DialogService.ShowConfirmDialogAsync(
+            title: "Cofnięcie dopłaty za szkodę",
+            message: $"Wycofać zapis dopłaty {receipt.Amount.Pln()} za szkodę dla wynajmu #{balance.RentalId.ToString()[..8].ToUpperInvariant()}? " +
+                     "Kwota wróci do należności. Jeśli klient już zapłacił, najpierw zwróć pieniądze w punkcie.",
+            onConfirmAsync: () => ApplyDamageAsync(balance, new DamageAction.Reverse(receipt.Id)),
+            confirmText: "Cofnij dopłatę", cancelText: "Zamknij", confirmColor: Color.Warning);
+
+    private async Task ApplyDamageAsync(DamageBalance balance, DamageAction action)
+    {
+        try
+        {
+            var (shop, superAdmin, actor, name) = await ResolveCallerAsync();
+            var result = await DamageSettlement.ApplyAsync(DbFactory, superAdmin && shop == Guid.Empty ? balance.TenantId : shop,
+                balance, action, Clock.GetUtcNow().UtcDateTime, actor, name);
+            if (result is PaymentNotRecorded refused)
+                Snackbar.Add(refused.Reason, Severity.Warning);
+            else
+                Snackbar.Add(action is DamageAction.Collect
+                    ? $"Zapisano dopłatę za szkodę {balance.Due.Pln()}."
+                    : "Cofnięto dopłatę za szkodę.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unable to confirm damage settlement for rental {RentalId}", balance.RentalId);
+            Snackbar.Add("Nie udało się potwierdzić zapisu dopłaty. Sprawdź saldo przed kolejną próbą.", Severity.Warning);
+        }
+        await Load();
+        await InvokeAsync(StateHasChanged);
+    }
+
     private static async Task<List<PaymentRow>> ToRowsAsync(
         ApplicationDbContext db, List<RegisterEntry> entries, CancellationToken ct)
     {
@@ -166,7 +211,7 @@ public partial class Payments : IDisposable
                 r.Status, fullyPaid, paid > 0m, deposit, entry.Overdue, r.PaymentMethod, label, color,
                 invoice?.Id, invoice?.Number, invoice?.KsefStatus ?? KsefSubmissionStatus.NotSent,
                 invoice?.KsefNumber, invoice?.HasUpo == true, invoice?.KsefLastError, entry.Contribution, RefundQuote.Capture(r, entry.VoucherAmount),
-                r.PendingRefund?.AttemptId, RentalRefunds.Notice(r));
+                r.PendingRefund?.AttemptId, RentalRefunds.Notice(r), DamageBalance.Capture(r));
         }).ToList();
     }
 }
