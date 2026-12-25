@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services;
 using SportRental.Infrastructure.Data;
 using SportRental.Shared.Models;
+using SportRental.Shared.Time;
 
 namespace SportRental.Admin.Api;
 
@@ -68,8 +69,10 @@ public static partial class Endpoints
         if (hours.HasValue && row.HourlyPrice is not > 0m)
             row.AvailabilityMessage = "Ten sprzęt można wypożyczyć tylko na dni.";
 
+        row.AvailableQuantity = preview.Free(row.Id, row.Quantity, row.AvailabilityMessage is null);
+        if (row.AvailableQuantity <= 0)
+            row.AvailabilityMessage ??= "Brak wolnych sztuk w tym terminie.";
         row.IsAvailable = row.AvailabilityMessage is null;
-        row.AvailableQuantity = preview.Free(row.Id, row.Quantity, row.IsAvailable);
         if (row.IsAvailable)
         {
             row.PeriodPrice = hours is int count
@@ -77,6 +80,54 @@ public static partial class Endpoints
                 : preview.Price(row.TenantId, row.Id, row.DailyPrice);
         }
         return row;
+    }
+
+    private static async Task PresentDetailsAsync(ApplicationDbContext db, HttpRequest request,
+        Listing product, IQueryable<Listing>? candidates, RentalPeriod period, bool hourly, CancellationToken ct)
+    {
+        // The ordered query is never embedded in the stock/hold joins. Bound the
+        // working set and widen it only if the early choices are unavailable.
+        const int limit = 4;
+        var count = 24;
+        var offset = 0;
+        var asOfUtc = DateTime.UtcNow;
+        int? hours = hourly ? period.Hours : null;
+        List<ProductDto> related = [];
+        while (true)
+        {
+            List<Listing> batch = candidates is null ? [] :
+                await candidates.Skip(offset).Take(count).ToListAsync(ct);
+            if (offset > 0 && batch.Count == 0)
+                break;
+
+            var preview = await CatalogAvailability.ForBatchAsync(db,
+                offset == 0 ? [product, .. batch] : batch, period, asOfUtc, ct);
+            var matches = batch
+                .Where(p => preview.Reason(p.TenantId, p.Id, p.IsAvailable) is null)
+                .Take(limit - related.Count)
+                .ToArray();
+
+            if (!hourly)
+            {
+                var ids = matches.Select(p => p.Id);
+                await preview.LoadRatesAsync(db, offset == 0 ? [product.Id, .. ids] : [.. ids], ct);
+            }
+            if (offset == 0)
+                Present(product, request, preview, hours);
+            foreach (var match in matches)
+            {
+                if (Present(match, request, preview, hours).IsAvailable)
+                    related.Add(match);
+            }
+
+            if (related.Count == limit || batch.Count < count)
+                break;
+            offset += count;
+            count = Math.Min(192, count * 2);
+        }
+
+        if (candidates is not null)
+            product.Alternatives = related;
     }
 
     // Same-shop equipment can be collected together. For a different shop,
@@ -87,13 +138,15 @@ public static partial class Endpoints
             CatalogCategory.FilterName(source.Category) ?? "");
         var plural = CatalogCategory.PluralAlias(category.Canonical);
         var city = LegacyPublicTextNormalizer.GetFilterCandidates(source.City ?? "");
+        var tenantId = source.TenantId;
+        var sourceId = source.Id;
         var sourcePrice = hourly ? source.HourlyPrice ?? 0m : source.DailyPrice;
 
-        return listings.Where(p => p.Id != source.Id && p.IsAvailable && (!hourly || p.HourlyPrice > 0m))
+        return listings.Where(p => p.Id != sourceId && p.IsAvailable && (!hourly || p.HourlyPrice > 0m))
             .Select(p => new
             {
                 Item = p,
-                SameShop = p.TenantId == source.TenantId,
+                SameShop = p.TenantId == tenantId,
                 SameCategory = category.Canonical != "" && p.Category != null &&
                     (p.Category.Trim().ToLower() == category.Canonical ||
                      p.Category.Trim().ToLower() == category.Legacy ||

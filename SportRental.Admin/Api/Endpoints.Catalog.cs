@@ -118,6 +118,10 @@ namespace SportRental.Admin.Api
 
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
                 db.EnableSystemCrossTenantAccess();
+                // A matched product, its shop, the stock counters and the rates must
+                // all come from one version even if the shop edits the offer mid-read.
+                await using var snapshot = window is RentalPeriod && db.Database.IsRelational()
+                    ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct) : null;
                 var catalogTenantId = ResolvePublicCatalogTenantId(request, tenantId);
                 
                 // Publiczny katalog jest marketplace'em i nie może dziedziczyć tenant scope
@@ -237,6 +241,8 @@ namespace SportRental.Admin.Api
                 if (preview is not null)
                     await preview.LoadRatesAsync(db, [.. items.Select(row => row.Product.Id)], ct);
 
+                if (snapshot is not null)
+                    await snapshot.CommitAsync(ct);
                 var itemsWithAbsoluteUrls = items.Select(row => Present(row.Product, request, preview)).ToList();
 
                 return Results.Ok(new
@@ -359,6 +365,8 @@ namespace SportRental.Admin.Api
 
             await using var db = await dbFactory.CreateDbContextAsync(ct);
             db.EnableSystemCrossTenantAccess();
+            await using var snapshot = window is RentalPeriod && db.Database.IsRelational()
+                ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct) : null;
             var catalog = PublicListings(db, ResolvePublicCatalogTenantId(request));
             var selected = catalog.Where(p => p.Id == id);
             var product = await selected.FirstOrDefaultAsync(ct);
@@ -367,30 +375,11 @@ namespace SportRental.Admin.Api
             if (window is not RentalPeriod period)
                 return Results.Ok(Present(product, request, null));
 
-            // Evaluate stock and shop hours for the main card and alternatives together.
-            // Filter before Take so a busy first page never hides a free product.
-            var matchingIds = selected.Select(p => p.Id);
             var candidates = alternatives ? Alternatives(catalog, product, hourly) : null;
-            if (candidates is not null)
-                matchingIds = matchingIds.Concat(candidates.Select(p => p.Id));
-            var preview = await CatalogAvailability.LoadAsync(db, matchingIds, period, ct);
-
-            List<Listing> related = [];
-            if (candidates is not null)
-            {
-                var closed = preview.ClosedTenants;
-                var full = preview.FullyBookedProducts;
-                related = await candidates.Where(p => !closed.Contains(p.TenantId) && !full.Contains(p.Id))
-                    .Take(4).ToListAsync(ct);
-            }
-
-            int? duration = hourly ? period.Hours : null;
-            if (!hourly)
-                await preview.LoadRatesAsync(db, [id, .. related.Select(p => p.Id)], ct);
-
-            if (alternatives)
-                product.Alternatives = [.. related.Select(p => Present(p, request, preview, duration))];
-            return Results.Ok(Present(product, request, preview, duration));
+            await PresentDetailsAsync(db, request, product, candidates, period, hourly, ct);
+            if (snapshot is not null)
+                await snapshot.CommitAsync(ct);
+            return Results.Ok(product);
         }
 
         internal static async Task<IResult> GetTenantsResultAsync(
