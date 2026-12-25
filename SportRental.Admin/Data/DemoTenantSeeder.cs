@@ -22,26 +22,32 @@ public class DemoTenantSeeder
     private readonly RoleManager<IdentityRole<Guid>> _roleManager;
     private readonly IContractGenerator _contractGenerator;
     private readonly ILogger<DemoTenantSeeder> _logger;
+    private readonly TimeProvider _clock;
 
     public DemoTenantSeeder(
         IDbContextFactory<ApplicationDbContext> dbFactory,
         UserManager<ApplicationUser> userManager,
         RoleManager<IdentityRole<Guid>> roleManager,
         IContractGenerator contractGenerator,
-        ILogger<DemoTenantSeeder> logger)
+        ILogger<DemoTenantSeeder> logger,
+        TimeProvider clock)
     {
         _dbFactory = dbFactory;
         _userManager = userManager;
         _roleManager = roleManager;
         _contractGenerator = contractGenerator;
         _logger = logger;
+        _clock = clock;
     }
 
     public async Task<ApplicationUser> CreateFreshAsync(CancellationToken ct = default)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        var now = DateTime.UtcNow;
+        // Use the business date for examples. The lifetime of the temporary
+        // tenant follows the actual session even when the QA clock is shifted.
+        var sessionStarted = DateTime.UtcNow;
+        var now = _clock.GetUtcNow().UtcDateTime;
         var shortId = Guid.NewGuid().ToString()[..8];
 
         // 1. TENANT
@@ -51,9 +57,9 @@ public class DemoTenantSeeder
             Name = $"Demo Wypożyczalnia [{shortId.ToUpper()}]",
             PrimaryColorHex = "#C83645",
             SecondaryColorHex = "#1B2350",
-            CreatedAtUtc = now,
+            CreatedAtUtc = sessionStarted,
             IsDemo = true,
-            DemoExpiresAtUtc = now.Add(DemoTtl)
+            DemoExpiresAtUtc = sessionStarted.Add(DemoTtl)
         };
         db.Tenants.Add(tenant);
         await db.SaveChangesAsync(ct);
@@ -144,7 +150,7 @@ public class DemoTenantSeeder
         db.Set<RentalReview>().AddRange(reviews);
 
         // 8. KODY RABATOWE, VOUCHERY I CENNIK SEZONOWY (wypełnione widoki demo + skany WCAG)
-        var todayPl = DateOnly.FromDateTime(SportRental.Admin.Services.Time.PolishTimeZone.Today);
+        var todayPl = DateOnly.FromDateTime(PolishTimeZone.FromUtc(now));
         db.DiscountCodes.AddRange(
             new DiscountCode
             {

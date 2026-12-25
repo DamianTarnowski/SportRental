@@ -97,7 +97,7 @@ public partial class Rentals
         return _load.RunAsync(async ct =>
         {
             await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId, ct);
-            return await query.ReadAsync(db, number, DateTime.UtcNow, ct);
+            return await query.ReadAsync(db, number, Clock.GetUtcNow().UtcDateTime, ct);
         }, result => _list = result, ex =>
         {
             Logger.LogError(ex, "Unable to load rental list for tenant {TenantId}", tenantId);

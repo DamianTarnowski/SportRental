@@ -13,6 +13,7 @@
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject IRentalLifecycleService RentalLifecycle
 @inject IAuditLogger AuditLogger
+@inject TimeProvider Clock
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject SportRental.Admin.Services.Sms.ISmsSender SmsSender
@@ -73,7 +74,7 @@
                 <MudPaper Class="pa-3 rs-pay-kpi rs-pay-kpi-month" Elevation="0">
                     <div class="rs-pay-kpi-label">Przychód miesiąca</div>
                     <div class="rs-pay-kpi-value">@Overview.PaidThisMonth.Pln()</div>
-                    <div class="rs-pay-kpi-sub">@FormatMonthYearLabel(PolishTimeZone.Today)</div>
+                    <div class="rs-pay-kpi-sub">@FormatMonthYearLabel(_register.MeasuredAtUtc == default ? Clock.WarsawToday : PolishTimeZone.FromUtc(_register.MeasuredAtUtc))</div>
                 </MudPaper>
             </a>
         </MudItem>
@@ -550,7 +551,7 @@
         {
             var (_, _, actorId, actorName) = await ResolveCallerAsync();
             await using var db = await DbFactory.CreateTenantDbContextAsync(row.TenantId);
-            var result = await CounterPayment.RecordAsync(db, row.Fee, method, DateTime.UtcNow);
+            var result = await CounterPayment.RecordAsync(db, row.Fee, method, Clock.GetUtcNow().UtcDateTime);
             if (result is PaymentNotRecorded refused)
             {
                 Snackbar.Add(refused.Reason, Severity.Warning);

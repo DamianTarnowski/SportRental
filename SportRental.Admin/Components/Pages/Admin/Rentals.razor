@@ -17,6 +17,7 @@
 @inject SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService KsefSubmissionService
 @inject SportRental.Admin.Hubs.IRentalNotificationService RentalNotifications
 @inject ILogger<Rentals> Logger
+@inject TimeProvider Clock
 @inject NavigationManager NavigationManager
 @inject AuthenticationStateProvider AuthStateProvider
 
@@ -340,7 +341,7 @@
                                     @if (IsOverdue(rental))
                                     {
                                         <MudChip T="string" Color="Color.Error" Size="Size.Small">
-                                            Po terminie (@GetOverdueDays(rental) dni)
+                                            Po terminie (@OverdueDuration(rental))
                                         </MudChip>
                                     }
                                 </div>
@@ -461,7 +462,7 @@
                                                 @if (rental.Status == RentalStatus.Active && !rental.ReturnedAtUtc.HasValue)
                                                 {
                                                     <MudChip T="string" Icon="@Icons.Material.Filled.Schedule"
-                                                             Color="@(rental.EndDateUtc < DateTime.UtcNow ? Color.Error : Color.Warning)"
+                                                             Color="@(rental.EndDateUtc < _list.MeasuredAtUtc ? Color.Error : Color.Warning)"
                                                              Variant="Variant.Outlined"
                                                              Size="Size.Small">
                                                         @SportRental.Shared.Formatting.TimeRemaining.Format(rental.EndDateUtc)
@@ -540,7 +541,7 @@
                                                              Color="Color.Error"
                                                              Variant="Variant.Filled"
                                                              Size="Size.Small">
-                                                        Po terminie (@GetOverdueDays(rental) dni)
+                                                        Po terminie (@OverdueDuration(rental))
                                                     </MudChip>
                                                 }
                                             </MudStack>
@@ -1842,8 +1843,8 @@
         _pricing = new(priceRules);
         skuInput = string.Empty;
         skuQty = 1;
-        startDate = PolishTimeZone.Today;
-        endDate = PolishTimeZone.Today.AddDays(1);
+        startDate = Clock.WarsawToday;
+        endDate = startDate.Value.AddDays(1);
         startTime = endTime = TimeSpan.FromHours(9);
         selectedProduct = null;
         selectedQty = 1;
@@ -1901,7 +1902,8 @@
         selectedQty = 1;
         if (extend && editModel.RentalType == RentalType.Daily)
         {
-            var anchor = localEnd.Date > PolishTimeZone.Today ? localEnd.Date : PolishTimeZone.Today;
+            var today = Clock.WarsawToday;
+            var anchor = localEnd.Date > today ? localEnd.Date : today;
             endDate = anchor.AddDays(7);
             Recalculate();
         }
@@ -2203,7 +2205,7 @@
         try
         {
             await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-            var now = DateTime.UtcNow;
+            var now = Clock.GetUtcNow().UtcDateTime;
             var includeCurrent = !HasCustody && period.StartUtc <= now && now < period.EndUtc;
             var inventory = await InventoryAvailability.ForTenantAsync(
                 db, tenantId, [.. productsDict.Keys], period.StartUtc, period.EndUtc,
@@ -2504,13 +2506,17 @@
         return (rental.Status == RentalStatus.Active || rental.Status == RentalStatus.Confirmed)
                && rental.IssuedAtUtc.HasValue
                && !rental.ReturnedAtUtc.HasValue
-               && rental.EndDateUtc < DateTime.UtcNow;
+               && rental.EndDateUtc < _list.MeasuredAtUtc;
     }
 
-    private int GetOverdueDays(Rental rental)
+    private string OverdueDuration(Rental rental)
     {
-        if (!IsOverdue(rental)) return 0;
-        return (int)Math.Ceiling((DateTime.UtcNow - rental.EndDateUtc).TotalDays);
+        var elapsed = _list.MeasuredAtUtc - rental.EndDateUtc;
+        if (elapsed.TotalHours < 1)
+            return $"{Math.Max(1, (int)elapsed.TotalMinutes)} min";
+        if (elapsed.TotalDays < 1)
+            return $"{(int)elapsed.TotalHours} godz.";
+        return elapsed.Days == 1 ? "1 dzień" : $"{elapsed.Days} dni";
     }
 
     private string GetSourceIcon(RentalSource source) => source switch
@@ -2680,7 +2686,7 @@
             if (tenantId == Guid.Empty) return;
 
             await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-            var outcome = await CounterPayment.RecordAsync(db, fee, method, DateTime.UtcNow);
+            var outcome = await CounterPayment.RecordAsync(db, fee, method, Clock.GetUtcNow().UtcDateTime);
             if (outcome is PaymentNotRecorded refused)
             {
                 Snackbar.Add(refused.Reason, Severity.Warning);

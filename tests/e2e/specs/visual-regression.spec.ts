@@ -2,7 +2,10 @@ import type { Page } from '@playwright/test';
 import { test, expect, act, settle } from '../kombajn-fixture.mjs';
 import { signInAsDemo, waitForBlazorReady, setDarkMode } from '../helpers/demo';
 
-// The desktop and mobile projects select their own cases before execution.
+// Run with kombajn up --zegar 2027-01-15T08:30:00Z. The date comes from
+// the host's business clock, including the freshly seeded demo reservations.
+const BUSINESS_DAY = '2027-01-15';
+const CLOCK_HINT = 'Start the visual QA instance with --zegar 2027-01-15T08:30:00Z';
 const SCREENSHOT_OPTS = {
   animations: 'disabled' as const,
   fullPage: true,
@@ -51,6 +54,7 @@ test.describe('Visual regression — desktop baselines', () => {
     await gotoAndSettle(page, '/dashboard');
     await expect(page.locator('.rs-kpi-card')).toHaveCount(8);
     await expect(page.getByTestId('dashboard-event')).toHaveCount(4);
+    await expect(page.locator('.rs-dash-hero time'), CLOCK_HINT).toHaveAttribute('datetime', BUSINESS_DAY);
     await expect(page).toHaveScreenshot('dashboard.png', SCREENSHOT_OPTS);
   });
 
@@ -76,10 +80,14 @@ test.describe('Visual regression — desktop baselines', () => {
     await gotoAndSettle(page, '/admin/schedule');
     await act(page, () => page.getByRole('button', { name: 'Miesiąc', exact: true }).click());
     await expect(page.locator('.rs-month-grid')).toBeVisible();
-    await expect(page.locator('.rs-month-cell-today')).toBeVisible();
+    const today = page.locator('.rs-month-cell-today');
+    await expect(today).toBeVisible();
+    await expect(today, CLOCK_HINT).toHaveAttribute('data-day', BUSINESS_DAY);
+    const feedAddress = page.getByLabel('Adres kanału iCal (.ics)');
+    await expect(feedAddress).toBeVisible();
     // Never include a signed subscription URL in an image checked into the repository.
     await expect(page).toHaveScreenshot('schedule-month-view.png', {
-      ...SCREENSHOT_OPTS, mask: [page.getByLabel('Adres kanału iCal (.ics)')], maskColor: '#CED7EB',
+      ...SCREENSHOT_OPTS, mask: [feedAddress], maskColor: '#CED7EB',
     });
   });
 

@@ -3,6 +3,7 @@
 @using SportRental.Admin.Services.Search
 @using SportRental.Admin.Services.UI
 @inject ILogger<Contracts> Logger
+@inject TimeProvider Clock
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
 @using SportRental.Infrastructure.Domain
@@ -141,8 +142,8 @@
     private readonly LatestRead _load = new();
     private string? _error;
     private string? _search;
-    private DateTime? _dateFrom = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(DateTime.UtcNow).Date.AddMonths(-3);
-    private DateTime? _dateTo = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(DateTime.UtcNow).Date;
+    private DateTime? _dateFrom;
+    private DateTime? _dateTo;
     private List<ContractRow> _rows = new();
 
     private record ContractRow(
@@ -151,7 +152,14 @@
         decimal Amount, RentalStatus Status, string SequenceShort,
         string StatusText, Color StatusColor);
 
-    protected override Task OnInitializedAsync() => ReadAsync(1, initialize: true);
+    protected override Task OnInitializedAsync()
+    {
+        var today = Clock.WarsawToday;
+        _dateFrom = today.AddMonths(-3);
+        _dateTo = today;
+        return ReadAsync(1, initialize: true);
+    }
+
     private Task PageChangedAsync(int number) => ReadAsync(number);
     private Task DatesChangedAsync() => ReadAsync(1);
 

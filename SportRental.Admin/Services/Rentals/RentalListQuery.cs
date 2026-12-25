@@ -32,7 +32,7 @@ internal closed record class RentalView(string? Label)
         };
 }
 
-internal sealed record RentalListPage(List<Rental> Rows, int Number, int Total)
+internal sealed record RentalListPage(List<Rental> Rows, int Number, int Total, DateTime MeasuredAtUtc = default)
 {
     internal const int Size = 24;
     internal int Pages => PageCount(Total);
@@ -66,14 +66,14 @@ internal sealed record RentalListQuery(RentalView View)
         var count = await query.CountAsync(ct);
         var page = Math.Clamp(requestedPage, 1, RentalListPage.PageCount(count));
         if (count == 0)
-            return new RentalListPage([], 1, 0);
+            return new RentalListPage([], 1, 0, nowUtc);
 
         var rows = await query.OrderByDescending(r => r.CreatedAtUtc).ThenBy(r => r.Id)
             .Skip((page - 1) * RentalListPage.Size).Take(RentalListPage.Size)
             .Include(r => r.Items)
             .Include(r => r.MarketplaceOrder)
             .ToListAsync(ct);
-        return new RentalListPage(rows, page, count);
+        return new RentalListPage(rows, page, count, nowUtc);
     }
 
     private IQueryable<Rental> Filter(IQueryable<Rental> query, DateTime nowUtc)

@@ -17,6 +17,7 @@ public partial class Dashboard : IDisposable
     [Inject] private ITenantProvider TenantProvider { get; set; } = default!;
     [Inject] private DashboardMetricsService MetricsService { get; set; } = default!;
     [Inject] private IAppCache AppCache { get; set; } = default!;
+    [Inject] private TimeProvider Clock { get; set; } = default!;
     [Inject] private ILogger<Dashboard> Logger { get; set; } = default!;
 
     public sealed record DashboardInitialSnapshot(
@@ -61,7 +62,7 @@ public partial class Dashboard : IDisposable
         try
         {
             // One clock sample for all sections, including the Polish midnight boundary.
-            var nowUtc = DateTime.UtcNow;
+            var nowUtc = Clock.GetUtcNow().UtcDateTime;
             var tenant = AppCache.GetTenantNameAsync(tenantId, ct);
             var metrics = MetricsService.GetAtAsync(tenantId, nowUtc, ct);
             var timeline = MetricsService.GetTimelineAtAsync(tenantId, nowUtc, ct);

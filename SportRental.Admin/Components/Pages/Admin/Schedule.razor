@@ -1,6 +1,7 @@
 @page "/admin/schedule"
 @implements IDisposable
 @inject ILogger<Schedule> Logger
+@inject TimeProvider Clock
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
@@ -371,7 +372,7 @@ else
                         var count = grouped.GetValueOrDefault(day)?.Count ?? 0;
                         var intensity = maxCount > 0 ? (double)count / maxCount : 0;
                         var bgOpacity = (intensity * 0.2).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-                        var isToday = day == PolishTimeZone.Today;
+                        var isToday = day == Clock.WarsawToday;
                         <button type="button" class="rs-month-cell @(isToday ? "rs-month-cell-today" : "")"
                              aria-label="@($"{day.ToString("dd MMMM yyyy", PlCulture)}, liczba rezerwacji: {count}")"
                              data-day="@day.ToString("yyyy-MM-dd")"
@@ -638,8 +639,8 @@ else
     }
 
     // ==================== DATA ====================
-    private MudBlazor.DateRange range = new(PolishTimeZone.Today, PolishTimeZone.Today.AddDays(6));
-    private DateTime _plannerDay = PolishTimeZone.Today;
+    private MudBlazor.DateRange range = new();
+    private DateTime _plannerDay;
     private Dictionary<DateTime, List<ItemVm>> grouped = new();
     private List<RentalCalendarItem> _calendarItems = new();
     private ViewMode _view = ViewMode.Week;
@@ -649,7 +650,7 @@ else
     private async Task SetView(ViewMode mode)
     {
         _view = mode;
-        var today = PolishTimeZone.Today;
+        var today = Clock.WarsawToday;
         _plannerDay = today;
         range = mode switch
         {
@@ -784,6 +785,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        _plannerDay = Clock.WarsawToday;
+        range = new(_plannerDay, _plannerDay.AddDays(6));
         if (RendererInfo.IsInteractive)
             _initialViewport = Services.GetService<Kombajn.Blazor.KombajnBusy>()?.Begin("schedule-viewport");
 #pragma warning disable BL0013
@@ -920,7 +923,7 @@ else
 
         try
         {
-            var startLocal = (range.Start ?? PolishTimeZone.Today).Date;
+            var startLocal = (range.Start ?? Clock.WarsawToday).Date;
             var endLocal = (range.End ?? startLocal).Date;
             var startUtc = PolishTimeZone.ToUtc(startLocal);
             var endUtc = endLocal == DateTime.MaxValue.Date
@@ -1017,7 +1020,7 @@ else
 
     private string GetHeaderStyle(DateTime date)
     {
-        var today = PolishTimeZone.Today;
+        var today = Clock.WarsawToday;
         if (date.Date == today)
             return "background: #056448; border-radius: 10px 10px 0 0;";
         if (date.Date > today)
@@ -1027,7 +1030,7 @@ else
     
     private string GetDayName(DateTime date)
     {
-        var today = PolishTimeZone.Today;
+        var today = Clock.WarsawToday;
         if (date.Date == today) return "Dzisiaj";
         if (date.Date == today.AddDays(1)) return "Jutro";
         if (date.Date == today.AddDays(-1)) return "Wczoraj";

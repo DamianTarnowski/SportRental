@@ -228,6 +228,7 @@ public sealed class Etap17AdminViewsPostgresTests(PostgresFixture pg)
             SportRental.Shared.Localization.PolishMudLocalizationExtensions.AddPolishMudLocalization(c.Services);
             c.Services.AddLocalization();
             c.Services.AddAuthorizationCore();
+            c.Services.AddSingleton(TimeProvider.System);
             c.Services.AddSingleton<IDbContextFactory<ApplicationDbContext>>(factory);
             c.Services.AddSingleton<ITenantProvider>(tenantProvider);
             c.Services.AddSingleton<AuthenticationStateProvider>(authProvider);

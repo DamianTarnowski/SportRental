@@ -89,7 +89,19 @@ Na osobnej instancji testowej projekty `desktop-*` sprawdzają te same scenarius
 
 ```bash
 npx playwright install chromium firefox webkit
-npx playwright test --project=desktop-chromium --project=desktop-firefox --project=desktop-webkit --workers=1
+npm run test:browsers
 ```
+
+Dwa uzupełniające zestawy korzystają z tych samych przeglądarek i osobnej instancji z danymi demo. `npm run test:usability` sprawdza widoki mobilne i dostępność. `npm run test:resilience` obejmuje m.in. utratę połączenia, wielokrotne otwieranie okien dialogowych i czas wczytywania. Pomiar wydajności zależy od obciążenia maszyny.
+
+### Porównanie dziesięciu widoków z wzorcami
+
+Terminy demonstracyjnych wynajmów, pulpit i kalendarz korzystają z jednego zegara biznesowego. [Test wizualny](../tests/e2e/specs/visual-regression.spec.ts) oczekuje 15 stycznia 2027 r. w strefie Europe/Warsaw. Na Linuksie uruchom osobną instancję z katalogu repozytorium. Użyj zweryfikowanej publikacji i osobnego identyfikatora przebiegu.
+
+```bash
+kombajn up --manifest kombajn.toml --publish "$PUB" --zegar 2027-01-15T08:30:00Z --ttl 30m
+```
+
+W drugiej powłoce ustaw `KOMBAJN_BASE_URL` na adres instancji podany przez Kombajn. W katalogu `tests/e2e` po instalacji przeglądarek uruchom `npm run test:visual`. Polecenie porównuje zrzuty bez aktualizacji wzorców. Osiem przypadków obejmuje komputer, dwa telefon. Test kalendarza sprawdza obecność pola iCal i zasłania adres subskrypcji na obrazie. Po pomiarze zatrzymaj instancję przez `kombajn down` z jej identyfikatorem.
 
 Weryfikacja rzeczywistej płatności wymaga oddzielnej, skonfigurowanej [piaskownicy Stripe](setup/STRIPE_SANDBOX_GUIDE.md). Testy fakturowania, wysyłki i dostawców AI z aktywnymi kontami także są oddzielnymi próbami. Sam wynik bramki nie potwierdza działania usług na produkcji.
