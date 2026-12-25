@@ -86,13 +86,15 @@ internal static class CounterLookup
         if (exact is not null)
             return exact;
         var lower = sku.ToLowerInvariant();
-        var options = await query.Where(p => p.Sku.ToLower() == lower).Take(2).ToListAsync(ct);
+        var options = await query.Where(p => p.Sku.ToLower() == lower)
+            .OrderBy(p => p.Id).Take(2).ToListAsync(ct);
         if (options.Count != 0)
             return options.Count == 1 ? options[0] : null;
         if (lower.Length != 10 || !lower.StartsWith("sr", StringComparison.Ordinal) || !lower[2..].All(char.IsAsciiHexDigit))
             return null;
         var prefix = lower[2..];
-        var matching = await query.Where(p => p.Id.ToString().StartsWith(prefix)).Take(2).ToListAsync(ct);
+        var matching = await query.Where(p => p.Id.ToString().StartsWith(prefix))
+            .OrderBy(p => p.Id).Take(2).ToListAsync(ct);
         return matching.Count == 1 ? matching[0] : null;
     }
 
