@@ -63,6 +63,8 @@ SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.E
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.CompletedBooking_LinksOnlyToPublishedEquipmentWithoutCopyingHistoricalDates
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.ConfirmationDialogOpenedForAnotherPage_NeverCancelsTheNewlyViewedBooking
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.RefusedCancellation_RefreshesTheBookingAndDisplaysTheReason
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.DamagePayment_ShowsTheDepositAndSeparateReceiptWithoutIncreasingTheRentalPrice
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.UncollectedDeposit_DoesNotShowAsWithheldOrHideTheDamageDue
 SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_AcceptsOnlyFullSixDigitHexAndCanonicalizesIt(input: "#000000", expected: "#000000")
 SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.NormalizeRelativeReturnUrl_AllowsOnlyLocalClientRoutes(input: "products?search=narty", expected: "products?search=narty")
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.ProductDetails_ShowsPickupAddressAndResilientImagesOnBothLayouts

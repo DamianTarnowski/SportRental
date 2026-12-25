@@ -478,6 +478,45 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
         _api.Verify(a => a.RequestCancellationAsync(rental.Id), Times.Once);
     }
 
+    [Fact]
+    public void DamagePayment_ShowsTheDepositAndSeparateReceiptWithoutIncreasingTheRentalPrice()
+    {
+        var rental = CreateHourlyRental();
+        rental.Status = "Completed";
+        rental.PaymentStatus = "Paid";
+        rental.PaidAmount = rental.TotalAmount;
+        rental.DepositPaidAtUtc = rental.StartDateUtc;
+        rental.ReturnDepositRefund = 25m;
+        rental.DamageCharge = 135m;
+        rental.DepositAppliedToDamage = 100m;
+        rental.DamagePaidAmount = 35m;
+        rental.DamagePaidAtUtc = rental.EndDateUtc;
+        HistoryResponses.Arrange(_api, rental);
+
+        var details = Render<RentalDetails>(p => p.Add(c => c.Id, rental.Id));
+        var text = details.WaitForElement(".payments").TextContent;
+        text.Should().Contain("Opłacono za wynajem500,00 zł").And.Contain("Opłata za uszkodzenia135,00 zł");
+        text.Should().Contain("Pokryto z depozytu100,00 zł").And.Contain("Dopłacono za uszkodzenia35,00 zł");
+        text.Should().Contain("Pozostało do zapłaty0,00 zł").And.Contain("Dopłatę za uszkodzenia zapisano");
+    }
+
+    [Fact]
+    public void UncollectedDeposit_DoesNotShowAsWithheldOrHideTheDamageDue()
+    {
+        var rental = CreateHourlyRental();
+        rental.Status = "Completed";
+        rental.PaidAmount = rental.TotalAmount;
+        rental.PaymentStatus = "Paid";
+        rental.DamageCharge = 45m;
+        rental.ReturnDepositRefund = 0m;
+        HistoryResponses.Arrange(_api, rental);
+
+        var history = Render<MyRentals>();
+        var text = history.WaitForElement(".rental-card").TextContent;
+        text.Should().Contain("Do zapłaty za wynajem: 0,00 zł").And.Contain("Dopłata za uszkodzenia: 45,00 zł");
+        text.Should().NotContain("Depozyt zatrzymany").And.NotContain("Opłacono w całości");
+    }
+
     private static MyRentalDto CreateHourlyRental() => new()
     {
         Id = Guid.NewGuid(),

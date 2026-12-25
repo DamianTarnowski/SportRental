@@ -164,6 +164,34 @@ public sealed class CustomerRentalHistoryPostgresTests(PostgresFixture pg)
             rows.Single(r => r.Id == rental.Id).AmountDue.Should().Be(RentalGuards.GetOutstandingAmount(rental));
     }
 
+    [Fact]
+    public async Task PaidDamageAmountsAreSeparateFromTheRentalPriceInHistoryAndDetails()
+    {
+        var booking = Booking(_shop, -2, RentalStatus.Completed);
+        booking.PaymentStatus = "Paid";
+        booking.PaidAmount = booking.TotalAmount;
+        booking.DepositAmount = 100m;
+        booking.DepositPaidAtUtc = Now.AddDays(-2);
+        booking.ReturnDepositRefund = 40m;
+        booking.DamageCharge = 80m;
+        booking.DepositAppliedToDamage = 60m;
+        booking.DamagePayment = new DamageReceipt { Id = Guid.NewGuid(), Amount = 20m, Method = "Cash", PaidAtUtc = Now };
+        await SeedAsync([booking]);
+        await using var db = pg.CreateDbContext().EnableSystemCrossTenantAccess();
+        var history = new CustomerRentalHistory(db, _customer, _contracts, Now);
+        var page = await history.PageAsync(new(), default);
+        var details = await history.ReadAsync(null, null, null, null, [booking.Id], default);
+        foreach (var row in new[] { page.Items.Single(), details.Single() })
+        {
+            row.DamagePaidAmount.Should().Be(20m);
+            row.DamagePaidAtUtc.Should().Be(Now);
+            row.DepositAppliedToDamage.Should().Be(60m);
+            row.DamageCharge.Should().Be(80m);
+            row.AmountDue.Should().Be(0m);
+            row.CreditedAmount.Should().Be(booking.TotalAmount);
+        }
+    }
+
     private Rental Booking(Guid tenantId, int day, RentalStatus status) => new()
     {
         Id = Guid.NewGuid(), TenantId = tenantId, CustomerId = _customer, TotalAmount = 120m,
