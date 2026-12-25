@@ -1,5 +1,6 @@
 @page "/my-rentals"
 @rendermode InteractiveAuto
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inherits RentalHistoryPageBase
 @using SportRental.Client.Helpers
 @inject IApiService Api
