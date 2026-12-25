@@ -12,11 +12,34 @@
 <PageTitle>Koszyk — RentSpot</PageTitle>
 <ClientMudProviders />
 
+@if (_checkingHolds || _refreshFailed)
+{
+    <div class="cart-check" role="status">
+        @if (_checkingHolds)
+        {
+            <span>Sprawdzam ważność rezerwacji…</span>
+        }
+        else
+        {
+            <span>Nie udało się potwierdzić ważności rezerwacji. Sprzęt pozostaje w koszyku.</span>
+            <a href="cart" data-enhance-nav="false">Spróbuj ponownie</a>
+        }
+    </div>
+}
+
 @if (!_ready)
 {
     <section class="cart-opening" aria-labelledby="cart-opening-title">
         <h1 id="cart-opening-title">Twój koszyk</h1>
-        <p role="status">Wczytuję sprzęt i sprawdzam rezerwacje…</p>
+        @if (_openError)
+        {
+            <p role="alert">Nie udało się odczytać koszyka. Sprawdź połączenie z aplikacją.</p>
+            <a href="cart" data-enhance-nav="false">Odczytaj koszyk ponownie</a>
+        }
+        else
+        {
+            <p role="status">Wczytuję sprzęt i sprawdzam rezerwacje…</p>
+        }
         <a href="products">Wróć do katalogu</a>
     </section>
 }
@@ -133,7 +156,7 @@ else if (_isMobile)
                                 <span class="cart-mobile-item-price">@UnitRate(item)</span>
                                 <span class="cart-mobile-duration">@Duration(item)</span>
                             </div>
-                            <button class="cart-mobile-remove" aria-label="Usuń @item.ProductName z koszyka" @onclick="@(() => RemoveFromCart(item.ProductId))"><Icon Name="trash" Size="16" /></button>
+                            <button class="cart-mobile-remove" disabled="@_updating" aria-label="Usuń @item.ProductName z koszyka" @onclick="@(() => RemoveFromCart(item.ProductId))"><Icon Name="trash" Size="16" /></button>
                         </div>
 
                         <div class="cart-mobile-item-footer">
@@ -324,7 +347,7 @@ else
                                 
                                 <div class="cart-item-total">@ItemTotal(item).Pln()</div>
                                 
-                                <button class="cart-remove-btn" @onclick="@(() => RemoveFromCart(item.ProductId))">
+                                <button class="cart-remove-btn" disabled="@_updating" @onclick="@(() => RemoveFromCart(item.ProductId))">
                                     Usuń
                                 </button>
                             </div>
@@ -393,6 +416,9 @@ else
     private string? _quoteError;
     private int _quoteVersion;
     private bool _ready;
+    private bool _openError;
+    private bool _checkingHolds;
+    private bool _refreshFailed;
     private bool _isMobile;
     private DateTime EarliestStartLocal => PolishRentalTime.EarliestStartLocal();
     private MobileViewport<Cart>? _viewport;
@@ -444,7 +470,7 @@ else
         var request = new ProductFilterRequest
         {
             TenantId = item.TenantId == Guid.Empty ? null : item.TenantId,
-            Period = RentalPeriod.FromLocal(item.StartDate, item.EndDate) is RentalPeriod period ? period : null
+            Period = RentalPeriod.ForBooking(item.StartDate, item.EndDate, DateTime.UtcNow) is RentalPeriod period ? period : null
         };
         var path = request.ToCatalogPath(item.ProductId);
         return request.Period is not null && item.RentalType == RentalTypeDto.Hourly
@@ -453,25 +479,48 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        if (!firstRender) return;
+        try
         {
             _viewport = new MobileViewport<Cart>(JS, this);
             await _viewport.StartAsync();
             if (_disposed) return;
             await CartService.EnsureLoadedAsync();
-            if (_disposed) return;
-            await CartService.RefreshHoldsIfNeededAsync();
-            if (_disposed) return;
-            _cart = CartService.GetCart();
-            CartService.CartChanged += OnCartChanged;
-            _refreshLoop = new CartRefreshLoop(() => CartService.RefreshHoldsIfNeededAsync());
-            _ready = true;
-            StateHasChanged();
-            await RefreshQuoteAsync();
-            if (!_disposed) StateHasChanged();
         }
+        catch (Exception ex) when (ex is JSException or OperationCanceledException or HttpRequestException)
+        {
+            _openError = true;
+            if (!_disposed) StateHasChanged();
+            return;
+        }
+
+        if (_disposed) return;
+        _cart = CartService.GetCart();
+        _ready = true;
+        _updating = _checkingHolds = true;
+        try
+        {
+            var refresh = CartService.RefreshHoldsIfNeededAsync();
+            if (!refresh.IsCompleted && _cart.Items.Count > 0) StateHasChanged();
+            await refresh;
+        }
+        catch (Exception ex) when (ex is JSException or OperationCanceledException or HttpRequestException)
+        {
+            _refreshFailed = true;
+        }
+        finally
+        {
+            _updating = _checkingHolds = false;
+        }
+        if (_disposed) return;
+
+        _cart = CartService.GetCart();
+        CartService.CartChanged += OnCartChanged;
+        _refreshLoop = new CartRefreshLoop(() => CartService.RefreshHoldsIfNeededAsync());
+        await RefreshQuoteAsync();
+        if (!_disposed) StateHasChanged();
     }
-    
+
     [JSInvokable]
     public void OnScreenResize(bool isMobile)
     {
@@ -490,6 +539,7 @@ else
             if (_disposed) return;
             var cart = CartService.GetCart();
             if (!ReferenceEquals(_cart, cart)) _termsVersion++;
+            _refreshFailed = false;
             _cart = cart;
             await RefreshQuoteAsync();
             if (!_disposed) StateHasChanged();
