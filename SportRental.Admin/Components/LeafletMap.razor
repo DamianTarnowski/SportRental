@@ -2,6 +2,11 @@
 @inject IJSRuntime JS
 
 <div id="@MapId" style="height: @Height; width: 100%; border-radius: 8px; z-index: 1;"></div>
+@if (_loadFailed)
+{
+    <MudAlert Severity="Severity.Warning">Nie udało się wczytać mapy. Adres można wpisać ręcznie.</MudAlert>
+    <MudButton OnClick="InitializeMap">Spróbuj ponownie</MudButton>
+}
 
 @code {
     [Parameter] public string MapId { get; set; } = "leaflet-map";
@@ -14,7 +19,10 @@
     [Parameter] public EventCallback<LocationDetails> OnLocationDetailsChanged { get; set; }
 
     private DotNetObjectReference<LeafletMap>? _objRef;
+    private readonly string _mapOwner = Guid.NewGuid().ToString("N");
     private bool _mapInitialized;
+    private bool _disposed;
+    private bool _loadFailed;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -29,12 +37,18 @@
     {
         try
         {
-            await JS.InvokeVoidAsync("leafletInterop.initMap", MapId, Latitude, Longitude, Zoom, AllowMarkerDrag, _objRef);
-            _mapInitialized = true;
+            _loadFailed = false;
+            _mapInitialized = await JS.InvokeAsync<bool>("leafletInterop.initMap", MapId, Latitude, Longitude, Zoom, AllowMarkerDrag, _objRef, _mapOwner);
+            if (_disposed) return;
+            if (_mapInitialized)
+                await SetMarkerPosition(Latitude, Longitude);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error initializing map: {ex.Message}");
+            if (_disposed) return;
+            Console.Error.WriteLine($"Map initialization failed: {ex.GetType().Name}");
+            _loadFailed = true;
+            StateHasChanged();
         }
     }
 
@@ -91,11 +105,12 @@
 
     public async ValueTask DisposeAsync()
     {
-        if (_mapInitialized)
+        _disposed = true;
+        if (_objRef is not null)
         {
             try
             {
-                await JS.InvokeVoidAsync("leafletInterop.destroyMap", MapId);
+                await JS.InvokeVoidAsync("leafletInterop.destroyMap", MapId, _mapOwner);
             }
             catch
             {

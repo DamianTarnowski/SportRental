@@ -1,0 +1,37 @@
+// The host supplies fingerprinted local URLs for optional browser libraries.
+// A pending request is shared across interactive roots and across repeated clicks.
+(() => {
+    const urls = document.currentScript.dataset;
+    const cache = new Map();
+
+    function resource(url, style = false) {
+        const previous = cache.get(url);
+        if (previous && (!style || previous.element.isConnected)) return previous.ready;
+
+        const element = document.createElement(style ? 'link' : 'script');
+        if (style) {
+            element.rel = 'stylesheet';
+            element.href = url;
+        } else {
+            element.src = url;
+        }
+
+        const ready = new Promise((resolve, reject) => {
+            element.onload = resolve;
+            element.onerror = () => {
+                if (cache.get(url)?.element === element) cache.delete(url);
+                element.remove();
+                reject(new Error('Nie udało się wczytać biblioteki. Spróbuj ponownie.'));
+            };
+        });
+        cache.set(url, { element, ready });
+        document.head.appendChild(element);
+        return ready;
+    }
+
+    window.srAssets = {
+        leaflet: () => Promise.all([resource(urls.leaflet), resource(urls.leafletCss, true)]),
+        cropper: () => Promise.all([resource(urls.croppie), resource(urls.croppieCss, true)]),
+        scanner: () => resource(urls.barcode)
+    };
+})();

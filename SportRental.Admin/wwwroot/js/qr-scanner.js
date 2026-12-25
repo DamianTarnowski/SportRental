@@ -50,21 +50,19 @@ window.QrScanner = {
     scanCount: 0,
     
     init: async function(elementId, dotNetReference) {
-        console.log('QrScanner.init:', elementId);
+        const element = document.getElementById(elementId);
+        if (!element) return { success: false, error: 'Nie znaleziono widoku skanera.' };
         this.dotNetRef = dotNetReference;
         this.elementId = elementId;
         this.scanCount = 0;
         
         try {
+            await window.srAssets.scanner();
+            if (this.elementId !== elementId || this.dotNetRef !== dotNetReference || !element.isConnected)
+                return { success: false, error: 'Widok skanera został zamknięty.' };
             if (typeof Html5Qrcode === 'undefined') {
                 console.error('Html5Qrcode not loaded!');
                 return { success: false, error: 'Biblioteka skanera nie załadowana' };
-            }
-            
-            const element = document.getElementById(elementId);
-            if (!element) {
-                console.error('Element not found:', elementId);
-                return { success: false, error: 'Element nie znaleziony' };
             }
             
             // Formaty: priorytet na kody kreskowe, QR zachowany w razie potrzeby
@@ -275,15 +273,16 @@ window.QrScanner = {
         }
     },
     
-    dispose: async function() {
-        console.log('QrScanner.dispose called');
-        await this.stop();
-        if (this.scanner) {
-            try { this.scanner.clear(); } catch (e) {}
-            this.scanner = null;
-        }
+    dispose: async function(elementId) {
+        if (elementId && elementId !== this.elementId) return;
+        const scanner = this.scanner;
         this.dotNetRef = null;
+        this.elementId = null;
+        this.scanner = null;
+        if (!scanner) return;
+        try {
+            if (scanner.getState() === Html5QrcodeScannerState.SCANNING) await scanner.stop();
+            scanner.clear();
+        } catch { /* The browser may have closed the video and detached the element. */ }
     }
 };
-
-console.log('QrScanner module loaded');

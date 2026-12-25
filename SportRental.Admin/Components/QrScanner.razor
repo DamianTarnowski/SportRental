@@ -3,7 +3,11 @@
 @implements IAsyncDisposable
 
 <div class="qr-scanner-container">
-    @if (_isLoading)
+    @if (_initializing)
+    {
+        <div class="qr-scanner-loading" role="status">Przygotowujemy skaner…</div>
+    }
+    else if (_isLoading)
     {
         <div class="qr-scanner-loading">
             <MudProgressCircular Indeterminate="true" Color="Color.Primary" aria-label="Ładowanie..." />
@@ -124,47 +128,54 @@
     private bool _flashOn;
     private string? _error;
     private bool _initialized;
+    private bool _initializing;
+    private bool _disposed;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        if (!firstRender || _disposed)
+            return;
+        _dotNetRef = DotNetObjectReference.Create(this);
+        await InitializeScannerAsync();
+        if (_disposed) return;
+        if (_initialized && AutoStart)
+            await StartScanning();
+        if (!_disposed) StateHasChanged();
+    }
+
+    private async Task InitializeScannerAsync()
+    {
+        if (_disposed || _initializing || _dotNetRef is null)
+            return;
+        _initializing = true;
+        _error = null;
+        StateHasChanged();
+        try
         {
-            _dotNetRef = DotNetObjectReference.Create(this);
-            await Task.Delay(100);
-
-            try
-            {
-                var result = await JS.InvokeAsync<InitResult>("QrScanner.init", _scannerId, _dotNetRef);
-                if (!result.Success)
-                {
-                    _error = result.Error ?? "Błąd inicjalizacji";
-                    StateHasChanged();
-                    return;
-                }
-
-                _initialized = true;
-                if (AutoStart)
-                {
-                    await StartScanning();
-                }
-
-                StateHasChanged();
-            }
-            catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException or JSException)
-            {
-                _error = "Skaner niedostępny w tej przeglądarce.";
-                StateHasChanged();
-            }
+            var result = await JS.InvokeAsync<InitResult>("QrScanner.init", _scannerId, _dotNetRef);
+            if (_disposed) return;
+            _initialized = result.Success;
+            if (!_initialized)
+                _error = "Nie udało się przygotować skanera.";
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException or InvalidOperationException or JSException)
+        {
+            _error = "Skaner niedostępny w tej przeglądarce.";
+        }
+        finally
+        {
+            _initializing = false;
         }
     }
 
     private async Task StartScanning()
     {
-        if (!_initialized)
-        {
-            _error = "Skaner nie gotowy";
+        if (_disposed || _initializing || _isLoading || _isScanning)
             return;
-        }
+        if (!_initialized)
+            await InitializeScannerAsync();
+        if (_disposed || !_initialized)
+            return;
 
         _isLoading = true;
         _error = null;
@@ -231,9 +242,10 @@
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         try
         {
-            await JS.InvokeVoidAsync("QrScanner.dispose");
+            await JS.InvokeVoidAsync("QrScanner.dispose", _scannerId);
         }
         catch { }
 

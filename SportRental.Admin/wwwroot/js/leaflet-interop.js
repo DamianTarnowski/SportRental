@@ -3,14 +3,21 @@ window.leafletInterop = {
     maps: {},
     markers: {},
 
-    initMap: function (mapId, lat, lon, zoom, allowDrag, dotNetRef) {
+    owners: {},
+    initMap: async function (mapId, lat, lon, zoom, allowDrag, dotNetRef, owner) {
+        const container = document.getElementById(mapId);
+        if (!container) return false;
+        this.owners[mapId] = owner;
+        await window.srAssets.leaflet();
+        if (this.owners[mapId] !== owner || !container.isConnected) return false;
         // Check if map already exists
         if (this.maps[mapId]) {
             this.destroyMap(mapId);
+            this.owners[mapId] = owner;
         }
 
         // Initialize map
-        const map = L.map(mapId).setView([lat, lon], zoom);
+        const map = L.map(container).setView([lat, lon], zoom);
 
         const tileUrl = window.__rsOfflineTiles
             ? '/images/map-tile-offline.svg'
@@ -139,7 +146,9 @@ window.leafletInterop = {
         }
     },
 
-    destroyMap: function (mapId) {
+    destroyMap: function (mapId, owner) {
+        if (owner && this.owners[mapId] !== owner) return;
+        delete this.owners[mapId];
         if (this.maps[mapId]) {
             this.maps[mapId].remove();
             delete this.maps[mapId];

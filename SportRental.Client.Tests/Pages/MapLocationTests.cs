@@ -54,9 +54,43 @@ public sealed class MapLocationTests : AsyncBunitContext
     }
 
     [Fact]
+    public async Task MapReadyBeforeLocations_ShowsMarkersOnceTheCatalogResponds()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        JSInterop.Setup<bool>("leafletMap.initMap", _ => true).SetResult(true);
+        Services.AddMudServices();
+        var api = new Mock<IApiService>();
+        var pending = new TaskCompletionSource<List<TenantLocationDto>>();
+        api.Setup(service => service.GetTenantLocationsAsync()).Returns(pending.Task);
+        Services.AddSingleton(api.Object);
+
+        var page = Render<Map>();
+        page.WaitForAssertion(() => JSInterop.Invocations.Should().Contain(i => i.Identifier == "leafletMap.initMap"));
+        await page.InvokeAsync(() => pending.SetResult(
+        [
+            new TenantLocationDto
+            {
+                TenantId = Guid.NewGuid(), TenantName = "Aktywny punkt", ProductCount = 2,
+                Lat = 54.5, Lon = 18.5
+            }
+        ]));
+
+        page.WaitForAssertion(() =>
+        {
+            page.Markup.Should().Contain("Aktywny punkt");
+            var call = JSInterop.Invocations.Last(i => i.Identifier == "leafletMap.addShopMarkers");
+            System.Text.Json.JsonSerializer.Serialize(call.Arguments[1]).Should().Contain("Aktywny punkt");
+        });
+        var owner = JSInterop.Invocations.Single(i => i.Identifier == "leafletMap.initMap").Arguments.Last();
+        await DisposeComponentsAsync();
+        JSInterop.Invocations.Single(i => i.Identifier == "leafletMap.destroyMap").Arguments.Last().Should().Be(owner);
+    }
+
+    [Fact]
     public void SelectLocation_FocusesMarkerAndOpensItsPopup()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
+        JSInterop.Setup<bool>("leafletMap.initMap", _ => true).SetResult(true);
         Services.AddMudServices();
         var tenantId = Guid.NewGuid();
 

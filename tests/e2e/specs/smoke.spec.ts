@@ -101,6 +101,12 @@ test.describe('Smoke — wszystkie admin pages 200 + brak JS errors', () => {
     test(`smoke ${p.key} (${p.url})`, async ({ page }) => {
       test.setTimeout(60_000);
       await smokePage(page, p.url, p.key);
+      if (p.key === 'barcode-scanner') {
+        // Initializing the library does not request the camera.
+        await expect(page.locator('.qr-scanner-start').getByRole('button', { name: 'Uruchom' })).toBeVisible();
+        await expect(page.locator('script[src*="html5-qrcode."]')).toHaveCount(1);
+        await expect(page.locator('.qr-scanner-error')).toHaveCount(0);
+      }
     });
   }
 });

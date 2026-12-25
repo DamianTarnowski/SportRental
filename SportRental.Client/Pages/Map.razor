@@ -221,7 +221,9 @@
     private double? userLat;
     private double? userLon;
     private DotNetObjectReference<Map>? _objRef;
-    private bool _mapInitialized = false;
+    private readonly string _mapOwner = Guid.NewGuid().ToString("N");
+    private bool _mapInitialized;
+    private bool _disposed;
     private string? _mapLoadError;
 
     private static string FormatProductCount(int count)
@@ -291,6 +293,8 @@
                     .ToList();
                 filteredLocations = allLocations.ToList();
                 InitialLocations = allLocations.ToList();
+                if (_mapInitialized && !_disposed)
+                    await UpdateMapDisplay();
             }
         }
         catch (Exception ex)
@@ -309,17 +313,15 @@
         try
         {
             _mapLoadError = null;
-            // Default center: Poland
-            await JS.InvokeVoidAsync("leafletMap.initMap", "rental-map", 52.0, 19.0, 6, _objRef);
-            _mapInitialized = true;
-            
-            // Add shop markers after map is ready
-            await Task.Delay(100); // Small delay to ensure map is ready
+            _mapInitialized = await JS.InvokeAsync<bool>("leafletMap.initMap", "rental-map", 52.0, 19.0, 6, _objRef, _mapOwner);
+            if (_disposed || !_mapInitialized)
+                return;
             await UpdateMapDisplay();
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Map init error: {ex.Message}");
+            if (_disposed) return;
+            Console.Error.WriteLine($"Map init error: {ex.GetType().Name}");
             _mapInitialized = false;
             _mapLoadError = "Nie udało się uruchomić interaktywnej mapy.";
             Snackbar.Add(_mapLoadError, Severity.Warning);
@@ -331,7 +333,7 @@
 
     private async Task UpdateMapDisplay()
     {
-        if (!_mapInitialized) return;
+        if (!_mapInitialized || _disposed) return;
 
         try
         {
@@ -384,6 +386,7 @@
     [JSInvokable]
     public async Task OnUserLocationChanged(double lat, double lon)
     {
+        if (_disposed) return;
         userLat = lat;
         userLon = lon;
         
@@ -401,8 +404,7 @@
         
         ApplyRadiusFilter();
         await UpdateMapDisplay();
-        
-        StateHasChanged();
+        if (!_disposed) StateHasChanged();
     }
 
     [JSInvokable]
@@ -470,7 +472,7 @@
         // stara lokalizacja pojawiała się ponownie.
         try
         {
-            await JS.InvokeVoidAsync("leafletMap.clearUserLocation");
+            await JS.InvokeVoidAsync("leafletMap.clearUserLocation", "rental-map");
         }
         catch
         {
@@ -484,17 +486,7 @@
         
         filteredLocations = allLocations.ToList();
         
-        if (_mapInitialized)
-        {
-            try
-            {
-                await JS.InvokeVoidAsync("leafletMap.clearRadiusCircle", "rental-map");
-            }
-            catch
-            {
-            }
-            await UpdateMapDisplay();
-        }
+        await UpdateMapDisplay();
     }
 
     private double CalculateDistance(double lat1, double lon1, double lat2, double lon2)
@@ -529,11 +521,12 @@
 
     public async ValueTask DisposeAsync()
     {
-        if (_mapInitialized)
+        _disposed = true;
+        if (_objRef is not null)
         {
             try
             {
-                await JS.InvokeVoidAsync("leafletMap.destroyMap", "rental-map");
+                await JS.InvokeVoidAsync("leafletMap.destroyMap", "rental-map", _mapOwner);
             }
             catch { }
         }
