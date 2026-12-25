@@ -67,27 +67,7 @@ public static class RentalGuards
             : 0m;
     }
 
-    public static decimal GetPaidAmount(Rental rental)
-    {
-        var status = rental.PaymentStatus?.Trim() ?? string.Empty;
-        if (status is "Refunded" or "refunded")
-            return 0m;
-
-        if (status is "DepositRefunded" or "depositrefunded")
-        {
-            if ((rental.ReturnDepositRefund.HasValue || rental.PaidAtUtc.HasValue) && rental.PaidAmount > 0m)
-                return Math.Min(Math.Max(0m, rental.TotalAmount), rental.PaidAmount);
-
-            return 0m;
-        }
-
-        if (rental.PaidAmount > 0m)
-            return Math.Min(Math.Max(0m, rental.TotalAmount), rental.PaidAmount);
-
-        return status is "succeeded" or "Succeeded" or "paid" or "Paid"
-            ? Math.Max(0m, rental.TotalAmount)
-            : 0m;
-    }
+    public static decimal GetPaidAmount(Rental rental) => RentalCredit.Credited(rental);
 
     public static bool IsDepositCollected(Rental rental) =>
         rental.DepositAmount > 0m &&
