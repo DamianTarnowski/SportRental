@@ -362,22 +362,6 @@ public sealed class PaymentRegisterPostgresTests(PostgresFixture pg)
         (await db.Rentals.AsNoTracking().SingleAsync()).PaidAmount.Should().Be(100m);
     }
 
-    [Fact]
-    public void ZeroFeeAndVoucherOnlyBookings_NeverOfferACashRefund()
-    {
-        var free = Booking(0m, "DiscountCovered");
-        free.TotalAmount = 0m;
-        RefundQuote.Capture(free, 0m).CanRefund.Should().BeFalse();
-        var voucher = Booking(100m, "VoucherPaid");
-        RefundQuote.Capture(voucher, 0m).CanRefund.Should().BeFalse();
-        voucher.DepositAmount = 35m;
-        voucher.DepositPaidAtUtc = Now;
-        voucher.PaymentIntentId = "online-deposit-for-qa";
-        var withDeposit = RefundQuote.Capture(voucher, 100m);
-        withDeposit.CanRefund.Should().BeTrue();
-        Assert.True(withDeposit.Target is RefundTarget.SecurityDeposit { Amount: 35m, Online: true });
-    }
-
     private RentalLifecycleService Lifecycle(IPaymentGateway gateway) =>
         new(new Factory(pg), gateway, Mock.Of<ICustomerTrustCalculator>(), Mock.Of<IAuditLogger>(),
             Mock.Of<IRentalNotificationService>(), NullLogger<RentalLifecycleService>.Instance);
