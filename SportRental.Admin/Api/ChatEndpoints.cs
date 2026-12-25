@@ -198,7 +198,6 @@ public static class ChatEndpoints
             TenantAiWriteModeRequest req,
             ClaimsPrincipal user,
             ChatSettingsService settings,
-            SportRental.Admin.Services.Logging.IAuditLogger audit,
             CancellationToken ct) =>
         {
             var (tenantId, userId, email, _) = ResolveUser(user);
@@ -209,19 +208,15 @@ public static class ChatEndpoints
             if (!Enum.TryParse<AiWriteMode>(req.AiWriteMode, ignoreCase: true, out var parsedMode))
                 return Results.BadRequest(new { error = "Dozwolone wartości: Suggest, AutoExecute" });
 
-            await settings.UpdateTenantWriteModeAsync(targetTenant, parsedMode, ct);
             var actorGuid = Guid.TryParse(userId, out var uid) ? uid : (Guid?)null;
-            await audit.LogTenantActionAsync(
-                targetTenant,
-                "AiWriteMode.Updated",
-                nameof(Tenant),
-                targetTenant,
-                $"Zmieniono tryb akcji zapisu AI na {parsedMode}",
-                actorGuid,
-                email,
-                cancellationToken: ct);
-
-            return Results.Ok(new { tenantId = targetTenant, aiWriteMode = parsedMode.ToString() });
+            var result = await settings.SavePolicyAsync(targetTenant, new TenantPolicyEdit.SetMode(parsedMode),
+                actorGuid, email, ct: ct);
+            return result switch
+            {
+                TenantAiGovernanceDto saved => Results.Ok(new { tenantId = targetTenant, aiWriteMode = saved.AiWriteMode.ToString() }),
+                PolicyInvalid invalid => Results.BadRequest(new { error = invalid.Message }),
+                PolicyConflict => Results.Conflict(new { error = "Ustawienia zmieniły się. Wczytaj ponownie." })
+            };
         });
 
         // GET /api/chat/tenant-budget — pobiera zużycie, limity budżetu AI i statusy modeli potoku Ziarno.
@@ -285,7 +280,6 @@ public static class ChatEndpoints
             TenantAiBudgetUpdateRequest req,
             ClaimsPrincipal user,
             ChatSettingsService settings,
-            SportRental.Admin.Services.Logging.IAuditLogger audit,
             CancellationToken ct) =>
         {
             var (tenantId, userId, email, _) = ResolveUser(user);
@@ -293,35 +287,20 @@ public static class ChatEndpoints
             if (targetTenant == Guid.Empty || (!user.IsInRole("SuperAdmin") && targetTenant != tenantId))
                 return Results.Forbid();
 
-            var gov = await settings.GetTenantAiGovernanceAsync(targetTenant, ct);
-            var targetMode = gov.AiWriteMode;
-            if (!string.IsNullOrWhiteSpace(req.AiWriteMode) &&
-                !Enum.TryParse(req.AiWriteMode, ignoreCase: true, out targetMode))
+            AiWriteMode? mode = null;
+            if (!string.IsNullOrWhiteSpace(req.AiWriteMode))
             {
-                return Results.BadRequest(new { error = "Dozwolone wartości AiWriteMode: Suggest, AutoExecute" });
+                if (!Enum.TryParse<AiWriteMode>(req.AiWriteMode, ignoreCase: true, out var parsed))
+                    return Results.BadRequest(new { error = "Dozwolone wartości to Suggest i AutoExecute." });
+                mode = parsed;
             }
 
-            try
+            var actorGuid = Guid.TryParse(userId, out var uid) ? uid : (Guid?)null;
+            var result = await settings.SavePolicyAsync(targetTenant,
+                new TenantPolicyEdit.SetLimits(mode, req.DailyBudgetUsd, req.MonthlyBudgetUsd), actorGuid, email, ct: ct);
+            return result switch
             {
-                var updated = await settings.UpdateTenantAiGovernanceAsync(
-                    targetTenant,
-                    targetMode,
-                    req.DailyBudgetUsd,
-                    req.MonthlyBudgetUsd,
-                    ct);
-
-                var actorGuid = Guid.TryParse(userId, out var uid) ? uid : (Guid?)null;
-                await audit.LogTenantActionAsync(
-                    targetTenant,
-                    "AiGovernance.Updated",
-                    nameof(Tenant),
-                    targetTenant,
-                    $"Zaktualizowano politykę AI: tryb={updated.AiWriteMode}, dzienny={updated.DailyBudgetUsd?.ToString("0.00") ?? "domyślny"} USD, miesięczny={updated.MonthlyBudgetUsd?.ToString("0.00") ?? "domyślny"} USD",
-                    actorGuid,
-                    email,
-                    cancellationToken: ct);
-
-                return Results.Ok(new
+                TenantAiGovernanceDto updated => Results.Ok(new
                 {
                     tenantId = updated.TenantId,
                     aiWriteMode = updated.AiWriteMode.ToString(),
@@ -329,12 +308,10 @@ public static class ChatEndpoints
                     monthlyBudgetUsd = updated.MonthlyBudgetUsd,
                     effectiveDailyBudgetUsd = updated.EffectiveDailyBudgetUsd,
                     effectiveMonthlyBudgetUsd = updated.EffectiveMonthlyBudgetUsd
-                });
-            }
-            catch (ArgumentException ex)
-            {
-                return Results.BadRequest(new { error = ex.Message });
-            }
+                }),
+                PolicyInvalid invalid => Results.BadRequest(new { error = invalid.Message }),
+                PolicyConflict => Results.Conflict(new { error = "Ustawienia zmieniły się. Wczytaj ponownie." })
+            };
         });
 
         // POST /api/chat/feedback — bezpośredni zapis feedbacku personelu/właściciela.

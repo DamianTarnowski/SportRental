@@ -8,7 +8,6 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using SportRental.Admin.Services.Ai
 @using SportRental.Admin.Services.Chat
-@using SportRental.Admin.Services.Logging
 @using SportRental.Infrastructure.Domain
 @using SportRental.Shared.Time
 @using Ziarno
@@ -18,7 +17,6 @@
 @inject SportRentalZiarnoStoreHolder ZiarnoStore
 @inject AggregateUsageSink AggregateSink
 @inject IZiarno ZiarnoClient
-@inject IAuditLogger AuditLogger
 @inject ISnackbar Snackbar
 
 <PageTitle>Ustawienia AI i budżety — RentSpot</PageTitle>
@@ -30,10 +28,10 @@
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
         <MudStack Row="true" Class="mud-align-center flex-wrap" Spacing="3">
             <MudIcon Icon="@Icons.Material.Filled.SmartToy" Size="Size.Large" />
-            <div style="flex: 1; min-width: 240px;">
-                <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Asystent AI, tryb zapisu i budżety kosztów</MudText>
+            <div style="flex: 1 1 16rem; min-width: 0;">
+                <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Ustawienia asystenta</MudText>
                 <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">
-                    Kontrola uprawnień zapisu narzędzi AI, limitów wydatków w strefie Europe/Warsaw oraz telemetrii potoku Ziarno
+                    Wybierz sposób wprowadzania zmian i sprawdź wydatki wypożyczalni.
                 </MudText>
             </div>
             <MudStack Row="true" Spacing="1">
@@ -43,7 +41,7 @@
                 <MudIconButton Icon="@Icons.Material.Filled.Refresh"
                                Color="Color.Inherit"
                                OnClick="ReloadAsync"
-                               Disabled="@_isLoading"
+                               Disabled="@(_isLoading || _isSavingTenant || _isSavingGlobal || HasEdits)"
                                title="Odśwież statystyki"
                                aria-label="Odśwież statystyki" />
             </MudStack>
@@ -56,123 +54,114 @@
             <MudProgressCircular Indeterminate="true" aria-label="Ładowanie..." />
         </MudPaper>
     }
+    else if (_loadError is not null)
+    {
+        <MudAlert Severity="Severity.Warning">
+            @_loadError
+            <MudButton OnClick="ReloadAsync">Spróbuj ponownie</MudButton>
+        </MudAlert>
+    }
     else
     {
-        @if (_tenantId != Guid.Empty)
+        @if (_savedPolicy is { } saved)
         {
-            <MudGrid Spacing="3" Class="mb-4">
-                <MudItem xs="12" sm="6" md="3">
-                    <MudPaper Class="pa-4 h-100" Elevation="0" Outlined="true" Style="border-radius: 16px;">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Zużycie dzisiaj (Europe/Warsaw)</MudText>
-                        <MudText Typo="Typo.h5" Style="font-weight: 700;" data-testid="ai-spent-today">
-                            $@FormatUsd(_spentTodayUsd)
-                        </MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
-                            Limit dzienny: $@FormatUsd(_effectiveDailyUsd) USD
-                        </MudText>
-                    </MudPaper>
-                </MudItem>
-                <MudItem xs="12" sm="6" md="3">
-                    <MudPaper Class="pa-4 h-100" Elevation="0" Outlined="true" Style="border-radius: 16px;">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Zużycie w tym miesiącu</MudText>
-                        <MudText Typo="Typo.h5" Style="font-weight: 700;" data-testid="ai-spent-month">
-                            $@FormatUsd(_spentMonthUsd)
-                        </MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
-                            Limit miesięczny: $@FormatUsd(_effectiveMonthlyUsd) USD
-                        </MudText>
-                    </MudPaper>
-                </MudItem>
-                <MudItem xs="12" sm="6" md="3">
-                    <MudPaper Class="pa-4 h-100" Elevation="0" Outlined="true" Style="border-radius: 16px;">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Tryb narzędzi piszących AI</MudText>
-                        <MudText Typo="Typo.h6" Style="font-weight: 700;">
-                            @(_tenantWriteMode == AiWriteMode.Suggest ? "Propozycja (Suggest)" : "Automatyczny (AutoExecute)")
-                        </MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
-                            Każde wywołanie trafia do AuditLogs
-                        </MudText>
-                    </MudPaper>
-                </MudItem>
-                <MudItem xs="12" sm="6" md="3">
-                    <MudPaper Class="pa-4 h-100" Elevation="0" Outlined="true" Style="border-radius: 16px;">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Wywołania (30 dni)</MudText>
-                        <MudText Typo="Typo.h5" Style="font-weight: 700;">
-                            @_byModelRows.Sum(static r => r.Calls)
-                        </MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
-                            Błędy: @_byModelRows.Sum(static r => r.Failures)
-                        </MudText>
-                    </MudPaper>
-                </MudItem>
-            </MudGrid>
-
-            <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true" Style="border-radius: 16px;">
-                <MudText Typo="Typo.h6" Style="font-weight: 700;" Class="mb-1">
-                    Polityka zapisu i budżet kosztów AI wypożyczalni
-                </MudText>
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
-                    Limity są egzekwowane atomowo w PostgreSQL (<code>ziarno_usage</code>) dla wszystkich instancji serwera i odnawiają się o północy czasu polskiego. Pozostaw puste pole, aby używać domyślnego limitu platformy.
-                </MudText>
-
-                <MudGrid Spacing="3">
-                    <MudItem xs="12" md="6">
-                        <MudSelect T="AiWriteMode"
-                                   @bind-Value="_tenantWriteMode"
-                                   Label="Tryb akcji zapisu asystenta AI"
-                                   Variant="Variant.Outlined">
-                            <MudSelectItem Value="AiWriteMode.Suggest">Suggest — podgląd i wymóg potwierdzenia użytkownika (zalecane)</MudSelectItem>
-                            <MudSelectItem Value="AiWriteMode.AutoExecute">AutoExecute — natychmiastowy zapis z audytem</MudSelectItem>
-                        </MudSelect>
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="3">
-                        <MudNumericField T="decimal?"
-                                         @bind-Value="_dailyBudgetUsd"
-                                         Label="Dzienny limit budżetu AI (USD)"
-                                         Placeholder="@($"Domyślnie: {SportRentalZiarnoStoreHolder.DefaultTenantDailyUsd:0.00}")"
-                                         Min="0m"
-                                         Max="10000m"
-                                         Step="0.50m"
-                                         Format="0.00"
-                                         Clearable="true"
-                                         Variant="Variant.Outlined" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="3">
-                        <MudNumericField T="decimal?"
-                                         @bind-Value="_monthlyBudgetUsd"
-                                         Label="Miesięczny limit budżetu AI (USD)"
-                                         Placeholder="@($"Domyślnie: {SportRentalZiarnoStoreHolder.DefaultTenantMonthlyUsd:0.00}")"
-                                         Min="0m"
-                                         Max="100000m"
-                                         Step="5.00m"
-                                         Format="0.00"
-                                         Clearable="true"
-                                         Variant="Variant.Outlined" />
-                    </MudItem>
-                </MudGrid>
-
-                <MudStack Row="true" Justify="Justify.FlexEnd" AlignItems="AlignItems.Center" Class="mt-4">
-                    <MudLoadingButton Variant="Variant.Filled"
-                                      Color="Color.Primary"
-                                      StartIcon="@Icons.Material.Filled.Save"
-                                      Loading="@_isSavingTenant"
-                                      Disabled="@_isSavingTenant"
-                                      OnClick="SaveTenantGovernanceAsync"
-                                      data-testid="save-tenant-ai-governance">
-                        <LoadingContent>Zapisuję…</LoadingContent>
-                        <ChildContent>Zapisz politykę i budżet wypożyczalni</ChildContent>
-                    </MudLoadingButton>
-                </MudStack>
-            </MudPaper>
+            var active = _newerPolicy ?? saved;
+            var defaults = SettingsService.Describe(_tenantId, new TenantAiPreferences(saved.AiWriteMode, null, null));
+            <section class="assistant-policy" aria-labelledby="tenant-policy-title">
+                <div class="policy-metrics">
+                    @Usage("Dzisiaj", "ai-spent-today", _spentTodayUsd, active.EffectiveDailyBudgetUsd)
+                    @Usage("W tym miesiącu", "ai-spent-month", _spentMonthUsd, active.EffectiveMonthlyBudgetUsd)
+                    <article>
+                        <span>Wywołania w 30 dni</span>
+                        <strong>@_byModelRows.Sum(static row => row.Calls)</strong>
+                        <span>Z błędem · @_byModelRows.Sum(static row => row.Failures)</span>
+                    </article>
+                    <article>
+                        <span>Aktywny tryb zapisu</span>
+                        <strong data-testid="ai-active-mode">@(active.AiWriteMode == AiWriteMode.Suggest ? "Propozycje" : "Automatyczny")</strong>
+                        <span>Zmiany trafiają do historii operacji</span>
+                    </article>
+                </div>
+                <div class="policy-sheet">
+                    <fieldset disabled="@_isSavingTenant">
+                        <legend id="tenant-policy-title">Kiedy asystent zapisuje zmiany?</legend>
+                        <div class="policy-modes">
+                            <label class="policy-choice">
+                                <input name="assistant-mode" type="radio" value="Suggest" data-testid="ai-suggest"
+                                       checked="@(_mode == AiWriteMode.Suggest)" @onchange="() => _mode = AiWriteMode.Suggest" />
+                                <span>
+                                    <strong>Najpierw pokaż propozycję</strong>
+                                    <span>Pracownik sprawdza zmianę i decyduje, czy ją zapisać.</span>
+                                </span>
+                            </label>
+                            <label class="policy-choice">
+                                <input name="assistant-mode" type="radio" value="AutoExecute" data-testid="ai-auto"
+                                       checked="@(_mode == AiWriteMode.AutoExecute)" @onchange="() => _mode = AiWriteMode.AutoExecute" />
+                                <span>
+                                    <strong>Wykonuj od razu</strong>
+                                    <span>Asystent wykonuje dozwolone czynności bez dodatkowego potwierdzenia.</span>
+                                </span>
+                            </label>
+                        </div>
+                    </fieldset>
+                    <fieldset disabled="@_isSavingTenant" aria-describedby="budget-hint">
+                        <legend>Limity kosztów wypożyczalni</legend>
+                        <p id="budget-hint">Dzień i miesiąc liczymy według czasu w Polsce. Puste pole przywraca limit platformy.</p>
+                        <div class="budget-fields">
+                            <label>
+                                <strong>Limit dzienny w USD</strong>
+                                <input type="text" inputmode="decimal" maxlength="14" autocomplete="off" data-testid="ai-daily-limit"
+                                       @bind="_dailyInput" @bind:event="oninput" placeholder="@LimitText(defaults.EffectiveDailyBudgetUsd)" />
+                                <span>Domyślnie · @LimitText(defaults.EffectiveDailyBudgetUsd)</span>
+                            </label>
+                            <label>
+                                <strong>Limit miesięczny w USD</strong>
+                                <input type="text" inputmode="decimal" maxlength="14" autocomplete="off" data-testid="ai-monthly-limit"
+                                       @bind="_monthlyInput" @bind:event="oninput" placeholder="@LimitText(defaults.EffectiveMonthlyBudgetUsd)" />
+                                <span>Domyślnie · @LimitText(defaults.EffectiveMonthlyBudgetUsd)</span>
+                            </label>
+                        </div>
+                    </fieldset>
+                    @if (PolicyProblem is { } problem)
+                    {
+                        <p class="policy-error" data-testid="ai-limit-error" role="alert">@problem</p>
+                    }
+                    @if (_newerPolicy is { } latest)
+                    {
+                        <div class="policy-error" role="alert" data-testid="ai-policy-conflict">
+                            <p>Ustawienia zmieniły się w innym oknie. Twoje poprawki są nadal widoczne. Wczytanie bieżących wartości je zastąpi.</p>
+                            <button type="button" class="policy-reset" @onclick="() => ReadLatest(latest)">Wczytaj aktualne ustawienia</button>
+                        </div>
+                    }
+                    else if (_saveError is { } error)
+                    {
+                        <p class="policy-error" role="alert">@error</p>
+                    }
+                    <div class="policy-footer">
+                        <span role="status">@(HasEdits ? "Niezapisane zmiany" : "Ustawienia wypożyczalni")</span>
+                        @if (_newerPolicy is null && HasEdits)
+                        {
+                            <button type="button" class="policy-reset" disabled="@_isSavingTenant" @onclick="() => UseSaved(saved)">Odrzuć zmiany</button>
+                        }
+                        else if (_newerPolicy is null && _previousPolicy is not null)
+                        {
+                            <button type="button" class="policy-reset" disabled="@_isSavingTenant" @onclick="RestorePreviousAsync"
+                                    data-testid="undo-tenant-ai-governance">Cofnij ostatni zapis</button>
+                        }
+                        <button type="button" class="policy-submit" disabled="@(!CanSave)" @onclick="SaveTenantGovernanceAsync"
+                                data-testid="save-tenant-ai-governance">@(_isSavingTenant ? "Zapisuję…" : "Zapisz ustawienia")</button>
+                    </div>
+                </div>
+            </section>
 
             <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true" Style="border-radius: 16px;">
                 <MudText Typo="Typo.h6" Style="font-weight: 700;" Class="mb-3">
-                    Zestawienie kosztów wg modelu i zadania (ostatnie 30 dni)
+                    Koszty według modelu i zadania z ostatnich 30 dni
                 </MudText>
                 @if (_byModelRows.Count == 0)
                 {
                     <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
-                        Brak zarejestrowanych wywołań modeli AI dla tej wypożyczalni w ostatnich 30 dniach.
+                        Po pierwszym użyciu asystenta pojawi się tu zestawienie kosztów.
                     </MudAlert>
                 }
                 else
@@ -197,7 +186,7 @@
                                     <td>@row.Failures</td>
                                     <td>@row.InputTokens.ToString("N0") (@row.CachedInputTokens.ToString("N0"))</td>
                                     <td>@row.OutputTokens.ToString("N0")</td>
-                                    <td><strong>$@FormatUsd(row.CostIn("USD"))</strong></td>
+                                    <td><strong>@Money(row.CostIn("USD"))</strong></td>
                                 </tr>
                             }
                         </tbody>
@@ -214,8 +203,8 @@
                 </MudText>
                 <MudStack Spacing="4">
                     <MudSelect T="string" @bind-Value="_defaultModel" Label="Domyślny model czatu i wizji" Variant="Variant.Outlined">
-                        <MudSelectItem Value="@(OpenAiChatService.PrimaryModel)">gpt-6.1-sol-eu — główny (najwyższa jakość, $0.50 / $2.00 za 1M)</MudSelectItem>
-                        <MudSelectItem Value="@(OpenAiChatService.FastModel)">gpt-6-luna-eu — szybki, ekonomiczny ($0.12 / $0.60 za 1M)</MudSelectItem>
+                        <MudSelectItem Value="@(OpenAiChatService.PrimaryModel)">@OpenAiChatService.PrimaryModel · główny</MudSelectItem>
+                        <MudSelectItem Value="@(OpenAiChatService.FastModel)">@OpenAiChatService.FastModel · szybki</MudSelectItem>
                     </MudSelect>
 
                     <MudSwitch T="bool" @bind-Value="_allowUserChoice"
@@ -310,11 +299,6 @@
     private DateTime? _lastUpdated;
     private string? _lastUpdatedBy;
 
-    private AiWriteMode _tenantWriteMode = AiWriteMode.Suggest;
-    private decimal? _dailyBudgetUsd;
-    private decimal? _monthlyBudgetUsd;
-    private decimal _effectiveDailyUsd = SportRentalZiarnoStoreHolder.DefaultTenantDailyUsd;
-    private decimal _effectiveMonthlyUsd = SportRentalZiarnoStoreHolder.DefaultTenantMonthlyUsd;
     private decimal _spentTodayUsd;
     private decimal _spentMonthUsd;
 
@@ -330,6 +314,7 @@
     private async Task ReloadAsync()
     {
         _isLoading = true;
+        _loadError = null;
         try
         {
             var auth = AuthStateTask is not null ? await AuthStateTask : null;
@@ -342,11 +327,7 @@
             if (_tenantId != Guid.Empty)
             {
                 var gov = await SettingsService.GetTenantAiGovernanceAsync(_tenantId);
-                _tenantWriteMode = gov.AiWriteMode;
-                _dailyBudgetUsd = gov.DailyBudgetUsd;
-                _monthlyBudgetUsd = gov.MonthlyBudgetUsd;
-                _effectiveDailyUsd = gov.EffectiveDailyBudgetUsd;
-                _effectiveMonthlyUsd = gov.EffectiveMonthlyBudgetUsd;
+                ReadLatest(gov);
 
                 var (today, month) = await ZiarnoStore.GetTenantSpentAsync(_tenantId);
                 _spentTodayUsd = today;
@@ -373,7 +354,8 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd odczytu ustawień AI: {ex.Message}", Severity.Error);
+            Logger.LogWarning(ex, "Unable to load assistant settings for {TenantId}", _tenantId);
+            _loadError = "Nie udało się odczytać ustawień i wydatków. Spróbuj ponownie.";
         }
         finally
         {
@@ -381,42 +363,19 @@
         }
     }
 
-    private async Task SaveTenantGovernanceAsync()
-    {
-        if (_tenantId == Guid.Empty) return;
-
-        _isSavingTenant = true;
-        try
+    private static RenderFragment Usage(string title, string marker, decimal amount, decimal? limit) => @<article>
+        <span>@title</span>
+        <strong data-testid="@marker">@Money(amount)</strong>
+        @if (limit is > 0m and var cap)
         {
-            var updated = await SettingsService.UpdateTenantAiGovernanceAsync(
-                _tenantId,
-                _tenantWriteMode,
-                _dailyBudgetUsd,
-                _monthlyBudgetUsd);
-
-            _effectiveDailyUsd = updated.EffectiveDailyBudgetUsd;
-            _effectiveMonthlyUsd = updated.EffectiveMonthlyBudgetUsd;
-
-            await AuditLogger.LogTenantActionAsync(
-                _tenantId,
-                "AiGovernance.Updated",
-                nameof(Tenant),
-                _tenantId,
-                $"Zaktualizowano politykę AI w panelu: tryb={updated.AiWriteMode}, dzienny={updated.DailyBudgetUsd?.ToString("0.00", CultureInfo.InvariantCulture) ?? "domyślny"} USD, miesięczny={updated.MonthlyBudgetUsd?.ToString("0.00", CultureInfo.InvariantCulture) ?? "domyślny"} USD",
-                _actorUserId,
-                _actorEmail);
-
-            Snackbar.Add("Zapisano politykę zapisu i limity budżetu AI wypożyczalni.", Severity.Success);
+            <meter min="0" max="100" value="@Percentage(amount, cap)" aria-label="@($"Wykorzystany limit · {title}")"></meter>
+            <span>Pozostało @Money(Math.Max(0m, cap - amount)) z @Money(cap)</span>
         }
-        catch (Exception ex)
+        else
         {
-            Snackbar.Add($"Błąd zapisu: {ex.Message}", Severity.Error);
+            <span>@(limit is null ? "Bez limitu" : "Limit 0 USD")</span>
         }
-        finally
-        {
-            _isSavingTenant = false;
-        }
-    }
+    </article>;
 
     private async Task SaveGlobalAsync()
     {
@@ -440,12 +399,10 @@
         }
     }
 
-    private string BuildPageSummary() =>
-        string.Create(CultureInfo.InvariantCulture,
-            $"Tryb zapisu AI: {_tenantWriteMode}, wydatki dziś: ${_spentTodayUsd:0.0000} / ${_effectiveDailyUsd:0.00}, miesiąc: ${_spentMonthUsd:0.0000} / ${_effectiveMonthlyUsd:0.00}.");
-
-    private static string FormatUsd(decimal amount) =>
-        amount == 0m ? "0.00" : amount < 0.01m ? amount.ToString("0.0000", CultureInfo.InvariantCulture) : amount.ToString("0.00", CultureInfo.InvariantCulture);
+    private string BuildPageSummary() => (_newerPolicy ?? _savedPolicy) is { } saved
+        ? $"Aktywny tryb zapisu {saved.AiWriteMode}. Dzisiaj {Money(_spentTodayUsd)}, limit {LimitText(saved.EffectiveDailyBudgetUsd)}. " +
+          $"W tym miesiącu {Money(_spentMonthUsd)}, limit {LimitText(saved.EffectiveMonthlyBudgetUsd)}."
+        : "Ustawienia asystenta wypożyczalni.";
 
     private static Color StateColor(ModelState state) => state switch
     {
