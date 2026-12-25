@@ -57,10 +57,13 @@ internal static class CounterLookup
         return Cards(query.OrderBy(c => c.FullName).ThenBy(c => c.Id).Take(Limit)).ToListAsync(ct);
     }
 
+    private static IQueryable<Product> Rentable(ApplicationDbContext db) =>
+        db.Products.AsNoTracking().Where(p => p.IsActive && p.Available &&
+            !p.Disabled && !p.IsDeleted && p.AvailableQuantity > 0);
+
     internal static Task<List<Product>> ProductsAsync(ApplicationDbContext db, string? text, CancellationToken ct)
     {
-        var query = db.Products.AsNoTracking().Where(p => p.IsActive && p.Available &&
-            !p.Disabled && !p.IsDeleted && p.AvailableQuantity > 0);
+        var query = Rentable(db);
         var exact = text?.Trim().ToLowerInvariant() ?? "";
         if (!string.IsNullOrEmpty(exact))
         {
@@ -69,21 +72,25 @@ internal static class CounterLookup
                 EF.Functions.ILike(p.Sku, pattern, "\\") ||
                 p.Category != null && EF.Functions.ILike(p.Category, pattern, "\\"));
         }
-        return query.OrderByDescending(p => p.Sku.ToLower() == exact)
-            .ThenBy(p => p.Name).ThenBy(p => p.Id).Take(Limit).ToListAsync(ct);
+        var ordered = exact.Length == 0
+            ? query.OrderBy(p => p.Name)
+            : query.OrderByDescending(p => p.Sku.ToLower() == exact).ThenBy(p => p.Name);
+        return ordered.ThenBy(p => p.Id).Take(Limit).ToListAsync(ct);
     }
 
     internal static async Task<Product?> ByCodeAsync(
         ApplicationDbContext db, Guid? id, string? code, CancellationToken ct)
     {
-        var query = db.Products.AsNoTracking();
+        var query = Rentable(db);
         if (id is { } key)
             return await query.SingleOrDefaultAsync(p => p.Id == key, ct);
         if (string.IsNullOrWhiteSpace(code))
             return null;
 
         var sku = code.Trim();
-        var exact = await query.FirstOrDefaultAsync(p => p.Sku == sku, ct);
+        // (TenantId, Sku) is unique. Try the indexed exact match before
+        // considering case folds or the eight-character label prefix.
+        var exact = await query.SingleOrDefaultAsync(p => p.Sku == sku, ct);
         if (exact is not null)
             return exact;
         var lower = sku.ToLowerInvariant();
