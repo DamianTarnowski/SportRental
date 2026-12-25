@@ -56,29 +56,21 @@ internal static class DamageSettlement
                 if (rental.PendingRefund is not null)
                     return (new PaymentNotRecorded(RentalRefunds.InProgress), false);
 
-                DamageReceipt receipt;
-                switch (action)
+                var receipt = action switch
                 {
-                    case DamageAction.Collect collect:
-                        if (rental.DamagePayment is not null || expected.Due <= 0m ||
-                            expected.Due != decimal.Round(expected.Due, 2) ||
-                            collect.Method is not ("Cash" or "Card" or "Transfer" or "BLIK" or "Other"))
-                            return (new PaymentNotRecorded(Changed), false);
-                        receipt = new DamageReceipt
-                        {
-                            Id = Guid.NewGuid(), Amount = expected.Due, Method = collect.Method, PaidAtUtc = nowUtc
-                        };
-                        rental.DamagePayment = receipt;
-                        break;
-                    case DamageAction.Reverse reverse:
-                        if (rental.DamagePayment is not { } current || current.Id != reverse.ReceiptId)
-                            return (new PaymentNotRecorded(Changed), false);
-                        receipt = current;
-                        rental.DamagePayment = null;
-                        break;
-                }
+                    DamageAction.Collect collect when rental.DamagePayment is null && expected.Due > 0m &&
+                        expected.Due == decimal.Round(expected.Due, 2) &&
+                        collect.Method is "Cash" or "Card" or "Transfer" or "BLIK" or "Other"
+                        => new DamageReceipt { Id = Guid.NewGuid(), Amount = expected.Due, Method = collect.Method, PaidAtUtc = nowUtc },
+                    DamageAction.Reverse reverse when rental.DamagePayment is { } current && current.Id == reverse.ReceiptId
+                        => current,
+                    DamageAction.Collect or DamageAction.Reverse => null
+                };
+                if (receipt is null)
+                    return (new PaymentNotRecorded(Changed), false);
 
                 var recorded = action is DamageAction.Collect;
+                rental.DamagePayment = recorded ? receipt : null;
                 var description = recorded ? "Zapisano wpłatę za szkodę" : "Cofnięto wpłatę za szkodę";
                 db.AuditLogs.Add(new AuditLog
                 {
