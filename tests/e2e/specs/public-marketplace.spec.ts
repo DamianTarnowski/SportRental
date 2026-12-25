@@ -258,25 +258,32 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
     await page.goto('/admin/products', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
 
-    const newProductBtn = page.getByRole('button', { name: /Nowy produkt/i }).first();
-    await expect(newProductBtn).toBeVisible({ timeout: 15_000 });
-    await act(page, () => newProductBtn.click());
+    const secondName = `Kask alpejski ${suffix}`;
+    const secondSku = `HELM-${suffix}`;
+    async function publish(productName: string, productSku: string, daily: string, hourly: string) {
+      const newProductBtn = page.getByRole('button', { name: /Nowy produkt/i }).first();
+      await expect(newProductBtn).toBeVisible({ timeout: 15_000 });
+      await act(page, () => newProductBtn.click());
 
-    const prodDialog = page.locator('.mud-dialog').filter({ hasText: /Nowy produkt/i }).first();
-    await expect(prodDialog).toBeVisible({ timeout: 10_000 });
-    await prodDialog.getByLabel(/Nazwa produktu/i).fill(productName);
-    await prodDialog.getByLabel(/Kod SKU/i).fill(productSku);
-    await prodDialog.getByLabel(/Cena za dzień/i).fill('150');
-    await prodDialog.getByLabel(/Cena za godzinę/i).fill('40');
-    await prodDialog.getByLabel(/Dostępna ilość/i).fill('4');
-    await prodDialog.getByLabel(/URL zdjęcia/i).fill('/images/map-tile-offline.svg');
-    await settle(page).catch(() => {});
+      const prodDialog = page.locator('.mud-dialog').filter({ hasText: /Nowy produkt/i }).first();
+      await expect(prodDialog).toBeVisible({ timeout: 10_000 });
+      await prodDialog.getByLabel(/Nazwa produktu/i).fill(productName);
+      await prodDialog.getByLabel(/Kod SKU/i).fill(productSku);
+      await prodDialog.getByLabel(/Cena za dzień/i).fill(daily);
+      await prodDialog.getByLabel(/Cena za godzinę/i).fill(hourly);
+      await prodDialog.getByLabel(/Dostępna ilość/i).fill('4');
+      await prodDialog.getByLabel(/URL zdjęcia/i).fill('/images/map-tile-offline.svg');
+      await settle(page);
 
-    const saveProductBtn = prodDialog.getByRole('button', { name: /Dodaj produkt/i }).first();
-    await expect(saveProductBtn).toBeEnabled({ timeout: 5_000 });
-    await act(page, () => saveProductBtn.click());
-    await expect(prodDialog).toBeHidden({ timeout: 15_000 });
-    await expect(page.locator('body')).toContainText(productName, { timeout: 10_000 });
+      const saveProductBtn = prodDialog.getByRole('button', { name: /Dodaj produkt/i }).first();
+      await expect(saveProductBtn).toBeEnabled({ timeout: 5_000 });
+      await act(page, () => saveProductBtn.click());
+      await expect(prodDialog).toBeHidden({ timeout: 15_000 });
+      await expect(page.locator('body')).toContainText(productName, { timeout: 10_000 });
+    }
+
+    await publish(productName, productSku, '150', '40');
+    await publish(secondName, secondSku, '60', '9');
 
     // 3. Niezależna sesja klienta: /select-tenant → /products → /products/{id} → /cart (hold) → /checkout (wycena) → /register
     const customerCtx = await newTrackedContext(browser, testInfo, {
@@ -329,6 +336,15 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       await waitForCustomerPageReady(custPage);
       await expect(custPage.getByTestId('product-period-price')).toContainText('150,00 zł');
 
+      // Both tabs are open with an empty cart before the first reservation is made.
+      const offer = custPage.locator('a.related-product-card').filter({ hasText: secondName });
+      await expect(offer).toContainText('60,00 zł');
+      const peer = await customerCtx.newPage();
+      await peer.goto(await offer.evaluate((link: HTMLAnchorElement) => link.href), { waitUntil: 'domcontentloaded' });
+      await waitForCustomerPageReady(peer);
+      await expect(peer.getByTestId('product-return')).toHaveValue(dropoff);
+      await expect(peer.locator('.product-details-cart-link')).toHaveCount(0);
+
       const addToCartBtn = custPage.locator('button.product-details-add-btn').first();
       await expect(addToCartBtn).toBeEnabled({ timeout: 10_000 });
       await addToCartBtn.click();
@@ -352,6 +368,49 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       expect(remaining.ok()).toBeTruthy();
       const afterHold = await remaining.json();
       expect(afterHold.items.find((p: { sku: string }) => p.sku === productSku)?.availableQuantity).toBe(3);
+
+      await test.step('Dwie karty przeglądarki zachowują oba produkty i równoczesne zmiany liczby sztuk', async () => {
+        await expect(peer.locator('.product-details-cart-link')).toContainText('Koszyk (1)');
+        await expect(peer.getByTestId('booking-cart-terms')).toBeVisible();
+        await peer.locator('.product-details-add-btn').click();
+        await expect(peer.locator('.product-details-cart-link')).toContainText('Koszyk (2)');
+        await expect(custPage.locator('.cart-item')).toHaveCount(2);
+        await peer.locator('.product-details-cart-link').click();
+        await peer.waitForURL(/\/cart$/);
+        await waitForCustomerPageReady(peer);
+        const tabs = [custPage, peer];
+        for (const tab of tabs) {
+          await expect(tab.locator('.cart-item')).toHaveCount(2);
+          await expect(tab.locator('.cart-summary-total')).toContainText('210,00 zł');
+        }
+
+        for (const [command, quantity, total] of [['Zwiększ', 3, '510,00 zł'], ['Zmniejsz', 1, '210,00 zł']] as const) {
+          await Promise.all(tabs.map(tab =>
+            tab.getByRole('button', { name: `${command} liczbę: ${productName}`, exact: true }).click()));
+          for (const tab of tabs) {
+            await expect(tab.locator('.cart-summary-total')).toContainText(total);
+            await expect(tab.locator('.cart-hold-missing')).toHaveCount(0);
+          }
+          expect(await holdsForThisProduct()).toBe('1');
+          expect(await queryOracleScalar(
+            `SELECT h."Quantity" FROM "ReservationHolds" h JOIN "Products" p ON p."Id" = h."ProductId"
+             WHERE p."Sku" = '${productSku}'`)).toBe(String(quantity));
+        }
+
+        await peer.locator('.cart-item').filter({ hasText: secondName }).getByRole('button', { name: 'Usuń' }).click();
+        await expect(custPage.locator('.cart-item')).toHaveCount(1);
+        await peer.reload({ waitUntil: 'domcontentloaded' });
+        await waitForCustomerPageReady(peer);
+        for (const tab of tabs) {
+          await expect(tab.locator('.cart-item h3')).toHaveText(productName);
+          await expect(tab.locator('.cart-summary-total')).toContainText('150,00 zł');
+          await expect(tab.locator('.cart-hold-missing')).toHaveCount(0);
+        }
+        expect(await queryOracleScalar(
+          `SELECT count(*) FROM "ReservationHolds" h JOIN "Products" p ON p."Id" = h."ProductId"
+           WHERE p."Sku" = '${secondSku}'`)).toBe('0');
+        await peer.close();
+      });
 
       // Another buyer immediately opens the cart after selecting the hourly tariff.
       // The first saved state must already contain the rate, the return time and the hold.

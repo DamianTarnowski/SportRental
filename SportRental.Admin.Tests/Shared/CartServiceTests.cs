@@ -564,6 +564,77 @@ public class CartServiceTests
     }
 
     [Fact]
+    public async Task RemovingAHeldProduct_WhenThePaymentOwnsIt_KeepsTheExistingCart()
+    {
+        var storage = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        var id = Guid.NewGuid();
+        var checkout = Guid.NewGuid();
+        var service = await CreateServiceAsync(storage, api.Object);
+        var product = CreateProduct(Guid.NewGuid(), "Rower");
+        service.GetCart().AddItem(product);
+        var item = service.GetCart().Items.Single();
+        item.HoldId = id;
+        await service.UpdateHoldExpirationsAsync([id], DateTime.UtcNow.AddMinutes(10), checkout);
+        await service.GetHoldSessionIdAsync();
+        var writes = storage.SetItemCallCount;
+        api.Setup(a => a.DeleteHoldAsync(id, It.IsAny<string?>())).ReturnsAsync(false);
+        api.SetupGet(a => a.LastHoldError).Returns("Trwa płatność za tę rezerwację.");
+
+        var remove = await service.RemoveFromCartAsync(product.Id);
+        remove.Problem.Should().Contain("Trwa płatność");
+        Assert.True(await service.AdjustQuantityAsync(product.Id, -1) is ReservationRefused);
+        await service.ReleaseAllHoldsAsync();
+        service.GetCart().Items.Should().ContainSingle().Which.PendingCheckout.Should().Be(checkout);
+        service.GetCart().Items.Single().HoldId.Should().Be(id);
+        var stored = await CreateServiceAsync(storage, api.Object);
+        stored.GetCart().Items.Single().PendingCheckout.Should().Be(checkout);
+        storage.Storage["sport-rental-cart"].Should().Contain(id.ToString());
+        storage.SetItemCallCount.Should().Be(writes);
+
+        api.Setup(a => a.DeleteHoldAsync(id, It.IsAny<string?>())).ReturnsAsync(true);
+        Assert.True(await service.AdjustQuantityAsync(product.Id, -1) is CartUpdated);
+        service.GetCart().Items.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ConcurrentPlusButtons_IncrementTheLatestQuantityAndRotateThePreviousHoldOnceEach()
+    {
+        var storage = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        var service = await CreateServiceAsync(storage, api.Object);
+        var product = CreateProduct(Guid.NewGuid(), "Rower");
+        var pickup = PolishRentalTime.TodayLocal.AddDays(2).AddHours(9);
+        service.GetCart().AddItem(product, 1, pickup, pickup.AddHours(5));
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var thirdId = Guid.NewGuid();
+        var item = service.GetCart().Items.Single();
+        item.HoldId = firstId;
+        item.HoldExpiresAtUtc = DateTime.UtcNow.AddMinutes(10);
+        var reply = new TaskCompletionSource<RebookingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        api.SetupSequence(a => a.RebookHoldsAsync(It.IsAny<RebookHoldsRequest>()))
+            .Returns(reply.Task)
+            .ReturnsAsync((RebookingResult)new RebookedHolds(item.HoldExpiresAtUtc.Value, [new(product.Id, thirdId)]));
+
+        var first = service.AdjustQuantityAsync(product.Id, 1);
+        var second = service.AdjustQuantityAsync(product.Id, 1);
+        api.Verify(a => a.RebookHoldsAsync(It.Is<RebookHoldsRequest>(r =>
+            r.Items.Single().PreviousHoldId == firstId && r.Items.Single().Quantity == 2)), Times.Once);
+        reply.SetResult(new RebookedHolds(item.HoldExpiresAtUtc.Value, [new(product.Id, secondId)]));
+        var results = await Task.WhenAll(first, second);
+
+        results.Select(r => r.Problem).Should().OnlyContain(problem => problem == null);
+        api.Verify(a => a.RebookHoldsAsync(It.Is<RebookHoldsRequest>(r =>
+            r.Items.Single().PreviousHoldId == secondId && r.Items.Single().Quantity == 3)), Times.Once);
+        item.Quantity.Should().Be(3);
+        item.HoldId.Should().Be(thirdId);
+        var reopened = await CreateServiceAsync(storage, api.Object);
+        reopened.GetCart().Items.Single().Quantity.Should().Be(3);
+        reopened.GetCart().Items.Single().HoldId.Should().Be(thirdId);
+    }
+
+    [Fact]
     public async Task ValidateAvailabilityAsync_ReturnsFalseWhenStockInsufficient()
     {
         // Arrange

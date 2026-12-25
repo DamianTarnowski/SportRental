@@ -481,6 +481,8 @@ else
     private ProductFilterRequest _catalog = new();
     private RentalPeriod? _period;
     private CartItem? _cartTemplate;
+    private Guid? _viewedHold;
+    private bool _disposed;
     private string? _periodError;
     private bool _retryPeriod;
     private bool _checking;
@@ -504,6 +506,7 @@ else
         _loadError = null;
         _retryPeriod = false;
         _cartTemplate = null;
+        _viewedHold = null;
         product = null;
         _tenantLocation = null;
         _tenantReviewSummary = null;
@@ -588,13 +591,20 @@ else
         if (version != _loadVersion || product is not { } current)
             return;
 
-        _cartTemplate = CartService.GetCart().Items.FirstOrDefault(item => item.TenantId == current.TenantId);
+        var cart = CartService.GetCart();
+        var previousHold = _viewedHold;
+        _viewedHold = cart.Items.FirstOrDefault(item => item.ProductId == current.Id)?.HoldId;
+        _cartTemplate = cart.Items.FirstOrDefault(item => item.TenantId == current.TenantId);
         if (_cartTemplate is not { } template)
+        {
+            if (previousHold.HasValue)
+                await DatesChangedAsync();
             return;
+        }
 
         // The freshly loaded response already includes prices, stock and alternatives
         // for this window. A successful add must still refresh the remaining units.
-        if (justLoaded && _periodError is null && _period is { } currentPeriod &&
+        if (justLoaded && (_viewedHold == previousHold || isLoading) && _periodError is null && _period is { } currentPeriod &&
             currentPeriod.PickupLocal == template.StartDate && currentPeriod.ReturnLocal == template.EndDate &&
             (RentalTypeDto)selectedRentalType == template.RentalType &&
             (template.RentalType != RentalTypeDto.Hourly || selectedHours == template.HoursRented))
@@ -724,9 +734,24 @@ else
     {
         if (firstRender)
         {
+            CartService.CartChanged += CartChanged;
             _viewport = new MobileViewport<ProductDetails>(JS, this);
             await _viewport.StartAsync();
         }
+    }
+
+    private void CartChanged(object? sender, EventArgs args)
+    {
+        if (_disposed || _adding || isLoading)
+            return;
+
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed || _adding || isLoading || product is null)
+                return;
+            await ApplyCartTermsAsync(_loadVersion, justLoaded: true);
+            if (!_disposed) StateHasChanged();
+        });
     }
 
     [JSInvokable]
@@ -741,6 +766,8 @@ else
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
+        CartService.CartChanged -= CartChanged;
         _loadVersion++;
         CancelPreview();
         if (_viewport is not null)

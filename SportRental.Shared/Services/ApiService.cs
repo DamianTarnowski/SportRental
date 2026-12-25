@@ -370,18 +370,23 @@ public class ApiService : IApiService
 
     public async Task<bool> DeleteHoldAsync(Guid holdId, string? sessionId = null)
     {
+        LastHoldError = null;
         try
         {
             var url = $"{_baseUrl}/api/holds/{holdId}";
             if (!string.IsNullOrWhiteSpace(sessionId))
-            {
                 url += $"?sessionId={Uri.EscapeDataString(sessionId)}";
-            }
-            var response = await _httpClient.DeleteAsync(url);
-            return response.IsSuccessStatusCode;
+
+            using var response = await _httpClient.DeleteAsync(url);
+            if (response.IsSuccessStatusCode || response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+                return true;
+            if (response.StatusCode == HttpStatusCode.Conflict)
+                LastHoldError = ReadSafeError(await response.Content.ReadAsStringAsync());
+            return false;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
         {
+            LastHoldError = "Nie udało się potwierdzić zwolnienia rezerwacji. Spróbuj ponownie.";
             return false;
         }
     }
