@@ -5,6 +5,7 @@
 @using SportRental.Shared.Models
 @inject IApiService ApiService
 @inject ICartService CartService
+@inject TimeProvider Clock
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -431,7 +432,7 @@ else
             {
                 <label>
                     <span>Typ wynajmu</span>
-                    <select id="@($"{InputPrefix}-rental-type")" @bind="selectedRentalType" @bind:after="TariffChangedAsync"
+                    <select id="@($"{InputPrefix}-rental-type")" @bind:get="selectedRentalType" @bind:set="SelectTariffAsync"
                             disabled="@LockTerms" data-testid="product-tariff">
                         <option value="0">Dzienny</option>
                         <option value="1">Godzinowy</option>
@@ -441,8 +442,8 @@ else
                 {
                     <label>
                         <span>Liczba godzin</span>
-                        <input id="@($"{InputPrefix}-rental-hours")" type="number" @bind="selectedHours"
-                               @bind:after="DatesChangedAsync" min="1" max="24" disabled="@LockTerms"
+                        <input id="@($"{InputPrefix}-rental-hours")" type="number" @bind:get="selectedHours"
+                               @bind:set="SelectHoursAsync" min="1" max="24" disabled="@LockTerms"
                                data-testid="product-hours" />
                     </label>
                 }
@@ -451,7 +452,20 @@ else
         <div class="booking-feedback" role="status" aria-live="polite">
             @if (!_checking && HeldQuantity is > 0 and var quantity)
             {
-                <p class="booking-held" data-testid="product-reserved">W Twoim koszyku · @quantity szt.</p>
+                <p class="booking-held" data-testid="product-reserved">
+                    W Twoim koszyku · @quantity szt.
+                    @if (ProductLine?.HoldExpiresAtUtc is { } expiry)
+                    {
+                        <span>Rezerwacja do @PolishRentalTime.FromUtc(expiry).ToString("HH:mm:ss")</span>
+                    }
+                </p>
+            }
+            else if (!_checking && NeedsConfirmation)
+            {
+                <p class="booking-note" data-testid="product-unconfirmed">
+                    Sprzęt jest w koszyku bez aktywnej rezerwacji.
+                    <a href="cart">Sprawdź rezerwację w koszyku</a>
+                </p>
             }
             @if (_checking)
             {
@@ -496,8 +510,6 @@ else
 
     private ProductFilterRequest _catalog = new();
     private RentalPeriod? _period;
-    private CartItem? _cartTemplate;
-    private Guid? _viewedHold;
     private bool _disposed;
     private string? _periodError;
     private bool _retryPeriod;
@@ -507,27 +519,12 @@ else
     private CancellationTokenSource? _preview;
     private string InputPrefix => _isMobile ? "mobile" : "desktop";
     private bool LockTerms => _adding || _cartTemplate is not null;
-    private int HeldQuantity
-    {
-        get
-        {
-            if (_viewedHold is not Guid hold || _period is not { } period || product is null ||
-                _periodError is not null || HourlyRateMissing)
-                return 0;
-            var item = CartService.GetCart().Items.FirstOrDefault(line =>
-                line.ProductId == product.Id && line.TenantId == product.TenantId &&
-                line.HoldId == hold && line.HoldExpiresAtUtc > DateTime.UtcNow &&
-                line.StartDate == period.PickupLocal && line.EndDate == period.ReturnLocal &&
-                line.RentalType == (RentalTypeDto)selectedRentalType);
-            return item?.Quantity ?? 0;
-        }
-    }
-
     private string AddActionText => _adding ? "Rezerwuję…" :
+        NeedsConfirmation ? "Brak rezerwacji" :
         HeldQuantity == 0 ? "Dodaj do koszyka" :
-        product?.FullyBooked == true ? "W koszyku" : "Dodaj kolejną sztukę";
+        product is { IsAvailable: true, AvailableQuantity: > 0 } ? "Dodaj kolejną sztukę" : "W koszyku";
     private bool HourlyRateMissing => selectedRentalType == 1 && product?.HourlyPrice is not > 0;
-    private bool CannotAdd => _adding || _checking || HourlyRateMissing || _period is null || _periodError is not null ||
+    private bool CannotAdd => _adding || _checking || NeedsConfirmation || HourlyRateMissing || _period is null || _periodError is not null ||
                               product is not { IsAvailable: true, AvailableQuantity: > 0 };
 
     protected override Task OnParametersSetAsync() => LoadProductAsync();
@@ -540,8 +537,10 @@ else
         notFound = false;
         _loadError = null;
         _retryPeriod = false;
+        StopWatching();
         _cartTemplate = null;
-        _viewedHold = null;
+        _reservation = null;
+        _cartChangedWhileBusy = false;
         product = null;
         _tenantLocation = null;
         _tenantReviewSummary = null;
@@ -616,40 +615,11 @@ else
         finally
         {
             if (version == _loadVersion)
+            {
                 isLoading = false;
+                await CatchUpWithCartAsync();
+            }
         }
-    }
-
-    private async Task ApplyCartTermsAsync(int version, bool justLoaded = false)
-    {
-        await CartService.EnsureLoadedAsync();
-        if (version != _loadVersion || product is not { } current)
-            return;
-
-        var cart = CartService.GetCart();
-        var previousHold = _viewedHold;
-        _viewedHold = cart.Items.FirstOrDefault(item => item.ProductId == current.Id)?.HoldId;
-        _cartTemplate = cart.Items.FirstOrDefault(item => item.TenantId == current.TenantId);
-        if (_cartTemplate is not { } template)
-        {
-            if (previousHold.HasValue)
-                await DatesChangedAsync();
-            return;
-        }
-
-        // The freshly loaded response already includes prices, stock and alternatives
-        // for this window. A successful add must still refresh the remaining units.
-        if (justLoaded && (_viewedHold == previousHold || isLoading) && _periodError is null && _period is { } currentPeriod &&
-            currentPeriod.PickupLocal == template.StartDate && currentPeriod.ReturnLocal == template.EndDate &&
-            (RentalTypeDto)selectedRentalType == template.RentalType &&
-            (template.RentalType != RentalTypeDto.Hourly || selectedHours == template.HoursRented))
-            return;
-
-        startDate = template.StartDate;
-        endDate = template.EndDate;
-        selectedRentalType = (int)template.RentalType;
-        selectedHours = template.HoursRented ?? 1;
-        await DatesChangedAsync();
     }
 
     private void CancelPreview()
@@ -661,12 +631,14 @@ else
 
     private Task PickupChangedAsync(ChangeEventArgs args)
     {
+        if (LockTerms) return Task.CompletedTask;
         startDate = RentalPeriod.ParseInput(args.Value?.ToString());
         return DatesChangedAsync();
     }
 
     private Task ReturnChangedAsync(ChangeEventArgs args)
     {
+        if (LockTerms) return Task.CompletedTask;
         endDate = RentalPeriod.ParseInput(args.Value?.ToString());
         return DatesChangedAsync();
     }
@@ -678,12 +650,20 @@ else
     {
         if (!CanCompare || product?.CheaperRate is not { } offer)
             return Task.CompletedTask;
-        selectedRentalType = (int)offer.Tariff;
-        return TariffChangedAsync();
+        return SelectTariffAsync((int)offer.Tariff);
     }
 
-    private Task TariffChangedAsync()
+    private Task SelectHoursAsync(int? hours)
     {
+        if (LockTerms) return Task.CompletedTask;
+        selectedHours = hours;
+        return DatesChangedAsync();
+    }
+
+    private Task SelectTariffAsync(int tariff)
+    {
+        if (LockTerms) return Task.CompletedTask;
+        selectedRentalType = tariff;
         if (selectedRentalType == 1 && _period is { } current && current.FitsHourSelector())
             selectedHours = current.Hours;
         return DatesChangedAsync();
@@ -706,7 +686,7 @@ else
             endDate = calculated.ReturnLocal;
         }
 
-        var requested = RentalPeriod.ForBooking(startDate, endDate, DateTime.UtcNow);
+        var requested = RentalPeriod.ForBooking(startDate, endDate, UtcNow);
         if (requested is not RentalPeriod period)
         {
             _periodError = requested is RentalPeriodError error ? error.Message : "Wybierz prawidłowy termin.";
@@ -722,6 +702,8 @@ else
         using var request = new CancellationTokenSource();
         _preview = request;
         _checking = true;
+        // External cart events also need to lock the controls before the request yields.
+        StateHasChanged();
         try
         {
             var checkedProduct = await ApiService.GetProductForPeriodAsync(
@@ -775,20 +757,6 @@ else
         }
     }
 
-    private void CartChanged(object? sender, EventArgs args)
-    {
-        if (_disposed || _adding || isLoading)
-            return;
-
-        _ = InvokeAsync(async () =>
-        {
-            if (_disposed || _adding || isLoading || product is null)
-                return;
-            await ApplyCartTermsAsync(_loadVersion, justLoaded: true);
-            if (!_disposed) StateHasChanged();
-        });
-    }
-
     [JSInvokable]
     public void OnScreenResize(bool isMobile)
     {
@@ -802,6 +770,7 @@ else
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        StopWatching();
         CartService.CartChanged -= CartChanged;
         _loadVersion++;
         CancelPreview();
@@ -868,7 +837,7 @@ else
     {
         if (CannotAdd || product is not { } current || _period is not { } period)
             return;
-        if (RentalPeriod.ForBooking(period.PickupLocal, period.ReturnLocal, DateTime.UtcNow) is RentalPeriodError error)
+        if (RentalPeriod.ForBooking(period.PickupLocal, period.ReturnLocal, UtcNow) is RentalPeriodError error)
         {
             _periodError = error.Message;
             return;
@@ -907,6 +876,7 @@ else
         finally
         {
             _adding = false;
+            await CatchUpWithCartAsync();
         }
     }
 

@@ -2,6 +2,7 @@ using Blazored.LocalStorage;
 using Kombajn.Blazor.WebAssembly;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MudBlazor.Services;
 using SportRental.Client.Services;
 using SportRental.Shared.Services;
@@ -42,6 +43,7 @@ builder.Services.AddScoped<IApiService>(sp =>
     svc.SetBaseUrl(apiBaseUrl);
     return svc;
 });
+builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<ICustomerSessionService, CustomerSessionService>();
 builder.Services.AddScoped<ClientThemeService>();

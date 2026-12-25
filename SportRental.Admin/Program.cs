@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MudBlazor.Services;
 using SportRental.Infrastructure.Tenancy;
 using SportRental.Admin.Api;
@@ -253,6 +254,7 @@ builder.Services.AddScoped<SportRental.Shared.Services.IApiService>(sp =>
     svc.SetBaseUrl(string.Empty);
     return svc;
 });
+builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<SportRental.Shared.Services.ICartService, SportRental.Shared.Services.CartService>();
 builder.Services.AddScoped<SportRental.Client.Services.ICustomerSessionService, SportRental.Client.Services.CustomerSessionService>();
 builder.Services.AddScoped<SportRental.Client.Services.TenantService>();
