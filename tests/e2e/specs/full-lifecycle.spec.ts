@@ -1,5 +1,6 @@
-import type { Page } from '@playwright/test';
-import { test, expect, act, settle } from '../kombajn-fixture.mjs';
+import type { Locator, Page } from '@playwright/test';
+import { test, expect, act } from '../kombajn-fixture.mjs';
+import { queryOracleJson } from '../helpers/kombajn-oracle';
 import { e2eShotPath, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
 /**
@@ -20,53 +21,50 @@ import { e2eShotPath, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
  */
 
 async function shot(page: Page, name: string): Promise<void> {
-  await page.screenshot({ path: e2eShotPath(`full-lifecycle/${name}.png`), fullPage: false }).catch(() => {});
+  await page.screenshot({ path: e2eShotPath(`full-lifecycle/${name}.png`), animations: 'disabled', fullPage: false });
 }
 
-async function pickFirstAutocompleteItem(
-  page: Page,
-  input: ReturnType<Page['locator']>,
-  query: string,
-): Promise<string> {
-  await input.click();
-  await input.fill('');
-  await input.pressSequentially(query, { delay: 25 });
+async function pick(page: Page, input: Locator, query: string): Promise<string> {
+  await input.fill(query);
+  const item = page.locator('.mud-popover-open .mud-list-item').filter({ hasNotText: /Brak wyników/i });
+  await expect(item).toHaveCount(1);
+  const text = (await item.innerText()).trim();
+  await act(page, () => item.click());
+  await expect(page.locator('.mud-popover-provider .mud-overlay').first()).toBeHidden();
+  return text;
+}
 
-  const listItem = page
-    .locator('.mud-popover-open .mud-list-item, [role="listbox"] [role="option"], .mud-autocomplete-popover .mud-list-item')
-    .filter({ hasNotText: /Brak wyników|No results/i })
-    .first();
-
-  await expect(listItem, `Autocomplete nie pokazał żadnego itemu dla "${query}"`).toBeVisible({ timeout: 10_000 });
-  const itemText = (await listItem.innerText()).trim();
-  await listItem.click();
-  await settle(page).catch(() => {});
-
-  // W MudBlazor 8.x warstwa .mud-popover-provider .mud-overlay potrafi pozostać zamontowana przez ułamek sekundy
-  // po kliknięciu opcji Autocomplete i przechwycić kolejne kliknięcie w sąsiednie pole formularza.
-  const popoverOverlay = page.locator('.mud-popover-provider .mud-overlay').first();
-  if (await popoverOverlay.isVisible().catch(() => false)) {
-    await page.keyboard.press('Escape').catch(() => {});
-    await expect(popoverOverlay).toBeHidden({ timeout: 5_000 }).catch(() => {});
-  }
-
-  return itemText;
+async function readBooking(id: string) {
+  expect(id).toMatch(/^[a-f0-9-]{36}$/);
+  const result = await queryOracleJson<{
+    Status: number; Issued: boolean; Returned: boolean; Paid: boolean; HasContract: boolean;
+    Quantity: number; Rented: number; Sku: string;
+  }>(`
+    SELECT r."Status", r."IssuedAtUtc" IS NOT NULL AS "Issued", r."ReturnedAtUtc" IS NOT NULL AS "Returned",
+           r."PaidAmount" = r."TotalAmount" AND r."TotalAmount" > 0 AS "Paid",
+           COALESCE(r."ContractUrl", '') <> '' AS "HasContract", i."Quantity", p."HowManyRented" AS "Rented", p."Sku"
+    FROM "Rentals" r JOIN "RentalItems" i ON i."RentalId" = r."Id"
+    JOIN "Products" p ON p."Id" = i."ProductId" AND p."TenantId" = r."TenantId"
+    WHERE r."Id" = '${id}'`);
+  expect(result).toHaveLength(1);
+  return result[0];
 }
 
 test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () => {
   test('full-rental-lifecycle-create-pay-issue-return-complete', async ({ page }) => {
     test.setTimeout(180_000);
 
-    let demoEmail: string | null = null;
-    let customerName: string | null = null;
-    let productName: string | null = null;
+    const cards = page.locator('[data-rental-id]');
+    let initial: string[] = [];
+    let rentalId = '';
+    let rentedBefore = 0;
+    let customerName = '';
+    let productName = '';
+    const booking = () => page.locator(`[data-rental-id="${rentalId}"]`);
+    const queueItem = () => page.locator(`[data-handling-id="${rentalId}"]`);
 
     await test.step('01 signin-fresh-demo', async () => {
       await signInAsDemo(page);
-
-      const html = await page.content().catch(() => '');
-      const m = html.match(/demo\+[0-9a-fA-F]+@rentspot\.eu/);
-      demoEmail = m ? m[0] : null;
 
       await expect(page).toHaveURL(/\/dashboard/);
       await expect(page.locator('.rs-appbar')).toBeVisible({ timeout: 15_000 });
@@ -78,6 +76,8 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
       await page.goto('/admin/rentals', { waitUntil: 'domcontentloaded' });
       await waitForBlazorReady(page);
 
+      await expect(cards).toHaveCount(20);
+      initial = await cards.evaluateAll(nodes => nodes.map(n => n.getAttribute('data-rental-id')!));
       const newBtn = page
         .getByRole('button', { name: /Nowy wynajem/i })
         .first()
@@ -98,29 +98,14 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
       await expect(dialog).toBeVisible({ timeout: 10_000 });
 
       const customerInput = dialog.getByLabel(/Wybierz klienta/i).first();
-      customerName = await pickFirstAutocompleteItem(page, customerInput, 'a');
+      customerName = await pick(page, customerInput, 'Anna Nowak');
       expect(customerName, 'Klient nie został wybrany').toBeTruthy();
 
-      const today = new Date();
-      const plus3 = new Date(today.getTime() + 3 * 24 * 60 * 60 * 1000);
-      const fmt = (d: Date) =>
-        `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
-
-      const startDateInput = dialog.getByLabel(/Data rozpoczęcia/i).first();
-      const endDateInput = dialog.getByLabel(/Data zakończenia/i).first();
-      const startVal = (await startDateInput.inputValue().catch(() => '')) ?? '';
-      if (!startVal.trim()) {
-        await startDateInput.fill(fmt(today)).catch(() => {});
-        await page.keyboard.press('Escape').catch(() => {});
-      }
-      const endVal = (await endDateInput.inputValue().catch(() => '')) ?? '';
-      if (!endVal.trim()) {
-        await endDateInput.fill(fmt(plus3)).catch(() => {});
-        await page.keyboard.press('Escape').catch(() => {});
-      }
+      await expect(dialog.getByLabel('Data rozpoczęcia')).toHaveValue(/^\d{2}\.\d{2}\.\d{4}$/);
+      await expect(dialog.getByLabel('Data zakończenia')).toHaveValue(/^\d{2}\.\d{2}\.\d{4}$/);
 
       const productInput = dialog.getByLabel(/Wyszukaj produkt/i).first();
-      productName = await pickFirstAutocompleteItem(page, productInput, 'a');
+      productName = await pick(page, productInput, 'HELM-SKI-001');
       expect(productName, 'Produkt nie został wybrany').toBeTruthy();
 
       const addBtn = dialog.getByRole('button', { name: /^Dodaj$/i }).first();
@@ -146,11 +131,23 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
 
       const tableRows = page.locator('table tbody tr, .mud-table-row, .rs-rental-card');
       await expect(tableRows.first()).toBeVisible({ timeout: 15_000 });
+      await expect(cards).toHaveCount(initial.length + 1);
+      const after = await cards.evaluateAll(nodes => nodes.map(n => n.getAttribute('data-rental-id')!));
+      const created = after.filter(id => !initial.includes(id));
+      expect(created).toHaveLength(1);
+      rentalId = created[0];
+      await expect(booking()).toContainText('Anna Nowak');
+      await expect(booking()).toContainText('Kask narciarski Salomon Driver');
+      const saved = await readBooking(rentalId);
+      expect(saved).toMatchObject({
+        Status: 1, Issued: false, Returned: false, Paid: false, HasContract: true, Quantity: 1, Sku: 'HELM-SKI-001',
+      });
+      rentedBefore = saved.Rented;
       await shot(page, '04-rental-created');
     });
 
     await test.step('05 mark-paid & 06 verify-status-paid', async () => {
-      const markPaidBtn = page.getByRole('button', { name: /Oznacz jako opłacone/i }).first();
+      const markPaidBtn = booking().getByRole('button', { name: /Oznacz jako opłacone/i });
       await expect(markPaidBtn, 'Brak buttona "Oznacz jako opłacone" na liście wynajmów').toBeVisible({ timeout: 20_000 });
       await markPaidBtn.scrollIntoViewIfNeeded();
       await act(page, () => markPaidBtn.click());
@@ -165,11 +162,14 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
 
       await expect(dialog).toBeHidden({ timeout: 15_000 });
 
-      const oplaconoChip = page
+      const oplaconoChip = booking()
         .locator('.mud-chip, .rs-status-chip, .rs-chip, .rs-payment-status')
         .filter({ hasText: /opłacon/i })
         .first();
       await expect(oplaconoChip, 'Status chip "opłacono" nie pojawił się po płatności').toBeVisible({ timeout: 15_000 });
+      expect(await readBooking(rentalId)).toMatchObject({
+        Status: 2, Paid: true, Issued: false, Returned: false, Rented: rentedBefore,
+      });
       await shot(page, '06-paid-verified');
     });
 
@@ -182,12 +182,10 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
         .first()
         .or(page.locator('.mud-tab').filter({ hasText: /Do wydania|Wydanie/i }).first());
 
-      if (await issueTab.isVisible({ timeout: 5_000 }).catch(() => false)) {
-        await issueTab.click().catch(() => {});
-        await settle(page).catch(() => {});
-      }
+      await expect(issueTab).toBeVisible();
+      await act(page, () => issueTab.click());
 
-      const issueBtn = page.getByRole('button', { name: /Wydaj sprzęt|^Wydaj$/i }).first();
+      const issueBtn = queueItem().getByRole('button', { name: /Wydaj sprzęt|^Wydaj$/i });
       await expect(issueBtn, 'Brak buttona "Wydaj sprzęt" w tabie Do wydania').toBeVisible({ timeout: 20_000 });
       await issueBtn.scrollIntoViewIfNeeded();
       await act(page, () => issueBtn.click());
@@ -199,10 +197,8 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
         .locator('label, .mud-checkbox')
         .filter({ hasText: /Potwierdzam sprawdzenie stanu/i })
         .first();
-      await checklist.click().catch(async () => {
-        await dialog.locator('input[type="checkbox"]').first().check({ force: true }).catch(() => {});
-      });
-      await settle(page).catch(() => {});
+      await expect(checklist).toBeVisible();
+      await act(page, () => checklist.click());
 
       const submitBtn = dialog.getByRole('button', { name: /^Wydaj$/i }).first();
       await expect(submitBtn).toBeVisible({ timeout: 5_000 });
@@ -210,6 +206,9 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
       await act(page, () => submitBtn.click());
 
       await expect(dialog).toBeHidden({ timeout: 15_000 });
+      expect(await readBooking(rentalId)).toMatchObject({
+        Status: 3, Paid: true, Issued: true, Returned: false, Rented: rentedBefore + 1,
+      });
       await shot(page, '07-issued');
 
       const returnTab = page
@@ -220,13 +219,13 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
       await expect(returnTab, 'Brak taba "Do zwrotu"').toBeVisible({ timeout: 10_000 });
       await act(page, () => returnTab.click());
 
-      const returnBtn = page.getByRole('button', { name: /Przyjmij zwrot|^Zwrot$/i }).first();
+      const returnBtn = queueItem().getByRole('button', { name: /Przyjmij zwrot|^Zwrot$/i });
       await expect(returnBtn, 'Wynajem nie trafił do tab "Do zwrotu" po wydaniu').toBeVisible({ timeout: 15_000 });
       await shot(page, '08-issued-verified');
     });
 
     await test.step('09 return-equipment & 10 verify-completed', async () => {
-      const returnBtn = page.getByRole('button', { name: /Przyjmij zwrot|^Zwrot$/i }).first();
+      const returnBtn = queueItem().getByRole('button', { name: /Przyjmij zwrot|^Zwrot$/i });
       await expect(returnBtn).toBeVisible({ timeout: 15_000 });
       await returnBtn.scrollIntoViewIfNeeded();
       await act(page, () => returnBtn.click());
@@ -236,8 +235,7 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
 
       const dobryChip = dialog.locator('.mud-chip').filter({ hasText: /^Dobry$/i }).first();
       await expect(dobryChip, 'Brak chipa "Dobry" w dialogu zwrotu').toBeVisible({ timeout: 5_000 });
-      await dobryChip.click();
-      await settle(page).catch(() => {});
+      await act(page, () => dobryChip.click());
 
       const submitBtn = dialog.getByRole('button', { name: /Potwierdź|Zatwierdź/i }).first();
       await expect(submitBtn).toBeVisible({ timeout: 5_000 });
@@ -245,6 +243,9 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
       await act(page, () => submitBtn.click());
 
       await expect(dialog).toBeHidden({ timeout: 15_000 });
+      expect(await readBooking(rentalId)).toMatchObject({
+        Status: 4, Paid: true, Issued: true, Returned: true, Rented: rentedBefore,
+      });
       await shot(page, '09-returned');
 
       const histTab = page
@@ -254,8 +255,8 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
       await expect(histTab, 'Brak taba "Historia"').toBeVisible({ timeout: 10_000 });
       await act(page, () => histTab.click());
 
-      const completedHit = page
-        .locator('.mud-chip, .rs-status-chip, body')
+      const completedHit = page.getByRole('row').filter({ has: page.locator(`[data-history-id="${rentalId}"]`) })
+        .locator('.mud-chip, .rs-status-chip')
         .filter({ hasText: /Zakończon|Completed/i })
         .first();
       await expect(completedHit, 'W tabie Historia brak wpisu o statusie "Zakończony"').toBeVisible({ timeout: 15_000 });
@@ -263,7 +264,7 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
       await page.goto('/admin/rentals', { waitUntil: 'domcontentloaded' });
       await waitForBlazorReady(page);
 
-      const completedChipOnList = page
+      const completedChipOnList = booking()
         .locator('.mud-chip, .rs-status-chip')
         .filter({ hasText: /Zakończon|Completed/i })
         .first();
@@ -272,7 +273,7 @@ test.describe('full-lifecycle — full rental E2E od utworzenia do zwrotu', () =
 
       test.info().annotations.push({
         type: 'lifecycle-summary',
-        description: JSON.stringify({ demoEmail, customerName, productName }),
+        description: JSON.stringify({ rentalId, customerName, productName }),
       });
     });
   });

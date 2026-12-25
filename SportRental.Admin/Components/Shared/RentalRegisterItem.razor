@@ -64,7 +64,7 @@
             </div>
 
             <div class="order-summary">
-                <span class="order-state">@(overdue ? "Po terminie" : Status)</span>
+                <span class="rs-status-chip order-state">@(overdue ? "Po terminie" : Status)</span>
                 <strong>@Rental.TotalAmount.Pln()</strong>
                 @if (Rental.Status != RentalStatus.Cancelled)
                 {
