@@ -47,6 +47,9 @@ public interface IApiService
     Task<string?> GetContractUrlAsync(Guid rentalId);
     Task<List<MyRentalDto>> GetMyRentalsAsync(string? status = null, DateTime? from = null, DateTime? to = null, Guid? customerId = null);
 
+    Task<RentalHistoryPage> GetRentalHistoryAsync(RentalHistoryRequest request, CancellationToken ct = default);
+    Task<List<MyRentalDto>> GetRentalSelectionAsync(Guid[] ids, Guid? orderId = null, CancellationToken ct = default);
+
     // Holds (tymczasowe rezerwacje)
     Task<CreateHoldResponse?> CreateHoldAsync(CreateHoldRequest request);
     Task<RebookingResult> RebookHoldsAsync(RebookHoldsRequest request);

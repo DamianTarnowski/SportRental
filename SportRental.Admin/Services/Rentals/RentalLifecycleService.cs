@@ -436,42 +436,10 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 snapshot: preflight);
         }
 
-        if (ownedByCustomer && !managedByStaff &&
-            (preflight.Status is not (RentalStatus.Pending or RentalStatus.Confirmed) ||
-             preflight.StartDateUtc <= DateTime.UtcNow))
-        {
-            return RentalOperationResult.Fail(
-                RentalOperationErrorKind.Conflict,
-                "Wypożyczenia nie można już anulować online.",
-                preflight.Status);
-        }
+        if (RentalGuards.CancellationBlock(preflight, voucherRedeemedPreflight, managedByStaff, DateTime.UtcNow) is { } reason)
+            return RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, reason, preflight.Status);
 
-        if (managedByStaff && preflight.Status == RentalStatus.Completed)
-        {
-            return RentalOperationResult.Fail(
-                RentalOperationErrorKind.Conflict,
-                "Zakończonego wypożyczenia nie można anulować.",
-                preflight.Status);
-        }
-
-        var paidAmount = RentalGuards.GetPaidAmount(preflight);
-        var nonVoucherPaidAmount = Math.Max(0m, paidAmount - voucherRedeemedPreflight);
-        var depositCollected = preflight.DepositAmount > 0m && RentalGuards.IsDepositCollected(preflight);
-        if (nonVoucherPaidAmount > 0m)
-        {
-            return RentalOperationResult.Fail(
-                RentalOperationErrorKind.Conflict,
-                "Opłaconego wynajmu nie można anulować automatycznie. Skontaktuj się z wypożyczalnią w sprawie rozliczenia.",
-                preflight.Status);
-        }
-
-        if (depositCollected && string.IsNullOrWhiteSpace(preflight.PaymentIntentId))
-        {
-            return RentalOperationResult.Fail(
-                RentalOperationErrorKind.Conflict,
-                "Wpłaconego wynajmu nie można anulować automatycznie. Skontaktuj się z wypożyczalnią w sprawie zwrotu.",
-                preflight.Status);
-        }
+        var depositCollected = RentalGuards.IsDepositCollected(preflight);
 
         // Phase 2: External Stripe refund strictly OUTSIDE database locks!
         var refunded = false;

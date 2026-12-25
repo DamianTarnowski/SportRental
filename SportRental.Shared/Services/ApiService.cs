@@ -281,6 +281,26 @@ public class ApiService : IApiService
         return list ?? new List<MyRentalDto>();
     }
 
+    public async Task<RentalHistoryPage> GetRentalHistoryAsync(RentalHistoryRequest request, CancellationToken ct = default) =>
+        await _httpClient.GetFromJsonAsync<RentalHistoryPage>(
+            $"{_baseUrl}/api/my-rentals/history{request.QueryString()}", _jsonOptions, ct)
+            ?? throw new JsonException("Missing rental history.");
+
+    public async Task<List<MyRentalDto>> GetRentalSelectionAsync(Guid[] ids, Guid? orderId = null, CancellationToken ct = default)
+    {
+        var selection = ids.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (orderId == Guid.Empty || selection.Length > CheckoutLimits.Shops ||
+            (selection.Length == 0 && orderId is null))
+            return [];
+
+        var query = orderId is { } order
+            ? $"orderId={order:D}"
+            : "ids=" + string.Join(',', selection.Select(id => id.ToString("N")));
+        return await _httpClient.GetFromJsonAsync<List<MyRentalDto>>(
+            $"{_baseUrl}/api/my-rentals?{query}", _jsonOptions, ct)
+            ?? throw new JsonException("Missing rental selection.");
+    }
+
     public async Task<CreateHoldResponse?> CreateHoldAsync(CreateHoldRequest request)
     {
         LastHoldError = null;
