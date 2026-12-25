@@ -328,7 +328,16 @@ namespace SportRental.Admin.Api
 
                     if (customer is null)
                     {
-                        return Results.BadRequest(new { error = "Customer not found." });
+                        return Results.BadRequest(new { error = "Nie znaleziono klienta." });
+                    }
+
+                    var selection = Payments.CheckoutBuyer.ForOrder(customer, request.Billing);
+                    if (selection is not Payments.CheckoutCustomerSnapshot buyer)
+                    {
+                        var message = selection is SharedModels.ReservationRefused rejected
+                            ? rejected.Message : "Sprawdź dane do faktury.";
+                        errorReporter.ReportRefusal("checkout.billing_invalid", message);
+                        return Results.BadRequest(new { error = message, code = "checkout.billing_invalid" });
                     }
 
                     var stripe = stripeOptions.Value;
@@ -369,17 +378,7 @@ namespace SportRental.Admin.Api
                     var checkoutPayload = new Payments.CheckoutRentalPayload
                     {
                         SchemaVersion = 3,
-                        Customer = new Payments.CheckoutCustomerSnapshot
-                        {
-                            CustomerId = customer.Id,
-                            FullName = customer.FullName,
-                            Email = customer.Email,
-                            PhoneNumber = customer.PhoneNumber,
-                            Address = customer.Address,
-                            DocumentNumber = customer.DocumentNumber,
-                            CompanyName = customer.CompanyName,
-                            Nip = customer.Nip
-                        },
+                        Customer = buyer,
                         // Pola globalne są zachowane dla odczytu starszych payloadów;
                         // docelowym źródłem są terminy wewnątrz każdej grupy tenant-a.
                         StartDateUtc = rentalGroups[0].StartDateUtc,

@@ -620,6 +620,76 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         }
     }
 
+    [Fact]
+    public async Task ProfileAndCheckout_CompetingEditsKeepTheWinnerAndLeaveStoredBillingIntact()
+    {
+        await pg.ResetDataAsync();
+        await using var factory = new UnifiedWebAppFactory(pg.ConnectionString);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var guest = await client.PostAsJsonAsync("/api/auth/guest-session", new
+        {
+            FullName = "Jan Testowy", Email = "profile@example.test", PhoneNumber = "+48500600700",
+            CompanyName = "Wypożyczalnia Testowa", Nip = "PL 526 104 08 28"
+        });
+        guest.StatusCode.Should().Be(HttpStatusCode.OK);
+        var created = await guest.Content.ReadFromJsonAsync<SportRental.Shared.Services.GuestSessionResult>();
+        var resource = $"/api/customers/{created!.CustomerId:D}";
+        var before = (await client.GetFromJsonAsync<CustomerDto>(resource))!;
+        var original = CustomerProfileSnapshot.From(before);
+
+        Task<HttpResponseMessage> EditAsync(string address) => client.PutAsJsonAsync(resource, new CreateCustomerRequest
+        {
+            FullName = before.FullName, PhoneNumber = before.PhoneNumber, Email = before.Email,
+            ExpectedProfile = original, Address = address, KeepInvoiceDetails = true
+        });
+        var writes = await Task.WhenAll(EditAsync("Leśna 1"), EditAsync("Morska 5"));
+        writes.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1);
+        var refusal = writes.Single(r => r.StatusCode == HttpStatusCode.Conflict);
+        (await refusal.Content.ReadAsStringAsync()).Should().Contain(CustomerProfileSnapshot.ConflictCode);
+        var winner = (await writes.Single(r => r.IsSuccessStatusCode).Content.ReadFromJsonAsync<CustomerDto>())!;
+        winner.Address.Should().BeOneOf("Leśna 1", "Morska 5");
+        winner.Nip.Should().Be("5261040828");
+        winner.CompanyName.Should().Be(original.CompanyName);
+        var verify = (await client.GetFromJsonAsync<CustomerDto>(resource))!;
+        CustomerProfileSnapshot.From(verify).Should().Be(CustomerProfileSnapshot.From(winner));
+
+        // An intentional change on the profile page may clear the company's saved defaults.
+        using var clear = await client.PutAsJsonAsync(resource, new CreateCustomerRequest
+        {
+            FullName = winner.FullName, PhoneNumber = winner.PhoneNumber, Email = winner.Email,
+            Address = winner.Address, ExpectedProfile = CustomerProfileSnapshot.From(winner)
+        });
+        clear.StatusCode.Should().Be(HttpStatusCode.OK);
+        var saved = (await client.GetFromJsonAsync<CustomerDto>(resource))!;
+        saved.CompanyName.Should().BeNull();
+        saved.Nip.Should().BeNull();
+        saved.Address.Should().Be(winner.Address);
+    }
+
+    [Fact]
+    public void CheckoutBilling_UsesTheChoiceForThisOrderWithoutMutatingTheAccount()
+    {
+        var customer = new Customer
+        {
+            Id = Guid.NewGuid(), FullName = "Jan Testowy", CompanyName = "Domyślna firma",
+            Email = "test@example.test", Nip = "5252248481"
+        };
+
+        var personal = CheckoutBuyer.ForOrder(customer, new CheckoutBilling(Company: null));
+        Assert.True(personal is CheckoutCustomerSnapshot { CompanyName: null, Nip: null } buyer &&
+            buyer.CustomerId == customer.Id && buyer.Email == customer.Email && buyer.FullName == customer.FullName);
+        var company = CheckoutBuyer.ForOrder(customer, new CheckoutBilling(new("  Firma na wyjazd  ", "PL 526 104 08 28")));
+        Assert.True(company is CheckoutCustomerSnapshot { CompanyName: "Firma na wyjazd", Nip: "5261040828" });
+        Assert.True(CheckoutBuyer.ForOrder(customer, new CheckoutBilling(new("  ", "5261040828"))) is ReservationRefused);
+        Assert.True(CheckoutBuyer.ForOrder(customer, new CheckoutBilling(new("Firma", "5261040829"))) is ReservationRefused);
+        Assert.True(CheckoutBuyer.ForOrder(customer, new CheckoutBilling(new("Firma", ""))) is ReservationRefused);
+
+        var legacy = CheckoutBuyer.ForOrder(customer, null);
+        Assert.True(legacy is CheckoutCustomerSnapshot { CompanyName: "Domyślna firma", Nip: "5252248481" });
+        customer.CompanyName.Should().Be("Domyślna firma");
+        customer.Nip.Should().Be("5252248481");
+    }
+
     private sealed class UnifiedWebAppFactory(string connectionString, string environment = "Testing") : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)

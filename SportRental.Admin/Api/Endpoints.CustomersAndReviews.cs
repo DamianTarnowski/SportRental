@@ -201,6 +201,7 @@ namespace SportRental.Admin.Api
                 System.Security.Claims.ClaimsPrincipal user,
                 Guid id,
                 SharedModels.CreateCustomerRequest req,
+                Kombajn.AspNetCore.KombajnErrorReporter errorReporter,
                 CancellationToken ct) =>
             {
                 var customerIdFromClaim = user.GetCustomerId();
@@ -226,8 +227,15 @@ namespace SportRental.Admin.Api
                             group.Select(error => error.Message).Distinct().ToArray()));
                 }
 
-                var customer = await db.Customers.IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(c => c.Id == id, ct);
+                // An edit may come from an older tab. Compare the original values
+                // under the same row lock as the write, without locking the form
+                // for the whole time the customer is filling it in.
+                await using var edit = req.ExpectedProfile is not null && db.Database.IsNpgsql()
+                    ? await db.Database.BeginTransactionAsync(ct) : null;
+                var customer = edit is not null
+                    ? await db.Customers.FromSqlInterpolated($"SELECT * FROM \"Customers\" WHERE \"Id\" = {id} FOR UPDATE")
+                        .IgnoreQueryFilters().SingleOrDefaultAsync(ct)
+                    : await db.Customers.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == id, ct);
 
                 if (customer is null)
                 {
@@ -251,6 +259,15 @@ namespace SportRental.Admin.Api
                             .AnyAsync(rental => rental.CustomerId == customer.Id && rental.TenantId != tenantId, ct);
                     if (isSharedIdentity)
                         return Results.NotFound();
+                }
+
+                if (req.ExpectedProfile is { } original &&
+                    original != SharedModels.CustomerProfileSnapshot.From(ToCustomerDto(customer)))
+                {
+                    const string code = SharedModels.CustomerProfileSnapshot.ConflictCode;
+                    const string message = SharedModels.CustomerProfileSnapshot.ConflictMessage;
+                    errorReporter.ReportRefusal(code, message);
+                    return Results.Conflict(new { code, error = message });
                 }
 
                 var normalizedEmail = req.Email?.Trim();
@@ -287,12 +304,17 @@ namespace SportRental.Admin.Api
                 customer.PhoneNumber = req.PhoneNumber?.Trim();
                 customer.Address = req.Address?.Trim();
                 customer.DocumentNumber = req.DocumentNumber?.Trim();
-                customer.CompanyName = string.IsNullOrWhiteSpace(req.CompanyName) ? null : req.CompanyName.Trim();
-                customer.Nip = normalizedNip;
+                if (!req.KeepInvoiceDetails)
+                {
+                    customer.CompanyName = string.IsNullOrWhiteSpace(req.CompanyName) ? null : req.CompanyName.Trim();
+                    customer.Nip = normalizedNip;
+                }
                 if (user.IsAdmin())
                     customer.Notes = req.Notes;
 
                 await db.SaveChangesAsync(ct);
+                if (edit is not null)
+                    await edit.CommitAsync(ct);
 
                 return Results.Ok(ToCustomerDto(customer, includeNotes: user.IsAdmin()));
             });
