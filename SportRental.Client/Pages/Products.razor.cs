@@ -293,6 +293,7 @@ public partial class Products
                 try { await _mobileResults.FocusAsync(); }
                 catch (JSDisconnectedException) { }
                 catch (OperationCanceledException) { }
+                catch (JSException) when (_disposed || !_isMobile) { }
             }
         }
         if (!firstRender)
