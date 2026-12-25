@@ -64,6 +64,16 @@ test.describe('Visual regression — desktop baselines', () => {
     const allFilter = page.locator('.rs-payments-filters .mud-chip').filter({ hasText: /Wszystkie/ });
     await act(page, () => allFilter.click());
     await expect(page.locator('a.rs-pay-link')).toHaveCount(20);
+    const balances = page.locator('.rs-pay-breakdown').filter({ hasText: 'Pozostało' });
+    await expect(balances).toHaveCount(3);
+    const separated = await balances.evaluateAll(cells => cells.every(cell => {
+      const paid = cell.querySelector('.rs-pay-price');
+      const due = [...cell.children].find(el => el.textContent?.includes('Pozostało'));
+      if (!paid || !due || !paid.clientHeight || !due.clientHeight) return false;
+      return paid.getBoundingClientRect().bottom <= due.getBoundingClientRect().top &&
+        cell.scrollWidth <= cell.clientWidth + 1;
+    }));
+    expect(separated, 'Kwota pozostała do zapłaty powinna mieścić się pod kwotą wpłaconą').toBe(true);
     await expect(page).toHaveScreenshot('payments-empty-list.png', SCREENSHOT_OPTS);
     await act(page, () => page.getByLabel(/Szukaj płatności po kliencie/).fill('Brak takiego klienta 000'));
     await expect(page.getByText('Brak płatności pasujących do filtra.')).toBeVisible();
