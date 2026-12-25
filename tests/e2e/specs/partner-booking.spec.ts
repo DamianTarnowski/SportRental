@@ -282,6 +282,9 @@ test.describe('Panel wypożyczalni', () => {
       .toHaveAttribute('href', '/admin/payments');
     await expect(page.getByTestId('damage-receipt')).toContainText('Dopłacono 45,00 zł · Karta');
     await expect(page.getByTestId('collect-damage')).toHaveCount(0);
+    const audit = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(audit.violations.map(issue => [issue.id, issue.nodes.map(node => node.target)])).toEqual([]);
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
       await settle(page);

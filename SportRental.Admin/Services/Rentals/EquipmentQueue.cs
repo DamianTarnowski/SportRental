@@ -101,8 +101,9 @@ internal sealed record EquipmentQuery(EquipmentQueue Queue, Guid? RentalId, Guid
             .Include(r => r.Customer)
             .Include(r => r.Items).ThenInclude(i => i.Product)
             .ToListAsync(ct);
+        ct.ThrowIfCancellationRequested();
         if (snapshot is not null)
-            await snapshot.CommitAsync(ct);
+            await snapshot.CommitAsync(CancellationToken.None);
         return new EquipmentPage(Queue, rows, number, selection.Total, issueCounts?.Ready ?? 0, returnCount, productName, nowUtc);
     }
 }
