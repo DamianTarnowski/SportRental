@@ -301,6 +301,55 @@ test.describe('Panel wypożyczalni', () => {
     expect(await readBalance()).toEqual([{ ...stable, Damage: null, Method: null, Logged: 2 }]);
   });
 
+  test('właściciel wybiera tryb asystenta i może cofnąć zmianę limitów', async ({ page }) => {
+    await signInAsDemo(page);
+    const shop = await demoId(page);
+    const state = () => queryOracleJson<{ Mode: number; Daily: number | null; Monthly: number | null; Changes: number }>(`
+      SELECT "AiWriteMode" AS "Mode", "AiDailyBudgetUsd" AS "Daily", "AiMonthlyBudgetUsd" AS "Monthly",
+        (SELECT count(*) FROM "AuditLogs" WHERE "TenantId" = '${shop}' AND "EntityId" = '${shop}'
+         AND "Action" IN ('AiGovernance.Updated', 'AiGovernance.Restored')) AS "Changes"
+      FROM "Tenants" WHERE "Id" = '${shop}'`);
+    const original = (await state())[0];
+    expect(original.Mode).toBe(0);
+    await page.goto('/admin/ai-settings', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    const save = page.getByTestId('save-tenant-ai-governance');
+    const active = page.getByTestId('ai-active-mode');
+    const daily = page.getByTestId('ai-daily-limit');
+    const monthly = page.getByTestId('ai-monthly-limit');
+    const undo = page.getByTestId('undo-tenant-ai-governance');
+    await expect(active).toHaveText('Propozycje');
+    await expect(page.getByTestId('ai-suggest')).toBeChecked();
+    await expect(save).toBeDisabled();
+    await act(page, () => page.getByTestId('ai-auto').check());
+    await act(page, () => daily.fill('0,0150'));
+    await act(page, () => monthly.fill('0,01'));
+    await expect(page.getByTestId('ai-limit-error')).toContainText('niższy');
+    await expect(save).toBeDisabled();
+    expect((await state())[0]).toEqual(original);
+
+    await act(page, () => monthly.fill('5.50'));
+    await expect(active).toHaveText('Propozycje');
+    await expect(save).toBeEnabled();
+    await act(page, () => save.click());
+    await expect(active).toHaveText('Automatyczny');
+    await expect(daily).toHaveValue('0,015');
+    expect((await state())[0]).toEqual({ Mode: 1, Daily: 0.015, Monthly: 5.5, Changes: original.Changes + 1 });
+
+    await page.setViewportSize({ width: 320, height: 800 });
+    await settle(page);
+    await expect(undo).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await act(page, () => undo.click());
+    await expect(undo).toHaveCount(0);
+    await expect(active).toHaveText('Propozycje');
+    expect((await state())[0]).toEqual({ ...original, Changes: original.Changes + 2 });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    await expect(page.getByTestId('ai-suggest')).toBeChecked();
+    await expect(save).toBeDisabled();
+  });
+
   test('alerty na pulpicie i numer w płatnościach prowadzą do właściwych wynajmów', async ({ page }) => {
     await signInAsDemo(page);
     const tenantId = await demoId(page);
