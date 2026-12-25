@@ -702,6 +702,8 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         _api.Setup(s => s.UpdateCustomerAsync(profile.Id, It.IsAny<CreateCustomerRequest>()))
             .ThrowsAsync(new HttpRequestException("Conflict", null, System.Net.HttpStatusCode.Conflict));
         var page = RenderReadyToPay();
+        page.Find("[data-testid=checkout-b2b-toggle]").Change(false);
+        page.Find("#checkout-notes").Change("Odbiór przy przystani");
 
         await page.Find(".checkout-submit-btn").ClickAsync();
 
@@ -709,6 +711,20 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         _api.Verify(s => s.UpdateCustomerAsync(profile.Id, It.IsAny<CreateCustomerRequest>()), Times.Once);
         _api.Verify(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()), Times.Never);
         _api.Verify(s => s.CreateGuestSessionAsync(It.IsAny<GuestSessionPayload>()), Times.Never);
+        page.Find(".checkout-submit-btn").HasAttribute("disabled").Should().BeTrue();
+        profile.Address = "Aktualny adres";
+        var fresh = CustomerProfileSnapshot.From(profile);
+        _api.Setup(s => s.UpdateCustomerAsync(profile.Id, It.Is<CreateCustomerRequest>(r => r.ExpectedProfile == fresh)))
+            .ReturnsAsync(profile);
+        _api.Setup(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()))
+            .ReturnsAsync((CheckoutStartResult)new ReservationRefused("Sesja jest już zamknięta."));
+        await page.Find("[data-testid=checkout-profile-changed] button").ClickAsync();
+        page.FindAll("[data-testid=checkout-profile-changed]").Should().BeEmpty();
+        page.FindAll("[data-testid=checkout-company-nip]").Should().BeEmpty();
+        page.Find(".checkout-submit-btn").HasAttribute("disabled").Should().BeFalse();
+        await page.Find(".checkout-submit-btn").ClickAsync();
+        _api.Verify(s => s.CreateCheckoutSessionAsync(It.Is<CreateCheckoutSessionRequest>(r =>
+            r.Notes == "Odbiór przy przystani" && r.Billing != null && r.Billing.Company == null)), Times.Once);
     }
 
     private CustomerDto RegisterCustomer()

@@ -68,7 +68,7 @@ public sealed class CustomerProfileTests : AsyncBunitContext
         page.WaitForAssertion(() =>
         {
             page.Find("#phone").GetAttribute("value").Should().Be(_customer.PhoneNumber);
-            page.Find("#address").TextContent.Should().Be(_customer.Address);
+            page.FindComponent<Microsoft.AspNetCore.Components.Forms.InputTextArea>().Instance.Value.Should().Be(_customer.Address);
             page.FindAll(".validation-message").Should().BeEmpty();
         });
         _api.Verify(a => a.GetCustomerAsync(_customer.Id), Times.Once);

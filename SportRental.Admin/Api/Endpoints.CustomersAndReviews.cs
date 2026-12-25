@@ -262,7 +262,7 @@ namespace SportRental.Admin.Api
                 }
 
                 if (req.ExpectedProfile is { } original &&
-                    original != SharedModels.CustomerProfileSnapshot.From(ToCustomerDto(customer)))
+                    !original.Matches(SharedModels.CustomerProfileSnapshot.From(ToCustomerDto(customer)), req.KeepInvoiceDetails))
                 {
                     const string code = SharedModels.CustomerProfileSnapshot.ConflictCode;
                     const string message = SharedModels.CustomerProfileSnapshot.ConflictMessage;

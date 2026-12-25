@@ -18,6 +18,42 @@ public partial class Checkout
     private bool _focusFirstError;
 
     private CustomerProfileSnapshot? _expectedProfile;
+    private Guid? _profileNeedsReload;
+    private bool _refreshFailed;
+
+    private void RequestProfileRefresh(Guid customerId)
+    {
+        _refreshFailed = false;
+        _profileNeedsReload = customerId;
+    }
+
+    private async Task RefreshOrderContactAsync()
+    {
+        if (_disposed || _profileNeedsReload is not { } id || _isLookupInProgress || OrderLocked)
+            return;
+        _isLookupInProgress = true;
+        _refreshFailed = false;
+        try
+        {
+            var profile = await Api.GetCustomerAsync(id);
+            if (_disposed) return;
+            if (profile is null || profile.Id != id)
+            {
+                _refreshFailed = true;
+                return;
+            }
+            ApplyCustomerDtoToForm(profile, keepBilling: true);
+            await Session.SetCustomerAsync(profile);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            _refreshFailed = true;
+        }
+        finally
+        {
+            _isLookupInProgress = false;
+        }
+    }
 
     private Task<CustomerDto?> SaveOrderContactAsync(Guid id, string email, CustomerProfileSnapshot? expected) =>
         Api.UpdateCustomerAsync(id, new CreateCustomerRequest
