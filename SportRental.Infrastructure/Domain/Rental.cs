@@ -53,6 +53,8 @@ namespace SportRental.Infrastructure.Domain
         /// </summary>
         public decimal PaidAmount { get; set; }
         public string? PaymentIntentId { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public PendingRentalRefund? PendingRefund { get; set; }
         public string PaymentStatus { get; set; } = string.Empty;
         /// Cash / Card / Transfer / BLIK / Online — używane gdy płatność oznaczona ręcznie przez właściciela.
         public string? PaymentMethod { get; set; }
