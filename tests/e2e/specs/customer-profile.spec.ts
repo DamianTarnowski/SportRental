@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, act, expectRefusal } from '../kombajn-fixture.mjs';
+import { test, expect, expectRefusal } from '../kombajn-fixture.mjs';
 import { waitForCustomerPageReady } from '../helpers/demo';
 import { queryOracleJson } from '../helpers/kombajn-oracle';
 
@@ -40,7 +40,10 @@ test.describe('Dane klienta', () => {
       await page.locator('#companyName').fill('Przystań Sp. z o.o.');
       await page.locator('#companyNip').fill('PL 526 104 08 28');
       await page.locator('#companyNip').press('Tab');
-      await act(page, () => page.locator('button.profile-save-btn').click());
+      const saved = page.waitForResponse(r =>
+        r.request().method() === 'PUT' && new URL(r.url()).pathname.startsWith('/api/customers/'));
+      await page.locator('button.profile-save-btn').click();
+      expect((await saved).status()).toBe(200);
       await expect(page.locator('.profile-response.saved')).toBeVisible();
       await expect(page.locator('.sr-sidebar-user-name')).toHaveText('Joanna Testowa-Zielińska');
       expect(writes).toEqual([200]);
@@ -48,7 +51,12 @@ test.describe('Dane klienta', () => {
       await peer.locator('#address').fill('Słoneczna 9');
       await peer.locator('#address').press('Tab');
       expectRefusal('customer.profile_changed');
-      await act(peer, () => peer.locator('button.profile-save-btn').click());
+      const conflict = peer.waitForResponse(r =>
+        r.request().method() === 'PUT' && new URL(r.url()).pathname.startsWith('/api/customers/'));
+      await peer.locator('button.profile-save-btn').click();
+      const declined = await conflict;
+      expect(declined.status()).toBe(409);
+      expect((await declined.json()).code).toBe('customer.profile_changed');
       await expect(peer.locator('.profile-response.problem')).toContainText('w innym oknie');
       await expect(peer.locator('#address')).toHaveValue('Słoneczna 9');
       await expect(peer.locator('button.profile-save-btn')).toBeDisabled();
@@ -58,7 +66,10 @@ test.describe('Dane klienta', () => {
            FROM "Customers" WHERE "Email" = '${email}'`,
       );
       expect(records).toEqual([{ name: 'Joanna Testowa-Zielińska', nip: '5261040828', address: 'Leśna 3', phone: '+48501202303' }]);
-      await act(peer, () => peer.getByRole('button', { name: 'Wczytaj aktualny profil' }).click());
+      const reload = peer.waitForResponse(r =>
+        r.request().method() === 'GET' && new URL(r.url()).pathname.startsWith('/api/customers/'));
+      await peer.getByRole('button', { name: 'Wczytaj aktualny profil' }).click();
+      expect((await reload).status()).toBe(200);
       await expect(peer.locator('#fullName')).toHaveValue('Joanna Testowa-Zielińska');
       await expect(peer.locator('#companyNip')).toHaveValue('5261040828');
       await expect(peer.locator('#address')).toHaveValue('Leśna 3');
