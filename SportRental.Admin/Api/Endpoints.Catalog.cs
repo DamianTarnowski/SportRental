@@ -255,7 +255,7 @@ namespace SportRental.Admin.Api
                 return Results.Ok(new
                 {
                     Items = itemsWithAbsoluteUrls,
-                    StockCheckedAtUtc = preview?.AsOfUtc,
+                    StockCheckedAtUtc = preview?.AsOfUtc ?? DateTime.UtcNow,
                     TotalCount = totalCount,
                     Page = pageNum,
                     PageSize = pageSizeNum,

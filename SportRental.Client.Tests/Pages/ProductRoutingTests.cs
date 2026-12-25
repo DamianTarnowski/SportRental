@@ -825,6 +825,76 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     };
 
     [Fact]
+    public async Task QuickAdd_WaitsForStorageAndCannotBookAChangedDateFromTheNextSearch()
+    {
+        var item = SetUpReservedProduct(DateTime.UtcNow);
+        _cart.Items.Clear();
+        var offer = Availability(item, 2);
+        var opening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var checking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _cartService.SetupSequence(s => s.EnsureLoadedAsync())
+            .Returns(opening.Task).Returns(checking.Task);
+        _apiService.Setup(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()))
+            .ReturnsAsync(new ProductsPagedResponse { Page = 1, Items = [offer], TotalCount = 1 });
+        var page = Render<Products>();
+        page.WaitForElement(".product-add-btn").HasAttribute("disabled").Should().BeTrue();
+        opening.SetResult();
+        page.WaitForAssertion(() => page.Find(".product-add-btn").HasAttribute("disabled").Should().BeFalse());
+
+        var click = page.Find(".product-add-btn").ClickAsync();
+        page.WaitForAssertion(() => _cartService.Verify(s => s.EnsureLoadedAsync(), Times.Exactly(2)));
+        await page.Find(".clear-period").ClickAsync();
+        page.WaitForAssertion(() => page.FindAll("[data-testid=catalog-current-period]").Should().BeEmpty());
+        checking.SetResult();
+        await click;
+
+        _cartService.Verify(s => s.AddToCartAsync(It.IsAny<ProductDto>(), It.IsAny<int>(),
+            It.IsAny<DateTime?>(), It.IsAny<DateTime?>()), Times.Never);
+        page.FindAll(".catalog-cart-notice, .catalog-cart-confirmed").Should().BeEmpty();
+        _cart.Items.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task OldListFinishingBeforeCartNotification_CannotConsumeItsStockChange()
+    {
+        var now = DateTime.UtcNow;
+        _clock.SetUtcNow(now);
+        var item = SetUpReservedProduct(now);
+        _cart.Items.Clear();
+        var initial = new ProductsPagedResponse
+        {
+            Page = 1, StockCheckedAtUtc = now, Items = [Availability(item, 1)], TotalCount = 1
+        };
+        var listing = new TaskCompletionSource<ProductsPagedResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refresh = new TaskCompletionSource<ProductsPagedResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _apiService.Setup(s => s.GetProductCatalogFacetsAsync())
+            .ReturnsAsync(new ProductCatalogFacetsDto { Categories = ["Narty"] });
+        _apiService.SetupSequence(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()))
+            .ReturnsAsync(initial).Returns(listing.Task).Returns(refresh.Task);
+        var page = Render<Products>();
+        var choose = page.FindAll("button.filter-chip").Single(b => b.TextContent.Trim() == "Narty").ClickAsync();
+        page.WaitForAssertion(() => _apiService.Verify(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()), Times.Exactly(2)));
+
+        _cart.Items.Add(item);
+        listing.SetResult(initial);
+        await choose;
+        await page.InvokeAsync(() => _cartService.Raise(s => s.CartChanged += null, EventArgs.Empty));
+        page.WaitForAssertion(() => page.Find(".product-add-btn").HasAttribute("disabled").Should().BeTrue());
+        _apiService.Verify(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()), Times.Exactly(3));
+
+        refresh.SetResult(new ProductsPagedResponse
+        {
+            Page = 1, StockCheckedAtUtc = now, Items = [Availability(item, 0)], TotalCount = 1
+        });
+        page.WaitForAssertion(() =>
+        {
+            page.Find(".catalog-cart-link").TextContent.Should().Contain("W koszyku");
+            page.Find(".catalog-stock-note").TextContent.Should().Contain("Brak dodatkowych sztuk");
+            page.Find(".product-add-btn").HasAttribute("disabled").Should().BeTrue();
+        });
+    }
+
+    [Fact]
     public async Task QuickAdd_UpdatesAvailableUnitsAndShowsTheLastReservedUnitUntilExpiry()
     {
         var now = DateTime.UtcNow;
