@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Time;
 
 namespace SportRental.Admin.Services.Guards;
 
@@ -42,6 +43,101 @@ internal sealed class InventoryAvailability
         DateTime startUtc, DateTime endUtc, DateTime nowUtc, CancellationToken ct,
         Guid? excludeRentalId = null, Guid[]? excludeHoldIds = null)
     {
+        var intervals = Allocations(db, products, startUtc, endUtc, nowUtc, excludeRentalId, excludeHoldIds);
+        var result = new InventoryAvailability();
+        var usage = new Occupancy();
+        Guid? current = null;
+        await foreach (var interval in intervals.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            if (current != interval.ProductId)
+            {
+                current = interval.ProductId;
+                usage.Reset();
+            }
+            var occupied = usage.Add(interval);
+            if (occupied > result._reserved.GetValueOrDefault(interval.ProductId))
+                result._reserved[interval.ProductId] = occupied;
+            if (interval.AvailableQuantity > 0 && occupied >= interval.AvailableQuantity)
+                result._fullyBooked.Add(interval.ProductId);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Peak usage for a single listing across a short, ordered series of windows.
+    /// Merge window starts with allocation starts in one streaming database read.
+    /// </summary>
+    internal static async Task<int[]> PeaksAsync(
+        ApplicationDbContext db, Guid shop, Guid product, IReadOnlyList<RentalPeriod> windows,
+        DateTime nowUtc, CancellationToken ct)
+    {
+        if (windows.Count == 0) return [];
+        for (var i = 1; i < windows.Count; i++)
+            if (windows[i].StartUtc < windows[i - 1].StartUtc)
+                throw new ArgumentException("Windows must be sorted by pickup time.", nameof(windows));
+
+        var products = db.Products.AsNoTracking().Where(p => p.TenantId == shop && p.Id == product);
+        var intervals = Allocations(db, products, windows[0].StartUtc, windows.Max(w => w.EndUtc), nowUtc);
+        var peaks = new int[windows.Count];
+        var usage = new Occupancy();
+        var next = 0;
+        await foreach (var interval in intervals.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            // Occupancy can peak at the start of a window even if no new
+            // allocation starts within it. Releases alone never raise the peak.
+            while (next < windows.Count && windows[next].StartUtc <= interval.StartDateUtc)
+            {
+                peaks[next] = usage.At(windows[next].StartUtc);
+                next++;
+            }
+            var occupied = usage.Add(interval);
+            for (var i = 0; i < next; i++)
+                if (interval.StartDateUtc < windows[i].EndUtc)
+                    peaks[i] = Math.Max(peaks[i], occupied);
+        }
+        for (; next < windows.Count; next++)
+            peaks[next] = usage.At(windows[next].StartUtc);
+        return peaks;
+    }
+
+    private sealed record Allocation(Guid ProductId, DateTime StartDateUtc, DateTime EndDateUtc,
+        int Quantity, int AvailableQuantity);
+
+    private sealed class Occupancy
+    {
+        private readonly PriorityQueue<int, DateTime> _active = new();
+        private long _occupied;
+
+        public void Reset()
+        {
+            _active.Clear();
+            _occupied = 0;
+        }
+
+        public int At(DateTime at)
+        {
+            // Half-open intervals: a return at 10:00 frees a unit for a 10:00 pickup.
+            while (_active.TryPeek(out var quantity, out var end) && end <= at)
+            {
+                _active.Dequeue();
+                _occupied -= quantity;
+            }
+            return (int)Math.Min(int.MaxValue, _occupied);
+        }
+
+        public int Add(Allocation interval)
+        {
+            At(interval.StartDateUtc);
+            _active.Enqueue(interval.Quantity, interval.EndDateUtc);
+            _occupied += interval.Quantity;
+            return (int)Math.Min(int.MaxValue, _occupied);
+        }
+    }
+
+    private static IQueryable<Allocation> Allocations(
+        ApplicationDbContext db, IQueryable<Product> products, DateTime startUtc, DateTime endUtc, DateTime nowUtc,
+        Guid? excludeRentalId = null, Guid[]? excludeHoldIds = null)
+    {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(endUtc, startUtc);
         // Actual possession may start early and outlast the promised return. An
         // overdue, unreturned item is still unavailable now. Keep later bookings
@@ -77,38 +173,10 @@ internal sealed class InventoryAvailability
         var held = holds.Join(products,
             h => new { h.TenantId, h.ProductId }, p => new { p.TenantId, ProductId = p.Id },
             (h, p) => new { h.ProductId, h.StartDateUtc, h.EndDateUtc, h.Quantity, p.AvailableQuantity });
-        var intervals = rented.Concat(held)
+        return rented.Concat(held)
             .Where(i => i.Quantity > 0 && i.EndDateUtc > i.StartDateUtc)
             .OrderBy(i => i.ProductId)
-            .ThenBy(i => i.StartDateUtc);
-
-        var result = new InventoryAvailability();
-        var active = new PriorityQueue<int, DateTime>();
-        Guid? current = null;
-        long occupied = 0;
-        await foreach (var interval in intervals.AsAsyncEnumerable().WithCancellation(ct))
-        {
-            if (current != interval.ProductId)
-            {
-                current = interval.ProductId;
-                active.Clear();
-                occupied = 0;
-            }
-
-            // Half-open intervals: a return at 10:00 frees a unit for a 10:00 pickup.
-            while (active.TryPeek(out var quantity, out var end) && end <= interval.StartDateUtc)
-            {
-                active.Dequeue();
-                occupied -= quantity;
-            }
-            active.Enqueue(interval.Quantity, interval.EndDateUtc);
-            occupied += interval.Quantity;
-            var peak = (int)Math.Min(int.MaxValue, occupied);
-            if (peak > result._reserved.GetValueOrDefault(interval.ProductId))
-                result._reserved[interval.ProductId] = peak;
-            if (interval.AvailableQuantity > 0 && peak >= interval.AvailableQuantity)
-                result._fullyBooked.Add(interval.ProductId);
-        }
-        return result;
+            .ThenBy(i => i.StartDateUtc)
+            .Select(i => new Allocation(i.ProductId, i.StartDateUtc, i.EndDateUtc, i.Quantity, i.AvailableQuantity));
     }
 }

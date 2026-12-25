@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using SportRental.Admin.Api;
+using SportRental.Admin.Services;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
@@ -142,6 +143,91 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
         coast.GetProperty("City").GetString().Should().Be("Gdańsk");
         coast.GetProperty("ProductCount").GetInt32().Should().Be(2);
         reads.Rows.Should().Equal(4, 2);
+    }
+
+    [Fact]
+    public async Task NextWindow_SkipsEarlyClosingAndAnOccupiedDayThenPricesTheFirstRealOpening()
+    {
+        await pg.ResetDataAsync();
+        var shop = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        var pickup = PolishRentalTime.TodayLocal.AddDays(6).AddHours(9);
+        var dropoff = pickup.AddHours(8);
+        var firstDate = DateOnly.FromDateTime(pickup);
+        var now = DateTime.UtcNow;
+        ReservationHold Hold(int day, int fromHour, int toHour, int qty, bool expired = false) => new()
+        {
+            Id = Guid.NewGuid(), ProductId = id, TenantId = shop, SessionId = Guid.NewGuid().ToString("N"),
+            StartDateUtc = PolishRentalTime.ToUtc(pickup.Date.AddDays(day).AddHours(fromHour)),
+            EndDateUtc = PolishRentalTime.ToUtc(pickup.Date.AddDays(day).AddHours(toHour)), Quantity = qty,
+            CreatedAtUtc = now.AddMinutes(-5), ExpiresAtUtc = expired ? now.AddMinutes(-1) : now.AddMinutes(10)
+        };
+        await using var db = pg.CreateDbContext().EnableSystemCrossTenantAccess();
+        db.Tenants.Add(new Tenant { Id = shop, Name = "Nad zatoką" });
+        db.Products.Add(new Product
+        {
+            Id = id, TenantId = shop, Name = "Deska", Sku = "SUP", AvailableQuantity = 3,
+            DailyPrice = 80m, HourlyPrice = 15m
+        });
+        db.BusinessHoursExceptions.Add(new BusinessHoursException
+        {
+            Id = Guid.NewGuid(), TenantId = shop, Date = firstDate.AddDays(1),
+            CustomOpen = new TimeOnly(8, 0), CustomClose = new TimeOnly(17, 0)
+        });
+        db.ReservationHolds.AddRange(
+            Hold(0, 8, 19, 3), Hold(2, 8, 10, 3),
+            Hold(3, 8, 12, 2), Hold(3, 12, 18, 2), Hold(3, 9, 17, 3, expired: true));
+        db.PriceRules.Add(new PriceRule
+        {
+            Id = Guid.NewGuid(), TenantId = shop, ProductId = id, Name = "Sezon",
+            FromDate = firstDate.AddDays(3), ToDate = firstDate.AddDays(3),
+            Type = PriceRuleType.FixedReplace, Value = 91.25m
+        });
+        await db.SaveChangesAsync();
+
+        async Task<ProductDto> ReadAsync(bool hourly = false, bool alternatives = true)
+        {
+            var reads = new CatalogReads();
+            var response = await Endpoints.GetProductByIdResultAsync(new DefaultHttpContext().Request,
+                new Factory(pg.ConnectionString, reads), id, pickup: RentalPeriod.Format(pickup),
+                returnAt: RentalPeriod.Format(dropoff), hourly: hourly, alternatives: alternatives);
+            reads.Rows.Count.Should().BeLessThanOrEqualTo(11, "dates are checked in batches");
+            return Assert.IsAssignableFrom<ProductDto>(Assert.IsAssignableFrom<IValueHttpResult>(response).Value);
+        }
+
+        var daily = await ReadAsync();
+        daily.FullyBooked.Should().BeTrue();
+        var expected = new NextRentalOffer(PolishRentalTime.ToUtc(pickup.AddDays(3)),
+            PolishRentalTime.ToUtc(dropoff.AddDays(3)), 1, 91.25m);
+        daily.NextAvailable.Should().Be(expected);
+        (await ReadAsync(hourly: true)).NextAvailable.Should().Be(expected with { Amount = 120m });
+        (await ReadAsync(alternatives: false)).NextAvailable.Should().BeNull();
+        (await db.ReservationHolds.CountAsync()).Should().Be(5);
+
+        var busy = Hold(1, 0, 23, 3);
+        busy.EndDateUtc = PolishRentalTime.ToUtc(dropoff.AddDays(14));
+        db.ReservationHolds.Add(busy);
+        await db.SaveChangesAsync();
+        (await ReadAsync()).NextAvailable.Should().BeNull();
+        (await db.ReservationHolds.CountAsync()).Should().Be(6);
+    }
+
+    [Fact]
+    public void NextWindow_PreservesLocalTimesAndDoesNotChangeHourlyDurationAtDst()
+    {
+        var before = new DateTime(2027, 3, 25, 0, 0, 0, DateTimeKind.Utc);
+        static RentalPeriod Shift(int from, int to) => RentalPeriod.FromLocal(
+            new DateTime(2027, 3, 27, from, 0, 0), new DateTime(2027, 3, 27, to, 0, 0)) is RentalPeriod p
+            ? p : throw new InvalidOperationException();
+        var crossing = Shift(1, 4);
+        var daily = NextRentalWindow.Candidates(crossing, false, before).First();
+        daily.PickupLocal.Should().Be(new DateTime(2027, 3, 28, 1, 0, 0));
+        daily.ReturnLocal.Should().Be(new DateTime(2027, 3, 28, 4, 0, 0));
+        var hourly = NextRentalWindow.Candidates(crossing, true, before).ToList();
+        hourly.Should().HaveCount(13);
+        hourly.First().PickupLocal.Should().Be(new DateTime(2027, 3, 29, 1, 0, 0));
+        hourly.Should().OnlyContain(p => p.Hours == 3 && p.PickupLocal.Hour == 1 && p.ReturnLocal.Hour == 4);
+        NextRentalWindow.Candidates(Shift(2, 5), false, before).First().PickupLocal.Day.Should().Be(29);
     }
 
     private sealed class CatalogReads : DbCommandInterceptor

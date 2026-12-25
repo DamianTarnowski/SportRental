@@ -68,16 +68,26 @@ public sealed class PriceCalculator : IPriceCalculator
         var startLocal = PolishTimeZone.FromUtc(startUtc);
         var rentalDays = PolishRentalTime.CalculateBillableDays(startUtc, endUtc);
         var firstDay = DateOnly.FromDateTime(startLocal);
+        return await DailySubtotalAsync(db, product.TenantId, productId, product.DailyPrice, quantity,
+            firstDay, rentalDays, ct);
+    }
+
+    internal static decimal HourlySubtotal(decimal rate, int hours) =>
+        Math.Round(rate * hours, 2, MidpointRounding.AwayFromZero);
+
+    internal static async Task<decimal> DailySubtotalAsync(ApplicationDbContext db, Guid tenantId, Guid productId,
+        decimal dailyPrice, int quantity, DateOnly firstDay, int rentalDays, CancellationToken ct)
+    {
         var lastDay = firstDay.AddDays(rentalDays - 1);
 
         var rules = await db.PriceRules
             .IgnoreQueryFilters()
             .AsNoTracking()
-            .Where(r => r.TenantId == product.TenantId && r.ProductId == productId && r.IsActive
+            .Where(r => r.TenantId == tenantId && r.ProductId == productId && r.IsActive
                        && r.FromDate <= lastDay && r.ToDate >= firstDay)
             .ToListAsync(ct);
 
-        return CalculateDailySubtotal(product.DailyPrice, quantity, firstDay, rentalDays, rules);
+        return CalculateDailySubtotal(dailyPrice, quantity, firstDay, rentalDays, rules);
     }
 
     internal static (decimal EffectivePerDay, decimal Subtotal) QuoteDaily(

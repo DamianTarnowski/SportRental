@@ -544,6 +544,32 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
           expect(await holdState()).toBe(before);
         });
         expect(before.split(',').map(s => s.split(':')[1]).sort()).toEqual(['1', '3']);
+        await test.step('Kolejny klient sprawdza następny wolny dzień bez tworzenia blokady', async () => {
+          const visitor = await newTrackedContext(browser, testInfo, { viewport: { width: 390, height: 844 } });
+          try {
+            const view = await visitor.newPage();
+            await view.goto(await phone.locator('.cart-product-link').evaluate((link: HTMLAnchorElement) => link.href),
+              { waitUntil: 'domcontentloaded' });
+            await waitForCustomerPageReady(view);
+            await expect(view.locator('.product-mobile-add')).toBeDisabled();
+            const suggestion = view.getByTestId('product-next-window');
+            await expect(suggestion).toContainText('120,00 zł za 1 szt.');
+            await expect(suggestion).toContainText('Wolne sztuki: 4');
+            const tomorrow = new Date(pickup.slice(0, 10) + 'T12:00:00Z');
+            tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+            const date = tomorrow.toISOString().slice(0, 10);
+            await suggestion.getByRole('link').click();
+            await expect(view.getByTestId('product-pickup')).toHaveValue(date + 'T09:00');
+            await expect(view.getByTestId('product-return')).toHaveValue(date + 'T12:00');
+            await expect(view.getByTestId('product-hours')).toHaveValue('3');
+            await expect(view.locator('.product-mobile-add')).toBeEnabled();
+            await expect(view.getByTestId('product-period-price')).toContainText('120,00 zł');
+            await expect(suggestion).toHaveCount(0);
+            expect(await holdState()).toBe(before);
+          } finally {
+            await visitor.close();
+          }
+        });
         expectRefusal('hold.rebook.insufficient_stock');
         await more.click();
         await expect(phone.getByText(/Poprzednia rezerwacja pozostaje bez zmian/).first()).toBeVisible();

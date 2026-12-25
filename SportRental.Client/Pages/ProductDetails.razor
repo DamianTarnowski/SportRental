@@ -499,6 +499,20 @@ else
                 <span class="booking-quantity">Wolne sztuki: @current.AvailableQuantity</span>
             }
         </div>
+        @if (!_checking && !LockTerms && _periodError is null && _period is { } requested &&
+             !current.IsAvailable && !HourlyRateMissing && current.NextAvailable is { AvailableQuantity: > 0 } next &&
+             next.StartUtc > requested.StartUtc &&
+             RentalPeriod.FromLocal(PolishRentalTime.FromUtc(next.StartUtc), PolishRentalTime.FromUtc(next.EndUtc)) is RentalPeriod later)
+        {
+            var nextPath = (_catalog with { Period = later }).ToCatalogPath(current.Id);
+            if (selectedRentalType == 1) nextPath += "&tariff=hourly";
+            <div class="booking-next" data-testid="product-next-window">
+                <span>Najbliższy wolny termin w tych godzinach</span>
+                <strong>@CatalogPeriodPicker.PeriodLabel(later)</strong>
+                <span>@next.Amount.Pln() za 1 szt. · Wolne sztuki: @next.AvailableQuantity</span>
+                <a href="@nextPath">Sprawdź ten termin <Icon Name="chevron-right" Size="16" /></a>
+            </div>
+        }
         @if (CanCompare && current.CheaperRate is { } offer)
         {
             <div class="booking-saving" data-testid="product-saving">

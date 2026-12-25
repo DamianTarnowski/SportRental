@@ -2,6 +2,7 @@ using FluentAssertions;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Time;
 
 namespace SportRental.Admin.Tests.Integration;
 
@@ -69,8 +70,17 @@ public sealed class InventoryAvailabilityPostgresTests(PostgresFixture pg)
         }
         await db.SaveChangesAsync();
         var inventory = await InventoryAvailability.ForTenantAsync(db, tenant, ids, start, end, now, default);
+        var windows = Enumerable.Range(0, 14).Select(i => (From: i * 30, To: i * 30 + 15 * (i % 5 + 1))).ToArray();
+        var periods = windows.Select(w => RentalPeriod.FromLocal(
+                PolishRentalTime.FromUtc(start.AddMinutes(w.From)), PolishRentalTime.FromUtc(start.AddMinutes(w.To))))
+            .Select(result => result is RentalPeriod period ? period : throw new InvalidOperationException())
+            .ToArray();
         foreach (var id in ids)
         {
+            var peaks = await InventoryAvailability.PeaksAsync(db, tenant, id, periods, now, default);
+            peaks.Should().Equal(windows.Select(w => Enumerable.Range(w.From, w.To - w.From).Max(minute =>
+                intervals.Where(x => x.Id == id && x.From <= minute && minute < x.To).Sum(x => x.Quantity))));
+
             var peak = Enumerable.Range(0, 480).Max(minute => intervals
                 .Where(x => x.Id == id && x.From <= minute && minute < x.To).Sum(x => x.Quantity));
             inventory.Free(id, 40).Should().Be(Math.Max(0, 40 - peak));
@@ -78,5 +88,7 @@ public sealed class InventoryAvailabilityPostgresTests(PostgresFixture pg)
         }
         var other = await InventoryAvailability.ForTenantAsync(db, otherTenant, ids, start, end, now, default);
         ids.Should().OnlyContain(id => other.Free(id, 40) == 40);
+        var outside = await InventoryAvailability.PeaksAsync(db, otherTenant, ids[0], periods, now, default);
+        outside.Should().Equal(Enumerable.Repeat(0, periods.Length));
     }
 }
