@@ -47,12 +47,14 @@ public class DashboardMetricsService
         _dbFactory = dbFactory;
     }
 
-    public async Task<DashboardMetrics> GetAsync(Guid tenantId, CancellationToken ct = default)
+    public Task<DashboardMetrics> GetAsync(Guid tenantId, CancellationToken ct = default) =>
+        GetAtAsync(tenantId, DateTime.UtcNow, ct);
+
+    internal async Task<DashboardMetrics> GetAtAsync(Guid tenantId, DateTime nowUtc, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
 
-        var nowUtc = DateTime.UtcNow;
-        var todayLocal = PolishTimeZone.Today;
+        var todayLocal = PolishTimeZone.FromUtc(nowUtc).Date;
         var todayStartUtc = PolishTimeZone.ToUtc(todayLocal);
         var tomorrowStartUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(1));
         var monthStartLocal = new DateTime(todayLocal.Year, todayLocal.Month, 1);
@@ -206,12 +208,14 @@ public class DashboardMetricsService
             monthRevenue);
     }
 
-    public async Task<List<TimelineEvent>> GetTodayTimelineAsync(Guid tenantId, CancellationToken ct = default)
+    public Task<List<TimelineEvent>> GetTodayTimelineAsync(Guid tenantId, CancellationToken ct = default) =>
+        GetTimelineAtAsync(tenantId, DateTime.UtcNow, ct);
+
+    internal async Task<List<TimelineEvent>> GetTimelineAtAsync(Guid tenantId, DateTime nowUtc, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
 
-        var nowUtc = DateTime.UtcNow;
-        var todayLocal = PolishTimeZone.Today;
+        var todayLocal = PolishTimeZone.FromUtc(nowUtc).Date;
         var todayStartUtc = PolishTimeZone.ToUtc(todayLocal);
         var tomorrowStartUtc = PolishTimeZone.ToUtc(todayLocal.AddDays(1));
 
@@ -231,7 +235,7 @@ public class DashboardMetricsService
                 r.IssuedAtUtc,
                 r.ReturnedAtUtc,
                 CustomerName = r.Customer != null ? r.Customer.FullName : "—",
-                ItemQty = r.Items.Sum(i => (int?)i.Quantity) ?? 0
+                ItemQty = r.Items.Sum(i => (long?)i.Quantity) ?? 0L
             })
             .ToListAsync(ct);
 
@@ -270,9 +274,15 @@ public class DashboardMetricsService
             r.EndDateUtc.ToPolishTime(),
             TimelineEventType.Overdue,
             r.CustomerName,
-            $"Spóźniony zwrot · {Math.Max(1, (int)(nowUtc - r.EndDateUtc).TotalDays + 1)} dni",
+            OverdueSummary(todayLocal, r.EndDateUtc),
             r.Id)));
 
-        return events.OrderBy(e => e.LocalTime).ToList();
+        return events.OrderBy(e => e.LocalTime).ThenBy(e => e.RentalId).ToList();
+    }
+
+    private static string OverdueSummary(DateTime todayLocal, DateTime endUtc)
+    {
+        var days = (todayLocal - endUtc.ToPolishTime().Date).Days;
+        return days == 1 ? "Spóźniony zwrot · 1 dzień" : $"Spóźniony zwrot · {days} dni";
     }
 }

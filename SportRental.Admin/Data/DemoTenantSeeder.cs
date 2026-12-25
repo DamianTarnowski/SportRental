@@ -397,6 +397,7 @@ public class DemoTenantSeeder
         var items = new List<RentalItem>();
         var reviews = new List<RentalReview>();
         var rng = new Random(123);
+        var today = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(now).Date;
 
         // 8 zakończonych z historią (różne czasy zwrotu, część z opiniami)
         for (int i = 0; i < 8; i++)
@@ -443,7 +444,9 @@ public class DemoTenantSeeder
             var product = products[(i * 4) % products.Length];
             var startUtc = now.AddDays(-rng.Next(1, 5));
             var endUtc = now.AddDays(rng.Next(1, 4));
-            var duration = (int)Math.Ceiling((endUtc - startUtc).TotalDays);
+            if (i < 2)
+                endUtc = SportRental.Admin.Services.Time.PolishTimeZone.ToUtc(today.AddHours(i == 0 ? 12.5 : 17.25));
+            var duration = SportRental.Shared.Time.PolishRentalTime.CalculateBillableDays(startUtc, endUtc);
             var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Active, "Paid",
                 startUtc, null, product.DailyPrice * duration, now);
             rentals.Add(rental);
@@ -459,8 +462,11 @@ public class DemoTenantSeeder
             var customer = customers[(i * 3 + 1) % customers.Length];
             var product = products[(i * 5 + 2) % products.Length];
             var startUtc = now.AddDays(rng.Next(1, 14));
+            if (i < 2)
+                startUtc = SportRental.Admin.Services.Time.PolishTimeZone.ToUtc(today.AddHours(i == 0 ? 9 : 11.5));
             var duration = rng.Next(2, 6);
-            var endUtc = startUtc.AddDays(duration);
+            var endUtc = SportRental.Admin.Services.Time.PolishTimeZone.ToUtc(
+                SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(startUtc).AddDays(duration));
             var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Confirmed, "Paid",
                 null, null, product.DailyPrice * duration, now);
             rentals.Add(rental);
