@@ -9,7 +9,11 @@ public sealed record RentalHistoryRequest
     public string Status
     {
         get;
-        init => field = value is "active" or "completed" or "cancelled" ? value : "all";
+        init
+        {
+            var key = value?.Trim().ToLowerInvariant();
+            field = key is "active" or "completed" or "cancelled" ? key : "all";
+        }
     } = "all";
     public string Search
     {
@@ -36,7 +40,10 @@ public sealed record RentalHistoryCounts(int Active, int Completed, int Cancelle
     public int All => Active + Completed + Cancelled;
 }
 
-/// <summary>Counts are bookings matching the search. Paging is by complete order within the chosen status.</summary>
+/// <summary>
+/// Counts describe bookings matching the search across statuses. Only matching lines
+/// are shown. They stay together and retain their sequence and original order size.
+/// </summary>
 public sealed record RentalHistoryPage(
     List<MyRentalDto> Items, RentalHistoryCounts Counts, int Page, int Orders)
 {
