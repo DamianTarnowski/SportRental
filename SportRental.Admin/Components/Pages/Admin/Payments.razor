@@ -179,11 +179,15 @@
                             <div class="rs-pay-contribution" data-testid="payment-contribution">@amount.Pln()</div>
                         }
                         @row.PaidAmount.Pln() / @row.TotalAmount.Pln()
-                        @if (row.OutstandingAmount > 0m)
+                        @if (row.OutstandingAmount > 0m && row.Status != RentalStatus.Cancelled)
                         {
                             <MudText Typo="Typo.caption" Color="Color.Warning">
                                 Pozostało @row.OutstandingAmount.Pln()
                             </MudText>
+                            @if (row.OutstandingAmount > row.FeeDue && row.FeeDue > 0m)
+                            {
+                                <MudText Typo="Typo.caption">W tym za wynajem @row.FeeDue.Pln()</MudText>
+                            }
                         }
                         @if (row.HasDeposit && row.DepositAmount > 0m)
                         {
@@ -365,7 +369,11 @@
         DateTime? PaidAtUtc, DateTime? DepositPaidAtUtc,
         RentalStatus Status, bool IsFullyPaid, bool HasPayment, bool HasDeposit, bool IsOverdue, string? Method,
         string StatusText, Color StatusColor, Guid? InvoiceId, string? InvoiceNumber,
-        KsefSubmissionStatus KsefStatus, string? KsefNumber, bool HasKsefUpo, string? KsefLastError, decimal? Contribution);
+        KsefSubmissionStatus KsefStatus, string? KsefNumber, bool HasKsefUpo, string? KsefLastError, decimal? Contribution,
+        FeeToCollect Fee)
+    {
+        public decimal FeeDue => Fee.Due;
+    }
 
     private Guid? _ksefBusyInvoiceId;
 
@@ -521,7 +529,7 @@
     private async Task MarkPaid(PaymentRow row)
     {
         var parameters = new DialogParameters<SportRental.Admin.Components.Dialogs.MarkAsPaidDialog>();
-        parameters.Add(x => x.Rental, new Rental { Id = row.RentalId, TotalAmount = row.OutstandingAmount });
+        parameters.Add(x => x.Rental, new Rental { Id = row.RentalId, TotalAmount = row.FeeDue });
         parameters.Add(x => x.OnConfirmAsync, method => ApplyMarkPaidAsync(row, method));
         await DialogService.ShowAsync<SportRental.Admin.Components.Dialogs.MarkAsPaidDialog>("Płatność", parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
@@ -529,19 +537,20 @@
 
     private async Task ApplyMarkPaidAsync(PaymentRow row, string method)
     {
+        var recorded = false;
         try
         {
             var (_, _, actorId, actorName) = await ResolveCallerAsync();
             await using var db = await DbFactory.CreateTenantDbContextAsync(row.TenantId);
-            var now = DateTime.UtcNow;
-            await db.Rentals.Where(r => r.Id == row.RentalId)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(r => r.PaymentStatus, "Paid")
-                    .SetProperty(r => r.PaidAmount, r => r.TotalAmount)
-                    .SetProperty(r => r.PaymentMethod, method)
-                    .SetProperty(r => r.PaidAtUtc, now)
-                    .SetProperty(r => r.Status, r => r.Status == RentalStatus.Pending ? RentalStatus.Confirmed : r.Status));
+            var result = await CounterPayment.RecordAsync(db, row.Fee, method, DateTime.UtcNow);
+            if (result is PaymentNotRecorded refused)
+            {
+                Snackbar.Add(refused.Reason, Severity.Warning);
+                await Load();
+                return;
+            }
 
+            recorded = true;
             await AuditLogger.LogTenantActionAsync(
                 row.TenantId,
                 "PaymentMarkedPaid",
@@ -567,7 +576,11 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd: {ex.Message}", MudBlazor.Severity.Error);
+            Logger.LogError(ex, "Unable to complete payment processing for {RentalId}", row.RentalId);
+            Snackbar.Add(recorded ? "Wpłata zapisana. Nie udało się odświeżyć wszystkich danych."
+                                  : "Nie udało się potwierdzić wpłaty. Sprawdź saldo przed kolejną próbą.",
+                Severity.Warning);
+            await Load();
         }
     }
 

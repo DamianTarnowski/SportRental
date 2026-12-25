@@ -2660,54 +2660,55 @@
 
     private async Task MarkAsPaid(Rental rental)
     {
+        var fee = FeeToCollect.Capture(rental);
         var parameters = new DialogParameters<MarkAsPaidDialog>
         {
-            { x => x.Rental, rental },
-            { x => x.OnConfirmAsync, method => ApplyMarkAsPaidAsync(rental, method) }
+            { x => x.Rental, new Rental { Id = rental.Id, TotalAmount = fee.Due } },
+            { x => x.OnConfirmAsync, method => ApplyMarkAsPaidAsync(fee, method) }
         };
         await DialogService.ShowAsync<MarkAsPaidDialog>("Płatność", parameters,
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
     }
 
-    private async Task ApplyMarkAsPaidAsync(Rental rental, string method)
+    private async Task ApplyMarkAsPaidAsync(FeeToCollect fee, string method)
     {
+        var recorded = false;
         try
         {
             var tenantId = CurrentTenantId();
             if (tenantId == Guid.Empty) return;
 
-            await using var Db = await DbFactory.CreateDbContextAsync();
-            Db.RequireTenant(tenantId);
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
+            var outcome = await CounterPayment.RecordAsync(db, fee, method, DateTime.UtcNow);
+            if (outcome is PaymentNotRecorded refused)
+            {
+                Snackbar.Add(refused.Reason, Severity.Warning);
+                return;
+            }
 
-            var now = DateTime.UtcNow;
-            await Db.Rentals.Where(r => r.Id == rental.Id)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(r => r.PaymentStatus, "Paid")
-                    .SetProperty(r => r.PaidAmount, r => r.TotalAmount)
-                    .SetProperty(r => r.PaymentMethod, method)
-                    .SetProperty(r => r.PaidAtUtc, now)
-                    // Opłacony wynajem przechodzi z „Oczekuje płatności" na „Oczekuje wydania".
-                    .SetProperty(r => r.Status, r => r.Status == RentalStatus.Pending
-                        ? RentalStatus.Confirmed
-                        : r.Status));
+            recorded = true;
+            var actor = AuthStateTask is null ? null : (await AuthStateTask).User;
+            var identifier = actor?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var audit = ServiceProvider.GetRequiredService<SportRental.Admin.Services.Logging.IAuditLogger>();
+            await audit.LogTenantActionAsync(tenantId, "PaymentMarkedPaid", nameof(Rental), fee.RentalId,
+                $"Oznaczono wypożyczenie {fee.RentalId} jako opłacone ({method})",
+                Guid.TryParse(identifier, out var userId) ? userId : null, actor?.Identity?.Name);
+            if (!await db.Tenants.AnyAsync(t => t.Id == tenantId && t.IsDemo))
+                await TrySyncGoogleCalendarAsync(fee.RentalId);
 
-            // Mutacja lokalna żeby UI od razu odzwierciedlał stan bez ponownego load
-            rental.PaymentStatus = "Paid";
-            rental.PaidAmount = rental.TotalAmount;
-            rental.PaymentMethod = method;
-            rental.PaidAtUtc = now;
-            if (rental.Status == RentalStatus.Pending)
-                rental.Status = RentalStatus.Confirmed;
-
-            Snackbar.Add($"Płatność zatwierdzona ({method}). Teraz możesz wydać sprzęt.", MudBlazor.Severity.Success);
-
-            // Refresh list żeby chip "do zapłaty"→"opłacono" się odświeżył
-            await LoadRentalsAsync();
-            await InvokeAsync(StateHasChanged);
+            Snackbar.Add($"Zapisano wpłatę {fee.Due.Pln()}.", Severity.Success);
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd zatwierdzania płatności: {ex.Message}", MudBlazor.Severity.Error);
+            Logger.LogError(ex, "Unable to complete payment processing for {RentalId}", fee.RentalId);
+            Snackbar.Add(recorded ? "Wpłata zapisana. Nie udało się odświeżyć wszystkich danych."
+                                  : "Nie udało się potwierdzić wpłaty. Sprawdź saldo przed kolejną próbą.",
+                Severity.Warning);
+        }
+        finally
+        {
+            await LoadRentalsAsync();
+            if (!_disposed) await InvokeAsync(StateHasChanged);
         }
     }
 
