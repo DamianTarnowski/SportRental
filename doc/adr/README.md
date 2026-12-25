@@ -10,6 +10,7 @@ Concise records of the key architectural, database, security, financial, and AI 
 | [**ADR-0004**](0004-immutable-vat-snapshots-and-ksef-fa3-xsd.md) | Gapless VAT Numbering, Frozen Art. 106e Buyer Snapshots & Official MF **KSeF FA(3) 1-0E** XSD Validation | Accepted | `InvoiceService.cs`, `KsefInvoiceExportService.cs`, `Schemas/KSeF/fa3-schemat.xsd` |
 | [**ADR-0005**](0005-production-ai-guardrails-and-postgres-budgets.md) | Production AI Governance: `<tool_data>` Fencing, SHA-256 Write Confirmation & Multi-Instance PostgreSQL USD Budgets | Accepted | `SportRentalZiarnoToolbox.cs`, `WriteToolService.cs`, `SportRentalZiarnoBudgetAndUsage.cs` |
 | [**ADR-0006**](0006-availability-and-checkout.md) | Dostępność w przedziale czasu, atomowa zmiana koszyka i rozpoczęcie płatności | Accepted | `InventoryAvailability.cs`, `Endpoints.Rebooking.cs`, `CheckoutReservations.cs` |
+| [**ADR-0007**](0007-panel-wypozyczalni.md) | Stan magazynu, wydanie sprzętu i rozliczenia w panelu | Accepted | `CurrentInventory.cs`, `CounterRentalWriter.cs`, `StockCustody.cs`, `RentalCashFlow.cs` |
 
 ---
 

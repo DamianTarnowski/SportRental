@@ -1,0 +1,37 @@
+# ADR-0007. Stan magazynu, wydanie sprzętu i rozliczenia w panelu
+
+**Stan** · przyjęta w kodzie
+
+**Powiązana decyzja** · [ADR-0006 o dostępności i płatnościach](0006-availability-and-checkout.md)
+
+## Dlaczego rozdzielamy termin rezerwacji i faktyczne wydanie
+
+Wypożyczalnia ma dwa rowery tego samego modelu. Pierwszy nadal jest u klienta po terminie zwrotu. Drugi został wydany przed planowaną godziną rozpoczęcia. W tej chwili nie można wydać kolejnego roweru. W przyszłym tygodniu sklep nadal może przyjąć rezerwację, jeżeli w tym terminie ma wolne egzemplarze.
+
+| Pytanie | Reguła | Kod |
+| --- | --- | --- |
+| Co można wydać teraz? | Od dostępnej liczby sztuk odejmujemy sprzęt wydany, pozostałe bieżące rezerwacje i niewygasłe blokady. Dla sprzętu wydanego bierzemy większą z dwóch wartości, licznika magazynowego i liczby sztuk na otwartych wydaniach. | [CurrentInventory](../../SportRental.Admin/Services/Guards/CurrentInventory.cs) |
+| Czy termin jest dostępny? | Obliczamy maksymalne jednoczesne zajęcie. Wcześniejsze wydanie przesuwa początek zajętości. Jeśli termin zwrotu minął, faktycznie wydana sztuka pozostaje zajęta do chwili sprawdzenia. | [InventoryAvailability](../../SportRental.Admin/Services/Guards/InventoryAvailability.cs) |
+| Czy wolno przekazać sprzęt klientowi? | W transakcji blokujemy produkty w kolejności identyfikatorów. Pomijamy rezerwację obsługiwanego klienta i sprawdzamy pozostałe zobowiązania, również w przedziale od wcześniejszego wydania do umówionego odbioru. | [StockCustody](../../SportRental.Admin/Services/Guards/StockCustody.cs) |
+
+Pracownik zapisujący formularz dostaje odmowę, jeśli od otwarcia zmieniły się rozliczenie, status lub pozycje wynajmu. Każda próba po konflikcie transakcyjnym porównuje pierwotny zapis z bieżącym stanem bazy. Po wydaniu można zmienić termin zwrotu i rozliczenie. Tożsamość klienta, początek i ilości wydanych produktów są wtedy zachowane. Zapis bez zmian nie generuje ponownie umowy ani wiadomości.
+
+- [Zapis wynajmu](../../SportRental.Admin/Services/Rentals/CounterRentalWriter.cs) · [Testy współbieżności](../../SportRental.Admin.Tests/Integration/CounterRentalWriterPostgresTests.cs)
+- [Stawki pozycji i indywidualna cena](../../SportRental.Admin/Services/Rentals/RentalDraftPricing.cs) · [Testy odtwarzania stawek](../../SportRental.Admin.Tests/Services/Rentals/RentalDraftPricingTests.cs)
+
+## Jak czytać kwoty na pulpicie
+
+Plan dnia sumuje wartość wynajmów z odbiorem danego dnia. Wpływy zależą od dat pobrania pieniędzy. Przykładowo umowa za 100 zł, z zaliczką 30 zł wpłaconą wczoraj i dopłatą 70 zł dzisiaj, dodaje do dzisiejszych wpływów 70 zł. Wszystkie granice dni i miesięcy ustalamy w strefie `Europe/Warsaw`.
+
+- W starszych zapisach poza zamówieniami marketplace `DepositPaidAtUtc` wyznacza datę zaliczki zawartej w `PaidAmount`.
+- W zamówieniu powiązanym przez `MarketplaceOrderId` zwrotna kaucja jest osobna. Wykorzystanie vouchera rozliczamy według `RedeemedAtUtc`, a pozostałą część opłaty za wynajem według `PaidAtUtc`. Kwota uwzględnionych wpłat nie przekracza ceny wynajmu.
+- Kontrola przed wydaniem sprawdza zapłatę za wynajem. Widok należności uwzględnia też szkodę pomniejszoną o zatrzymaną kaucję. Oznaczenie wpłaty za wynajem zachowuje nierozliczoną szkodę.
+- Przy równoczesnej obsłudze przez dwóch pracowników pierwszy zapis wpłaty zmienia stan, a drugi dostaje informację o potrzebie ponownego odczytu salda.
+
+[Obliczanie wpływów](../../SportRental.Admin/Services/Reports/RentalCashFlow.cs) · [Rozliczanie wpłaty](../../SportRental.Admin/Services/Rentals/CounterPayment.cs) · [Testy na PostgreSQL](../../SportRental.Admin.Tests/Integration/PaymentRegisterPostgresTests.cs)
+
+## Jak działają listy
+
+Każda lista ogranicza dane do odpowiedniego zakresu przed podziałem wyników na strony. Numer wynajmu, numer umowy, nazwisko i kod sprzętu można wyszukać niezależnie od wieku rezerwacji. Eksport klientów wybiera wszystkie wiersze odpowiadające filtrowi. Nowe zapytanie zastępuje wcześniejszy odczyt nawet wtedy, gdy poprzednia odpowiedź przyszła później.
+
+[Scenariusz pracownika](../../tests/e2e/specs/partner-booking.spec.ts) · [Kalendarz i nawigacja](../../tests/e2e/specs/partner-navigation.spec.ts) · [Eksport klientów](../../SportRental.Admin.Tests/Integration/CustomerDirectoryPostgresTests.cs)

@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Zmiany oczekujące na wydanie
 
+- Pulpit pokazuje dzisiejsze wydania i zwroty, stan dostępny teraz i rozliczenia. Linki prowadzą do odpowiednich rezerwacji oraz kwot składających się na wpływy.
+- Formularz obsługuje ceny godzinowe, zachowuje uzgodnioną kwotę i rozpoznaje równoczesną edycję wynajmu. Wydanie sprzętu uwzględnia spóźnione zwroty i wcześniejsze odbiory.
+- Pracownik może przeszukiwać pełną historię klientów, sprzętu, wynajmów, umów i płatności. Eksport CSV obejmuje wszystkie wyniki wybranego filtra.
+- Kalendarz pokazuje siedem dni w tygodniu i otwiera szczegóły wskazanej daty. Na małym ekranie można odczytać pełne daty, kody voucherów i kwotę wynajmu.
 - Katalog pokazuje wolne sztuki i cenę sezonową dla wybranego terminu. Filtry, termin i numer strony można zachować w linku.
 - Wyszukiwarka na stronie głównej i nowe ilustracje prowadzą do ofert sprzętu. [Galeria](docs/SHOWCASE.md) zawiera aktualne widoki na telefonie i komputerze.
 - Panel, koszyk i finalizacja płatności korzystają ze wspólnej reguły jednoczesnego zajęcia sprzętu. Zmiana liczby sztuk lub terminu nie zwalnia poprzedniej rezerwacji przed jej potwierdzeniem.
