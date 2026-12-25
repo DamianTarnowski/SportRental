@@ -90,6 +90,8 @@ chromium › public-marketplace.spec.ts › Public marketplace, SEO & security b
 chromium › catalog-dates.spec.ts › Katalog i terminy › wyszukiwanie ze strony głównej zachowuje polskie znaki i wybrany termin
 chromium › catalog-dates.spec.ts › Katalog i terminy › błędny termin na telefonie o szerokości 320 px można poprawić bez utraty filtrów
 chromium › catalog-dates.spec.ts › Katalog i terminy › katalog ładuje mapę dopiero po jej otwarciu, bez edytora zdjęć i skanera
+chromium › barcode-camera.spec.ts › Skaner kodów kreskowych › skaner zwalnia kamerę po zatrzymaniu i pozwala użyć jej ponownie
+chromium › barcode-camera.spec.ts › Skaner kodów kreskowych › zmiana widoku zatrzymuje poprzedni strumień, a późny demontaż nie zatrzymuje nowego
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › static-ssr-pages: /home, /terms i /privacy renderują się z meta tagami OpenGraph
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › client-marketplace-routes: /products, /reviews, /contact, /guest-access i /map działają bez zewnętrznych CDN
 chromium › public-marketplace.spec.ts › Public marketplace, SEO & security boundaries › security-boundaries: blokada /files/_private, nieprawidłowego tokenu PDF oraz eskalacji /setup

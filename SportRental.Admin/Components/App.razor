@@ -128,6 +128,7 @@
     <script>
         if (window.Blazor && typeof window.Blazor.addEventListener === 'function') {
             window.Blazor.addEventListener('enhancedload', function () {
+                window.srAssets?.restoreStyles();
                 if (typeof window.rsApplyTheme === 'function' && typeof window.rsGetTheme === 'function') {
                     window.rsApplyTheme(window.rsGetTheme());
                 }

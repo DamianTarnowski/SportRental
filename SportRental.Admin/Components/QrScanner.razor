@@ -182,7 +182,8 @@
 
         try
         {
-            var result = await JS.InvokeAsync<InitResult>("QrScanner.start", true);
+            var result = await JS.InvokeAsync<InitResult>("QrScanner.start", true, _scannerId);
+            if (_disposed) return;
 
             if (!result.Success)
             {
@@ -207,7 +208,7 @@
     {
         try
         {
-            await JS.InvokeVoidAsync("QrScanner.stop");
+            await JS.InvokeVoidAsync("QrScanner.stop", _scannerId);
             _isScanning = false;
             _flashOn = false;
         }
@@ -218,7 +219,7 @@
     {
         try
         {
-            var result = await JS.InvokeAsync<FlashResult>("QrScanner.toggleFlash");
+            var result = await JS.InvokeAsync<FlashResult>("QrScanner.toggleFlash", _scannerId);
             if (result.Success)
             {
                 _flashOn = result.FlashOn;
@@ -230,14 +231,15 @@
     [JSInvokable]
     public async Task OnQrCodeScanned(string qrData)
     {
+        if (_disposed) return;
         await StopScanning();
 
-        if (OnScanned.HasDelegate)
+        if (!_disposed && OnScanned.HasDelegate)
         {
             await OnScanned.InvokeAsync(qrData);
         }
 
-        await InvokeAsync(StateHasChanged);
+        if (!_disposed) await InvokeAsync(StateHasChanged);
     }
 
     public async ValueTask DisposeAsync()

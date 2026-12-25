@@ -1,8 +1,4 @@
-// Skaner kodów kreskowych (i QR — zachowane w kodzie, ale wyłączone z UI ze względów bezpieczeństwa)
-// UWAGA: Kody QR mogą być łatwo podmienione (phishing). Używamy kodów kreskowych Code 128.
-// Biblioteka html5-qrcode obsługuje oba formaty — QR_CODE zostawiony w formatsToSupport
-// na wypadek przyszłej potrzeby, ale UI kieruje użytkownika wyłącznie na kody kreskowe.
-
+// File downloads shared by the client and the partner panel.
 window.downloadFile = function(fileName, contentType, base64Data) {
     const byteCharacters = atob(base64Data);
     const byteNumbers = new Array(byteCharacters.length);
@@ -43,246 +39,190 @@ window.downloadFileFromStream = async function(fileName, contentType, contentStr
     }
 };
 
-window.QrScanner = {
-    scanner: null,
-    dotNetRef: null,
-    elementId: null,
-    scanCount: 0,
-    
-    init: async function(elementId, dotNetReference) {
-        const element = document.getElementById(elementId);
-        if (!element) return { success: false, error: 'Nie znaleziono widoku skanera.' };
-        this.dotNetRef = dotNetReference;
-        this.elementId = elementId;
-        this.scanCount = 0;
-        
+// The historical component name is shared with older clients. The visible
+// scanner reads linear equipment barcodes. Only an explicit start opens video.
+window.QrScanner = (() => {
+    let desired = null;
+    let active = null;
+    let tail = Promise.resolve();
+    const closed = () => ({ success: false, error: 'Widok skanera został zamknięty.' });
+
+    // A previous component can be disposing while a new one is already rendered.
+    // In particular, wait for a pending start to finish before stopping its tracks.
+    function serialize(work) {
+        const result = tail.then(work);
+        tail = result.then(() => undefined, () => undefined);
+        return result;
+    }
+
+    function mounted(entry) {
+        return entry && entry === desired && entry.container.isConnected;
+    }
+
+    function owns(entry, id) {
+        return entry && (!id || id === entry.id);
+    }
+
+    async function stopCamera(entry) {
+        if (!entry?.scanner) return true;
+        entry.reading = false;
+        const tracks = [...entry.container.querySelectorAll('video')]
+            .flatMap(video => video.srcObject?.getTracks() ?? []);
         try {
-            await window.srAssets.scanner();
-            if (this.elementId !== elementId || this.dotNetRef !== dotNetReference || !element.isConnected)
-                return { success: false, error: 'Widok skanera został zamknięty.' };
-            if (typeof Html5Qrcode === 'undefined') {
-                console.error('Html5Qrcode not loaded!');
-                return { success: false, error: 'Biblioteka skanera nie załadowana' };
+            const state = entry.scanner.getState();
+            if (state === Html5QrcodeScannerState.SCANNING || state === Html5QrcodeScannerState.PAUSED)
+                await entry.scanner.stop();
+            return true;
+        } catch {
+            // The component may already have left the DOM.
+            return false;
+        } finally {
+            for (const track of tracks) {
+                if (track.readyState !== 'ended') track.stop();
             }
-            
-            // Formaty: priorytet na kody kreskowe, QR zachowany w razie potrzeby
-            this.scanner = new Html5Qrcode(elementId, {
-                verbose: false,
-                formatsToSupport: [
-                    Html5QrcodeSupportedFormats.CODE_128,
-                    Html5QrcodeSupportedFormats.CODE_39,
-                    Html5QrcodeSupportedFormats.EAN_13,
-                    Html5QrcodeSupportedFormats.EAN_8,
-                    Html5QrcodeSupportedFormats.QR_CODE  // zachowane, ale UI kieruje na kody kreskowe
-                ]
-            });
-            
-            console.log('QrScanner initialized successfully');
-            return { success: true };
-        } catch (error) {
-            console.error('Init error:', error);
-            return { success: false, error: error.message };
         }
-    },
-    
-    start: async function(preferBackCamera = true) {
-        console.log('QrScanner.start called');
+    }
 
-        if (!this.scanner) {
-            console.error('Scanner not initialized');
-            return { success: false, error: 'Skaner nie zainicjalizowany' };
-        }
+    async function clearActive() {
+        const entry = active;
+        if (!entry) return;
+        active = null;
+        await stopCamera(entry);
+        try { entry.scanner.clear(); }
+        catch { /* The element may already be detached. */ }
+    }
 
-        const self = this;
-        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        console.log('iOS detected:', isIOS);
+    function init(id, callback) {
+        const container = document.getElementById(id);
+        if (!container) return Promise.resolve(closed());
+        const entry = { id, container, callback, scanner: null, reading: false };
+        desired = entry;
+        return serialize(async () => {
+            await clearActive();
+            if (!mounted(entry)) return closed();
+            try {
+                await window.srAssets.scanner();
+                if (!mounted(entry)) return closed();
+                entry.scanner = new Html5Qrcode(id, {
+                    verbose: false,
+                    formatsToSupport: [
+                        Html5QrcodeSupportedFormats.CODE_128,
+                        Html5QrcodeSupportedFormats.CODE_39,
+                        Html5QrcodeSupportedFormats.EAN_13,
+                        Html5QrcodeSupportedFormats.EAN_8
+                    ]
+                });
+                active = entry;
+                return { success: true };
+            } catch {
+                return { success: false, error: 'Nie udało się przygotować skanera kodów.' };
+            }
+        });
+    }
 
-        try {
-            const container = document.getElementById(this.elementId);
+    function prepareVideo(container) {
+        // Set playsinline before playback so the iOS player stays in the scanner.
+        const apply = () => {
+            for (const video of container.querySelectorAll('video')) {
+                video.setAttribute('playsinline', 'true');
+                video.muted = true;
+                video.style.objectFit = 'cover';
+            }
+        };
+        const observer = new MutationObserver(apply);
+        observer.observe(container, { childList: true, subtree: true });
+        apply();
+        return observer;
+    }
 
-            // Dla kodów 1D (Code 128/39/EAN) qrbox = cała klatka daje najlepszą detekcję.
-            // html5-qrcode skanuje tylko obszar qrbox; jeśli kod wychodzi poza pasek,
-            // nie zostanie rozpoznany. Pełna klatka = większa szansa na trafienie.
-            const config = {
+    function start(preferBack = true, id) {
+        return serialize(async () => {
+            const entry = active;
+            if (!owns(entry, id) || !mounted(entry)) return closed();
+            if (entry.reading) return { success: true };
+            const observer = prepareVideo(entry.container);
+            const facingMode = preferBack ? 'environment' : 'user';
+            const configuration = {
                 fps: 15,
                 disableFlip: false,
-                experimentalFeatures: {
-                    // Natywne BarcodeDetector API (iOS 17+, Chrome) jest ~10× szybsze
-                    // i dokładniejsze niż ZXing fallback.
-                    useBarCodeDetectorIfSupported: true
-                },
-                videoConstraints: {
-                    facingMode: "environment",
-                    width: { ideal: 1920 },
-                    height: { ideal: 1080 },
-                },
+                experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+                videoConstraints: { facingMode, width: { ideal: 1920 }, height: { ideal: 1080 } }
+            };
+            const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            if (!ios) configuration.aspectRatio = 4 / 3;
+
+            const accept = text => {
+                if (!mounted(entry) || !entry.reading || active !== entry) return;
+                // The same code can be visible in several consecutive frames.
+                entry.reading = false;
+                entry.callback.invokeMethodAsync('OnQrCodeScanned', text)
+                    .catch(() => stop(entry.id));
             };
 
-            // iOS Safari: aspectRatio w constraints powoduje OverconstrainedError
-            if (!isIOS) {
-                config.aspectRatio = 4 / 3;
-            }
-
-            console.log('Starting with config:', config);
-
-            const onSuccess = function(decodedText, decodedResult) {
-                self.scanCount++;
-                console.log('=== CODE DETECTED ===');
-                console.log('Text:', decodedText);
-                console.log('Format:', decodedResult?.result?.format?.formatName);
-                console.log('Scan count:', self.scanCount);
-
-                if (self.dotNetRef) {
-                    console.log('Calling Blazor callback...');
-                    self.dotNetRef.invokeMethodAsync('OnQrCodeScanned', decodedText)
-                        .then(() => console.log('Blazor callback success'))
-                        .catch(err => console.error('Blazor callback error:', err));
-                } else {
-                    console.error('No dotNetRef available!');
-                }
-            };
-
-            const onError = function(errorMessage) {
-                // This fires constantly when no code is in frame - ignore
-            };
-
-            // iOS Safari fix: MutationObserver ustawia playsinline ZANIM video zacznie grać.
-            // Bez tego iOS Safari próbuje otworzyć video fullscreen i failuje.
-            let observer = null;
-            if (container) {
-                observer = new MutationObserver((mutations) => {
-                    for (const mutation of mutations) {
-                        for (const node of mutation.addedNodes) {
-                            if (node.nodeName === 'VIDEO' || (node.querySelectorAll && node.querySelectorAll('video').length)) {
-                                const videos = node.nodeName === 'VIDEO' ? [node] : node.querySelectorAll('video');
-                                videos.forEach(v => {
-                                    v.setAttribute('playsinline', 'true');
-                                    v.setAttribute('muted', 'true');
-                                    v.style.objectFit = 'cover';
-                                });
-                            }
-                        }
-                    }
-                });
-                observer.observe(container, { childList: true, subtree: true });
-
-                // Ustaw też na istniejących video (gdyby już były)
-                container.querySelectorAll('video').forEach(v => {
-                    v.setAttribute('playsinline', 'true');
-                    v.setAttribute('muted', 'true');
-                    v.style.objectFit = 'cover';
-                });
-            }
-
-            const cleanupObserver = () => {
-                if (observer) { observer.disconnect(); observer = null; }
-            };
-
-            // Strategia uruchamiania kamery — od najmniej do najbardziej restrykcyjnej
-            const strategies = [
-                { label: 'environment', cameraId: { facingMode: "environment" } },
-                { label: 'camera list', cameraId: null }, // resolved dynamically below
-            ];
-
-            let lastError = null;
-
-            for (const strategy of strategies) {
+            try {
                 try {
-                    let cameraId = strategy.cameraId;
-
-                    if (cameraId === null) {
-                        // Pobierz listę kamer i wybierz tylną
-                        const cameras = await Html5Qrcode.getCameras();
-                        console.log('Available cameras:', cameras);
-                        if (!cameras || cameras.length === 0) continue;
-
-                        const backCam = cameras.find(c =>
-                            c.label && (c.label.toLowerCase().includes('back') || c.label.toLowerCase().includes('environment'))
-                        ) || cameras[cameras.length - 1];
-                        cameraId = backCam.id;
-                    }
-
-                    await this.scanner.start(cameraId, config, onSuccess, onError);
-                    console.log('Camera started (' + strategy.label + ')');
-                    cleanupObserver();
-                    return { success: true };
-                } catch (err) {
-                    console.log(strategy.label + ' failed:', err.message);
-                    lastError = err;
+                    await entry.scanner.start({ facingMode }, configuration, accept, () => {});
+                } catch (error) {
+                    if (error?.name === 'NotAllowedError' || String(error).includes('NotAllowedError') || !mounted(entry))
+                        throw error;
+                    const cameras = await Html5Qrcode.getCameras();
+                    if (!mounted(entry)) return closed();
+                    const fallback = cameras?.find(c => /back|environment/i.test(c.label)) ?? cameras?.at(-1);
+                    if (!fallback) throw error;
+                    // Camera id and videoConstraints compete in html5-qrcode.
+                    const options = { ...configuration };
+                    delete options.videoConstraints;
+                    await entry.scanner.start(fallback.id, options, accept, () => {});
                 }
+                // html5-qrcode resolves start from the first 'playing' event,
+                // before the browser settles play(). Finish that transition
+                // before a queued close can remove the video element.
+                const video = entry.container.querySelector('video');
+                if (video && !video.paused)
+                    await video.play();
+                if (!mounted(entry)) {
+                    await clearActive();
+                    return closed();
+                }
+                entry.reading = true;
+                return { success: true };
+            } catch (error) {
+                await stopCamera(entry);
+                const denied = error?.name === 'NotAllowedError' || String(error).includes('NotAllowedError');
+                return { success: false, error: denied
+                    ? 'Brak dostępu do kamery. Sprawdź uprawnienia w przeglądarce.'
+                    : 'Nie udało się uruchomić kamery. Sprawdź, czy jest dostępna.' };
+            } finally {
+                observer.disconnect();
             }
-
-            cleanupObserver();
-            throw lastError || new Error('Nie udało się uruchomić kamery');
-        } catch (error) {
-            console.error('Start error:', error);
-
-            if (error.name === 'NotAllowedError') {
-                return { success: false, error: 'Brak uprawnień do kamery. Sprawdź Ustawienia > Safari > Kamera.' };
-            }
-            if (error.name === 'NotFoundError') {
-                return { success: false, error: 'Nie znaleziono kamery na tym urządzeniu.' };
-            }
-            if (error.name === 'OverconstrainedError') {
-                return { success: false, error: 'Kamera nie obsługuje wymaganych parametrów.' };
-            }
-            return { success: false, error: error.message };
-        }
-    },
-    
-    stop: async function() {
-        console.log('QrScanner.stop called');
-        if (!this.scanner) return { success: true };
-        
-        try {
-            const state = this.scanner.getState();
-            console.log('Scanner state:', state);
-            if (state === Html5QrcodeScannerState.SCANNING) {
-                await this.scanner.stop();
-                console.log('Scanner stopped');
-            }
-            return { success: true };
-        } catch (error) {
-            console.error('Stop error:', error);
-            return { success: false };
-        }
-    },
-    
-    toggleFlash: async function() {
-        if (!this.scanner) {
-            return { success: false, flashOn: false };
-        }
-        
-        try {
-            const capabilities = this.scanner.getRunningTrackCapabilities();
-            console.log('Camera capabilities:', capabilities);
-            
-            if (capabilities && capabilities.torch) {
-                const settings = this.scanner.getRunningTrackSettings();
-                const newTorch = !(settings.torch || false);
-                await this.scanner.applyVideoConstraints({ advanced: [{ torch: newTorch }] });
-                console.log('Flash toggled to:', newTorch);
-                return { success: true, flashOn: newTorch };
-            }
-            console.log('Flash not available');
-            return { success: false, flashOn: false };
-        } catch (error) {
-            console.error('Flash error:', error);
-            return { success: false, flashOn: false };
-        }
-    },
-    
-    dispose: async function(elementId) {
-        if (elementId && elementId !== this.elementId) return;
-        const scanner = this.scanner;
-        this.dotNetRef = null;
-        this.elementId = null;
-        this.scanner = null;
-        if (!scanner) return;
-        try {
-            if (scanner.getState() === Html5QrcodeScannerState.SCANNING) await scanner.stop();
-            scanner.clear();
-        } catch { /* The browser may have closed the video and detached the element. */ }
+        });
     }
-};
+
+    function stop(id) {
+        return serialize(async () => ({ success: !owns(active, id) || await stopCamera(active) }));
+    }
+
+    function toggleFlash(id) {
+        return serialize(async () => {
+            const entry = active;
+            try {
+                if (owns(entry, id) && mounted(entry) && entry.scanner.getRunningTrackCapabilities()?.torch) {
+                    const flashOn = !entry.scanner.getRunningTrackSettings().torch;
+                    await entry.scanner.applyVideoConstraints({ advanced: [{ torch: flashOn }] });
+                    return { success: true, flashOn };
+                }
+            } catch { /* Some cameras do not support torch control. */ }
+            return { success: false, flashOn: false };
+        });
+    }
+
+    function dispose(id) {
+        if (owns(desired, id)) desired = null;
+        return serialize(async () => {
+            if (owns(active, id)) await clearActive();
+        });
+    }
+
+    return { init, start, stop, toggleFlash, dispose };
+})();
