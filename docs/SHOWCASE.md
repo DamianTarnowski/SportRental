@@ -44,6 +44,28 @@ Z [mapy punktów odbioru](../SportRental.Client/Pages/Map.razor) można przejś�
 
 ![Mapa wypożyczalni](screenshots/04-map-locations-light.png)
 
+## Moje wynajmy
+
+Dwie wypożyczalnie, jedna płatność. W tym przykładzie sprzęt z pierwszego punktu kosztuje 140 zł, a z drugiego 135 zł. Stanowiska mają różne godziny odbioru. Łączna wartość wynajmu to **275 zł**, a depozyt początkowy wynosi **82,50 zł**.
+
+![Dwie rezerwacje przypisane do jednego zamówienia z osobnymi kwotami i terminami](screenshots/23-orders.png)
+
+Wpisz nazwę sprzętu, miasto, numer zamówienia lub kod odbioru. Gdy filtr pokazuje tylko część rezerwacji, wybierz **Pokaż całe zamówienie**, aby zobaczyć pełne kwoty. **Powrót do listy** zachowuje filtry i numer strony.
+
+### Karta odbioru
+
+Pracownikowi wystarczy podać krótki kod z telefonu. Obok niego znajdziesz adres, termin odbioru i zwrotu. W szczegółach widać też wartość sprzętu w zamówieniu, rozliczenie depozytu, kontakt do punktu i umowę, gdy jest już dostępna.
+
+| Wynajmy na telefonie | Kod i termin w ciemnym motywie |
+| :---: | :---: |
+| <img src="screenshots/25-mobile-orders.png" width="300" alt="Wyszukiwanie i filtrowanie rezerwacji na telefonie" /> | <img src="screenshots/26-mobile-pickup.png" width="300" alt="Kod odbioru, adres, godziny i rozbicie ceny nart oraz kasku" /> |
+
+![Szczegóły rezerwacji z kodem, cenami, depozytem, danymi punktu i możliwością pobrania terminu](screenshots/24-pickup.png)
+
+Przycisk **Dodaj do kalendarza (.ics)** zapisuje termin w pliku z przypomnieniami 30 minut przed odbiorem i zwrotem, jeżeli chwila przypomnienia jeszcze nie minęła. To jednorazowa kopia. Po zmianie rezerwacji trzeba poprawić wpis w kalendarzu. Po zakończonym wynajmie można sprawdzić nowy termin dostępnego sprzętu.
+
+Widoki historii i karty odbioru pokazują działający interfejs z przykładową odpowiedzią o zamówieniu podaną przez test przeglądarkowy. [Testy serwera z PostgreSQL](../SportRental.Admin.Tests/Integration/CustomerRentalHistoryPostgresTests.cs) osobno sprawdzają grupowanie, kwoty i warunki anulowania. [Test kalendarza](../SportRental.Client.Tests/Pages/RentalCalendarTests.cs) obejmuje zmianę czasu w Polsce.
+
 ## Od rezerwacji do zwrotu
 
 Na stronie [`/`](../SportRental.Admin/Components/Pages/Home.razor) można wejść do panelu, założyć konto wypożyczalni lub otworzyć demonstrację z gotowymi danymi.

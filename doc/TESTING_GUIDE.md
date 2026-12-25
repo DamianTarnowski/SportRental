@@ -98,6 +98,28 @@ npx playwright install chromium
 npx playwright test specs/catalog-dates.spec.ts --project chromium
 ```
 
+### Koszt skryptów i stylów na wejściu
+
+W świeżym profilu Chromium otwórz stronę `/home` lub `/products`, poczekaj na gotowość nagłówka i załadowanie fontów. W konsoli przeglądarki można zmierzyć rozmiar przesłanych zasobów poniższym poleceniem. Dla każdej strony i wersji użyj nowego kontekstu, by pominąć lokalny cache.
+
+```js
+await document.fonts.ready
+const assets = performance.getEntriesByType('resource').filter(entry => {
+  const url = new URL(entry.name)
+  return url.origin === location.origin && !url.pathname.startsWith('/_framework/') &&
+    /\.(css|js)$/.test(url.pathname)
+})
+console.table({
+  files: assets.length,
+  encodedBytes: assets.reduce((n, file) => n + file.encodedBodySize, 0),
+  decodedBytes: assets.reduce((n, file) => n + file.decodedBodySize, 0)
+})
+```
+
+W pomiarze porównawczym z 25 grudnia 2026 r. obie strony ładowały po 302 352 B w wersji `f670a7e` i po 171 146 B w wersji `a3d0c32`. To spadek o 43,4% dla zawartości JS i CSS po kompresji. Dwie próby dla każdej strony zwróciły te same rozmiary. Pomiar pomija HTML, nagłówki, obrazy, fonty i `/_framework/`. Zmiany czasu wyświetlania wymagają osobnego pomiaru.
+
+[Test katalogu i mapy](../tests/e2e/specs/catalog-dates.spec.ts) sprawdza, kiedy przeglądarka pobiera poszczególne biblioteki. [Test skanera](../tests/e2e/specs/barcode-camera.spec.ts) używa wyłącznie wirtualnej kamery w Chromium. Sprawdza zatrzymanie strumienia, ponowny start i zmianę widoku podczas demontażu poprzedniego skanera.
+
 ### Dodatkowe testy w trzech silnikach
 
 Na osobnej instancji testowej projekty `desktop-*` sprawdzają te same scenariusze katalogu i pięć operacji panelu partnera w Chromium, Firefoksie i WebKit. Pełny przebieg daje 24 wyniki poza bramką podstawową. Obejmuje też uruchomienie mapy z katalogu i kontrolę pobierania bibliotek na żądanie.

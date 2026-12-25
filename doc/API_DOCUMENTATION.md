@@ -121,6 +121,14 @@ Niepełny zakres, nieistniejąca godzina wiosennej zmiany czasu, odbiór za mnie
 | `POST` | `/api/products/{id:guid}/image` | `Owner` / `SuperAdmin` | Przesłanie zdjęcia produktu (`JPEG`/`PNG`/`WebP`) i wygenerowanie responsywnych wariantów `w400`, `w800`, `w1280` przez `SkiaSharp` do Azure Blob Storage lub `AppDataFileStorage`. |
 | `POST` | `/api/tenants/{id:guid}/logo` | `Owner` / `SuperAdmin` | Przesłanie logotypu wypożyczalni z inwalidacją pamięci podręcznej tenanta. |
 
+#### Historia i szczegóły klienta
+
+`GET /api/my-rentals/history?q=Gdynia&status=active&page=2` zwraca stronę [historii](../SportRental.Shared/Models/RentalHistory.cs) bieżącego klienta. Parametr `q` wyszukuje m.in. kod odbioru, numer zamówienia, nazwę punktu, sprzęt i miasto. Do wyboru są statusy `all`, `active`, `completed` i `cancelled`. Licznik `counts` obejmuje rezerwacje pasujące do wyszukiwania we wszystkich statusach. Pole `orders` podaje liczbę zamówień po zastosowaniu wybranego statusu.
+
+Strona obejmuje do dziesięciu zamówień. Pasujące rezerwacje z jednego zamówienia zawsze znajdują się na tej samej stronie. Jeżeli wyszukiwanie albo status ukrywa część rezerwacji, `orderRentalCount` zachowuje liczebność całego zamówienia. Sumy obliczaj wyłącznie na podstawie kompletnej grupy.
+
+Dotychczasowe `GET /api/my-rentals` nadal zwraca listę. Parametr `ids` pozwala ograniczyć wynik do maksymalnie dziesięciu identyfikatorów wypożyczeń oddzielonych przecinkiem. Zamiast `ids` możesz podać `orderId`, aby uzyskać wszystkie rezerwacje z danego zamówienia. Pola `creditedAmount`, `amountDue` i `canCancel` pochodzą z reguł rozliczeń i anulowania. Wartość `canBookAgain` przy sprzęcie pozwala otworzyć opublikowaną ofertę i wybrać nowy termin. Sam odczyt niczego nie rezerwuje.
+
 ### 4. Stripe Checkout, płatności i potwierdzenia SMS (`Endpoints.CheckoutAndSms.cs`, `SmsApiCallbackEndpoints.cs`, `ConfirmationEndpoints.cs`)
 
 | Metoda | Ścieżka | Opis |

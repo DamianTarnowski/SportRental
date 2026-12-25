@@ -16,6 +16,7 @@
 | **Koszyk** · `/cart` | Ustawić osobny termin dla każdej wypożyczalni i widzieć zmiany w innych kartach przeglądarki. |
 | **Zamówienie** · `/checkout` | Sprawdzić depozyt, rabat i kwotę przy odbiorze. Zmiana ceny zatrzymuje przejście do płatności i pokazuje aktualne wyliczenie. |
 | **Panel partnera** · `/Account/Demo` | Otworzyć przykładową wypożyczalnię, utworzyć wynajem i przejść przez wydanie, zwrot oraz rozliczenie. |
+| **Moje wynajmy** · [Karta odbioru](docs/SHOWCASE.md#karta-odbioru) | Znaleźć kod rezerwacji, sprawdzić rozliczenie i pobrać termin do kalendarza. |
 | **Powrót do zamówienia** · `/guest-access` | Odszukać rezerwację złożoną bez konta. |
 
 ![Wyniki dla soboty od 9 do 17. Cztery produkty z cenami i liczbą dostępnych sztuk](docs/screenshots/02-catalog-marketplace-light.png)

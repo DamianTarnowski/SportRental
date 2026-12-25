@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Zmiany oczekujące na wydanie
 
+- Historia grupuje rezerwacje z różnych punktów, zachowuje stronę i filtry oraz pokazuje najbliższe terminy. Karta odbioru zawiera kod, adres, godziny i [plik kalendarza](docs/SHOWCASE.md#karta-odbioru).
+- Biblioteki mapy, kadrowania zdjęć i skanowania są ładowane na żądanie. Skaner zatrzymuje poprzedni strumień przed otwarciem kolejnego widoku.
 - Karta sprzętu porównuje dostępne taryfy na te same godziny i podaje kwotę oszczędności. Zmiana taryfy zależy od klienta.
 - Koszyk synchronizuje zmiany między kartami. Otwarcie wcześniejszego potwierdzenia nie usuwa nowszych rezerwacji. Odświeżenie szczegółów opłaconego zamówienia nie ponawia płatności.
 - Menu klienta współdzieli dane profilu między wersją mobilną i komputerową. Zamknięcie strony podczas ładowania koszyka kończy obsługę zdarzeń.
