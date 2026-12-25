@@ -39,7 +39,8 @@ public sealed record RefundQuote(
             voucher = credit;
         var provider = !string.IsNullOrWhiteSpace(rental.PaymentIntentId);
         var providerFee = provider && rental.MarketplaceOrderId is null &&
-            (string.IsNullOrWhiteSpace(rental.PaymentMethod) || rental.PaymentMethod.Trim().ToLowerInvariant() is "stripe" or "online");
+            (string.IsNullOrWhiteSpace(rental.PaymentMethod) ||
+             rental.PaymentMethod.Trim().ToLowerInvariant() is "stripe" or "online" or "voucher+online");
         return new RefundQuote(FeeToCollect.Capture(rental), voucher,
             RentalGuards.IsDepositCollected(rental) ? rental.DepositAmount : 0m,
             rental.DepositPaidAtUtc, rental.PaymentMethod, providerFee, provider);
