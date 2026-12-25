@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Rentals;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 
@@ -11,6 +12,8 @@ public static class RentalGuards
     /// Zwraca powód blokady wydania lub null gdy można wydać sprzęt.
     public static string? GetIssueBlockReason(Rental rental)
     {
+        if (rental.PendingRefund is not null)
+            return RentalRefunds.InProgress;
         if (string.IsNullOrEmpty(rental.ContractUrl))
             return "Brak wygenerowanej umowy — wygeneruj umowę przed wydaniem.";
         if (!IsRentalPaid(rental))
@@ -58,6 +61,12 @@ public static class RentalGuards
     internal static string? CancellationBlock(
         Rental rental, decimal voucherRedeemed, bool byStaff, DateTime nowUtc)
     {
+        if (rental.PendingRefund is { } pending)
+        {
+            if (pending.Key != RentalRefunds.CancellationKey(rental.Id))
+                return RentalRefunds.InProgress;
+            nowUtc = pending.StartedAtUtc;
+        }
         if (!byStaff && (rental.Status is not (RentalStatus.Pending or RentalStatus.Confirmed) ||
             rental.StartDateUtc <= nowUtc || rental.IssuedAtUtc.HasValue || rental.ReturnedAtUtc.HasValue))
             return "Wypożyczenia nie można już anulować online.";

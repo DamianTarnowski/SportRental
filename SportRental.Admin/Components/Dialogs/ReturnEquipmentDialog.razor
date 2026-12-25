@@ -29,6 +29,13 @@
     </TitleContent>
     <DialogContent>
         <MudStack Spacing="2">
+            @if (Rental is { PendingRefund: not null } waiting)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">
+                    @RentalRefunds.Notice(waiting)
+                    <MudLink Href="@($"/admin/payments?focus={waiting.Id:D}")">Dokończ w płatnościach</MudLink>
+                </MudAlert>
+            }
             <MudAlert Severity="Severity.Info" Dense="true" Class="pa-2">
                 <div class="d-flex align-center gap-2">
                     <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />
@@ -140,7 +147,7 @@
         <MudButton OnClick="Submit"
                    Variant="Variant.Filled"
                    Color="Color.Primary"
-                   Disabled="@(string.IsNullOrEmpty(_equipmentCondition) || _isProcessing)"
+                   Disabled="@(string.IsNullOrEmpty(_equipmentCondition) || _isProcessing || Rental?.PendingRefund is not null)"
                    StartIcon="@Icons.Material.Filled.Check"
                    Size="Size.Small">
             @if (_isProcessing)
@@ -214,7 +221,7 @@
 
     private async Task Submit()
     {
-        if (Rental == null || string.IsNullOrEmpty(_equipmentCondition)) return;
+        if (Rental == null || Rental.PendingRefund is not null || _isProcessing || string.IsNullOrEmpty(_equipmentCondition)) return;
 
         _isProcessing = true;
 

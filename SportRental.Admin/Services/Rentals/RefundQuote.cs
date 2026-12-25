@@ -14,11 +14,20 @@ public sealed record RefundQuote(
     internal const string NothingToReturn = "Brak wpłaty do zwrotu. Kwota pokryta voucherem pozostaje na wynajmie.";
     public decimal PaidWithMoney => Math.Max(0m, Fee.TotalAmount - Fee.Due - VoucherAmount);
     public bool CanRefund => Fee.Status is not (RentalStatus.Cancelled or RentalStatus.Draft) &&
+        !string.Equals(Fee.PaymentStatus, "Refunded", StringComparison.OrdinalIgnoreCase) &&
         (PaidWithMoney > 0m || Deposit > 0m);
 
     internal RefundTarget Target => PaidWithMoney > 0m
         ? new RefundTarget.RentalFee(PaidWithMoney, FeeOnline)
-        : new RefundTarget.SecurityDeposit(Deposit, DepositOnline);
+        : DepositTarget;
+
+    internal RefundTarget.SecurityDeposit DepositTarget => new(Deposit, DepositOnline);
+
+    internal static string ProviderKey(Guid rentalId, RefundTarget target) => target switch
+    {
+        RefundTarget.RentalFee => FormattableString.Invariant($"admin-refund-payment:{rentalId:N}:{target.Amount:0.00}"),
+        RefundTarget.SecurityDeposit => FormattableString.Invariant($"admin-refund-deposit:{rentalId:N}:{target.Amount:0.00}")
+    };
 
     internal static RefundQuote Capture(Rental rental, decimal redeemed)
     {
@@ -45,8 +54,8 @@ public sealed record RefundQuote(
     }
 }
 
-internal closed record class RefundTarget(decimal Amount, bool Online)
+public closed record class RefundTarget(decimal Amount, bool Online)
 {
-    internal sealed record RentalFee(decimal Value, bool ViaProvider) : RefundTarget(Value, ViaProvider);
-    internal sealed record SecurityDeposit(decimal Value, bool ViaProvider) : RefundTarget(Value, ViaProvider);
+    public sealed record RentalFee(decimal Amount, bool Online) : RefundTarget(Amount, Online);
+    public sealed record SecurityDeposit(decimal Amount, bool Online) : RefundTarget(Amount, Online);
 }

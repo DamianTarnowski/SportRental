@@ -2273,6 +2273,11 @@
                 return;
             }
 
+            if (tracked.PendingRefund is not null)
+            {
+                Snackbar.Add(SportRental.Admin.Services.Rentals.RentalRefunds.InProgress, MudBlazor.Severity.Warning);
+                return;
+            }
             tracked.Status = RentalStatus.Completed;
             await Db.SaveChangesAsync();
 

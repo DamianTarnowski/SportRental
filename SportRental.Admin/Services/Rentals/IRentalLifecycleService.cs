@@ -31,7 +31,8 @@ public sealed record RentalReturnCommand(
     bool RateCustomer = false,
     bool RequireExplicitDepositSettlement = false,
     Guid? ActorUserId = null,
-    string? ActorName = null);
+    string? ActorName = null,
+    Guid? ExpectedAttempt = null);
 
 public sealed record RentalCancelCommand(
     Guid RentalId,
@@ -40,14 +41,20 @@ public sealed record RentalCancelCommand(
     bool CallerIsSuperAdmin,
     Guid CallerStaffTenantId,
     Guid? ActorUserId = null,
-    string? ActorName = null);
+    string? ActorName = null,
+    Guid? ExpectedAttempt = null);
 
 public sealed record RentalRefundPaymentCommand(
     Guid TenantId,
     Guid RentalId,
     Guid? ActorUserId = null,
     string? ActorName = null,
-    RefundQuote? Expected = null);
+    RefundQuote? Expected = null,
+    RefundTarget? Requested = null,
+    Guid? ExpectedAttempt = null);
+
+public sealed record ResumeRefundCommand(
+    Guid TenantId, Guid RentalId, Guid AttemptId, Guid? ActorUserId = null, string? ActorName = null);
 
 public sealed record RentalDeleteCommand(
     Guid TenantId,
@@ -86,5 +93,6 @@ public interface IRentalLifecycleService
     Task<RentalOperationResult> ReturnRentalAsync(RentalReturnCommand command, CancellationToken ct = default);
     Task<RentalOperationResult> CancelRentalAsync(RentalCancelCommand command, CancellationToken ct = default);
     Task<RentalOperationResult> RefundPaymentAsync(RentalRefundPaymentCommand command, CancellationToken ct = default);
+    Task<RentalOperationResult> ResumeRefundAsync(ResumeRefundCommand command, CancellationToken ct = default);
     Task<RentalOperationResult> DeleteRentalAsync(RentalDeleteCommand command, CancellationToken ct = default);
 }

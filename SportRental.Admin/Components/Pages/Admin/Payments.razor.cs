@@ -16,6 +16,8 @@ public partial class Payments : IDisposable
 {
     [Inject] private ILogger<Payments> Logger { get; set; } = default!;
     [SupplyParameterFromQuery(Name = "view")] private string? WindowKey { get; set; }
+    [SupplyParameterFromQuery(Name = "focus")] private string? Focus { get; set; }
+    private Guid? _focusedId;
     [PersistentState(AllowUpdates = false)] public AdminPaymentsInitialSnapshot? InitialState { get; set; }
 
     public sealed record AdminPaymentsInitialSnapshot(
@@ -23,6 +25,7 @@ public partial class Payments : IDisposable
         PaymentCounts Counts, List<PaymentRow> Rows, int Number, int Total, decimal? WindowAmount)
     {
         public DateTime MeasuredAtUtc { get; init; }
+        public Guid? FocusedId { get; init; }
     }
 
     private AdminPaymentsInitialSnapshot _register = new(Guid.Empty, false, null, new(), new(), [], 1, 0, null);
@@ -38,11 +41,13 @@ public partial class Payments : IDisposable
     protected override Task OnParametersSetAsync()
     {
         var next = PaymentWindow.Parse(WindowKey);
-        if (_initialized && _window == next)
+        Guid? focusedId = Guid.TryParse(Focus, out var id) ? id : null;
+        if (_initialized && _window == next && _focusedId == focusedId)
             return Task.CompletedTask;
         _window = next;
         _filter = new PaymentSelection.All();
-        _search = null;
+        _focusedId = focusedId;
+        _search = focusedId?.ToString("D");
         var initial = !_initialized;
         _initialized = true;
         return LoadPageAsync(1, initialize: initial, refreshSummary: true);
@@ -79,7 +84,7 @@ public partial class Payments : IDisposable
                 return new AdminPaymentsInitialSnapshot(Guid.Empty, false, null, new(), new(), [], 1, 0, null);
 
             if (initialize && InitialState is { } snapshot && snapshot.TenantId == tenantId
-                && snapshot.IsSuperAdmin == superAdmin && snapshot.WindowKey == key)
+                && snapshot.IsSuperAdmin == superAdmin && snapshot.WindowKey == key && snapshot.FocusedId == _focusedId)
             {
                 InitialState = null;
                 return snapshot;
@@ -101,7 +106,8 @@ public partial class Payments : IDisposable
             return new AdminPaymentsInitialSnapshot(tenantId, superAdmin, key, result.Overview, result.Counts, rows,
                 result.Number, result.Total, result.WindowAmount)
             {
-                MeasuredAtUtc = known is null || window is not null ? now : _register.MeasuredAtUtc
+                MeasuredAtUtc = known is null || window is not null ? now : _register.MeasuredAtUtc,
+                FocusedId = _focusedId
             };
         }, result =>
         {
@@ -159,7 +165,8 @@ public partial class Payments : IDisposable
                 outstanding, r.StartDateUtc.ToPolishTime(), r.PaidAtUtc, r.DepositPaidAtUtc,
                 r.Status, fullyPaid, paid > 0m, deposit, entry.Overdue, r.PaymentMethod, label, color,
                 invoice?.Id, invoice?.Number, invoice?.KsefStatus ?? KsefSubmissionStatus.NotSent,
-                invoice?.KsefNumber, invoice?.HasUpo == true, invoice?.KsefLastError, entry.Contribution, RefundQuote.Capture(r, entry.VoucherAmount));
+                invoice?.KsefNumber, invoice?.HasUpo == true, invoice?.KsefLastError, entry.Contribution, RefundQuote.Capture(r, entry.VoucherAmount),
+                r.PendingRefund?.AttemptId, RentalRefunds.Notice(r));
         }).ToList();
     }
 }

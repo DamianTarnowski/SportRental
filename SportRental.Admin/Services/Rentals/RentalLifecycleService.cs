@@ -14,7 +14,7 @@ namespace SportRental.Admin.Services.Rentals;
 /// (<see cref="Product.HowManyRented"/>) consistency, and executes external Stripe refunds
 /// strictly outside database row/transaction locks.
 /// </summary>
-public sealed class RentalLifecycleService : IRentalLifecycleService
+public sealed partial class RentalLifecycleService : IRentalLifecycleService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly IPaymentGateway _paymentGateway;
@@ -159,6 +159,9 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 preflightRental.Status);
         }
 
+        if (command.ExpectedAttempt is Guid expected && preflightRental.PendingRefund?.AttemptId != expected)
+            return new RefundBlocked(RefundQuote.Changed).For(preflightRental);
+
         var preflightCollectedDeposit = RentalGuards.IsDepositCollected(preflightRental)
             ? Math.Max(0m, preflightRental.DepositAmount)
             : 0m;
@@ -180,33 +183,19 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 preflightRental.Status);
         }
 
-        // Phase 2: External payment gateway refund strictly OUTSIDE database locks!
-        var stripeRefunded = false;
+        Guid? refundAttempt = null;
         if (requestedRefund > 0m && !string.IsNullOrWhiteSpace(preflightRental.PaymentIntentId))
         {
-            try
-            {
-                stripeRefunded = await _paymentGateway.RefundPaymentAsync(
-                    preflightRental.TenantId,
-                    preflightRental.PaymentIntentId,
-                    requestedRefund,
-                    "requested_by_customer",
-                    $"return-deposit:{preflightRental.Id:N}");
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Stripe deposit refund failed for rental {RentalId}", preflightRental.Id);
-                stripeRefunded = false;
-            }
-
-            if (!stripeRefunded)
-            {
-                return RentalOperationResult.Fail(
-                    RentalOperationErrorKind.PaymentGatewayFailure,
-                    "Nie udało się zwrócić depozytu w Stripe. Zwrot sprzętu nie został zapisany.",
-                    preflightRental.Status);
-            }
+            var admission = await RentalRefunds.SendAsync(_dbFactory, _paymentGateway, _logger,
+                preflightRental, requestedRefund, RentalRefunds.ReturnKey(preflightRental.Id), ct,
+                equipment: new PendingReturnDetails(command.EquipmentCondition, command.ReturnNotes, command.DamageCharge,
+                    command.TimelinessScore, command.ConditionScore, command.CommunicationScore, command.RateCustomer));
+            if (admission is not RefundApproved approved)
+                return admission is RefundBlocked refusal ? refusal.For(preflightRental)
+                    : new RefundBlocked(RentalRefunds.InProgress).For(preflightRental);
+            refundAttempt = approved.AttemptId;
         }
+        var stripeRefunded = refundAttempt.HasValue;
 
         // Once Stripe refund succeeded, persistence must finish even if caller disconnects.
         var persistenceCt = stripeRefunded ? CancellationToken.None : ct;
@@ -233,6 +222,9 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 {
                     return (RentalOperationResult.Fail(RentalOperationErrorKind.NotFound, "Nie znaleziono wypożyczenia."), false);
                 }
+
+                if (!RentalRefunds.MayCommit(rental, refundAttempt))
+                    return (new RefundBlocked(RentalRefunds.InProgress).For(rental), false);
 
                 if (rental.ReturnedAtUtc.HasValue || rental.Status == RentalStatus.Completed)
                 {
@@ -279,7 +271,10 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                         rental.Status), false);
                 }
 
+                rental.PendingRefund = null;
                 rental.ReturnedAtUtc = now;
+                if (requestedRefund > 0m || collectedDeposit > 0m)
+                    rental.PaidAmount = RentalGuards.GetPaidAmount(rental);
                 rental.ReturnDepositRefund = requestedRefund;
                 if (requestedRefund > 0m)
                 {
@@ -408,7 +403,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 : await preDb.VoucherRedemptions
                     .AsNoTracking()
                     .IgnoreQueryFilters()
-                    .Where(vr => vr.RentalId == preflight.Id)
+                    .Where(vr => vr.RentalId == preflight.Id && vr.TenantId == preflight.TenantId)
                     .SumAsync(vr => (decimal?)vr.Amount, ct) ?? 0m;
         }
 
@@ -436,38 +431,25 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 snapshot: preflight);
         }
 
+        if (command.ExpectedAttempt is Guid expected && preflight.PendingRefund?.AttemptId != expected)
+            return new RefundBlocked(RefundQuote.Changed).For(preflight);
+
+        var cancelKey = RentalRefunds.CancellationKey(preflight.Id);
         if (RentalGuards.CancellationBlock(preflight, voucherRedeemedPreflight, managedByStaff, DateTime.UtcNow) is { } reason)
             return RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, reason, preflight.Status);
 
-        var depositCollected = RentalGuards.IsDepositCollected(preflight);
-
-        // Phase 2: External Stripe refund strictly OUTSIDE database locks!
-        var refunded = false;
-        if (depositCollected)
+        Guid? refundAttempt = null;
+        if (RentalGuards.IsDepositCollected(preflight))
         {
-            try
-            {
-                refunded = await _paymentGateway.RefundPaymentAsync(
-                    preflight.TenantId,
-                    preflight.PaymentIntentId!,
-                    preflight.DepositAmount,
-                    "requested_by_customer",
-                    $"cancel-rental:{preflight.Id:N}");
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Nie udało się zlecić zwrotu Stripe dla wynajmu {RentalId}", preflight.Id);
-                refunded = false;
-            }
-
-            if (!refunded)
-            {
-                return RentalOperationResult.Fail(
-                    RentalOperationErrorKind.PaymentGatewayFailure,
-                    "Nie udało się zlecić zwrotu płatności. Wynajem nie został anulowany.",
-                    preflight.Status);
-            }
+            var admission = await RentalRefunds.SendAsync(_dbFactory, _paymentGateway, _logger, preflight,
+                preflight.DepositAmount, cancelKey, ct, RefundQuote.Capture(preflight, voucherRedeemedPreflight),
+                beforePickup: !managedByStaff);
+            if (admission is not RefundApproved approved)
+                return admission is RefundBlocked refusal ? refusal.For(preflight)
+                    : new RefundBlocked(RentalRefunds.InProgress).For(preflight);
+            refundAttempt = approved.AttemptId;
         }
+        var refunded = refundAttempt.HasValue;
 
         var persistenceCt = refunded ? CancellationToken.None : ct;
         var now = DateTime.UtcNow;
@@ -490,6 +472,9 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 {
                     return (RentalOperationResult.Fail(RentalOperationErrorKind.NotFound, "Nie znaleziono wypożyczenia."), false);
                 }
+
+                if (!RentalRefunds.MayCommit(rental, refundAttempt))
+                    return (new RefundBlocked(RentalRefunds.InProgress).For(rental), false);
 
                 if (rental.Status == RentalStatus.Cancelled)
                 {
@@ -519,7 +504,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 if (ownedByCustomer && !managedByStaff &&
                     (rental.Status is not (RentalStatus.Pending or RentalStatus.Confirmed) ||
                      rental.IssuedAtUtc.HasValue ||
-                     rental.StartDateUtc <= DateTime.UtcNow))
+                     rental.StartDateUtc <= (rental.PendingRefund?.StartedAtUtc ?? DateTime.UtcNow)))
                 {
                     if (refunded)
                     {
@@ -649,6 +634,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     rental.ReturnedAtUtc = now;
                 }
 
+                rental.PendingRefund = null;
                 rental.Status = RentalStatus.Cancelled;
 
                 if (marketplaceOrder is not null)
@@ -723,7 +709,8 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
             quote = await RefundQuote.ReadAsync(preDb, preflight, ct);
         }
 
-        if (command.Expected is { } expected && quote != expected)
+        if ((command.Expected is { } expected && quote != expected) ||
+            (command.ExpectedAttempt is Guid attempt && preflight.PendingRefund?.AttemptId != attempt))
             return RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, RefundQuote.Changed, preflight.Status);
 
         if (string.Equals(preflight.PaymentStatus?.Trim(), "Refunded", StringComparison.OrdinalIgnoreCase))
@@ -738,38 +725,21 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
         if (!quote.CanRefund)
             return RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, RefundQuote.NothingToReturn, preflight.Status);
 
-        var target = quote.Target;
-        var gatewayRefundAmount = target.Online ? target.Amount : 0m;
-        var gatewayRefunded = false;
-        if (gatewayRefundAmount > 0m)
+        var target = command.Requested is RefundTarget.SecurityDeposit ? quote.DepositTarget : quote.Target;
+        if (target.Amount <= 0m || command.Requested is { } choice && choice != target)
+            return new RefundBlocked(RefundQuote.Changed).For(preflight);
+        Guid? refundAttempt = null;
+        if (target.Online)
         {
-            var idempotencyKey = target is RefundTarget.RentalFee
-                ? $"admin-refund-payment:{preflight.Id:N}:{gatewayRefundAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}"
-                : $"admin-refund-deposit:{preflight.Id:N}:{gatewayRefundAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}";
-
-            try
-            {
-                gatewayRefunded = await _paymentGateway.RefundPaymentAsync(
-                    preflight.TenantId,
-                    preflight.PaymentIntentId!,
-                    gatewayRefundAmount,
-                    "requested_by_customer",
-                    idempotencyKey);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Zwrot płatności Stripe nie powiódł się dla wynajmu {RentalId}", preflight.Id);
-                gatewayRefunded = false;
-            }
-
-            if (!gatewayRefunded)
-            {
-                return RentalOperationResult.Fail(
-                    RentalOperationErrorKind.PaymentGatewayFailure,
-                    "Nie udało się wykonać zwrotu w bramce płatniczej Stripe. Status płatności nie został zmieniony.",
-                    preflight.Status);
-            }
+            var key = RefundQuote.ProviderKey(preflight.Id, target);
+            var admission = await RentalRefunds.SendAsync(_dbFactory, _paymentGateway, _logger, preflight,
+                target.Amount, key, ct, quote);
+            if (admission is not RefundApproved approved)
+                return admission is RefundBlocked refusal ? refusal.For(preflight)
+                    : new RefundBlocked(RentalRefunds.InProgress).For(preflight);
+            refundAttempt = approved.AttemptId;
         }
+        var gatewayRefunded = refundAttempt.HasValue;
 
         var persistenceCt = gatewayRefunded ? CancellationToken.None : ct;
         var now = DateTime.UtcNow;
@@ -803,6 +773,9 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                         snapshot: rental), false);
                 }
 
+                if (!RentalRefunds.MayCommit(rental, refundAttempt))
+                    return (new RefundBlocked(RentalRefunds.InProgress).For(rental), false);
+
                 var current = await RefundQuote.ReadAsync(db, rental, innerCt);
                 if (current != quote || rental.PaymentIntentId != preflight.PaymentIntentId)
                     return (RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, RefundQuote.Changed, rental.Status), false);
@@ -820,6 +793,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                             .FirstOrDefaultAsync(o => o.Id == rental.MarketplaceOrderId.Value, innerCt);
                 }
 
+                rental.PendingRefund = null;
                 persistedRefundAmount = target.Amount;
                 if (target is RefundTarget.RentalFee)
                 {
@@ -842,6 +816,9 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 }
                 else
                 {
+                    // Materialize a status-only legacy payment before replacing
+                    // the status with the deposit settlement.
+                    rental.PaidAmount = RentalGuards.GetPaidAmount(rental);
                     rental.DepositPaidAtUtc = null;
                     rental.ReturnDepositRefund = rental.DepositAmount;
                     rental.PaymentStatus = "DepositRefunded";
@@ -895,7 +872,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     .AsNoTracking()
                     .FirstOrDefaultAsync(r => r.Id == command.RentalId && r.TenantId == command.TenantId, ct);
 
-                if (precheckRental is not null
+                if (precheckRental is not null && precheckRental.PendingRefund is null
                     && !(precheckRental.Status == RentalStatus.Active && !precheckRental.ReturnedAtUtc.HasValue)
                     && !(precheckRental.MarketplaceOrderId.HasValue && RentalGuards.IsRentalPaid(precheckRental))
                     && !await precheckDb.Invoices.AnyAsync(i => i.RentalId == command.RentalId, ct)
@@ -939,6 +916,8 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     return (RentalOperationResult.Fail(RentalOperationErrorKind.NotFound, "Wynajem nie istnieje lub został już usunięty."), false);
                 }
 
+                if (tracked.PendingRefund is not null)
+                    return (new RefundBlocked(RentalRefunds.InProgress).For(tracked), false);
                 if (tracked.Status == RentalStatus.Active && !tracked.ReturnedAtUtc.HasValue)
                 {
                     return (RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, "Nie można usunąć aktywnego wynajmu z wydanym sprzętem.", tracked.Status), false);

@@ -7,7 +7,7 @@ using SportRental.Shared.Models;
 
 namespace SportRental.Admin.Payments;
 
-public sealed class StripePaymentGateway : IPaymentGateway
+public sealed partial class StripePaymentGateway : IPaymentGateway, ITrackedRentalRefunds
 {
     private readonly StripeOptions _options;
     private readonly IServiceScopeFactory? _scopeFactory;

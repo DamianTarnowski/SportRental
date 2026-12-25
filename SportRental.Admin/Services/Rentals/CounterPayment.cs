@@ -33,7 +33,7 @@ internal static class CounterPayment
         // price change or return must not silently replace the terms shown in the dialog.
         var changed = await db.Rentals
             .Where(r => r.Id == fee.RentalId && r.TenantId == fee.TenantId && r.CustomerId == fee.CustomerId
-                && r.Status == fee.Status && r.PaymentStatus == fee.PaymentStatus
+                && r.Status == fee.Status && r.PaymentStatus == fee.PaymentStatus && r.PendingRefund == null
                 && r.TotalAmount == fee.TotalAmount && r.PaidAmount == fee.RecordedAmount && r.PaidAtUtc == fee.PaidAtUtc)
             .ExecuteUpdateAsync(set => set
                 .SetProperty(r => r.PaymentStatus, "Paid")

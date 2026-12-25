@@ -33,6 +33,7 @@ namespace SportRental.Shared.Models
         public string PaymentStatus { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;
         public bool CanCancel { get; set; }
+        public bool RefundPending { get; set; }
         public string? ContractUrl { get; set; }
         public string? PublicContractUrl { get; set; }
         public bool HasReview { get; set; }
