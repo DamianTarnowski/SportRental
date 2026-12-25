@@ -130,7 +130,7 @@ Kalendarz pokazuje rezerwacje punktu. Na zrzucie zasłoniliśmy adres subskrypcj
 
 ### Ustawienia asystenta
 
-Właściciel wybiera sposób obsługi zmian oraz ustala budżet. Ustawienia są odrębne dla każdej wypożyczalni. [Opis integracji Ziarno](../doc/adr/0005-production-ai-guardrails-and-postgres-budgets.md) zawiera szczegóły techniczne.
+Właściciel widzi, ile pozostało z obu budżetów. Wybiera propozycje do sprawdzenia lub automatyczne wykonywanie czynności. Karta **Aktywny tryb zapisu** pokazuje bieżące ustawienie do czasu zapisania zmian. [Instrukcja dla właściciela](sportrental-instrukcja-wypozyczalnia.md#asystent) opisuje limity i możliwość cofnięcia ostatniego zapisu.
 
 ![Koszty i limity asystenta w panelu partnera](screenshots/09-ai-assistant-budgets-light.png)
 
