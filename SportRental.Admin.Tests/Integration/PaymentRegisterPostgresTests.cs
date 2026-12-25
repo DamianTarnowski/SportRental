@@ -48,7 +48,7 @@ public sealed class PaymentRegisterPostgresTests(PostgresFixture pg)
         dashboard.PaidTodayAmount.Should().Be(170m);
         dashboard.DueTodayAmount.Should().Be(180m);
         dashboard.OverdueAmount.Should().Be(80m);
-        dashboard.MonthRevenueAmount.Should().Be(170m);
+        dashboard.MonthRevenue.Should().Be(170m);
         dashboard.TodayRevenue.Should().Be(400m);
 
         async Task<PaymentRegisterPage> Open(string view, decimal expected)
@@ -66,7 +66,7 @@ public sealed class PaymentRegisterPostgresTests(PostgresFixture pg)
         (await Open("due-today", dashboard.DueTodayAmount)).Entries.Should().HaveCount(2);
         (await Open("overdue", dashboard.OverdueAmount)).Entries.Should().ContainSingle()
             .Which.Rental.Id.Should().Be(partial.Id);
-        await Open("month", dashboard.MonthRevenueAmount);
+        await Open("month", dashboard.MonthRevenue);
         await Open("plan", dashboard.TodayRevenue);
     }
 
