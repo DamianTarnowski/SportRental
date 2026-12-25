@@ -138,6 +138,34 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     }
 
     [Fact]
+    public void PeriodSortLink_PreservesDatesAndFallsBackToDailyPricesWhenCleared()
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        var pickup = PolishRentalTime.TodayLocal.AddDays(10).AddHours(9);
+        var dropoff = pickup.AddDays(1).AddHours(2);
+        navigation.NavigateTo($"products?sort=period-desc&pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(dropoff)}");
+        var gear = new ProductDto
+        {
+            Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), Name = "Deska szkoleniowa", DailyPrice = 120m,
+            PeriodPrice = 188m, AvailableQuantity = 4
+        };
+        _apiService.Setup(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()))
+            .ReturnsAsync(new ProductsPagedResponse { Page = 1, Items = [gear], TotalCount = 1 });
+        var page = Render<Products>();
+        page.WaitForElement(".product-card-title-link").GetAttribute("href").Should()
+            .Contain("sort=period-desc").And.Contain("pickup=").And.Contain("returnAt=");
+        _apiService.Verify(s => s.GetProductsPagedAsync(It.Is<ProductFilterRequest>(filter =>
+            filter.Sort == "period-desc" && filter.Period != null)), Times.Once);
+
+        page.Find(".clear-period").Click();
+        page.WaitForAssertion(() => navigation.Uri.Should().EndWith("products?sort=price-desc"));
+        page.Find(".product-card-title-link").GetAttribute("href").Should()
+            .EndWith("sort=price-desc").And.NotContain("pickup=");
+        _apiService.Verify(s => s.GetProductsPagedAsync(It.Is<ProductFilterRequest>(filter =>
+            filter.Sort == "price-desc" && filter.Period == null)), Times.Once);
+    }
+
+    [Fact]
     public void Products_RejectsReversedDatesBeforeLoadingAndClearsPeriodWithoutLosingSearch()
     {
         var navigation = Services.GetRequiredService<NavigationManager>();

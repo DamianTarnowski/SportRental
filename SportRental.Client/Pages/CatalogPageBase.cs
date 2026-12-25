@@ -38,7 +38,7 @@ public abstract class CatalogPageBase : ComponentBase
             MaxPrice = maximum,
             Available = bool.TryParse(AvailableQuery, out var available) && available ? true : null,
             Page = int.TryParse(PageQuery, out var number) && number > 0 ? number : 1,
-            Sort = SortQuery is "price-asc" or "price-desc" or "name" or "distance" ? SortQuery : "featured"
+            Sort = SortQuery is "price-asc" or "price-desc" or "period-asc" or "period-desc" or "name" or "distance" ? SortQuery : "featured"
         };
         periodError = null;
         if (PickupQuery is not null || ReturnQuery is not null)
@@ -50,6 +50,7 @@ public abstract class CatalogPageBase : ComponentBase
             else if (result is RentalPeriodError error)
                 periodError = error.Message;
         }
+        filter.Sort = ProductFilterRequest.ResolveSort(filter.Sort, filter.Period is not null);
         return filter;
     }
 

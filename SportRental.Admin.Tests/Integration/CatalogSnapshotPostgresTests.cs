@@ -213,6 +213,75 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
         (await db.ReservationHolds.CountAsync()).Should().Be(6);
     }
 
+    [Fact]
+    public async Task PeriodOrder_MergesSeasonalPricesAcrossPagesBeforeAddingUnavailableOffers()
+    {
+        await pg.ResetDataAsync();
+        var shop = Guid.NewGuid();
+        var start = PolishRentalTime.TodayLocal.AddDays(12).AddHours(9);
+        var end = start.AddDays(1).AddHours(3);
+        var day = DateOnly.FromDateTime(start);
+        var products = Enumerable.Range(0, 18).Select(index => new Product
+        {
+            Id = Guid.NewGuid(), TenantId = shop, Sku = $"P-{index}", Name = $"Deska {index:D2}",
+            DailyPrice = 10m * (index + 1), AvailableQuantity = 1, Available = index != 16
+        }).ToArray();
+        PriceRule Rate(int index, int days, decimal amount, int priority = 1) => new()
+        {
+            Id = Guid.NewGuid(), TenantId = shop, ProductId = products[index].Id, Name = "Cennik",
+            FromDate = day.AddDays(days), ToDate = day.AddDays(days), Type = PriceRuleType.FixedReplace,
+            Value = amount, Priority = priority
+        };
+        await using (var seed = pg.CreateDbContext().EnableSystemCrossTenantAccess())
+        {
+            seed.Tenants.Add(new Tenant { Id = shop, Name = "Nad morzem" });
+            seed.Products.AddRange(products);
+            seed.PriceRules.AddRange(
+                Rate(0, 1, 490m), Rate(14, 0, 10m), Rate(14, 1, 99m), Rate(14, 1, 5m, 4),
+                Rate(9, 0, 20m), Rate(16, 1, 1m), Rate(17, 0, 900m), Rate(10, 2, 1m));
+            seed.ReservationHolds.Add(new ReservationHold
+            {
+                Id = Guid.NewGuid(), ProductId = products[17].Id, TenantId = shop, Quantity = 1,
+                StartDateUtc = PolishRentalTime.ToUtc(start), EndDateUtc = PolishRentalTime.ToUtc(end),
+                SessionId = Guid.NewGuid().ToString("N"), ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10)
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        // Two days. The cheapest base rate becomes the most expensive total,
+        // two different products tie at 120 and the last two have no quote.
+        var expected = products.Take(16).Select((product, index) => (product.Id, Amount: index switch
+        {
+            0 => 500m, 9 => 120m, 14 => 15m, _ => 2 * product.DailyPrice
+        })).ToArray();
+        foreach (var descending in new[] { false, true })
+        {
+            var order = descending ? "period-desc" : "period-asc";
+            var ranked = descending ? expected.OrderByDescending(p => p.Amount) : expected.OrderBy(p => p.Amount);
+            var sorted = ranked.ThenBy(p => p.Id).ToArray();
+            List<ProductDto> all = [];
+            for (var page = 1; page <= 4; page++)
+            {
+                var reads = new CatalogReads();
+                var result = await Endpoints.GetProductsResultAsync(new DefaultHttpContext().Request,
+                    new Factory(pg.ConnectionString, reads), page, 5, "Deska", null, null, null, null, shop,
+                    null, null, null, order, null, null, RentalPeriod.Format(start), RentalPeriod.Format(end));
+                var json = JsonSerializer.SerializeToElement(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
+                var data = json.Deserialize<ProductsPagedResponse>()!;
+                data.Page.Should().Be(page);
+                data.TotalPages.Should().Be(4);
+                data.AvailableCount.Should().Be(16);
+                data.TotalCount.Should().Be(18);
+                reads.Rows.Last().Should().Be(data.Items.Count, "only this page needs full listing data");
+                all.AddRange(data.Items);
+            }
+            all.Take(16).Select(p => p.Id).Should().Equal(sorted.Select(p => p.Id));
+            all.Take(16).Select(p => p.PeriodPrice!.Value).Should().Equal(sorted.Select(p => p.Amount));
+            all.Skip(16).Select(p => p.Id).Should().Equal(products[16].Id, products[17].Id);
+            all.Skip(16).Should().OnlyContain(p => !p.IsAvailable && p.PeriodPrice == null);
+        }
+    }
+
     private sealed class CatalogReads : DbCommandInterceptor
     {
         public List<int> Rows { get; } = [];

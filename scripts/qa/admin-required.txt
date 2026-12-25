@@ -50,6 +50,7 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_Reject
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.InventoryAvailabilityPostgresTests.PeakUsage_MatchesMinuteByMinuteCountsAcrossProductsAndTenants
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CatalogSnapshotPostgresTests.Detail_WhenTheShopRestocksMidRead_AdvertisesOneConsistentSnapshot
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CatalogSnapshotPostgresTests.FiltersAndShopCards_AggregateBeforeReadingAndWeightPricesByProductCount
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CatalogSnapshotPostgresTests.PeriodOrder_MergesSeasonalPricesAcrossPagesBeforeAddingUnavailableOffers
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CatalogSnapshotPostgresTests.NextWindow_SkipsEarlyClosingAndAnOccupiedDayThenPricesTheFirstRealOpening
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopCalendarTests.NextWindow_PreservesLocalTimesAndDoesNotChangeHourlyDurationAtDst
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopCalendarTests.DescribeWeek_CombinesMatchingNeighborsAndKeepsClosedDaysAndBreaks
@@ -412,6 +413,7 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractT
 SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetAvailableQuantity_ShouldAcceptValidQuantities(quantity: 1)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.CreateDocumentModel_UsesOnlyAcceptedRegulationsSnapshot
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.ProductFacets_ReturnsCompactMarketplaceFiltersAndStats
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PeriodOrder_EvaluatesSelectedDatesAndPreservesLegacyDailySort
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveLocal_RejectsExternalOrAmbiguousPaths(input: "/%2Fevil.example")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidParameters_ShouldThrowArgumentException(email: "test@test.com", subject: "subject", message: "")
 SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.AllEmployeeRoles_ShouldBeSupported(role: Pracownik)
