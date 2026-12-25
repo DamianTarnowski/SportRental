@@ -53,7 +53,7 @@
     @* 4 KPI flat cards *@
     <MudGrid Class="mt-2" Spacing="3">
         <MudItem xs="12" sm="6" md="3">
-            <a href="/admin/equipment-handling" class="rs-kpi-card">
+            <a href="/admin/rentals?view=active" class="rs-kpi-card">
                 <div class="rs-kpi-icon rs-kpi-icon-active"><MudIcon Icon="@Icons.Material.Filled.PlayCircle" /></div>
                 <div class="rs-kpi-text">
                     <div class="rs-kpi-value">@(metrics?.ActiveRentals ?? 0)</div>
@@ -62,7 +62,7 @@
             </a>
         </MudItem>
         <MudItem xs="12" sm="6" md="3">
-            <a href="/admin/equipment-handling" class="rs-kpi-card">
+            <a href="/admin/equipment-handling?action=return" class="rs-kpi-card">
                 <div class="rs-kpi-icon rs-kpi-icon-return"><MudIcon Icon="@Icons.Material.Filled.AssignmentReturn" /></div>
                 <div class="rs-kpi-text">
                     <div class="rs-kpi-value">@(metrics?.PendingReturns ?? 0)</div>
@@ -71,7 +71,7 @@
             </a>
         </MudItem>
         <MudItem xs="12" sm="6" md="3">
-            <a href="/admin/products" class="rs-kpi-card">
+            <a href="/admin/products?tab=available" class="rs-kpi-card">
                 <div class="rs-kpi-icon rs-kpi-icon-stock"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></div>
                 <div class="rs-kpi-text">
                     <div class="rs-kpi-value">@(metrics?.AvailableProducts ?? 0)</div>
