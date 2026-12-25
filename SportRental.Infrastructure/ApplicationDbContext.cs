@@ -183,7 +183,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
                 OR
                 ("DamagePayment_Id" IS NOT NULL AND "DamagePayment_Amount" IS NOT NULL AND "DamagePayment_Amount" > 0 AND
                  "DamagePayment_Method" IS NOT NULL AND "DamagePayment_PaidAtUtc" IS NOT NULL)
-                """));
+                """.ReplaceLineEndings("\n")));
             entity.Property(r => r.PaymentIntentId).HasMaxLength(64);
             entity.Property(r => r.PendingRefund)
                 .HasConversion(
