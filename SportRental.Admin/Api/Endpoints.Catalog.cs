@@ -227,32 +227,43 @@ namespace SportRental.Admin.Api
                 var averagePrice = summary?.AveragePrice ?? 0m;
                 var minimumPrice = summary?.MinimumPrice ?? 0m;
 
-                var ordered = sort?.ToLowerInvariant() switch
-                {
-                    "price-asc" => results.OrderBy(row => row.Product.DailyPrice),
-                    "price-desc" => results.OrderByDescending(row => row.Product.DailyPrice),
-                    "name" => results.OrderBy(row => row.Product.Name),
-                    "distance" when userLat.HasValue && userLon.HasValue =>
-                        results.OrderBy(row => row.Product.Lat.HasValue && row.Product.Lon.HasValue
-                            ? Math.Sqrt(Math.Pow((row.Product.Lat.Value - userLat.Value) * 111.32, 2) +
-                                        Math.Pow((row.Product.Lon.Value - userLon.Value) * 111.32 * Math.Cos(userLat.Value * Math.PI / 180), 2))
-                            : 999999),
-                    _ => results.OrderByDescending(row => row.IsAvailable).ThenBy(row => row.Product.Name)
-                };
-
                 var pageSizeNum = Math.Clamp(pageSize ?? 12, 1, 100);
                 var totalPages = (int)Math.Ceiling(totalCount / (double)pageSizeNum);
                 var pageNum = Math.Clamp(page ?? 1, 1, Math.Max(1, totalPages));
-                var items = await ordered.ThenBy(row => row.Product.Id)
-                    .Skip((pageNum - 1) * pageSizeNum)
-                    .Take(pageSizeNum)
-                    .ToListAsync(ct);
-                if (preview is not null)
-                    await preview.LoadRatesAsync(db, [.. items.Select(row => row.Product.Id)], ct);
+                var skip = (pageNum - 1) * pageSizeNum;
+                var order = SharedModels.ProductFilterRequest.ResolveSort(sort?.ToLowerInvariant(), preview is not null);
+                List<Listing> items;
+                if (preview is not null && order is "period-asc" or "period-desc")
+                {
+                    items = await PageByPeriodPriceAsync(db, preview, query,
+                        results.Where(row => row.IsAvailable).Select(row => row.Product),
+                        results.Where(row => !row.IsAvailable).Select(row => row.Product),
+                        availableCount, skip, Math.Min(pageSizeNum, totalCount - skip), order == "period-desc", ct);
+                }
+                else
+                {
+                    var ordered = order switch
+                    {
+                        "price-asc" => results.OrderBy(row => row.Product.DailyPrice),
+                        "price-desc" => results.OrderByDescending(row => row.Product.DailyPrice),
+                        "name" => results.OrderBy(row => row.Product.Name),
+                        "distance" when userLat.HasValue && userLon.HasValue =>
+                            results.OrderBy(row => row.Product.Lat.HasValue && row.Product.Lon.HasValue
+                                ? Math.Sqrt(Math.Pow((row.Product.Lat.Value - userLat.Value) * 111.32, 2) +
+                                            Math.Pow((row.Product.Lon.Value - userLon.Value) * 111.32 * Math.Cos(userLat.Value * Math.PI / 180), 2))
+                                : 999999),
+                        _ => results.OrderByDescending(row => row.IsAvailable).ThenBy(row => row.Product.Name)
+                    };
+                    items = await ordered.ThenBy(row => row.Product.Id)
+                        .Skip(skip).Take(pageSizeNum)
+                        .Select(row => row.Product).ToListAsync(ct);
+                    if (preview is not null)
+                        await preview.LoadRatesAsync(db, [.. items.Select(p => p.Id)], ct);
+                }
 
                 if (snapshot is not null)
                     await snapshot.CommitAsync(ct);
-                var itemsWithAbsoluteUrls = items.Select(row => Present(row.Product, request, preview)).ToList();
+                var itemsWithAbsoluteUrls = items.Select(p => Present(p, request, preview)).ToList();
 
                 return Results.Ok(new
                 {

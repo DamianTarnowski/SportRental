@@ -77,13 +77,22 @@ internal sealed class CatalogAvailability
         if (productIds.Length == 0)
             return;
 
-        var lastDay = _firstDay.AddDays(_period.Days - 1);
-        var rules = await db.PriceRules.AsNoTracking()
-            .Where(r => productIds.Contains(r.ProductId) && r.IsActive &&
-                        r.FromDate <= lastDay && r.ToDate >= _firstDay)
-            .ToListAsync(ct);
-        _rules = rules.ToLookup(r => (r.TenantId, r.ProductId));
+        var rules = await ActiveRates(db).Where(r => productIds.Contains(r.ProductId)).ToListAsync(ct);
+        UseRates(rules);
     }
+
+    internal IQueryable<PriceRule> ActiveRates(ApplicationDbContext db)
+    {
+        var lastDay = _firstDay.AddDays(_period.Days - 1);
+        return db.PriceRules.AsNoTracking()
+            .Where(r => r.IsActive && r.FromDate <= lastDay && r.ToDate >= _firstDay);
+    }
+
+    internal void UseRates(IEnumerable<PriceRule> rules) =>
+        _rules = rules.ToLookup(r => (r.TenantId, r.ProductId));
+
+    internal decimal BasePrice(decimal dailyPrice) =>
+        PriceCalculator.CalculateDailySubtotal(dailyPrice, 1, _firstDay, _period.Days, []);
 
     public int Free(Guid product, int capacity, bool available) =>
         available ? _stock.Free(product, capacity) : 0;

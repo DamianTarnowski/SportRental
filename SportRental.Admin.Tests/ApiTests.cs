@@ -542,6 +542,43 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task PeriodOrder_EvaluatesSelectedDatesAndPreservesLegacyDailySort()
+    {
+        var client = await CreateClientAsync(authenticated: false);
+        var cheap = await SeedQuoteProductAsync(TestTenantId, 20m);
+        var seasonal = await SeedQuoteProductAsync(TestTenantId, 60m);
+        var start = PolishRentalTime.TodayLocal.AddDays(9).AddHours(9);
+        var end = start.AddHours(5);
+        var day = DateOnly.FromDateTime(start);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.PriceRules.Add(new PriceRule
+            {
+                Id = Guid.NewGuid(), ProductId = seasonal, TenantId = TestTenantId, Name = "Wiosna",
+                Type = PriceRuleType.FixedReplace, Value = 10m, FromDate = day, ToDate = day
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var dates = $"&pickup={RentalPeriod.Format(start)}&returnAt={RentalPeriod.Format(end)}";
+        async Task<ProductDto> FirstAsync(string order, string query)
+        {
+            var response = await client.GetFromJsonAsync<ProductsPagedResponse>(
+                $"/api/products?available=true&pageSize=1&sort={order}{query}");
+            Assert.Equal(2, response!.TotalCount);
+            return Assert.Single(response.Items);
+        }
+        var first = await FirstAsync("period-asc", dates);
+        Assert.Equal(seasonal, first.Id);
+        Assert.Equal(10m, first.PeriodPrice);
+        Assert.Equal(cheap, (await FirstAsync("period-desc", dates)).Id);
+        Assert.Equal(cheap, (await FirstAsync("price-asc", dates)).Id);
+        Assert.Equal(cheap, (await FirstAsync("period-asc", "")).Id);
+        Assert.Equal(cheap, (await FirstAsync("period-asc", dates + "&page=2")).Id);
+    }
+
+    [Fact]
     public async Task ProductFacets_ReturnsCompactMarketplaceFiltersAndStats()
     {
         var client = await CreateClientAsync(authenticated: false);

@@ -33,6 +33,13 @@ namespace SportRental.Shared.Models
         public double? UserLon { get; set; }
         public RentalPeriod? Period { get; set; }
 
+        public static string? ResolveSort(string? sort, bool hasPeriod) => hasPeriod ? sort : sort switch
+        {
+            "period-asc" => "price-asc",
+            "period-desc" => "price-desc",
+            _ => sort
+        };
+
         public string ToQueryString() => BuildQuery(publicLink: false);
 
         /// <summary>A shareable link never contains device coordinates or internal page size.</summary>

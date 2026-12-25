@@ -217,7 +217,11 @@ public partial class Products
     private Task ChangePeriodAsync(RentalPeriod? period)
     {
         _periodError = null;
-        return ApplyAsync(_filters with { Period = period });
+        return ApplyAsync(_filters with
+        {
+            Period = period,
+            Sort = ProductFilterRequest.ResolveSort(_filters.Sort, period is not null)
+        });
     }
 
     private Task SelectCategory(string category) =>

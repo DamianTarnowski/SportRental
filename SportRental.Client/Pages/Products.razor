@@ -151,15 +151,20 @@
                 <!-- Availability & Sort -->
                 <div class="mobile-filter-row">
                     <MudSwitch T="bool" Value="@(_filters.Available == true)" ValueChanged="AvailabilityChanged" Color="Color.Success" Label="Dostępne" />
-                    <MudSelect T="string" Label="Sortuj" Value="@_filters.Sort" ValueChanged="SortChanged"
+                    <MudSelect T="string" Label="Sortuj" Class="catalog-sort" Value="@_filters.Sort" ValueChanged="SortChanged"
                                Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense">
                         <MudSelectItem Value="@("featured")">Polecane</MudSelectItem>
                         @if (userLat.HasValue && userLon.HasValue)
                         {
                             <MudSelectItem Value="@("distance")">Najbliżej</MudSelectItem>
                         }
-                        <MudSelectItem Value="@("price-asc")">Najtańsze</MudSelectItem>
-                        <MudSelectItem Value="@("price-desc")">Najdroższe</MudSelectItem>
+                        @if (_filters.Period is not null)
+                        {
+                            <MudSelectItem Value="@("period-asc")">Najtaniej za termin</MudSelectItem>
+                            <MudSelectItem Value="@("period-desc")">Najdrożej za termin</MudSelectItem>
+                        }
+                        <MudSelectItem Value="@("price-asc")">Najtaniej za dzień</MudSelectItem>
+                        <MudSelectItem Value="@("price-desc")">Najdrożej za dzień</MudSelectItem>
                         <MudSelectItem Value="@("name")">Nazwa A-Z</MudSelectItem>
                     </MudSelect>
                 </div>
@@ -448,14 +453,19 @@ else
                 </MudItem>
 
                 <MudItem xs="12" md="3">
-                    <MudSelect T="string" Label="Sortuj" Value="@_filters.Sort" ValueChanged="SortChanged" Variant="Variant.Outlined">
+                    <MudSelect T="string" Label="Sortuj" Class="catalog-sort" Value="@_filters.Sort" ValueChanged="SortChanged" Variant="Variant.Outlined">
                         <MudSelectItem Value="@("featured")">Polecane</MudSelectItem>
                         @if (userLat.HasValue && userLon.HasValue)
                         {
                             <MudSelectItem Value="@("distance")">Najbliżej mnie</MudSelectItem>
                         }
-                        <MudSelectItem Value="@("price-asc")">Najtańsze</MudSelectItem>
-                        <MudSelectItem Value="@("price-desc")">Najdroższe</MudSelectItem>
+                        @if (_filters.Period is not null)
+                        {
+                            <MudSelectItem Value="@("period-asc")">Najtaniej za termin</MudSelectItem>
+                            <MudSelectItem Value="@("period-desc")">Najdrożej za termin</MudSelectItem>
+                        }
+                        <MudSelectItem Value="@("price-asc")">Najtaniej za dzień</MudSelectItem>
+                        <MudSelectItem Value="@("price-desc")">Najdrożej za dzień</MudSelectItem>
                         <MudSelectItem Value="@("name")">Nazwa A-Z</MudSelectItem>
                     </MudSelect>
                 </MudItem>
