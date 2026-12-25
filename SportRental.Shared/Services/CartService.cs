@@ -5,7 +5,7 @@ using SportRental.Shared.Time;
 
 namespace SportRental.Shared.Services;
 
-public class CartService : ICartService
+public partial class CartService : ICartService
 {
     private readonly IJSRuntime _jsRuntime;
     private readonly IApiService _apiService;
@@ -67,28 +67,6 @@ public class CartService : ICartService
     public IReadOnlyCollection<Guid> LastUnavailableProductIds => _lastUnavailableProducts;
     public string? LastHoldError { get; private set; }
 
-    // A renderer event and the refresh timer can interleave at every await.
-    // Publish a single completed state to other pages and to localStorage.
-    private readonly SemaphoreSlim _changes = new(1, 1);
-
-    private readonly record struct ChangeLease(SemaphoreSlim Gate) : IDisposable
-    {
-        public void Dispose() => Gate.Release();
-    }
-
-    private async ValueTask<ChangeLease> BeginChangeAsync()
-    {
-        await EnsureLoadedAsync();
-        await _changes.WaitAsync();
-        return new ChangeLease(_changes);
-    }
-
-    private async Task PublishAsync()
-    {
-        await SaveCartToStorageAsync();
-        CartChanged?.Invoke(this, EventArgs.Empty);
-    }
-
     public Task<CartUpdateResult> AddToCartAsync(ProductDto product, int quantity = 1, DateTime? startDate = null, DateTime? endDate = null) =>
         AddItemAsync(product, quantity, startDate, endDate, null);
 
@@ -97,7 +75,9 @@ public class CartService : ICartService
 
     private async Task<CartUpdateResult> AddItemAsync(ProductDto product, int quantity, DateTime? startDate, DateTime? endDate, int? hours)
     {
-        using var change = await BeginChangeAsync();
+        var displayedCart = _cart;
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return StorageBusy;
         if (quantity <= 0)
             return new ReservationRefused("Wybierz co najmniej jedną sztukę sprzętu.");
         if (startDate.HasValue && endDate.HasValue && endDate <= startDate)
@@ -115,6 +95,10 @@ public class CartService : ICartService
             : _cart.Items.FirstOrDefault(i => i.TenantId == product.TenantId) ?? existing;
         if (existing is not null && quantity > int.MaxValue - existing.Quantity)
             return new ReservationRefused("Wybierz mniejszą liczbę sztuk.");
+        if (!ReferenceEquals(displayedCart, _cart) && template is not null && startDate.HasValue &&
+            (template.StartDate != startDate || template.EndDate != endDate ||
+             (template.RentalType == RentalTypeDto.Hourly) != hours.HasValue))
+            return new ReservationRefused("Termin lub taryfa zostały zmienione w innym oknie. Sprawdź wspólne warunki wypożyczalni.");
         if (hours.HasValue && template is not null &&
             (template.RentalType != RentalTypeDto.Hourly || template.HoursRented != hours ||
              template.StartDate != startDate || template.EndDate != endDate))
@@ -140,48 +124,47 @@ public class CartService : ICartService
             _cart.Items.Add(item);
         else
             _cart.Items[_cart.Items.IndexOf(existing)] = item;
-        await PublishAsync();
-        return result;
+        return await PublishAsync(result);
     }
 
-    public async Task RemoveFromCartAsync(Guid productId)
-    {
-        using var change = await BeginChangeAsync();
-        // Release hold if exists
-        var item = _cart.Items.FirstOrDefault(i => i.ProductId == productId);
-        if (item?.HoldId is Guid hid)
-        {
-            await DeleteHoldWithSessionAsync(hid);
-        }
-        _cart.RemoveItem(productId);
-        await PublishAsync();
-    }
+    public Task<CartUpdateResult> RemoveFromCartAsync(Guid productId) => UpdateQuantityAsync(productId, 0);
 
-    public async Task<CartUpdateResult> UpdateQuantityAsync(Guid productId, int quantity)
+    public Task<CartUpdateResult> UpdateQuantityAsync(Guid productId, int quantity) =>
+        ChangeQuantityAsync(productId, _ => quantity);
+
+    public Task<CartUpdateResult> AdjustQuantityAsync(Guid productId, int delta) =>
+        ChangeQuantityAsync(productId, current => (long)current + delta);
+
+    private async Task<CartUpdateResult> ChangeQuantityAsync(Guid productId, Func<int, long> apply)
     {
-        using var change = await BeginChangeAsync();
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return StorageBusy;
+
         var item = _cart.Items.FirstOrDefault(i => i.ProductId == productId);
         if (item is null)
             return new ReservationRefused("Produktu nie ma już w koszyku.");
+        var quantity = apply(item.Quantity);
+        if (quantity > int.MaxValue)
+            return new ReservationRefused("Wybierz mniejszą liczbę sztuk.");
         if (item.Quantity == quantity)
             return new CartUpdated();
         if (quantity <= 0)
         {
-            if (item.HoldId is Guid id)
-                await DeleteHoldWithSessionAsync(id);
+            if (!await TryReleaseAsync(item))
+                return new ReservationRefused(LastHoldError!);
             _cart.RemoveItem(productId);
-            await PublishAsync();
-            return new CartUpdated();
+            return await PublishAsync();
         }
 
         var draft = item.Copy();
-        draft.Quantity = quantity;
+        draft.Quantity = (int)quantity;
         return await CommitDraftsAsync([item], [draft]);
     }
 
     public async Task<CartUpdateResult> UpdateDatesAsync(Guid productId, DateTime startDate, DateTime endDate)
     {
-        using var change = await BeginChangeAsync();
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return StorageBusy;
         var item = _cart.Items.FirstOrDefault(i => i.ProductId == productId);
         if (item is null)
             return new ReservationRefused("Produktu nie ma już w koszyku.");
@@ -193,7 +176,8 @@ public class CartService : ICartService
 
     public async Task<CartUpdateResult> UpdateRentalTypeAsync(Guid productId, RentalTypeDto rentalType, int? hoursRented)
     {
-        using var change = await BeginChangeAsync();
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return StorageBusy;
         var item = _cart.Items.FirstOrDefault(i => i.ProductId == productId);
         if (item is null)
             return new ReservationRefused("Produktu nie ma już w koszyku.");
@@ -214,7 +198,8 @@ public class CartService : ICartService
     public async Task<CartUpdateResult> UpdateTenantRentalTermsAsync(
         Guid tenantId, DateTime startDate, DateTime endDate, RentalTypeDto rentalType, int? hoursRented)
     {
-        using var change = await BeginChangeAsync();
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return StorageBusy;
         if (tenantId == Guid.Empty)
             return new ReservationRefused("Wybierz wypożyczalnię.");
         return await UpdateTermsAsync([.. _cart.Items.Where(i => i.TenantId == tenantId)],
@@ -255,8 +240,7 @@ public class CartService : ICartService
             target.HoldId = source.HoldId;
             target.HoldExpiresAtUtc = source.HoldExpiresAtUtc;
         }
-        await PublishAsync();
-        return result;
+        return await PublishAsync(result);
     }
 
     private async Task<CartUpdateResult> ReserveDraftsAsync(CartItem[] drafts)
@@ -301,7 +285,8 @@ public class CartService : ICartService
         if (cartReference == Guid.Empty)
             return;
 
-        using var change = await BeginChangeAsync();
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return;
         // Finalization has already consumed the paid holds. No DELETE is
         // needed, and a return in another tab must not discard newer items.
         if (_cart.Items.RemoveAll(i => i.PendingCheckout == cartReference) != 0)
@@ -310,16 +295,11 @@ public class CartService : ICartService
 
     public async Task ClearCartAsync()
     {
-        using var change = await BeginChangeAsync();
-        // Release all holds
-        foreach (var it in _cart.Items)
-        {
-            if (it.HoldId is Guid hid)
-            {
-                await DeleteHoldWithSessionAsync(hid);
-            }
-        }
-        _cart.Clear();
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return;
+        foreach (var item in _cart.Items.ToArray())
+            if (await TryReleaseAsync(item))
+                _cart.RemoveItem(item.ProductId);
         await PublishAsync();
     }
 
@@ -327,7 +307,8 @@ public class CartService : ICartService
 
     public async Task<CartAvailability> CheckAvailabilityAsync()
     {
-        using var change = await BeginChangeAsync();
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return StorageBusy;
         _lastUnavailableProducts = [];
         if (_cart.Items.Count == 0)
             return new CartReady();
@@ -366,7 +347,8 @@ public class CartService : ICartService
 
     public async Task<bool> EnsureHoldsAsync()
     {
-        using var change = await BeginChangeAsync();
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return false;
         return await EnsureHoldsCoreAsync(_cart.Items, publishChanges: true);
     }
 
@@ -383,8 +365,8 @@ public class CartService : ICartService
             item.HoldId = candidate.HoldId;
             item.HoldExpiresAtUtc = candidate.HoldExpiresAtUtc;
         }
-        if (changed && publishChanges)
-            await PublishAsync();
+        if (changed && publishChanges && await PublishAsync() is ReservationRefused)
+            return false;
         return success;
     }
 
@@ -423,7 +405,8 @@ public class CartService : ICartService
 
     public async Task RefreshHoldsIfNeededAsync(TimeSpan? beforeExpiry = null)
     {
-        using var change = await BeginChangeAsync();
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return;
         var refreshBy = DateTime.UtcNow + (beforeExpiry ?? DefaultRefreshBeforeExpiry);
         var changed = false;
         foreach (var item in _cart.Items)
@@ -457,7 +440,8 @@ public class CartService : ICartService
         DateTime expiresAtUtc,
         Guid? cartReference = null)
     {
-        using var change = await BeginChangeAsync();
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return;
         if (holdIds.Count == 0)
             return;
 
@@ -482,77 +466,41 @@ public class CartService : ICartService
 
     public async Task ReleaseHoldAsync(Guid productId)
     {
-        using var change = await BeginChangeAsync();
-        var it = _cart.Items.FirstOrDefault(i => i.ProductId == productId);
-        if (it?.HoldId is Guid hid)
-        {
-            await DeleteHoldWithSessionAsync(hid);
-            it.HoldId = null;
-            it.HoldExpiresAtUtc = null;
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return;
+        var item = _cart.Items.FirstOrDefault(i => i.ProductId == productId);
+        if (item?.HoldId is not null && await TryReleaseAsync(item))
             await PublishAsync();
-        }
     }
 
-    private async Task DeleteHoldWithSessionAsync(Guid holdId)
+    private async Task<bool> TryReleaseAsync(CartItem item)
     {
-        var sessionId = await GetHoldSessionIdAsync();
-        await _apiService.DeleteHoldAsync(holdId, sessionId);
+        if (item.HoldId is not Guid id)
+            return true;
+        if (item.HoldExpiresAtUtc > DateTime.UtcNow && !await DeleteHoldWithSessionAsync(id))
+        {
+            LastHoldError = _apiService.LastHoldError ??
+                "Nie udało się zwolnić rezerwacji. Sprawdź stan płatności i spróbuj ponownie.";
+            return false;
+        }
+        item.HoldId = null;
+        item.HoldExpiresAtUtc = null;
+        return true;
     }
+
+    private async Task<bool> DeleteHoldWithSessionAsync(Guid holdId) =>
+        await _apiService.DeleteHoldAsync(holdId, await GetHoldSessionIdAsync());
 
     public async Task ReleaseAllHoldsAsync()
     {
-        using var change = await BeginChangeAsync();
-        foreach (var it in _cart.Items)
-        {
-            if (it.HoldId is Guid hid)
-            {
-                await DeleteHoldWithSessionAsync(hid);
-                it.HoldId = null;
-                it.HoldExpiresAtUtc = null;
-            }
-        }
-        await PublishAsync();
-    }
-
-    private async Task SaveCartToStorageAsync()
-    {
-        try
-        {
-            var json = JsonSerializer.Serialize(_cart);
-            await _jsRuntime.InvokeVoidAsync("localStorage.setItem", new object?[] { CART_KEY, json });
-        }
-        catch (Exception)
-        {
-            // Handle JS interop errors silently
-        }
-    }
-
-    private async Task LoadCartFromStorageAsync()
-    {
-        await _changes.WaitAsync();
-        using var change = new ChangeLease(_changes);
-        try
-        {
-            var json = await _jsRuntime.InvokeAsync<string?>("localStorage.getItem", new object?[] { CART_KEY });
-            _storageLoaded = true;
-            if (!string.IsNullOrEmpty(json))
-            {
-                var cart = JsonSerializer.Deserialize<Cart>(json);
-                if (cart?.Items is { Count: > 0 } && _cart.Items.Count == 0)
-                {
-                    var updated = await HydrateTenantMetadataAsync(cart);
-                    _cart = cart;
-                    if (updated)
-                        await SaveCartToStorageAsync();
-                    CartChanged?.Invoke(this, EventArgs.Empty);
-                }
-            }
-        }
-        catch (Exception)
-        {
-            // JS interop may be unavailable during SSR prerendering; EnsureLoadedAsync retries on first interactive render
-            // without wiping any items already added in-memory.
-        }
+        await using var change = await BeginChangeAsync();
+        if (!change.Ready) return;
+        var changed = false;
+        foreach (var item in _cart.Items)
+            if (item.HoldId is not null && await TryReleaseAsync(item))
+                changed = true;
+        if (changed)
+            await PublishAsync();
     }
 
     private async Task<bool> HydrateTenantMetadataAsync(Cart loaded)

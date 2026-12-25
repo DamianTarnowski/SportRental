@@ -12,7 +12,8 @@ public interface ICartService
     string? LastHoldError { get; }
     Task<CartUpdateResult> AddToCartAsync(ProductDto product, int quantity = 1, DateTime? startDate = null, DateTime? endDate = null);
     Task<CartUpdateResult> AddHourlyToCartAsync(ProductDto product, RentalPeriod period, int quantity = 1);
-    Task RemoveFromCartAsync(Guid productId);
+    Task<CartUpdateResult> RemoveFromCartAsync(Guid productId);
+    Task<CartUpdateResult> AdjustQuantityAsync(Guid productId, int delta);
     Task<CartUpdateResult> UpdateQuantityAsync(Guid productId, int quantity);
     Task<CartUpdateResult> UpdateDatesAsync(Guid productId, DateTime startDate, DateTime endDate);
     Task<CartUpdateResult> UpdateRentalTypeAsync(Guid productId, RentalTypeDto rentalType, int? hoursRented);

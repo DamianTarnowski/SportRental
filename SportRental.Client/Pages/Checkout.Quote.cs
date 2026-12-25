@@ -49,12 +49,15 @@ public partial class Checkout
         _removingItem = true;
         try
         {
-            await CartService.RemoveFromCartAsync(productId);
+            var outcome = await CartService.RemoveFromCartAsync(productId);
             if (_disposed)
                 return;
             ReloadCart();
             await ReadQuoteAsync(customerEdit: true);
-            if (!_disposed)
+            if (_disposed) return;
+            if (outcome.Problem is { } problem)
+                Snackbar.Add(problem, Severity.Warning);
+            else
                 Snackbar.Add("Produkt usunięty z zamówienia", Severity.Info);
         }
         finally

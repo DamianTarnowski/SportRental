@@ -641,6 +641,8 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BlazorWebAppUnif
 SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_DefaultConstructor_ShouldSetDefaultValues
 SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.UpdateHoldExpirationsAsync_PersistsStripeExtensionAndKeepsExistingHold
 SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.ReturningFromPayment_ForgetsOnlyThePaidHoldsAndNeverDeletesAReplacement
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.RemovingAHeldProduct_WhenThePaymentOwnsIt_KeepsTheExistingCart
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.ConcurrentPlusButtons_IncrementTheLatestQuantityAndRotateThePreviousHoldOnceEach
 SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetEmail_ShouldAcceptValidEmails(email: "user.name+tag@example.co.uk")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendRentalContractAsync_DeliversPdfAttachmentToLoopbackSmtpServer
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_WithDemoTenantProduct_ReturnsBadRequest

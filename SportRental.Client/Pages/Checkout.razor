@@ -1352,6 +1352,14 @@ else
                 var customerEmail = _customer?.Email ?? "";
                 
                 var holdSessionId = await CartService.GetHoldSessionIdAsync();
+                if (!ReferenceEquals(_cart, CartService.GetCart()))
+                {
+                    _isPaymentInProgress = false;
+                    ReloadCart();
+                    await RefreshPaymentSummaryAsync();
+                    Snackbar.Add("Koszyk zmienił się w innym oknie. Sprawdź aktualne zamówienie.", Severity.Warning);
+                    return;
+                }
                 var requestedItems = _cart.Items.Select(i => new CheckoutItem(i.ProductId, i.Quantity, i.HoldId)).ToList();
                 var result = await Api.CreateCheckoutSessionAsync(new CreateCheckoutSessionRequest(
                     StartDateUtc: startUtc,

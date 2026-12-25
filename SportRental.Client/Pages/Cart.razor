@@ -147,9 +147,9 @@
 
                         <div class="cart-mobile-item-footer">
                             <div class="cart-mobile-quantity">
-                                <button disabled="@_updating" aria-label="Zmniejsz liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity - 1))">−</button>
+                                <button disabled="@_updating" aria-label="Zmniejsz liczbę: @item.ProductName" @onclick="@(() => AdjustQuantity(item, -1))">−</button>
                                 <span><span class="sr-only">Liczba sztuk: </span>@item.Quantity</span>
-                                <button disabled="@_updating" aria-label="Zwiększ liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity + 1))">+</button>
+                                <button disabled="@_updating" aria-label="Zwiększ liczbę: @item.ProductName" @onclick="@(() => AdjustQuantity(item, 1))">+</button>
                             </div>
                             <div class="cart-mobile-total">@ItemTotal(item).Pln()</div>
                         </div>
@@ -341,9 +341,9 @@ else
                             <!-- Actions -->
                             <div class="cart-item-actions">
                                 <div class="cart-quantity">
-                                    <button disabled="@_updating" aria-label="Zmniejsz liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity - 1))">−</button>
+                                    <button disabled="@_updating" aria-label="Zmniejsz liczbę: @item.ProductName" @onclick="@(() => AdjustQuantity(item, -1))">−</button>
                                     <span>@item.Quantity</span>
-                                    <button disabled="@_updating" aria-label="Zwiększ liczbę: @item.ProductName" @onclick="@(() => UpdateQuantity(item, item.Quantity + 1))">+</button>
+                                    <button disabled="@_updating" aria-label="Zwiększ liczbę: @item.ProductName" @onclick="@(() => AdjustQuantity(item, 1))">+</button>
                                 </div>
                                 
                                 <div class="cart-item-total">@ItemTotal(item).Pln()</div>
@@ -508,7 +508,9 @@ else
         _ = InvokeAsync(async () =>
         {
             if (_disposed) return;
-            _cart = CartService.GetCart();
+            var cart = CartService.GetCart();
+            if (!ReferenceEquals(_cart, cart)) _termsVersion++;
+            _cart = cart;
             await RefreshQuoteAsync();
             if (!_disposed) StateHasChanged();
         });
@@ -664,8 +666,8 @@ else
         }
     }
 
-    private Task UpdateQuantity(CartItem item, int newQuantity) =>
-        ChangeReservationAsync(() => CartService.UpdateQuantityAsync(item.ProductId, newQuantity));
+    private Task AdjustQuantity(CartItem item, int delta) =>
+        ChangeReservationAsync(() => CartService.AdjustQuantityAsync(item.ProductId, delta));
 
     private Task ChangeReservationAsync(Func<Task<CartUpdateResult>> change) => ChangeAsync(async () =>
     {
@@ -680,8 +682,11 @@ else
 
     private Task RemoveFromCart(Guid productId) => ChangeAsync(async () =>
     {
-        await CartService.RemoveFromCartAsync(productId);
-        Snackbar.Add("Produkt został usunięty z koszyka", Severity.Success);
+        var result = await CartService.RemoveFromCartAsync(productId);
+        if (result.Problem is { } problem)
+            Snackbar.Add(problem, Severity.Warning);
+        else
+            Snackbar.Add("Produkt został usunięty z koszyka", Severity.Success);
     });
 
     private Task OnStartDateChanged(CartItem item, ChangeEventArgs e)
