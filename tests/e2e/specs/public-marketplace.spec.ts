@@ -317,6 +317,33 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       );
       expect(await holdsForThisProduct()).toBe('0');
 
+      await test.step('Pierwszy widok telefonu pokazuje terminy, ceny i link do oferty przed uruchomieniem Blazora', async () => {
+        const firstView = await newTrackedContext(browser, testInfo, {
+          viewport: { width: 320, height: 568 }, javaScriptEnabled: false,
+        });
+        try {
+          const preview = await firstView.newPage();
+          const search = new URL(currentResults);
+          search.searchParams.set('search', productName);
+          const response = await preview.goto(search.href, { waitUntil: 'load' });
+          expect(response?.status()).toBe(200);
+          await expect(preview.locator('.products-filters')).toBeHidden();
+          await expect(preview.locator('.catalog-first-view')).toContainText('09:00–17:00');
+          const result = preview.locator('.product-card').filter({ hasText: productName });
+          const link = result.getByRole('link', { name: productName });
+          await expect(link).toBeInViewport({ ratio: 1 });
+          await expect(result.locator('.product-card-price')).toContainText('150 zł');
+          await expect(result.locator('.catalog-stock-note')).toHaveText('Wolne sztuki: 4');
+          expect(await preview.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+          await link.click();
+          await expect(preview.locator('h1')).toContainText(productName);
+          expect(new URL(preview.url()).searchParams.get('pickup')).toBe(pickup);
+          expect(new URL(preview.url()).searchParams.get('returnAt')).toBe(dropoff);
+        } finally {
+          await firstView.close();
+        }
+      });
+
       const productLink = custPage.locator('a.product-card-title-link').filter({ hasText: productName }).first();
       await expect(productLink).toBeVisible({ timeout: 15_000 });
       await productLink.click();

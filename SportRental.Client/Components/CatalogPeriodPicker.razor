@@ -106,7 +106,7 @@
 
     private void Toggle() => _expanded = !_expanded;
 
-    private static string PeriodLabel(RentalPeriod period) =>
+    internal static string PeriodLabel(RentalPeriod period) =>
         period.PickupLocal.Date == period.ReturnLocal.Date
             ? $"{period.PickupLocal:dd.MM.yyyy} · {period.PickupLocal:HH:mm}–{period.ReturnLocal:HH:mm}"
             : $"{period.PickupLocal:dd.MM.yyyy HH:mm} – {period.ReturnLocal:dd.MM.yyyy HH:mm}";

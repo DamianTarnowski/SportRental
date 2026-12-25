@@ -1070,3 +1070,78 @@
 
 
 .products-mobile-header { background: var(--navy-900, #1B2350); }
+
+/* The server cannot know the viewport. Until MobileViewport switches templates,
+   show the same results and links in a narrow column, with no inert controls. */
+.catalog-first-view { display: none; }
+
+@media (max-width: 767px) {
+    .catalog-wide.mud-container {
+        padding: 0 0 1rem !important;
+    }
+
+    .catalog-wide .products-hero {
+        padding: 1.15rem 1rem 1rem;
+        border-radius: 0;
+        margin: 0;
+    }
+
+    .catalog-wide .products-hero-content { gap: .75rem; }
+    .catalog-wide .products-hero-title { font-size: 1.25rem; }
+    .catalog-wide .products-stats { gap: .4rem .8rem; }
+    .catalog-wide .products-stat-value { font-size: .95rem; }
+    .catalog-wide .products-stat-label { font-size: .8rem; }
+
+    .catalog-wide .catalog-first-view {
+        display: flex;
+        align-items: center;
+        min-height: 3rem;
+        padding: .6rem .85rem;
+        background: rgb(255 255 255 / 9%);
+        border: 1px solid rgb(255 255 255 / 25%);
+        border-radius: .75rem;
+        color: #fff;
+        font-size: .9rem;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+
+    .catalog-wide :is(.products-stat:last-child, .period-picker, .products-filters,
+        .product-card-actions-overlay, .product-card-footer, .product-badge-category,
+        .products-pagination, .products-reset-btn) {
+        display: none;
+    }
+
+    .catalog-wide .products-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: .75rem;
+        padding: .75rem;
+    }
+
+    .catalog-wide .product-card {
+        display: grid;
+        grid-template-columns: min(120px, 33vw) minmax(0, 1fr);
+        min-height: 184px;
+        border-radius: 16px;
+    }
+
+    .catalog-wide .product-card-image { aspect-ratio: auto; height: auto; }
+    .catalog-wide .product-card-image img { position: absolute; inset: 0; }
+    .catalog-wide .product-card-image img[src$="/outdoors/skis.webp"] { object-position: 70% center; }
+    .catalog-wide .product-card-badges { inset: .4rem .2rem auto; justify-content: center; }
+    .catalog-wide .product-badge {
+        padding: .2rem .4rem;
+        font-size: .7rem;
+        text-transform: none;
+        letter-spacing: 0;
+    }
+
+    .catalog-wide .product-card-content { min-width: 0; padding: .8rem; }
+    .catalog-wide .product-card-title { font-size: 1rem; line-height: 1.3; }
+    .catalog-wide .product-card-title-link { text-decoration: underline; text-underline-offset: .15em; }
+    .catalog-wide .product-card-tenant { font-size: .78rem; }
+    .catalog-wide .product-card-price { gap: .1rem .25rem; }
+    .catalog-wide .product-price-amount { font-size: 1.1rem; }
+    .catalog-wide .product-price-hourly { margin: 0; white-space: normal; }
+    .catalog-wide :is(.product-price-period, .product-card-meta, .catalog-stock-note) { font-size: .76rem; }
+}
