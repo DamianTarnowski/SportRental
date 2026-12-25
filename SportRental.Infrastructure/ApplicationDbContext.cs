@@ -172,6 +172,13 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.Property(r => r.TotalAmount).HasPrecision(18, 2);
             entity.Property(r => r.DepositAmount).HasPrecision(18, 2);
             entity.Property(r => r.PaidAmount).HasPrecision(18, 2);
+            entity.Property(r => r.DepositAppliedToDamage).HasPrecision(18, 2);
+            entity.ComplexProperty(r => r.DamagePayment, receipt =>
+            {
+                receipt.IsRequired(false);
+                receipt.Property(p => p!.Amount).HasPrecision(18, 2);
+                receipt.Property(p => p!.Method).HasMaxLength(20).IsRequired();
+            });
             entity.Property(r => r.PaymentIntentId).HasMaxLength(64);
             entity.Property(r => r.PendingRefund)
                 .HasConversion(
