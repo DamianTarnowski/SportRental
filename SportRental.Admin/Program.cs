@@ -1127,10 +1127,18 @@ if (app.Environment.IsDevelopment())
 
     try
     {
-        var seeder = new TestDataSeeder(
-            dbFactory,
-            seedScope.ServiceProvider.GetRequiredService<ILogger<TestDataSeeder>>());
-        await seeder.SeedAsync();
+        if (SampleCatalog.Requested(app.Environment, app.Configuration))
+        {
+            var inserted = await SampleCatalog.TrySeedAsync(dbFactory, app.Environment, app.Configuration);
+            logger.LogInformation("Sample catalog requested. Added example shops: {Inserted}", inserted);
+        }
+        else
+        {
+            var seeder = new TestDataSeeder(
+                dbFactory,
+                seedScope.ServiceProvider.GetRequiredService<ILogger<TestDataSeeder>>());
+            await seeder.SeedAsync();
+        }
     }
     catch (Exception ex)
     {

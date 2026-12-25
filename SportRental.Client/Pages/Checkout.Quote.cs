@@ -20,7 +20,7 @@ public partial class Checkout
     private bool OrderLocked => _isSubmitting || _isPaymentInProgress;
     private bool CheckoutBusy => _disposed || OrderLocked || _readingQuote || _checkingPromotion || _removingItem;
     private bool SubmitDisabled => CheckoutBusy || _isLookupInProgress || _profileNeedsReload.HasValue || !AllLegalAccepted ||
-        _cart.Items.Count == 0 || _hasInvalidGroups || _displayedPrice is null || _quote is null || _quoteError is not null;
+        _cart.Items.Count == 0 || _hasInvalidGroups || _displayedPrice is null || _quote is not { IsPreview: false } || _quoteError is not null;
 
     private void OnCartChanged(object? sender, EventArgs e)
     {

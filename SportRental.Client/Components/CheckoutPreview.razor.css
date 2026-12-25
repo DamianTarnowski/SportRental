@@ -1,0 +1,37 @@
+.checkout-preview {
+    max-width: 46rem;
+    margin: 1.5rem auto 3rem;
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+    font: 400 1rem/1.5 var(--font-sans);
+    color: var(--text-body);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.checkout-preview :is(h1, h2, p, ul, dl, dt, dd) { margin: 0; color: inherit; }
+.checkout-preview :is(header, article, dl) { padding: clamp(1rem, 3vw, 1.55rem); border-radius: 1rem; }
+.checkout-preview header { color: white; background: #1b2350; }
+.checkout-preview header > span { color: #ffabae; font-weight: 650; }
+.checkout-preview h1 { margin-block: .2rem .5rem; font-size: clamp(1.6rem, 4vw, 2.2rem); line-height: 1.15; }
+.checkout-preview article { background: var(--surface-card); border: 1px solid var(--line); }
+.checkout-preview h2 { font-size: 1.14rem; font-weight: 680; color: var(--text-display); }
+.checkout-preview article > p, .checkout-preview > p { font-size: .92rem; color: var(--text-secondary); }
+.checkout-preview ul { padding: 0; list-style: none; margin-block: .8rem; }
+.checkout-preview li, .line, .checkout-preview dl div, .checkout-preview footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .35rem 1rem;
+}
+.checkout-preview li { padding-block: .55rem; border-block-end: 1px solid var(--line); }
+.checkout-preview :is(dd, strong) { font-weight: 670; }
+.checkout-preview dl { display: grid; gap: .4rem; background: var(--surface-sunken); color: var(--text-display); }
+.checkout-preview dd { font-size: 1.12rem; }
+.checkout-preview footer { justify-content: start; gap: .5rem; }
+.checkout-preview a { color: var(--text-link); text-decoration: underline; padding: .8rem 1rem; font-weight: 650; }
+.checkout-preview a:first-child { color: white; background: #b52e40; text-decoration: none; border-radius: .75rem; }
+.checkout-preview a:first-child:hover { background: #952236; }
+.checkout-preview a:focus-visible { outline: 3px solid var(--text-link); outline-offset: 3px; }
