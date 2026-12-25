@@ -702,8 +702,6 @@ else
         using var request = new CancellationTokenSource();
         _preview = request;
         _checking = true;
-        // External cart events also need to lock the controls before the request yields.
-        StateHasChanged();
         try
         {
             var checkedProduct = await ApiService.GetProductForPeriodAsync(
