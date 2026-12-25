@@ -1,0 +1,79 @@
+.schedule-day {
+    color: var(--text-body);
+    font-size: .94rem;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    min-inline-size: 0;
+}
+
+.day-caption {
+    margin: 0 0 .75rem;
+    color: var(--text-secondary);
+}
+
+.day-section-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .35rem 1rem;
+    padding: 1rem 0 .7rem;
+    color: var(--text-display);
+}
+
+.day-section-heading strong:last-of-type { font-weight: 650; }
+.day-empty { color: var(--text-secondary); padding: 1.5rem 0; text-align: center; }
+.day-section ul { padding: 0; margin: 0; list-style: none; }
+.day-section li { border-top: 1px solid var(--line); }
+
+.day-booking {
+    display: grid;
+    grid-template-columns: minmax(5rem, auto) minmax(0, 1fr) minmax(7rem, auto);
+    align-items: start;
+    gap: .5rem 1rem;
+    padding: .8rem .35rem;
+    border-radius: .6rem;
+    color: inherit;
+    text-decoration: none;
+}
+
+.day-booking:focus-visible { outline: 2px solid var(--text-link); outline-offset: -2px; }
+.day-booking:hover, .day-booking:focus-visible { background: var(--surface-sunken); }
+.day-booking:is(:hover, :focus-visible) .day-identification strong { text-decoration: underline; }
+
+.time-block {
+    display: inline-flex;
+    justify-content: center;
+    border-radius: .5rem;
+    padding: .3rem .6rem;
+    background: var(--status-info-bg);
+    color: var(--status-info-fg);
+    font-size: .85rem;
+    font-weight: 650;
+}
+
+.day-identification, .day-action {
+    display: flex;
+    flex-direction: column;
+    gap: .16rem;
+    color: var(--text-secondary);
+    font-size: .86rem;
+    min-width: 0;
+}
+
+.day-identification strong { color: var(--text-link); font-size: 1rem; }
+.day-action { text-align: end; }
+.day-action strong { color: var(--text-display); font-size: 1rem; }
+.settled { color: var(--status-success-fg); }
+.to-pay { color: var(--status-warning-fg); }
+
+@media (max-width: 640px) {
+    .day-booking { grid-template-columns: 1fr; gap: .42rem; }
+    .time-block { justify-self: start; }
+    .day-action { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: .25rem .6rem; text-align: start; }
+}
+
+@media (prefers-contrast: more) {
+    .day-caption, .day-empty, .day-identification, .day-action, .to-pay, .settled { color: var(--text-display); }
+    .time-block { outline: 1px solid currentColor; }
+}

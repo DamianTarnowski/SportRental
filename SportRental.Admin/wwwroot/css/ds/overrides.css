@@ -410,15 +410,6 @@ html.mud-theme-dark,
 [data-theme="dark"] .rs-pay-kpi-month .rs-pay-kpi-value,
 .mud-theme-dark .rs-pay-kpi-month .rs-pay-kpi-value { color: #E8EBF5 !important; }
 
-/* Day detail dialog tiles */
-[data-theme="dark"] .rs-day-tile,
-.mud-theme-dark .rs-day-tile {
-    background: rgba(255, 255, 255, 0.04) !important;
-    border-color: rgba(255, 255, 255, 0.1) !important;
-}
-[data-theme="dark"] .rs-day-tile .lbl,
-.mud-theme-dark .rs-day-tile .lbl { color: rgba(232, 235, 245, 0.65) !important; }
-
 /* MudTabs */
 [data-theme="dark"] .mud-tabs-toolbar,
 .mud-theme-dark .mud-tabs-toolbar {
