@@ -1,7 +1,8 @@
 import { test, expect, act, settle } from '../kombajn-fixture.mjs';
+import { queryOracleJson } from '../helpers/kombajn-oracle';
 import { e2eShotPath, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
-test.describe.serial('rental-lifecycle', () => {
+test.describe('rental-lifecycle', () => {
   test.setTimeout(60_000);
 
   test.beforeEach(async ({ page }) => {
@@ -34,22 +35,15 @@ test.describe.serial('rental-lifecycle', () => {
     await page.goto('/admin/rentals', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
 
-    const viewport = page.viewportSize();
-    const isMobile = (viewport?.width ?? 1440) < 700;
-
-    if (isMobile) {
-      const menuBtn = page.locator('.mud-menu button, button:has([class*="MoreVert"])').first();
-      if (await menuBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
-        await act(page, () => menuBtn.click());
-      }
-    }
-
-    const markPaidButton = page
-      .getByRole('menuitem', { name: /Oznacz jako opłacone/i })
-      .or(page.getByRole('button', { name: /Oznacz jako opłacone/i }))
-      .first();
-
-    await expect(markPaidButton).toBeVisible({ timeout: 20_000 });
+    const markPaidButton = page.getByRole('button', { name: 'Oznacz jako opłacone' });
+    await expect(markPaidButton).toHaveCount(3);
+    await expect(markPaidButton.first()).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 800 });
+    await settle(page);
+    await expect(markPaidButton).toHaveCount(3);
+    await expect(markPaidButton.first()).toBeVisible();
+    await markPaidButton.first().scrollIntoViewIfNeeded();
+    await expect(markPaidButton.first()).toBeInViewport({ ratio: 1 });
 
     await page.screenshot({ path: e2eShotPath('rental-lifecycle/rentals-list.png'), fullPage: true });
   });
@@ -58,12 +52,14 @@ test.describe.serial('rental-lifecycle', () => {
     await page.goto('/admin/rentals', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
 
-    const markPaidButton = page
-      .getByRole('button', { name: /Oznacz jako opłacone/i })
-      .first();
-
-    await expect(markPaidButton).toBeVisible({ timeout: 20_000 });
-    await markPaidButton.scrollIntoViewIfNeeded();
+    const card = page.locator('[data-rental-id]').filter({
+      has: page.getByRole('button', { name: 'Oznacz jako opłacone' }),
+    }).first();
+    const id = await card.getAttribute('data-rental-id');
+    expect(id).toMatch(/^[a-f0-9-]{36}$/);
+    const original = page.locator(`[data-rental-id="${id}"]`);
+    const markPaidButton = original.getByRole('button', { name: 'Oznacz jako opłacone' });
+    await expect(markPaidButton).toBeVisible();
     await act(page, () => markPaidButton.click());
 
     const dialog = page.locator('.mud-dialog').first();
@@ -82,13 +78,14 @@ test.describe.serial('rental-lifecycle', () => {
     await act(page, () => submitBtn.click());
 
     await expect(dialog).toBeHidden({ timeout: 15_000 });
-    await settle(page).catch(() => {});
-
-    const oplaconoChip = page
-      .locator('.mud-chip, .rs-status-chip, .rs-chip')
-      .filter({ hasText: /opłacon/i })
-      .first();
-    await expect(oplaconoChip).toBeVisible({ timeout: 10_000 });
+    await settle(page);
+    await expect(original.locator('.rs-status-chip.settled')).toHaveText('Opłacono');
+    await expect(markPaidButton).toHaveCount(0);
+    await expect(original.getByRole('link', { name: 'Wydaj sprzęt' })).toBeVisible();
+    expect(await queryOracleJson(`
+      SELECT "Status", "PaymentMethod", "PaidAmount" = "TotalAmount" AND "TotalAmount" > 0 AS "Paid",
+             "PaidAtUtc" IS NOT NULL AS "HasPaymentTime" FROM "Rentals" WHERE "Id" = '${id}'`))
+      .toEqual([{ Status: 2, PaymentMethod: 'Cash', Paid: true, HasPaymentTime: true }]);
 
     await page.screenshot({ path: e2eShotPath('rental-lifecycle/after-payment.png'), fullPage: true });
   });
@@ -110,49 +107,49 @@ test.describe.serial('rental-lifecycle', () => {
     await page.goto('/admin/schedule', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
 
-    const candidateDayCells = [
-      page.locator('.rs-schedule-day-has-events'),
-      page.locator('.rs-schedule-day').filter({ has: page.locator('.rs-schedule-event, .rs-schedule-marker, .rs-event-dot') }),
-      page.locator('[class*="schedule"][class*="day"]').filter({ has: page.locator('[class*="event"], [class*="marker"], [class*="dot"]') }),
-    ];
+    await act(page, () => page.getByRole('button', { name: 'Miesiąc', exact: true }).click());
+    const today = page.locator('button.rs-month-cell-today');
+    const date = await today.getAttribute('data-day');
+    expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const count = Number((await today.locator('.rs-month-cell-count').innerText()).split(' ')[0]);
+    expect(count).toBeGreaterThan(0);
+    const dateLabel = (await today.getAttribute('aria-label'))!.split(',')[0];
+    await act(page, () => today.click());
 
-    let clickedDay = false;
-    for (const cand of candidateDayCells) {
-      const count = await cand.count().catch(() => 0);
-      if (count > 0) {
-        const first = cand.first();
-        if (await first.isVisible().catch(() => false)) {
-          await first.scrollIntoViewIfNeeded();
-          await first.click({ timeout: 5_000 });
-          await settle(page).catch(() => {});
-          clickedDay = true;
-          break;
-        }
-      }
-    }
+    const dialog = page.locator('.mud-dialog').filter({ hasText: 'Zdarzenia i statusy dla wybranego dnia' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(dateLabel);
+    const tabs = dialog.getByRole('tab');
+    await expect(tabs).toHaveCount(5);
+    for (const label of ['Wynajmy', 'Wydania', 'Zwroty', 'Umowy', 'Płatności'])
+      await expect(tabs.filter({ hasText: label })).toHaveCount(1);
 
-    if (!clickedDay) {
-      const anyDay = page
-        .locator('.rs-schedule-day, button, td, div')
-        .filter({ hasText: /^\d{1,2}$/ })
-        .nth(14);
-      if (await anyDay.isVisible().catch(() => false)) {
-        await anyDay.click({ timeout: 5_000 });
-        await settle(page).catch(() => {});
-      }
-    }
+    const entries = dialog.getByTestId('schedule-day-rows').locator('[data-booking]');
+    await expect(entries).toHaveCount(count);
+    const ids = await entries.evaluateAll(nodes => nodes.map(n => n.getAttribute('data-booking')!));
+    for (const id of ids) expect(id).toMatch(/^[a-f0-9-]{36}$/);
 
-    const dialog = page.locator('.mud-dialog').first();
-    if (await dialog.isVisible().catch(() => false)) {
-      const tabs = dialog.locator('.mud-tab, [role="tab"]');
-      const tabCount = await tabs.count();
-      expect(tabCount).toBeGreaterThanOrEqual(4);
-      const tabsText = (await tabs.allTextContents()).join('|').toLowerCase();
-      expect(tabsText).toMatch(/wydani|zwrot|umow|płatnoś/);
-    } else {
-      await expect(page.locator('.rs-appbar')).toBeVisible();
-    }
-
-    await page.screenshot({ path: e2eShotPath('rental-lifecycle/day-detail-dialog.png'), fullPage: true });
+    const rows = await queryOracleJson<{ Id: string; Returns: boolean }>(`
+      SELECT "Id", ("EndDateUtc" AT TIME ZONE 'Europe/Warsaw')::date = DATE '${date}' AS "Returns"
+      FROM "Rentals"
+      WHERE "TenantId" = (SELECT "TenantId" FROM "Rentals" WHERE "Id" = '${ids[0]}')
+        AND "Status" <> 5 AND ("StartDateUtc" AT TIME ZONE 'Europe/Warsaw')::date <= DATE '${date}'
+        AND ("EndDateUtc" AT TIME ZONE 'Europe/Warsaw')::date >= DATE '${date}'
+      ORDER BY "StartDateUtc", "Id"`);
+    expect(ids).toEqual(rows.map(row => row.Id));
+    const dropoffs = rows.filter(row => row.Returns).map(row => row.Id).sort();
+    expect(dropoffs.length).toBeGreaterThan(0);
+    await act(page, () => tabs.filter({ hasText: 'Zwroty' }).click());
+    await expect(entries).toHaveCount(dropoffs.length);
+    expect(await entries.evaluateAll(nodes => nodes.map(n => n.getAttribute('data-booking')).sort())).toEqual(dropoffs);
+    await page.screenshot({
+      path: e2eShotPath('rental-lifecycle/day-detail-dialog.png'), fullPage: true,
+      mask: [page.getByLabel('Adres kanału iCal (.ics)')],
+    });
+    const first = entries.first();
+    const id = await first.getAttribute('data-booking');
+    await first.getByRole('link').click();
+    await waitForBlazorReady(page);
+    await expect(page.locator('[data-rental-id]')).toHaveAttribute('data-rental-id', id!);
   });
 });

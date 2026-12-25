@@ -1,113 +1,91 @@
-@using SportRental.Admin.Services.Guards
-@using SportRental.Infrastructure.Domain
-@using SportRental.Shared.Formatting
+@implements IDisposable
+@using SportRental.Admin.Services.Rentals
+@using SportRental.Shared.Services
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
-@inject NavigationManager Nav
+@inject ILogger<DayDetailDialog> Logger
 
 <MudDialog>
     <DialogContent>
-        <MudStack Spacing="3">
-            <div class="d-flex align-center">
-                <MudIcon Icon="@Icons.Material.Filled.Event" Color="Color.Primary" Class="mr-2" Size="Size.Large" />
-                <div>
-                    <MudText Typo="Typo.h6" Style="font-weight: 700;">@Day.ToString("dddd, dd MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("pl-PL"))</MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Default">Zdarzenia i statusy dla wybranego dnia</MudText>
-                </div>
-            </div>
-
-            @if (_loading)
+        <div class="schedule-day">
+            <p class="day-caption">Zdarzenia i statusy dla wybranego dnia</p>
+            @if (_load.IsBusy)
             {
-                <MudProgressLinear Indeterminate="true" aria-label="Ładowanie..." />
+                <MudProgressLinear Indeterminate="true" aria-label="Ładowanie planu dnia" />
             }
-            else
+            else if (_error is not null)
             {
-                <MudGrid Spacing="2">
-                    <MudItem xs="6" md="3"><div class="rs-day-tile rs-day-tile-pickup"><div class="lbl">Wydania</div><div class="val">@_pickups.Count</div></div></MudItem>
-                    <MudItem xs="6" md="3"><div class="rs-day-tile rs-day-tile-return"><div class="lbl">Zwroty</div><div class="val">@_returns.Count</div></div></MudItem>
-                    <MudItem xs="6" md="3"><div class="rs-day-tile rs-day-tile-contract"><div class="lbl">Umowy</div><div class="val">@_contracts.Count</div></div></MudItem>
-                    <MudItem xs="6" md="3"><div class="rs-day-tile rs-day-tile-pay"><div class="lbl">Do zapłaty</div><div class="val">@_pendingPayments.Count</div></div></MudItem>
-                </MudGrid>
-
-                <MudTabs Elevation="0" Outlined="true" Rounded="true" TabPanelsClass="pa-2" Style="border-radius: 10px;">
-                    <MudTabPanel Text="Wydania" Icon="@Icons.Material.Filled.Output" BadgeData="_pickups.Count" BadgeColor="Color.Warning">
-                        @if (_pickups.Count == 0) { <MudAlert Severity="Severity.Info" Dense="true">Brak wydań tego dnia.</MudAlert> }
-                        else
-                        {
-                            <MudList T="string" Dense="true">
-                                @foreach (var r in _pickups)
-                                {
-                                    <MudListItem T="string" Icon="@Icons.Material.Filled.Person" OnClick="@(() => GoToRental(r.Id))">
-                                        <MudStack Row="true" Spacing="2" Class="mud-space-between mud-align-center">
-                                            <div>
-                                                <strong>@r.Customer?.FullName</strong>
-                                                <MudText Typo="Typo.caption" Color="Color.Default">
-                                                    @r.StartDateUtc.ToPolishTime().ToString("HH:mm") → @r.EndDateUtc.ToPolishTime().ToString("dd.MM HH:mm") · @r.TotalAmount.Pln()
-                                                </MudText>
-                                            </div>
-                                            <MudChip T="string" Size="Size.Small"
-                                                     Color="@(RentalGuards.IsRentalPaid(r) ? Color.Success : Color.Error)"
-                                                     Variant="Variant.Filled">
-                                                @(RentalGuards.IsRentalPaid(r) ? "opłacone" : "do zapłaty")
-                                            </MudChip>
-                                        </MudStack>
-                                    </MudListItem>
-                                }
-                            </MudList>
-                        }
-                    </MudTabPanel>
-                    <MudTabPanel Text="Zwroty" Icon="@Icons.Material.Filled.Input" BadgeData="_returns.Count" BadgeColor="Color.Error">
-                        @if (_returns.Count == 0) { <MudAlert Severity="Severity.Info" Dense="true">Brak zwrotów tego dnia.</MudAlert> }
-                        else
-                        {
-                            <MudList T="string" Dense="true">
-                                @foreach (var r in _returns)
-                                {
-                                    <MudListItem T="string" Icon="@Icons.Material.Filled.Person" OnClick="@(() => GoToRental(r.Id))">
-                                        <strong>@r.Customer?.FullName</strong>
-                                        <MudText Typo="Typo.caption" Color="Color.Default">
-                                            Zwrot do @r.EndDateUtc.ToPolishTime().ToString("HH:mm") · @r.TotalAmount.Pln()
-                                        </MudText>
-                                    </MudListItem>
-                                }
-                            </MudList>
-                        }
-                    </MudTabPanel>
-                    <MudTabPanel Text="Umowy" Icon="@Icons.Material.Filled.Description" BadgeData="_contracts.Count" BadgeColor="Color.Info">
-                        @if (_contracts.Count == 0) { <MudAlert Severity="Severity.Info" Dense="true">Brak umów wygenerowanych tego dnia.</MudAlert> }
-                        else
-                        {
-                            <MudList T="string" Dense="true">
-                                @foreach (var r in _contracts)
-                                {
-                                    <MudListItem T="string" Icon="@Icons.Material.Filled.PictureAsPdf"
-                                                 Href="@($"/api/contracts/{r.Id}")" Target="_blank">
-                                        UM/@r.CreatedAtUtc.ToPolishTime().Year/@r.Id.ToString()[..6].ToUpper() — @r.Customer?.FullName
-                                    </MudListItem>
-                                }
-                            </MudList>
-                        }
-                    </MudTabPanel>
-                    <MudTabPanel Text="Płatności" Icon="@Icons.Material.Filled.Payments" BadgeData="_pendingPayments.Count" BadgeColor="Color.Warning">
-                        @if (_pendingPayments.Count == 0) { <MudAlert Severity="Severity.Info" Dense="true">Brak oczekujących płatności na ten dzień.</MudAlert> }
-                        else
-                        {
-                            <MudList T="string" Dense="true">
-                                @foreach (var r in _pendingPayments)
-                                {
-                                    <MudListItem T="string" Icon="@Icons.Material.Filled.HourglassEmpty" OnClick="@(() => GoToRental(r.Id))">
-                                        <strong>@r.Customer?.FullName</strong>
-                                        <MudText Typo="Typo.caption" Color="Color.Default">
-                                            @r.TotalAmount.Pln() · termin @r.StartDateUtc.ToPolishTime().ToString("dd.MM HH:mm")
-                                        </MudText>
-                                    </MudListItem>
-                                }
-                            </MudList>
-                        }
-                    </MudTabPanel>
+                <MudAlert Severity="Severity.Warning" Dense="true">
+                    @_error
+                    <MudButton OnClick="LoadAsync">Spróbuj ponownie</MudButton>
+                </MudAlert>
+            }
+            else if (_day is { } plan)
+            {
+                <MudTabs Elevation="0" MinimumTabWidth="104px" Rounded="true" @bind-ActivePanelIndex="_tab">
+                    <MudTabPanel Text="@($"Wynajmy · {plan.Bookings.Count}")" />
+                    <MudTabPanel Text="@($"Wydania · {plan.Pickups.Count}")" />
+                    <MudTabPanel Text="@($"Zwroty · {plan.Returns.Count}")" />
+                    <MudTabPanel Text="@($"Umowy · {plan.Contracts.Count}")" />
+                    <MudTabPanel Text="@($"Płatności · {plan.Payments.Count}")" />
                 </MudTabs>
+                var (rows, label, empty) = Group(plan);
+                <div class="day-section" aria-live="polite">
+                    @if (rows.Count == 0)
+                    {
+                        <p class="day-empty">@empty</p>
+                    }
+                    else
+                    {
+                        <div class="day-section-heading">
+                            <strong>@label</strong>
+                            @if (_tab == Payments)
+                            {
+                                <strong>@rows.Sum(row => row.Due).Pln()</strong>
+                            }
+                        </div>
+                        <ul aria-label="@label" data-testid="schedule-day-rows">
+                            @foreach (var entry in rows)
+                            {
+                                <li @key="entry.Id" data-booking="@entry.Id">
+                                    <a class="day-booking" href="@Destination(entry)" target="@(_tab == Contracts ? "_blank" : null)">
+                                        <span class="time-block">@TimeLabel(entry)</span>
+                                        <span class="day-identification">
+                                            <strong>@entry.Customer</strong>
+                                            <span>@Equipment(entry)</span>
+                                            <span>@Interval(entry)</span>
+                                        </span>
+                                        <span class="day-action">
+                                            @if (_tab == Contracts)
+                                            {
+                                                <strong>Umowa PDF</strong>
+                                                <span>UM/@entry.CreatedAtUtc.ToPolishTime().Year/@entry.Id.ToString()[..6].ToUpperInvariant()</span>
+                                            }
+                                            else
+                                            {
+                                                <strong>@((_tab == Payments ? entry.Due : entry.Price).Pln())</strong>
+                                                @if (entry.Status == RentalStatus.Draft)
+                                                {
+                                                    <span>Szkic</span>
+                                                }
+                                                else if (entry.Due > 0m)
+                                                {
+                                                    <span class="to-pay">@(_tab == Payments ? "Rozlicz w płatnościach" : $"Do zapłaty {entry.Due.Pln()}")</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="settled">Opłacone</span>
+                                                }
+                                            }
+                                        </span>
+                                    </a>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
             }
-        </MudStack>
+        </div>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="GoToDayView" StartIcon="@Icons.Material.Filled.OpenInFull" Variant="Variant.Text" Color="Color.Primary">
@@ -117,85 +95,74 @@
     </DialogActions>
 </MudDialog>
 
-<style>
-    .rs-day-tile {
-        border-radius: 12px;
-        padding: 0.75rem;
-        text-align: center;
-        background: var(--mud-palette-background-grey);
-        border: 1px solid var(--mud-palette-lines-default);
-    }
-    .rs-day-tile .lbl {
-        font-size: 0.7rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        color: var(--mud-palette-text-secondary);
-        letter-spacing: 0.04em;
-    }
-    .rs-day-tile .val { font-size: 1.4rem; font-weight: 700; margin-top: 0.2rem; }
-    .rs-day-tile-pickup .val { color: #B45309; }
-    .rs-day-tile-return .val { color: #DC2626; }
-    .rs-day-tile-contract .val { color: #1D4ED8; }
-    .rs-day-tile-pay .val { color: #B45309; }
-    [data-theme="dark"] .rs-day-tile-pickup .val,
-    .mud-theme-dark .rs-day-tile-pickup .val,
-    [data-theme="dark"] .rs-day-tile-pay .val,
-    .mud-theme-dark .rs-day-tile-pay .val { color: #FBBF24; }
-    [data-theme="dark"] .rs-day-tile-return .val,
-    .mud-theme-dark .rs-day-tile-return .val { color: #F87171; }
-    [data-theme="dark"] .rs-day-tile-contract .val,
-    .mud-theme-dark .rs-day-tile-contract .val { color: #60A5FA; }
-</style>
-
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public DateTime Day { get; set; }
     [Parameter] public EventCallback<DateTime> OnFullDayView { get; set; }
 
-    private bool _loading = true;
-    private List<Rental> _pickups = new();
-    private List<Rental> _returns = new();
-    private List<Rental> _contracts = new();
-    private List<Rental> _pendingPayments = new();
+    private const int Bookings = 0, Pickups = 1, Returns = 2, Contracts = 3, Payments = 4;
+    private readonly LatestRead _load = new();
+    private ScheduleDay? _day;
+    private string? _error;
+    private int _tab;
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task LoadAsync()
     {
-        var tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
-        if (tenantId == Guid.Empty)
+        _error = null;
+        if (TenantProvider.GetCurrentTenantId() is not Guid shop || shop == Guid.Empty)
         {
-            _loading = false;
-            return;
+            _error = "Wybierz wypożyczalnię, aby zobaczyć plan dnia.";
+            return Task.CompletedTask;
         }
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.RequireTenant(tenantId);
 
-        var dayStart = PolishTimeZone.ToUtc(Day.Date);
-        var dayEnd = PolishTimeZone.ToUtc(Day.Date.AddDays(1));
-
-        _pickups = await db.Rentals.Include(r => r.Customer).AsNoTracking()
-            .Where(r => r.StartDateUtc >= dayStart && r.StartDateUtc < dayEnd
-                && r.Status != RentalStatus.Cancelled)
-            .OrderBy(r => r.StartDateUtc).ToListAsync();
-        _returns = await db.Rentals.Include(r => r.Customer).AsNoTracking()
-            .Where(r => r.EndDateUtc >= dayStart && r.EndDateUtc < dayEnd
-                && r.Status != RentalStatus.Cancelled)
-            .OrderBy(r => r.EndDateUtc).ToListAsync();
-        _contracts = await db.Rentals.Include(r => r.Customer).AsNoTracking()
-            .Where(r => r.ContractUrl != null && r.ContractUrl != ""
-                && r.CreatedAtUtc >= dayStart && r.CreatedAtUtc < dayEnd)
-            .OrderBy(r => r.CreatedAtUtc).ToListAsync();
-        _pendingPayments = _pickups
-            .Where(r => !RentalGuards.IsRentalPaid(r) && r.Status != RentalStatus.Cancelled)
-            .ToList();
-
-        _loading = false;
+        return _load.RunAsync(async ct =>
+        {
+            await using var db = await DbFactory.CreateTenantDbContextAsync(shop, ct);
+            return await ScheduleDay.ReadAsync(db, shop, Day, ct);
+        }, result => _day = result, error =>
+        {
+            Logger.LogWarning(error, "Unable to load reservation details for calendar day {Day}", Day);
+            _error = "Nie udało się odczytać planu dnia.";
+        });
     }
 
-    private void GoToRental(Guid rentalId)
+    private (List<DayBooking> Rows, string Caption, string Empty) Group(ScheduleDay plan) => _tab switch
     {
-        MudDialog.Close(DialogResult.Ok(true));
-        Nav.NavigateTo($"/admin/rentals?focus={rentalId}");
+        Pickups => (plan.Pickups, "Planowane odbiory", "Brak wydań tego dnia."),
+        Returns => (plan.Returns, "Planowane zwroty", "Brak zwrotów tego dnia."),
+        Contracts => (plan.Contracts, "Umowy rezerwacji utworzonych tego dnia", "Brak umów dla rezerwacji z tego dnia."),
+        Payments => (plan.Payments, "Do zapłaty za rezerwacje z odbiorem tego dnia", "Brak oczekujących płatności na ten dzień."),
+        _ => (plan.Bookings, "Wszystkie wynajmy tego dnia", "Brak wynajmów w tym dniu.")
+    };
+
+    private string Destination(DayBooking entry) => _tab switch
+    {
+        Contracts => $"/api/contracts/{entry.Id}",
+        Payments => $"/admin/payments?focus={entry.Id}",
+        _ => $"/admin/rentals?focus={entry.Id}"
+    };
+
+    private string TimeLabel(DayBooking entry)
+    {
+        var pickup = entry.StartUtc.ToPolishTime();
+        var dropoff = entry.EndUtc.ToPolishTime();
+        return _tab switch
+        {
+            Contracts => entry.CreatedAtUtc.ToPolishTime().ToString("HH:mm"),
+            Returns => dropoff.ToString("HH:mm"),
+            Bookings when pickup.Date < Day.Date => dropoff.Date == Day.Date ? $"do {dropoff:HH:mm}" : "Cały dzień",
+            _ => pickup.ToString("HH:mm")
+        };
     }
+
+    private static string Equipment(DayBooking entry) => entry.FirstProduct is { Length: > 0 } name
+        ? entry.Quantity == 1 ? name : $"{name} · łącznie {entry.Quantity} szt."
+        : $"Sprzęt · {entry.Quantity} szt.";
+
+    private static string Interval(DayBooking entry) =>
+        $"{entry.StartUtc.ToPolishTime():dd.MM HH:mm} – {entry.EndUtc.ToPolishTime():dd.MM HH:mm}";
 
     private async Task GoToDayView()
     {
@@ -204,4 +171,5 @@
     }
 
     private void Close() => MudDialog.Cancel();
+    public void Dispose() => _load.Dispose();
 }
