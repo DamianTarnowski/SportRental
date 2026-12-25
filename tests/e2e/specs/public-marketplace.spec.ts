@@ -339,6 +339,13 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
           await expect(preview.locator('h1')).toContainText(productName);
           await expect(preview.locator('h1')).toBeInViewport({ ratio: 1 });
           await expect(preview.locator('.product-details-price')).toBeInViewport({ ratio: 1 });
+          // A pre-rendered selection would be lost when Blazor attaches.
+          await expect(preview.getByTestId('product-period-price')).toContainText('150,00 zł');
+          await expect(preview.getByTestId('product-pickup')).toBeDisabled();
+          await expect(preview.getByTestId('product-return')).toBeDisabled();
+          await expect(preview.getByTestId('product-tariff')).toBeDisabled();
+          await expect(preview.locator('.product-details-add-btn')).toBeDisabled();
+          await expect(preview.locator('.booking-panel')).toContainText('Włącz JavaScript');
           expect(await preview.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
           expect(new URL(preview.url()).searchParams.get('pickup')).toBe(pickup);
           expect(new URL(preview.url()).searchParams.get('returnAt')).toBe(dropoff);
@@ -356,6 +363,9 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       await expect(custPage.locator('h1')).toContainText(productName, { timeout: 10_000 });
       await expect(custPage.getByTestId('product-pickup')).toHaveValue(pickup);
       await expect(custPage.getByTestId('product-return')).toHaveValue(dropoff);
+      await expect(custPage.getByTestId('product-pickup')).toBeEnabled();
+      await expect(custPage.getByTestId('product-return')).toBeEnabled();
+      await expect(custPage.getByTestId('product-tariff')).toBeEnabled();
       await expect(custPage.getByTestId('product-period-price')).toContainText('150,00 zł');
       await custPage.getByTestId('catalog-back').click();
       await custPage.waitForURL(currentResults.href);
