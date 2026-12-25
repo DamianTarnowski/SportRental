@@ -64,7 +64,7 @@ Na liście **Wynajmy** wyszukaj nazwisko, numer wynajmu, umowę lub kod sprzętu
 
 ## Kalendarz
 
-Na stronie `/admin/schedule` wybierz dzień, tydzień, miesiąc albo planer. W widoku miesiąca kliknij datę, aby otworzyć plan tego dnia. Godziny dotyczą czasu w Polsce.
+Na stronie `/admin/schedule` wybierz dzień, tydzień, miesiąc albo planer. W widoku miesiąca kliknij datę, aby otworzyć plan tego dnia. Na telefonie wybierz **Plan dnia** przy dacie. Planer ma własne sterowanie zakresem. Godziny dotyczą czasu w Polsce.
 
 W zakładce **Wynajmy** zobaczysz wszystkie rezerwacje przypadające na ten dzień, również te, które zaczęły się wcześniej. **Wydania** i **Zwroty** pokazują właściwe godziny. **Umowy** zawierają dokumenty dla rezerwacji utworzonych tego dnia. W **Płatnościach** sprawdzisz kwoty pozostałe do zapłaty za wynajmy z odbiorem w tym dniu. Wybierz pozycję, aby otworzyć rozliczenie.
 
