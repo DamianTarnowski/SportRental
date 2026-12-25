@@ -173,6 +173,11 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.Property(r => r.DepositAmount).HasPrecision(18, 2);
             entity.Property(r => r.PaidAmount).HasPrecision(18, 2);
             entity.Property(r => r.PaymentIntentId).HasMaxLength(64);
+            entity.Property(r => r.PendingRefund)
+                .HasConversion(
+                    claim => System.Text.Json.JsonSerializer.Serialize(claim, System.Text.Json.JsonSerializerOptions.Default),
+                    json => System.Text.Json.JsonSerializer.Deserialize<PendingRentalRefund>(json, System.Text.Json.JsonSerializerOptions.Default))
+                .HasColumnType("jsonb");
             entity.Property(r => r.RegulationsHash).HasMaxLength(64);
             entity.Property(r => r.RegulationsVersion).HasMaxLength(64);
             entity.Property(r => r.RegulationsSource).HasMaxLength(32);
