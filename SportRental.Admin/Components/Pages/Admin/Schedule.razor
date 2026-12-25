@@ -935,8 +935,8 @@ else
         };
     }
 
-    private async Task Reload() => await Load();
-    
+    private Task Reload() => Load();
+
     private Task SetToday() => SetView(_view);
 
     private int UniqueRentalCount => grouped.Values.SelectMany(x => x).Select(x => x.RentalId).Distinct().Count();

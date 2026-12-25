@@ -118,6 +118,10 @@ Historia obejmuje wydania i zwroty z ostatnich 30 dni. Na poniższym ekranie wid
 
 ### Rezerwacje i dokumenty
 
+W piątek wypożyczalnia ma **siedem wynajmów**, w tym dwa odbiory i trzy zwroty. Dwa pozostałe obejmują cały dzień. Wybierz **Plan dnia** albo kliknij datę w widoku miesiąca, aby zobaczyć także te dłuższe rezerwacje. Z każdej pozycji można przejść do wynajmu.
+
+![Plan piątku. Siedem wynajmów, dwa wydania i trzy zwroty z godzinami i kwotami](screenshots/30-day-detail.png)
+
 | Kalendarz | Rozliczenia |
 | --- | --- |
 | ![Rezerwacje i kanał iCal](screenshots/07-heron-calendar-ical-light.png) | ![Płatności, faktury i dokumenty KSeF](screenshots/08-invoices-ksef-fa3-light.png) |
