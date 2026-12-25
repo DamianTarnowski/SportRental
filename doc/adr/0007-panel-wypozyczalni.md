@@ -38,6 +38,20 @@ Plan dnia sumuje wartość wynajmów z odbiorem danego dnia. Wpływy zależą od
 
 [Obliczanie wpływów](../../SportRental.Admin/Services/Reports/RentalCashFlow.cs) · [Rozliczanie wpłaty](../../SportRental.Admin/Services/Rentals/CounterPayment.cs) · [Testy na PostgreSQL](../../SportRental.Admin.Tests/Integration/PaymentRegisterPostgresTests.cs)
 
+## Jak rozliczamy szkodę
+
+Przy przyjęciu sprzętu zapisujemy część kaucji faktycznie przeznaczoną na szkodę w `DepositAppliedToDamage`. Sama wysokość wymaganej kaucji nie świadczy o jej pobraniu. Dla wcześniejszych zwrotów [RentalCredit](../../SportRental.Admin/Services/Guards/RentalCredit.cs) ustala pokrytą kwotę na podstawie zapisanych wpłat, statusu i kwoty oddanej klientowi.
+
+Po zakończeniu wynajmu pracownik może zaksięgować w punkcie jedną wpłatę na całą pozostałą różnicę. [DamageSettlement](../../SportRental.Admin/Services/Rentals/DamageSettlement.cs) porównuje pokazane saldo z aktualnym stanem wynajmu. Wpis i ślad w historii operacji trafiają do jednej transakcji. Cofnięcie wymaga identyfikatora tej samej wpłaty. Drugi pracownik ze starszym widokiem nie może anulować nowej wpłaty nawet przy identycznej kwocie.
+
+Wpłata za szkodę pozostaje osobna. Wskaźniki wpływów z wynajmu, cena usługi i faktura zachowują dotychczasowe wartości. **Dopłaty za szkody** i **Zwroty w toku** zawężają listę według rodzaju sprawy. Ich liczników nie dodajemy do liczby opłaconych, oczekujących ani zaległych.
+
+[Przykład z kaucją 60 zł](../../docs/sportrental-instrukcja-wypozyczalnia.md#szkoda-większa-niż-kaucja) · [Testy współbieżności](../../SportRental.Admin.Tests/Integration/PaymentRegisterPostgresTests.Damage.cs) · [Zwroty online](0008-zwroty.md)
+
+## Plan wybranego dnia
+
+[ScheduleDay](../../SportRental.Admin/Services/Rentals/ScheduleDay.cs) pobiera w jednym zapytaniu dane o wynajmach, wydaniach, zwrotach, umowach i należnościach. Zwrócenie sprzętu o północy pojawia się na liście zwrotów nowego dnia. Dla rezerwacji liczymy wolne sztuki już od tej samej chwili. [Testy kalendarza](../../SportRental.Admin.Tests/Integration/ScheduleDayPostgresTests.cs) obejmują dni trwające 23 i 25 godzin.
+
 ## Jak działają listy
 
 Każda lista ogranicza dane do odpowiedniego zakresu przed podziałem wyników na strony. Numer wynajmu, numer umowy, nazwisko i kod sprzętu można wyszukać niezależnie od wieku rezerwacji. Eksport klientów wybiera wszystkie wiersze odpowiadające filtrowi. Nowe zapytanie zastępuje wcześniejszy odczyt nawet wtedy, gdy poprzednia odpowiedź przyszła później.
