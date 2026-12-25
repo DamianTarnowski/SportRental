@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Zmiany oczekujące na wydanie
 
+- Właściciel widzi aktywny tryb zapisu asystenta i limity z dokładnością do czterech miejsc po przecinku. [Ekran ustawień](docs/sportrental-instrukcja-wypozyczalnia.md#asystent) pozwala cofnąć ostatni zapis i rozpoznaje zmiany w innym oknie.
+- Lista wynajmów pobiera kontakty i nazwy sprzętu dla widocznej strony. W formularzu można wyszukać klienta po telefonie, a produkty po nazwie, kategorii i kodzie magazynowym.
 - [Nowa faktura zachowuje nazwy sprzętu i okres wynajmu](doc/adr/0004-immutable-vat-snapshots-and-ksef-fa3-xsd.md) po późniejszej edycji. Migracja `FreezeInvoiceRental` pozostawia starsze dokumenty bez zmian. Wiersze FA(3) uwzględniają zaokrąglenia przy wysokich rabatach.
 - [Profil `katalog`](docs/QUICKSTART.md#pierwsza-wycena) pozwala po sklonowaniu repozytorium porównać oferty, zablokować ostatnią sztukę i sprawdzić koszyk bez konta właściciela ani konfiguracji płatności.
 - Szczegóły dnia pokazują również sprzęt wypożyczony wcześniej. Wydania, zwroty, umowy i należności korzystają ze wspólnego odczytu. Link do płatności prowadzi do rozliczenia konkretnego wynajmu.

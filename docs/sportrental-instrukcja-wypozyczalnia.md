@@ -94,6 +94,10 @@ W **Płatnościach** wybierz **Zwroty w toku**. Sprawdź numer, kwotę i rodzaj 
 
 ## Asystent
 
-Na stronie `/admin/ai-settings` właściciel wybiera sposób zapisywania zmian. W trybie **Suggest** asystent przedstawia propozycję do zatwierdzenia. W trybie **AutoExecute** wykonuje dozwolone zmiany automatycznie. Możesz ustawić dzienny i miesięczny limit kosztów w USD i sprawdzić wykorzystanie według modelu i zadania.
+Na stronie `/admin/ai-settings` właściciel wybiera sposób zapisywania zmian. **Najpierw pokaż propozycję** pozwala pracownikowi zatwierdzić czynność. **Wykonuj od razu** daje asystentowi możliwość wykonania dozwolonej operacji automatycznie. Karta **Aktywny tryb zapisu** pokazuje, jakie ustawienie obowiązuje w wypożyczalni, również w trakcie edycji.
+
+Limity wpisuj w USD. Możesz użyć przecinka lub kropki i podać do czterech miejsc po przecinku, np. `0,015`. Puste pole przywraca ustawienie platformy. Wartość `0` oznacza zerowy budżet. Oba limity obowiązują równocześnie.
+
+Wybierz **Zapisz ustawienia**. Do czasu opuszczenia ekranu możesz użyć **Cofnij ostatni zapis**. Cofasz w ten sposób ustawienie, bez odwracania wcześniejszych działań asystenta. Jeśli w innym oknie zapisano nowsze wartości, skorzystaj z **Wczytaj aktualne ustawienia** i porównaj je przed kolejną zmianą.
 
 ![Ustawienia asystenta i limity kosztów](screenshots/09-ai-assistant-budgets-light.png)
