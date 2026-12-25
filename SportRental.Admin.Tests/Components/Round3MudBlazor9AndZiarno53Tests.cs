@@ -14,6 +14,7 @@ using SportRental.Admin.Components.Dialogs;
 using SportRental.Admin.Services;
 using SportRental.Admin.Services.Ai;
 using SportRental.Admin.Services.Email;
+using SportRental.Admin.Services.Customers;
 using SportRental.Admin.Services.Rentals;
 using SportRental.Admin.Services.UI;
 using SportRental.Infrastructure.Data;
@@ -187,7 +188,7 @@ public sealed class Round3MudBlazor9AndZiarno53Tests : AsyncBunitContext
         {
             { x => x.Customer, customer },
             { x => x.IsNew, true },
-            { x => x.OnSaveAsync, _ => { saveInvoked = true; return Task.CompletedTask; } }
+            { x => x.OnSaveAsync, value => { saveInvoked = true; return Task.FromResult<CustomerEditResult>(new CustomerSaved(value)); } }
         };
 
         await Services.GetRequiredService<IDialogService>()
@@ -199,5 +200,47 @@ public sealed class Round3MudBlazor9AndZiarno53Tests : AsyncBunitContext
 
         saveInvoked.Should().BeFalse();
         dialogProvider.Markup.Should().Contain("1024");
+    }
+
+    [Fact]
+    public async Task CustomerEditDialog_KeepsTheFormOpenOnRefusalAndClosesOnlyAfterCorrection()
+    {
+        var host = Render<MudDialogProvider>();
+        var draft = new Customer { FullName = "Jan Testowy", Notes = "Wieczorny odbiór" };
+        var calls = 0;
+        var parameters = new DialogParameters<CustomerEditDialog>
+        {
+            { x => x.Customer, draft },
+            { x => x.IsNew, true },
+            { x => x.OnSaveAsync, customer =>
+                {
+                    calls++;
+                    return calls == 1
+                        ? Task.FromResult<CustomerEditResult>(new CustomerEditRefused("Sprawdź dane klienta."))
+                        : Task.FromResult<CustomerEditResult>(new CustomerSaved(customer));
+                }
+            }
+        };
+
+        var dialog = await Services.GetRequiredService<IDialogService>()
+            .ShowAsync<CustomerEditDialog>("Nowy klient", parameters);
+        async Task Submit()
+        {
+            var save = host.FindComponents<MudButton>().Single(b => b.Markup.Contains("Dodaj", StringComparison.Ordinal));
+            await host.InvokeAsync(() => save.Find("button").Click());
+        }
+
+        await Submit();
+        host.WaitForAssertion(() => host.Find("[data-testid='customer-save-refusal']")
+            .TextContent.Should().Contain("Sprawdź dane klienta."));
+        dialog.Result.IsCompleted.Should().BeFalse();
+        draft.FullName.Should().Be("Jan Testowy");
+        draft.Notes.Should().Be("Wieczorny odbiór");
+        draft.FullName = "Jan Poprawiony";
+        await Submit();
+        var result = await dialog.Result.WaitAsync(TimeSpan.FromSeconds(5));
+        result!.Canceled.Should().BeFalse();
+        result.Data.Should().BeSameAs(draft);
+        calls.Should().Be(2);
     }
 }
