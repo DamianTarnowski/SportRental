@@ -480,7 +480,7 @@
 }
 
 @media (max-width: 767px) {
-    .sr-main-content:has(> .booking-history, > .rental-page) {
+    .sr-main-content:has(> .booking-history, > .rental-page, > .account-profile) {
         padding: .75rem;
     }
 }

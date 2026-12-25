@@ -684,7 +684,7 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         page.FindAll("[data-testid=checkout-company-nip]").Should().BeEmpty();
 
         page.Find("[data-testid=checkout-b2b-toggle]").Change(true);
-        page.Find("[data-testid=checkout-company-name]").Change("  Inna firma  ");
+        page.WaitForElement("[data-testid=checkout-company-name]").Change("  Inna firma  ");
         page.Find("[data-testid=checkout-company-nip]").Change("PL 526 104 08 28");
         await page.Find(".checkout-submit-btn").ClickAsync();
         _api.Verify(s => s.CreateCheckoutSessionAsync(It.Is<CreateCheckoutSessionRequest>(r =>

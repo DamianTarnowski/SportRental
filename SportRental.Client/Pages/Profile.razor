@@ -1,12 +1,10 @@
 @page "/profile"
 @rendermode InteractiveAuto
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
-@using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Components.Authorization
-@using SportRental.Shared.Validation
 @inject NavigationManager Navigation
 @inject IApiService Api
-@inject SportRental.Client.Services.ICustomerSessionService Session
+@inject ICustomerSessionService Session
 @inject ISnackbar Snackbar
 @inject AuthenticationStateProvider AuthStateProvider
 @inject AuthService AuthService
@@ -14,345 +12,131 @@
 <PageTitle>Moje dane — RentSpot</PageTitle>
 <ClientMudProviders />
 
-<div class="profile-container">
-    <div class="max-w-3xl mx-auto">
-        <!-- Header -->
-        <div class="profile-header">
-            <div class="flex items-center justify-between flex-wrap gap-4">
-                <div>
-                    <h1>Moje dane</h1>
-                    <p>Aktualizuj informacje kontaktowe wykorzystywane przy rezerwacjach</p>
-                </div>
-                @if (!_loading && _customerId.HasValue)
-                {
-                    <button class="profile-logout-btn" @onclick="LogoutAsync">
-                        Wyloguj się
-                    </button>
-                }
-            </div>
+<div class="account-profile">
+    <header class="profile-heading">
+        <div>
+            <h1>Moje dane</h1>
+            <p>Dane kontaktowe i ustawienia faktur</p>
         </div>
+        <a href="my-rentals"><Icon Name="rentals" Size="18" /> Moje wynajmy</a>
+    </header>
 
-        @if (_loading)
-        {
-            <div class="flex items-center justify-center py-20">
-                <div class="text-center">
-                    <div class="w-16 h-16 border-4 rounded-full animate-spin mx-auto mb-4" style="border-color: rgba(249,97,103,.25); border-top-color: #F96167;"></div>
-                    <p class="text-gray-600">Ładowanie profilu...</p>
+    @if (_loading)
+    {
+        <div class="profile-state" role="status">
+            <MudProgressCircular Indeterminate="true" Color="Color.Primary" aria-label="Wczytywanie danych" />
+            <p>Wczytujemy profil…</p>
+        </div>
+    }
+    else if (_signIn)
+    {
+        <RentalSignIn ReturnPath="profile" />
+    }
+    else if (_model is null || _edit is null)
+    {
+        <section class="profile-state" role="alert">
+            <h2>Nie udało się wczytać profilu</h2>
+            <p>Sprawdź połączenie z internetem i spróbuj ponownie.</p>
+            <button type="button" class="profile-save-btn" @onclick="LoadProfileAsync">Spróbuj ponownie</button>
+        </section>
+    }
+    else
+    {
+        <EditForm @key="_edit" EditContext="_edit" OnValidSubmit="SaveAsync" OnInvalidSubmit="ShowProblems" novalidate>
+            <DataAnnotationsValidator />
+            <div class="profile-columns">
+                <fieldset class="profile-card" disabled="@_saving">
+                    <legend>Kontakt</legend>
+                    <div class="profile-field">
+                        <label for="fullName">Imię i nazwisko</label>
+                        <InputText @ref="_fullName" id="fullName" @bind-Value="_model.FullName" autocomplete="name"
+                                   maxlength="100" required aria-describedby="name-error" />
+                        <ValidationMessage id="name-error" For="() => _model.FullName" />
+                    </div>
+                    <div class="profile-field">
+                        <label for="email">E-mail <span>tylko do odczytu</span></label>
+                        <InputText id="email" @bind-Value="_model.Email" type="email" autocomplete="email" readonly />
+                        <ValidationMessage For="() => _model.Email" />
+                    </div>
+                    <div class="profile-field">
+                        <label for="phone">Telefon</label>
+                        <InputText @ref="_phone" id="phone" @bind-Value="_model.PhoneNumber" type="tel" autocomplete="tel"
+                                   maxlength="32" placeholder="+48 500 600 700" required aria-describedby="phone-error" />
+                        <ValidationMessage id="phone-error" For="() => _model.PhoneNumber" />
+                    </div>
+                    <div class="profile-field">
+                        <label for="address">Adres <span>opcjonalnie</span></label>
+                        <InputTextArea @ref="_address" id="address" @bind-Value="_model.Address"
+                                       autocomplete="street-address" rows="2" maxlength="200" />
+                        <ValidationMessage For="() => _model.Address" />
+                    </div>
+                </fieldset>
+
+                <div class="profile-secondary">
+                    <fieldset class="profile-card" disabled="@_saving">
+                        <legend>Faktura na firmę</legend>
+                        <p>Podpowiemy te dane przy składaniu zamówienia. Możesz zamówić sprzęt również prywatnie.</p>
+                        <div class="profile-field">
+                            <label for="companyName">Nazwa firmy <span>opcjonalnie</span></label>
+                            <InputText @ref="_company" id="companyName" @bind-Value="_model.CompanyName"
+                                       autocomplete="organization" maxlength="200" />
+                            <ValidationMessage For="() => _model.CompanyName" />
+                        </div>
+                        <div class="profile-field">
+                            <label for="companyNip">NIP firmy <span>opcjonalnie</span></label>
+                            <InputText @ref="_nip" id="companyNip" @bind-Value="_model.Nip" maxlength="20"
+                                       placeholder="526-104-08-28" aria-describedby="nip-error" />
+                            <ValidationMessage id="nip-error" For="() => _model.Nip" />
+                        </div>
+                    </fieldset>
+                    <fieldset class="profile-card" disabled="@_saving">
+                        <legend>Odbiór sprzętu</legend>
+                        <div class="profile-field">
+                            <label for="document">Numer dokumentu <span>opcjonalnie</span></label>
+                            <InputText @ref="_document" id="document" @bind-Value="_model.DocumentNumber"
+                                       maxlength="50" autocomplete="off" />
+                            <ValidationMessage For="() => _model.DocumentNumber" />
+                        </div>
+                    </fieldset>
                 </div>
             </div>
-        }
-        else if (!_customerId.HasValue)
-        {
-            <div class="profile-card text-center py-12">
-                <div class="mb-4 flex justify-center text-gray-400"><Icon Name="profile" Size="56" /></div>
-                <h2 class="text-2xl font-bold text-gray-800 mb-2">Brak zalogowanego użytkownika</h2>
-                <p class="text-gray-600 mb-6">Zaloguj się lub załóż konto, aby zarządzać swoimi danymi.</p>
-                <div class="flex justify-center gap-4 flex-wrap">
-                    <a href="login" class="profile-save-btn" style="text-decoration: none;">
-                        Zaloguj się
-                    </a>
-                    <a href="register" class="profile-logout-btn" style="text-decoration: none; color: #C83645; border-color: #C83645;">
-                        Zarejestruj się
-                    </a>
-                </div>
-            </div>
-        }
-        else if (_model is not null)
-        {
-            <div class="profile-card">
-                <EditForm Model="_model" OnValidSubmit="SaveAsync">
-                    <DataAnnotationsValidator />
-                    
-                    @if (_saveSuccess)
-                    {
-                        <div class="mb-6 p-4 bg-green-50 border border-green-200 text-green-800 rounded-xl flex items-center gap-3">
-                            Dane zostały zapisane pomyślnie!
-                        </div>
-                    }
 
-                    <div class="profile-form-group">
-                        <label for="fullName">Imię i nazwisko *</label>
-                        <InputText id="fullName" @bind-Value="_model.FullName" class="profile-input" placeholder="Jan Kowalski" />
-                        <ValidationMessage For="() => _model.FullName" class="text-red-500 text-sm mt-1" />
-                    </div>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div class="profile-form-group">
-                            <label for="email">Email *</label>
-                            <InputText id="email" @bind-Value="_model.Email" type="email" class="profile-input" readonly />
-                            <ValidationMessage For="() => _model.Email" class="text-red-500 text-sm mt-1" />
-                        </div>
-                        <div class="profile-form-group">
-                            <label for="phone">Telefon *</label>
-                            <InputText id="phone" @bind-Value="_model.PhoneNumber" type="tel" class="profile-input" placeholder="+48 123 456 789" />
-                            <ValidationMessage For="() => _model.PhoneNumber" class="text-red-500 text-sm mt-1" />
-                        </div>
-                    </div>
-
-                    <div class="profile-form-group">
-                        <label for="address">Adres (opcjonalnie)</label>
-                        <InputTextArea id="address" @bind-Value="_model.Address" rows="2" class="profile-input" placeholder="ul. Sportowa 123, 00-001 Warszawa" />
-                    </div>
-
-                    <div class="profile-form-group">
-                        <label for="document">Dokument tożsamości (opcjonalnie)</label>
-                        <InputText id="document" @bind-Value="_model.DocumentNumber" class="profile-input" placeholder="ABC123456" />
-                        <ValidationMessage For="() => _model.DocumentNumber" class="text-red-500 text-sm mt-1" />
-                        <p class="text-sm text-gray-500 mt-1">Numer dokumentu przyspieszy proces weryfikacji przy odbiorze sprzętu</p>
-                    </div>
-
-                    <div class="pt-4 mt-4 border-t border-gray-200">
-                        <h2 class="text-base font-semibold text-gray-800 mb-1">Dane do faktury VAT (opcjonalnie)</h2>
-                        <p class="text-sm text-gray-500 mb-4">Uzupełnij dane firmy, aby automatycznie podpowiadały się podczas składania rezerwacji B2B.</p>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div class="profile-form-group">
-                                <label for="companyName">Nazwa firmy</label>
-                                <InputText id="companyName" @bind-Value="_model.CompanyName" class="profile-input" placeholder="np. Sport Team Sp. z o.o." />
-                                <ValidationMessage For="() => _model.CompanyName" class="text-red-500 text-sm mt-1" />
-                            </div>
-                            <div class="profile-form-group">
-                                <label for="companyNip">NIP firmy</label>
-                                <InputText id="companyNip" @bind-Value="_model.Nip" class="profile-input" placeholder="526-104-08-28" />
-                                <ValidationMessage For="() => _model.Nip" class="text-red-500 text-sm mt-1" />
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="flex justify-end mt-6">
-                        <button type="submit" class="profile-save-btn" disabled="@_isSaving">
-                            @if (_isSaving)
-                            {
-                                <span>Zapisywanie...</span>
-                            }
-                            else
-                            {
-                                <span>Zapisz zmiany</span>
-                            }
-                        </button>
-                    </div>
-                </EditForm>
-            </div>
-
-            <!-- Quick Links -->
-            <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-                <a href="my-rentals" class="block p-6 bg-white rounded-2xl shadow-sm hover:shadow-md transition-shadow text-center">
-                    <div class="mb-3 flex justify-center text-gray-700"><Icon Name="rentals" Size="32" /></div>
-                    <h3 class="font-semibold text-gray-800">Moje wypożyczenia</h3>
-                    <p class="text-sm text-gray-500">Zobacz historię wypożyczeń</p>
-                </a>
-                <a href="products" class="block p-6 bg-white rounded-2xl shadow-sm hover:shadow-md transition-shadow text-center">
-                    <div class="mb-3 flex justify-center text-gray-700"><Icon Name="catalog" Size="32" /></div>
-                    <h3 class="font-semibold text-gray-800">Katalog produktów</h3>
-                    <p class="text-sm text-gray-500">Przeglądaj dostępny sprzęt</p>
-                </a>
-            </div>
-        }
-    </div>
-</div>
-
-<style>
-    .profile-input {
-        width: 100%;
-        padding: 0.875rem 1rem;
-        border: 2px solid #e5e7eb;
-        border-radius: 12px;
-        font-size: 1rem;
-        transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    
-    .profile-input:focus {
-        outline: none;
-        border-color: #C83645;
-        box-shadow: 0 0 0 3px rgba(200,54,69,.15);
-    }
-</style>
-
-@code {
-    [CascadingParameter]
-    private Task<AuthenticationState>? AuthStateTask { get; set; }
-
-    private Guid? _customerId;
-    private ProfileModel? _model;
-    private bool _loading = true;
-    private bool _isSaving;
-    private bool _saveSuccess;
-
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadProfileAsync();
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender && _model is null)
-        {
-            await LoadProfileAsync();
-            StateHasChanged();
-        }
-    }
-
-    private async Task LoadProfileAsync()
-    {
-        _loading = true;
-        var keepLoadingUntilHydrated = false;
-        try
-        {
-            CustomerDto? customer = null;
-            AuthenticationState authState;
-            if (AuthStateTask != null)
-            {
-                authState = await AuthStateTask;
-            }
-            else
-            {
-#pragma warning disable BL0013
-                authState = await AuthStateProvider.GetAuthenticationStateAsync();
-#pragma warning restore BL0013
-            }
-            var user = authState.User;
-            var customerIdClaim = user.FindFirst("customer-id")?.Value;
-            if (Guid.TryParse(customerIdClaim, out var customerId))
-            {
-                customer = await Api.GetCustomerAsync(customerId);
-            }
-
-            if (customer is null && user.Identity?.IsAuthenticated == true)
-            {
-                var email = user.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
-                         ?? user.FindFirst("email")?.Value;
-                if (!string.IsNullOrWhiteSpace(email))
-                    customer = await Api.FindCustomerByEmailAsync(email);
-            }
-
-            if (customer is null)
-            {
-                customer = await Session.GetCustomerAsync();
-            }
-
-            if (customer is not null)
-            {
-                await Session.SetCustomerAsync(customer);
-            }
-            
-            if (customer is null)
-            {
-                _customerId = null;
-                _model = null;
-                if (user.Identity?.IsAuthenticated == true && IsStaticPrerender())
+            <div class="profile-save">
+                @if (_stale)
                 {
-                    keepLoadingUntilHydrated = true;
+                    <div class="profile-response problem" role="alert">
+                        <strong>Dane w profilu zmieniły się w innym oknie.</strong>
+                        <p>Twoje poprawki są nadal w formularzu. Wczytanie aktualnych danych je zastąpi.</p>
+                        <button type="button" class="profile-link" @onclick="LoadProfileAsync">Wczytaj aktualny profil</button>
+                    </div>
                 }
-                return;
-            }
+                else if (_saveError is { } problem)
+                {
+                    <div class="profile-response problem" role="alert">@problem</div>
+                }
+                else if (_saveSuccess)
+                {
+                    <div class="profile-response saved" role="status">Dane zostały zapisane pomyślnie!</div>
+                }
+                else
+                {
+                    <span class="profile-response" role="status">@(_edit.IsModified() ? "Masz niezapisane zmiany" : "")</span>
+                }
+                <div class="save-buttons">
+                    @if (_edit.IsModified() && !_stale)
+                    {
+                        <button type="button" class="profile-link" disabled="@_saving" @onclick="Discard">Cofnij zmiany</button>
+                    }
+                    <button type="submit" class="profile-save-btn" disabled="@(_saving || _stale)">
+                        @(_saving ? "Zapisywanie…" : "Zapisz zmiany")
+                    </button>
+                </div>
+            </div>
+        </EditForm>
 
-            _customerId = customer.Id;
-            _model = new ProfileModel
-            {
-                FullName = customer.FullName,
-                Email = customer.Email,
-                PhoneNumber = customer.PhoneNumber,
-                Address = customer.Address,
-                DocumentNumber = customer.DocumentNumber,
-                CompanyName = customer.CompanyName,
-                Nip = customer.Nip
-            };
-        }
-        finally
-        {
-            _loading = keepLoadingUntilHydrated;
-        }
+        <nav class="profile-links" aria-label="Skróty konta">
+            <a href="products">Katalog produktów</a>
+            <button type="button" disabled="@_saving" @onclick="LogoutAsync">Wyloguj się</button>
+        </nav>
     }
-
-    private bool IsStaticPrerender()
-    {
-        try
-        {
-            return !RendererInfo.IsInteractive;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private async Task SaveAsync()
-    {
-        if (_model is null || !_customerId.HasValue)
-        {
-            return;
-        }
-
-        _isSaving = true;
-        _saveSuccess = false;
-        
-        try
-        {
-            PolishNipValidator.TryNormalize(_model.Nip, out var normalizedNip);
-            var request = new CreateCustomerRequest
-            {
-                FullName = _model.FullName.Trim(),
-                Email = _model.Email.Trim(),
-                PhoneNumber = _model.PhoneNumber.Trim(),
-                Address = string.IsNullOrWhiteSpace(_model.Address) ? null : _model.Address.Trim(),
-                DocumentNumber = string.IsNullOrWhiteSpace(_model.DocumentNumber) ? null : _model.DocumentNumber.Trim(),
-                CompanyName = string.IsNullOrWhiteSpace(_model.CompanyName) ? null : _model.CompanyName.Trim(),
-                Nip = normalizedNip
-            };
-
-            var updated = await Api.UpdateCustomerAsync(_customerId.Value, request);
-            if (updated is null)
-            {
-                Snackbar.Add("Nie udało się zaktualizować danych (konto nie istnieje).", Severity.Error);
-                return;
-            }
-
-            await Session.SetCustomerAsync(updated);
-            _saveSuccess = true;
-            Snackbar.Add("Dane zostały zaktualizowane.", Severity.Success);
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add("Nie udało się zapisać danych. Spróbuj ponownie.", Severity.Error);
-            Console.Error.WriteLine($"Profile update failed: {ex.GetType().Name}");
-        }
-        finally
-        {
-            _isSaving = false;
-        }
-    }
-
-    private async Task LogoutAsync()
-    {
-        await AuthService.LogoutAsync();
-        Snackbar.Add("Wylogowano.", Severity.Info);
-        Navigation.NavigateTo("home", true);
-    }
-
-    private class ProfileModel
-    {
-        [Required(ErrorMessage = "Imię i nazwisko jest wymagane.")]
-        [StringLength(100, ErrorMessage = "Imię i nazwisko może mieć maksymalnie {1} znaków.")]
-        public string FullName { get; set; } = string.Empty;
-
-        [Required(ErrorMessage = "Email jest wymagany.")]
-        [EmailAddress(ErrorMessage = "Podaj poprawny adres email.")]
-        public string Email { get; set; } = string.Empty;
-
-        [Required(ErrorMessage = "Telefon jest wymagany.")]
-        [Phone(ErrorMessage = "Podaj poprawny numer telefonu.")]
-        public string PhoneNumber { get; set; } = string.Empty;
-
-        [StringLength(200, ErrorMessage = "Adres może mieć maksymalnie {1} znaków.")]
-        public string? Address { get; set; }
-
-        [StringLength(50, ErrorMessage = "Numer dokumentu może mieć maksymalnie {1} znaków.")]
-        public string? DocumentNumber { get; set; }
-
-        [StringLength(200, ErrorMessage = "Nazwa firmy może mieć maksymalnie {1} znaków.")]
-        public string? CompanyName { get; set; }
-
-        [ValidPolishNip]
-        [StringLength(20, ErrorMessage = "NIP może mieć maksymalnie {1} znaków.")]
-        public string? Nip { get; set; }
-    }
-}
+</div>
