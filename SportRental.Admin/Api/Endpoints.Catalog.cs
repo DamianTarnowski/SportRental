@@ -918,12 +918,13 @@ namespace SportRental.Admin.Api
                         RentalDays = computation.RentalDays,
                         RentalCount = computation.Tenants.Count,
                         Items = computation.Tenants
-                            .SelectMany(t => t.Items)
-                            .Select(item => new SharedModels.PaymentQuoteItemBreakdown
+                            .SelectMany(group => group.Items.Select(item => new SharedModels.PaymentQuoteItemBreakdown
                             {
                                 ProductId = item.ProductId,
-                                Subtotal = item.Subtotal
-                            })
+                                Subtotal = item.Subtotal,
+                                UnitPrice = group.RentalType == SharedModels.RentalTypeDto.Hourly
+                                    ? item.PricePerHour : item.PricePerDay
+                            }))
                             .ToList(),
                         Tenants = computation.Tenants
                             .Select(group =>

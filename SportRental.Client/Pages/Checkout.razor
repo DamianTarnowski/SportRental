@@ -469,7 +469,7 @@ else
                                             }
                                             else
                                             {
-                                                <span>@item.Quantity szt. × @item.TotalDays dni</span>
+                                                <span>@item.Quantity szt. × @item.TotalDays @(item.TotalDays == 1 ? "dzień" : "dni")</span>
                                             }
                                         </div>
                                         @if (item.HoldId is not null)

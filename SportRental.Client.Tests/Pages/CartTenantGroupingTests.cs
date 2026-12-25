@@ -39,12 +39,14 @@ public sealed class CartTenantGroupingTests : AsyncBunitContext
                     "Kraków",
                     "Rower",
                     start,
-                    end,
+                    start.AddHours(4),
                     RentalTypeDto.Hourly,
                     15m,
                     4)
             ]
         };
+
+        cart.Items[2].Quantity = 3;
 
         var cartService = new Mock<ICartService>();
         cartService.Setup(service => service.GetCart()).Returns(cart);
@@ -60,9 +62,9 @@ public sealed class CartTenantGroupingTests : AsyncBunitContext
                 RentalCount = 2,
                 Items =
                 [
-                    new PaymentQuoteItemBreakdown { ProductId = productA1, Subtotal = 200m },
-                    new PaymentQuoteItemBreakdown { ProductId = productA2, Subtotal = 40m },
-                    new PaymentQuoteItemBreakdown { ProductId = productB, Subtotal = 180m }
+                    new PaymentQuoteItemBreakdown { ProductId = productA1, UnitPrice = 100m, Subtotal = 200m },
+                    new PaymentQuoteItemBreakdown { ProductId = productA2, UnitPrice = 20m, Subtotal = 40m },
+                    new PaymentQuoteItemBreakdown { ProductId = productB, UnitPrice = 15m, Subtotal = 180m }
                 ]
             });
 
@@ -81,6 +83,13 @@ public sealed class CartTenantGroupingTests : AsyncBunitContext
             groups.Single(group => group.TextContent.Contains("Bike Point", StringComparison.Ordinal))
                 .TextContent.Should().Contain("Odbiór: ul. Wiślna 7, Kraków").And.Contain("Rower");
             groups.Should().OnlyContain(group => group.QuerySelectorAll("input[type=datetime-local]").Length == 2);
+            var bike = groups.Single(group => group.TextContent.Contains("Bike Point", StringComparison.Ordinal));
+            bike.QuerySelector(".cart-item-price")!.TextContent.Should().Be("15,00 zł/godz.");
+            bike.QuerySelector(".cart-line-duration")!.TextContent.Should().Be("3 szt. · 4 godz.");
+            bike.QuerySelector(".cart-item-total")!.TextContent.Should().Be("180,00 zł");
+            bike.TextContent.Should().NotContain("70,00 zł");
+            groups.Single(group => group.TextContent.Contains("Alpine Rent", StringComparison.Ordinal))
+                .TextContent.Should().Contain("Średnio 100,00 zł/dzień").And.Contain("Średnio 20,00 zł/dzień");
             component.Find(".cart-multi-tenant-notice").TextContent
                 .Should().Contain("osobną rezerwację").And.Contain("jedną płatnością");
             component.Markup.Should().Contain("Przejdź do podsumowania");
@@ -97,10 +106,59 @@ public sealed class CartTenantGroupingTests : AsyncBunitContext
             component.Markup.Should().Contain("Alpine Rent");
             component.Markup.Should().Contain("Bike Point");
             component.Markup.Should().Contain("Typ wynajmu");
+            component.FindAll(".cart-mobile-item-price").Select(price => price.TextContent)
+                .Should().BeEquivalentTo(["Średnio 100,00 zł/dzień", "Średnio 20,00 zł/dzień", "15,00 zł/godz."]);
+            component.FindAll(".cart-mobile-duration").Select(duration => duration.TextContent)
+                .Should().BeEquivalentTo(["2 dni", "2 dni", "4 godz."]);
             component.FindAll(".cart-mobile-tenant-group")
                 .Single(group => group.TextContent.Contains("Bike Point", StringComparison.Ordinal))
                 .TextContent.Should().Contain("15,00 zł/godz.").And.NotContain("70,00 zł/dzień");
         });
+    }
+
+    [Fact]
+    public async Task Cart_RefusesAnIncompleteQuoteAndCanRetryWithoutReplacingTheReservation()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddMudServices();
+
+        var start = PolishRentalTime.TodayLocal.AddDays(2).AddHours(9);
+        var item = CreateItem(Guid.NewGuid(), Guid.NewGuid(), "Port", "Molo 1", "Sopot", "Kajak", start, start.AddHours(8));
+        var cart = new Cart { Items = [item] };
+        var service = new Mock<ICartService>();
+        service.Setup(s => s.GetCart()).Returns(cart);
+        var api = new Mock<IApiService>();
+        api.SetupSequence(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>()))
+            .ReturnsAsync(new PaymentQuoteResponse { TotalAmount = 999m, Items = [] })
+            .ThrowsAsync(new HttpRequestException())
+            .ReturnsAsync(new PaymentQuoteResponse
+            {
+                TotalAmount = 90m,
+                DepositAmount = 27m,
+                RentalCount = 1,
+                Items = [new() { ProductId = item.ProductId, UnitPrice = 90m, Subtotal = 90m }]
+            });
+        Services.AddSingleton(service.Object);
+        Services.AddSingleton(api.Object);
+        Render<MudBlazor.MudPopoverProvider>();
+
+        var page = Render<CartPage>();
+        page.WaitForAssertion(() => page.Find(".cart-quote-error").TextContent.Should().Contain("wszystkich pozycji"));
+        page.Find(".cart-summary").TextContent.Should().Contain("Wartość orientacyjna").And.NotContain("999,00");
+        page.Find(".cart-line-duration").TextContent.Should().Contain("1 dzień");
+        await page.Find(".cart-quote-error button").ClickAsync();
+        page.Find(".cart-quote-error").TextContent.Should().Contain("Nie udało się");
+        page.Instance.OnScreenResize(true);
+        page.WaitForAssertion(() => page.Find(".cart-mobile-summary").TextContent.Should().Contain("Wartość orientacyjna"));
+        await page.Find(".cart-quote-error button").ClickAsync();
+        page.FindAll(".cart-quote-error").Should().BeEmpty();
+        page.Find(".cart-mobile-summary").TextContent.Should().Contain("Wartość wynajmu").And.Contain("27,00 zł");
+        page.Find(".cart-mobile-item-price").TextContent.Should().Be("90,00 zł/dzień");
+        page.Find(".cart-mobile-total").TextContent.Should().Be("90,00 zł");
+        page.Find(".cart-mobile-duration").TextContent.Should().Be("1 dzień");
+        api.Verify(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>()), Times.Exactly(3));
+        service.Verify(s => s.RefreshHoldsIfNeededAsync(It.IsAny<TimeSpan?>()), Times.Once);
+        service.Verify(s => s.EnsureHoldsAsync(), Times.Never);
     }
 
     private static CartItem CreateItem(

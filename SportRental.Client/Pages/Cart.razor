@@ -138,14 +138,8 @@
                             }
                             <div class="cart-mobile-item-info">
                                 <h2>@item.ProductName</h2>
-                                @if (item.RentalType == RentalTypeDto.Hourly && item.HourlyPrice is > 0m)
-                                {
-                                    <span class="cart-mobile-item-price">@item.HourlyPrice.Value.Pln()/godz.</span>
-                                }
-                                else
-                                {
-                                    <span class="cart-mobile-item-price">@item.DailyPrice.Pln()/dzień</span>
-                                }
+                                <span class="cart-mobile-item-price">@UnitRate(item)</span>
+                                <span class="cart-mobile-duration">@Duration(item)</span>
                             </div>
                             <button class="cart-mobile-remove" aria-label="Usuń @item.ProductName z koszyka" @onclick="@(() => RemoveFromCart(item.ProductId))"><Icon Name="trash" Size="16" /></button>
                         </div>
@@ -178,13 +172,13 @@
             </div>
 
             <!-- Mobile Summary - Sticky Bottom -->
-            <div class="cart-mobile-summary">
+            <div class="cart-mobile-summary" aria-live="polite">
                 <div class="cart-mobile-summary-row">
                     <span>@ProductCountLabel · @RentalShopCountLabel</span>
                     <span></span>
                 </div>
                 <div class="cart-mobile-summary-row">
-                    <span>Wartość wynajmu</span>
+                    <span>@TotalLabel</span>
                     <span class="cart-mobile-summary-total">@CartTotal.Pln()</span>
                 </div>
                 @if (_quote is not null)
@@ -196,7 +190,10 @@
                 }
                 @if (_quoteError is not null)
                 {
-                    <div class="text-xs text-yellow-700 mb-2">@_quoteError</div>
+                    <div class="cart-quote-error">
+                        @_quoteError
+                        <button type="button" disabled="@_updating" @onclick="RetryQuoteAsync">Odśwież wycenę</button>
+                    </div>
                 }
                 <button class="cart-mobile-checkout" disabled="@_updating" @onclick="ProceedToCheckout">
                     Przejdź do podsumowania
@@ -329,18 +326,8 @@ else
                             <!-- Details -->
                             <div class="cart-item-details">
                                 <h3>@item.ProductName</h3>
-                                <p class="cart-item-price">@item.DailyPrice.Pln() / dzień</p>
-                                
-                                <p class="text-sm text-gray-500 mt-2">
-                                    @if (item.RentalType == RentalTypeDto.Hourly && item.HoursRented.HasValue)
-                                    {
-                                        <span>@item.HoursRented.Value godz. × @(item.HourlyPrice?.Pln() ?? 0m.Pln())/godz.</span>
-                                    }
-                                    else
-                                    {
-                                        <span>@item.TotalDays dni × @item.DailyPrice.Pln()/dzień</span>
-                                    }
-                                </p>
+                                <p class="cart-item-price">@UnitRate(item)</p>
+                                <p class="cart-line-duration">@item.Quantity szt. · @Duration(item)</p>
 
                                 @if (item.HoldId is not null && item.HoldExpiresAtUtc > DateTime.UtcNow)
                                 {
@@ -378,7 +365,7 @@ else
 
                 <!-- Summary -->
                 <div class="lg:col-span-1">
-                    <div class="cart-summary">
+                    <div class="cart-summary" aria-live="polite">
                         <h2>Podsumowanie</h2>
                         
                         <div class="cart-summary-row">
@@ -392,7 +379,7 @@ else
                         </div>
                         
                         <div class="cart-summary-row cart-summary-total">
-                            <span>Wartość wynajmu</span>
+                            <span>@TotalLabel</span>
                             <span class="text-xl font-bold" style="color:#C83645;">@CartTotal.Pln()</span>
                         </div>
 
@@ -406,7 +393,10 @@ else
 
                         @if (_quoteError is not null)
                         {
-                            <div class="text-sm text-yellow-700 mb-3">@_quoteError</div>
+                            <div class="cart-quote-error">
+                                @_quoteError
+                                <button type="button" disabled="@_updating" @onclick="RetryQuoteAsync">Odśwież wycenę</button>
+                            </div>
                         }
 
                         <button class="cart-checkout-btn" disabled="@_updating" @onclick="ProceedToCheckout">
@@ -430,7 +420,7 @@ else
 
     private SportRental.Shared.Models.Cart _cart = new();
     private PaymentQuoteResponse? _quote;
-    private Dictionary<Guid, decimal> _quotedItemTotals = new();
+    private Dictionary<Guid, PaymentQuoteItemBreakdown> _quotedItems = [];
     private string? _quoteError;
     private int _quoteVersion;
     private bool _isMobile = false;
@@ -524,6 +514,8 @@ else
     }
 
     private decimal CartTotal => _quote?.TotalAmount ?? _cart.TotalAmount;
+    private string TotalLabel => _quote is null ? "Wartość orientacyjna" : "Wartość wynajmu";
+    private Task RetryQuoteAsync() => ChangeAsync(RefreshQuoteAsync);
 
     private string ProductCountLabel => PolishCount(_cart.TotalItems, "produkt", "produkty", "produktów");
     private string RentalShopCountLabel => PolishCount(TenantGroups.Count, "wypożyczalnię", "wypożyczalnie", "wypożyczalni");
@@ -558,9 +550,24 @@ else
     }
 
     private decimal ItemTotal(CartItem item) =>
-        _quotedItemTotals.TryGetValue(item.ProductId, out var quoted)
-            ? quoted
-            : item.TotalPrice;
+        _quotedItems.GetValueOrDefault(item.ProductId)?.Subtotal ?? item.TotalPrice;
+
+    private string UnitRate(CartItem item)
+    {
+        var rate = _quotedItems.GetValueOrDefault(item.ProductId)?.UnitPrice;
+        if (item.RentalType == RentalTypeDto.Hourly)
+            return (rate ?? item.HourlyPrice) is decimal hourly ? $"{hourly.Pln()}/godz." : "Taryfa godzinowa";
+
+        var price = rate ?? item.DailyPrice;
+        return item.TotalDays > 1 && rate.HasValue
+            ? $"Średnio {price.Pln()}/dzień"
+            : $"{price.Pln()}/dzień";
+    }
+
+    private static string Duration(CartItem item) =>
+        item.RentalType == RentalTypeDto.Hourly && item.HoursRented is int hours
+            ? $"{hours} godz."
+            : item.TotalDays == 1 ? "1 dzień" : $"{item.TotalDays} dni";
 
     private bool HasInvalidTenantGroups()
     {
@@ -582,7 +589,7 @@ else
     {
         var version = ++_quoteVersion;
         _quote = null;
-        _quotedItemTotals = new();
+        _quotedItems = [];
         _quoteError = null;
 
         if (_cart.Items.Count == 0)
@@ -625,13 +632,19 @@ else
             if (version != _quoteVersion)
                 return;
 
+            var items = quote.Items.ToDictionary(item => item.ProductId);
+            if (items.Count != _cart.Items.Count || _cart.Items.Any(i => !items.ContainsKey(i.ProductId)))
+            {
+                _quoteError = "Wycena nie obejmuje wszystkich pozycji.";
+                return;
+            }
+            _quotedItems = items;
             _quote = quote;
-            _quotedItemTotals = quote.Items.ToDictionary(item => item.ProductId, item => item.Subtotal);
         }
         catch
         {
             if (version == _quoteVersion)
-                _quoteError = "Nie udało się pobrać dokładnej wyceny. Spróbuj ponownie przed płatnością.";
+                _quoteError = "Nie udało się pobrać dokładnej wyceny.";
         }
     }
 
