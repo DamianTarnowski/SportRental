@@ -1,11 +1,11 @@
-namespace SportRental.Admin.Services.UI;
+namespace SportRental.Shared.Services;
 
 /// <summary>
 /// A single Blazor component owns this instance. New filters supersede in-flight
 /// reads, including providers that finish successfully after cancellation.
 /// Never use this for writes.
 /// </summary>
-internal sealed class LatestRead : IDisposable
+public sealed class LatestRead : IDisposable
 {
     private CancellationTokenSource? _active;
     private bool _disposed;

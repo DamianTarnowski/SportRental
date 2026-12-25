@@ -1,5 +1,5 @@
 using FluentAssertions;
-using SportRental.Admin.Services.UI;
+using SportRental.Shared.Services;
 
 namespace SportRental.Admin.Tests.Services;
 

@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Infrastructure.Data;
 using SportRental.Admin.Services.Rentals;
-using SportRental.Admin.Services.UI;
+using SportRental.Shared.Services;
 using SportRental.Infrastructure.Domain;
 
 namespace SportRental.Admin.Components.Pages.Admin;
