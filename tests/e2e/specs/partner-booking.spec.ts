@@ -123,6 +123,58 @@ test.describe('Panel wypożyczalni', () => {
     expect(await readBikeRental(tenantId)).toEqual(saved);
   });
 
+  test('lista pokazuje następny krok, a dokumenty i etapy można otworzyć klawiaturą', async ({ page }) => {
+    await signInAsDemo(page);
+    await page.setViewportSize({ width: 1440, height: 970 });
+    await page.goto('/admin/rentals', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    const cards = page.locator('[data-rental-id]');
+    await expect(cards).toHaveCount(20);
+    await expect(cards.nth(2)).toBeInViewport({ ratio: 1 });
+    const pickup = cards.filter({ has: page.getByRole('link', { name: 'Wydaj sprzęt' }) }).first();
+    const id = await pickup.getAttribute('data-rental-id');
+    expect(id).toMatch(/^[a-f0-9-]{36}$/);
+    const current = page.locator(`[data-rental-id="${id}"]`);
+    await expect(current.getByRole('link', { name: 'Wydaj sprzęt' }))
+      .toHaveAttribute('href', `/admin/equipment-handling?rentalId=${id}&action=issue`);
+    await expect(current.locator('time')).toHaveCount(2);
+    await expect(current.locator('.order-state')).toHaveText('Oczekuje wydania');
+    const toggle = current.locator('button[aria-controls^=rental-info-]');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('list', { name: 'Etapy wynajmu' })).toHaveCount(0);
+    await act(page, () => toggle.press('Enter'));
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const stages = current.getByRole('list', { name: 'Etapy wynajmu' });
+    await expect(stages.getByRole('listitem')).toHaveCount(5);
+    await expect(stages.locator('[aria-current=step]')).toContainText('Wydanie');
+    await expect(current.getByRole('button', { name: 'Wystaw fakturę VAT' })).toBeVisible();
+    await expect(current.getByRole('link', { name: 'Otwórz umowę PDF' }))
+      .toHaveAttribute('href', `/api/contracts/${id}`);
+
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({ width, height: 970 });
+      await settle(page);
+      await expect(stages).toBeVisible();
+      await expect(current.getByRole('button', { name: 'Wyślij SMS' })).toBeVisible();
+      const clipped = await current.locator('.order-grid, .order-details, .document-tools, .rs-stage-bar, .register-tools')
+        .evaluateAll(nodes => nodes.filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.className));
+      expect(clipped).toEqual([]);
+      const audit = await new AxeBuilder({ page }).include(`[data-rental-id="${id}"]`)
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      expect(audit.violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
+    }
+
+    await act(page, () => toggle.press('Space'));
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(stages).toBeHidden();
+    const returns = cards.filter({ has: page.getByRole('link', { name: 'Przyjmij zwrot' }) });
+    await expect(returns).toHaveCount(4);
+    await expect(returns.first().getByTestId('return-reminder-action')).toBeVisible();
+    await act(page, () => page.getByRole('button', { name: 'Zakończone', exact: true }).click());
+    await expect(cards).toHaveCount(12);
+    await expect(page.getByRole('button', { name: 'Zakończone', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  });
+
   test('alerty na pulpicie i numer w płatnościach prowadzą do właściwych wynajmów', async ({ page }) => {
     await signInAsDemo(page);
     const tenantId = await demoId(page);

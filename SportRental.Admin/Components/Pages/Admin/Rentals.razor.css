@@ -1,0 +1,85 @@
+.rental-register {
+    container: rentals / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .75rem;
+    padding-block-end: 1.25rem;
+}
+
+.rental-filter-area {
+    container-type: inline-size;
+    padding: .65rem .85rem;
+    margin-bottom: .85rem;
+    border: 1px solid var(--line);
+    border-radius: .875rem;
+    background: var(--surface-card);
+}
+
+.rental-filters {
+    display: grid;
+    grid-template-columns: minmax(15rem, 1fr) max-content auto;
+    align-items: center;
+    gap: .65rem;
+}
+
+.rental-search ::deep .mud-input-control {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.rental-switches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+}
+
+.rental-switches button {
+    display: inline-flex;
+    align-items: center;
+    gap: .28rem;
+    padding: .42rem .65rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 2rem;
+    background: transparent;
+    font: 550 .84rem/1.35 var(--font-sans);
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.rental-switches button[aria-pressed="true"] {
+    background-color: var(--status-info-bg);
+    color: var(--status-info-fg);
+    border-color: currentColor;
+    font-weight: 650;
+}
+
+.rental-switches button.action-filter[aria-pressed="true"] {
+    background-color: var(--status-warning-bg);
+    color: var(--status-warning-fg);
+}
+
+.rental-switches button:focus-visible { outline: 2px solid var(--text-link); outline-offset: 3px; }
+.rental-switches button:hover { border-color: currentColor; }
+.rental-switches button ::deep svg { font-size: 1.03rem; }
+.all-statuses { color: var(--text-secondary); font-size: .85rem; margin: .55rem 0 0; }
+
+@container (max-width: 57rem) {
+    .rental-filters { grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
+    .rental-switches { grid-column: 1 / -1; grid-row: 2; }
+    .refresh-list { grid-column: 2; grid-row: 1; }
+}
+
+@container (max-width: 25rem) {
+    .rental-switches { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; }
+    .rental-switches button { padding: .4rem; border-radius: .55rem; font-size: .77rem; justify-content: center; }
+    .rental-switches button ::deep svg { display: none; }
+    .rental-search ::deep input { font-size: .86rem; }
+}
+
+@media (prefers-contrast: more) {
+    .rental-switches button[aria-pressed="true"] {
+        color: var(--surface-card);
+        background-color: var(--text-display);
+    }
+}
