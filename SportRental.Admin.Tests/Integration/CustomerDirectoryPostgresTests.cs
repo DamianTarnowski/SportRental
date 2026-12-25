@@ -1,5 +1,8 @@
 using System.Text;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Customers;
+using SportRental.Infrastructure.Data;
 using SportRental.Admin.Services.Search;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Domain;
@@ -97,5 +100,50 @@ public sealed class CustomerDirectoryPostgresTests(PostgresFixture pg)
         var second = await directory.ReadAsync(db, other, 1);
         second.Rows.Should().ContainSingle().Which.Id.Should().Be(shared.Id);
         second.Rows[0].TenantId.Should().NotBe(other);
+        var edited = CustomerEditor.Copy(shared);
+        edited.FullName = "Inna nazwa";
+        var save = await CustomerEditor.SaveAsync(new Factory(pg), tenant, edited, shared);
+        (save is CustomerEditRefused).Should().BeTrue();
+        (await db.Customers.AsNoTracking().SingleAsync()).FullName.Should().Be(shared.FullName);
+    }
+
+    [Fact]
+    public async Task Save_PreservesChangesFromAnotherCounterAndNeverWritesAnInvalidPhoneOrNip()
+    {
+        await pg.ResetDataAsync();
+        var tenant = Guid.NewGuid();
+        var factory = new Factory(pg);
+        await using var db = pg.CreateDbContext();
+        db.RequireTenant(tenant);
+        db.Tenants.Add(new Tenant { Id = tenant, Name = "Sklep" });
+        await db.SaveChangesAsync();
+
+        var draft = new Customer { FullName = "  Beata Testowa ", PhoneNumber = "123", Nip = null };
+        (await CustomerEditor.SaveAsync(factory, tenant, draft, null) is CustomerEditRefused).Should().BeTrue();
+        draft.PhoneNumber = "501 234 567";
+        draft.Nip = "123";
+        (await CustomerEditor.SaveAsync(factory, tenant, draft, null) is CustomerEditRefused).Should().BeTrue();
+        (await db.Customers.CountAsync()).Should().Be(0);
+        draft.Nip = "PL 526-104-08-28";
+        (await CustomerEditor.SaveAsync(factory, tenant, draft, null) is CustomerSaved).Should().BeTrue();
+
+        var original = await db.Customers.AsNoTracking().SingleAsync();
+        original.PhoneNumber.Should().Be("+48501234567");
+        original.FullName.Should().Be("Beata Testowa");
+        original.Nip.Should().Be("5261040828");
+        var first = CustomerEditor.Copy(original);
+        var second = CustomerEditor.Copy(original);
+        first.Notes = "Odbiór w piątek";
+        second.Notes = "Odbiór w sobotę";
+        (await CustomerEditor.SaveAsync(factory, tenant, first, original) is CustomerSaved).Should().BeTrue();
+        (await CustomerEditor.SaveAsync(factory, tenant, second, original) is CustomerEditRefused).Should().BeTrue();
+        (await db.Customers.AsNoTracking().SingleAsync()).Notes.Should().Be(first.Notes);
+    }
+
+    private sealed class Factory(PostgresFixture fixture) : IDbContextFactory<ApplicationDbContext>
+    {
+        public ApplicationDbContext CreateDbContext() => fixture.CreateDbContext();
+        public Task<ApplicationDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(CreateDbContext());
     }
 }

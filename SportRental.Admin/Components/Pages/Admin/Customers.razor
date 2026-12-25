@@ -3,6 +3,7 @@
 @attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
 @implements IDisposable
 @using SportRental.Admin.Services.Search
+@using SportRental.Admin.Services.Customers
 @using SportRental.Admin.Services.UI
 @inject ILogger<Customers> Logger
 @using SportRental.Admin.Components.Dialogs
@@ -455,15 +456,28 @@ else
 
     private async Task OpenCustomerDialog(Customer? existing = null)
     {
-        var isNew = existing is null || existing.Id == Guid.Empty;
+        var tenantId = CurrentTenantId();
+        var isNew = existing is null;
         var parameters = new DialogParameters<CustomerEditDialog>
         {
-            { x => x.Customer, isNew ? CreateEmptyCustomer() : CloneCustomer(existing!) },
+            { x => x.Customer, existing is null ? new Customer { TenantId = tenantId } : CustomerEditor.Copy(existing) },
             { x => x.IsNew, isNew },
             { x => x.OnSaveAsync, async updatedCustomer =>
                 {
-                    await SaveCustomerAsync(updatedCustomer, isNew);
-                    await InvokeAsync(StateHasChanged);
+                    var result = await CustomerEditor.SaveAsync(DbFactory, tenantId, updatedCustomer, existing);
+                    if (result is CustomerSaved)
+                    {
+                        Snackbar.Add(isNew ? "Klient został dodany" : "Klient został zaktualizowany", Severity.Success);
+                        if (isNew && SelectedCustomer is not null)
+                            Navigation.NavigateTo("/admin/customers", replace: true);
+                        else
+                        {
+                            if (isNew) search = null;
+                            await ReadAsync(isNew ? 1 : _page.Number);
+                            await InvokeAsync(StateHasChanged);
+                        }
+                    }
+                    return result;
                 }
             }
         };
@@ -481,120 +495,6 @@ else
             isNew ? "Nowy klient" : "Edytuj klienta",
             parameters,
             options);
-    }
-
-    private Customer CreateEmptyCustomer() => new()
-    {
-        Id = Guid.Empty,
-        TenantId = CurrentTenantId()
-    };
-
-    private static Customer CloneCustomer(Customer source) => new()
-    {
-        Id = source.Id,
-        TenantId = source.TenantId,
-        FullName = source.FullName,
-        Email = source.Email,
-        PhoneNumber = source.PhoneNumber,
-        DocumentNumber = source.DocumentNumber,
-        Address = source.Address,
-        CompanyName = source.CompanyName,
-        Nip = source.Nip,
-        Notes = source.Notes,
-        Tags = source.Tags,
-        CreatedAtUtc = source.CreatedAtUtc
-    };
-
-    private async Task SaveCustomerAsync(Customer model, bool isNew)
-    {
-        var tenantId = CurrentTenantId();
-        if (tenantId == Guid.Empty)
-        {
-            Snackbar.Add("Brak aktywnej wypożyczalni. Wybierz kontekst wypożyczalni.", Severity.Warning);
-            return;
-        }
-
-        model.PhoneNumber = NormalizePhone(model.PhoneNumber);
-        model.FullName = model.FullName?.Trim() ?? string.Empty;
-        model.Email = model.Email?.Trim();
-        model.Address = model.Address?.Trim();
-        model.DocumentNumber = model.DocumentNumber?.Trim();
-        model.CompanyName = string.IsNullOrWhiteSpace(model.CompanyName) ? null : model.CompanyName.Trim();
-        SportRental.Shared.Validation.PolishNipValidator.TryNormalize(model.Nip, out var normalizedNip);
-        model.Nip = normalizedNip;
-        model.Notes = string.IsNullOrWhiteSpace(model.Notes) ? null : model.Notes.Trim();
-        model.Tags = string.IsNullOrWhiteSpace(model.Tags) ? null : model.Tags.Trim();
-
-        if (string.IsNullOrWhiteSpace(model.FullName) || model.FullName.Length > 256)
-        {
-            Snackbar.Add("Imię i nazwisko jest wymagane (maksymalnie 256 znaków).", Severity.Warning);
-            return;
-        }
-        if (model.Email is { Length: > 256 }
-            || model.Address is { Length: > 512 }
-            || model.DocumentNumber is { Length: > 128 }
-            || model.CompanyName is { Length: > 256 }
-            || model.Tags is { Length: > 500 }
-            || model.Notes is { Length: > 1024 })
-        {
-            Snackbar.Add("Przekroczono dopuszczalną długość pól klienta (np. notatki maks. 1024 znaki, tagi maks. 500 znaków).", Severity.Warning);
-            return;
-        }
-
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.RequireTenant(tenantId);
-        var addingNew = isNew || model.Id == Guid.Empty;
-        if (addingNew)
-        {
-            model.Id = Guid.NewGuid();
-            model.CreatedAtUtc = DateTime.UtcNow;
-            model.TenantId = tenantId;
-            await Db.Customers.AddAsync(model);
-        }
-        else
-        {
-            var existing = await Db.Customers.FirstOrDefaultAsync(x => x.Id == model.Id);
-            if (existing is null)
-            {
-                Snackbar.Add("Nie znaleziono klienta do edycji", Severity.Warning);
-                return;
-            }
-
-            if (existing.TenantId != tenantId)
-            {
-                Snackbar.Add("Nie można edytować wspólnego konta klienta marketplace.", Severity.Error);
-                return;
-            }
-            var isSharedIdentity = await Db.MarketplaceOrders.IgnoreQueryFilters()
-                .AnyAsync(order => order.CustomerId == existing.Id) ||
-                await Db.Rentals.IgnoreQueryFilters()
-                    .AnyAsync(rental => rental.CustomerId == existing.Id && rental.TenantId != tenantId);
-            if (isSharedIdentity)
-            {
-                Snackbar.Add("Nie można edytować wspólnej tożsamości klienta używanej w marketplace lub innej wypożyczalni.", Severity.Error);
-                return;
-            }
-
-            existing.FullName = model.FullName;
-            existing.Email = model.Email;
-            existing.PhoneNumber = model.PhoneNumber;
-            existing.DocumentNumber = model.DocumentNumber;
-            existing.Address = model.Address;
-            existing.CompanyName = model.CompanyName;
-            existing.Nip = model.Nip;
-            existing.Notes = model.Notes;
-            existing.Tags = model.Tags;
-            Db.Customers.Update(existing);
-        }
-        await Db.SaveChangesAsync();
-        Snackbar.Add(addingNew ? "Klient został dodany" : "Klient został zaktualizowany", Severity.Success);
-        if (addingNew && SelectedCustomer is not null)
-            Navigation.NavigateTo("/admin/customers", replace: true);
-        else
-        {
-            if (addingNew) search = null;
-            await ReadAsync(addingNew ? 1 : _page.Number);
-        }
     }
 
     private async Task ViewRentals(Customer customer)
@@ -747,20 +647,6 @@ else
             confirmText: "Usuń",
             cancelText: "Anuluj",
             confirmColor: Color.Error);
-    }
-
-    private string? NormalizePhone(string? phoneNumber)
-    {
-        if (string.IsNullOrWhiteSpace(phoneNumber))
-            return phoneNumber;
-
-        var trimmed = new string(phoneNumber.Where(ch => char.IsDigit(ch) || ch == '+').ToArray());
-        if (!trimmed.StartsWith("+"))
-        {
-            trimmed = "+48" + trimmed.TrimStart('0');
-            Snackbar.Add("Numer telefonu został uzupełniony prefiksem +48.", Severity.Info);
-        }
-        return trimmed;
     }
 
     private bool CanManageCustomer(Customer customer) =>

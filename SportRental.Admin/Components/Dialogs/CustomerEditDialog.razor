@@ -3,6 +3,8 @@
 @using SportRental.Shared.Services
 @using SportRental.Shared.Validation
 @using MudBlazor
+@using SportRental.Admin.Services.Customers
+@inject ILogger<CustomerEditDialog> Logger
 
 <MudDialog>
     <TitleContent>
@@ -20,7 +22,7 @@
     </TitleContent>
     <DialogContent>
         <MudForm @ref="form">
-            <MudStack Spacing="2">
+            <MudStack Spacing="2" inert="@_isSubmitting">
                 <MudTextField @bind-Value="Customer.FullName"
                               Label="Imię i nazwisko"
                               Required="true"
@@ -126,11 +128,15 @@
                 </div>
             </MudStack>
         </MudForm>
+        @if (_saveProblem is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mt-3" Dense="true" data-testid="customer-save-refusal">@_saveProblem</MudAlert>
+        }
     </DialogContent>
     <DialogActions>
         <MudButton Variant="Variant.Text"
                    Color="Color.Secondary"
-                   OnClick="Cancel"
+                   Disabled="@_isSubmitting" OnClick="Cancel"
                    Size="Size.Small">
             Anuluj
         </MudButton>
@@ -155,7 +161,9 @@
     public bool IsNew { get; set; }
 
     [Parameter]
-    public Func<Customer, Task>? OnSaveAsync { get; set; }
+    public Func<Customer, Task<CustomerEditResult>>? OnSaveAsync { get; set; }
+
+    private string? _saveProblem;
 
     private MudForm? form;
     private bool _isSubmitting;
@@ -170,41 +178,43 @@
     private async Task Submit()
     {
         if (_isSubmitting) return;
-
-        if (!string.IsNullOrWhiteSpace(_pendingTagInput))
-        {
-            foreach (var extra in ParseTags(_pendingTagInput))
-            {
-                if (!_tagValues.Any(t => string.Equals(t, extra, StringComparison.OrdinalIgnoreCase)))
-                {
-                    _tagValues.Add(extra);
-                }
-            }
-            _pendingTagInput = string.Empty;
-        }
-        Customer.Tags = _tagValues.Count > 0 ? string.Join(", ", _tagValues) : null;
-
-        if (form is not null)
-        {
-            await form.ValidateAsync();
-            if (!form.IsValid)
-                return;
-        }
-
         _isSubmitting = true;
+        _saveProblem = null;
         try
         {
-            if (PolishNipValidator.TryNormalize(Customer.Nip, out var normalizedNip))
+            if (!string.IsNullOrWhiteSpace(_pendingTagInput))
             {
-                Customer.Nip = normalizedNip;
+                foreach (var extra in ParseTags(_pendingTagInput))
+                {
+                    if (!_tagValues.Contains(extra, StringComparer.OrdinalIgnoreCase))
+                        _tagValues.Add(extra);
+                }
+                _pendingTagInput = string.Empty;
             }
-            Customer.CompanyName = string.IsNullOrWhiteSpace(Customer.CompanyName) ? null : Customer.CompanyName.Trim();
+            Customer.Tags = _tagValues.Count > 0 ? string.Join(", ", _tagValues) : null;
 
-            if (OnSaveAsync is not null)
+            if (form is not null)
             {
-                await OnSaveAsync(Customer);
+                await form.ValidateAsync();
+                if (!form.IsValid) return;
             }
-            MudDialog.Close(DialogResult.Ok(Customer));
+
+            if (OnSaveAsync is null)
+            {
+                _saveProblem = "Zapis klienta jest niedostępny.";
+                return;
+            }
+
+            var outcome = await OnSaveAsync(Customer);
+            if (outcome is CustomerSaved saved)
+                MudDialog.Close(DialogResult.Ok(saved.Customer));
+            else if (outcome is CustomerEditRefused refusal)
+                _saveProblem = refusal.Reason;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Unable to complete customer edit");
+            _saveProblem = "Nie udało się potwierdzić zapisu. Sprawdź listę klientów przed ponowną próbą.";
         }
         finally
         {
