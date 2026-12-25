@@ -41,13 +41,15 @@ internal readonly record struct RentalCredit
                         || (rental.PaymentStatus ?? "").Trim().ToLower() == "depositretained")
                     ? Math.Max(0m, rental.DepositAmount - Math.Max(0m, rental.ReturnDepositRefund ?? 0m))
                     : 0m))
-            - (rental.DamagePayment == null ? 0m : rental.DamagePayment.Amount))
+            - (rental.DamagePaidAmount ?? 0m))
     };
 
     private static readonly Func<Rental, RentalCredit> Calculate = Projection.Compile();
 
     internal static decimal Credited(Rental rental) => Calculate(rental).Amount;
     internal static decimal DamageDue(Rental rental) => Calculate(rental).UncoveredDamage;
+    internal static decimal DamageCoveredByDeposit(Rental rental) =>
+        Math.Max(0m, (rental.DamageCharge ?? 0m) - DamageDue(rental) - (rental.DamagePaidAmount ?? 0m));
     internal static decimal Outstanding(Rental rental)
     {
         var credit = Calculate(rental);

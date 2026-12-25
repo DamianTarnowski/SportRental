@@ -173,12 +173,17 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.Property(r => r.DepositAmount).HasPrecision(18, 2);
             entity.Property(r => r.PaidAmount).HasPrecision(18, 2);
             entity.Property(r => r.DepositAppliedToDamage).HasPrecision(18, 2);
-            entity.ComplexProperty(r => r.DamagePayment, receipt =>
-            {
-                receipt.IsRequired(false);
-                receipt.Property(p => p!.Amount).HasPrecision(18, 2);
-                receipt.Property(p => p!.Method).HasMaxLength(20).IsRequired();
-            });
+            entity.Property(r => r.DamagePaidAmount).HasColumnName("DamagePayment_Amount").HasPrecision(18, 2);
+            entity.Property(r => r.DamagePaidAtUtc).HasColumnName("DamagePayment_PaidAtUtc");
+            entity.Property(r => r.DamageReceiptId).HasColumnName("DamagePayment_Id");
+            entity.Property(r => r.DamagePaymentMethod).HasColumnName("DamagePayment_Method").HasMaxLength(20);
+            entity.ToTable(t => t.HasCheckConstraint("CK_Rentals_DamageReceipt", """
+                ("DamagePayment_Id" IS NULL AND "DamagePayment_Amount" IS NULL AND
+                 "DamagePayment_Method" IS NULL AND "DamagePayment_PaidAtUtc" IS NULL)
+                OR
+                ("DamagePayment_Id" IS NOT NULL AND "DamagePayment_Amount" IS NOT NULL AND "DamagePayment_Amount" > 0 AND
+                 "DamagePayment_Method" IS NOT NULL AND "DamagePayment_PaidAtUtc" IS NOT NULL)
+                """));
             entity.Property(r => r.PaymentIntentId).HasMaxLength(64);
             entity.Property(r => r.PendingRefund)
                 .HasConversion(
