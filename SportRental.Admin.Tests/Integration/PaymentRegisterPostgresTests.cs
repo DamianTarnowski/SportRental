@@ -20,7 +20,7 @@ namespace SportRental.Admin.Tests.Integration;
 
 [Collection("postgres")]
 [Trait("Category", "KombajnIntegration")]
-public sealed class PaymentRegisterPostgresTests(PostgresFixture pg)
+public sealed partial class PaymentRegisterPostgresTests(PostgresFixture pg)
 {
     private static readonly DateTime Now = new(2027, 1, 1, 11, 0, 0, DateTimeKind.Utc);
     private readonly Guid _shop = Guid.NewGuid();
