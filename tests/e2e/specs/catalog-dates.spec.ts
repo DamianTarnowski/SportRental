@@ -74,10 +74,11 @@ test.describe('Katalog i terminy', () => {
     await expect(page.getByTestId('catalog-current-period')).toBeVisible();
     await page.locator('.products-mobile-filter-btn').click();
     const filters = page.locator('#mobile-product-filters');
-    await filters.locator('.catalog-sort').first().click();
-    await page.getByText('Najtaniej za termin', { exact: true }).filter({ visible: true }).last().click();
+    const order = filters.getByRole('combobox', { name: 'Sortuj', exact: true });
+    await order.selectOption({ label: 'Najtaniej za termin' });
     await expect(page).toHaveURL(/sort=period-asc/);
-    await expect(filters.locator('.catalog-sort').first()).toContainText('Najtaniej za termin');
+    await expect(order).toHaveValue('period-asc');
+    await expect(order.locator('option:checked')).toHaveText('Najtaniej za termin');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const clipped = await filters.locator('.mobile-filter-row').evaluateAll(rows =>
       rows.some(row => row.scrollWidth > row.clientWidth + 1));
@@ -95,6 +96,9 @@ test.describe('Katalog i terminy', () => {
     await expect(page).toHaveURL(/sort=price-asc/);
     expect(new URL(page.url()).searchParams.get('search')).toBe('Narty 165');
     expect(new URL(page.url()).searchParams.has('pickup')).toBe(false);
+    await page.locator('.products-mobile-filter-btn').click();
+    await expect(order.locator('option:checked')).toHaveText('Najtaniej za dzień');
+    await expect(order.locator('option[value="period-asc"]')).toHaveCount(0);
   });
 
   test('błędny termin na telefonie o szerokości 320 px można poprawić bez utraty filtrów', async ({ page }) => {
