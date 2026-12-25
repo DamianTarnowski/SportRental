@@ -19,12 +19,15 @@ internal static class CurrentInventory
         public int Free { get; init; }
     }
 
-    internal static IQueryable<Row> Query(ApplicationDbContext db, Guid tenantId, DateTime nowUtc)
+    internal static IQueryable<Row> Query(
+        ApplicationDbContext db, Guid tenantId, DateTime nowUtc, Guid? excludeRentalId = null)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(tenantId, Guid.Empty);
         var bookings = db.Rentals.AsNoTracking().WhereInventoryBlocking()
             .Where(r => r.TenantId == tenantId &&
                 (r.IssuedAtUtc != null || (r.StartDateUtc <= nowUtc && r.EndDateUtc > nowUtc)));
+        if (excludeRentalId is { } id)
+            bookings = bookings.Where(r => r.Id != id);
 
         var rented = db.RentalItems.AsNoTracking().Where(i => i.Quantity > 0)
             .Join(bookings, i => i.RentalId, r => r.Id, (item, rental) => new

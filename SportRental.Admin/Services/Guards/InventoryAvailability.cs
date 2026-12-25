@@ -43,8 +43,13 @@ internal sealed class InventoryAvailability
         Guid? excludeRentalId = null, Guid[]? excludeHoldIds = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(endUtc, startUtc);
+        // Actual possession may start early and outlast the promised return. An
+        // overdue, unreturned item is still unavailable now. Keep later bookings
+        // possible, then verify physical possession again when equipment is issued.
+        var throughNow = nowUtc.AddTicks(TimeSpan.TicksPerMicrosecond);
         var blockingRentals = db.Rentals.IgnoreQueryFilters().WhereInventoryBlocking()
-            .Where(r => r.StartDateUtc < endUtc && r.EndDateUtc > startUtc);
+            .Where(r => (r.StartDateUtc < endUtc || r.IssuedAtUtc < endUtc)
+                && (r.EndDateUtc > startUtc || (r.IssuedAtUtc != null && startUtc <= nowUtc)));
         if (excludeRentalId.HasValue)
             blockingRentals = blockingRentals.Where(rental => rental.Id != excludeRentalId.Value);
 
@@ -52,7 +57,12 @@ internal sealed class InventoryAvailability
             .Join(blockingRentals, item => item.RentalId, rental => rental.Id,
                 (item, rental) => new
                 {
-                    item.ProductId, rental.TenantId, rental.StartDateUtc, rental.EndDateUtc, item.Quantity
+                    item.ProductId,
+                    rental.TenantId,
+                    StartDateUtc = rental.IssuedAtUtc.HasValue && rental.IssuedAtUtc.Value < rental.StartDateUtc
+                        ? rental.IssuedAtUtc.Value : rental.StartDateUtc,
+                    EndDateUtc = rental.IssuedAtUtc != null && rental.EndDateUtc <= nowUtc ? throughNow : rental.EndDateUtc,
+                    item.Quantity
                 });
         var holds = db.ReservationHolds.IgnoreQueryFilters()
             .Where(h => h.ExpiresAtUtc > nowUtc && h.StartDateUtc < endUtc && h.EndDateUtc > startUtc);
