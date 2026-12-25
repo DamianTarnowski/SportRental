@@ -447,6 +447,23 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         page.Find("[data-testid=checkout-applied-voucher]").TextContent.Should().Contain("GORY");
     }
 
+    [Fact]
+    public async Task Checkout_RefusesAnIncompletePhoneAndClearsTheErrorAfterCorrection()
+    {
+        var item = SetUpCart();
+        _api.Setup(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>())).ReturnsAsync(Quote(item, 100m));
+        var page = RenderReadyToPay();
+        page.Find("input[inputmode=tel]").Input("12");
+        await page.Find(".checkout-submit-btn").ClickAsync();
+
+        page.Find(".checkout-form-card").TextContent.Should().Contain("Sprawdź numer telefonu i kierunkowy kraju.");
+        _api.Verify(s => s.CreateGuestSessionAsync(It.IsAny<GuestSessionPayload>()), Times.Never);
+        _api.Verify(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()), Times.Never);
+        page.Find("input[inputmode=tel]").Input("600 700 800");
+        page.WaitForAssertion(() =>
+            page.Find(".checkout-form-card").TextContent.Should().NotContain("Sprawdź numer telefonu i kierunkowy kraju."));
+    }
+
     private CartItem SetUpCart()
     {
         var start = PolishRentalTime.TodayLocal.AddDays(4).AddHours(9);

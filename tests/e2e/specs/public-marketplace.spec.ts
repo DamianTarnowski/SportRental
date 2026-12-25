@@ -430,6 +430,28 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
           await expect(phone.locator('.checkout-mobile-submit')).toBeDisabled();
           expect(await phone.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
         }
+        // An invalid form must bring the next correction into view without creating a checkout.
+        await phone.setViewportSize({ width: 390, height: 844 });
+        await phone.locator('.checkout-tenant-legal-ack input').check();
+        await phone.locator('.checkout-legal-ack input').check();
+        const proceed = phone.locator('.checkout-mobile-submit');
+        await expect(proceed).toBeEnabled();
+        await proceed.click();
+        const firstName = phone.locator('#checkout-mobile-fullname');
+        await expect(firstName).toBeFocused();
+        await expect(firstName).toBeInViewport({ ratio: 1 });
+        await firstName.fill('Jan Testowy');
+        await phone.locator('#checkout-mobile-email').fill('klient@example.test');
+        const telephone = phone.locator('.phone-fields input[inputmode=tel]');
+        await telephone.fill('12');
+        await proceed.click();
+        await expect(telephone).toBeFocused();
+        await expect(telephone).toBeInViewport({ ratio: 1 });
+        const error = phone.getByText('Sprawdź numer telefonu i kierunkowy kraju.', { exact: true });
+        await expect(error).toBeVisible();
+        await telephone.fill('600 700 800');
+        await expect(error).toBeHidden();
+        await expect(phone).toHaveURL(/\/checkout$/);
         expect(await holdState()).toBe(before);
       } finally {
         await mobile.close();

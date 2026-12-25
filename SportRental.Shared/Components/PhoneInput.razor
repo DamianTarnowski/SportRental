@@ -1,153 +1,129 @@
+@using System.Linq.Expressions
+@using Microsoft.AspNetCore.Components.Forms
 @using SportRental.Shared.Services
 @using MudBlazor
 
-<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" Class="@Class" Style="width: 100%;">
-    <div style="width: 136px; flex: 0 0 136px;">
-        <MudSelect T="CountryCode" 
-                   Value="_selectedCountry" 
-                   ValueChanged="OnCountryChanged"
-                   Label="Kraj"
-                   Variant="@Variant"
-                   FullWidth="true"
-                   Dense="true"
-                   AnchorOrigin="Origin.BottomCenter">
-            @foreach (var country in PhoneValidationService.Countries)
-            {
-                <MudSelectItem Value="@country">
-                    @country.ShortDisplay
-                </MudSelectItem>
-            }
-        </MudSelect>
+<div class="phone-input @Class">
+    <div class="phone-fields">
+        <div>
+            <MudSelect T="CountryCode" Value="_selectedCountry" ValueChanged="OnCountryChanged"
+                       Label="Kraj" Variant="@Variant" FullWidth="true" Dense="true"
+                       AnchorOrigin="Origin.BottomCenter">
+                @foreach (var country in PhoneValidationService.Countries)
+                {
+                    <MudSelectItem Value="@country">@country.ShortDisplay</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+        <div>
+            <MudTextField T="string" @ref="_field" Value="@_phoneNumber" ValueChanged="OnPhoneNumberChanged"
+                          Label="@Label" Placeholder="@GetPlaceholder()" Variant="@Variant"
+                          InputMode="InputMode.tel" autocomplete="tel"
+                          aria-required="@(Required ? "true" : "false")"
+                          FullWidth="true" Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Phone"
+                          Error="@(_errorMessage is not null || HasFormError)"
+                          ErrorText="@(HasFormError ? null : _errorMessage)" Immediate="true" />
+        </div>
     </div>
-    
-    <div style="flex: 1 1 auto; min-width: 0;">
-        <MudTextField T="string"
-                      Value="@_phoneNumber"
-                      ValueChanged="OnPhoneNumberChanged"
-                      Label="@Label"
-                      Placeholder="@GetPlaceholder()"
-                      Variant="@Variant"
-                      FullWidth="true"
-                      Adornment="Adornment.Start"
-                      AdornmentIcon="@Icons.Material.Filled.Phone"
-                      Error="@_hasError"
-                      ErrorText="@_errorMessage"
-                      Immediate="true" />
-    </div>
-</MudStack>
+</div>
 
 @code {
-    [Parameter]
-    public string? Value { get; set; }
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+    [Parameter] public string Label { get; set; } = "Numer telefonu";
+    [Parameter] public Variant Variant { get; set; } = Variant.Outlined;
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public string DefaultCountry { get; set; } = "PL";
+    [CascadingParameter] private EditContext? EditContext { get; set; }
 
-    [Parameter]
-    public EventCallback<string?> ValueChanged { get; set; }
-
-    [Parameter]
-    public string Label { get; set; } = "Numer telefonu";
-
-    [Parameter]
-    public Variant Variant { get; set; } = Variant.Outlined;
-
-    [Parameter]
-    public string? Class { get; set; }
-
-    [Parameter]
-    public bool Required { get; set; }
-
-    [Parameter]
-    public string DefaultCountry { get; set; } = "PL";
-
+    private MudTextField<string>? _field;
     private CountryCode _selectedCountry = PhoneValidationService.Countries[0];
     private string _phoneNumber = string.Empty;
-    private bool _hasError;
     private string? _errorMessage;
-    private bool _isInitialized;
+    private string? _lastValue;
+    private bool _initialized;
+    private bool HasFormError => EditContext is not null && ValueExpression is not null
+        && EditContext.GetValidationMessages(FieldIdentifier.Create(ValueExpression)).Any();
+
+    public ValueTask FocusAsync() => _field?.FocusAsync() ?? ValueTask.CompletedTask;
 
     protected override void OnParametersSet()
     {
-        if (!_isInitialized && !string.IsNullOrEmpty(Value))
-        {
-            // Spróbuj wykryć kraj z istniejącego numeru
-            var detectedCountry = PhoneValidationService.DetectCountry(Value);
-            if (detectedCountry != null)
-            {
-                _selectedCountry = PhoneValidationService.GetCountry(detectedCountry) 
-                    ?? PhoneValidationService.Countries[0];
-            }
-            else
-            {
-                _selectedCountry = PhoneValidationService.GetCountry(DefaultCountry) 
-                    ?? PhoneValidationService.Countries[0];
-            }
+        // An asynchronous lookup can fill or clear the number after the first render.
+        // Leave the user's current formatting alone when the parent echoes our change.
+        if (_initialized && string.Equals(Value, _lastValue, StringComparison.Ordinal))
+            return;
 
-            // Usuń prefix kraju z numeru do wyświetlenia
-            _phoneNumber = Value?.Replace(_selectedCountry.DialCode, "").Trim() ?? string.Empty;
-            _isInitialized = true;
-        }
-        else if (!_isInitialized)
-        {
-            _selectedCountry = PhoneValidationService.GetCountry(DefaultCountry) 
-                ?? PhoneValidationService.Countries[0];
-            _isInitialized = true;
-        }
+        _initialized = true;
+        _lastValue = Value;
+        _errorMessage = null;
+        var raw = Value?.Trim() ?? "";
+        var detected = PhoneValidationService.DetectCountry(raw);
+        _selectedCountry = PhoneValidationService.GetCountry(detected ?? DefaultCountry)
+            ?? PhoneValidationService.GetCountry(DefaultCountry) ?? PhoneValidationService.Countries[0];
+        _phoneNumber = WithoutPrefix(raw, _selectedCountry);
     }
 
-    private string GetPlaceholder()
+    private static string WithoutPrefix(string number, CountryCode country) =>
+        number.StartsWith(country.DialCode, StringComparison.Ordinal)
+            ? number[country.DialCode.Length..].TrimStart()
+            : number;
+
+    private string GetPlaceholder() => _selectedCountry.IsoCode switch
     {
-        return _selectedCountry.IsoCode switch
-        {
-            "PL" => "123 456 789",
-            "DE" => "151 12345678",
-            "GB" => "7911 123456",
-            "US" => "(555) 123-4567",
-            _ => "123456789"
-        };
-    }
+        "PL" => "123 456 789",
+        "DE" => "151 12345678",
+        "GB" => "7911 123456",
+        "US" => "(555) 123-4567",
+        _ => "123456789"
+    };
 
-    private async Task OnCountryChanged(CountryCode newCountry)
+    private Task OnCountryChanged(CountryCode newCountry)
     {
         _selectedCountry = newCountry;
-        await ValidateAndNotify();
+        return ValidateAndNotify();
     }
 
-    private async Task OnPhoneNumberChanged(string? newPhone)
+    private Task OnPhoneNumberChanged(string? newPhone)
     {
         _phoneNumber = newPhone ?? string.Empty;
-        await ValidateAndNotify();
+        return ValidateAndNotify();
     }
 
     private async Task ValidateAndNotify()
     {
-        if (string.IsNullOrWhiteSpace(_phoneNumber))
+        var number = _phoneNumber.Trim();
+        if (number.Length == 0)
         {
-            if (Required)
-            {
-                _hasError = true;
-                _errorMessage = "Numer telefonu jest wymagany";
-            }
-            else
-            {
-                _hasError = false;
-                _errorMessage = null;
-            }
-            await ValueChanged.InvokeAsync(null);
-            return;
-        }
-
-        var result = PhoneValidationService.Validate(_phoneNumber, _selectedCountry.IsoCode);
-
-        _hasError = !result.IsValid;
-        _errorMessage = result.ErrorMessage;
-
-        if (result.IsValid)
-        {
-            await ValueChanged.InvokeAsync(result.E164Format);
+            _errorMessage = Required ? "Numer telefonu jest wymagany." : null;
+            _lastValue = null;
         }
         else
         {
-            // Wyślij surowy numer z prefiksem, żeby użytkownik mógł go poprawić
-            await ValueChanged.InvokeAsync(_selectedCountry.DialCode + _phoneNumber);
+            var validation = PhoneValidationService.Validate(number, _selectedCountry.IsoCode);
+            _errorMessage = validation.ErrorMessage;
+            var international = number.StartsWith('+') || number.StartsWith("00", StringComparison.Ordinal);
+            if (validation.IsValid && validation.E164Format is { } normalized)
+            {
+                _lastValue = normalized;
+                if (international && PhoneValidationService.DetectCountry(normalized) is { } iso &&
+                    PhoneValidationService.GetCountry(iso) is { } country)
+                {
+                    _selectedCountry = country;
+                    _phoneNumber = WithoutPrefix(normalized, country);
+                }
+            }
+            else
+            {
+                _lastValue = international ? number : _selectedCountry.DialCode + number;
+            }
         }
+
+        await ValueChanged.InvokeAsync(_lastValue);
+        if (HasFormError)
+            EditContext!.NotifyFieldChanged(FieldIdentifier.Create(ValueExpression!));
     }
 }
