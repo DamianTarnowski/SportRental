@@ -2949,11 +2949,16 @@ html.dark .checkout-promo-feedback,
 
 .related-products-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-    gap: 1.5rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 1.25rem;
 }
 
 .related-product-card {
+    display: block;
+    min-width: 0;
+    text-decoration: none;
+    color: inherit;
+    overflow-wrap: anywhere;
     background: white;
     border-radius: 20px;
     overflow: hidden;
@@ -2964,8 +2969,8 @@ html.dark .checkout-promo-feedback,
 }
 
 .related-product-card:hover {
-    transform: translateY(-8px) scale(1.02);
-    box-shadow: 0 15px 40px rgba(200, 54, 69, 0.15);
+    transform: translateY(-3px);
+    box-shadow: 0 10px 24px rgba(27, 35, 80, 0.12);
     border-color: rgba(200, 54, 69, 0.3);
 }
 
@@ -3016,9 +3021,43 @@ html.dark .checkout-promo-feedback,
 }
 
 .related-product-price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .15rem .35rem;
     color: #C83645;
     font-weight: 600;
 }
+
+.related-product-price strong { font-size: 1.15rem; }
+.related-product-price span { color: var(--text-secondary); font-size: .82rem; }
+.related-product-pickup svg { flex: 0 0 auto; }
+
+.product-mobile .related-products {
+    margin: 1.5rem 0 1rem;
+}
+
+.product-mobile .related-products h2 {
+    margin: 0 0 .75rem;
+    font-size: 1.2rem;
+    text-align: start;
+}
+
+.product-mobile .related-products-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .75rem;
+}
+
+.product-mobile .related-product-card {
+    display: grid;
+    grid-template-columns: minmax(4.5rem, 30%) minmax(0, 1fr);
+    border-radius: .9rem;
+}
+
+.product-mobile .related-product-image { height: 100%; }
+.product-mobile .related-product-info { padding: .8rem; }
+.product-mobile .related-product-name { margin-bottom: .15rem; }
+.product-mobile .related-product-pickup { margin: .25rem 0 .5rem; }
 
 /* ============================================
    PRODUCT DETAILS MOBILE UI

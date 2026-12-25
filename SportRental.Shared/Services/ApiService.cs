@@ -40,9 +40,11 @@ public class ApiService : IApiService
         }
     }
 
-    public async Task<List<TenantLocationDto>> GetTenantLocationsAsync()
+    public async Task<List<TenantLocationDto>> GetTenantLocationsAsync(Guid? tenantId = null)
     {
         var url = $"{_baseUrl}/api/tenants/locations";
+        if (tenantId is { } id)
+            url += $"?tenantId={id:D}";
         return await _httpClient.GetFromJsonAsync<List<TenantLocationDto>>(url, _jsonOptions)
             ?? new List<TenantLocationDto>();
     }
@@ -86,8 +88,10 @@ public class ApiService : IApiService
     public Task<ProductDto?> GetProductAsync(Guid id) =>
         ReadProductAsync($"{_baseUrl}/api/products/{id}", CancellationToken.None);
 
-    public Task<ProductDto?> GetProductForPeriodAsync(Guid id, RentalPeriod period, CancellationToken ct = default) =>
-        ReadProductAsync($"{_baseUrl}/api/products/{id}?{period.ToQueryString()}", ct);
+    public Task<ProductDto?> GetProductForPeriodAsync(
+        Guid id, RentalPeriod period, RentalTypeDto tariff, CancellationToken ct = default) =>
+        ReadProductAsync($"{_baseUrl}/api/products/{id}?{period.ToQueryString()}&alternatives=true" +
+            (tariff == RentalTypeDto.Hourly ? "&hourly=true" : ""), ct);
 
     private async Task<ProductDto?> ReadProductAsync(string url, CancellationToken ct)
     {

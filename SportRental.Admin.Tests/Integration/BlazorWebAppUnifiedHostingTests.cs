@@ -120,6 +120,7 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
 
         var tenantId = Guid.NewGuid();
         var productId = Guid.NewGuid();
+        var alternativeId = Guid.NewGuid();
         var customerId = Guid.NewGuid();
         var rentalId = Guid.NewGuid();
 
@@ -153,6 +154,12 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
                 DailyPrice = 169m,
                 HourlyPrice = 35m,
                 AvailableQuantity = 5
+            });
+            db.Products.Add(new Product
+            {
+                Id = alternativeId, TenantId = tenantId, Name = "Narty rekreacyjne",
+                Category = "Narty", Sku = "REC-88", DailyPrice = 120m,
+                HourlyPrice = 30.50m, AvailableQuantity = 2
             });
             db.Customers.Add(new Customer
             {
@@ -214,6 +221,15 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         detailsHtml.Should().Contain("Lekkie narty skiturowe z fokami w zestawie.");
         detailsHtml.Should().Contain("ul. Krupówki 99");
         detailsRawHtml.Should().Contain("\"type\":\"auto\"");
+
+        var pickup = PolishRentalTime.TodayLocal.AddDays(6).AddHours(9);
+        var query = $"pickup={pickup:yyyy-MM-dd}T09%3A00&returnAt={pickup:yyyy-MM-dd}T12%3A00&tariff=hourly";
+        var offers = WebUtility.HtmlDecode(await client.GetStringAsync($"/products/{productId:D}?{query}"));
+        offers.Should().Contain("Dostępne w tym terminie").And.Contain("Narty rekreacyjne");
+        offers.Should().Contain($"products/{alternativeId:D}?{query}").And.Contain("91,50 zł");
+        var api = new SportRental.Shared.Services.ApiService(client);
+        (await api.GetTenantLocationsAsync(tenantId)).Should().ContainSingle().Which.ProductCount.Should().Be(2);
+        (await api.GetTenantLocationsAsync(Guid.NewGuid())).Should().BeEmpty();
 
         var reviewsResp = await client.GetAsync("/reviews");
         reviewsResp.StatusCode.Should().Be(HttpStatusCode.OK);

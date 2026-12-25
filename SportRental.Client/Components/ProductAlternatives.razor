@@ -1,0 +1,64 @@
+@if (Product.Alternatives is { Count: > 0 } offers)
+{
+    <section class="related-products" aria-labelledby="alternatives-heading">
+        <h2 id="alternatives-heading">Dostępne w tym terminie</h2>
+        <div class="related-products-grid">
+            @foreach (var offer in offers)
+            {
+                var image = offer.GetImageUrl(400);
+                <a class="related-product-card" @key="offer.Id" href="@OfferUrl(offer.Id)">
+                    @if (string.IsNullOrWhiteSpace(image))
+                    {
+                        <EquipmentPlaceholder Product="@offer" Class="related-product-image" />
+                    }
+                    else
+                    {
+                        <img src="@image" data-fallback-src="@offer.ImageUrl"
+                             alt="" loading="lazy" decoding="async"
+                             class="related-product-image" onerror="srImg(this)" />
+                    }
+                    <div class="related-product-info">
+                        @if (offer.TenantId != Product.TenantId)
+                        {
+                            <span class="related-product-other-tenant">Inna wypożyczalnia</span>
+                        }
+                        <div class="related-product-name">@offer.Name</div>
+                        <div class="related-product-tenant">@offer.TenantName</div>
+                        <div class="related-product-pickup">
+                            <Icon Name="map" Size="14" />
+                            <span>@Pickup(offer)</span>
+                        </div>
+                        <div class="related-product-price">
+                            <strong>@offer.PeriodPrice.Pln()</strong>
+                            <span>za @Duration</span>
+                        </div>
+                    </div>
+                </a>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public ProductDto Product { get; set; } = default!;
+    [Parameter, EditorRequired] public ProductFilterRequest Catalog { get; set; } = default!;
+    [Parameter, EditorRequired] public RentalPeriod Period { get; set; } = default!;
+    [Parameter] public bool Hourly { get; set; }
+
+    private string Duration => Hourly
+        ? $"{Period.Hours} godz."
+        : Period.Days == 1 ? "1 dzień" : $"{Period.Days} dni";
+
+    private string OfferUrl(Guid id)
+    {
+        var path = (Catalog with { Period = Period }).ToCatalogPath(id);
+        return Hourly ? path + "&tariff=hourly" : path;
+    }
+
+    private static string Pickup(ProductDto offer)
+    {
+        var address = offer.GetPickupDisplayText();
+        return string.IsNullOrWhiteSpace(offer.City) || address.Contains(offer.City, StringComparison.OrdinalIgnoreCase)
+            ? address : $"{address}, {offer.City}";
+    }
+}

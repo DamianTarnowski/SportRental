@@ -276,6 +276,96 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task GetProducts_AlternativesAreLocalFreeAndPricedBeforeTakingFour()
+    {
+        using var client = await CreateClientAsync(authenticated: false);
+        var local = await SeedTenantAsync("Inny punkt w mieście");
+        var distant = await SeedTenantAsync("Inne miasto");
+        var closed = await SeedTenantAsync("Zamknięte przy odbiorze");
+        var demo = await SeedTenantAsync("Demo", isDemo: true);
+        var pickup = PolishRentalTime.TodayLocal.AddDays(10).AddHours(9);
+        var dropoff = pickup.AddHours(3);
+        var day = DateOnly.FromDateTime(pickup);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        db.EnableSystemCrossTenantAccess();
+        Product Offer(Guid tenant, string name, decimal daily = 100m, decimal? hourly = 20m, string category = "Rowery")
+        {
+            var offer = new Product
+            {
+                Id = Guid.NewGuid(), TenantId = tenant, Sku = Guid.NewGuid().ToString("N"),
+                Category = category, Name = name, DailyPrice = daily, HourlyPrice = hourly,
+                City = tenant == distant ? "Kraków" : "Łódź", AvailableQuantity = 1
+            };
+            db.Products.Add(offer);
+            return offer;
+        }
+        void Hold(Product offer) => db.ReservationHolds.Add(new ReservationHold
+        {
+            Id = Guid.NewGuid(), TenantId = offer.TenantId, ProductId = offer.Id, Quantity = 1,
+            StartDateUtc = PolishRentalTime.ToUtc(pickup), EndDateUtc = PolishRentalTime.ToUtc(dropoff),
+            ExpiresAtUtc = DateTime.UtcNow.AddMinutes(5)
+        });
+
+        var chosen = Offer(TestTenantId, "A. Rower miejski", category: "Rower");
+        Hold(chosen);
+        // Even candidates outside the first 100 rows must be considered after stock checks.
+        for (var i = 0; i < 105; i++)
+            Hold(Offer(TestTenantId, $"B. Zajęty {i}"));
+        var dailyOnly = Offer(TestTenantId, "Trekking całodniowy", 98m, null);
+        var nearby = Offer(TestTenantId, "Trekking na godziny", 104m, 18m);
+        var localBike = Offer(local, "Miejski", 101m, 17.50m, " rowery ");
+        localBike.AvailableQuantity = 2;
+        Hold(localBike);
+        var helmet = Offer(TestTenantId, "Kask", 10m, 3m, "Kaski");
+        var bag = Offer(TestTenantId, "Torba", 5m, 2m, "Akcesoria");
+        Offer(distant, "Odległy rower");
+        Offer(demo, "Wyłącznie w demo");
+        Offer(closed, "Punkt zamknięty");
+        Offer(local, "Inna kategoria", category: "Rowery elektryczne");
+        db.BusinessHoursExceptions.Add(new BusinessHoursException
+        {
+            Id = Guid.NewGuid(), TenantId = closed, Date = day, IsClosed = true
+        });
+        db.PriceRules.Add(new PriceRule
+        {
+            Id = Guid.NewGuid(), TenantId = TestTenantId, ProductId = nearby.Id, Name = "Ferie",
+            IsActive = true, Type = PriceRuleType.FixedReplace, Value = 119.90m, FromDate = day, ToDate = day
+        });
+        await db.SaveChangesAsync();
+
+        var path = $"/api/products/{chosen.Id}?pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(dropoff)}";
+        var standard = await client.GetFromJsonAsync<ProductDto>(path);
+        Assert.Null(standard!.Alternatives);
+        var daily = await client.GetFromJsonAsync<ProductDto>(path + "&alternatives=true");
+        Assert.False(daily!.IsAvailable);
+        var offers = Assert.IsType<List<ProductDto>>(daily.Alternatives);
+        Assert.Equal(new[] { dailyOnly.Id, nearby.Id, localBike.Id, helmet.Id }, offers.Select(p => p.Id));
+        Assert.Equal(119.90m, offers[1].PeriodPrice);
+        Assert.Equal(1, offers[2].AvailableQuantity);
+        Assert.All(offers, p =>
+        {
+            Assert.True(p.IsAvailable);
+            Assert.Null(p.Alternatives);
+        });
+
+        var api = new SportRental.Shared.Services.ApiService(client);
+        var selectedPeriod = RentalPeriod.FromLocal(pickup, dropoff) is RentalPeriod period
+            ? period : throw new InvalidOperationException("Niepoprawny termin testu.");
+        var hourly = await api.GetProductForPeriodAsync(chosen.Id, selectedPeriod, RentalTypeDto.Hourly);
+        var hourlyOffers = Assert.IsType<List<ProductDto>>(hourly!.Alternatives);
+        Assert.Equal(new[] { nearby.Id, localBike.Id, helmet.Id, bag.Id }, hourlyOffers.Select(p => p.Id));
+        Assert.Equal(54m, hourlyOffers[0].PeriodPrice);
+        Assert.Equal(52.50m, hourlyOffers[1].PeriodPrice);
+        Assert.Equal(107, await db.ReservationHolds.CountAsync());
+
+        api.SetTenantId(TestTenantId);
+        var scoped = await api.GetProductForPeriodAsync(chosen.Id, selectedPeriod, RentalTypeDto.Hourly);
+        Assert.All(scoped!.Alternatives!, option => Assert.Equal(TestTenantId, option.TenantId));
+        Assert.Equal(3, scoped.Alternatives!.Count);
+    }
+
+    [Fact]
     public async Task GetProducts_BadOrIncompletePeriod_IsRefusedForListAndDetails()
     {
         var client = await CreateClientAsync(authenticated: false);

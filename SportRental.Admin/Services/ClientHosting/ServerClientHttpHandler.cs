@@ -260,11 +260,12 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
         {
             result = await Endpoints.GetProductByIdResultAsync(
                 syntheticContext.Request, dbFactory, productId, ct,
-                ReadString(query, "pickup"), ReadString(query, "returnAt"));
+                ReadString(query, "pickup"), ReadString(query, "returnAt"),
+                ReadBool(query, "alternatives") == true, ReadBool(query, "hourly") == true);
         }
         else if (string.Equals(path, "/api/tenants/locations", StringComparison.OrdinalIgnoreCase))
         {
-            result = await Endpoints.GetTenantLocationsResultAsync(dbFactory, ct);
+            result = await Endpoints.GetTenantLocationsResultAsync(dbFactory, ct, ReadGuid(query, "tenantId"));
         }
         else if (string.Equals(path, "/api/tenants", StringComparison.OrdinalIgnoreCase))
         {

@@ -541,7 +541,7 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         };
         var query = $"page=2&category=SUP&pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(pickup.AddDays(2))}";
         navigation.NavigateTo($"products/{product.Id:D}?{query}");
-        _apiService.Setup(s => s.GetProductForPeriodAsync(product.Id, It.IsAny<RentalPeriod>(), It.IsAny<CancellationToken>()))
+        _apiService.Setup(s => s.GetProductForPeriodAsync(product.Id, It.IsAny<RentalPeriod>(), It.IsAny<RentalTypeDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
         var component = Render<ProductDetails>(p => p.Add(c => c.Id, product.Id));
         component.Find("[data-testid=product-period-price]").TextContent.Should().Contain("299,50 zł");
@@ -555,10 +555,58 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         });
         _apiService.Verify(s => s.GetProductForPeriodAsync(product.Id,
             It.Is<RentalPeriod>(p => p.PickupLocal == pickup && p.ReturnLocal == pickup.AddHours(3)),
-            It.IsAny<CancellationToken>()), Times.Once);
+            RentalTypeDto.Hourly, It.IsAny<CancellationToken>()), Times.Once);
         component.Find("[data-testid=product-hours]").Change("25");
         component.Find("button.product-details-add-btn").HasAttribute("disabled").Should().BeTrue();
         component.Find(".booking-warning").TextContent.Should().Contain("24 godzin");
+    }
+
+    [Fact]
+    public async Task Details_AlternativesFollowTheSelectedHoursOnBothLayoutsAndDoNotLoadTheFirstPage()
+    {
+        var pickup = PolishRentalTime.TodayLocal.AddDays(8).AddHours(9);
+        var product = Guid.NewGuid();
+        var shop = Guid.NewGuid();
+        var alternative = Guid.NewGuid();
+        var urls = Services.GetRequiredService<NavigationManager>();
+        urls.NavigateTo($"products/{product}?category=Rowery&pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(pickup.AddHours(3))}&tariff=hourly");
+        _apiService.Setup(s => s.GetTenantLocationsAsync(shop)).ReturnsAsync([]);
+        _apiService.Setup(s => s.GetProductForPeriodAsync(
+                product, It.IsAny<RentalPeriod>(), RentalTypeDto.Hourly, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid _, RentalPeriod p, RentalTypeDto _, CancellationToken _) => new ProductDto
+            {
+                Id = product, TenantId = shop, Name = "Rower miejski", DailyPrice = 120m, HourlyPrice = 20m,
+                IsAvailable = false, AvailableQuantity = 0, AvailabilityMessage = "Brak wolnych sztuk.",
+                Alternatives = [new()
+                {
+                    Id = alternative, TenantId = shop, TenantName = "Miejski Sport", Name = "Trekking",
+                    Category = "Rowery", HourlyPrice = 18m, DailyPrice = 99m, PeriodPrice = p.Hours * 18m, AvailableQuantity = 1
+                }]
+            });
+
+        var page = Render<ProductDetails>(p => p.Add(c => c.Id, product));
+        page.WaitForAssertion(() =>
+        {
+            page.Find("button.product-details-add-btn").HasAttribute("disabled").Should().BeTrue();
+            page.Find("[data-testid=product-hours]").GetAttribute("value").Should().Be("3");
+            var link = page.Find("a.related-product-card");
+            link.TextContent.Should().Contain("54,00 zł").And.Contain("za 3 godz.").And.NotContain("99,00 zł");
+            link.GetAttribute("href").Should().Be($"products/{alternative}?category=Rower&pickup={pickup:yyyy-MM-dd}T09%3A00&returnAt={pickup:yyyy-MM-dd}T12%3A00&tariff=hourly");
+        });
+
+        await page.InvokeAsync(() => page.Instance.OnScreenResize(true));
+        page.WaitForElement(".product-mobile a.related-product-card");
+        page.Find("[data-testid=product-hours]").Change("4");
+        page.WaitForAssertion(() =>
+        {
+            var link = page.Find(".product-mobile a.related-product-card");
+            link.TextContent.Should().Contain("72,00 zł").And.Contain("za 4 godz.");
+            link.GetAttribute("href").Should().EndWith($"returnAt={pickup:yyyy-MM-dd}T13%3A00&tariff=hourly");
+        });
+        page.Find("[data-testid=product-hours]").Change("25");
+        page.FindAll(".related-product-card").Should().BeEmpty();
+        _apiService.Verify(s => s.GetTenantLocationsAsync(shop), Times.Once);
+        _apiService.Verify(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
     }
 
     [Fact]
@@ -569,8 +617,8 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         var pickup = PolishRentalTime.TodayLocal.AddDays(5).AddHours(9);
         Services.GetRequiredService<NavigationManager>().NavigateTo(
             $"products/{id}?pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(pickup.AddHours(6))}");
-        _apiService.Setup(s => s.GetProductForPeriodAsync(id, It.IsAny<RentalPeriod>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Guid _, RentalPeriod p, CancellationToken _) => new ProductDto
+        _apiService.Setup(s => s.GetProductForPeriodAsync(id, It.IsAny<RentalPeriod>(), It.IsAny<RentalTypeDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid _, RentalPeriod p, RentalTypeDto _, CancellationToken _) => new ProductDto
             {
                 Id = id, TenantId = tenant, Name = "Rower", DailyPrice = 98m,
                 IsAvailable = p.Hours == 4, AvailableQuantity = p.Hours == 4 ? 1 : 0,
@@ -624,12 +672,10 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         existingItem.HoursRented = 4;
         existingItem.HoldId = Guid.NewGuid();
 
-        _apiService.Setup(service => service.GetProductForPeriodAsync(addedProduct.Id, It.IsAny<RentalPeriod>(), It.IsAny<CancellationToken>()))
+        _apiService.Setup(service => service.GetProductForPeriodAsync(addedProduct.Id, It.IsAny<RentalPeriod>(), It.IsAny<RentalTypeDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(addedProduct);
-        _apiService.Setup(service => service.GetTenantLocationsAsync())
+        _apiService.Setup(service => service.GetTenantLocationsAsync(It.IsAny<Guid?>()))
             .ReturnsAsync([]);
-        _apiService.Setup(service => service.GetProductsAsync(1, 200))
-            .ReturnsAsync([existingProduct, addedProduct]);
         _cartService
             .Setup(service => service.AddHourlyToCartAsync(addedProduct,
                 It.Is<RentalPeriod>(period => period.PickupLocal == canonicalStart && period.ReturnLocal == canonicalEnd && period.Hours == 4), 1))
@@ -697,10 +743,11 @@ public sealed class ProductRoutingTests : AsyncBunitContext
             IsAvailable = true,
             AvailableQuantity = 3
         };
-        _apiService.Setup(service => service.GetProductForPeriodAsync(product.Id, It.IsAny<RentalPeriod>(), It.IsAny<CancellationToken>()))
+        _apiService.Setup(service => service.GetProductForPeriodAsync(product.Id, It.IsAny<RentalPeriod>(), It.IsAny<RentalTypeDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
-        _apiService.Setup(service => service.GetTenantLocationsAsync()).ReturnsAsync([]);
-        _apiService.Setup(service => service.GetProductsAsync(1, 200)).ReturnsAsync([product, related]);
+        _apiService.Setup(service => service.GetTenantLocationsAsync(It.IsAny<Guid?>())).ReturnsAsync([]);
+        related.PeriodPrice = 40m;
+        product.Alternatives = [related];
 
         var component = Render<ProductDetails>(parameters => parameters
             .Add(page => page.Id, product.Id));
@@ -791,10 +838,9 @@ public sealed class ProductRoutingTests : AsyncBunitContext
             Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), Name = "Rower górski", Category = "Rowery",
             DailyPrice = 80m, AvailableQuantity = 2
         };
-        _apiService.Setup(s => s.GetProductForPeriodAsync(item.Id, It.IsAny<RentalPeriod>(), It.IsAny<CancellationToken>()))
+        _apiService.Setup(s => s.GetProductForPeriodAsync(item.Id, It.IsAny<RentalPeriod>(), It.IsAny<RentalTypeDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(item);
-        _apiService.Setup(s => s.GetProductsAsync(1, 200)).ReturnsAsync([item]);
-        _apiService.Setup(s => s.GetTenantLocationsAsync()).ReturnsAsync([]);
+        _apiService.Setup(s => s.GetTenantLocationsAsync(It.IsAny<Guid?>())).ReturnsAsync([]);
         var page = Render<ProductDetails>(p => p.Add(c => c.Id, item.Id));
         page.WaitForAssertion(() =>
         {

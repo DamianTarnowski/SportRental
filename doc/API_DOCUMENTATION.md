@@ -61,6 +61,10 @@ GET /api/products?category=Narty&pickup=2027-02-13T09%3A00&returnAt=2027-02-13T1
 | `availabilityMessage` | Puste | Przyczyna niedostępności po polsku, jeśli występuje |
 | `periodPrice` | Puste | Kwota za jedną sztukę w taryfie dziennej, z regułami sezonowymi i przed rabatami, dla dostępnego sprzętu |
 
+W szczegółach produktu dodaj `alternatives=true` do zapytania z terminem. Pole `alternatives` zawiera najwyżej cztery wolne produkty z tego samego punktu lub tej samej kategorii. Jeśli znane jest miasto wyjściowej oferty, inne punkty muszą znajdować się w tym mieście. Serwer odrzuca niedostępne propozycje przed wyborem czterech wyników. Preferuje tę samą kategorię, wspólny punkt odbioru i zbliżoną stawkę bazową.
+
+Dla wynajmu na godziny dodaj w API `hourly=true` z terminem do 24 godzin. Pole `periodPrice` uwzględnia wtedy cenę za każdą rozpoczętą godzinę. Link do strony produktu używa `tariff=hourly` i zachowuje daty odbioru i zwrotu. Aby pobrać kontakt i godziny pracy jednego punktu, przekaż jego `tenantId` do `/api/tenants/locations`.
+
 Odczyt nie rezerwuje sprzętu. `available=true` działa przed wyliczeniem statystyk i podziałem na strony. Filtr `minPrice` / `maxPrice`, sortowanie po cenie, `averagePrice` i `minimumPrice` odnoszą się do stawki bazowej za dzień. Przy tej samej wartości sortowania kolejność stabilizuje identyfikator produktu. Numer strony trafia do zakresu aktualnych wyników.
 
 Niepełny zakres, nieistniejąca godzina wiosennej zmiany czasu, odbiór za mniej niż dwie minuty i okres dłuższy niż 365 dób powodują HTTP 400. Jesienią obowiązuje późniejsze wystąpienie powtarzającej się godziny. Przy zapisie blokady i zamówienia pola `startDateUtc` i `endDateUtc` zawierają już czas UTC.

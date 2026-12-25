@@ -16,7 +16,7 @@ public interface IApiService
     Task<LegalInfoDto> GetLegalInfoAsync();
 
     // Lokalizacje wypożyczalni
-    Task<List<TenantLocationDto>> GetTenantLocationsAsync();
+    Task<List<TenantLocationDto>> GetTenantLocationsAsync(Guid? tenantId = null);
 
     // Kontakt z wybraną wypożyczalnią
     Task SendContactMessageAsync(ContactMessageRequest request);
@@ -26,7 +26,7 @@ public interface IApiService
     Task<ProductsPagedResponse> GetProductsPagedAsync(ProductFilterRequest filter);
     Task<ProductCatalogFacetsDto> GetProductCatalogFacetsAsync();
     Task<ProductDto?> GetProductAsync(Guid id);
-    Task<ProductDto?> GetProductForPeriodAsync(Guid id, RentalPeriod period, CancellationToken ct = default);
+    Task<ProductDto?> GetProductForPeriodAsync(Guid id, RentalPeriod period, RentalTypeDto tariff, CancellationToken ct = default);
 
     // Klienci
     Task<CustomerDto?> UpdateCustomerAsync(Guid id, CreateCustomerRequest request);
