@@ -577,6 +577,11 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         });
         component.Find("[data-testid=product-pickup]").Change(RentalPeriod.Format(pickup.AddHours(1)));
         component.Find("[data-testid=product-return]").GetAttribute("value").Should().Be(RentalPeriod.Format(end.AddHours(1)));
+        component.Find("[data-testid=product-full-hours]").Click();
+        component.Find("[data-testid=product-return]").GetAttribute("value").Should().Be(RentalPeriod.Format(pickup.AddHours(4)));
+        component.FindAll("[data-testid=product-full-hours]").Should().BeEmpty();
+        component.Find("[data-testid=product-period-price]").TextContent.Should().Contain("75,75 zł");
+        _cart.Items.Should().BeEmpty();
     }
 
     [Fact]

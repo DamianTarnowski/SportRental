@@ -497,6 +497,13 @@ else
                     <strong>@totalPrice.Pln()</strong>
                 </div>
                 <span class="booking-quantity">Wolne sztuki: @current.AvailableQuantity</span>
+                @if (hourly && !LockTerms && !period.FitsHourSelector())
+                {
+                    <button class="booking-retry booking-whole-hours" type="button" data-testid="product-full-hours"
+                            @onclick="() => SelectHoursAsync(period.Hours)">
+                        Sprawdź pełne @period.Hours godz.
+                    </button>
+                }
             }
         </div>
         @if (!_checking && !LockTerms && _periodError is null && _period is { } requested &&
@@ -686,6 +693,7 @@ else
     {
         if (LockTerms) return Task.CompletedTask;
         selectedHours = hours;
+        _period = null; // An explicit choice replaces any incomplete last hour.
         return DatesChangedAsync();
     }
 
@@ -698,6 +706,7 @@ else
             if (current.Hours > 24)
             {
                 CancelPreview();
+                _period = null;
                 selectedHours = null;
                 _periodError = "Termin przekracza 24 godziny. Wpisz liczbę godzin lub wróć do taryfy dziennej.";
                 _retryPeriod = false;

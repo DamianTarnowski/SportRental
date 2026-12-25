@@ -85,6 +85,7 @@
     color: inherit;
     text-underline-offset: .15rem;
 }
+.booking-whole-hours { display: block; min-height: 44px; margin-top: .3rem; text-align: left; }
 .booking-next {
     display: grid;
     justify-items: start;

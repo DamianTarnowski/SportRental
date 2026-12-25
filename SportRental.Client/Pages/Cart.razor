@@ -777,10 +777,10 @@ else
             return RejectPeriod(window is RentalPeriodError error ? error.Message : "Wybierz prawidłowy termin.");
 
         var hourly = type == RentalTypeDto.Hourly;
-        if (hourly && period.Hours > 24)
-            return RejectPeriod("Taryfa godzinowa obejmuje najwyżej 24 godziny. Najpierw wybierz wcześniejszy zwrot.");
         if (hourly && _cart.Items.Any(i => i.TenantId == item.TenantId && i.HourlyPrice is not > 0m))
             return RejectPeriod("Nie każdy produkt z tej wypożyczalni można wynająć godzinowo.");
+        if (hourly && period.Hours > 24)
+            return RejectPeriod("Taryfa godzinowa obejmuje najwyżej 24 godziny. Najpierw wybierz wcześniejszy zwrot.");
 
         return ChangeReservationAsync(() => CartService.UpdateTenantRentalTermsAsync(
             item.TenantId, period.PickupLocal, period.ReturnLocal, type, hourly ? period.Hours : null));
