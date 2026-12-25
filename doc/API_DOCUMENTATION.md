@@ -137,6 +137,8 @@ Dotychczasowe `GET /api/my-rentals` nadal zwraca listę. Parametr `ids` pozwala 
 
 Wartość `refundPending: true` oznacza oczekiwanie na wynik zwrotu u operatora. Zachowaj bieżący status rezerwacji do czasu rozliczenia. [Przebieg zwrotu i wznowienie](adr/0008-zwroty.md) opisują też zachowanie po przerwaniu połączenia.
 
+W rozliczeniu szkody `damageCharge` oznacza pełny koszt, `depositAppliedToDamage` część pokrytą z kaucji, a `damagePaidAmount` i `damagePaidAtUtc` wpłatę w punkcie oraz czas jej zapisu. Saldo `amountDue` uwzględnia już niepokrytą część szkody. Nie dodawaj jej drugi raz. Wartość `creditedAmount` dotyczy wyłącznie usługi wynajmu.
+
 ### 4. Stripe Checkout, płatności i potwierdzenia SMS (`Endpoints.CheckoutAndSms.cs`, `SmsApiCallbackEndpoints.cs`, `ConfirmationEndpoints.cs`)
 
 | Metoda | Ścieżka | Opis |

@@ -66,6 +66,8 @@ Na liście **Wynajmy** wyszukaj nazwisko, numer wynajmu, umowę lub kod sprzętu
 
 Na stronie `/admin/schedule` wybierz dzień, tydzień, miesiąc albo planer. W widoku miesiąca kliknij datę, aby otworzyć plan tego dnia. Godziny dotyczą czasu w Polsce.
 
+W zakładce **Wynajmy** zobaczysz wszystkie rezerwacje przypadające na ten dzień, również te, które zaczęły się wcześniej. **Wydania** i **Zwroty** pokazują właściwe godziny. **Umowy** zawierają dokumenty dla rezerwacji utworzonych tego dnia. W **Płatnościach** sprawdzisz kwoty pozostałe do zapłaty za wynajmy z odbiorem w tym dniu. Wybierz pozycję, aby otworzyć rozliczenie.
+
 Aby wyświetlić rezerwacje w Google Calendar, Apple Calendar lub Outlooku, wybierz **Kopiuj adres** i dodaj subskrypcję iCal w swoim kalendarzu. Po użyciu **Odwołaj i wygeneruj nowy klucz** dodaj nowy adres na urządzeniach, które mają nadal odbierać aktualizacje.
 
 ![Kalendarz rezerwacji i ustawienia subskrypcji](screenshots/07-heron-calendar-ical-light.png)
@@ -75,6 +77,20 @@ Aby wyświetlić rezerwacje w Google Calendar, Apple Calendar lub Outlooku, wybi
 W **Płatnościach** (`/admin/payments`) wyszukaj klienta, wynajem, fakturę lub numer KSeF. Numer wynajmu otwiera tę rezerwację. Sprawdź dane nabywcy przed wystawieniem faktury, w tym nazwę i NIP przy zakupie firmowym. Po wystawieniu możesz pobrać PDF lub XML FA(3). Przycisk **Eksport CSV faktur** służy do przygotowania rejestru dla księgowości. Obsługa wysyłki do KSeF wymaga konfiguracji wypożyczalni.
 
 ![Płatności i faktury w panelu](screenshots/08-invoices-ksef-fa3-light.png)
+
+### Szkoda większa niż kaucja
+
+Załóżmy, że klient uszkodził narty. Koszt naprawy to 95 zł, a pobrana kaucja wynosi 60 zł.
+
+1. W formularzu **Przyjęcie zwrotu** wpisz 95 zł w polu **Za uszkodzenia**. Sprawdź podsumowanie. Jeśli całą kaucję przeznaczasz na naprawę, do zwrotu pozostaje 0 zł, a klient dopłaca 35 zł.
+2. Po przyjęciu sprzętu otwórz **Płatności** i wybierz **Dopłaty za szkody**. Możesz również wejść w **Rozlicz szkodę** na karcie tego wynajmu.
+3. Gdy otrzymasz 35 zł, wybierz **Rozlicz szkodę**, wskaż metodę i zatwierdź wpłatę. Zapis dotyczy wyłącznie szkody. RentSpot pozostawia kwotę usługi i wystawione dokumenty bez zmian.
+
+Jeżeli wpłata została wpisana omyłkowo, wyszukaj numer wynajmu w **Płatnościach** i wybierz **Cofnij dopłatę**. Ta czynność koryguje zapis w panelu. Ewentualny zwrot pieniędzy klientowi wykonaj osobno.
+
+### Zwrot oczekujący na potwierdzenie
+
+W **Płatnościach** wybierz **Zwroty w toku**. Sprawdź numer, kwotę i rodzaj czynności. Po upływie 90 sekund możesz użyć **Dokończ zwrot**. Aplikacja odczyta wcześniejsze zlecenie i po potwierdzeniu rozliczy je na pierwotnych warunkach. Jeśli widzisz numer sprawy i prośbę o uzgodnienie płatności, przekaż je osobie obsługującej konto Stripe. [Instrukcja po przerwaniu połączenia](../doc/adr/0008-zwroty.md#co-zrobić-po-przerwie) opisuje kolejne kroki.
 
 ## Asystent
 
