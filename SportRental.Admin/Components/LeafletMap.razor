@@ -30,6 +30,8 @@
         {
             _objRef = DotNetObjectReference.Create(this);
             await InitializeMap();
+            if (_loadFailed && !_disposed)
+                StateHasChanged();
         }
     }
 
@@ -48,7 +50,6 @@
             if (_disposed) return;
             Console.Error.WriteLine($"Map initialization failed: {ex.GetType().Name}");
             _loadFailed = true;
-            StateHasChanged();
         }
     }
 
