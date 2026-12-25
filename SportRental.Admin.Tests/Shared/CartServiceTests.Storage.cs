@@ -201,7 +201,7 @@ public partial class CartServiceTests
         await service.UpdateHoldExpirationsAsync([id], DateTime.UtcNow.AddMinutes(25), order);
         var other = CreateProduct(Guid.NewGuid(), "Deska");
         var otherId = Guid.NewGuid();
-        storage.BeforeCommit = () => storage.ChangeCart(current =>
+        storage.BeforeCommit = () => ChangeCart(storage.Storage, current =>
         {
             current.AddItem(other);
             current.Items[1].HoldId = otherId;
@@ -248,7 +248,7 @@ public partial class CartServiceTests
         api.Setup(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>())).ReturnsAsync((CreateHoldResponse?)null);
         var reference = Guid.NewGuid();
         var expires = DateTime.UtcNow.AddMinutes(30);
-        storage.BeforeCommit = () => storage.ChangeCart(current =>
+        storage.BeforeCommit = () => ChangeCart(storage.Storage, current =>
         {
             current.Items[0].HoldExpiresAtUtc = expires;
             current.Items[0].PendingCheckout = reference;
@@ -358,6 +358,13 @@ public partial class CartServiceTests
         return (service, product, id);
     }
 
+    private static void ChangeCart(Dictionary<string, string?> storage, Action<Cart> edit)
+    {
+        var cart = System.Text.Json.JsonSerializer.Deserialize<Cart>(storage["sport-rental-cart"]!)!;
+        edit(cart);
+        storage["sport-rental-cart"] = System.Text.Json.JsonSerializer.Serialize(cart);
+    }
+
     private static async ValueTask<T> SnapshotAsync<T>(string? raw, Task? pending)
     {
         if (pending is not null)
@@ -387,13 +394,6 @@ public partial class CartServiceTests
         public int Disconnections { get; private set; }
         public TaskCompletionSource? PendingConnect { get; set; }
         public Action? BeforeCommit { get; set; }
-
-        public void ChangeCart(Action<Cart> edit)
-        {
-            var cart = System.Text.Json.JsonSerializer.Deserialize<Cart>(Storage["sport-rental-cart"]!)!;
-            edit(cart);
-            Storage["sport-rental-cart"] = System.Text.Json.JsonSerializer.Serialize(cart);
-        }
 
         public Dictionary<string, string?> ActiveTickets { get; } = [];
 
