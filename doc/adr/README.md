@@ -11,6 +11,7 @@ Concise records of the key architectural, database, security, financial, and AI 
 | [**ADR-0005**](0005-production-ai-guardrails-and-postgres-budgets.md) | Production AI Governance: `<tool_data>` Fencing, SHA-256 Write Confirmation & Multi-Instance PostgreSQL USD Budgets | Accepted | `SportRentalZiarnoToolbox.cs`, `WriteToolService.cs`, `SportRentalZiarnoBudgetAndUsage.cs` |
 | [**ADR-0006**](0006-availability-and-checkout.md) | Dostępność w przedziale czasu, atomowa zmiana koszyka i rozpoczęcie płatności | Accepted | `InventoryAvailability.cs`, `Endpoints.Rebooking.cs`, `CheckoutReservations.cs` |
 | [**ADR-0007**](0007-panel-wypozyczalni.md) | Stan magazynu, wydanie sprzętu i rozliczenia w panelu | Accepted | `CurrentInventory.cs`, `CounterRentalWriter.cs`, `StockCustody.cs`, `RentalCashFlow.cs` |
+| [**ADR-0008**](0008-zwroty.md) | Zwroty pieniędzy, równoczesne zlecenia i wznowienie po przerwie | Accepted | `RefundQuote.cs`, `RentalRefunds.cs`, `StripePaymentGateway.Refunds.cs` |
 
 ---
 

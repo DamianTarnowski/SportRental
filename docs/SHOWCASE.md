@@ -66,6 +66,16 @@ Przycisk **Dodaj do kalendarza (.ics)** zapisuje termin w pliku z przypomnieniam
 
 Widoki historii i karty odbioru pokazują działający interfejs z przykładową odpowiedzią o zamówieniu podaną przez test przeglądarkowy. [Testy serwera z PostgreSQL](../SportRental.Admin.Tests/Integration/CustomerRentalHistoryPostgresTests.cs) osobno sprawdzają grupowanie, kwoty i warunki anulowania. [Test kalendarza](../SportRental.Client.Tests/Pages/RentalCalendarTests.cs) obejmuje zmianę czasu w Polsce.
 
+### Profil klienta
+
+Joanna wypożycza sprzęt czasem dla firmy, a czasem dla siebie. W **Moich danych** może zapisać nazwę firmy i NIP. Przy każdym zamówieniu wybiera, na kogo wystawić fakturę. Prywatny wynajem pozostawia zapisane dane firmy na następny raz.
+
+| Komputer | Telefon |
+| :---: | :---: |
+| [![Kontakt, dane do faktury na firmę i numer dokumentu](screenshots/27-profile.png)](screenshots/27-profile.png) | <img src="screenshots/28-mobile-profile.png" width="225" alt="Profil klienta w ciemnym motywie na telefonie" /> |
+
+Jeśli Joanna zmieni numer telefonu w jednej karcie, zapis ze starszego formularza w drugiej karcie zatrzyma się. Jej poprawki pozostaną widoczne do chwili wybrania **Wczytaj aktualny profil**. [Scenariusz przeglądarkowy](../tests/e2e/specs/customer-profile.spec.ts) sprawdza też, które dane ostatecznie trafiły do bazy.
+
 ## Od rezerwacji do zwrotu
 
 Na stronie [`/`](../SportRental.Admin/Components/Pages/Home.razor) można wejść do panelu, założyć konto wypożyczalni lub otworzyć demonstrację z gotowymi danymi.
