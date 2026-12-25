@@ -159,6 +159,29 @@ public sealed class InvoiceHistoryPostgresTests(PostgresFixture pg)
         PolishTimeZone.FromUtc(invoice.DueAtUtc).Should().Be(new DateTime(2027, 4, 4, 23, 30, 0));
     }
 
+    [Fact]
+    public async Task ParallelFirstAllocationsFollowTheNumericSeriesBeyondFourDigits()
+    {
+        var bookings = Enumerable.Range(0, 7).Select(_ => Booking()).ToArray();
+        await SeedAsync(bookings);
+        await using var db = pg.CreateDbContext().RequireTenant(_shop);
+        string[] oldNumbers = ["FV/2027/9999", "FV/2027/10000", "FV/2027/99000/EXTRA"];
+        for (var i = 0; i < oldNumbers.Length; i++)
+            db.Invoices.Add(new Invoice
+            {
+                Id = Guid.NewGuid(), TenantId = _shop, CustomerId = _customer, RentalId = bookings[i].Id,
+                Number = oldNumbers[i], Status = InvoiceStatus.Issued
+            });
+        await db.SaveChangesAsync();
+
+        var service = Service(new Factory(pg));
+        var invoices = await Task.WhenAll(bookings.Skip(oldNumbers.Length)
+            .Select(rental => service.CreateForRentalAsync(rental.Id, _shop)));
+        invoices.Select(i => i.Number).Should().BeEquivalentTo(
+            new[] { "FV/2027/10001", "FV/2027/10002", "FV/2027/10003", "FV/2027/10004" });
+        (await db.InvoiceCounters.SingleAsync()).NextNumber.Should().Be(10005);
+    }
+
     private InvoiceService Service(Factory factory) =>
         new(factory, Mock.Of<IFileStorage>(), NullLogger<InvoiceService>.Instance, clock: _clock);
 
