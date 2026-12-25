@@ -1,7 +1,10 @@
 @page "/admin/customers"
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
-@using System.Text
+@implements IDisposable
+@using SportRental.Admin.Services.Search
+@using SportRental.Admin.Services.UI
+@inject ILogger<Customers> Logger
 @using SportRental.Admin.Components.Dialogs
 
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
@@ -31,7 +34,7 @@
                                    data-testid="customers-export-csv"
                                    Color="Color.Inherit"
                                    Size="Size.Small"
-                                   OnClick="ExportToCSV" />
+                                   Disabled="@(_exporting || _load.IsBusy)" OnClick="ExportToCSV" />
                     <MudIconButton Icon="@Icons.Material.Filled.Analytics"
                                    title="Statystyki klientów"
                                    aria-label="Statystyki klientów"
@@ -50,7 +53,7 @@
         </MudPaper>
 
         @* Wyszukiwarka mobilna *@
-        <MudTextField @bind-Value="search"
+        <MudTextField T="string" Value="@search" ValueChanged="ChangeSearchAsync"
                       Label="Szukaj klienta"
                       Placeholder="Szukaj klienta..."
                       Immediate="true"
@@ -61,17 +64,39 @@
                       Margin="Margin.Dense"
                       Class="mb-2" />
 
-        @if (!filtered.Any())
+        @if (SelectedCustomer is not null)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-3" data-testid="customers-context">
+                <div class="d-flex align-center justify-space-between gap-2 flex-wrap">
+                    <span>Klient wybrany z wyszukiwarki</span>
+                    <MudButton Href="/admin/customers" Size="Size.Small">Pokaż wszystkich klientów</MudButton>
+                </div>
+            </MudAlert>
+        }
+        @if (_load.IsBusy)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Wczytuję klientów" />
+        }
+        else if (_loadError is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true">
+                @_loadError
+                <MudButton OnClick="RefreshCustomers">Spróbuj ponownie</MudButton>
+            </MudAlert>
+        }
+        else if (_page.Rows.Count == 0)
         {
             <MudAlert Severity="Severity.Info" Dense="true">Brak klientów</MudAlert>
         }
         else
         {
+            <SportRental.Admin.Components.Shared.RegisterPager Label="Liczba klientów:" TestId="customers-count"
+                Total="@_page.Total" Page="@_page.Number" Pages="@_page.Pages" PageChanged="ChangePageAsync" />
             @* Lista klientów mobilna *@
             <MudStack Spacing="1">
-                @foreach (var customer in filtered)
+                @foreach (var customer in _page.Rows)
                 {
-                    <MudCard Elevation="0" Outlined="true" Style="border-radius: 10px;">
+                    <MudCard @key="customer.Id" data-customer-id="@customer.Id" Elevation="0" Outlined="true" Style="border-radius: 10px;">
                         <MudCardContent Class="pa-2">
                             <div class="d-flex align-center gap-2">
                                 <MudAvatar Color="Color.Primary" Size="Size.Medium" aria-hidden="true">
@@ -147,9 +172,9 @@ else
             <MudCardContent Class="pa-4">
                 <MudGrid Class="mud-align-end" Spacing="3">
                     <MudItem xs="12" md="8">
-                        <MudTextField @bind-Value="search"
+                        <MudTextField T="string" Value="@search" ValueChanged="ChangeSearchAsync"
                                       Label="Wyszukaj klienta"
-                                      Placeholder="Wyszukaj klienta po nazwie, email lub telefonie..."
+                                      Placeholder="Wyszukaj klienta po nazwie, e-mailu, telefonie, NIP lub tagu"
                                       Immediate="true"
                                       Adornment="Adornment.Start"
                                       AdornmentIcon="@Icons.Material.Filled.Search"
@@ -173,7 +198,7 @@ else
                                                title="Eksportuj do CSV"
                                                aria-label="Eksportuj do CSV"
                                                data-testid="customers-export-csv"
-                                               OnClick="ExportToCSV"
+                                               Disabled="@(_exporting || _load.IsBusy)" OnClick="ExportToCSV"
                                                Size="Size.Large" />
                             </MudTooltip>
                             <MudTooltip Text="Statystyki klientów">
@@ -191,7 +216,27 @@ else
             </MudCardContent>
         </MudCard>
 
-        @if (!filtered.Any())
+        @if (SelectedCustomer is not null)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-3" data-testid="customers-context">
+                <div class="d-flex align-center justify-space-between gap-2 flex-wrap">
+                    <span>Klient wybrany z wyszukiwarki</span>
+                    <MudButton Href="/admin/customers" Size="Size.Small">Pokaż wszystkich klientów</MudButton>
+                </div>
+            </MudAlert>
+        }
+        @if (_load.IsBusy)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Wczytuję klientów" />
+        }
+        else if (_loadError is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true">
+                @_loadError
+                <MudButton OnClick="RefreshCustomers">Spróbuj ponownie</MudButton>
+            </MudAlert>
+        }
+        else if (_page.Rows.Count == 0)
         {
             <MudCard Elevation="0" Outlined="true" Class="text-center pa-8" Style="border-radius: 12px;">
                 <MudCardContent>
@@ -203,11 +248,13 @@ else
         }
         else
         {
+            <SportRental.Admin.Components.Shared.RegisterPager Label="Liczba klientów:" TestId="customers-count"
+                Total="@_page.Total" Page="@_page.Number" Pages="@_page.Pages" PageChanged="ChangePageAsync" />
             <MudGrid Spacing="3">
-                @foreach (var customer in filtered)
+                @foreach (var customer in _page.Rows)
                 {
                     <MudItem xs="12" sm="6" md="4" lg="3">
-                        <MudCard Elevation="0" Outlined="true" Class="customer-card h-100" Style="border-radius: 12px;">
+                        <MudCard @key="customer.Id" data-customer-id="@customer.Id" Elevation="0" Outlined="true" Class="customer-card h-100" Style="border-radius: 12px;">
                             <MudCardContent Class="pa-5">
                                 <MudStack Spacing="3">
                                     <div Class="d-flex align-center">
@@ -337,22 +384,56 @@ else
         _isMobile = breakpoint < Breakpoint.Md;
     }
 
-    private List<Customer> customers = new();
-    private HashSet<Guid> sharedCustomerIds = new();
-    private IEnumerable<Customer> filtered => string.IsNullOrWhiteSpace(search)
-        ? customers
-        : customers.Where(c => (c.FullName?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
-                             || (c.Email?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
-                             || (c.PhoneNumber?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
-                             || (c.CompanyName?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
-                             || (c.Nip?.Contains(search.Replace("-", ""), StringComparison.OrdinalIgnoreCase) ?? false));
+    [SupplyParameterFromQuery(Name = "highlight")] private string? Highlight { get; set; }
+    private Guid? SelectedCustomer => string.IsNullOrWhiteSpace(Highlight)
+        ? null : Guid.TryParse(Highlight, out var selected) ? selected : Guid.Empty;
 
+    private CustomerPage _page = new([], [], 1, 0);
+    private readonly LatestRead _load = new();
+    private Guid? _lastCustomer;
+    private bool _initialized;
+    private bool _exporting;
+    private string? _loadError;
     private string? search;
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnParametersSetAsync()
     {
-        await RefreshCustomers();
+        if (_initialized && _lastCustomer == SelectedCustomer)
+            return Task.CompletedTask;
+        _initialized = true;
+        _lastCustomer = SelectedCustomer;
+        search = null;
+        return ReadAsync(1);
     }
+
+    private Task ChangeSearchAsync(string? value)
+    {
+        search = value;
+        return ReadAsync(1, debounce: !string.IsNullOrWhiteSpace(value));
+    }
+
+    private Task ChangePageAsync(int page) => ReadAsync(page);
+    private Task RefreshCustomers() => ReadAsync(_page.Number);
+
+    private Task ReadAsync(int page, bool debounce = false)
+    {
+        _loadError = null;
+        var tenantId = CurrentTenantId();
+        var directory = new CustomerDirectory(search, SelectedCustomer);
+        return _load.RunAsync(async ct =>
+        {
+            if (tenantId == Guid.Empty)
+                return new CustomerPage([], [], 1, 0);
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId, ct);
+            return await directory.ReadAsync(db, tenantId, page, ct);
+        }, result => _page = result, ex =>
+        {
+            Logger.LogWarning(ex, "Unable to load customers for tenant {TenantId}", tenantId);
+            _loadError = "Nie udało się odczytać listy klientów.";
+        }, debounce);
+    }
+
+    public void Dispose() => _load.Dispose();
 
     private async Task OpenCreateDialog()
     {
@@ -507,7 +588,13 @@ else
         }
         await Db.SaveChangesAsync();
         Snackbar.Add(addingNew ? "Klient został dodany" : "Klient został zaktualizowany", Severity.Success);
-        await RefreshCustomers();
+        if (addingNew && SelectedCustomer is not null)
+            Navigation.NavigateTo("/admin/customers", replace: true);
+        else
+        {
+            if (addingNew) search = null;
+            await ReadAsync(addingNew ? 1 : _page.Number);
+        }
     }
 
     private async Task ViewRentals(Customer customer)
@@ -550,60 +637,39 @@ else
 
     private async Task ExportToCSV()
     {
-        var rows = filtered.ToList();
-        if (rows.Count == 0)
-        {
-            Snackbar.Add("Brak klientów do wyeksportowania.", Severity.Info);
-            return;
-        }
+        if (_exporting || _load.IsBusy) return;
+        var tenantId = CurrentTenantId();
+        if (tenantId == Guid.Empty) return;
 
-        var sb = new StringBuilder();
-        sb.Append('\uFEFF'); // UTF-8 BOM dla poprawnego otwarcia polskich znaków w Excelu
-        sb.AppendLine("Imię i nazwisko;E-mail;Telefon;Adres;Tagi;Data utworzenia;Firma;NIP");
-
-        foreach (var c in rows)
-        {
-            sb.Append(EscapeCsvField(c.FullName)).Append(';')
-              .Append(EscapeCsvField(c.Email)).Append(';')
-              .Append(EscapeCsvField(c.PhoneNumber)).Append(';')
-              .Append(EscapeCsvField(c.Address)).Append(';')
-              .Append(EscapeCsvField(c.Tags)).Append(';')
-              .Append(EscapeCsvField(c.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm"))).Append(';')
-              .Append(EscapeCsvField(c.CompanyName)).Append(';')
-              .Append(EscapeCsvField(c.Nip))
-              .AppendLine();
-        }
-
-        var bytes = Encoding.UTF8.GetBytes(sb.ToString());
-        var fileName = $"klienci-{PolishTimeZone.Today:yyyyMMdd}.csv";
+        _exporting = true;
         try
         {
-            await JS.InvokeVoidAsync("downloadFile", fileName, "text/csv;charset=utf-8", Convert.ToBase64String(bytes));
-            Snackbar.Add($"Wyeksportowano {rows.Count} klientów do pliku {fileName}.", Severity.Success);
+            var directory = new CustomerDirectory(search, SelectedCustomer);
+            await using var stream = new MemoryStream();
+            int count;
+            await using (var db = await DbFactory.CreateTenantDbContextAsync(tenantId))
+                count = await directory.WriteCsvAsync(db, tenantId, stream);
+            if (count == 0)
+            {
+                Snackbar.Add("Brak klientów do wyeksportowania.", Severity.Info);
+                return;
+            }
+
+            stream.Position = 0;
+            var fileName = $"klienci-{PolishTimeZone.Today:yyyyMMdd}.csv";
+            using var reference = new DotNetStreamReference(stream, leaveOpen: true);
+            await JS.InvokeVoidAsync("downloadFileFromStream", fileName, "text/csv;charset=utf-8", reference);
+            Snackbar.Add($"Liczba wyeksportowanych klientów: {count}.", Severity.Success);
         }
-        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException or JSException)
+        catch (Exception ex)
         {
-            Snackbar.Add($"Nie udało się pobrać pliku CSV: {ex.Message}", Severity.Warning);
+            Logger.LogWarning(ex, "Customer export failed for tenant {TenantId}", tenantId);
+            Snackbar.Add("Nie udało się zapisać pliku CSV. Spróbuj ponownie.", Severity.Warning);
         }
-    }
-
-    private static string EscapeCsvField(string? value)
-    {
-        if (string.IsNullOrEmpty(value))
-            return string.Empty;
-
-        var safe = value;
-        if (safe[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+        finally
         {
-            safe = "'" + safe;
+            _exporting = false;
         }
-
-        if (safe.Contains(';') || safe.Contains('"') || safe.Contains('\n') || safe.Contains('\r'))
-        {
-            return $"\"{safe.Replace("\"", "\"\"")}\"";
-        }
-
-        return safe;
     }
 
     private async Task ShowStatistics()
@@ -669,7 +735,7 @@ else
                 {
                     Db.Customers.Remove(existing);
                     await Db.SaveChangesAsync();
-                    customers.RemoveAll(x => x.Id == c.Id);
+                    await RefreshCustomers();
                     Snackbar.Add("Klient został usunięty", Severity.Success);
                     await InvokeAsync(StateHasChanged);
                 }
@@ -681,60 +747,6 @@ else
             confirmText: "Usuń",
             cancelText: "Anuluj",
             confirmColor: Color.Error);
-    }
-
-    private async Task RefreshCustomers()
-    {
-        var tenantId = CurrentTenantId();
-        if (tenantId == Guid.Empty)
-        {
-            customers.Clear();
-            sharedCustomerIds.Clear();
-            return;
-        }
-
-        await using var Db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-        customers = await Db.Customers.AsNoTracking()
-            .OrderByDescending(p => p.CreatedAtUtc)
-            .Take(500)
-            .ToListAsync();
-        var visibleCustomerIds = customers.Select(customer => customer.Id).ToList();
-        if (visibleCustomerIds.Count == 0)
-        {
-            sharedCustomerIds = new HashSet<Guid>();
-            return;
-        }
-
-        var marketplaceTask = FetchMarketplaceCustomerIdsAsync(visibleCustomerIds);
-        var crossTenantTask = FetchCrossTenantCustomerIdsAsync(visibleCustomerIds, tenantId);
-        await Task.WhenAll(marketplaceTask, crossTenantTask);
-
-        sharedCustomerIds = marketplaceTask.Result
-            .Concat(crossTenantTask.Result)
-            .ToHashSet();
-    }
-
-    private async Task<List<Guid>> FetchMarketplaceCustomerIdsAsync(List<Guid> visibleCustomerIds)
-    {
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.EnableSystemCrossTenantAccess();
-        return await db.MarketplaceOrders.IgnoreQueryFilters().AsNoTracking()
-            .Where(order => visibleCustomerIds.Contains(order.CustomerId))
-            .Select(order => order.CustomerId)
-            .Distinct()
-            .ToListAsync();
-    }
-
-    private async Task<List<Guid>> FetchCrossTenantCustomerIdsAsync(List<Guid> visibleCustomerIds, Guid tenantId)
-    {
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.EnableSystemCrossTenantAccess();
-        return await db.Rentals.IgnoreQueryFilters().AsNoTracking()
-            .Where(rental => visibleCustomerIds.Contains(rental.CustomerId) &&
-                             rental.TenantId != tenantId)
-            .Select(rental => rental.CustomerId)
-            .Distinct()
-            .ToListAsync();
     }
 
     private string? NormalizePhone(string? phoneNumber)
@@ -754,7 +766,7 @@ else
     private bool CanManageCustomer(Customer customer) =>
         customer.TenantId != Guid.Empty &&
         customer.TenantId == CurrentTenantId() &&
-        !sharedCustomerIds.Contains(customer.Id);
+        !_page.Shared.Contains(customer.Id);
 
     private static Color TagColor(string tag) => tag.Trim().ToLowerInvariant() switch
     {

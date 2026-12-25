@@ -90,7 +90,29 @@ test.describe.serial('admin-operations', () => {
       .trim()
       .split(/\r?\n/);
     expect(csvLines[0]).toBe('Imię i nazwisko;E-mail;Telefon;Adres;Tagi;Data utworzenia;Firma;NIP');
-    expect(csvLines.length).toBeGreaterThanOrEqual(2);
+    // The demo has 28 customers. Export covers the entire selection, including
+    // the four customers beyond the first page of cards.
+    await expect(page.getByTestId('customers-count')).toHaveText('Liczba klientów: 28');
+    await expect(page.locator('[data-customer-id]')).toHaveCount(24);
+    expect(csvLines).toHaveLength(29);
+    const search = page.getByPlaceholder(/Wyszukaj klienta/i);
+    await act(page, () => search.fill('Anna Nowak'));
+    const card = page.locator('[data-customer-id]');
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText('Anna Nowak');
+    const customerId = await card.getAttribute('data-customer-id');
+    const filteredPromise = page.waitForEvent('download');
+    await act(page, () => exportBtn.click());
+    const filtered = await fs.readFile((await (await filteredPromise).path())!, 'utf8');
+    expect(filtered.trim().split(/\r?\n/)).toHaveLength(2);
+    expect(filtered).toContain('Anna Nowak;');
+    await page.goto('/admin/customers?highlight=' + customerId, { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    await expect(card).toHaveCount(1);
+    await expect(card).toHaveAttribute('data-customer-id', customerId!);
+    await page.getByRole('link', { name: 'Pokaż wszystkich klientów' }).click();
+    await expect(page.getByTestId('customers-context')).toBeHidden();
+    await expect(card).toHaveCount(24);
   });
 
   test('discount-codes-create-edit-and-confirm-delete', async ({ page }) => {

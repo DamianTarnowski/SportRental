@@ -1,0 +1,101 @@
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using SportRental.Infrastructure.Data;
+using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Time;
+
+namespace SportRental.Admin.Services.Search;
+
+internal sealed record CustomerPage(List<Customer> Rows, HashSet<Guid> Shared, int Number, int Total)
+{
+    internal const int Size = 24;
+    internal int Pages => PageCount(Total);
+    internal static int PageCount(int count) => Math.Max(1, (int)Math.Ceiling((double)count / Size));
+}
+
+/// <summary>One customer selection for the staff view and its complete CSV export.</summary>
+internal sealed record CustomerDirectory(string? Search, Guid? Highlight)
+{
+    private IOrderedQueryable<Customer> Query(ApplicationDbContext db, Guid tenantId)
+    {
+        var query = db.RequireTenant(tenantId).Customers.AsNoTracking();
+        if (Highlight is { } id)
+            query = query.Where(c => c.Id == id);
+
+        if (!string.IsNullOrWhiteSpace(Search))
+        {
+            var text = Search.Trim();
+            var pattern = $"%{SearchService.EscapeLikePattern(text)}%";
+            var digits = text.All(c => char.IsAsciiDigit(c) || c is '+' or '(' or ')' or '-' or ' ')
+                ? string.Concat(text.Where(char.IsAsciiDigit)) : "";
+            query = query.Where(c => EF.Functions.ILike(c.FullName, pattern, "\\")
+                || (c.Email != null && EF.Functions.ILike(c.Email, pattern, "\\"))
+                || (c.CompanyName != null && EF.Functions.ILike(c.CompanyName, pattern, "\\"))
+                || (c.Tags != null && EF.Functions.ILike(c.Tags, pattern, "\\"))
+                || (c.PhoneNumber != null && (EF.Functions.ILike(c.PhoneNumber, pattern, "\\")
+                    || (digits != "" && c.PhoneNumber.Replace(" ", "").Replace("-", "")
+                        .Replace("(", "").Replace(")", "").Contains(digits))))
+                || (c.Nip != null && (EF.Functions.ILike(c.Nip, pattern, "\\")
+                    || (digits != "" && c.Nip.Replace("-", "").Replace(" ", "").Contains(digits)))));
+        }
+
+        return query.OrderByDescending(c => c.CreatedAtUtc).ThenBy(c => c.Id);
+    }
+
+    internal async Task<CustomerPage> ReadAsync(
+        ApplicationDbContext db, Guid tenantId, int page, CancellationToken ct = default)
+    {
+        var query = Query(db, tenantId);
+        var count = await query.CountAsync(ct);
+        var number = Math.Clamp(page, 1, CustomerPage.PageCount(count));
+        var customers = await query.Skip((number - 1) * CustomerPage.Size)
+            .Take(CustomerPage.Size).ToListAsync(ct);
+        if (customers.Count == 0)
+            return new CustomerPage([], [], 1, 0);
+
+        // These are only eligibility checks for the already visible IDs. Never
+        // widen the tenant-scoped customer query with an unfiltered join.
+        var ids = customers.Select(c => c.Id).ToArray();
+        var marketplaceIds = db.MarketplaceOrders.IgnoreQueryFilters().AsNoTracking()
+            .Where(o => ids.Contains(o.CustomerId)).Select(o => o.CustomerId);
+        var sharedIds = db.Rentals.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.TenantId != tenantId && ids.Contains(r.CustomerId)).Select(r => r.CustomerId);
+        var shared = await marketplaceIds.Union(sharedIds).ToHashSetAsync(ct);
+        return new CustomerPage(customers, shared, number, count);
+    }
+
+    internal async Task<int> WriteCsvAsync(
+        ApplicationDbContext db, Guid tenantId, Stream destination, CancellationToken ct = default)
+    {
+        var contacts = Query(db, tenantId).Select(c => new
+        {
+            c.FullName, c.Email, c.PhoneNumber, c.Address, c.Tags, c.CreatedAtUtc, c.CompanyName, c.Nip
+        });
+        await using var writer = new StreamWriter(destination, new UTF8Encoding(true), 16384, leaveOpen: true)
+        {
+            NewLine = "\r\n"
+        };
+        await writer.WriteLineAsync("Imię i nazwisko;E-mail;Telefon;Adres;Tagi;Data utworzenia;Firma;NIP");
+
+        int count = 0;
+        await foreach (var c in contacts.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            var line = string.Join(';', Field(c.FullName), Field(c.Email), Field(c.PhoneNumber), Field(c.Address),
+                Field(c.Tags), c.CreatedAtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm"), Field(c.CompanyName), Field(c.Nip));
+            await writer.WriteLineAsync(line.AsMemory(), ct);
+            count++;
+        }
+        return count;
+    }
+
+    private static string Field(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+        if (value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' or '\n')
+            value = "'" + value;
+        if (value.AsSpan().IndexOfAny(";\"\r\n") < 0)
+            return value;
+        return "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+    }
+}
