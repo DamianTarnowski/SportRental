@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, act, settle } from '../kombajn-fixture.mjs';
 import { signInAsDemo, waitForBlazorReady } from '../helpers/demo';
@@ -43,6 +44,7 @@ function readBikeRental(tenantId: string) {
 
 test.describe('Panel wypożyczalni', () => {
   test('wynajem godzinowy z pulpitu zachowuje stawkę i cenę uzgodnioną z klientem', async ({ page }) => {
+    test.setTimeout(120_000);
     await signInAsDemo(page);
     const tenantId = await demoId(page);
     await page.getByRole('link', { name: 'Nowy wynajem' }).click();
@@ -58,7 +60,7 @@ test.describe('Panel wypożyczalni', () => {
       .toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', year: 'numeric' });
     await enter(page, dialog.getByLabel('Data zakończenia'), dateIn(36));
     await enter(page, dialog.getByLabel('Data rozpoczęcia'), dateIn(35));
-    await dialog.locator('.mud-select').filter({ hasText: 'Typ wynajmu' }).click();
+    await dialog.locator('.mud-input-control.mud-select').filter({ hasText: 'Typ wynajmu' }).click();
     await act(page, () => page.locator('.mud-popover-open .mud-list-item').filter({ hasText: 'Godzinowy' }).click());
     await expect(dialog.getByLabel('Data zakończenia')).toHaveValue(dateIn(35));
     await enter(page, dialog.getByLabel('Godzina do'), '12:00');
@@ -79,6 +81,22 @@ test.describe('Panel wypożyczalni', () => {
     await expect(row).toContainText('102,00 zł');
     await enter(page, dialog.getByLabel('Cena indywidualna'), '95');
     await expect(dialog).toContainText('95,00 zł');
+    const viewport = page.viewportSize()!;
+    for (const width of [viewport.width, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await settle(page);
+      await expect(dialog.getByLabel('Cena indywidualna')).toBeVisible();
+      const clipped = await dialog.locator(
+        '.mud-dialog-content, .mud-dialog-actions, .mud-table-container, .mud-grid, .rs-rate-summary',
+      ).evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1)
+        .map(node => [node.className, node.clientWidth, node.scrollWidth]));
+      expect(clipped, `Pola formularza wychodzą poza ekran przy ${width} px`).toEqual([]);
+      const axe = await new AxeBuilder({ page }).include('.mud-dialog')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      expect(axe.violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
+    }
+    await page.setViewportSize(viewport);
+    await settle(page);
     await act(page, () => dialog.getByRole('button', { name: 'Utwórz wynajem' }).click());
     await expect(dialog).toBeHidden();
 

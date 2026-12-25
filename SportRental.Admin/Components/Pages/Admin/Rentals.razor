@@ -708,7 +708,8 @@ else
 }
 
 @* ==================== DIALOG (wspólny) ==================== *@
-<MudDialog @bind-Visible="dialogOpen" Options="@rentalDialogOptions">
+<MudDialog @bind-Visible="dialogOpen" Options="@rentalDialogOptions"
+           TitleClass="rs-rental-title" ContentClass="rs-rental-content" ActionsClass="rs-rental-footer">
     <TitleContent>
         <MudStack Row="true" Class="mud-align-center" Spacing="3">
             <MudAvatar Color="Color.Primary" Size="Size.Large" aria-hidden="true">
@@ -721,7 +722,7 @@ else
         </MudStack>
     </TitleContent>
     <DialogContent>
-        <MudStack Spacing="4" Class="pa-2" inert="@_saving">
+        <MudStack Spacing="4" Class="pa-2 rs-rental-sections" inert="@_saving">
             @* SEKCJA: KLIENT I DATY — flat outlined zamiast pink gradient *@
             <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 16px;">
                 <MudStack Spacing="3">
@@ -730,9 +731,10 @@ else
                         <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">Dane podstawowe</MudText>
                     </MudStack>
                     
-                    <MudStack Row="true" Spacing="1" Class="mud-align-center">
+                    <MudStack Row="true" Spacing="1" Class="mud-align-center rs-client-selector">
                         <div style="flex: 1; min-width: 0;">
                         <MudAutocomplete T="Customer"
+                                         AdornmentAriaLabel="Rozwiń listę klientów"
                                          Label="Wybierz klienta"
                                          Placeholder="Zacznij pisać imię lub email..."
                                          Value="@(customers.FirstOrDefault(c => c.Id == editModel.CustomerId))"
@@ -910,19 +912,20 @@ else
                       Style="border-radius: 16px; background: var(--rs-equipment-panel-bg) !important; border: 1px solid var(--rs-equipment-panel-border) !important; color: var(--rs-equipment-panel-fg) !important;"
                       data-testid="rental-equipment-picker">
                 <MudStack Spacing="3">
-                    <MudStack Row="true" Class="mud-align-center mud-justify-space-between">
+                    <MudStack Row="true" Class="rs-form-section">
                         <MudStack Row="true" Class="mud-align-center" Spacing="2">
                             <MudIcon Icon="@Icons.Material.Filled.Inventory2" Color="Color.Success" />
                             <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">Dodaj sprzęt</MudText>
                         </MudStack>
                         <MudChip T="string" Color="Color.Success" Variant="Variant.Filled" Size="Size.Small">
-                            @editItems.Count pozycji
+                            Liczba pozycji: @editItems.Count
                         </MudChip>
                     </MudStack>
                     
                     <MudGrid Spacing="2">
                         <MudItem xs="12" md="6">
                             <MudAutocomplete T="Product"
+                                              AdornmentAriaLabel="Rozwiń listę sprzętu"
                                               Label="Wyszukaj produkt"
                                               Placeholder="Nazwa, SKU lub kategoria..."
                                               Adornment="Adornment.Start" 
@@ -972,14 +975,19 @@ else
                                               Class="rounded-lg" />
                         </MudItem>
                         <MudItem xs="6" md="2">
-                            <MudStack Class="h-100 mud-justify-center">
-                                <MudChip T="string" Color="@(CurrentAvail > 0 ? Color.Success : Color.Error)" 
-                                         Variant="Variant.Outlined" 
-                                         Style="height: 40px;">
-                                    <MudIcon Icon="@Icons.Material.Filled.Warehouse" Size="Size.Small" Class="mr-1" />
-                                    @CurrentAvail dostępne
-                                </MudChip>
-                            </MudStack>
+                            <div class="rs-reserved-count" role="status">
+                                @if (selectedProduct is not null && _inventory is not null)
+                                {
+                                    <MudChip T="string" Color="@(CurrentAvail > 0 ? Color.Success : Color.Error)"
+                                             Variant="Variant.Outlined" Icon="@Icons.Material.Filled.Warehouse">
+                                        Wolne: @CurrentAvail
+                                    </MudChip>
+                                }
+                                else
+                                {
+                                    <span>Wolne: —</span>
+                                }
+                            </div>
                         </MudItem>
                         <MudItem xs="12" md="2">
                             <MudButton FullWidth="true" 
@@ -1006,11 +1014,11 @@ else
                     <MudGrid Spacing="2" Class="mt-2">
                         <MudItem xs="12" md="5">
                             <MudTextField @bind-Value="skuInput" Immediate="true"
-                                          Label="Szybkie dodawanie (SKU / Barcode)" 
+                                          Label="SKU lub kod kreskowy"
                                           Placeholder="Wpisz SKU lub zeskanuj..." 
                                           Variant="Variant.Outlined"
                                           Adornment="Adornment.Start"
-                                          AdornmentIcon="@Icons.Material.Filled.QrCodeScanner"
+                                          AdornmentIcon="@Icons.Material.Filled.DocumentScanner"
                                           OnKeyUp="OnSkuKeyUp"
                                           Class="rounded-lg" />
                         </MudItem>
@@ -1040,15 +1048,14 @@ else
                                            Class="rounded-lg">
                                     @(_showScanner ? "Zamknij" : "Skaner")
                                 </MudButton>
-                                <MudTooltip Text="Skanowanie ciągłe">
-                                    <MudCheckBox @bind-Value="_continuousScan" Color="Color.Primary" Dense="true" />
-                                </MudTooltip>
                             </MudStack>
                         </MudItem>
                     </MudGrid>
                     
                     @if (_showScanner)
                     {
+                        <MudCheckBox @bind-Value="_continuousScan" Color="Color.Primary" Dense="true"
+                                     AriaLabel="Skanowanie ciągłe" Label="Skanowanie ciągłe" />
                         <MudPaper Elevation="2" Class="pa-3 mt-3" Style="border-radius: 12px; background: #000;">
                             <SportRental.Admin.Components.QrScanner
                                 OnScanned="OnQrScanned"
@@ -1078,7 +1085,7 @@ else
                             </HeaderContent>
                             <RowTemplate>
                                 <MudTd DataLabel="Produkt">
-                                    <MudStack Row="true" Spacing="2" Class="mud-align-center">
+                                    <MudStack Row="true" Spacing="2" Class="mud-align-center rs-unit-name">
                                         <MudAvatar Size="Size.Small" Color="Color.Default" aria-hidden="true">
                                             <MudIcon Icon="@Icons.Material.Filled.SportsTennis" Size="Size.Small" />
                                         </MudAvatar>
@@ -1112,7 +1119,7 @@ else
                                                          Style="width: 100px; text-align: right;" />
                                     }
                                 </MudTd>
-                                <MudTd DataLabel="Suma" Style="text-align: right;">
+                                <MudTd DataLabel="Suma" Style="text-align: right;" Class="rs-line-total">
                                     <MudText Color="Color.Success" Style="font-weight: 600;">
                                         @(SelectedPeriod is RentalPeriod && (!IsHourly || context.PricePerHour is > 0m) ? context.Subtotal.Pln() : "—")
                                     </MudText>
@@ -1140,9 +1147,9 @@ else
                         }
                         else if (SelectedPeriod is RentalPeriod)
                         {
-                            <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px; border-left: 4px solid var(--mud-palette-primary);">
+                            <MudPaper Elevation="0" Outlined="true" Class="pa-4 rs-price-box" Style="border-radius: 12px; border-left: 4px solid var(--mud-palette-primary);">
                                 <MudStack Spacing="2">
-                                    <MudStack Row="true" Class="mud-justify-space-between mud-align-center">
+                                    <MudStack Row="true" Class="rs-rate-summary">
                                         <MudStack Spacing="0">
                                             <MudText Typo="Typo.body2" Color="Color.Secondary">Suma pozycji</MudText>
                                             <MudText Typo="Typo.h5" Style="@($"font-weight: 700;{(customTotalPrice.HasValue ? " text-decoration: line-through; opacity: 0.6;" : "")}")">@total.Pln()</MudText>
@@ -1163,9 +1170,8 @@ else
                                             }
                                         </MudStack>
                                     </MudStack>
-                                    <MudStack Row="true" Class="mud-align-center" Spacing="2">
-                                        @* Bug fix: usunięte Clearable — kolidował z spinnerem i adornmentem (× zł mush) *@
-                                        <div style="flex: 1; min-width: 0;">
+                                    <MudStack Row="true" Class="rs-rate-summary" Spacing="2">
+                                        <div class="rs-custom-price">
                                         <MudNumericField T="decimal?" @bind-Value="customTotalPrice"
                                                          Label="Cena indywidualna (opcjonalnie)"
                                                          Placeholder="@total.ToString("0.00")"
@@ -1287,6 +1293,135 @@ else
 <MudBreakpointProvider OnBreakpointChanged="OnBreakpointChanged" />
 
 <style>
+    .rs-rental-content .rs-rate-summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .rs-rental-content .rs-rate-summary > * {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .rs-rental-content .rs-custom-price {
+        flex: 1 1 200px;
+    }
+    .rs-rental-content .rs-unit-name {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .rs-rental-content .rs-line-total {
+        font-weight: 600;
+        white-space: normal;
+    }
+    .rs-rental-content .rs-line-total .mud-typography {
+        font-weight: inherit;
+    }
+    .rs-rental-content .rs-form-section {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .rs-rental-content .rs-reserved-count {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        min-height: 48px;
+        font-size: .9rem;
+        white-space: nowrap;
+    }
+    .rs-rental-content .rs-reserved-count .mud-chip {
+        margin: 0;
+    }
+    .rs-rental-footer > .d-flex {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    @@media (max-width: 599px) {
+        .mud-dialog:has(.rs-rental-content) {
+            margin: 0;
+            width: 100%;
+            max-width: 100%;
+            height: 100dvh;
+            max-height: 100dvh;
+            border-radius: 0;
+        }
+        .mud-dialog .rs-rental-title {
+            padding: 12px 16px;
+        }
+        .rs-rental-title .mud-avatar {
+            width: 40px;
+            height: 40px;
+        }
+        .rs-rental-title .mud-typography-h5 {
+            font-size: 1.15rem;
+        }
+        .rs-rental-title .mud-typography-body2 {
+            display: none;
+        }
+        .mud-dialog .rs-rental-content {
+            padding: 4px 10px 12px;
+        }
+        .rs-rental-content .rs-rental-sections {
+            padding: 0 !important;
+            gap: 12px;
+        }
+        .rs-rental-content .rs-rental-sections > .mud-paper,
+        .rs-rental-content .rs-price-box {
+            padding: 12px !important;
+        }
+        .rs-rental-content .rs-client-selector {
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+        .rs-rental-content .rs-client-selector > div:first-child {
+            flex-basis: 100% !important;
+        }
+        .rs-rental-content .mud-table .mud-table-cell {
+            gap: 8px;
+            padding: 8px 4px;
+            align-items: center;
+            white-space: normal;
+        }
+        .rs-rental-content .mud-table .mud-table-cell::before {
+            flex: 0 0 38%;
+            padding: 0;
+            margin: 0;
+        }
+        .rs-rental-content .mud-table .mud-input-control {
+            max-width: 56%;
+            min-width: 0;
+        }
+        .rs-rental-content .rs-unit-name .mud-avatar {
+            display: none;
+        }
+        .rs-rental-content .rs-rate-summary .mud-typography-h4 {
+            font-size: 1.5rem;
+        }
+        .rs-rental-content .rs-rate-summary .mud-typography-h5 {
+            font-size: 1.25rem;
+        }
+        .rs-rental-content .rs-custom-price {
+            flex-basis: 100%;
+        }
+        .mud-dialog .rs-rental-footer {
+            padding: 0;
+        }
+        .rs-rental-footer > .d-flex {
+            padding: 8px 10px !important;
+        }
+        .rs-rental-footer .mud-button-root {
+            padding: 8px 12px !important;
+            min-height: 44px;
+        }
+    }
+
     /* Rental actions panel — większe touch targets, jasna hierarchia (Maciej feedback) */
     .rs-rental-actions {
         display: flex;
