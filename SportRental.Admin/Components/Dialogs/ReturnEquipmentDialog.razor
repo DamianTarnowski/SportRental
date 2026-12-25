@@ -60,11 +60,15 @@
                 }
             </MudStack>
 
-            <MudAlert Severity="Severity.Warning" Dense="true" Class="pa-2">
-                <div class="d-flex align-center justify-space-between">
-                    <MudText Typo="Typo.body2">Depozyt pobrany:</MudText>
-                    <MudText Typo="Typo.body2" Style="font-weight: 600;">@(CollectedDepositAmount.Pln())</MudText>
-                </div>
+            <MudAlert Severity="@(CollectedDepositAmount > 0m ? Severity.Warning : Severity.Info)" Dense="true" Class="pa-2">
+                @if (CollectedDepositAmount > 0m)
+                {
+                    <MudText Typo="Typo.body2">Pobrana kaucja <strong>@CollectedDepositAmount.Pln()</strong></MudText>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2">Nie pobrano kaucji.</MudText>
+                }
             </MudAlert>
 
             <MudGrid Spacing="2">
@@ -73,6 +77,7 @@
                                      Value="@_depositRefund"
                                      ValueChanged="OnDepositRefundChanged"
                                      Label="Do zwrotu"
+                                     Disabled="@(CollectedDepositAmount <= 0m)"
                                      Variant="Variant.Outlined"
                                      Adornment="Adornment.End"
                                      AdornmentText="zł"

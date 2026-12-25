@@ -96,6 +96,16 @@ test.describe('Nawigacja partnera', () => {
     await expect(page.locator('.rs-scheduled-rental').first()).toBeVisible();
     await expect(page.locator('.rs-schedule-info').filter({ hasText: /Zwrot 12:30/i }).first()).toBeVisible();
     await checkNarrowPage(page);
+    const plan = page.getByRole('button', { name: /^Plan dnia / }).first();
+    const date = await plan.getAttribute('data-day-plan');
+    expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    await act(page, () => plan.press('Enter'));
+    const dialog = page.locator('.mud-dialog').filter({ hasText: 'Zdarzenia i statusy dla wybranego dnia' });
+    await expect(dialog.getByTestId('schedule-day-rows')).toBeVisible();
+    await expect(dialog.getByRole('tabpanel').locator('.day-booking').first()).toBeVisible();
+    await checkNarrowPage(page);
+    await act(page, () => dialog.getByRole('button', { name: 'Zamknij', exact: true }).last().click());
+    await expect(dialog).toBeHidden();
     const first = page.locator('a.rs-scheduled-rental').first();
     const id = (await first.getAttribute('href'))!.split('focus=')[1];
     await first.click();

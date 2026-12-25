@@ -1,5 +1,6 @@
 .schedule-day {
     color: var(--text-body);
+    font-family: var(--font-sans);
     font-size: .94rem;
     line-height: 1.4;
     font-variant-numeric: tabular-nums;
