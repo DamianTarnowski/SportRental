@@ -18,6 +18,10 @@
     font-weight: 650;
     margin: 0 0 .85rem;
 }
+.booking-starting { display: none; }
+@media (scripting: enabled) {
+    .booking-starting { display: block; font-size: .9rem; margin: 0 0 .65rem; }
+}
 .booking-fields {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
