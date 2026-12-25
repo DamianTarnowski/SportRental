@@ -423,7 +423,7 @@ else
             {
                 <label>
                     <span>Typ wynajmu</span>
-                    <select id="@($"{InputPrefix}-rental-type")" @bind="selectedRentalType" @bind:after="DatesChangedAsync"
+                    <select id="@($"{InputPrefix}-rental-type")" @bind="selectedRentalType" @bind:after="TariffChangedAsync"
                             disabled="@LockTerms" data-testid="product-tariff">
                         <option value="0">Dzienny</option>
                         <option value="1">Godzinowy</option>
@@ -458,7 +458,7 @@ else
             {
                 var hourly = selectedRentalType == 1;
                 var totalPrice = hourly
-                    ? current.HourlyPrice.GetValueOrDefault() * period.Hours
+                    ? Math.Round(current.HourlyPrice.GetValueOrDefault() * period.Hours, 2, MidpointRounding.AwayFromZero)
                     : current.PeriodPrice ?? current.DailyPrice * period.Days;
                 <div class="booking-price" data-testid="product-period-price">
                     <span>@(hourly ? $"{period.Hours} godz." : period.Days == 1 ? "1 dzień" : $"{period.Days} dni") · 1 szt.</span>
@@ -467,6 +467,15 @@ else
                 <span class="booking-quantity">Wolne sztuki: @current.AvailableQuantity</span>
             }
         </div>
+        @if (CanCompare && current.CheaperRate is { } offer)
+        {
+            <div class="booking-saving" data-testid="product-saving">
+                <span>Ten sam termin, <strong>o @offer.Saving.Pln() taniej</strong></span>
+                <button type="button" @onclick="UseLowerRateAsync">
+                    Wybierz taryfę @(offer.Tariff == RentalTypeDto.Daily ? "dzienną" : "godzinową") za @offer.Amount.Pln()
+                </button>
+            </div>
+        }
     </section>;
 
     private ProductFilterRequest _catalog = new();
@@ -614,6 +623,24 @@ else
     private Task ReturnChangedAsync(ChangeEventArgs args)
     {
         endDate = RentalPeriod.ParseInput(args.Value?.ToString());
+        return DatesChangedAsync();
+    }
+
+    private bool CanCompare => !LockTerms && !CannotAdd && _period?.FitsHourSelector() == true &&
+        product?.CheaperRate is { } offer && offer.Tariff != (RentalTypeDto)selectedRentalType;
+
+    private Task UseLowerRateAsync()
+    {
+        if (!CanCompare || product?.CheaperRate is not { } offer)
+            return Task.CompletedTask;
+        selectedRentalType = (int)offer.Tariff;
+        return TariffChangedAsync();
+    }
+
+    private Task TariffChangedAsync()
+    {
+        if (selectedRentalType == 1 && _period is { } current && current.FitsHourSelector())
+            selectedHours = current.Hours;
         return DatesChangedAsync();
     }
 

@@ -28,6 +28,11 @@ public sealed record RentalPeriod
     public int Days => PolishRentalTime.CalculateBillableDays(StartUtc, EndUtc);
     public int Hours => (int)Math.Ceiling((EndUtc - StartUtc).TotalHours);
 
+    // The hour selector represents whole elapsed hours. An offer to switch
+    // rates must never round or move either of the customer's chosen times.
+    public bool FitsHourSelector() =>
+        Hours is >= 1 and <= 24 && EndUtc - StartUtc == TimeSpan.FromHours(Hours);
+
     public static bool MatchesHourlyCharge(DateTime startUtc, DateTime endUtc, int? hours)
     {
         var duration = endUtc - startUtc;

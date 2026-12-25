@@ -64,7 +64,7 @@ GET /api/products?category=Narty&pickup=2027-02-13T09%3A00&returnAt=2027-02-13T1
 
 W szczegółach produktu dodaj `alternatives=true` do zapytania z terminem. Pole `alternatives` zawiera najwyżej cztery wolne produkty z tego samego punktu lub tej samej kategorii. Jeśli znane jest miasto wyjściowej oferty, inne punkty muszą znajdować się w tym mieście. Serwer odrzuca niedostępne propozycje przed wyborem czterech wyników. Preferuje tę samą kategorię, wspólny punkt odbioru i zbliżoną stawkę bazową.
 
-Dla wynajmu na godziny dodaj w API `hourly=true` z terminem do 24 godzin. Pole `periodPrice` uwzględnia wtedy cenę za każdą rozpoczętą godzinę. Link do strony produktu używa `tariff=hourly` i zachowuje daty odbioru i zwrotu. Aby pobrać kontakt i godziny pracy jednego punktu, przekaż jego `tenantId` do `/api/tenants/locations`.
+Dla wynajmu na godziny dodaj w API `hourly=true` z terminem do 24 godzin. Pole `periodPrice` uwzględnia wtedy cenę za każdą rozpoczętą godzinę. Jeśli druga taryfa daje niższą cenę za identyczny termin, `cheaperRate` zawiera jej typ (`tariff`), kwotę za sztukę (`amount`) i oszczędność (`saving`). Porównanie dotyczy pełnych godzin od 1 do 24 i uwzględnia reguły sezonowe. Link do strony produktu używa `tariff=hourly` i zachowuje daty odbioru i zwrotu. Aby pobrać kontakt i godziny pracy jednego punktu, przekaż jego `tenantId` do `/api/tenants/locations`.
 
 Odczyt nie rezerwuje sprzętu. `available=true` działa przed wyliczeniem statystyk i podziałem na strony. Filtr `minPrice` / `maxPrice`, sortowanie po cenie, `averagePrice` i `minimumPrice` odnoszą się do stawki bazowej za dzień. Przy tej samej wartości sortowania kolejność stabilizuje identyfikator produktu. Numer strony trafia do zakresu aktualnych wyników.
 

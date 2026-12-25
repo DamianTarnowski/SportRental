@@ -649,6 +649,53 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     }
 
     [Fact]
+    public async Task Details_OffersTheLowerPriceWithoutChangingTheWindowOrTheCustomersCart()
+    {
+        var pickup = PolishRentalTime.TodayLocal.AddDays(10).AddHours(9);
+        var id = Guid.NewGuid();
+        var tenant = Guid.NewGuid();
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo($"products/{id}?pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(pickup.AddHours(3))}");
+        _apiService.Setup(s => s.GetProductForPeriodAsync(
+                id, It.IsAny<RentalPeriod>(), It.IsAny<RentalTypeDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid _, RentalPeriod p, RentalTypeDto tariff, CancellationToken _) => new ProductDto
+            {
+                Id = id, TenantId = tenant, Name = "Narty", DailyPrice = 80m, HourlyPrice = 40m,
+                IsAvailable = true, AvailableQuantity = 2,
+                PeriodPrice = tariff == RentalTypeDto.Hourly ? 40m * p.Hours : 150m,
+                CheaperRate = tariff == RentalTypeDto.Hourly ? null : new(RentalTypeDto.Hourly, 120m, 30m)
+            });
+        var page = Render<ProductDetails>(p => p.Add(c => c.Id, id));
+        page.WaitForAssertion(() =>
+        {
+            page.Find("[data-testid=product-saving]").TextContent.Should().Contain("o 30,00 zł taniej");
+            page.Find("[data-testid=product-period-price]").TextContent.Should().Contain("150,00 zł");
+        });
+        await page.Find("[data-testid=product-saving] button").ClickAsync();
+
+        page.Find("[data-testid=product-hours]").GetAttribute("value").Should().Be("3");
+        page.Find("[data-testid=product-pickup]").GetAttribute("value").Should().Be(RentalPeriod.Format(pickup));
+        page.Find("[data-testid=product-return]").GetAttribute("value").Should().Be(RentalPeriod.Format(pickup.AddHours(3)));
+        page.Find("[data-testid=product-period-price]").TextContent.Should().Contain("120,00 zł");
+        page.FindAll("[data-testid=product-saving]").Should().BeEmpty();
+        _cart.Items.Should().BeEmpty();
+        _apiService.Verify(s => s.GetProductForPeriodAsync(id,
+            It.Is<RentalPeriod>(p => p.PickupLocal == pickup && p.ReturnLocal == pickup.AddHours(3)),
+            RentalTypeDto.Hourly, It.IsAny<CancellationToken>()), Times.Once);
+
+        _cart.Items.Add(new CartItem
+        {
+            TenantId = tenant, ProductId = Guid.NewGuid(), ProductName = "Kask",
+            StartDate = pickup, EndDate = pickup.AddHours(3), RentalType = RentalTypeDto.Daily
+        });
+        var locked = page;
+        locked.Render(p => p.Add(c => c.Id, id));
+        locked.WaitForElement("[data-testid=booking-cart-terms]");
+        locked.FindAll("[data-testid=product-saving]").Should().BeEmpty();
+        locked.Find("[data-testid=product-tariff]").HasAttribute("disabled").Should().BeTrue();
+    }
+
+    [Fact]
     public void Details_UnavailableWindowShowsReasonAndRecoversAfterDateChange()
     {
         var id = Guid.NewGuid();

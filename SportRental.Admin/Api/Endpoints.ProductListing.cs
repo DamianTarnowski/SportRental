@@ -107,11 +107,14 @@ public static partial class Endpoints
         if (row.IsAvailable)
         {
             row.PeriodPrice = hours is int count
-                ? Math.Round(row.HourlyPrice!.Value * count, 2, MidpointRounding.AwayFromZero)
+                ? HourlyTotal(row.HourlyPrice!.Value, count)
                 : preview.Price(row.TenantId, row.Id, row.DailyPrice);
         }
         return row;
     }
+
+    private static decimal HourlyTotal(decimal rate, int hours) =>
+        Math.Round(rate * hours, 2, MidpointRounding.AwayFromZero);
 
     private static async Task PresentDetailsAsync(ApplicationDbContext db, HttpRequest request,
         Listing product, IQueryable<Listing>? candidates, RentalPeriod period, bool hourly, CancellationToken ct)
@@ -119,6 +122,7 @@ public static partial class Endpoints
         // The ordered query is never embedded in the stock/hold joins. Bound the
         // working set and widen it only if the early choices are unavailable.
         const int limit = 4;
+        var compareRates = period.FitsHourSelector() && product.HourlyPrice is > 0m;
         var count = 24;
         var offset = 0;
         var asOfUtc = DateTime.UtcNow;
@@ -144,7 +148,19 @@ public static partial class Endpoints
                 await preview.LoadRatesAsync(db, offset == 0 ? [product.Id, .. ids] : [.. ids], ct);
             }
             if (offset == 0)
+            {
                 Present(product, request, preview, hours);
+                if (compareRates && product.PeriodPrice is decimal quoted)
+                {
+                    if (hourly)
+                        await preview.LoadRatesAsync(db, [product.Id], ct);
+                    var other = hourly ? preview.Price(product.TenantId, product.Id, product.DailyPrice)
+                        : HourlyTotal(product.HourlyPrice!.Value, period.Hours);
+                    if (other > 0m && other < quoted)
+                        product.CheaperRate = new LowerRentalRate(
+                            hourly ? RentalTypeDto.Daily : RentalTypeDto.Hourly, other, quoted - other);
+                }
+            }
             foreach (var match in matches)
             {
                 if (Present(match, request, preview, hours).IsAvailable)
