@@ -2588,23 +2588,37 @@ html.dark .checkout-promo-feedback,
     overflow-y: auto;
 }
 
-.checkout-mobile-error {
-    background: #fef3c7;
-    color: #92400e;
-    padding: 0.5rem 0.75rem;
-    border-radius: 8px;
-    font-size: 0.85rem;
-    margin-bottom: 0.75rem;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+.checkout-fields {
+    min-inline-size: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
 }
 
-.checkout-mobile-error button {
+.checkout-quote-problem,
+.checkout-price-notice {
+    margin: 0 0 .75rem;
+    padding: .6rem .8rem;
+    border-inline-start: .2rem solid var(--text-link);
+    background-color: var(--surface-subtle, transparent);
+    color: var(--text-body);
+    font-size: .9rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.checkout-quote-problem p { margin: 0; }
+
+.checkout-quote-problem button {
+    display: block;
+    padding: .5rem 0;
+    border: 0;
     background: none;
-    border: none;
-    color: #92400e;
+    color: var(--text-link);
+    font-weight: 650;
+    text-align: start;
     text-decoration: underline;
+    text-underline-offset: .15em;
     cursor: pointer;
 }
 

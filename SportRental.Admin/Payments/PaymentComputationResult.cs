@@ -12,7 +12,18 @@ internal record PaymentComputationResult(
     decimal SubtotalBeforeDiscounts = 0m,
     decimal DiscountAmount = 0m,
     decimal VoucherAmount = 0m,
-    decimal AmountDueAtPickup = 0m);
+    decimal AmountDueAtPickup = 0m)
+{
+    public CheckoutPrice ToCheckoutPrice() => new()
+    {
+        Summary = new(SubtotalBeforeDiscounts, DiscountAmount, TotalAmount,
+            VoucherAmount, AmountDueAtPickup, DepositAmount),
+        Tenants = Tenants.ToDictionary(t => t.TenantId, t => new CheckoutAmounts(
+            t.SubtotalBeforeDiscounts, t.DiscountAmount, t.TotalAmount,
+            t.VoucherAmount, t.AmountDueAtPickup, t.DepositAmount)),
+        Items = Tenants.SelectMany(t => t.Items).ToDictionary(i => i.ProductId, i => i.Subtotal)
+    };
+}
 
 internal record TenantPaymentBreakdown(
     Guid TenantId,

@@ -1,12 +1,12 @@
 # SportRental.Client.Tests — Testy komponentowe i kontraktowe (`bUnit 2.15.2`)
 
-Zestaw **`156`** deterministycznych testów jednostkowych, komponentowych (`bUnit`) i kontraktowych dla warstwy `SportRental.Client` (`InteractiveAuto` w `.NET 11` Blazor Web App + `MudBlazor 9.14.0`).
+Zestaw **`159`** deterministycznych testów jednostkowych, komponentowych (`bUnit`) i kontraktowych dla warstwy `SportRental.Client` (`InteractiveAuto` w `.NET 11` Blazor Web App + `MudBlazor 9.14.0`).
 
 ---
 
 [Wymagane przypadki](../scripts/qa/client-required.txt) obejmują też link do terminu, powrót z karty produktu, odpowiedzi HTTP w odwrotnej kolejności, zmianę czasu w Polsce oraz ponowienie operacji po utracie odpowiedzi.
 
-## Zakres pokrycia (`156` wymaganych przypadków w bramce `kombajn.toml`)
+## Zakres pokrycia (`159` wymaganych przypadków w bramce `kombajn.toml`)
 
 - **Ścieżka koszyka i wyceny (`Cart` + `Checkout` + `CheckoutSuccess` + `CheckoutCancel`)** — wielotenantowy koszyk, wycena depozytów, kody rabatowe, karty podarunkowe (vouchery), przekierowanie do Stripe Checkout (`card`, `BLIK`, `Przelewy24`) oraz odzyskiwanie sesji gościa (`/guest-access`).
 - **Katalog sprzętu i filtrowanie (`Products`, `ProductDetails`, `SelectTenant`, `Map`)** — fasetowe filtrowanie po województwie, mieście, kategorii i wypożyczalni, sortowanie wg odległości GPS, przełącznik motywu jasny/ciemny (`ClientThemeService` + `window.rsApplyTheme`) oraz bezpieczne stany ładowania i błędów API.

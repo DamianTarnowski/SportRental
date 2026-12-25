@@ -344,6 +344,164 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         });
     }
 
+    [Fact]
+    public async Task Checkout_NewPriceAtSubmitRequiresAnotherClickBeforeSavingTheCustomer()
+    {
+        var item = SetUpCart();
+        var later = new TaskCompletionSource<PaymentQuoteResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _api.SetupSequence(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>()))
+            .ReturnsAsync(Quote(item, 100m)).Returns(later.Task).ReturnsAsync(Quote(item, 120m));
+        _api.Setup(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()))
+            .ReturnsAsync((CheckoutStartResult)new ReservationRefused("Sesja została zakończona."));
+
+        var page = RenderReadyToPay();
+        var click = page.Find(".checkout-submit-btn").ClickAsync();
+        page.WaitForAssertion(() =>
+        {
+            page.Find(".checkout-submit-btn").HasAttribute("disabled").Should().BeTrue();
+            page.Find(".checkout-remove-btn").HasAttribute("disabled").Should().BeTrue();
+            page.Find(".checkout-fields").HasAttribute("disabled").Should().BeTrue();
+            page.Find("[data-testid=checkout-apply-discount-btn]").HasAttribute("disabled").Should().BeTrue();
+        });
+        later.SetResult(Quote(item, 120m));
+        await click;
+
+        page.Find("[data-testid=checkout-price-changed]").TextContent.Should().Contain("Wycena się zmieniła");
+        page.Find(".checkout-submit-btn").TextContent.Should().Contain("36,00 zł");
+        _api.Verify(s => s.CreateGuestSessionAsync(It.IsAny<GuestSessionPayload>()), Times.Never);
+        _api.Verify(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()), Times.Never);
+        await page.Find(".checkout-submit-btn").ClickAsync();
+        _api.Verify(s => s.CreateGuestSessionAsync(It.IsAny<GuestSessionPayload>()), Times.Once);
+        _api.Verify(s => s.CreateCheckoutSessionAsync(It.Is<CreateCheckoutSessionRequest>(
+            r => r.ExpectedPrice != null && r.ExpectedPrice.Summary.DepositAmount == 36m &&
+                 r.ExpectedPrice.Items[item.ProductId] == 120m)), Times.Once);
+    }
+
+    [Fact]
+    public async Task Checkout_ServerPriceConflictRestoresAnEditableSummaryWithoutOpeningStripe()
+    {
+        var item = SetUpCart();
+        _api.SetupSequence(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>()))
+            .ReturnsAsync(Quote(item, 100m))
+            .ReturnsAsync(Quote(item, 100m))
+            .ReturnsAsync(Quote(item, 130m));
+        _api.Setup(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()))
+            .ReturnsAsync((CheckoutStartResult)new CheckoutPriceChanged());
+
+        var page = RenderReadyToPay();
+        await page.Find(".checkout-submit-btn").ClickAsync();
+
+        page.FindAll(".checkout-overlay").Should().BeEmpty();
+        page.Find("[data-testid=checkout-price-changed]").TextContent.Should().Contain("Wycena się zmieniła");
+        page.Find(".checkout-submit-btn").HasAttribute("disabled").Should().BeFalse();
+        page.Find(".checkout-submit-btn").TextContent.Should().Contain("39,00 zł");
+        page.Find("#checkout-fullname").GetAttribute("value").Should().Be("Jan Testowy");
+        _api.Verify(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()), Times.Once);
+        _cart.Verify(s => s.UpdateHoldExpirationsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateTime>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Checkout_TransientFailureKeepsBothCodesAndAllowsRemovingOnlyTheChosenOne()
+    {
+        var item = SetUpCart();
+        var validating = new TaskCompletionSource<DiscountValidateResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _api.Setup(s => s.ValidateDiscountCodeAsync(It.IsAny<DiscountValidateRequest>())).Returns(validating.Task);
+        _api.Setup(s => s.ValidateVoucherAsync(It.IsAny<VoucherValidateRequest>()))
+            .ReturnsAsync(new VoucherValidateResponse(true, 30m, null));
+        var reads = new List<(string? Discount, string? Voucher)>();
+        _api.Setup(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>()))
+            .ReturnsAsync((PaymentQuoteRequest request) =>
+            {
+                var group = request.RentalGroups.Single();
+                reads.Add((group.DiscountCode, group.VoucherCode));
+                if (reads.Count is 3 or 5)
+                    throw new HttpRequestException("Temporary service failure");
+                return Quote(item, 100m, group.DiscountCode, group.VoucherCode);
+            });
+
+        var page = RenderReadyToPay();
+        page.Find("[data-testid=checkout-discount-input]").Input("NARTY");
+        var apply = page.Find("[data-testid=checkout-apply-discount-btn]").ClickAsync();
+        page.WaitForAssertion(() => page.Find(".checkout-submit-btn").HasAttribute("disabled").Should().BeTrue());
+        validating.SetResult(new DiscountValidateResponse(true, 20m, null));
+        await apply;
+        page.Find("[data-testid=checkout-voucher-input]").Input("GORY");
+        await page.Find("[data-testid=checkout-apply-voucher-btn]").ClickAsync();
+        page.Find(".checkout-submit-btn").HasAttribute("disabled").Should().BeTrue();
+        reads.Should().HaveCount(3);
+        page.Find("[data-testid=checkout-drop-discount]").TextContent.Should().Contain("Test Sport");
+        page.Find("[data-testid=checkout-drop-voucher]").TextContent.Should().Contain("Test Sport");
+
+        page.Instance.OnScreenResize(true);
+        page.WaitForElement(".checkout-mobile-summary");
+        await page.Find("[data-testid=checkout-retry-quote]").ClickAsync();
+        reads.Last().Should().Be(("NARTY", "GORY"));
+        page.Find("[data-testid=checkout-summary-due-pickup]").TextContent.Should().Contain("50,00 zł");
+        await page.InvokeAsync(() => _cart.Raise(s => s.CartChanged += null, EventArgs.Empty));
+        page.WaitForElement("[data-testid=checkout-drop-discount]");
+        await page.Find("[data-testid=checkout-drop-discount]").ClickAsync();
+        reads.Should().HaveCount(6);
+        reads.Last().Should().Be(((string?)null, "GORY"));
+        page.Find("[data-testid=checkout-summary-due-pickup]").TextContent.Should().Contain("70,00 zł");
+        page.FindAll("[data-testid=checkout-applied-discount]").Should().BeEmpty();
+        page.Find("[data-testid=checkout-applied-voucher]").TextContent.Should().Contain("GORY");
+    }
+
+    private CartItem SetUpCart()
+    {
+        var start = PolishRentalTime.TodayLocal.AddDays(4).AddHours(9);
+        var item = new CartItem
+        {
+            ProductId = Guid.NewGuid(), ProductName = "Narty", DailyPrice = 100m,
+            TenantId = Guid.NewGuid(), TenantName = "Test Sport", StartDate = start, EndDate = start.AddHours(8),
+            HoldId = Guid.NewGuid(), HoldExpiresAtUtc = DateTime.UtcNow.AddMinutes(10)
+        };
+        _cart.Setup(s => s.GetCart()).Returns(new CartModel { Items = [item] });
+        _cart.Setup(s => s.EnsureHoldsAsync()).ReturnsAsync(true);
+        _api.Setup(s => s.CreateGuestSessionAsync(It.IsAny<GuestSessionPayload>()))
+            .ReturnsAsync(new GuestSessionResult
+            {
+                CustomerId = Guid.NewGuid(), Email = "test@example.test", FullName = "Jan Testowy", ExpiresIn = 1800
+            });
+        return item;
+    }
+
+    private static PaymentQuoteResponse Quote(CartItem item, decimal amount, string? discount = null, string? voucher = null)
+    {
+        var rebate = discount is null ? 0m : 20m;
+        var credit = voucher is null ? 0m : 30m;
+        return new PaymentQuoteResponse
+        {
+            SubtotalBeforeDiscounts = amount, DepositAmount = amount * .3m, RentalCount = 1,
+            DiscountAmount = rebate, VoucherAmount = credit, TotalAmount = amount - rebate,
+            AmountDueAtPickup = amount - rebate - credit,
+            Items = [new() { ProductId = item.ProductId, Subtotal = amount, UnitPrice = amount }],
+            Tenants = [new()
+            {
+                TenantId = item.TenantId, TenantName = item.TenantName, SubtotalBeforeDiscounts = amount,
+                AppliedDiscountCode = discount, DiscountAmount = rebate, AppliedVoucherCode = voucher,
+                VoucherAmount = credit, AmountDueAtPickup = amount - rebate - credit,
+                TotalAmount = amount - rebate, DepositAmount = amount * .3m,
+                StartDateUtc = PolishRentalTime.ToUtc(item.StartDate), EndDateUtc = PolishRentalTime.ToUtc(item.EndDate),
+                RentalTerms = new() { ContentHash = "terms-1" }
+            }]
+        };
+    }
+
+    private IRenderedComponent<Checkout> RenderReadyToPay()
+    {
+        Render<MudPopoverProvider>();
+        var page = Render<Checkout>();
+        page.WaitForElement(".checkout-tenant-legal-ack input");
+        page.Find("#checkout-fullname").Change("Jan Testowy");
+        page.Find("#checkout-email").Change("test@example.test");
+        page.FindComponents<MudTextField<string>>().First().Find("input").Input("600700800");
+        page.Find(".checkout-tenant-legal-ack input").Change(true);
+        page.Find(".checkout-legal-ack input").Change(true);
+        page.WaitForAssertion(() => page.Find(".checkout-submit-btn").HasAttribute("disabled").Should().BeFalse());
+        return page;
+    }
+
     private sealed class AnonymousAuthenticationStateProvider : AuthenticationStateProvider
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync() =>

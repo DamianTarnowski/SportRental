@@ -114,71 +114,73 @@
             <div class="checkout-mobile-section">
                 <div class="checkout-mobile-section-title">Twoje dane</div>
                 <EditForm EditContext="_customerEditContext">
-                    <DataAnnotationsValidator />
-                    <div class="checkout-mobile-form">
-                        <div class="form-group">
-                            <label for="checkout-mobile-fullname">Imię i nazwisko *</label>
-                            <InputText id="checkout-mobile-fullname" @bind-Value="_customer.FullName" placeholder="Jan Kowalski" />
-                            <ValidationMessage For="@(() => _customer.FullName)" />
-                        </div>
-                        <div class="form-group-row">
-                            <div class="form-group flex-1">
-                                <label for="checkout-mobile-email">Email *</label>
-                                <InputText id="checkout-mobile-email" @bind-Value="_customer.Email" type="email"
-                                           @onfocusout="HandleEmailBlur" placeholder="jan@example.com" />
-                                <ValidationMessage For="@(() => _customer.Email)" />
+                    <fieldset class="checkout-fields" disabled="@OrderLocked">
+                        <DataAnnotationsValidator />
+                        <div class="checkout-mobile-form">
+                            <div class="form-group">
+                                <label for="checkout-mobile-fullname">Imię i nazwisko *</label>
+                                <InputText id="checkout-mobile-fullname" @bind-Value="_customer.FullName" placeholder="Jan Kowalski" />
+                                <ValidationMessage For="@(() => _customer.FullName)" />
                             </div>
-                            @if (_canLookupOwnProfile)
+                            <div class="form-group-row">
+                                <div class="form-group flex-1">
+                                    <label for="checkout-mobile-email">Email *</label>
+                                    <InputText id="checkout-mobile-email" @bind-Value="_customer.Email" type="email"
+                                               @onfocusout="HandleEmailBlur" placeholder="jan@example.com" />
+                                    <ValidationMessage For="@(() => _customer.Email)" />
+                                </div>
+                                @if (_canLookupOwnProfile)
+                                {
+                                    <button type="button" class="lookup-btn" aria-label="Odśwież dane profilu"
+                                            disabled="@(!CanSearchExisting || _isLookupInProgress)"
+                                            @onclick="LookupCustomerButtonAsync">
+                                        <Icon Name="search" Size="20" />
+                                    </button>
+                                }
+                            </div>
+                            <div class="form-group">
+                                <PhoneInput @bind-Value="_customer.PhoneNumber" Label="Numer telefonu *" Required="true"
+                                            Variant="MudBlazor.Variant.Outlined" />
+                                <ValidationMessage For="@(() => _customer.PhoneNumber)" />
+                            </div>
+                            <div class="form-group">
+                                <label for="checkout-mobile-address">Adres</label>
+                                <InputTextArea id="checkout-mobile-address" @bind-Value="_customer.Address" rows="2" placeholder="ul. Sportowa 123" />
+                                <ValidationMessage For="@(() => _customer.Address)" />
+                            </div>
+                            <div class="form-group">
+                                <label class="checkout-b2b-invoice-ack">
+                                    <input type="checkbox"
+                                           data-testid="checkout-b2b-toggle"
+                                           @bind="_customer.WantCompanyInvoice" />
+                                    <span>Chcę fakturę VAT na firmę (NIP)</span>
+                                </label>
+                            </div>
+                            @if (_customer.WantCompanyInvoice)
                             {
-                                <button type="button" class="lookup-btn" aria-label="Odśwież dane profilu"
-                                        disabled="@(!CanSearchExisting || _isLookupInProgress)"
-                                        @onclick="LookupCustomerButtonAsync">
-                                    <Icon Name="search" Size="20" />
-                                </button>
+                                <div class="form-group">
+                                    <label for="checkout-mobile-company-name">Nazwa firmy *</label>
+                                    <InputText id="checkout-mobile-company-name"
+                                               data-testid="checkout-company-name"
+                                               @bind-Value="_customer.CompanyName"
+                                               placeholder="np. Sport Team Sp. z o.o." />
+                                    <ValidationMessage For="@(() => _customer.CompanyName)" />
+                                </div>
+                                <div class="form-group">
+                                    <label for="checkout-mobile-company-nip">NIP firmy *</label>
+                                    <InputText id="checkout-mobile-company-nip"
+                                               data-testid="checkout-company-nip"
+                                               @bind-Value="_customer.Nip"
+                                               placeholder="526-104-08-28" />
+                                    <ValidationMessage For="@(() => _customer.Nip)" />
+                                </div>
                             }
-                        </div>
-                        <div class="form-group">
-                            <PhoneInput @bind-Value="_customer.PhoneNumber" Label="Numer telefonu *" Required="true"
-                                        Variant="MudBlazor.Variant.Outlined" />
-                            <ValidationMessage For="@(() => _customer.PhoneNumber)" />
-                        </div>
-                        <div class="form-group">
-                            <label for="checkout-mobile-address">Adres</label>
-                            <InputTextArea id="checkout-mobile-address" @bind-Value="_customer.Address" rows="2" placeholder="ul. Sportowa 123" />
-                            <ValidationMessage For="@(() => _customer.Address)" />
-                        </div>
-                        <div class="form-group">
-                            <label class="checkout-b2b-invoice-ack">
-                                <input type="checkbox"
-                                       data-testid="checkout-b2b-toggle"
-                                       @bind="_customer.WantCompanyInvoice" />
-                                <span>Chcę fakturę VAT na firmę (NIP)</span>
-                            </label>
-                        </div>
-                        @if (_customer.WantCompanyInvoice)
-                        {
                             <div class="form-group">
-                                <label for="checkout-mobile-company-name">Nazwa firmy *</label>
-                                <InputText id="checkout-mobile-company-name"
-                                           data-testid="checkout-company-name"
-                                           @bind-Value="_customer.CompanyName"
-                                           placeholder="np. Sport Team Sp. z o.o." />
-                                <ValidationMessage For="@(() => _customer.CompanyName)" />
+                                <label for="checkout-mobile-notes">Uwagi</label>
+                                <InputTextArea id="checkout-mobile-notes" @bind-Value="_notes" rows="2" placeholder="Dodatkowe informacje..." />
                             </div>
-                            <div class="form-group">
-                                <label for="checkout-mobile-company-nip">NIP firmy *</label>
-                                <InputText id="checkout-mobile-company-nip"
-                                           data-testid="checkout-company-nip"
-                                           @bind-Value="_customer.Nip"
-                                           placeholder="526-104-08-28" />
-                                <ValidationMessage For="@(() => _customer.Nip)" />
-                            </div>
-                        }
-                        <div class="form-group">
-                            <label for="checkout-mobile-notes">Uwagi</label>
-                            <InputTextArea id="checkout-mobile-notes" @bind-Value="_notes" rows="2" placeholder="Dodatkowe informacje..." />
                         </div>
-                    </div>
+                    </fieldset>
                 </EditForm>
             </div>
 
@@ -234,7 +236,7 @@
                                             <div class="checkout-promo-pill" data-testid="checkout-applied-discount">
                                                 <span>Kod <strong>@tenant.AppliedDiscountCode</strong> (−@tenant.DiscountAmount.Pln())</span>
                                                 <button type="button"
-                                                        class="checkout-promo-remove"
+                                                        class="checkout-promo-remove" disabled="@CheckoutBusy"
                                                         data-testid="checkout-remove-discount-btn"
                                                         @onclick="@(() => RemoveDiscountAsync(tenant.TenantId))">Usuń</button>
                                             </div>
@@ -249,11 +251,11 @@
                                                        data-testid="checkout-discount-input"
                                                        placeholder="Kod rabatowy (np. ZIMA10)"
                                                        value="@GetDiscountInput(tenant.TenantId)"
-                                                       @oninput="@(e => SetDiscountInput(tenant.TenantId, e.Value?.ToString()))" />
+                                                       disabled="@CheckoutBusy" @oninput="@(e => SetDiscountInput(tenant.TenantId, e.Value?.ToString()))" />
                                                 <button type="button"
                                                         class="checkout-promo-apply"
                                                         data-testid="checkout-apply-discount-btn"
-                                                        disabled="@IsPromoBusy(tenant.TenantId)"
+                                                        disabled="@CheckoutBusy"
                                                         @onclick="@(() => ApplyDiscountAsync(tenant))">Zastosuj</button>
                                             </div>
                                         }
@@ -263,7 +265,7 @@
                                             <div class="checkout-promo-pill" data-testid="checkout-applied-voucher">
                                                 <span>Voucher <strong>@tenant.AppliedVoucherCode</strong> (−@tenant.VoucherAmount.Pln())</span>
                                                 <button type="button"
-                                                        class="checkout-promo-remove"
+                                                        class="checkout-promo-remove" disabled="@CheckoutBusy"
                                                         data-testid="checkout-remove-voucher-btn"
                                                         @onclick="@(() => RemoveVoucherAsync(tenant.TenantId))">Usuń</button>
                                             </div>
@@ -278,11 +280,11 @@
                                                        data-testid="checkout-voucher-input"
                                                        placeholder="Voucher (VCH-XXXX-...)"
                                                        value="@GetVoucherInput(tenant.TenantId)"
-                                                       @oninput="@(e => SetVoucherInput(tenant.TenantId, e.Value?.ToString()))" />
+                                                       disabled="@CheckoutBusy" @oninput="@(e => SetVoucherInput(tenant.TenantId, e.Value?.ToString()))" />
                                                 <button type="button"
                                                         class="checkout-promo-apply"
                                                         data-testid="checkout-apply-voucher-btn"
-                                                        disabled="@IsPromoBusy(tenant.TenantId)"
+                                                        disabled="@CheckoutBusy"
                                                         @onclick="@(() => ApplyVoucherAsync(tenant))">Użyj</button>
                                             </div>
                                         }
@@ -310,7 +312,7 @@
                                 </details>
                                 <label class="checkout-tenant-legal-ack">
                                     <input type="checkbox"
-                                           checked="@IsTenantTermsAccepted(tenant)"
+                                           disabled="@OrderLocked" checked="@IsTenantTermsAccepted(tenant)"
                                            @onchange="@(args => OnTenantTermsAcceptanceChanged(tenant, args))" />
                                     <span>Akceptuję regulamin wypożyczalni @tenant.TenantName.</span>
                                 </label>
@@ -324,10 +326,7 @@
             <div class="checkout-mobile-summary">
                 @if (_quoteError is not null)
                 {
-                    <div class="checkout-mobile-error">
-                        @_quoteError
-                        <button @onclick="RefreshPaymentSummaryAsync">Odśwież</button>
-                    </div>
+                    @QuoteProblem
                 }
                 else if (_quote is null)
                 {
@@ -338,6 +337,7 @@
                 }
                 else
                 {
+                    @PriceNotice
                     <div class="checkout-mobile-summary-row highlight">
                         <span>Depozyt płatny teraz</span>
                         <span class="summary-amount">@_quote.DepositAmount.Pln()</span>
@@ -368,14 +368,14 @@
 
                 }
                 <label class="checkout-legal-ack">
-                    <input type="checkbox" @bind="_acceptPlatformLegal" />
+                    <input type="checkbox" disabled="@OrderLocked" @bind="_acceptPlatformLegal" />
                     <span>
                         Akceptuję <a href="terms" target="_blank" rel="noopener">regulamin platformy</a> i potwierdzam
                         zapoznanie się z <a href="privacy" target="_blank" rel="noopener">polityką prywatności</a>.
                     </span>
                 </label>
                 <button class="checkout-mobile-submit" 
-                        disabled="@(_isSubmitting || _isPaymentInProgress || !AllLegalAccepted || _cart.Items.Count == 0 || _hasInvalidGroups || _quote is null || _quoteError is not null)"
+                        disabled="@SubmitDisabled"
                         @onclick="SubmitAsync">
                     @if (_isSubmitting)
                     {
@@ -480,7 +480,7 @@ else
                                         }
                                     </div>
                                     <div class="checkout-item-price">@QuotedItemSubtotal(item.ProductId).Pln()</div>
-                                    <button class="checkout-remove-btn" @onclick="@(() => RemoveFromCart(item.ProductId))" title="Usuń z zamówienia" aria-label="Usuń pozycję">
+                                    <button class="checkout-remove-btn" disabled="@CheckoutBusy" @onclick="@(() => RemoveFromCart(item.ProductId))" title="Usuń z zamówienia" aria-label="Usuń pozycję">
                                         <Icon Name="trash" Size="20" />
                                     </button>
                                 </div>
@@ -501,93 +501,95 @@ else
                     <h2>Dane do rezerwacji</h2>
 
                     <EditForm EditContext="_customerEditContext">
-                        <DataAnnotationsValidator />
-                        
-                        <div class="space-y-4">
-                            <div>
-                                <label for="checkout-fullname" class="block text-sm font-medium text-gray-700 mb-1">Imię i nazwisko *</label>
-                                <InputText id="checkout-fullname" @bind-Value="_customer.FullName"
-                                           class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
-                                           placeholder="Jan Kowalski" />
-                                <ValidationMessage For="@(() => _customer.FullName)" />
-                            </div>
+                        <fieldset class="checkout-fields" disabled="@OrderLocked">
+                            <DataAnnotationsValidator />
 
-                            <div class="flex gap-2">
-                                <div class="flex-1">
-                                    <label for="checkout-email" class="block text-sm font-medium text-gray-700 mb-1">Email *</label>
-                                    <InputText id="checkout-email" @bind-Value="_customer.Email" type="email"
-                                               @onfocusout="HandleEmailBlur"
+                            <div class="space-y-4">
+                                <div>
+                                    <label for="checkout-fullname" class="block text-sm font-medium text-gray-700 mb-1">Imię i nazwisko *</label>
+                                    <InputText id="checkout-fullname" @bind-Value="_customer.FullName"
                                                class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
-                                               placeholder="jan@example.com" />
-                                    <ValidationMessage For="@(() => _customer.Email)" />
+                                               placeholder="Jan Kowalski" />
+                                    <ValidationMessage For="@(() => _customer.FullName)" />
                                 </div>
-                                @if (_canLookupOwnProfile)
+
+                                <div class="flex gap-2">
+                                    <div class="flex-1">
+                                        <label for="checkout-email" class="block text-sm font-medium text-gray-700 mb-1">Email *</label>
+                                        <InputText id="checkout-email" @bind-Value="_customer.Email" type="email"
+                                                   @onfocusout="HandleEmailBlur"
+                                                   class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
+                                                   placeholder="jan@example.com" />
+                                        <ValidationMessage For="@(() => _customer.Email)" />
+                                    </div>
+                                    @if (_canLookupOwnProfile)
+                                    {
+                                        <button type="button" aria-label="Odśwież dane profilu"
+                                                class="self-end px-4 py-3 bg-gray-100 hover:bg-gray-200 rounded-xl text-sm font-medium transition"
+                                                disabled="@(!CanSearchExisting || _isLookupInProgress)"
+                                                @onclick="LookupCustomerButtonAsync">
+                                            <Icon Name="search" Size="20" />
+                                        </button>
+                                    }
+                                </div>
+
+                                <div>
+                                    <PhoneInput @bind-Value="_customer.PhoneNumber"
+                                                Label="Numer telefonu *"
+                                                Required="true"
+                                                Variant="MudBlazor.Variant.Outlined" />
+                                    <ValidationMessage For="@(() => _customer.PhoneNumber)" />
+                                </div>
+
+                                <div>
+                                    <label for="checkout-address" class="block text-sm font-medium text-gray-700 mb-1">Adres (opcjonalnie)</label>
+                                    <InputTextArea id="checkout-address" @bind-Value="_customer.Address" rows="2"
+                                                   class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
+                                                   placeholder="ul. Sportowa 123, Warszawa" />
+                                    <ValidationMessage For="@(() => _customer.Address)" />
+                                </div>
+
+                                <div class="pt-1">
+                                    <label class="checkout-b2b-invoice-ack">
+                                        <input type="checkbox"
+                                               data-testid="checkout-b2b-toggle"
+                                               @bind="_customer.WantCompanyInvoice" />
+                                        <span>Chcę fakturę VAT na firmę (NIP)</span>
+                                    </label>
+                                </div>
+
+                                @if (_customer.WantCompanyInvoice)
                                 {
-                                    <button type="button" aria-label="Odśwież dane profilu"
-                                            class="self-end px-4 py-3 bg-gray-100 hover:bg-gray-200 rounded-xl text-sm font-medium transition"
-                                            disabled="@(!CanSearchExisting || _isLookupInProgress)"
-                                            @onclick="LookupCustomerButtonAsync">
-                                        <Icon Name="search" Size="20" />
-                                    </button>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl border border-gray-200">
+                                        <div>
+                                            <label for="checkout-company-name" class="block text-sm font-medium text-gray-700 mb-1">Nazwa firmy *</label>
+                                            <InputText id="checkout-company-name"
+                                                       data-testid="checkout-company-name"
+                                                       @bind-Value="_customer.CompanyName"
+                                                       class="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
+                                                       placeholder="np. Sport Team Sp. z o.o." />
+                                            <ValidationMessage For="@(() => _customer.CompanyName)" />
+                                        </div>
+                                        <div>
+                                            <label for="checkout-company-nip" class="block text-sm font-medium text-gray-700 mb-1">NIP firmy *</label>
+                                            <InputText id="checkout-company-nip"
+                                                       data-testid="checkout-company-nip"
+                                                       @bind-Value="_customer.Nip"
+                                                       class="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
+                                                       placeholder="526-104-08-28" />
+                                            <ValidationMessage For="@(() => _customer.Nip)" />
+                                        </div>
+                                    </div>
                                 }
-                            </div>
 
-                            <div>
-                                <PhoneInput @bind-Value="_customer.PhoneNumber"
-                                            Label="Numer telefonu *"
-                                            Required="true"
-                                            Variant="MudBlazor.Variant.Outlined" />
-                                <ValidationMessage For="@(() => _customer.PhoneNumber)" />
-                            </div>
-
-                            <div>
-                                <label for="checkout-address" class="block text-sm font-medium text-gray-700 mb-1">Adres (opcjonalnie)</label>
-                                <InputTextArea id="checkout-address" @bind-Value="_customer.Address" rows="2"
-                                               class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
-                                               placeholder="ul. Sportowa 123, Warszawa" />
-                                <ValidationMessage For="@(() => _customer.Address)" />
-                            </div>
-
-                            <div class="pt-1">
-                                <label class="checkout-b2b-invoice-ack">
-                                    <input type="checkbox"
-                                           data-testid="checkout-b2b-toggle"
-                                           @bind="_customer.WantCompanyInvoice" />
-                                    <span>Chcę fakturę VAT na firmę (NIP)</span>
-                                </label>
-                            </div>
-
-                            @if (_customer.WantCompanyInvoice)
-                            {
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl border border-gray-200">
-                                    <div>
-                                        <label for="checkout-company-name" class="block text-sm font-medium text-gray-700 mb-1">Nazwa firmy *</label>
-                                        <InputText id="checkout-company-name"
-                                                   data-testid="checkout-company-name"
-                                                   @bind-Value="_customer.CompanyName"
-                                                   class="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
-                                                   placeholder="np. Sport Team Sp. z o.o." />
-                                        <ValidationMessage For="@(() => _customer.CompanyName)" />
-                                    </div>
-                                    <div>
-                                        <label for="checkout-company-nip" class="block text-sm font-medium text-gray-700 mb-1">NIP firmy *</label>
-                                        <InputText id="checkout-company-nip"
-                                                   data-testid="checkout-company-nip"
-                                                   @bind-Value="_customer.Nip"
-                                                   class="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
-                                                   placeholder="526-104-08-28" />
-                                        <ValidationMessage For="@(() => _customer.Nip)" />
-                                    </div>
+                                <div>
+                                    <label for="checkout-notes" class="block text-sm font-medium text-gray-700 mb-1">Uwagi do rezerwacji</label>
+                                    <InputTextArea id="checkout-notes" @bind-Value="_notes" rows="2"
+                                                   class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
+                                                   placeholder="Dodatkowe informacje..." />
                                 </div>
-                            }
-
-                            <div>
-                                <label for="checkout-notes" class="block text-sm font-medium text-gray-700 mb-1">Uwagi do rezerwacji</label>
-                                <InputTextArea id="checkout-notes" @bind-Value="_notes" rows="2"
-                                               class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
-                                               placeholder="Dodatkowe informacje..." />
                             </div>
-                        </div>
+                        </fieldset>
                     </EditForm>
 
                     <!-- Payment Summary -->
@@ -596,10 +598,7 @@ else
                         
                         @if (_quoteError is not null)
                         {
-                            <div class="p-3 bg-yellow-50 border border-yellow-200 rounded-xl text-yellow-800 text-sm mb-3">
-                                @_quoteError
-                                <button @onclick="RefreshPaymentSummaryAsync" class="ml-2 underline">Odśwież</button>
-                            </div>
+                            @QuoteProblem
                         }
                         else if (_quote is null)
                         {
@@ -610,6 +609,7 @@ else
                         }
                         else
                         {
+                            @PriceNotice
                             <div class="checkout-summary-row checkout-summary-total">
                                 <span>Depozyt płatny teraz</span>
                                 <span class="text-xl text-blue-600">@_quote.DepositAmount.Pln()</span>
@@ -686,7 +686,7 @@ else
                                                     <div class="checkout-promo-pill" data-testid="checkout-applied-discount">
                                                         <span>Kod <strong>@tenant.AppliedDiscountCode</strong> (−@tenant.DiscountAmount.Pln())</span>
                                                         <button type="button"
-                                                                class="checkout-promo-remove"
+                                                                class="checkout-promo-remove" disabled="@CheckoutBusy"
                                                                 data-testid="checkout-remove-discount-btn"
                                                                 @onclick="@(() => RemoveDiscountAsync(tenant.TenantId))">Usuń</button>
                                                     </div>
@@ -701,11 +701,11 @@ else
                                                                data-testid="checkout-discount-input"
                                                                placeholder="Kod rabatowy (np. ZIMA10)"
                                                                value="@GetDiscountInput(tenant.TenantId)"
-                                                               @oninput="@(e => SetDiscountInput(tenant.TenantId, e.Value?.ToString()))" />
+                                                               disabled="@CheckoutBusy" @oninput="@(e => SetDiscountInput(tenant.TenantId, e.Value?.ToString()))" />
                                                         <button type="button"
                                                                 class="checkout-promo-apply"
                                                                 data-testid="checkout-apply-discount-btn"
-                                                                disabled="@IsPromoBusy(tenant.TenantId)"
+                                                                disabled="@CheckoutBusy"
                                                                 @onclick="@(() => ApplyDiscountAsync(tenant))">Zastosuj</button>
                                                     </div>
                                                 }
@@ -715,7 +715,7 @@ else
                                                     <div class="checkout-promo-pill" data-testid="checkout-applied-voucher">
                                                         <span>Voucher <strong>@tenant.AppliedVoucherCode</strong> (−@tenant.VoucherAmount.Pln())</span>
                                                         <button type="button"
-                                                                class="checkout-promo-remove"
+                                                                class="checkout-promo-remove" disabled="@CheckoutBusy"
                                                                 data-testid="checkout-remove-voucher-btn"
                                                                 @onclick="@(() => RemoveVoucherAsync(tenant.TenantId))">Usuń</button>
                                                     </div>
@@ -730,11 +730,11 @@ else
                                                                data-testid="checkout-voucher-input"
                                                                placeholder="Voucher (VCH-XXXX-...)"
                                                                value="@GetVoucherInput(tenant.TenantId)"
-                                                               @oninput="@(e => SetVoucherInput(tenant.TenantId, e.Value?.ToString()))" />
+                                                               disabled="@CheckoutBusy" @oninput="@(e => SetVoucherInput(tenant.TenantId, e.Value?.ToString()))" />
                                                         <button type="button"
                                                                 class="checkout-promo-apply"
                                                                 data-testid="checkout-apply-voucher-btn"
-                                                                disabled="@IsPromoBusy(tenant.TenantId)"
+                                                                disabled="@CheckoutBusy"
                                                                 @onclick="@(() => ApplyVoucherAsync(tenant))">Użyj</button>
                                                     </div>
                                                 }
@@ -762,7 +762,7 @@ else
                                         </details>
                                         <label class="checkout-tenant-legal-ack">
                                             <input type="checkbox"
-                                                   checked="@IsTenantTermsAccepted(tenant)"
+                                                   disabled="@OrderLocked" checked="@IsTenantTermsAccepted(tenant)"
                                                    @onchange="@(args => OnTenantTermsAcceptanceChanged(tenant, args))" />
                                             <span>Akceptuję regulamin wypożyczalni @tenant.TenantName.</span>
                                         </label>
@@ -773,7 +773,7 @@ else
                     </div>
 
                     <label class="checkout-legal-ack">
-                        <input type="checkbox" @bind="_acceptPlatformLegal" />
+                        <input type="checkbox" disabled="@OrderLocked" @bind="_acceptPlatformLegal" />
                         <span>
                             Akceptuję <a href="terms" target="_blank" rel="noopener">regulamin platformy</a> i potwierdzam
                             zapoznanie się z <a href="privacy" target="_blank" rel="noopener">polityką prywatności</a>.
@@ -781,7 +781,7 @@ else
                     </label>
 
                     <button class="checkout-submit-btn" 
-                            disabled="@(_isSubmitting || _isPaymentInProgress || !AllLegalAccepted || _cart.Items.Count == 0 || _hasInvalidGroups || _quote is null || _quoteError is not null)"
+                            disabled="@SubmitDisabled"
                             @onclick="SubmitAsync">
                         @if (_isSubmitting)
                         {
@@ -804,6 +804,32 @@ else
 } @* End of Desktop UI *@
 
 @code {
+    private RenderFragment PriceNotice => @<text>
+        @if (_priceNotice is not null)
+        {
+            <p class="checkout-price-notice" data-testid="checkout-price-changed" role="alert">@_priceNotice</p>
+        }
+    </text>;
+
+    private RenderFragment QuoteProblem => @<div class="checkout-quote-problem" role="alert">
+        <p>@_quoteError</p>
+        <button type="button" disabled="@CheckoutBusy" @onclick="RefreshPaymentSummaryAsync"
+                data-testid="checkout-retry-quote">Odśwież wycenę</button>
+        @foreach (var group in CartGroups)
+        {
+            @if (GetAppliedDiscount(group.TenantId) is not null)
+            {
+                <button type="button" disabled="@CheckoutBusy" @onclick="@(() => RemoveDiscountAsync(group.TenantId))"
+                        data-testid="checkout-drop-discount">Usuń rabat · @group.Name</button>
+            }
+            @if (GetAppliedVoucher(group.TenantId) is not null)
+            {
+                <button type="button" disabled="@CheckoutBusy" @onclick="@(() => RemoveVoucherAsync(group.TenantId))"
+                        data-testid="checkout-drop-voucher">Usuń voucher · @group.Name</button>
+            }
+        }
+    </div>;
+
     private static string FormatPolishTime(DateTime? value, string format) =>
         value.HasValue ? PolishRentalTime.FromUtc(value.Value).ToString(format) : string.Empty;
 
@@ -818,9 +844,6 @@ else
     private bool _isLookupInProgress;
     private bool _canLookupOwnProfile;
     private CartRefreshLoop? _refreshLoop;
-    private PaymentQuoteResponse? _quote;
-    private string? _quoteError;
-    private int _quoteVersion;
     private bool _isPaymentInProgress;
     private bool _acceptPlatformLegal;
     private readonly Dictionary<Guid, string> _acceptedRentalTermHashes = new();
@@ -829,7 +852,6 @@ else
     private readonly Dictionary<Guid, string> _appliedDiscounts = new();
     private readonly Dictionary<Guid, string> _appliedVouchers = new();
     private readonly Dictionary<Guid, string?> _promoFeedback = new();
-    private readonly HashSet<Guid> _validatingPromoTenants = new();
     
     // Mobile state
     private bool _isMobile = false;
@@ -890,22 +912,22 @@ else
         if (firstRender)
         {
             await CartService.EnsureLoadedAsync();
+            if (_disposed) return;
             await CartService.RefreshHoldsIfNeededAsync();
-            _cart = CartService.GetCart();
+            if (_disposed) return;
+            ReloadCart();
             CartService.CartChanged += OnCartChanged;
             _refreshLoop = new CartRefreshLoop(RefreshCheckoutAsync);
-            _hasInvalidGroups = HasInvalidGroups(_cart);
             _viewport = new MobileViewport<Checkout>(JS, this);
             await _viewport.StartAsync();
             await RefreshPaymentSummaryAsync();
-            StateHasChanged();
         }
     }
     
     [JSInvokable]
     public void OnScreenResize(bool isMobile)
     {
-        if (_isMobile != isMobile)
+        if (!_disposed && _isMobile != isMobile)
         {
             _isMobile = isMobile;
             InvokeAsync(StateHasChanged);
@@ -964,290 +986,6 @@ else
         {
             Console.Error.WriteLine("[Checkout] Failed to prefill customer session: {0}", ex);
         }
-    }
-
-    private void OnCartChanged(object? sender, EventArgs e)
-    {
-        _cart = CartService.GetCart();
-        _hasInvalidGroups = HasInvalidGroups(_cart);
-        _ = RefreshPaymentSummaryAsync();
-    }
-
-    private async Task RemoveFromCart(Guid productId)
-    {
-        await CartService.RemoveFromCartAsync(productId);
-        _cart = CartService.GetCart();
-        _hasInvalidGroups = HasInvalidGroups(_cart);
-        await RefreshPaymentSummaryAsync();
-        Snackbar.Add("Produkt usunięty z zamówienia", Severity.Info);
-    }
-
-    private static bool HasInvalidGroups(CartModel cart)
-    {
-        if (cart.Items.Count == 0)
-            return false;
-
-        return cart.Items
-            .GroupBy(item => item.TenantId)
-            .Any(group =>
-            {
-                if (group.Key == Guid.Empty)
-                    return true;
-                var first = group.First();
-                return group.Skip(1).Any(item =>
-                    item.StartDate != first.StartDate ||
-                    item.EndDate != first.EndDate ||
-                    item.RentalType != first.RentalType ||
-                    item.HoursRented != first.HoursRented);
-            });
-    }
-
-    private async Task RefreshPaymentSummaryAsync()
-    {
-        var quoteVersion = ++_quoteVersion;
-        if (_cart.Items.Count == 0)
-        {
-            _quote = null;
-            _quoteError = null;
-            await InvokeAsync(StateHasChanged);
-            return;
-        }
-
-        try
-        {
-            if (_hasInvalidGroups)
-                throw new InvalidOperationException("Produkty z jednego punktu odbioru muszą mieć wspólny termin.");
-
-            PaymentQuoteResponse quote;
-            try
-            {
-                quote = await Api.GetPaymentQuoteAsync(BuildPaymentQuoteRequest());
-            }
-            catch when (quoteVersion == _quoteVersion && (_appliedDiscounts.Count > 0 || _appliedVouchers.Count > 0))
-            {
-                _appliedDiscounts.Clear();
-                _appliedVouchers.Clear();
-                quote = await Api.GetPaymentQuoteAsync(BuildPaymentQuoteRequest());
-                Snackbar.Add("Kod rabatowy lub voucher przestał spełniać warunki koszyka i został odpięty.", Severity.Warning);
-            }
-
-            if (quoteVersion != _quoteVersion)
-                return;
-
-            _quote = quote;
-            ReconcileAcceptedRentalTerms(quote);
-            _quoteError = null;
-        }
-        catch (Exception ex)
-        {
-            if (quoteVersion != _quoteVersion)
-                return;
-            _quote = null;
-            _quoteError = "Nie udało się obliczyć kosztu. Sprawdź terminy i spróbuj ponownie.";
-            Console.Error.WriteLine($"Checkout quote failed: {ex.GetType().Name}");
-        }
-
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private PaymentQuoteRequest BuildPaymentQuoteRequest()
-    {
-        if (CartGroups.Count == 0)
-            return new PaymentQuoteRequest();
-
-        var first = CartGroups[0].Items[0];
-        return new PaymentQuoteRequest
-        {
-            // Pola top-level pozostają dla zgodności ze starszym API. Backend v2
-            // korzysta z RentalGroups i terminów właściwych dla wypożyczalni.
-            StartDateUtc = PolishRentalTime.ToUtc(first.StartDate),
-            EndDateUtc = PolishRentalTime.ToUtc(first.EndDate),
-            RentalType = first.RentalType,
-            HoursRented = first.HoursRented,
-            Items = new List<CreateRentalItem>(),
-            RentalGroups = CartGroups.Select(group =>
-            {
-                var terms = group.Items[0];
-                return new RentalGroupQuoteRequest
-                {
-                    TenantId = group.TenantId,
-                    StartDateUtc = PolishRentalTime.ToUtc(terms.StartDate),
-                    EndDateUtc = PolishRentalTime.ToUtc(terms.EndDate),
-                    RentalType = terms.RentalType,
-                    HoursRented = terms.HoursRented,
-                    DiscountCode = GetAppliedDiscount(group.TenantId),
-                    VoucherCode = GetAppliedVoucher(group.TenantId),
-                    Items = group.Items.Select(item => new CreateRentalItem
-                    {
-                        ProductId = item.ProductId,
-                        Quantity = item.Quantity
-                    }).ToList()
-                };
-            }).ToList()
-        };
-    }
-
-    private void ReconcileAcceptedRentalTerms(PaymentQuoteResponse quote)
-    {
-        var current = quote.Tenants.ToDictionary(
-            tenant => tenant.TenantId,
-            tenant => tenant.RentalTerms.ContentHash);
-        foreach (var accepted in _acceptedRentalTermHashes.ToList())
-        {
-            if (!current.TryGetValue(accepted.Key, out var currentHash) ||
-                !string.Equals(accepted.Value, currentHash, StringComparison.OrdinalIgnoreCase))
-            {
-                _acceptedRentalTermHashes.Remove(accepted.Key);
-            }
-        }
-    }
-
-    private bool IsTenantTermsAccepted(TenantQuoteBreakdown tenant) =>
-        _acceptedRentalTermHashes.TryGetValue(tenant.TenantId, out var acceptedHash) &&
-        string.Equals(
-            acceptedHash,
-            tenant.RentalTerms.ContentHash,
-            StringComparison.OrdinalIgnoreCase);
-
-    private void OnTenantTermsAcceptanceChanged(
-        TenantQuoteBreakdown tenant,
-        ChangeEventArgs args)
-    {
-        var accepted = args.Value is bool boolValue
-            ? boolValue
-            : bool.TryParse(args.Value?.ToString(), out var parsed) && parsed;
-        if (accepted)
-            _acceptedRentalTermHashes[tenant.TenantId] = tenant.RentalTerms.ContentHash;
-        else
-            _acceptedRentalTermHashes.Remove(tenant.TenantId);
-    }
-
-    private string GetDiscountInput(Guid tenantId) =>
-        _discountInputs.TryGetValue(tenantId, out var val) ? val : string.Empty;
-
-    private void SetDiscountInput(Guid tenantId, string? val) =>
-        _discountInputs[tenantId] = val ?? string.Empty;
-
-    private string GetVoucherInput(Guid tenantId) =>
-        _voucherInputs.TryGetValue(tenantId, out var val) ? val : string.Empty;
-
-    private void SetVoucherInput(Guid tenantId, string? val) =>
-        _voucherInputs[tenantId] = val ?? string.Empty;
-
-    private string? GetAppliedDiscount(Guid tenantId) =>
-        _appliedDiscounts.TryGetValue(tenantId, out var code) && !string.IsNullOrWhiteSpace(code) ? code : null;
-
-    private string? GetAppliedVoucher(Guid tenantId) =>
-        _appliedVouchers.TryGetValue(tenantId, out var code) && !string.IsNullOrWhiteSpace(code) ? code : null;
-
-    private string? GetPromoFeedback(Guid tenantId) =>
-        _promoFeedback.TryGetValue(tenantId, out var msg) ? msg : null;
-
-    private bool IsPromoBusy(Guid tenantId) =>
-        _validatingPromoTenants.Contains(tenantId);
-
-    private bool IsPromoPanelOpen(TenantQuoteBreakdown tenant) =>
-        !string.IsNullOrWhiteSpace(tenant.AppliedDiscountCode) ||
-        !string.IsNullOrWhiteSpace(tenant.AppliedVoucherCode) ||
-        !string.IsNullOrWhiteSpace(GetPromoFeedback(tenant.TenantId));
-
-    private async Task ApplyDiscountAsync(TenantQuoteBreakdown tenant)
-    {
-        var code = GetDiscountInput(tenant.TenantId).Trim().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(code))
-        {
-            _promoFeedback[tenant.TenantId] = "Wpisz kod rabatowy.";
-            return;
-        }
-
-        if (!_validatingPromoTenants.Add(tenant.TenantId))
-            return;
-
-        try
-        {
-            var orderBase = tenant.SubtotalBeforeDiscounts > 0m ? tenant.SubtotalBeforeDiscounts : tenant.TotalAmount;
-            var result = await Api.ValidateDiscountCodeAsync(new DiscountValidateRequest(tenant.TenantId, code, orderBase));
-            if (!result.IsValid)
-            {
-                _promoFeedback[tenant.TenantId] = result.Reason ?? "Kod rabatowy jest nieprawidłowy.";
-                Snackbar.Add(_promoFeedback[tenant.TenantId]!, Severity.Warning);
-                return;
-            }
-
-            _appliedDiscounts[tenant.TenantId] = code;
-            _promoFeedback[tenant.TenantId] = null;
-            await RefreshPaymentSummaryAsync();
-            Snackbar.Add($"Zastosowano kod rabatowy {code} (−{result.DiscountAmount.Pln()}).", Severity.Success);
-        }
-        catch (Exception ex)
-        {
-            _promoFeedback[tenant.TenantId] = "Nie udało się zweryfikować kodu rabatowego.";
-            Console.Error.WriteLine($"Discount validate failed: {ex.GetType().Name}");
-        }
-        finally
-        {
-            _validatingPromoTenants.Remove(tenant.TenantId);
-            await InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private async Task RemoveDiscountAsync(Guid tenantId)
-    {
-        _appliedDiscounts.Remove(tenantId);
-        _promoFeedback[tenantId] = null;
-        await RefreshPaymentSummaryAsync();
-    }
-
-    private async Task ApplyVoucherAsync(TenantQuoteBreakdown tenant)
-    {
-        var code = GetVoucherInput(tenant.TenantId).Trim().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(code))
-        {
-            _promoFeedback[tenant.TenantId] = "Wpisz kod vouchera.";
-            return;
-        }
-
-        if (tenant.TotalAmount <= 0m)
-        {
-            _promoFeedback[tenant.TenantId] = "Cena wynajmu wynosi już 0,00 zł — voucher nie jest potrzebny.";
-            return;
-        }
-
-        if (!_validatingPromoTenants.Add(tenant.TenantId))
-            return;
-
-        try
-        {
-            var result = await Api.ValidateVoucherAsync(new VoucherValidateRequest(code, tenant.TenantId));
-            if (!result.IsValid)
-            {
-                _promoFeedback[tenant.TenantId] = result.Reason ?? "Voucher jest nieprawidłowy.";
-                Snackbar.Add(_promoFeedback[tenant.TenantId]!, Severity.Warning);
-                return;
-            }
-
-            _appliedVouchers[tenant.TenantId] = code;
-            _promoFeedback[tenant.TenantId] = null;
-            await RefreshPaymentSummaryAsync();
-            Snackbar.Add($"Zastosowano voucher {code}.", Severity.Success);
-        }
-        catch (Exception ex)
-        {
-            _promoFeedback[tenant.TenantId] = "Nie udało się zweryfikować vouchera.";
-            Console.Error.WriteLine($"Voucher validate failed: {ex.GetType().Name}");
-        }
-        finally
-        {
-            _validatingPromoTenants.Remove(tenant.TenantId);
-            await InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private async Task RemoveVoucherAsync(Guid tenantId)
-    {
-        _appliedVouchers.Remove(tenantId);
-        _promoFeedback[tenantId] = null;
-        await RefreshPaymentSummaryAsync();
     }
 
     private static string FormatPickup(TenantQuoteBreakdown tenant)
@@ -1324,7 +1062,7 @@ else
 
     private async Task LookupCustomerAsync(bool showFeedback)
     {
-        if (_isLookupInProgress) return;
+        if (_disposed || _isLookupInProgress || OrderLocked) return;
 
         var email = _customer.Email?.Trim();
         if (string.IsNullOrWhiteSpace(email))
@@ -1343,6 +1081,8 @@ else
         try
         {
             var existing = await Api.FindCustomerByEmailAsync(email);
+            if (_disposed || !string.Equals(email, _customer.Email?.Trim(), StringComparison.OrdinalIgnoreCase))
+                return;
             if (existing is null)
             {
                 _existingCustomerId = null;
@@ -1378,16 +1118,10 @@ else
 
     private async Task SubmitAsync()
     {
-        if (_isSubmitting) return;
+        if (SubmitDisabled || _displayedPrice is not { } expectedPrice) return;
         _isSubmitting = true;
         try
         {
-            if (!AllLegalAccepted)
-            {
-                Snackbar.Add("Zaakceptuj regulamin platformy, politykę prywatności i regulamin każdej wypożyczalni.", Severity.Warning);
-                return;
-            }
-
             if (_cart.Items.Count == 0)
             {
                 Snackbar.Add("Koszyk jest pusty", Severity.Warning);
@@ -1430,7 +1164,19 @@ else
             var holdsOk = await CartService.EnsureHoldsAsync();
             if (!holdsOk)
             {
-                Snackbar.Add("Nie udało się odświeżyć/utworzyć holdów. Spróbuj ponownie.", Severity.Error);
+                Snackbar.Add(CartService.LastHoldError ?? "Nie udało się odnowić rezerwacji sprzętu. Sprawdź koszyk.", Severity.Error);
+                return;
+            }
+
+            // The customer clicked the price shown before any asynchronous work.
+            // Recheck before writing customer details and submit that same price to the server.
+            ReloadCart();
+            await RefreshPaymentSummaryAsync();
+            if (_disposed || _quote is not { } quote || !expectedPrice.Matches(_displayedPrice))
+                return;
+            if (!AllLegalAccepted)
+            {
+                Snackbar.Add("Regulamin jednej z wypożyczalni zmienił się. Przeczytaj i zaakceptuj aktualną wersję.", Severity.Warning);
                 return;
             }
 
@@ -1575,25 +1321,8 @@ else
             var startUtc = PolishRentalTime.ToUtc(first.StartDate);
             var endUtc = PolishRentalTime.ToUtc(first.EndDate);
 
-            PaymentQuoteResponse quote;
-            try
-            {
-                quote = await Api.GetPaymentQuoteAsync(BuildPaymentQuoteRequest());
-                _quote = quote;
-                ReconcileAcceptedRentalTerms(quote);
-                _quoteError = null;
-                if (!AllLegalAccepted)
-                {
-                    Snackbar.Add("Regulamin jednej z wypożyczalni zmienił się. Przeczytaj i zaakceptuj aktualną wersję.", Severity.Warning);
-                    return;
-                }
-            }
-            catch (Exception ex)
-            {
-                Snackbar.Add("Nie udało się obliczyć płatności. Sprawdź koszyk i spróbuj ponownie.", Severity.Error);
-                Console.Error.WriteLine($"Payment quote failed: {ex.GetType().Name}");
+            if (_disposed || !ReferenceEquals(quote, _quote) || !AllLegalAccepted)
                 return;
-            }
 
             CheckoutSessionResponse session;
             try
@@ -1603,7 +1332,7 @@ else
                 var customerEmail = _customer?.Email ?? "";
                 
                 var holdSessionId = await CartService.GetHoldSessionIdAsync();
-                session = await Api.CreateCheckoutSessionAsync(new CreateCheckoutSessionRequest(
+                var result = await Api.CreateCheckoutSessionAsync(new CreateCheckoutSessionRequest(
                     StartDateUtc: startUtc,
                     EndDateUtc: endUtc,
                     Items: _cart.Items.Select(i => new CheckoutItem(i.ProductId, i.Quantity, i.HoldId)).ToList(),
@@ -1613,6 +1342,7 @@ else
                     HoursRented: first.HoursRented,
                     Notes: _notes,
                     HoldSessionId: holdSessionId,
+                    ExpectedPrice: expectedPrice,
                     AcceptedTermsVersion: LegalDocumentVersions.Terms,
                     AcknowledgedPrivacyVersion: LegalDocumentVersions.Privacy,
                     RentalGroups: CartGroups.Select(group =>
@@ -1635,6 +1365,26 @@ else
                     }).ToList()
                 ));
 
+                switch (result)
+                {
+                    case CheckoutSessionResponse ready:
+                        session = ready;
+                        break;
+                    case CheckoutPriceChanged:
+                        _isPaymentInProgress = false;
+                        _priceNotice = CheckoutPriceChanged.Message;
+                        await RefreshPaymentSummaryAsync();
+                        return;
+                    case ReservationRefused refusal:
+                        _isPaymentInProgress = false;
+                        Snackbar.Add(refusal.Message, Severity.Warning);
+                        return;
+                    case null:
+                        _isPaymentInProgress = false;
+                        Snackbar.Add("Nie udało się potwierdzić sesji płatności.", Severity.Error);
+                        return;
+                }
+
                 // Backend przedłuża holdy na cały czas życia sesji Stripe. Zapisujemy
                 // ten sam termin lokalnie przed opuszczeniem WASM, aby powrót z anulowanej
                 // płatności nie uznał własnych holdów za wygasłe i nie tworzył kolizji.
@@ -1656,7 +1406,8 @@ else
                 return;
             }
 
-            Nav.NavigateTo(session.Url, forceLoad: true);
+            if (!_disposed)
+                Nav.NavigateTo(session.Url, forceLoad: true);
         }
         catch (Exception ex)
         {
@@ -1671,17 +1422,18 @@ else
 
     private async Task RefreshCheckoutAsync()
     {
-        if (_isSubmitting || _isPaymentInProgress || _cart.Items.Count == 0)
+        if (CheckoutBusy || _cart.Items.Count == 0)
             return;
 
         var version = _quoteVersion;
         await CartService.RefreshHoldsIfNeededAsync();
-        if (version == _quoteVersion && !_isSubmitting && !_isPaymentInProgress)
+        if (version == _quoteVersion && !CheckoutBusy)
             await RefreshPaymentSummaryAsync();
     }
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         CartService.CartChanged -= OnCartChanged;
         ++_quoteVersion;
         if (_refreshLoop is not null)

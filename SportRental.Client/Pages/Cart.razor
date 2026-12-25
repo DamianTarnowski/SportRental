@@ -430,6 +430,7 @@ else
     private CartRefreshLoop? _refreshLoop;
     private int _termsVersion;
     private bool _updating;
+    private bool _disposed;
 
     private IReadOnlyList<CartTenantGroupView> TenantGroups => _cart.Items
         .GroupBy(TenantGroupKey)
@@ -482,21 +483,24 @@ else
         if (firstRender)
         {
             await CartService.EnsureLoadedAsync();
+            if (_disposed) return;
             await CartService.RefreshHoldsIfNeededAsync();
+            if (_disposed) return;
             _cart = CartService.GetCart();
             CartService.CartChanged += OnCartChanged;
             _refreshLoop = new CartRefreshLoop(() => CartService.RefreshHoldsIfNeededAsync());
             _viewport = new MobileViewport<Cart>(JS, this);
             await _viewport.StartAsync();
+            if (_disposed) return;
             await RefreshQuoteAsync();
-            StateHasChanged();
+            if (!_disposed) StateHasChanged();
         }
     }
     
     [JSInvokable]
     public void OnScreenResize(bool isMobile)
     {
-        if (_isMobile != isMobile)
+        if (!_disposed && _isMobile != isMobile)
         {
             _isMobile = isMobile;
             InvokeAsync(StateHasChanged);
@@ -505,11 +509,13 @@ else
 
     private void OnCartChanged(object? sender, EventArgs e)
     {
-        _cart = CartService.GetCart();
+        if (_disposed) return;
         _ = InvokeAsync(async () =>
         {
+            if (_disposed) return;
+            _cart = CartService.GetCart();
             await RefreshQuoteAsync();
-            StateHasChanged();
+            if (!_disposed) StateHasChanged();
         });
     }
 
@@ -817,6 +823,7 @@ else
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         CartService.CartChanged -= OnCartChanged;
         ++_quoteVersion;
         if (_refreshLoop is not null)

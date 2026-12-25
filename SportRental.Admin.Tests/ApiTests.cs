@@ -707,6 +707,77 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task Checkout_RepricingTwoItemsWithTheSameTotalStopsBeforeClaimingHolds()
+    {
+        using var client = await CreateHttpsClientAsync();
+        var api = new SportRental.Shared.Services.ApiService(client);
+        var tenant = await SeedTenantAsync("Wypożyczalnia w porcie");
+        var firstId = await SeedQuoteProductAsync(tenant, dailyPrice: 100m);
+        var secondId = await SeedQuoteProductAsync(tenant, dailyPrice: 50m);
+        var email = $"price-{Guid.NewGuid():N}@example.test";
+        var guest = await client.PostAsJsonAsync("/api/auth/guest-session", new
+        {
+            Email = email, FullName = "Jan Testowy", PhoneNumber = "+48123000023"
+        });
+        Assert.Equal(HttpStatusCode.OK, guest.StatusCode);
+
+        var start = new DateTime(FutureYear, 8, 12, 8, 0, 0, DateTimeKind.Utc);
+        var end = start.AddDays(1);
+        var session = Guid.NewGuid().ToString("N");
+        List<CheckoutItem> items = [];
+        foreach (var id in new[] { firstId, secondId })
+        {
+            var response = await client.PostAsJsonAsync("/api/holds", new CreateHoldRequest
+            {
+                ProductId = id, Quantity = 1, StartDateUtc = start, EndDateUtc = end, SessionId = session
+            });
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            var hold = await response.Content.ReadFromJsonAsync<CreateHoldResponse>();
+            Assert.NotNull(hold);
+            items.Add(new CheckoutItem(id, 1, hold.Id));
+        }
+
+        var request = new PaymentQuoteRequest
+        {
+            RentalGroups = [new()
+            {
+                TenantId = tenant, StartDateUtc = start, EndDateUtc = end,
+                Items = items.Select(i => new CreateRentalItem { ProductId = i.ProductId, Quantity = 1 }).ToList()
+            }]
+        };
+        var shown = await api.GetPaymentQuoteAsync(request);
+        var expected = CheckoutPrice.From(shown);
+        Assert.Equal(150m, shown.TotalAmount);
+        Assert.Equal(45m, shown.DepositAmount);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var products = await db.Products.IgnoreQueryFilters().Where(p => p.TenantId == tenant).ToListAsync();
+        products.Single(p => p.Id == firstId).DailyPrice += 10;
+        products.Single(p => p.Id == secondId).DailyPrice -= 10;
+        await db.SaveChangesAsync();
+
+        var current = CheckoutPrice.From(await api.GetPaymentQuoteAsync(request));
+        Assert.Equal(expected.Summary, current.Summary);
+        Assert.Equal(expected.Tenants[tenant], current.Tenants[tenant]);
+        Assert.False(expected.Matches(current));
+
+        var order = new CreateCheckoutSessionRequest(start, end, items, email,
+            HoldSessionId: session, AcceptedTermsVersion: LegalDocumentVersions.Terms,
+            AcknowledgedPrivacyVersion: LegalDocumentVersions.Privacy,
+            RentalGroups: [new(tenant, start, end, items,
+                AcceptedRegulationsHash: shown.Tenants.Single().RentalTerms.ContentHash)],
+            ExpectedPrice: expected);
+        var result = await api.CreateCheckoutSessionAsync(order);
+        Assert.True(result is CheckoutPriceChanged);
+        Assert.True(await api.CreateCheckoutSessionAsync(order with { ExpectedPrice = null }) is CheckoutPriceChanged);
+
+        var holds = await db.ReservationHolds.IgnoreQueryFilters().Where(h => h.TenantId == tenant).ToListAsync();
+        Assert.Equal(2, holds.Count);
+        Assert.All(holds, h => Assert.Null(h.CheckoutSessionId));
+        Assert.Empty(await db.CheckoutSessions.IgnoreQueryFilters().ToListAsync());
+    }
+
+    [Fact]
     public async Task Checkout_MarketplaceRejectsRegulationsHashDifferentFromQuotedVersion()
     {
         var client = await CreateHttpsClientAsync();

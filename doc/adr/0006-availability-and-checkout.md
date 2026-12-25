@@ -55,6 +55,12 @@ sequenceDiagram
 
 [Przygotowanie płatności](../../SportRental.Admin/Payments/CheckoutReservations.cs) ponownie odczytuje dokładnie te blokady, które przeszły walidację, i wiąże je z sesją. Jeśli wcześniej zatwierdzono zmianę koszyka, zestaw identyfikatorów jest już inny. Jeśli pierwsza była płatność, zmiana zajętych przez nią pozycji zostaje odrzucona. Wywołanie operatora odbywa się po zakończeniu transakcji. [Finalizacja](../../SportRental.Admin/Payments/CheckoutFinalizationService.cs) ponownie weryfikuje dostępność, co ma znaczenie przy opóźnionym potwierdzeniu.
 
+## Zmiana kwoty po wyświetleniu wyceny
+
+[Podsumowanie](../../SportRental.Client/Pages/Checkout.Quote.cs) przechowuje kody rabatowe i vouchery osobno dla każdego punktu. Błąd połączenia wstrzymuje płatność. Ponowna próba zachowuje wybór klienta, a usunięcie kodu dotyczy tylko wskazanej wypożyczalni.
+
+Po kliknięciu przycisku klient ponownie pobiera ceny przed zapisem danych zamawiającego. Serwer wycenia zamówienie jeszcze raz przed przypisaniem blokad. Obie strony porównują [pełne kwoty](../../SportRental.Shared/Models/CheckoutPrice.cs) za zamówienie, dla każdej wypożyczalni i za każdą pozycję. Wzrost ceny nart o 10 zł i spadek ceny kasku o 10 zł wymagają pokazania zmienionego podsumowania mimo tej samej sumy. Kwota wysyłana do operatora zawsze pochodzi z obliczeń serwera.
+
 ## Konsekwencje
 
 - Dostępność dotyczy sztuk zamiennych jednego produktu. Katalog nie wybiera konkretnego egzemplarza o danym numerze seryjnym.
