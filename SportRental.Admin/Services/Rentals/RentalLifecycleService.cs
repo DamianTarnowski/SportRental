@@ -71,11 +71,14 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     return (RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, block, rental.Status), false);
                 }
 
+                var issue = await StockCustody.IssueAsync(db, isPostgres, rental, now, innerCt);
+                if (issue is StockNotIssued shortage)
+                    return (RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, shortage.Reason, rental.Status), false);
+
                 rental.IssuedAtUtc = now;
                 rental.IssueNotes = command.IssueNotes;
                 rental.Status = RentalStatus.Active;
 
-                await AdjustStockRentedCountAsync(db, isPostgres, rental.TenantId, rental.Id, deltaSign: +1, innerCt);
                 await db.SaveChangesAsync(innerCt);
 
                 return (RentalOperationResult.Ok(rental.Status, now, snapshot: rental), true);
@@ -313,7 +316,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                     MarketplaceOrderAccounting.MarkRentalCompleted(marketplaceOrder, hasOpenRental, now);
                 }
 
-                await AdjustStockRentedCountAsync(db, isPostgres, rental.TenantId, rental.Id, deltaSign: -1, innerCt);
+                await StockCustody.ReleaseAsync(db, isPostgres, rental.TenantId, rental.Id, innerCt);
 
                 var hasAnyRating = command.TimelinessScore > 0 || command.ConditionScore > 0 || command.CommunicationScore > 0;
                 if (command.RateCustomer && hasAnyRating)
@@ -674,7 +677,7 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 // Release physical stock counter if staff cancels an already-issued rental!
                 if (rental.IssuedAtUtc.HasValue && !rental.ReturnedAtUtc.HasValue)
                 {
-                    await AdjustStockRentedCountAsync(db, isPostgres, rental.TenantId, rental.Id, deltaSign: -1, innerCt);
+                    await StockCustody.ReleaseAsync(db, isPostgres, rental.TenantId, rental.Id, innerCt);
                     rental.ReturnedAtUtc = now;
                 }
 
@@ -1123,53 +1126,6 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
             return true;
 
         return method.Trim().ToLowerInvariant() is "stripe" or "online";
-    }
-
-    private static async Task AdjustStockRentedCountAsync(
-        ApplicationDbContext db,
-        bool isPostgres,
-        Guid tenantId,
-        Guid rentalId,
-        int deltaSign,
-        CancellationToken ct)
-    {
-        var items = await db.RentalItems
-            .IgnoreQueryFilters()
-            .AsNoTracking()
-            .Where(i => i.RentalId == rentalId)
-            .ToListAsync(ct);
-
-        if (items.Count == 0)
-            return;
-
-        var grouped = items
-            .GroupBy(i => i.ProductId)
-            .OrderBy(g => g.Key) // deterministic lock order prevents multi-product deadlocks
-            .ToList();
-
-        foreach (var grp in grouped)
-        {
-            var qty = grp.Sum(i => i.Quantity);
-            if (qty <= 0)
-                continue;
-
-            var productId = grp.Key;
-            var product = isPostgres
-                ? await db.Products
-                    .FromSqlInterpolated($"SELECT * FROM \"Products\" WHERE \"Id\" = {productId} AND \"TenantId\" = {tenantId} FOR UPDATE")
-                    .IgnoreQueryFilters()
-                    .SingleOrDefaultAsync(ct)
-                : await db.Products
-                    .IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(p => p.Id == productId && p.TenantId == tenantId, ct);
-
-            if (product is null)
-                continue;
-
-            product.HowManyRented = deltaSign > 0
-                ? product.HowManyRented + qty
-                : Math.Max(0, product.HowManyRented - qty);
-        }
     }
 
     private static string FormatConditionLabel(string? condition) =>

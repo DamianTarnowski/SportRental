@@ -268,7 +268,7 @@
                                     </div>
                                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true"
                                              AriaLabel="@($"Akcje wynajmu: {customersDict.GetValueOrDefault(rental.CustomerId)?.FullName ?? "klient"}")">
-                                        <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => Edit(rental)">Edytuj</MudMenuItem>
+                                        <MudMenuItem Icon="@Icons.Material.Filled.Edit" Disabled="@(!CanEdit(rental))" OnClick="() => Edit(rental)">Edytuj</MudMenuItem>
                                         @if (!IsPaid(rental) && rental.Status != RentalStatus.Cancelled && rental.Status != RentalStatus.Completed)
                                         {
                                             <MudMenuItem Icon="@Icons.Material.Filled.Paid" OnClick="() => MarkAsPaid(rental)">Oznacz jako opłacone</MudMenuItem>
@@ -613,7 +613,7 @@
                                             @* Edytuj / Usuń — wyraźne filled outlined *@
                                             <div class="rs-rental-actions-row">
                                                 <MudButton StartIcon="@Icons.Material.Filled.Edit"
-                                                           OnClick="() => Edit(rental)"
+                                                           Disabled="@(!CanEdit(rental))" OnClick="() => Edit(rental)"
                                                            Variant="Variant.Outlined"
                                                            Color="Color.Primary"
                                                            Size="Size.Medium"
@@ -701,7 +701,7 @@
                                                         OnClick="@(_ => SendReminderSms(rental))" />
                                                 }
                                             </div>
-                                            @if (IsOverdue(rental))
+                                            @if (IsOverdue(rental) && CanEdit(rental))
                                             {
                                                 <MudButton StartIcon="@Icons.Material.Filled.Update"
                                                            OnClick="() => ExtendRental(rental)"
@@ -757,7 +757,7 @@
                     
                     <MudStack Row="true" Spacing="1" Class="mud-align-center rs-client-selector">
                         <div style="flex: 1; min-width: 0;">
-                        <MudAutocomplete T="Customer"
+                        <MudAutocomplete T="Customer" Disabled="@HasCustody"
                                          AdornmentAriaLabel="Rozwiń listę klientów"
                                          Label="Wybierz klienta"
                                          Placeholder="Zacznij pisać imię lub email..."
@@ -788,7 +788,7 @@
                         <MudTooltip Text="Dodaj nowego klienta">
                             <MudIconButton Icon="@Icons.Material.Filled.PersonAdd"
                                            Color="Color.Primary"
-                                           OnClick="OpenNewCustomerFromRental"
+                                           Disabled="@HasCustody" OnClick="OpenNewCustomerFromRental"
                                            title="Dodaj nowego klienta"
                                            aria-label="Dodaj nowego klienta"
                                            Size="Size.Medium" />
@@ -834,7 +834,7 @@
                         <MudItem xs="12" md="6">
                             <MudDatePicker Date="@startDate" 
                                            DateChanged="OnStartDateChanged" 
-                                           Label="Data rozpoczęcia"
+                                           Disabled="@HasCustody" Label="Data rozpoczęcia"
                                            Variant="Variant.Outlined"
                                            Editable="true"
                                            DateFormat="dd.MM.yyyy"
@@ -871,7 +871,7 @@
                         {
                             <MudItem xs="6" md="3">
                                 <MudTextField T="string"
-                                              Label="Godzina od"
+                                              Disabled="@HasCustody" Label="Godzina od"
                                               Value="@FormatTime(startTime)"
                                               ValueChanged="@(v => OnStartTimeChanged(ParseTime(v)))"
                                               InputType="InputType.Time"
@@ -930,164 +930,173 @@
                 </MudStack>
             </MudPaper>
 
-            @* SEKCJA: DODAWANIE PRODUKTÓW *@
-            <MudPaper Elevation="0"
-                      Class="pa-4 rs-rental-equipment-picker"
-                      Style="border-radius: 16px; background: var(--rs-equipment-panel-bg) !important; border: 1px solid var(--rs-equipment-panel-border) !important; color: var(--rs-equipment-panel-fg) !important;"
-                      data-testid="rental-equipment-picker">
-                <MudStack Spacing="3">
-                    <MudStack Row="true" Class="rs-form-section">
-                        <MudStack Row="true" Class="mud-align-center" Spacing="2">
-                            <MudIcon Icon="@Icons.Material.Filled.Inventory2" Color="Color.Success" />
-                            <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">Dodaj sprzęt</MudText>
+            @if (HasCustody)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">
+                    Sprzęt jest już u klienta. Możesz zmienić termin zwrotu i rozliczenie.
+                    Pozycje i dane wydania pozostają bez zmian.
+                </MudAlert>
+            }
+            else
+            {
+                <MudPaper Elevation="0"
+                          Class="pa-4 rs-rental-equipment-picker"
+                          Style="border-radius: 16px; background: var(--rs-equipment-panel-bg) !important; border: 1px solid var(--rs-equipment-panel-border) !important; color: var(--rs-equipment-panel-fg) !important;"
+                          data-testid="rental-equipment-picker">
+                    <MudStack Spacing="3">
+                        <MudStack Row="true" Class="rs-form-section">
+                            <MudStack Row="true" Class="mud-align-center" Spacing="2">
+                                <MudIcon Icon="@Icons.Material.Filled.Inventory2" Color="Color.Success" />
+                                <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">Dodaj sprzęt</MudText>
+                            </MudStack>
+                            <MudChip T="string" Color="Color.Success" Variant="Variant.Filled" Size="Size.Small">
+                                Liczba pozycji: @editItems.Count
+                            </MudChip>
                         </MudStack>
-                        <MudChip T="string" Color="Color.Success" Variant="Variant.Filled" Size="Size.Small">
-                            Liczba pozycji: @editItems.Count
-                        </MudChip>
-                    </MudStack>
-                    
-                    <MudGrid Spacing="2">
-                        <MudItem xs="12" md="6">
-                            <MudAutocomplete T="Product"
-                                              AdornmentAriaLabel="Rozwiń listę sprzętu"
-                                              Label="Wyszukaj produkt"
-                                              Placeholder="Nazwa, SKU lub kategoria..."
-                                              Adornment="Adornment.Start" 
-                                              AdornmentIcon="@Icons.Material.Filled.Search"
-                                              Variant="Variant.Outlined"
-                                              Value="@selectedProduct"
-                                              ValueChanged="@(p => selectedProduct = p)"
-                                              SearchFunc="SearchProducts"
-                                              ToStringFunc="@(p => p is null ? string.Empty : $"{p.Name}")"
-                                              Class="rounded-lg">
-                                <ItemTemplate>
-                                    <MudStack Row="true" Spacing="2" Class="mud-align-center pa-1">
-                                        @if (!string.IsNullOrWhiteSpace(context.ImageUrl))
-                                        {
-                                            <MudAvatar Size="Size.Medium" Style="border-radius: 8px;" aria-hidden="true">
-                                                <MudImage Src="@context.ImageUrl" Alt="@context.Name" />
-                                            </MudAvatar>
-                                        }
-                                        else
-                                        {
-                                            <MudAvatar Color="Color.Default" Size="Size.Medium" aria-hidden="true">
-                                                <MudIcon Icon="@Icons.Material.Filled.SportsTennis" />
-                                            </MudAvatar>
-                                        }
-                                        <div class="flex-1">
-                                            <MudText Typo="Typo.body1" Style="font-weight: 500;">@context.Name</MudText>
-                                            <MudStack Row="true" Spacing="1" Class="mud-align-center">
-                                                <MudText Typo="Typo.caption" Color="Color.Default">@context.Sku</MudText>
-                                                <MudText Typo="Typo.caption">•</MudText>
-                                                <MudText Typo="Typo.caption" Color="Color.Success" Style="font-weight: 600;">@ProductRate(context)</MudText>
-                                                <MudText Typo="Typo.caption">•</MudText>
-                                                <MudChip T="string" Size="Size.Small" Color="@(GetAvail(context.Id) > 0 ? Color.Success : Color.Error)" Variant="Variant.Text">
-                                                    @GetAvail(context.Id) szt.
-                                                </MudChip>
-                                            </MudStack>
-                                        </div>
-                                    </MudStack>
-                                </ItemTemplate>
-                            </MudAutocomplete>
-                        </MudItem>
-                        <MudItem xs="6" md="2">
-                            <MudNumericField T="int" @bind-Value="selectedQty" 
-                                              Label="Ilość" 
-                                              Min="1" 
-                                              Max="@Math.Max(1, CurrentAvail)"
-                                              Variant="Variant.Outlined"
-                                              Class="rounded-lg" />
-                        </MudItem>
-                        <MudItem xs="6" md="2">
-                            <div class="rs-reserved-count" role="status">
-                                @if (selectedProduct is not null && _inventory is not null)
-                                {
-                                    <MudChip T="string" Color="@(CurrentAvail > 0 ? Color.Success : Color.Error)"
-                                             Variant="Variant.Outlined" Icon="@Icons.Material.Filled.Warehouse">
-                                        Wolne: @CurrentAvail
-                                    </MudChip>
-                                }
-                                else
-                                {
-                                    <span>Wolne: —</span>
-                                }
-                            </div>
-                        </MudItem>
-                        <MudItem xs="12" md="2">
-                            <MudButton FullWidth="true" 
-                                       Variant="Variant.Filled" 
-                                       Color="Color.Success"
-                                       StartIcon="@Icons.Material.Filled.Add" 
-                                       Disabled="@(_saving || selectedProduct is null || !SupportsSelectedRate(selectedProduct) || CurrentAvail == 0)"
-                                       OnClick="AddSelectedProduct"
-                                       Style="height: 56px;"
-                                       Class="rounded-lg">
-                                Dodaj
-                            </MudButton>
-                        </MudItem>
-                    </MudGrid>
 
-                    @if (selectedProduct is not null && !SupportsSelectedRate(selectedProduct))
-                    {
-                        <MudAlert Severity="Severity.Warning" Dense="true">
-                            Ten sprzęt nie ma ceny godzinowej. Wybierz wynajem dzienny lub inny produkt.
-                        </MudAlert>
-                    }
-
-                    @* Szybkie dodawanie / Skaner *@
-                    <MudGrid Spacing="2" Class="mt-2">
-                        <MudItem xs="12" md="5">
-                            <MudTextField @bind-Value="skuInput" Immediate="true"
-                                          Label="SKU lub kod kreskowy"
-                                          Placeholder="Wpisz SKU lub zeskanuj..." 
-                                          Variant="Variant.Outlined"
-                                          Adornment="Adornment.Start"
-                                          AdornmentIcon="@Icons.Material.Filled.DocumentScanner"
-                                          OnKeyUp="OnSkuKeyUp"
-                                          Class="rounded-lg" />
-                        </MudItem>
-                        <MudItem xs="6" md="2">
-                            <MudNumericField T="int" @bind-Value="skuQty" Label="Ilość" Min="1" Variant="Variant.Outlined" Class="rounded-lg" />
-                        </MudItem>
-                        <MudItem xs="6" md="2">
-                            <MudButton FullWidth="true" 
-                                       Variant="Variant.Filled" 
-                                       Color="Color.Primary"
-                                       StartIcon="@Icons.Material.Filled.Bolt" 
-                                       Disabled="@(_inventory is null || _saving)"
-                                       OnClick="AddItemBySku"
-                                       Style="height: 56px;"
-                                       Class="rounded-lg">
-                                Dodaj
-                            </MudButton>
-                        </MudItem>
-                        <MudItem xs="12" md="3">
-                            <MudStack Row="true" Spacing="1" Class="h-100 mud-align-center">
-                                <MudButton Variant="@(_showScanner ? Variant.Filled : Variant.Outlined)" 
-                                           Color="@(_showScanner ? Color.Error : Color.Primary)"
-                                           FullWidth="true"
-                                           OnClick="ToggleScanner" 
-                                           StartIcon="@Icons.Material.Filled.DocumentScanner"
+                        <MudGrid Spacing="2">
+                            <MudItem xs="12" md="6">
+                                <MudAutocomplete T="Product"
+                                                  AdornmentAriaLabel="Rozwiń listę sprzętu"
+                                                  Label="Wyszukaj produkt"
+                                                  Placeholder="Nazwa, SKU lub kategoria..."
+                                                  Adornment="Adornment.Start"
+                                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                                  Variant="Variant.Outlined"
+                                                  Value="@selectedProduct"
+                                                  ValueChanged="@(p => selectedProduct = p)"
+                                                  SearchFunc="SearchProducts"
+                                                  ToStringFunc="@(p => p is null ? string.Empty : $"{p.Name}")"
+                                                  Class="rounded-lg">
+                                    <ItemTemplate>
+                                        <MudStack Row="true" Spacing="2" Class="mud-align-center pa-1">
+                                            @if (!string.IsNullOrWhiteSpace(context.ImageUrl))
+                                            {
+                                                <MudAvatar Size="Size.Medium" Style="border-radius: 8px;" aria-hidden="true">
+                                                    <MudImage Src="@context.ImageUrl" Alt="@context.Name" />
+                                                </MudAvatar>
+                                            }
+                                            else
+                                            {
+                                                <MudAvatar Color="Color.Default" Size="Size.Medium" aria-hidden="true">
+                                                    <MudIcon Icon="@Icons.Material.Filled.SportsTennis" />
+                                                </MudAvatar>
+                                            }
+                                            <div class="flex-1">
+                                                <MudText Typo="Typo.body1" Style="font-weight: 500;">@context.Name</MudText>
+                                                <MudStack Row="true" Spacing="1" Class="mud-align-center">
+                                                    <MudText Typo="Typo.caption" Color="Color.Default">@context.Sku</MudText>
+                                                    <MudText Typo="Typo.caption">•</MudText>
+                                                    <MudText Typo="Typo.caption" Color="Color.Success" Style="font-weight: 600;">@ProductRate(context)</MudText>
+                                                    <MudText Typo="Typo.caption">•</MudText>
+                                                    <MudChip T="string" Size="Size.Small" Color="@(GetAvail(context.Id) > 0 ? Color.Success : Color.Error)" Variant="Variant.Text">
+                                                        @GetAvail(context.Id) szt.
+                                                    </MudChip>
+                                                </MudStack>
+                                            </div>
+                                        </MudStack>
+                                    </ItemTemplate>
+                                </MudAutocomplete>
+                            </MudItem>
+                            <MudItem xs="6" md="2">
+                                <MudNumericField T="int" @bind-Value="selectedQty"
+                                                  Label="Ilość"
+                                                  Min="1"
+                                                  Max="@Math.Max(1, CurrentAvail)"
+                                                  Variant="Variant.Outlined"
+                                                  Class="rounded-lg" />
+                            </MudItem>
+                            <MudItem xs="6" md="2">
+                                <div class="rs-reserved-count" role="status">
+                                    @if (selectedProduct is not null && _inventory is not null)
+                                    {
+                                        <MudChip T="string" Color="@(CurrentAvail > 0 ? Color.Success : Color.Error)"
+                                                 Variant="Variant.Outlined" Icon="@Icons.Material.Filled.Warehouse">
+                                            Wolne: @CurrentAvail
+                                        </MudChip>
+                                    }
+                                    else
+                                    {
+                                        <span>Wolne: —</span>
+                                    }
+                                </div>
+                            </MudItem>
+                            <MudItem xs="12" md="2">
+                                <MudButton FullWidth="true"
+                                           Variant="Variant.Filled"
+                                           Color="Color.Success"
+                                           StartIcon="@Icons.Material.Filled.Add"
+                                           Disabled="@(_saving || selectedProduct is null || !SupportsSelectedRate(selectedProduct) || CurrentAvail == 0)"
+                                           OnClick="AddSelectedProduct"
                                            Style="height: 56px;"
                                            Class="rounded-lg">
-                                    @(_showScanner ? "Zamknij" : "Skaner")
+                                    Dodaj
                                 </MudButton>
-                            </MudStack>
-                        </MudItem>
-                    </MudGrid>
-                    
-                    @if (_showScanner)
-                    {
-                        <MudCheckBox @bind-Value="_continuousScan" Color="Color.Primary" Dense="true"
-                                     AriaLabel="Skanowanie ciągłe" Label="Skanowanie ciągłe" />
-                        <MudPaper Elevation="2" Class="pa-3 mt-3" Style="border-radius: 12px; background: #000;">
-                            <SportRental.Admin.Components.QrScanner
-                                OnScanned="OnQrScanned"
-                                AutoStart="false" />
-                        </MudPaper>
-                    }
-                </MudStack>
-            </MudPaper>
+                            </MudItem>
+                        </MudGrid>
+
+                        @if (selectedProduct is not null && !SupportsSelectedRate(selectedProduct))
+                        {
+                            <MudAlert Severity="Severity.Warning" Dense="true">
+                                Ten sprzęt nie ma ceny godzinowej. Wybierz wynajem dzienny lub inny produkt.
+                            </MudAlert>
+                        }
+
+                        @* Szybkie dodawanie / Skaner *@
+                        <MudGrid Spacing="2" Class="mt-2">
+                            <MudItem xs="12" md="5">
+                                <MudTextField @bind-Value="skuInput" Immediate="true"
+                                              Label="SKU lub kod kreskowy"
+                                              Placeholder="Wpisz SKU lub zeskanuj..."
+                                              Variant="Variant.Outlined"
+                                              Adornment="Adornment.Start"
+                                              AdornmentIcon="@Icons.Material.Filled.DocumentScanner"
+                                              OnKeyUp="OnSkuKeyUp"
+                                              Class="rounded-lg" />
+                            </MudItem>
+                            <MudItem xs="6" md="2">
+                                <MudNumericField T="int" @bind-Value="skuQty" Label="Ilość" Min="1" Variant="Variant.Outlined" Class="rounded-lg" />
+                            </MudItem>
+                            <MudItem xs="6" md="2">
+                                <MudButton FullWidth="true"
+                                           Variant="Variant.Filled"
+                                           Color="Color.Primary"
+                                           StartIcon="@Icons.Material.Filled.Bolt"
+                                           Disabled="@(_inventory is null || _saving)"
+                                           OnClick="AddItemBySku"
+                                           Style="height: 56px;"
+                                           Class="rounded-lg">
+                                    Dodaj
+                                </MudButton>
+                            </MudItem>
+                            <MudItem xs="12" md="3">
+                                <MudStack Row="true" Spacing="1" Class="h-100 mud-align-center">
+                                    <MudButton Variant="@(_showScanner ? Variant.Filled : Variant.Outlined)"
+                                               Color="@(_showScanner ? Color.Error : Color.Primary)"
+                                               FullWidth="true"
+                                               OnClick="ToggleScanner"
+                                               StartIcon="@Icons.Material.Filled.DocumentScanner"
+                                               Style="height: 56px;"
+                                               Class="rounded-lg">
+                                        @(_showScanner ? "Zamknij" : "Skaner")
+                                    </MudButton>
+                                </MudStack>
+                            </MudItem>
+                        </MudGrid>
+
+                        @if (_showScanner)
+                        {
+                            <MudCheckBox @bind-Value="_continuousScan" Color="Color.Primary" Dense="true"
+                                         AriaLabel="Skanowanie ciągłe" Label="Skanowanie ciągłe" />
+                            <MudPaper Elevation="2" Class="pa-3 mt-3" Style="border-radius: 12px; background: #000;">
+                                <SportRental.Admin.Components.QrScanner
+                                    OnScanned="OnQrScanned"
+                                    AutoStart="false" />
+                            </MudPaper>
+                        }
+                    </MudStack>
+                </MudPaper>
+            }
 
             @* SEKCJA: LISTA PRODUKTÓW *@
             @if (editItems.Any())
@@ -1120,7 +1129,7 @@
                                     <MudNumericField T="int" aria-label="Liczba sztuk"
                                                      Max="@Math.Max(context.Quantity, GetAvail(context.ProductId, context))"
                                                      Value="@context.Quantity"
-                                                     Disabled="@_saving"
+                                                     Disabled="@(_saving || HasCustody)"
                                                      ValueChanged="@(v => SetQuantity(context, v))"
                                                      Min="1"
                                                      Variant="Variant.Text"
@@ -1155,7 +1164,7 @@
                                                    Size="Size.Small"
                                                    title="Usuń pozycję"
                                                    aria-label="Usuń pozycję"
-                                                   Disabled="@_saving" OnClick="() => RemoveItem(context)" />
+                                                   Disabled="@(_saving || HasCustody)" OnClick="() => RemoveItem(context)" />
                                 </MudTd>
                             </RowTemplate>
                         </MudTable>
@@ -1628,6 +1637,7 @@
     private Dictionary<Guid, Customer> customersDict = new();
     private Dictionary<Guid, Product> productsDict = new();
     private InventoryAvailability? _inventory;
+    private Dictionary<Guid, int>? _freeNow;
     private int _inventoryRequest;
     private string? _availabilityError;
     private bool _canRetryAvailability;
@@ -1661,6 +1671,11 @@
     private bool IsHourly => editModel.RentalType == RentalType.Hourly;
     private string RateLabel => IsHourly ? "Cena za godzinę" : "Cena za dzień";
     private bool MissingHourlyRate => IsHourly && editItems.Any(item => item.PricePerHour is null or <= 0m);
+    private static bool CanEdit(Rental rental) =>
+        !rental.MarketplaceOrderId.HasValue && RentalInventoryAvailability.BlocksInventory(rental);
+
+    private bool HasCustody => editModel.IssuedAtUtc.HasValue || editModel.Status == RentalStatus.Active;
+
     private bool CanSave => dialogOpen && !_saving && _inventory is not null && editModel.CustomerId != Guid.Empty
         && editItems.Count > 0 && !MissingHourlyRate && StockWarning is null;
 
@@ -1675,7 +1690,9 @@
             {
                 if (!productsDict.TryGetValue(group.Key, out var product))
                     return "Produktu nie ma już w katalogu. Usuń go z koszyka.";
-                var available = _inventory.Free(group.Key, product.AvailableQuantity);
+                if (!StockCustody.CanRent(product))
+                    return $"„{product.Name}” nie jest dostępny w ofercie.";
+                var available = FreeForPeriod(product);
                 var quantity = group.Sum(i => (long)i.Quantity);
                 if (quantity > available)
                     return $"„{product.Name}” — wybrano {quantity} szt., w tym terminie dostępnych jest {available} szt.";
@@ -1851,6 +1868,12 @@
             return false;
         }
 
+        if (!CanEdit(r))
+        {
+            Snackbar.Add("Ten wynajem został już zamknięty. Odśwież listę.", Severity.Info);
+            return false;
+        }
+
         _originalRental = CounterRentalSnapshot.Capture(r, r.Items);
         editModel = r;
         var localStart = r.StartDateUtc.ToPolishTime();
@@ -1898,7 +1921,7 @@
 
     private bool TryAddProduct(Product product, int qty, int available, bool merge = false)
     {
-        if (_inventory is null || _saving || !dialogOpen)
+        if (_inventory is null || _saving || !dialogOpen || HasCustody)
             return false;
         if (!SupportsSelectedRate(product))
         {
@@ -1948,9 +1971,9 @@
     private Task<IEnumerable<Product>> SearchProducts(string value, CancellationToken token = default)
     {
         if (string.IsNullOrWhiteSpace(value))
-            return Task.FromResult(products.AsEnumerable());
+            return Task.FromResult(products.Where(StockCustody.CanRent));
         value = value.Trim();
-        var q = products.Where(p =>
+        var q = products.Where(StockCustody.CanRent).Where(p =>
             (p.Name?.Contains(value, StringComparison.OrdinalIgnoreCase) ?? false)
             || (p.Sku?.Contains(value, StringComparison.OrdinalIgnoreCase) ?? false)
             || (p.Category?.Contains(value, StringComparison.OrdinalIgnoreCase) ?? false));
@@ -2024,14 +2047,14 @@
 
     private void RemoveItem(RentalItem item)
     {
-        if (_saving) return;
+        if (_saving || HasCustody) return;
         editItems.Remove(item);
         Recalculate();
     }
 
     private void SetQuantity(RentalItem item, int quantity)
     {
-        if (_saving) return;
+        if (_saving || HasCustody) return;
         item.Quantity = Math.Max(1, quantity);
         Recalculate();
     }
@@ -2059,17 +2082,23 @@
 
     private int GetAvail(Guid productId, RentalItem? except = null)
     {
-        if (_inventory is null || !productsDict.TryGetValue(productId, out var product))
+        if (_inventory is null || !productsDict.TryGetValue(productId, out var product) || !StockCustody.CanRent(product))
             return 0;
 
-        var free = _inventory.Free(productId, product.AvailableQuantity);
+        var free = FreeForPeriod(product);
         var inCart = editItems.Where(i => i.ProductId == productId && i != except).Sum(i => (long)i.Quantity);
         return (int)Math.Max(0, free - inCart);
     }
 
+    private int FreeForPeriod(Product product)
+    {
+        var free = _inventory?.Free(product.Id, product.AvailableQuantity) ?? 0;
+        return _freeNow is null ? free : Math.Min(free, _freeNow.GetValueOrDefault(product.Id));
+    }
+
     private Task OnStartDateChanged(DateTime? date)
     {
-        if (_saving) return Task.CompletedTask;
+        if (_saving || HasCustody) return Task.CompletedTask;
         startDate = date;
         return PeriodChangedAsync();
     }
@@ -2099,8 +2128,10 @@
         }
         else
         {
-            startTime = endTime = TimeSpan.FromHours(9);
-            if (startDate.HasValue && endDate <= startDate)
+            if (!HasCustody)
+                startTime = TimeSpan.FromHours(9);
+            endTime = startTime;
+            if (startDate.HasValue && endDate <= startDate && startDate.Value.Date < DateTime.MaxValue.Date)
                 endDate = startDate.Value.AddDays(1);
         }
         return PeriodChangedAsync();
@@ -2108,7 +2139,7 @@
 
     private Task OnStartTimeChanged(TimeSpan? time)
     {
-        if (_saving) return Task.CompletedTask;
+        if (_saving || HasCustody) return Task.CompletedTask;
         startTime = time;
         return PeriodChangedAsync();
     }
@@ -2148,6 +2179,7 @@
     {
         var request = ++_inventoryRequest;
         _inventory = null;
+        _freeNow = null;
         _canRetryAvailability = false;
         _availabilityError = null;
         var selected = SelectedPeriod;
@@ -2161,11 +2193,21 @@
         try
         {
             await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
+            var now = DateTime.UtcNow;
+            var includeCurrent = !HasCustody && period.StartUtc <= now && now < period.EndUtc;
             var inventory = await InventoryAvailability.ForTenantAsync(
                 db, tenantId, [.. productsDict.Keys], period.StartUtc, period.EndUtc,
-                DateTime.UtcNow, CancellationToken.None, excludeRentalId: excludedRental);
+                now, CancellationToken.None, excludeRentalId: excludedRental);
+            var current = includeCurrent && request == _inventoryRequest
+                ? await CurrentInventory.Query(db, tenantId, now, excludedRental)
+                    .Select(s => new { s.Product.Id, s.Free })
+                    .ToDictionaryAsync(s => s.Id, s => s.Free)
+                : null;
             if (request == _inventoryRequest)
+            {
                 _inventory = inventory;
+                _freeNow = current;
+            }
         }
         catch (Exception ex)
         {

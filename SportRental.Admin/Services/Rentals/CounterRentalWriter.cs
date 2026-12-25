@@ -32,6 +32,13 @@ internal sealed record CounterRentalSnapshot(CounterRentalHeader Header, Immutab
 
     internal bool Matches(CounterRentalSnapshot other) =>
         Header == other.Header && Lines.SequenceEqual(other.Lines);
+
+    internal bool SameEquipment(CounterRentalSnapshot other) =>
+        Quantities().SequenceEqual(other.Quantities());
+
+    private IEnumerable<(Guid ProductId, long Units)> Quantities() =>
+        Lines.GroupBy(i => i.ProductId).OrderBy(g => g.Key)
+            .Select(g => (g.Key, g.Sum(i => (long)i.Quantity)));
 }
 
 internal static class CounterRentalWriter
@@ -55,9 +62,13 @@ internal static class CounterRentalWriter
               || draft.Lines.Any(i => i.PricePerHour is null or <= 0m)))
             return Refuse("Sprawdź liczbę godzin i ceny godzinowe sprzętu.");
 
+        if (header.RentalType == RentalType.Daily && header.HoursRented is not null)
+            return Refuse("Wynajem dzienny nie może zawierać liczby godzin.");
+
         const decimal maxAmount = 9999999999999999.99m;
         if (header.TotalAmount is < 0 or > maxAmount
-            || draft.Lines.Any(i => i.Subtotal is < 0 or > maxAmount || i.PricePerDay is < 0 or > maxAmount))
+            || draft.Lines.Any(i => i.Subtotal is < 0 or > maxAmount || i.PricePerDay is < 0 or > maxAmount
+                || i.PricePerHour is < 0 or > maxAmount))
             return Refuse("Sprawdź kwoty w koszyku. Cena jest poza dopuszczalnym zakresem.");
 
         var requested = draft.Lines.GroupBy(item => item.ProductId)
@@ -88,7 +99,8 @@ internal static class CounterRentalWriter
                 {
                     var existing = await db.Rentals.Include(r => r.Items)
                         .SingleOrDefaultAsync(r => r.Id == target, token);
-                    if (existing is null || existing.MarketplaceOrderId.HasValue)
+                    if (existing is null || existing.MarketplaceOrderId.HasValue
+                        || !RentalInventoryAvailability.BlocksInventory(existing))
                         return (new CounterRentalRefused("Nie można edytować tego wynajmu."), false);
 
                     // A retry starts with a fresh context. Check the original version on every attempt.
@@ -98,6 +110,30 @@ internal static class CounterRentalWriter
                     if (original.Matches(draft))
                         return (new CounterRentalSaved(target, Changed: false), false);
 
+                    if ((existing.IssuedAtUtc.HasValue || existing.Status == RentalStatus.Active)
+                        && (existing.CustomerId != header.CustomerId || existing.StartDateUtc != header.StartDateUtc
+                            || !original.SameEquipment(draft)))
+                        return (new CounterRentalRefused(
+                            "Sprzęt został wydany. Przed zmianą klienta, początku lub wyposażenia zarejestruj zwrot."), false);
+
+                    if (existing.TotalAmount != header.TotalAmount)
+                    {
+                        var collected = RentalGuards.GetPaidAmount(existing);
+                        if (header.TotalAmount < collected)
+                            return (new CounterRentalRefused(
+                                "Nowa cena jest niższa od pobranej kwoty. Najpierw rozlicz zwrot płatności."), false);
+
+                        // Old paid rows may carry only a status. Materialize the old
+                        // amount before a price increase, otherwise it appears paid too.
+                        if (collected > existing.PaidAmount)
+                            existing.PaidAmount = collected;
+                        if (header.TotalAmount > collected &&
+                            existing.PaymentStatus?.Trim() is "Paid" or "paid" or "succeeded" or "Succeeded")
+                            existing.PaymentStatus = collected > 0m ? "PartiallyPaid" : "";
+                        if (existing.Status is RentalStatus.Pending or RentalStatus.Confirmed)
+                            existing.Status = collected >= header.TotalAmount ? RentalStatus.Confirmed : RentalStatus.Pending;
+                    }
+
                     rental = existing;
                 }
 
@@ -105,23 +141,29 @@ internal static class CounterRentalWriter
                     return (new CounterRentalRefused("Klient jest niedostępny. Wybierz klienta ponownie."), false);
 
                 // Lock in a consistent order, then check peak demand once for the whole basket.
-                var products = postgres
-                    ? db.Products.FromSqlInterpolated(
-                        $"SELECT * FROM \"Products\" WHERE \"TenantId\" = {tenantId} AND \"Id\" = ANY({ids}) ORDER BY \"Id\" FOR UPDATE")
-                    : db.Products.Where(p => p.TenantId == tenantId && ids.Contains(p.Id));
-                var stock = await products.AsNoTracking()
-                    .Select(p => new { p.Id, p.Name, p.AvailableQuantity })
-                    .ToDictionaryAsync(p => p.Id, token);
+                var stock = (await StockCustody.LockAsync(db, postgres, tenantId, ids, token))
+                    .ToDictionary(p => p.Id);
+                var now = DateTime.UtcNow;
+                var immediate = header.StartDateUtc <= now && now < header.EndDateUtc && rental.IssuedAtUtc is null
+                    ? await CurrentInventory.Query(db, tenantId, now, excludeRentalId: create ? null : target)
+                        .Where(s => ids.Contains(s.Product.Id))
+                        .Select(s => new { s.Product.Id, s.Free })
+                        .ToDictionaryAsync(s => s.Id, s => s.Free, token)
+                    : null;
 
                 var availability = await InventoryAvailability.ForTenantAsync(db, tenantId, ids,
-                    header.StartDateUtc, header.EndDateUtc, DateTime.UtcNow, token,
+                    header.StartDateUtc, header.EndDateUtc, now, token,
                     excludeRentalId: create ? null : target);
 
                 foreach (var item in requested)
                 {
                     if (!stock.TryGetValue(item.ProductId, out var product))
                         return (new CounterRentalRefused("Nie znaleziono sprzętu w tej wypożyczalni."), false);
+                    if (!StockCustody.CanRent(product))
+                        return (new CounterRentalRefused($"„{product.Name}” nie jest już dostępny w ofercie."), false);
                     var free = availability.Free(item.ProductId, product.AvailableQuantity);
+                    if (immediate is not null)
+                        free = Math.Min(free, immediate.GetValueOrDefault(item.ProductId));
                     if (item.Quantity > free)
                         return (new CounterStockConflict(
                             $"„{product.Name}” — dostępnych jest {free} szt., wybrano {item.Quantity} szt."), false);
