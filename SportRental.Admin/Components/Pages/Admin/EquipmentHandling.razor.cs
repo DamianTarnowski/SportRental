@@ -14,6 +14,7 @@ public partial class EquipmentHandling : IDisposable
     private readonly LatestRead _load = new();
     private readonly HashSet<Guid> _expandedRows = [];
     private (Guid? Product, Guid? Rental, EquipmentQueue Queue)? _lastContext;
+    private string? _route;
     private EquipmentQueue _queue = new EquipmentQueue.Issues();
     private EquipmentPage? _page;
     private string? _search;
@@ -38,6 +39,19 @@ public partial class EquipmentHandling : IDisposable
 
     protected override Task OnParametersSetAsync()
     {
+        if (_disposed) return Task.CompletedTask;
+        // Enhanced navigation can supply the destination's query string to
+        // this component just before disposal. Do not fetch a fresh issues
+        // queue while switching from equipment history to a rental.
+        var path = Navigation.ToAbsoluteUri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+        _route ??= path;
+        if (!string.Equals(path, _route, StringComparison.OrdinalIgnoreCase))
+        {
+            _load.Cancel();
+            _lastContext = null;
+            return Task.CompletedTask;
+        }
+
         var requested = EquipmentQueue.FromAction(Action);
         if (_lastContext == (ProductId, RentalId, requested))
             return Task.CompletedTask;

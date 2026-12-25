@@ -138,7 +138,7 @@
         {
             <div class="rs-pay-focus" data-testid="payment-focus">
                 <span>Rozliczenie wynajmu <strong>#@focused.ToString()[..8].ToUpperInvariant()</strong></span>
-                <MudButton Href="/admin/payments" Color="Color.Primary" Size="Size.Small">Pokaż wszystkie płatności</MudButton>
+                <a class="rs-pay-all" href="/admin/payments">Pokaż wszystkie płatności</a>
             </div>
         }
         else
@@ -424,6 +424,18 @@
         overflow-wrap: anywhere;
         font-variant-numeric: tabular-nums;
     }
+    .rs-pay-focus .rs-pay-all {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        color: #962538;
+        font-weight: 650;
+        text-decoration: underline;
+        text-underline-offset: .15em;
+    }
+    .rs-pay-all:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+    [data-theme="dark"] .rs-pay-focus .rs-pay-all,
+    .mud-theme-dark .rs-pay-focus .rs-pay-all { color: #ffb5bb; }
     .rs-pay-breakdown { line-height: 1.4; }
     .rs-pay-breakdown .mud-typography-caption, .rs-pay-state .mud-typography-caption { line-height: 1.45; }
     .rs-pay-state .mud-chip { max-width: 100%; margin-inline: 0; height: auto; min-height: 1.5rem; }
