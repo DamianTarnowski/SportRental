@@ -397,6 +397,9 @@ test.describe('Panel wypożyczalni', () => {
     await page.setViewportSize({ width: 320, height: 800 });
     await settle(page);
     await expect(undo).toBeVisible();
+    // A temporary drawer must not animate the old 248px desktop margin through the form.
+    const inset = await page.locator('#main-content').evaluate(el => getComputedStyle(el).marginInlineStart);
+    expect(inset).toBe('0px');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await act(page, () => undo.click());
     await expect(undo).toHaveCount(0);

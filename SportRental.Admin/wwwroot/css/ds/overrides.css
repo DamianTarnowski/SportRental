@@ -87,6 +87,13 @@ fieldset.mud-input-outlined-border {
 }
 
 @media (max-width: 959px) {
+    /* At the temporary drawer breakpoint its width no longer belongs to the
+       layout. A margin transition would squeeze a 320px screen down to 72px. */
+    #main-content.mud-main-content {
+        margin-inline: 0;
+        transition: none;
+    }
+
     .rs-drawer {
         position: fixed !important;
         top: 0 !important;
