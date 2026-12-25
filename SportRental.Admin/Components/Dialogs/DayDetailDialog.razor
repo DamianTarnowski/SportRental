@@ -22,68 +22,23 @@
             }
             else if (_day is { } plan)
             {
-                <MudTabs Elevation="0" MinimumTabWidth="104px" Rounded="true" @bind-ActivePanelIndex="_tab">
-                    <MudTabPanel Text="@($"Wynajmy · {plan.Bookings.Count}")" />
-                    <MudTabPanel Text="@($"Wydania · {plan.Pickups.Count}")" />
-                    <MudTabPanel Text="@($"Zwroty · {plan.Returns.Count}")" />
-                    <MudTabPanel Text="@($"Umowy · {plan.Contracts.Count}")" />
-                    <MudTabPanel Text="@($"Płatności · {plan.Payments.Count}")" />
+                <MudTabs Elevation="0" MinimumTabWidth="104px" Rounded="true" KeepPanelsAlive="true" @bind-ActivePanelIndex="_tab">
+                    <MudTabPanel Text="@($"Wynajmy · {plan.Bookings.Count}")">
+                        @if (_tab == Bookings) { @DayEntries(plan) }
+                    </MudTabPanel>
+                    <MudTabPanel Text="@($"Wydania · {plan.Pickups.Count}")">
+                        @if (_tab == Pickups) { @DayEntries(plan) }
+                    </MudTabPanel>
+                    <MudTabPanel Text="@($"Zwroty · {plan.Returns.Count}")">
+                        @if (_tab == Returns) { @DayEntries(plan) }
+                    </MudTabPanel>
+                    <MudTabPanel Text="@($"Umowy · {plan.Contracts.Count}")">
+                        @if (_tab == Contracts) { @DayEntries(plan) }
+                    </MudTabPanel>
+                    <MudTabPanel Text="@($"Płatności · {plan.Payments.Count}")">
+                        @if (_tab == Payments) { @DayEntries(plan) }
+                    </MudTabPanel>
                 </MudTabs>
-                var (rows, label, empty) = Group(plan);
-                <div class="day-section" aria-live="polite">
-                    @if (rows.Count == 0)
-                    {
-                        <p class="day-empty">@empty</p>
-                    }
-                    else
-                    {
-                        <div class="day-section-heading">
-                            <strong>@label</strong>
-                            @if (_tab == Payments)
-                            {
-                                <strong>@rows.Sum(row => row.Due).Pln()</strong>
-                            }
-                        </div>
-                        <ul aria-label="@label" data-testid="schedule-day-rows">
-                            @foreach (var entry in rows)
-                            {
-                                <li @key="entry.Id" data-booking="@entry.Id">
-                                    <a class="day-booking" href="@Destination(entry)" target="@(_tab == Contracts ? "_blank" : null)">
-                                        <span class="time-block">@TimeLabel(entry)</span>
-                                        <span class="day-identification">
-                                            <strong>@entry.Customer</strong>
-                                            <span>@Equipment(entry)</span>
-                                            <span>@Interval(entry)</span>
-                                        </span>
-                                        <span class="day-action">
-                                            @if (_tab == Contracts)
-                                            {
-                                                <strong>Umowa PDF</strong>
-                                                <span>UM/@entry.CreatedAtUtc.ToPolishTime().Year/@entry.Id.ToString()[..6].ToUpperInvariant()</span>
-                                            }
-                                            else
-                                            {
-                                                <strong>@((_tab == Payments ? entry.Due : entry.Price).Pln())</strong>
-                                                @if (entry.Status == RentalStatus.Draft)
-                                                {
-                                                    <span>Szkic</span>
-                                                }
-                                                else if (entry.Due > 0m)
-                                                {
-                                                    <span class="to-pay">@(_tab == Payments ? "Rozlicz w płatnościach" : $"Do zapłaty {entry.Due.Pln()}")</span>
-                                                }
-                                                else
-                                                {
-                                                    <span class="settled">Opłacone</span>
-                                                }
-                                            }
-                                        </span>
-                                    </a>
-                                </li>
-                            }
-                        </ul>
-                    }
-                </div>
             }
         </div>
     </DialogContent>
@@ -126,6 +81,69 @@
             Logger.LogWarning(error, "Unable to load reservation details for calendar day {Day}", Day);
             _error = "Nie udało się odczytać planu dnia.";
         });
+    }
+
+    private RenderFragment DayEntries(ScheduleDay plan)
+    {
+        var (rows, label, empty) = Group(plan);
+        return @<div class="day-section">
+            @if (rows.Count == 0)
+            {
+                <p class="day-empty" role="status">@empty</p>
+            }
+            else
+            {
+                <div class="day-section-heading" aria-live="polite">
+                    <strong>@label</strong>
+                    @if (_tab == Payments)
+                    {
+                        <strong>@rows.Sum(row => row.Due).Pln()</strong>
+                    }
+                </div>
+                <ul aria-label="@label" data-testid="schedule-day-rows">
+                    @foreach (var entry in rows)
+                    {
+                        <li @key="entry.Id" data-booking="@entry.Id">
+                            <a class="day-booking" href="@Destination(entry)" target="@(_tab == Contracts ? "_blank" : null)">
+                                <span class="time-block">@TimeLabel(entry)</span>
+                                <span class="day-identification">
+                                    <strong>@entry.Customer</strong>
+                                    <span>@Equipment(entry)</span>
+                                    <span>@Interval(entry)</span>
+                                </span>
+                                <span class="day-action">
+                                    @if (_tab == Contracts)
+                                    {
+                                        <strong>Umowa PDF</strong>
+                                        @if (entry.Status == RentalStatus.Cancelled)
+                                        {
+                                            <span class="to-pay">Anulowana rezerwacja</span>
+                                        }
+                                        <span>UM/@entry.CreatedAtUtc.ToPolishTime().Year/@entry.Id.ToString()[..6].ToUpperInvariant()</span>
+                                    }
+                                    else
+                                    {
+                                        <strong>@((_tab == Payments ? entry.Due : entry.Price).Pln())</strong>
+                                        @if (entry.Status == RentalStatus.Draft)
+                                        {
+                                            <span>Szkic</span>
+                                        }
+                                        else if (entry.Due > 0m)
+                                        {
+                                            <span class="to-pay">@(_tab == Payments ? "Rozlicz w płatnościach" : $"Do zapłaty {entry.Due.Pln()}")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="settled">Opłacone</span>
+                                        }
+                                    }
+                                </span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>;
     }
 
     private (List<DayBooking> Rows, string Caption, string Empty) Group(ScheduleDay plan) => _tab switch

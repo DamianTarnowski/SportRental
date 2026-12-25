@@ -126,6 +126,8 @@ test.describe('rental-lifecycle', () => {
 
     const entries = dialog.getByTestId('schedule-day-rows').locator('[data-booking]');
     await expect(entries).toHaveCount(count);
+    await expect(dialog.getByRole('tabpanel')).toHaveCount(1);
+    await expect(dialog.getByRole('tabpanel').getByTestId('schedule-day-rows')).toBeVisible();
     const ids = await entries.evaluateAll(nodes => nodes.map(n => n.getAttribute('data-booking')!));
     for (const id of ids) expect(id).toMatch(/^[a-f0-9-]{36}$/);
 
@@ -139,7 +141,16 @@ test.describe('rental-lifecycle', () => {
     expect(ids).toEqual(rows.map(row => row.Id));
     const dropoffs = rows.filter(row => row.Returns).map(row => row.Id).sort();
     expect(dropoffs.length).toBeGreaterThan(0);
-    await act(page, () => tabs.filter({ hasText: 'Zwroty' }).click());
+    for (const label of ['Wydania', 'Umowy', 'Płatności', 'Wynajmy', 'Zwroty']) {
+      const tab = tabs.filter({ hasText: label });
+      await act(page, () => tab.click());
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      const panelId = await tab.getAttribute('aria-controls');
+      expect(panelId).toBeTruthy();
+      const panel = dialog.getByRole('tabpanel');
+      await expect(panel).toHaveAttribute('id', panelId!);
+      await expect(panel.locator('.day-section')).toBeVisible();
+    }
     await expect(entries).toHaveCount(dropoffs.length);
     expect(await entries.evaluateAll(nodes => nodes.map(n => n.getAttribute('data-booking')).sort())).toEqual(dropoffs);
     await page.screenshot({

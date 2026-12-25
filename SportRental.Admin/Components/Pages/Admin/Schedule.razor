@@ -112,9 +112,7 @@
                                     <MudText Typo="Typo.body1" Style="font-weight: 600; color: white;">@GetDayName(group.Key)</MudText>
                                     <MudText Typo="Typo.caption" Style="color: #fff;">@group.Key.ToString("dd.MM")</MudText>
                                 </div>
-                                <MudChip T="string" Size="Size.Small" Style="background-color: #1B2350; color: #FFFFFF; font-weight: 600;">
-                                    @group.Value.Count
-                                </MudChip>
+                                @OpenDayButton(group.Key, group.Value.Count)
                             </div>
                         </div>
                         
@@ -412,9 +410,7 @@ else
                                         <MudText Typo="Typo.h6" Class="white-text fw-bold">@GetDayName(group.Key)</MudText>
                                         <MudText Typo="Typo.body2" Class="white-text" Style="color: #fff;">@group.Key.ToString("dd MMMM yyyy", PlCulture)</MudText>
                                     </div>
-                                    <MudChip T="string" Color="Color.Primary" Size="Size.Small" Style="background-color: #1B2350; color: #FFFFFF; font-weight: 600;">
-                                        @group.Value.Count rezerwacji
-                                    </MudChip>
+                                    @OpenDayButton(group.Key, group.Value.Count)
                                 </MudStack>
                             </div>
                             
@@ -522,6 +518,23 @@ else
         color: #1B2350;
         font-family: 'Outfit', sans-serif;
     }
+    .rs-open-day {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        gap: .28rem;
+        border: 1px solid rgba(255,255,255,.55);
+        border-radius: .75rem;
+        padding: .5rem .7rem;
+        background: #1b2350;
+        color: #fff;
+        font: 600 .88rem/1.3 var(--font-sans);
+        cursor: pointer;
+    }
+    .rs-open-day:hover { background: #303e77; }
+    .rs-open-day:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+
     .rs-month-cell-count {
         position: absolute;
         bottom: 0.4rem;
@@ -724,8 +737,14 @@ else
         await Load();
     }
 
-    // NXRE r2 punkt E: klik w dzień otwiera drilldown z wydaniami/zwrotami/umowami/płatnościami.
-    // Stary skok do widoku Day dostępny w dialogu jako "Pokaż dzień w pełnym widoku".
+    private RenderFragment OpenDayButton(DateTime date, int count) =>
+        @<button type="button" class="rs-open-day" data-day-plan="@date.ToString("yyyy-MM-dd")"
+                 aria-label="@($"Plan dnia {date:dd.MM.yyyy}, liczba rezerwacji: {count}")"
+                 @onclick="() => OnDayClick(date)">
+            Plan dnia · @count
+            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" aria-hidden="true" />
+        </button>;
+
     private async Task OnDayClick(DateTime day)
     {
         var parameters = new DialogParameters<SportRental.Admin.Components.Dialogs.DayDetailDialog>
@@ -881,17 +900,32 @@ else
     private async Task OnStartDateChanged(DateTime? newStart)
     {
         if (!newStart.HasValue) return;
-        var end = range.End is { } e && e >= newStart.Value ? e : OffsetDay(newStart.Value, 6);
-        range = new MudBlazor.DateRange(newStart.Value.Date, end.Date);
+        SetRangeBoundary(newStart.Value.Date, start: true);
         await Load();
     }
 
     private async Task OnEndDateChanged(DateTime? newEnd)
     {
         if (!newEnd.HasValue) return;
-        var start = range.Start is { } s && s <= newEnd.Value ? s : OffsetDay(newEnd.Value, -6);
-        range = new MudBlazor.DateRange(start.Date, newEnd.Value.Date);
+        SetRangeBoundary(newEnd.Value.Date, start: false);
         await Load();
+    }
+
+    private void SetRangeBoundary(DateTime date, bool start)
+    {
+        // A month grid always renders every date in its month. A partial query
+        // would silently turn the remaining days into empty cells.
+        _plannerDay = date;
+        range = _view switch
+        {
+            ViewMode.Day => new MudBlazor.DateRange(date, date),
+            ViewMode.Month => MonthRange(date),
+            ViewMode.Planner => MonthRange(date, planner: true),
+            ViewMode.Week when start => new MudBlazor.DateRange(date,
+                range.End is { } end && end >= date ? end.Date : OffsetDay(date, 6)),
+            _ => new MudBlazor.DateRange(
+                range.Start is { } first && first <= date ? first.Date : OffsetDay(date, -6), date)
+        };
     }
 
     private async Task Reload() => await Load();
