@@ -17,6 +17,7 @@
 | **Zamówienie** · `/checkout` | Sprawdzić depozyt, rabat i kwotę przy odbiorze. Zmiana ceny zatrzymuje przejście do płatności i pokazuje aktualne wyliczenie. |
 | **Panel partnera** · `/Account/Demo` | Otworzyć przykładową wypożyczalnię, utworzyć wynajem i przejść przez wydanie, zwrot oraz rozliczenie. |
 | **Moje wynajmy** · [Karta odbioru](docs/SHOWCASE.md#karta-odbioru) | Znaleźć kod rezerwacji, sprawdzić rozliczenie i pobrać termin do kalendarza. |
+| **Moje dane** · [Profil klienta](docs/SHOWCASE.md#profil-klienta) | Zapisać dane firmy i nadal móc wynająć sprzęt prywatnie. |
 | **Powrót do zamówienia** · `/guest-access` | Odszukać rezerwację złożoną bez konta. |
 
 ![Wyniki dla soboty od 9 do 17. Cztery produkty z cenami i liczbą dostępnych sztuk](docs/screenshots/02-catalog-marketplace-light.png)
@@ -42,6 +43,8 @@ Wypożyczalnia ma trzy pary takich samych nart. Dwie są zajęte od 9:00 do 12:0
 W [wersji demonstracyjnej](docs/QUICKSTART.md) wybierz **Nowy wynajem**, znajdź rower po kodzie `BIKE-MTB-001` i zmień taryfę na godzinową. Następnie otwórz **Brak płatności** na pulpicie. Lista pokaże wynajmy oczekujące na wpłatę. Numery w rejestrach umów i płatności prowadzą do konkretnego wynajmu.
 
 Pracownik może zeskanować kod kreskowy Code 128, sprawdzić płatność, przygotować umowę PDF i odnotować zwrot. Panel obsługuje ceny sezonowe, kody rabatowe, vouchery, faktury VAT, eksport CSV i obsługę KSeF FA(3). Właściciel ustala tryb działania asystenta AI oraz limity kosztów.
+
+Przy rozliczeniu pracownik wybiera, czy zwraca kaucję, czy opłatę za wynajem. Gdy ze 100 zł za wynajem klient pokrył 35 zł voucherem, do zwrotu w pieniądzu pozostaje **65 zł**. Po utracie połączenia można [sprawdzić i dokończyć wcześniejsze zlecenie](doc/adr/0008-zwroty.md#co-zrobić-po-przerwie).
 
 [Instrukcja dla pracownika](docs/sportrental-instrukcja-wypozyczalnia.md) · [Lista wynajmów](docs/SHOWCASE.md#lista-wynajmów) · [Stan magazynu i zasady rozliczeń](doc/adr/0007-panel-wypozyczalni.md) · [Test całego cyklu wynajmu](tests/e2e/specs/full-lifecycle.spec.ts) · [Panel na telefonie](docs/SHOWCASE.md#obsługa-przy-ladzie)
 

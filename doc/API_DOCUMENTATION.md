@@ -93,6 +93,12 @@ Niepełny zakres, nieistniejąca godzina wiosennej zmiany czasu, odbiór za mnie
 | `GET/POST` | `/api/reviews`, `/api/reviews/summary`, `/api/tenants/{tenantId:guid}/reviews` | Publiczny / JWT | Publiczne opinie klientów (wraz z `tenantName`, ocenami poszczególnych pozycji `itemReviews` oraz publiczną odpowiedzią wypożyczalni `ownerReply` / `ownerReplyAtUtc`), podsumowania ocen oraz dodawanie opinii po zakończonym wypożyczeniu (`POST /api/reviews` wymaga autoryzacji; wypis z próśb: `POST /api/reviews/opt-out`). |
 | `GET/PUT/DELETE/POST` | `/api/admin/reviews*`, `/api/admin/customer-reviews`, `/api/admin/customers/{id:guid}/trust-summary` | Personel tenanta | Moderacja opinii, wystawianie ocen klientom po zwrocie oraz podsumowanie zaufania w panelu partnera. |
 
+#### Dwie karty z otwartym profilem
+
+Przy `PUT /api/customers/{id}` dodaj do żądania pole `expectedProfile` z wartościami z ostatniego odczytu. [CustomerProfileSnapshot.From](../SportRental.Shared/Models/CustomerDto.cs) kopiuje `fullName`, `email`, `phoneNumber`, `address`, `documentNumber`, `companyName` i `nip`. Nowe wartości prześlij obok tego obiektu. Gdy stan w bazie różni się od pokazanego, serwer zwraca HTTP 409 z kodem `customer.profile_changed`. Zachowaj poprawki, zaproponuj wczytanie bieżących danych i pozwól klientowi zdecydować o kolejnym zapisie.
+
+Przy zapisie kontaktu z poziomu koszyka ustaw `keepInvoiceDetails` na `true`. Wtedy porównanie i zapis pomijają nazwę firmy oraz NIP. Bez `expectedProfile` zachowana jest wcześniejsza obsługa zapisu bez sprawdzania równoczesnej edycji. Pole e-mail w widoku klienta służy wyłącznie do odczytu.
+
 ### 3. Blokady koszyka (Holds), wypożyczenia, faktury i media (`Endpoints.RentalsAndHolds.cs`, `Endpoints.cs`)
 
 | Metoda | Ścieżka | Uwierzytelnianie | Opis |
@@ -129,6 +135,8 @@ Strona obejmuje do dziesięciu zamówień. Pasujące rezerwacje z jednego zamów
 
 Dotychczasowe `GET /api/my-rentals` nadal zwraca listę. Parametr `ids` pozwala ograniczyć wynik do maksymalnie dziesięciu identyfikatorów wypożyczeń oddzielonych przecinkiem. Zamiast `ids` możesz podać `orderId`, aby uzyskać wszystkie rezerwacje z danego zamówienia. Pola `creditedAmount`, `amountDue` i `canCancel` pochodzą z reguł rozliczeń i anulowania. Wartość `canBookAgain` przy sprzęcie pozwala otworzyć opublikowaną ofertę i wybrać nowy termin. Sam odczyt niczego nie rezerwuje.
 
+Wartość `refundPending: true` oznacza oczekiwanie na wynik zwrotu u operatora. Zachowaj bieżący status rezerwacji do czasu rozliczenia. [Przebieg zwrotu i wznowienie](adr/0008-zwroty.md) opisują też zachowanie po przerwaniu połączenia.
+
 ### 4. Stripe Checkout, płatności i potwierdzenia SMS (`Endpoints.CheckoutAndSms.cs`, `SmsApiCallbackEndpoints.cs`, `ConfirmationEndpoints.cs`)
 
 | Metoda | Ścieżka | Opis |
@@ -139,6 +147,18 @@ Dotychczasowe `GET /api/my-rentals` nadal zwraca listę. Parametr `ids` pozwala 
 | `GET/POST` | `/api/sms/incoming`, `/api/sms/callback` | Webhooki przychodzących odpowiedzi i raportów doręczeń SMS (SMSAPI.pl / SerwerSMS). |
 | `POST` | `/api/sms/send-confirmation/{rentalId:guid}` | Wysłanie linku potwierdzenia warunków najmu SMS-em przez personel wypożyczalni. |
 | `GET/POST` | `/confirm/{token}` | Strona potwierdzenia warunków najmu (dobowego `zł/dzień` i godzinowego `zł/godz.`) oraz regulaminu przez klienta z linku SMS/e-mail (w stylistyce RentSpot DS v2, z czystymi ikonami SVG i znacznikami czasu w `Europe/Warsaw`). |
+
+#### Dane do faktury dla jednego zamówienia
+
+W `POST /api/checkout/create-session` za wybór nabywcy odpowiada opcjonalne pole [billing](../SportRental.Shared/Models/CheckoutModels.cs). Wybór dotyczy całego zamówienia i pozostawia domyślne dane firmy w profilu klienta.
+
+| Fragment żądania | Dane na zamówieniu |
+| --- | --- |
+| `"billing": { "company": null }` | Wynajem prywatny, również gdy w profilu zapisano firmę. |
+| `"billing": { "company": { "name": "Firma Testowa", "nip": "5261040828" } }` | Wynajem firmowy z podanymi danymi. |
+| Pominięte `billing` lub `"billing": null` | Domyślne dane z profilu, dla zgodności z wcześniejszymi integracjami. |
+
+[Walidacja](../SportRental.Admin/Payments/CheckoutBuyer.cs) wymaga niepustej nazwy firmy do 200 znaków oraz poprawnego NIP. Błędne dane firmy zwracają HTTP 400 z kodem `checkout.billing_invalid`. Serwer pobiera dane kontaktowe z profilu i utrwala dane nabywcy na potrzeby dokumentów.
 
 #### Zmiana koszyka i rozpoczęcie płatności
 
