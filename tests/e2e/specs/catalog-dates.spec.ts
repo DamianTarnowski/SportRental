@@ -3,6 +3,38 @@ import { test, expect } from '../kombajn-fixture.mjs';
 import { e2eShotPath, waitForCustomerPageReady } from '../helpers/demo';
 
 test.describe('Katalog i terminy', () => {
+  test('koszyk i konto pozostają w zasięgu od małego telefonu po szeroki pulpit', async ({ page }) => {
+    for (const path of ['/home', '/products']) {
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
+      await waitForCustomerPageReady(page);
+      const header = page.locator('header[data-sr-nav-interactive="true"]');
+      await expect(header).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [320, 375, 390, 767, 768, 860, 960, 1023, 1024, 1180, 1440]) {
+        await page.setViewportSize({ width, height: 840 });
+        const menu = header.getByRole('button', { name: 'Otwórz menu' });
+        if (width < 1024) await expect(menu).toBeVisible();
+        else await expect(header.locator('a[href="map"]')).toBeVisible();
+
+        for (const link of path === '/home' ? ['cart', 'login', 'register'] : ['cart', 'login']) {
+          const action = header.locator(`a[href="${link}"]`);
+          await expect(action, `${path} · ${width}px · ${link}`).toBeInViewport({ ratio: 1 });
+          const reachable = await action.evaluate(element => {
+            const rect = element.getBoundingClientRect();
+            const top = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+            return top === element || element.contains(top);
+          });
+          expect(reachable, `Zasłonięty link ${link} przy ${width}px`).toBe(true);
+        }
+      }
+      await page.setViewportSize({ width: 860, height: 840 });
+      await header.getByRole('button', { name: 'Otwórz menu' }).click();
+      const drawer = page.locator(path === '/home' ? '#home-mobile-drawer' : '#client-mobile-drawer');
+      await expect(drawer.locator('a[href="products"]').first()).toBeVisible();
+      await expect(drawer.locator('a[href="map"]').first()).toBeVisible();
+    }
+  });
+
   test('wyszukiwanie ze strony głównej zachowuje polskie znaki i wybrany termin', async ({ page }) => {
     await page.goto('/home', { waitUntil: 'domcontentloaded' });
     await waitForCustomerPageReady(page);

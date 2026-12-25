@@ -74,7 +74,7 @@
     margin-left: 2rem;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
     .sr-header-nav {
         display: flex;
     }
@@ -638,10 +638,12 @@
     display: none;
 }
 
-@media (min-width: 640px) {
-    .sr-user-name {
-        display: block;
-    }
+@media (min-width: 640px) and (max-width: 1023px), (min-width: 1180px) {
+    .sr-user-name { display: block; }
+}
+@media (min-width: 1024px) and (max-width: 1179px) {
+    .sr-header-nav { margin-left: .5rem; gap: .25rem; }
+    .sr-header-link { padding-inline: .65rem; }
 }
 
 .sr-user-backdrop {

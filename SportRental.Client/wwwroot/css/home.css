@@ -33,8 +33,16 @@
 @media (max-width: 639px) {
     .sr-nav-wordmark { font-size: 1.07rem; }
 }
-@media (max-width: 374px) {
+@media (max-width: 389px) {
     .sr-nav-wordmark { display: none; }
+}
+/* Below the drawer breakpoint the same destinations are already in the menu. */
+.sr-home-shortcuts { display: none; }
+@media (min-width: 1024px) {
+    .sr-home-shortcuts { display: flex; }
+}
+@media (min-width: 1024px) and (max-width: 1151px) {
+    .sr-home-shortcuts a { padding-inline: .55rem; }
 }
 .sr-home-wrap { width: min(100% - 4rem, 76rem); margin-inline: auto; }
 .sr-home :is(h1,h2,h3,p), .sr-footer :is(h2,p) { margin: 0; color: inherit; }

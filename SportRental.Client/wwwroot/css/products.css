@@ -389,7 +389,7 @@
 .product-card-footer {
     padding: 0 1rem 1rem;
     display: grid;
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    grid-template-columns: minmax(max-content, .95fr) minmax(0, 1.05fr);
     gap: .5rem;
 }
 
@@ -423,7 +423,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
+    gap: .3rem;
     border: 2px solid #BC3138;
     background: transparent;
     color: #BC3138;
