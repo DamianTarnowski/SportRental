@@ -397,7 +397,7 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         page.Find(".checkout-submit-btn").TextContent.Should().Contain("39,00 zł");
         page.Find("#checkout-fullname").GetAttribute("value").Should().Be("Jan Testowy");
         _api.Verify(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()), Times.Once);
-        _cart.Verify(s => s.UpdateHoldExpirationsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateTime>()), Times.Never);
+        _cart.Verify(s => s.UpdateHoldExpirationsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateTime>(), It.IsAny<Guid?>()), Times.Never);
     }
 
     [Fact]

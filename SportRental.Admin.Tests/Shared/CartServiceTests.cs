@@ -518,6 +518,52 @@ public class CartServiceTests
     }
 
     [Fact]
+    public async Task ReturningFromPayment_ForgetsOnlyThePaidHoldsAndNeverDeletesAReplacement()
+    {
+        var storage = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        var service = await CreateServiceAsync(storage, api.Object);
+        var shop = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        var start = PolishRentalTime.TodayLocal.AddDays(5).AddHours(9);
+        var reference = Guid.NewGuid();
+        foreach (var name in new[] { "Deska", "Kask", "Gogle" })
+        {
+            service.GetCart().AddItem(CreateProduct(shop, name), 1, start, start.AddHours(5));
+            var item = service.GetCart().Items.Last();
+            item.HoldId = Guid.NewGuid();
+            item.HoldExpiresAtUtc = now.AddMinutes(10);
+        }
+
+        var paid = service.GetCart().Items[0];
+        var replaced = service.GetCart().Items[1];
+        var other = service.GetCart().Items[2];
+        await service.UpdateHoldExpirationsAsync([paid.HoldId!.Value, replaced.HoldId!.Value], now.AddMinutes(30), reference);
+        await service.UpdateHoldExpirationsAsync([other.HoldId!.Value], now.AddMinutes(30), Guid.NewGuid());
+        var replacement = Guid.NewGuid();
+        SetupRebooking(api, replacement);
+        (await service.UpdateQuantityAsync(replaced.ProductId, 2)).Problem.Should().BeNull();
+
+        var returning = await CreateServiceAsync(storage, api.Object);
+        var cart = returning.GetCart();
+        cart.Items.Single(i => i.ProductId == replaced.ProductId).PendingCheckout.Should().BeNull();
+        await returning.CompleteCheckoutAsync(Guid.Empty);
+        await returning.CompleteCheckoutAsync(Guid.NewGuid());
+        cart.Items.Should().HaveCount(3);
+
+        await returning.CompleteCheckoutAsync(reference);
+        cart.Items.Select(i => i.ProductId).Should().Equal(replaced.ProductId, other.ProductId);
+        cart.Items[0].HoldId.Should().Be(replacement);
+        cart.Items[0].Quantity.Should().Be(2);
+        var saved = storage.SetItemCallCount;
+        await returning.CompleteCheckoutAsync(reference);
+        storage.SetItemCallCount.Should().Be(saved);
+        api.Verify(a => a.DeleteHoldAsync(It.IsAny<Guid>(), It.IsAny<string?>()), Times.Never);
+        var reopened = await CreateServiceAsync(storage, api.Object);
+        reopened.GetCart().Items.Select(i => i.HoldId).Should().Equal(replacement, other.HoldId);
+    }
+
+    [Fact]
     public async Task ValidateAvailabilityAsync_ReturnsFalseWhenStockInsufficient()
     {
         // Arrange

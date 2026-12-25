@@ -23,7 +23,19 @@ public class CartItem
     public int? HoursRented { get; set; }
 
     // Reservation hold metadata (managed by CartService)
-    public Guid? HoldId { get; set; }
+    public Guid? HoldId
+    {
+        get;
+        set
+        {
+            if (field.HasValue && field != value)
+                PendingCheckout = null;
+            field = value;
+        }
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PendingCheckout { get; set; }
     public DateTime? HoldExpiresAtUtc { get; set; }
 
     internal CartItem Copy() => (CartItem)MemberwiseClone();

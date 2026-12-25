@@ -78,7 +78,7 @@ public sealed class CheckoutProviderStateTests
 
         provider.Url = "https://checkout.example.test/continue";
         var live = await CheckoutProviderState.RecordAsync(factory, order.Id, provider);
-        Assert.True(live is CheckoutSessionResponse response && response.Url == provider.Url);
+        Assert.True(live is CheckoutSessionResponse response && response.Url == provider.Url && response.CartReference == order.Id);
         provider.ExpiresAt = DateTime.UtcNow.AddSeconds(-1);
         var stale = await CheckoutProviderState.RecordAsync(factory, order.Id, provider);
         Assert.True(stale is ReservationRefused);

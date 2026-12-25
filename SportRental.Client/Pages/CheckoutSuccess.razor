@@ -198,7 +198,8 @@
             _isConfirmed = true;
             _orderNumber = finalization.MarketplaceOrderNumber;
             _marketplaceOrderId = finalization.MarketplaceOrderId;
-            await CartService.ClearCartAsync();
+            if (finalization.CartReference is { } reference)
+                await CartService.CompleteCheckoutAsync(reference);
 
             // Pobierz customerId z sesji
             var customer = await CustomerSession.GetCustomerAsync();

@@ -296,6 +296,18 @@ public class CartService : ICartService
         return new CartUpdated();
     }
 
+    public async Task CompleteCheckoutAsync(Guid cartReference)
+    {
+        if (cartReference == Guid.Empty)
+            return;
+
+        using var change = await BeginChangeAsync();
+        // Finalization has already consumed the paid holds. No DELETE is
+        // needed, and a return in another tab must not discard newer items.
+        if (_cart.Items.RemoveAll(i => i.PendingCheckout == cartReference) != 0)
+            await PublishAsync();
+    }
+
     public async Task ClearCartAsync()
     {
         using var change = await BeginChangeAsync();
@@ -442,7 +454,8 @@ public class CartService : ICartService
 
     public async Task UpdateHoldExpirationsAsync(
         IReadOnlyCollection<Guid> holdIds,
-        DateTime expiresAtUtc)
+        DateTime expiresAtUtc,
+        Guid? cartReference = null)
     {
         using var change = await BeginChangeAsync();
         if (holdIds.Count == 0)
@@ -456,6 +469,8 @@ public class CartService : ICartService
                 continue;
 
             item.HoldExpiresAtUtc = expiresAtUtc;
+            if (cartReference is { } id && id != Guid.Empty)
+                item.PendingCheckout = id;
             changed = true;
         }
 

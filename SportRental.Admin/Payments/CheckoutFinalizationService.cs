@@ -137,7 +137,8 @@ public sealed class CheckoutFinalizationService
                 persisted.RentalIds.FirstOrDefault(),
                 persisted.RentalIds,
                 MarketplaceOrderId: persisted.MarketplaceOrderId,
-                MarketplaceOrderNumber: persisted.MarketplaceOrderNumber);
+                MarketplaceOrderNumber: persisted.MarketplaceOrderNumber,
+                CartReference: checkoutSessionId);
         }
         catch (Stripe.StripeException ex)
         {
