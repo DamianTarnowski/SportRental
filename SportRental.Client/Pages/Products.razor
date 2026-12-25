@@ -176,7 +176,7 @@
                         @onclick="ShowMobileResultsAsync">
                     @(HasPendingSearch ? "Szukaj" : $"Pokaż wyniki ({totalProductCount})")
                 </button>
-                <MudButton Variant="Variant.Text" Color="Color.Secondary"
+                <MudButton Variant="Variant.Text" Color="Color.Primary" Class="products-reset-filter-button"
                            StartIcon="@Icons.Material.Filled.Refresh"
                            OnClick="ClearFilters" Size="Size.Small" FullWidth="true">
                     Resetuj filtry
