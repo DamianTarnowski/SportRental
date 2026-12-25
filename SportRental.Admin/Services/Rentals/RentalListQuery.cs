@@ -85,7 +85,7 @@ internal sealed record RentalListQuery(RentalView View)
         }
 
         if (View is not RentalView.Single && !string.IsNullOrWhiteSpace(Search))
-            query = MatchText(query, Search.Trim());
+            query = RentalSearch.MatchText(query, Search);
 
         var today = PolishTimeZone.FromUtc(nowUtc).Date;
         var startUtc = PolishTimeZone.ToUtc(today);
@@ -106,35 +106,6 @@ internal sealed record RentalListQuery(RentalView View)
             RentalView.Pickups => onCalendar.Where(r => r.StartDateUtc >= startUtc && r.StartDateUtc < tomorrowUtc && r.IssuedAtUtc == null),
             RentalView.Returns => onCalendar.Where(r => r.EndDateUtc >= startUtc && r.EndDateUtc < tomorrowUtc && r.ReturnedAtUtc == null)
         };
-    }
-
-    private static IQueryable<Rental> MatchText(IQueryable<Rental> query, string term)
-    {
-        // The Contracts page prints UM/<Warsaw creation year>/<first six hex digits>.
-        if (term.Split('/') is [var prefix, var yearText, var shortId]
-            && prefix.Equals("UM", StringComparison.OrdinalIgnoreCase)
-            && yearText.Length == 4 && int.TryParse(yearText, out var year) && year is > 1 and < 9999
-            && shortId.Length is 6 or 8 && shortId.All(char.IsAsciiHexDigit))
-        {
-            var start = PolishTimeZone.ToUtc(new DateTime(year, 1, 1));
-            var end = PolishTimeZone.ToUtc(new DateTime(year + 1, 1, 1));
-            var key = shortId.ToLowerInvariant();
-            return query.Where(r => r.CreatedAtUtc >= start && r.CreatedAtUtc < end && r.Id.ToString().StartsWith(key));
-        }
-
-        var pattern = $"%{SearchService.EscapeLikePattern(term)}%";
-        var idPattern = term.StartsWith('#') && term.Length > 1
-            ? $"%{SearchService.EscapeLikePattern(term[1..])}%" : pattern;
-
-        return query.Where(r =>
-            EF.Functions.ILike(r.Id.ToString(), idPattern, "\\")
-            || (r.Notes != null && EF.Functions.ILike(r.Notes, pattern, "\\"))
-            || (r.Customer != null && (EF.Functions.ILike(r.Customer.FullName, pattern, "\\")
-                || (r.Customer.CompanyName != null && EF.Functions.ILike(r.Customer.CompanyName, pattern, "\\"))
-                || (r.Customer.PhoneNumber != null && EF.Functions.ILike(r.Customer.PhoneNumber, pattern, "\\"))
-                || (r.Customer.Email != null && EF.Functions.ILike(r.Customer.Email, pattern, "\\"))))
-            || r.Items.Any(i => i.Product != null && (EF.Functions.ILike(i.Product.Name, pattern, "\\")
-                || EF.Functions.ILike(i.Product.Sku, pattern, "\\"))));
     }
 
     private async Task<IQueryable<Rental>> FilterByBalanceAsync(

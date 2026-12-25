@@ -1,6 +1,7 @@
 using FluentAssertions;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Rentals;
+using SportRental.Admin.Services.Search;
 using SportRental.Admin.Services.Time;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Data;
@@ -194,6 +195,45 @@ public sealed class RentalListPostgresTests(PostgresFixture pg)
         var all = new RentalListQuery(new RentalView.All()) { NeedsAttention = true };
         var work = await all.ReadAsync(db, 1, Now);
         work.Rows.Select(r => r.Id).Should().BeEquivalentTo([rows[0].Id, rows[1].Id, rows[2].Id, rows[4].Id, rows[5].Id]);
+    }
+
+    [Fact]
+    public async Task ContractRegister_FindsAnOlderDocumentByNumberAndUsesTheWarsawCreationDate()
+    {
+        await pg.ResetDataAsync();
+        var shop = Guid.NewGuid();
+        var customer = Guid.NewGuid();
+        var firstDay = new DateTime(2026, 1, 1);
+        var firstUtc = PolishTimeZone.ToUtc(firstDay);
+        var historical = Booking(shop, customer, firstUtc);
+        historical.Id = new Guid("fdcc34fd-b0b1-42eb-8e08-f43a43f9c167");
+        historical.ContractUrl = "sample.pdf";
+        var newer = Enumerable.Range(1, 501).Select(i =>
+        {
+            var r = Booking(shop, customer, firstUtc.AddDays(i));
+            r.Id = new Guid(i, 0, 0, new byte[8]);
+            r.ContractUrl = "sample.pdf";
+            return r;
+        });
+        var outside = Booking(shop, customer, firstUtc.AddTicks(-10));
+        outside.ContractUrl = "sample.pdf";
+        var noDocument = Booking(shop, customer, firstUtc.AddHours(1));
+        await SeedAsync(shop, customer, [historical, outside, noDocument, .. newer]);
+
+        await using var db = pg.CreateDbContext();
+        db.RequireTenant(shop);
+        var all = await ContractRegister.ReadAsync(db, shop, null, null, null, 1);
+        all.Total.Should().Be(503);
+        all.Rows.Should().HaveCount(ContractPage.Size).And.NotContain(r => r.RentalId == historical.Id);
+        var day = await ContractRegister.ReadAsync(db, shop, firstDay, firstDay, null, 1);
+        day.Rows.Should().ContainSingle().Which.RentalId.Should().Be(historical.Id);
+
+        var term = $"UM/2026/{historical.Id.ToString("N")[..6].ToUpperInvariant()}";
+        var found = await ContractRegister.ReadAsync(db, shop, null, null, term, 40);
+        found.Number.Should().Be(1);
+        found.Rows.Should().ContainSingle().Which.RentalId.Should().Be(historical.Id);
+        var receipt = await ContractRegister.ReadAsync(db, shop, null, null, "#" + historical.Id.ToString("N")[..8], 1);
+        receipt.Rows.Should().ContainSingle().Which.RentalId.Should().Be(historical.Id);
     }
 
     private async Task SeedAsync(Guid shop, Guid client, IEnumerable<Rental> bookings)
