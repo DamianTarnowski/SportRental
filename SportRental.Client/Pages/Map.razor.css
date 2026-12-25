@@ -15,6 +15,31 @@
     width: 100%;
 }
 
+.rental-map-canvas ::deep .shop-popup {
+    font-family: Outfit, system-ui, sans-serif;
+    overflow-wrap: anywhere;
+}
+
+.rental-map-canvas ::deep .shop-popup-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    margin-top: .65rem;
+    padding: .5rem .85rem;
+    background: #b82439;
+    color: #fff;
+    font-size: .95rem;
+    font-weight: 650;
+    border-radius: .6rem;
+    text-decoration: none;
+}
+
+.rental-map-canvas ::deep .shop-popup-link:focus-visible {
+    outline: 3px solid #1b2350;
+    outline-offset: 2px;
+}
+
 ::deep .map-product-count {
     color: #8f2429;
     font-weight: 700;

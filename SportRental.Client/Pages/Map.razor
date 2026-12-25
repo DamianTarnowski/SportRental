@@ -350,7 +350,7 @@
                 distance = l.Distance.HasValue ? FormatDistance(l.Distance.Value) : null
             }).ToList();
 
-            await JS.InvokeVoidAsync("leafletMap.addShopMarkers", "rental-map", locationsForMap);
+            await JS.InvokeVoidAsync("leafletMap.addShopMarkers", "rental-map", locationsForMap, _mapOwner);
 
             // Draw radius circle if user location is set and radius is selected
             if (userLat.HasValue && userLon.HasValue && selectedRadius > 0)
@@ -439,7 +439,8 @@
                     loc.TenantId,
                     loc.Lat.Value,
                     loc.Lon.Value,
-                    14);
+                    14,
+                    _mapOwner);
             }
             catch
             {

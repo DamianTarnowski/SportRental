@@ -21,9 +21,10 @@ window.leafletInterop = {
 
         const tileUrl = window.__rsOfflineTiles
             ? '/images/map-tile-offline.svg'
-            : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+            : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
         L.tileLayer(tileUrl, {
-            attribution: '&copy; OpenStreetMap contributors',
+            attribution: window.__rsOfflineTiles ? null
+                : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             maxZoom: 19
         }).addTo(map);
 

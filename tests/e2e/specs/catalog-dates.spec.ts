@@ -163,4 +163,42 @@ test.describe('Katalog i terminy', () => {
     await page.getByRole('button', { name: 'Wyczyść', exact: true }).click();
     await expect(page.locator('.user-location-marker')).toHaveCount(0);
   });
+
+  test('znaczniki dwóch odległych punktów mieszczą się na mapie, a oferta jest dostępna z klawiatury', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 730 });
+    await page.goto('/map', { waitUntil: 'domcontentloaded' });
+    await waitForCustomerPageReady(page);
+    const canvas = page.locator('#rental-map.leaflet-container');
+    await expect(canvas.locator('.leaflet-tile-loaded').first()).toBeVisible();
+
+    // Exercise the real Leaflet layer and popup adapter with two fixed locations,
+    // even on workers whose synthetic catalog starts without published shops.
+    const points = [
+      { tenantId: '539b2329-77fa-4def-b087-00d32f2213ab', tenantName: 'Przystań nad Bałtykiem', lat: 54.52, lon: 18.53, productCount: 2 },
+      { tenantId: '5a9a2826-8a12-482f-b983-05bd44161f79', tenantName: 'Pod stokiem', lat: 49.29, lon: 19.95, productCount: 3 },
+    ];
+    await page.evaluate(locations => {
+      const adapter = (window as any).leafletMap;
+      adapter.addShopMarkers('rental-map', locations);
+    }, points);
+    const markers = canvas.locator('.shop-marker');
+    await expect(markers).toHaveCount(2);
+    await expect.poll(() => markers.evaluateAll(elements => elements.every(element => {
+      const bounds = element.closest('#rental-map')!.getBoundingClientRect();
+      const rect = element.getBoundingClientRect();
+      return rect.left >= bounds.left && rect.top >= bounds.top &&
+        rect.right <= bounds.right && rect.bottom <= bounds.bottom;
+    }))).toBe(true);
+    await page.evaluate(shop => {
+      (window as any).leafletMap.focusShopMarker('rental-map', shop.tenantId, shop.lat, shop.lon, 14);
+    }, points[1]);
+    const popup = canvas.locator('.leaflet-popup-content');
+    await expect(popup).toContainText(points[1].tenantName);
+    const offer = popup.getByRole('link', { name: 'Zobacz ofertę' });
+    await expect(offer).toBeFocused();
+    await expect(offer).toBeInViewport({ ratio: 1 });
+    await expect(offer).toHaveAttribute('href', new RegExp('/products\\?tenantId=' + points[1].tenantId + '$'));
+    await offer.press('Enter');
+    await expect(page).toHaveURL(new RegExp('/products\\?tenantId=' + points[1].tenantId + '$'));
+  });
 });
