@@ -12,6 +12,7 @@ internal readonly record struct RentalCredit
 {
     internal required Rental Booking { get; init; }
     internal decimal Amount { get; init; }
+    internal decimal UncoveredDamage { get; init; }
 
     internal static readonly Expression<Func<Rental, RentalCredit>> Projection = rental => new RentalCredit
     {
@@ -29,12 +30,23 @@ internal readonly record struct RentalCredit
                     || (rental.PaymentStatus ?? "").Trim() == "Paid"
                     || (rental.PaymentStatus ?? "").Trim() == "succeeded"
                     || (rental.PaymentStatus ?? "").Trim() == "Succeeded"
-                    ? rental.TotalAmount : 0m
+                    ? rental.TotalAmount : 0m,
+        UncoveredDamage = Math.Max(0m, (rental.DamageCharge ?? 0m) -
+            (rental.ReturnDepositRefund.HasValue &&
+                (rental.DepositPaidAtUtc.HasValue || rental.ReturnDepositRefund > 0m
+                    || (rental.PaymentStatus ?? "").Trim().ToLower() == "depositpaid")
+                ? Math.Max(0m, rental.DepositAmount - Math.Max(0m, rental.ReturnDepositRefund ?? 0m))
+                : 0m))
     };
 
     private static readonly Func<Rental, RentalCredit> Calculate = Projection.Compile();
 
     internal static decimal Credited(Rental rental) => Calculate(rental).Amount;
+    internal static decimal Outstanding(Rental rental)
+    {
+        var credit = Calculate(rental);
+        return Math.Max(0m, rental.TotalAmount - credit.Amount) + credit.UncoveredDamage;
+    }
 
     internal static IQueryable<Rental> Unpaid(IQueryable<Rental> rentals) =>
         rentals.Select(Projection)

@@ -45,10 +45,21 @@ internal sealed record RentalCashFlow(PaymentOverview Totals, Dictionary<Guid, d
         var monthStartUtc = PolishTimeZone.ToUtc(month);
         var nextMonthUtc = PolishTimeZone.ToUtc(month.AddMonths(1));
 
+        var creditedVouchers = await db.VoucherRedemptions.AsNoTracking()
+            .Where(v => (v.RedeemedAtUtc >= monthStartUtc && v.RedeemedAtUtc < nextMonthUtc)
+                || db.Rentals.Any(r => r.Id == v.RentalId && r.TenantId == v.TenantId
+                    && r.MarketplaceOrderId != null && r.PaidAtUtc >= monthStartUtc && r.PaidAtUtc < nextMonthUtc))
+            .OrderBy(v => v.RedeemedAtUtc).ThenBy(v => v.Id)
+            .Select(v => new { v.TenantId, v.RentalId, v.Amount, v.RedeemedAtUtc })
+            .ToListAsync(ct);
+        var vouchers = creditedVouchers.ToLookup(
+            v => (v.TenantId, v.RentalId), v => new VoucherCredit(v.Amount, v.RedeemedAtUtc));
+        var withVouchers = creditedVouchers.Select(v => v.RentalId).Distinct().ToArray();
         var candidates = db.Rentals.AsNoTracking()
             .Where(r => r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Draft
                 && ((r.PaidAtUtc >= monthStartUtc && r.PaidAtUtc < nextMonthUtc)
                     || (r.DepositPaidAtUtc >= monthStartUtc && r.DepositPaidAtUtc < nextMonthUtc)
+                    || (r.MarketplaceOrderId != null && withVouchers.Contains(r.Id))
                     || (r.StartDateUtc >= startUtc && r.StartDateUtc < tomorrowUtc)
                     || (r.Status != RentalStatus.Completed && (r.PaidAmount < r.TotalAmount
                         || r.DamageCharge > 0m
@@ -56,7 +67,8 @@ internal sealed record RentalCashFlow(PaymentOverview Totals, Dictionary<Guid, d
                             || r.PaymentStatus.Trim().ToLower() == "depositrefunded"))))))
             .Select(r => new Rental
             {
-                Id = r.Id, Status = r.Status, PaymentStatus = r.PaymentStatus,
+                Id = r.Id, TenantId = r.TenantId, MarketplaceOrderId = r.MarketplaceOrderId,
+                Status = r.Status, PaymentStatus = r.PaymentStatus,
                 TotalAmount = r.TotalAmount, DepositAmount = r.DepositAmount, PaidAmount = r.PaidAmount,
                 StartDateUtc = r.StartDateUtc, DepositPaidAtUtc = r.DepositPaidAtUtc, PaidAtUtc = r.PaidAtUtc,
                 ReturnDepositRefund = r.ReturnDepositRefund, DamageCharge = r.DamageCharge
@@ -74,12 +86,13 @@ internal sealed record RentalCashFlow(PaymentOverview Totals, Dictionary<Guid, d
             var startsToday = r.StartDateUtc >= startUtc && r.StartDateUtc < tomorrowUtc;
             var due = startsToday ? outstanding : 0m;
             var late = r.Status != RentalStatus.Completed && r.StartDateUtc < nowUtc ? outstanding : 0m;
-            var received = RentalGuards.GetCollectedInUtcWindow(r, startUtc, tomorrowUtc);
-            var monthly = RentalGuards.GetCollectedInUtcWindow(r, monthStartUtc, nextMonthUtc);
+            var credits = vouchers[(r.TenantId, r.Id)];
+            var receipts = RentalReceipts.InWindow(r, startUtc, tomorrowUtc, credits);
+            var received = receipts.Amount;
+            var monthly = RentalReceipts.InWindow(r, monthStartUtc, nextMonthUtc, credits).Amount;
             if (due > 0m) dueCount++;
             if (late > 0m) lateCount++;
-            receiptCount += RentalGuards.GetReceiptCountInUtcWindow(r.Status, RentalGuards.GetPaidAmount(r),
-                r.DepositAmount, r.DepositPaidAtUtc, r.PaidAtUtc, startUtc, tomorrowUtc);
+            receiptCount += receipts.Count;
 
             totalDue += due;
             totalLate += late;

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using MudBlazor;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Reports;
+using SportRental.Admin.Services.Rentals;
 using SportRental.Admin.Services.Search;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
@@ -154,11 +155,13 @@ public partial class Payments : IDisposable
             var r = entry.Rental;
             var paid = RentalGuards.GetPaidAmount(r);
             var fullyPaid = RentalGuards.IsRentalPaid(r);
+            var outstanding = RentalGuards.GetOutstandingAmount(r);
             var deposit = RentalGuards.IsDepositCollected(r);
             var (label, color) = (fullyPaid, paid > 0m, deposit, r.Status, entry.Overdue) switch
             {
                 (_, _, _, RentalStatus.Cancelled, _) => ("Anulowane", Color.Default),
                 (_, _, _, RentalStatus.Draft, _)     => ("Szkic", Color.Default),
+                (true, _, _, _, _) when outstanding > 0m => ("Szkoda do rozliczenia", Color.Warning),
                 (true, _, _, _, _)                   => ("Opłacone", Color.Success),
                 (_, true, _, _, _)                   => ("Częściowo opłacone", Color.Warning),
                 (_, _, true, _, _)                   => ("Depozyt pobrany", Color.Info),
@@ -168,10 +171,10 @@ public partial class Payments : IDisposable
             var invoice = invoiceMap.GetValueOrDefault((r.TenantId, r.Id));
             return new PaymentRow(
                 r.Id, r.TenantId, entry.CustomerName, r.TotalAmount, r.DepositAmount, paid,
-                RentalGuards.GetOutstandingAmount(r), r.StartDateUtc.ToPolishTime(), r.PaidAtUtc, r.DepositPaidAtUtc,
+                outstanding, r.StartDateUtc.ToPolishTime(), r.PaidAtUtc, r.DepositPaidAtUtc,
                 r.Status, fullyPaid, paid > 0m, deposit, entry.Overdue, r.PaymentMethod, label, color,
                 invoice?.Id, invoice?.Number, invoice?.KsefStatus ?? KsefSubmissionStatus.NotSent,
-                invoice?.KsefNumber, invoice?.HasUpo == true, invoice?.KsefLastError, entry.Contribution);
+                invoice?.KsefNumber, invoice?.HasUpo == true, invoice?.KsefLastError, entry.Contribution, FeeToCollect.Capture(r));
         }).ToList();
     }
 }

@@ -44,28 +44,7 @@ public static class RentalGuards
 
     public static bool HasAnyPayment(Rental rental) => GetPaidAmount(rental) > 0m;
 
-    public static decimal GetOutstandingAmount(Rental rental)
-    {
-        var rentalFeeOutstanding = Math.Max(0m, rental.TotalAmount - GetPaidAmount(rental));
-        var damageOutstanding = Math.Max(
-            0m,
-            Math.Max(0m, rental.DamageCharge ?? 0m) - GetRetainedDeposit(rental));
-        return rentalFeeOutstanding + damageOutstanding;
-    }
-
-    private static decimal GetRetainedDeposit(Rental rental)
-    {
-        if (!rental.ReturnDepositRefund.HasValue)
-            return 0m;
-
-        var status = rental.PaymentStatus?.Trim() ?? string.Empty;
-        var wasCollected = rental.DepositPaidAtUtc.HasValue ||
-                           string.Equals(status, "DepositPaid", StringComparison.OrdinalIgnoreCase) ||
-                           rental.ReturnDepositRefund.Value > 0m;
-        return wasCollected
-            ? Math.Max(0m, rental.DepositAmount - Math.Max(0m, rental.ReturnDepositRefund.Value))
-            : 0m;
-    }
+    public static decimal GetOutstandingAmount(Rental rental) => RentalCredit.Outstanding(rental);
 
     public static decimal GetPaidAmount(Rental rental) => RentalCredit.Credited(rental);
 
@@ -83,14 +62,7 @@ public static class RentalGuards
     /// Wspólne źródło prawdy dla Dashboardu i widoku /admin/payments.
     /// </summary>
     public static decimal GetCollectedInUtcWindow(Rental rental, DateTime fromUtc, DateTime toUtc) =>
-        GetCollectedInUtcWindow(
-            rental.Status,
-            GetPaidAmount(rental),
-            rental.DepositAmount,
-            rental.DepositPaidAtUtc,
-            rental.PaidAtUtc,
-            fromUtc,
-            toUtc);
+        RentalReceipts.InWindow(rental, fromUtc, toUtc).Amount;
 
     public static decimal GetCollectedInUtcWindow(
         RentalStatus status,

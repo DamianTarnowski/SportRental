@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Dashboard;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Reports;
+using SportRental.Admin.Services.Rentals;
 using SportRental.Admin.Services.Search;
 using SportRental.Admin.Services.Time;
 using SportRental.Admin.Tests.Integration.Infrastructure;
@@ -143,6 +144,127 @@ public sealed class PaymentRegisterPostgresTests(PostgresFixture pg)
             result.Number.Should().Be(1);
             result.Counts.Should().Be(new PaymentCounts(All: 1, Paid: 1));
         }
+    }
+
+    [Fact]
+    public async Task RefundableDeposit_IsNotAnAdvanceAndVoucherCreditStaysOnItsRedemptionDate()
+    {
+        var midnight = PolishTimeZone.ToUtc(new DateTime(2027, 1, 1));
+        var booking = Booking(150m, "Paid");
+        booking.TotalAmount = 150m;
+        booking.DepositAmount = 300m;
+        booking.DepositPaidAtUtc = midnight.AddHours(-2);
+        booking.PaidAtUtc = midnight.AddHours(1);
+        booking.MarketplaceOrder = new MarketplaceOrder
+        {
+            Id = Guid.NewGuid(), OrderNumber = "ORDER-001", CustomerId = _customer,
+            DepositAmount = 300m, TotalAmount = 150m, IdempotencyKey = "order-001",
+            CheckoutSession = new CheckoutSession
+            {
+                Id = Guid.NewGuid(), IdempotencyKey = "order-001", PayloadJson = "{}",
+                CreatedAtUtc = midnight.AddHours(-2), ExpiresAtUtc = midnight.AddHours(-1), IsProcessed = true
+            },
+            CreatedAtUtc = midnight.AddHours(-2), UpdatedAtUtc = midnight
+        };
+        booking.MarketplaceOrderId = booking.MarketplaceOrder.Id;
+        await SeedAsync([booking]);
+
+        await using var db = pg.CreateDbContext();
+        db.RequireTenant(_shop);
+        var paid = await RentalCashFlow.ReadAsync(db, Now, new PaymentWindow.Today());
+        paid.Totals.PaidToday.Should().Be(150m);
+        paid.Totals.PaidThisMonth.Should().Be(150m);
+        paid.Totals.ReceiptsToday.Should().Be(1);
+        paid.Contributions[booking.Id].Should().Be(150m);
+        RentalGuards.GetCollectedInUtcWindow(booking, midnight, midnight.AddDays(1)).Should().Be(150m);
+
+        db.VoucherRedemptions.Add(new VoucherRedemption
+        {
+            Id = Guid.NewGuid(), TenantId = _shop, RentalId = booking.Id, Amount = 40m,
+            RedeemedAtUtc = midnight.AddHours(-2),
+            Voucher = new Voucher { Id = Guid.NewGuid(), TenantId = _shop, Code = "VCH-TEST-001", InitialBalance = 40m }
+        });
+        await db.SaveChangesAsync();
+
+        var current = await RentalCashFlow.ReadAsync(db, Now, new PaymentWindow.Month());
+        current.Totals.PaidToday.Should().Be(110m);
+        current.Totals.PaidThisMonth.Should().Be(110m);
+        current.Contributions[booking.Id].Should().Be(110m);
+        var previous = await RentalCashFlow.ReadAsync(db, midnight.AddMinutes(-1), new PaymentWindow.Today());
+        previous.Totals.PaidToday.Should().Be(40m);
+        previous.Totals.ReceiptsToday.Should().Be(1);
+        previous.Contributions[booking.Id].Should().Be(40m);
+    }
+
+    [Fact]
+    public async Task PaymentFilters_SeparateFeeFromUncoveredDamageAndExcludeUnbilledDrafts()
+    {
+        var damage = Booking(100m, "Paid");
+        damage.StartDateUtc = Now.AddHours(-1);
+        damage.Status = RentalStatus.Active;
+        damage.DamageCharge = 150m;
+        var covered = Booking(100m, "Paid");
+        covered.DepositAmount = 150m;
+        covered.ReturnDepositRefund = 40m;
+        covered.DamageCharge = 100m;
+        covered.Status = RentalStatus.Completed;
+        var returned = Booking(100m, "Paid");
+        returned.Status = RentalStatus.Completed;
+        returned.DamageCharge = 60m;
+        returned.StartDateUtc = Now.AddDays(-3);
+        var draft = Booking(0m, "");
+        draft.Status = RentalStatus.Draft;
+        var zero = Booking(0m, "");
+        zero.Status = RentalStatus.Draft;
+        zero.TotalAmount = 0m;
+        await SeedAsync([damage, covered, returned, draft, zero]);
+
+        await using var db = pg.CreateDbContext();
+        db.RequireTenant(_shop);
+        var register = await PaymentRegister.ReadAsync(db, new PaymentSelection.All(), null, null, 1, Now);
+        register.Counts.Should().Be(new PaymentCounts(All: 3, Pending: 1, Paid: 1, Overdue: 1));
+        register.Overview.Overdue.Should().Be(150m);
+        register.Overview.UnpaidRentals.Should().Be(0, "the equipment fee is fully paid");
+        var late = await PaymentRegister.ReadAsync(db, new PaymentSelection.Overdue(), new PaymentWindow.Overdue(), null, 1, Now);
+        late.Total.Should().Be(late.Overview.OverdueCount);
+        late.Entries.Should().ContainSingle().Which.Rental.Id.Should().Be(damage.Id);
+        late.Entries.Single().Contribution.Should().Be(150m);
+        FeeToCollect.Capture(damage).Due.Should().Be(0m);
+        var pending = await PaymentRegister.ReadAsync(db, new PaymentSelection.Pending(), null, null, 1, Now);
+        pending.Entries.Should().ContainSingle().Which.Rental.Id.Should().Be(returned.Id);
+    }
+
+    [Fact]
+    public async Task FeeCollection_OnlyOneCashierCanSettleTheDisplayedBalanceAndAnOldPriceCannotBeAccepted()
+    {
+        var first = Booking(25m, "Partial");
+        first.DamageCharge = 50m;
+        var second = Booking(0m, "");
+        await SeedAsync([first, second]);
+
+        async Task<CounterPaymentResult> Collect(FeeToCollect fee, string method)
+        {
+            await using var scoped = pg.CreateDbContext();
+            scoped.RequireTenant(_shop);
+            return await CounterPayment.RecordAsync(scoped, fee, method, Now);
+        }
+
+        var fee = FeeToCollect.Capture(first);
+        fee.Due.Should().Be(75m);
+        var outcomes = await Task.WhenAll(Collect(fee, "Cash"), Collect(fee, "Card"));
+        outcomes.Count(o => o is PaymentRecorded).Should().Be(1);
+        outcomes.Count(o => o is PaymentNotRecorded).Should().Be(1);
+        await using var db = pg.CreateDbContext();
+        db.RequireTenant(_shop);
+        var saved = await db.Rentals.AsNoTracking().SingleAsync(r => r.Id == first.Id);
+        saved.PaidAmount.Should().Be(100m);
+        saved.PaymentMethod.Should().Be(outcomes[0] is PaymentRecorded ? "Cash" : "Card");
+        RentalGuards.GetOutstandingAmount(saved).Should().Be(50m);
+
+        var stale = FeeToCollect.Capture(second);
+        await db.Rentals.Where(r => r.Id == second.Id).ExecuteUpdateAsync(set => set.SetProperty(r => r.TotalAmount, 200m));
+        (await Collect(stale, "Cash") is PaymentNotRecorded).Should().BeTrue();
+        (await db.Rentals.AsNoTracking().SingleAsync(r => r.Id == second.Id)).PaidAmount.Should().Be(0m);
     }
 
     private Rental Booking(decimal paid, string status) => new()

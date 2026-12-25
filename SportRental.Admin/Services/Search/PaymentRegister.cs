@@ -37,7 +37,7 @@ internal static class PaymentRegister
         var flow = window is not null || knownOverview is null
             ? await RentalCashFlow.ReadAsync(db, nowUtc, window, ct)
             : new RentalCashFlow(knownOverview, []);
-        var source = db.Rentals.AsNoTracking();
+        var source = db.Rentals.AsNoTracking().Where(r => r.Status != RentalStatus.Draft);
         if (window is not null)
         {
             var ids = flow.Contributions.Keys.ToArray();
@@ -59,8 +59,8 @@ internal static class PaymentRegister
             {
                 c.Booking,
                 Cancelled = c.Booking.Status == RentalStatus.Cancelled,
-                Paid = c.Booking.Status != RentalStatus.Cancelled && c.Amount >= c.Booking.TotalAmount,
-                Overdue = c.Amount < c.Booking.TotalAmount && c.Booking.StartDateUtc < nowUtc
+                Paid = c.Booking.Status != RentalStatus.Cancelled && c.Amount >= c.Booking.TotalAmount && c.UncoveredDamage == 0m,
+                Overdue = (c.Amount < c.Booking.TotalAmount || c.UncoveredDamage > 0m) && c.Booking.StartDateUtc < nowUtc
                     && c.Booking.Status != RentalStatus.Cancelled && c.Booking.Status != RentalStatus.Completed
                     && c.Booking.Status != RentalStatus.Draft
             })
