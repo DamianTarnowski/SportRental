@@ -305,6 +305,8 @@
                             </MudAlert>
                         }
 
+                        <RentalCalendarButton Rental="_rental" @key="_rental.Id" />
+
                         @if (_rental.CanCancel)
                         {
                             <MudButton Variant="Variant.Outlined"

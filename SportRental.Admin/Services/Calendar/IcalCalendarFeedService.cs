@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
@@ -9,6 +8,7 @@ using SportRental.Admin.Services.Time;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Infrastructure.Tenancy;
+using SportRental.Shared.Formatting;
 
 namespace SportRental.Admin.Services.Calendar;
 
@@ -146,11 +146,11 @@ public sealed class IcalCalendarFeedService(
             "VERSION:2.0",
             "CALSCALE:GREGORIAN",
             "METHOD:PUBLISH",
-            $"X-WR-CALNAME:{EscapeIcsText($"RentSpot — {tenantInfo.Name}")}",
+            $"X-WR-CALNAME:{CalendarText.Escape($"RentSpot — {tenantInfo.Name}")}",
             "X-WR-TIMEZONE:Europe/Warsaw"
         };
 
-        var dtStamp = FormatUtcTimestamp(nowUtc);
+        var dtStamp = CalendarText.Timestamp(nowUtc);
         foreach (var rental in rentals)
         {
             var shortCode = rental.Id.ToString("N")[..8].ToUpperInvariant();
@@ -177,11 +177,11 @@ public sealed class IcalCalendarFeedService(
             lines.Add("BEGIN:VEVENT");
             lines.Add($"UID:rental-{rental.Id:D}@rentspot.pl");
             lines.Add($"DTSTAMP:{dtStamp}");
-            lines.Add($"DTSTART:{FormatUtcTimestamp(rental.StartDateUtc)}");
-            lines.Add($"DTEND:{FormatUtcTimestamp(endUtc)}");
+            lines.Add($"DTSTART:{CalendarText.Timestamp(rental.StartDateUtc)}");
+            lines.Add($"DTEND:{CalendarText.Timestamp(endUtc)}");
             lines.Add($"STATUS:{icsStatus}");
-            lines.Add($"SUMMARY:{EscapeIcsText(summary)}");
-            lines.Add($"DESCRIPTION:{EscapeIcsText(description)}");
+            lines.Add($"SUMMARY:{CalendarText.Escape(summary)}");
+            lines.Add($"DESCRIPTION:{CalendarText.Escape(description)}");
             lines.Add("END:VEVENT");
         }
 
@@ -251,12 +251,6 @@ public sealed class IcalCalendarFeedService(
         return $"{firstName} {lastInitial}.";
     }
 
-    private static string FormatUtcTimestamp(DateTime dt)
-    {
-        var utc = dt.Kind == DateTimeKind.Utc ? dt : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
-        return utc.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
-    }
-
     private static string FormatPolishStatus(RentalStatus status) => status switch
     {
         RentalStatus.Pending => "Oczekująca",
@@ -266,44 +260,5 @@ public sealed class IcalCalendarFeedService(
         _ => status.ToString()
     };
 
-    private static string EscapeIcsText(string value) =>
-        value.Replace("\\", "\\\\", StringComparison.Ordinal)
-             .Replace(";", "\\;", StringComparison.Ordinal)
-             .Replace(",", "\\,", StringComparison.Ordinal)
-             .Replace("\r\n", "\\n", StringComparison.Ordinal)
-             .Replace("\r", "\\n", StringComparison.Ordinal)
-             .Replace("\n", "\\n", StringComparison.Ordinal);
-
-    /// <summary>
-    /// Zawijanie wierszy zgodnie z RFC 5545 sekcja 3.1: maksymalnie 75 oktetów UTF-8 na linię
-    /// bez rozcinania wielobajtowych znaków polskich w połowie sekwencji UTF-8, zakończone CRLF.
-    /// </summary>
-    public static void AppendFoldedLine(StringBuilder sb, string line)
-    {
-        const int maxOctetsFirst = 75;
-        const int maxOctetsContinuation = 74; // po spacji kontynuacji zostaje 74 oktety
-
-        var limit = maxOctetsFirst;
-        var currentOctets = 0;
-        var firstChunk = true;
-
-        foreach (var rune in line.EnumerateRunes())
-        {
-            var runeText = rune.ToString();
-            var runeBytes = Encoding.UTF8.GetByteCount(runeText);
-            if (currentOctets + runeBytes > limit && currentOctets > 0)
-            {
-                sb.Append("\r\n ");
-                firstChunk = false;
-                limit = maxOctetsContinuation;
-                currentOctets = 0;
-            }
-
-            sb.Append(runeText);
-            currentOctets += runeBytes;
-            _ = firstChunk;
-        }
-
-        sb.Append("\r\n");
-    }
+    public static void AppendFoldedLine(StringBuilder sb, string line) => CalendarText.AppendLine(sb, line);
 }

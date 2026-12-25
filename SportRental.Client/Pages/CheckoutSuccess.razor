@@ -121,6 +121,12 @@
                                     <span>Pozostało do zapłaty <strong>@RentalPresentation.OutstandingAmount(rental).Pln()</strong></span>
                                 }
                             </div>
+                            @if (RentalCalendar.CanDownload(rental, DateTime.UtcNow))
+                            {
+                                <div class="receipt-calendar">
+                                    <RentalCalendarButton Rental="rental" />
+                                </div>
+                            }
                             @if (!string.IsNullOrEmpty(rental.PublicContractUrl))
                             {
                                 <a href="@rental.PublicContractUrl" target="_blank" rel="noopener" class="success-contract-link">

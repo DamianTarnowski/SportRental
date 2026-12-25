@@ -1,0 +1,31 @@
+.rental-calendar {
+    display: grid;
+    gap: .45rem;
+    color: #485574;
+    text-align: center;
+}
+.calendar-download {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    color: #1b2350;
+    background: #f0f3fb;
+    font: inherit;
+    font-size: .9rem;
+    font-weight: 650;
+    line-height: 1.4;
+    min-height: 46px;
+    padding: .65rem;
+    border-radius: .75rem;
+    border: 1px solid #8794b1;
+    cursor: pointer;
+}
+.calendar-download:hover { background: #e3e8f6; }
+.calendar-download:focus-visible { outline: 3px solid #bc3040; outline-offset: 3px; }
+.rental-calendar p { margin: 0; font-size: .8rem; line-height: 1.4; color: inherit; }
+.rental-calendar [role=alert] { color: #9c2331; font-weight: 600; }
+[data-theme=dark] .rental-calendar, .mud-theme-dark .rental-calendar { color: #cbd6f0; }
+[data-theme=dark] .calendar-download, .mud-theme-dark .calendar-download { color: #fff; background: #263361; }
+[data-theme=dark] .calendar-download:hover, .mud-theme-dark .calendar-download:hover { background: #374779; }
+[data-theme=dark] .rental-calendar [role=alert], .mud-theme-dark .rental-calendar [role=alert] { color: #ffabb2; }
