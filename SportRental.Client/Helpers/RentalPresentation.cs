@@ -138,6 +138,7 @@ internal static class RentalPresentation
         return status.ToLowerInvariant() switch
         {
             "pending" or "processing" or "requires_confirmation" or "requires_action" => "Płatność w toku",
+            "partiallypaid" => "Opłacono część wynajmu",
             "requires_payment_method" => "Oczekuje na płatność",
             "failed" => "Płatność nieudana",
             "depositrefunded" => "Depozyt zwrócony",

@@ -1,5 +1,11 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using SportRental.Admin.Hubs;
+using SportRental.Admin.Payments;
+using SportRental.Admin.Services;
+using SportRental.Admin.Services.Logging;
 using SportRental.Admin.Services.Dashboard;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Reports;
@@ -266,6 +272,125 @@ public sealed class PaymentRegisterPostgresTests(PostgresFixture pg)
         (await Collect(stale, "Cash") is PaymentNotRecorded).Should().BeTrue();
         (await db.Rentals.AsNoTracking().SingleAsync(r => r.Id == second.Id)).PaidAmount.Should().Be(0m);
     }
+
+    [Fact]
+    public async Task RefundingTheSameCounterPaymentTwice_CannotReleaseTheDepositOrStartAnOnlineRefund()
+    {
+        var booking = Booking(100m, "Paid");
+        booking.PaymentMethod = "Cash";
+        booking.PaidAtUtc = Now;
+        booking.DepositAmount = 250m;
+        booking.DepositPaidAtUtc = Now.AddHours(-2);
+        booking.PaymentIntentId = "deposit-for-qa";
+        await SeedAsync([booking]);
+        var gateway = new Mock<IPaymentGateway>(MockBehavior.Strict);
+        var command = new RentalRefundPaymentCommand(_shop, booking.Id, Expected: RefundQuote.Capture(booking, 0m));
+
+        var results = await Task.WhenAll(Lifecycle(gateway.Object).RefundPaymentAsync(command),
+            Lifecycle(gateway.Object).RefundPaymentAsync(command));
+        results.Count(r => r.Succeeded).Should().Be(1);
+        results.Single(r => !r.Succeeded).ErrorKind.Should().Be(RentalOperationErrorKind.Conflict);
+        var stale = await Lifecycle(gateway.Object).RefundPaymentAsync(command);
+        stale.Succeeded.Should().BeFalse();
+        stale.ErrorMessage.Should().Be(RefundQuote.Changed);
+
+        await using var db = pg.CreateDbContext().RequireTenant(_shop);
+        var current = await db.Rentals.AsNoTracking().SingleAsync();
+        current.PaidAmount.Should().Be(0m);
+        current.PaymentStatus.Should().Be("DepositPaid");
+        current.ReturnDepositRefund.Should().BeNull();
+        current.DepositPaidAtUtc.Should().Be(booking.DepositPaidAtUtc);
+        gateway.Invocations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ReversingACardPayment_PreservesRedeemedVouchersAndTheirBookingDate()
+    {
+        var booking = Booking(100m, "Paid");
+        booking.PaymentMethod = "Card";
+        booking.PaidAtUtc = Now;
+        await SeedAsync([booking]);
+        await using var db = pg.CreateDbContext().RequireTenant(_shop);
+        db.VoucherRedemptions.AddRange(Redemption(booking.Id, 10m, Now.AddDays(-4)),
+            Redemption(booking.Id, 25m, Now.AddDays(-2)));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var page = await PaymentRegister.ReadAsync(db, new PaymentSelection.All(), null, null, 1, Now);
+        var row = page.Entries.Should().ContainSingle().Subject;
+        row.VoucherAmount.Should().Be(35m);
+        var quote = RefundQuote.Capture(row.Rental, row.VoucherAmount);
+        quote.PaidWithMoney.Should().Be(65m);
+        Assert.True(quote.Target is RefundTarget.RentalFee { Amount: 65m, Online: false });
+
+        var gateway = new Mock<IPaymentGateway>(MockBehavior.Strict);
+        var lifecycle = Lifecycle(gateway.Object);
+        var result = await lifecycle.RefundPaymentAsync(new RentalRefundPaymentCommand(_shop, booking.Id, Expected: quote));
+        result.Succeeded.Should().BeTrue();
+        result.Refunded.Should().BeFalse();
+        var saved = await db.Rentals.AsNoTracking().SingleAsync();
+        saved.PaidAmount.Should().Be(35m);
+        saved.PaymentStatus.Should().Be("PartiallyPaid");
+        saved.PaidAtUtc.Should().Be(Now.AddDays(-2));
+        RentalGuards.GetOutstandingAmount(saved).Should().Be(65m);
+        (await db.VoucherRedemptions.SumAsync(v => v.Amount)).Should().Be(35m);
+        (await db.Vouchers.SumAsync(v => v.RemainingBalance)).Should().Be(0m);
+        var again = await lifecycle.RefundPaymentAsync(new RentalRefundPaymentCommand(_shop, booking.Id));
+        again.Succeeded.Should().BeFalse();
+        again.ErrorKind.Should().Be(RentalOperationErrorKind.Conflict);
+        gateway.Invocations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ChangedVoucherAmount_InvalidatesTheDisplayedRefundBeforeAnyGatewayCall()
+    {
+        var rental = Booking(100m, "Paid");
+        rental.PaymentMethod = "Online";
+        rental.PaymentIntentId = "online-fee-for-qa";
+        rental.PaidAtUtc = Now;
+        await SeedAsync([rental]);
+        var before = RefundQuote.Capture(rental, 0m);
+        await using var db = pg.CreateDbContext().RequireTenant(_shop);
+        db.VoucherRedemptions.Add(Redemption(rental.Id, 25m, Now.AddDays(-1)));
+        await db.SaveChangesAsync();
+        var gateway = new Mock<IPaymentGateway>(MockBehavior.Strict);
+        var result = await Lifecycle(gateway.Object).RefundPaymentAsync(new RentalRefundPaymentCommand(
+            _shop, rental.Id, Expected: before));
+
+        result.Succeeded.Should().BeFalse();
+        result.ErrorKind.Should().Be(RentalOperationErrorKind.Conflict);
+        gateway.Invocations.Should().BeEmpty();
+        (await db.Rentals.AsNoTracking().SingleAsync()).PaidAmount.Should().Be(100m);
+    }
+
+    [Fact]
+    public void ZeroFeeAndVoucherOnlyBookings_NeverOfferACashRefund()
+    {
+        var free = Booking(0m, "DiscountCovered");
+        free.TotalAmount = 0m;
+        RefundQuote.Capture(free, 0m).CanRefund.Should().BeFalse();
+        var voucher = Booking(100m, "VoucherPaid");
+        RefundQuote.Capture(voucher, 0m).CanRefund.Should().BeFalse();
+        voucher.DepositAmount = 35m;
+        voucher.DepositPaidAtUtc = Now;
+        voucher.PaymentIntentId = "online-deposit-for-qa";
+        var withDeposit = RefundQuote.Capture(voucher, 100m);
+        withDeposit.CanRefund.Should().BeTrue();
+        Assert.True(withDeposit.Target is RefundTarget.SecurityDeposit { Amount: 35m, Online: true });
+    }
+
+    private RentalLifecycleService Lifecycle(IPaymentGateway gateway) =>
+        new(new Factory(pg), gateway, Mock.Of<ICustomerTrustCalculator>(), Mock.Of<IAuditLogger>(),
+            Mock.Of<IRentalNotificationService>(), NullLogger<RentalLifecycleService>.Instance);
+
+    private VoucherRedemption Redemption(Guid rentalId, decimal amount, DateTime at) => new()
+    {
+        Id = Guid.NewGuid(), TenantId = _shop, RentalId = rentalId, Amount = amount, RedeemedAtUtc = at,
+        Voucher = new Voucher
+        {
+            Id = Guid.NewGuid(), Code = $"TEST-{Guid.NewGuid():N}"[..20], TenantId = _shop,
+            InitialBalance = amount, RemainingBalance = 0m, Status = VoucherStatus.FullyRedeemed
+        }
+    };
 
     private Rental Booking(decimal paid, string status) => new()
     {

@@ -46,7 +46,8 @@ public sealed record RentalRefundPaymentCommand(
     Guid TenantId,
     Guid RentalId,
     Guid? ActorUserId = null,
-    string? ActorName = null);
+    string? ActorName = null,
+    RefundQuote? Expected = null);
 
 public sealed record RentalDeleteCommand(
     Guid TenantId,
