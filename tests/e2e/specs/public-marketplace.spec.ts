@@ -393,6 +393,14 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       await expect(custPage.locator('.cart-item-price')).toHaveText('150,00 zł/dzień');
       await expect(custPage.locator('.cart-line-duration')).toHaveText('1 szt. · 1 dzień');
       await expect(custPage.locator('.cart-summary-total')).toContainText('Wartość wynajmu');
+      for (const width of [1024, 1100, 1440]) {
+        await custPage.setViewportSize({ width, height: 900 });
+        const details = custPage.locator('.cart-item-details').first();
+        await expect(details.locator('.cart-product-link')).toHaveText(productName);
+        await expect.poll(() => details.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(160);
+        expect(await details.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await expectReachable(custPage.locator('.cart-quantity button').first());
+      }
       expect(await holdsForThisProduct()).toBe('1');
       const remaining = await custPage.request.get(`/api/products${currentResults.search}`);
       expect(remaining.ok()).toBeTruthy();

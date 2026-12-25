@@ -1,3 +1,28 @@
+/* The sidebar takes 260px on some tablets. Size the columns to the cart
+   itself, so the product name always has space alongside the quantity. */
+.cart-workspace { container-type: inline-size; }
+.cart-desktop-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+    align-items: start;
+}
+.cart-desktop-items, .cart-desktop-summary { min-width: 0; }
+@container (min-width: 60rem) {
+    .cart-desktop-layout { grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr); }
+}
+.cart-hold-until {
+    display: inline-block;
+    max-width: 100%;
+    margin-top: .5rem;
+    border-radius: .55rem;
+    padding: .35rem .7rem;
+    background: var(--status-success-bg);
+    color: var(--status-success-fg);
+    font-size: .85rem;
+    font-weight: 550;
+    line-height: 1.45;
+}
 .cart-opening {
     max-width: 46rem;
     margin: 1.5rem auto;
