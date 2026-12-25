@@ -5,7 +5,7 @@ using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Reports;
 using SportRental.Admin.Services.Rentals;
 using SportRental.Admin.Services.Search;
-using SportRental.Admin.Services.UI;
+using SportRental.Shared.Services;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Shared.Time;

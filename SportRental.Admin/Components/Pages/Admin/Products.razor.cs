@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using SportRental.Admin.Services.Search;
-using SportRental.Admin.Services.UI;
+using SportRental.Shared.Services;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 

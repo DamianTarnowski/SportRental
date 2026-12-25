@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor;
 using SportRental.Admin.Services.Rentals;
-using SportRental.Admin.Services.UI;
+using SportRental.Shared.Services;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 
