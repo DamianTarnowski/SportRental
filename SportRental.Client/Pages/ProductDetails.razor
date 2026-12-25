@@ -50,17 +50,14 @@
             <div class="product-mobile-image">
                 @if (!string.IsNullOrWhiteSpace(mobileImageUrl))
                 {
-                    <img src="@mobileImageUrl"
+                    <img src="@mobileImageUrl" srcset="@product.GetImageSrcSet()" sizes="100vw"
                          data-fallback-src="@product.ImageUrl"
                          alt="@product.Name"
                          onerror="srImg(this)" />
                 }
                 else
                 {
-                    <div class="product-mobile-image-placeholder" aria-hidden="true">
-                        <Icon Name="catalog" Size="42" />
-                        <span>Zdjęcie wkrótce</span>
-                    </div>
+                    <EquipmentPlaceholder Product="@product" Class="product-mobile-image-placeholder" Detailed="true" />
                 }
 
                 <!-- Back button -->
@@ -253,10 +250,7 @@ else
                     }
                     else
                     {
-                        <div class="product-details-image-placeholder">
-                            <Icon Name="catalog" Size="48" />
-                            <p>Zdjęcie wkrótce dostępne</p>
-                        </div>
+                        <EquipmentPlaceholder Product="@product" Class="product-details-image-placeholder" Detailed="true" />
                     }
                     <div class="product-shop mt-4 p-4 bg-gray-50 border border-gray-200 rounded-xl">
                         <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -353,7 +347,7 @@ else
                     <div class="related-products-grid">
                         @foreach (var related in relatedProducts)
                         {
-                            <div class="related-product-card"
+                            <div class="related-product-card" @key="related.Id"
                                  role="link"
                                  tabindex="0"
                                  aria-label="@RelatedProductAriaLabel(related)"
@@ -376,7 +370,7 @@ else
                                 }
                                 else
                                 {
-                                    <div class="related-product-image bg-gray-100 flex items-center justify-center text-4xl"></div>
+                                    <EquipmentPlaceholder Product="@related" Class="related-product-image" />
                                 }
                                 <div class="related-product-info">
                                     @if (product is not null && related.TenantId != product.TenantId)

@@ -44,6 +44,8 @@ SportRental.Client.Tests › SportRental.Client.Tests.PolishRentalTimeTests.ToUt
 SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_RejectsValuesThatCouldEscapeCssColorContext(input: "#12345678")
 SportRental.Client.Tests › SportRental.Client.Tests.Services.TenantServiceTests.GetSelectedTenantName_ReturnsValueFromStorage
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Home_CategoryCardsUseExactCategoryFiltersAndContainsNoDeadRoutes
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Products_DistinguishCategoryArtworkFromRealPhotosAndUnknownCategories
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.ProductDetails_UsesLabelledIllustrationsWithoutOfferingAFalsePhotoZoom
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MapLocationTests.ClearLocation_RemovesPersistedJavaScriptLocation
 SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_RejectsValuesThatCouldEscapeCssColorContext(input: "#123456);color:red")
 SportRental.Client.Tests › SportRental.Client.Tests.Services.ProductCatalogSourceTests.ProductImages_ExposeKnownFallbackBeforeUsingPlaceholder

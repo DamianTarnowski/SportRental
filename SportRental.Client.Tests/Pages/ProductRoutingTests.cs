@@ -746,6 +746,67 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     }
 
     [Fact]
+    public async Task Products_DistinguishCategoryArtworkFromRealPhotosAndUnknownCategories()
+    {
+        ProductDto Item(string category, string? photo = null) => new()
+        {
+            Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), Name = $"Sprzęt {category}",
+            Category = category, FullImageUrl = photo, AvailableQuantity = 2, DailyPrice = 80m
+        };
+        var camera = Item("Kajaki", "/images/original-kayak.jpg");
+        var missing = Item("  Kajaki ");
+        var unknown = Item("Łyżwy");
+        _apiService.Setup(s => s.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()))
+            .ReturnsAsync(new ProductsPagedResponse
+            {
+                TotalCount = 3, Page = 1, TotalPages = 1, PageSize = 12, Items = [camera, missing, unknown]
+            });
+
+        var page = Render<Products>();
+        void Verify(string selector)
+        {
+            var cards = page.FindAll(selector);
+            cards.Should().HaveCount(3);
+            cards[0].QuerySelector("img")!.GetAttribute("src").Should().Be(camera.FullImageUrl);
+            cards[0].QuerySelector(".art-caption").Should().BeNull();
+            var placeholder = cards[1].QuerySelector(".equipment-art")!;
+            placeholder.GetAttribute("aria-label").Should().Contain("Brak zdjęcia produktu");
+            placeholder.QuerySelector(".art-caption")!.TextContent.Should().Be("Ilustracja");
+            var artwork = placeholder.QuerySelector("img")!;
+            artwork.GetAttribute("src").Should().Be("/images/outdoors/kayak-384.webp");
+            artwork.GetAttribute("srcset").Should().Contain("kayak.webp 768w");
+            cards[2].QuerySelector("img").Should().BeNull();
+            cards[2].TextContent.Should().Contain("Brak zdjęcia");
+        }
+        page.WaitForAssertion(() => Verify(".product-card"));
+        await page.InvokeAsync(() => page.Instance.OnScreenResize(true));
+        page.WaitForAssertion(() => Verify(".product-mobile-card"));
+    }
+
+    [Fact]
+    public async Task ProductDetails_UsesLabelledIllustrationsWithoutOfferingAFalsePhotoZoom()
+    {
+        var item = new ProductDto
+        {
+            Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), Name = "Rower górski", Category = "Rowery",
+            DailyPrice = 80m, AvailableQuantity = 2
+        };
+        _apiService.Setup(s => s.GetProductForPeriodAsync(item.Id, It.IsAny<RentalPeriod>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(item);
+        _apiService.Setup(s => s.GetProductsAsync(1, 200)).ReturnsAsync([item]);
+        _apiService.Setup(s => s.GetTenantLocationsAsync()).ReturnsAsync([]);
+        var page = Render<ProductDetails>(p => p.Add(c => c.Id, item.Id));
+        page.WaitForAssertion(() =>
+        {
+            page.Find(".product-details-image-placeholder img").GetAttribute("src").Should().EndWith("/bikes.webp");
+            page.FindAll(".product-details-image-wrapper").Should().BeEmpty();
+        });
+        await page.InvokeAsync(() => page.Instance.OnScreenResize(true));
+        page.WaitForAssertion(() =>
+            page.Find(".product-mobile-image .art-caption").TextContent.Should().Be("Ilustracja"));
+    }
+
+    [Fact]
     public void Home_CategoryCardsUseExactCategoryFiltersAndContainsNoDeadRoutes()
     {
         var component = Render<Home>();
@@ -780,6 +841,8 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         component.Find("input[type=search]").GetAttribute("name").Should().Be("search");
         component.FindAll(".sr-category-card img").Should().HaveCount(4)
             .And.OnlyContain(img => img.GetAttribute("src")!.StartsWith("/images/outdoors/"));
+        component.FindAll(".sr-category-card img").Should()
+            .OnlyContain(img => img.GetAttribute("srcset")!.Contains("-384.webp 384w"));
         component.Find(".sr-hero-poster").GetAttribute("srcset").Should().Contain("768w").And.Contain("1536w");
     }
 
