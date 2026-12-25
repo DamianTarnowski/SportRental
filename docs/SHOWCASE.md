@@ -20,7 +20,7 @@ Na ekranie poniżej klient wybrał dzień od 09:00 do 17:00. Widać cenę za jed
 
 ### Szczegóły oferty
 
-Po wybraniu stawki godzinowej system wylicza zwrot z godziny odbioru i długości najmu. Dla taryfy dziennej stosuje cennik sezonowy. Jeżeli w koszyku jest już produkt z tego punktu, warunki zmieniasz wspólnie dla wszystkich pozycji wypożyczalni.
+Po wybraniu stawki godzinowej system wylicza zwrot z godziny odbioru i długości najmu. Dla taryfy dziennej stosuje cennik sezonowy. Jeżeli w koszyku jest już produkt z tego punktu, warunki zmieniasz wspólnie dla wszystkich pozycji wypożyczalni. Polecane oferty obejmują wyłącznie wolny sprzęt. Otwarcie takiej oferty zachowuje termin i taryfę.
 
 ![Szczegóły nart, informacje o punkcie odbioru i wycena na jeden dzień](screenshots/11-product-availability.png)
 
@@ -48,6 +48,12 @@ Każdy wpis na osi czasu otwiera konkretny wynajem. Alerty zawężają listę do
 | --- | --- |
 | ![Wydania, zwroty, płatności i oś czasu](screenshots/05-partner-dashboard-light.png) | ![Pulpit w ciemnym motywie](screenshots/06-partner-dashboard-dark.png) |
 
+### Lista wynajmów
+
+Na jednym ekranie widać nazwisko klienta, sprzęt, godziny odbioru i zwrotu, cenę i pozostałe saldo. Pracownik może od razu zarejestrować wpłatę lub przejść do wydania albo zwrotu. **Szczegóły** otwierają etapy wynajmu, dokumenty i wysyłkę wiadomości.
+
+![Pięć wynajmów widocznych jednocześnie na ekranie komputera](screenshots/16-partner-rentals.png)
+
 ### Obsługa przy ladzie
 
 Na przykładzie poniżej klient wypożycza dwa rowery na trzy godziny. Stawka 17 zł za godzinę daje 102 zł. Pracownik uzgadnia cenę 95 zł, która pozostaje widoczna przy zapisie i po ponownym otwarciu formularza.
@@ -58,13 +64,23 @@ Na przykładzie poniżej klient wypożycza dwa rowery na trzy godziny. Stawka 17
 
 [Reguły wydania i rozliczenia](../doc/adr/0007-panel-wypozyczalni.md) · [Test przeglądarkowy z kontrolą zapisu w PostgreSQL](../tests/e2e/specs/partner-booking.spec.ts)
 
+### Wydanie i zwrot
+
+| Wynajmy na telefonie | Kolejka zwrotów według terminu |
+| --- | --- |
+| <img src="screenshots/18-mobile-register.png" width="300" alt="Wydanie sprzętu i rozwijane szczegóły na telefonie" /> | <img src="screenshots/19-mobile-returns.png" width="300" alt="Lista zwrotów z nazwą sprzętu i godziną" /> |
+
+Historia obejmuje wydania i zwroty z ostatnich 30 dni. Na poniższym ekranie widać, który rower otrzymał klient. Numer otwiera tę samą rezerwację w panelu.
+
+![Historia wydań i zwrotów z wpisem o rowerze](screenshots/17-equipment-history.png)
+
 ### Rezerwacje i dokumenty
 
 | Kalendarz | Rozliczenia |
 | --- | --- |
 | ![Rezerwacje i kanał iCal](screenshots/07-heron-calendar-ical-light.png) | ![Płatności, faktury i dokumenty KSeF](screenshots/08-invoices-ksef-fa3-light.png) |
 
-Kalendarz pokazuje rezerwacje punktu. W widoku płatności pracownik może sprawdzić rozliczenia i przejść do dokumentów. Procedurę wydania i zwrotu przedstawia [instrukcja wypożyczalni](sportrental-instrukcja-wypozyczalnia.md).
+Kalendarz pokazuje rezerwacje punktu. Na zrzucie zasłoniliśmy adres subskrypcji iCal. W widoku płatności pracownik może sprawdzić rozliczenia i przejść do dokumentów. Procedurę wydania i zwrotu przedstawia [instrukcja wypożyczalni](sportrental-instrukcja-wypozyczalnia.md).
 
 ### Ustawienia asystenta
 
