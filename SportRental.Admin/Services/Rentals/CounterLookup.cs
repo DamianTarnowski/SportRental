@@ -98,12 +98,12 @@ internal static class CounterLookup
 
     internal static async Task<(InventoryAvailability Inventory, Dictionary<Guid, int>? Current)> AvailabilityAsync(
         ApplicationDbContext db, Guid shop, Guid[] productIds, RentalPeriod period,
-        Guid? excludeRental, bool alreadyIssued, DateTime now, CancellationToken ct)
+        Guid? excludedRental, bool alreadyIssued, DateTime now, CancellationToken ct)
     {
         var inventory = await InventoryAvailability.ForTenantAsync(
-            db, shop, productIds, period.StartUtc, period.EndUtc, now, ct, excludeRentalId: excludeRental);
+            db, shop, productIds, period.StartUtc, period.EndUtc, now, ct, excludeRentalId: excludedRental);
         var current = productIds.Length != 0 && !alreadyIssued && period.StartUtc <= now && now < period.EndUtc
-            ? await CurrentInventory.Query(db, shop, now, excludeRental, productIds)
+            ? await CurrentInventory.Query(db, shop, now, excludeRentalId: excludedRental, productIds: productIds)
                 .Select(s => new { s.Product.Id, s.Free })
                 .ToDictionaryAsync(s => s.Id, s => s.Free, ct)
             : null;
