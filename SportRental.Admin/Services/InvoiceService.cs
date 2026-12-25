@@ -33,6 +33,7 @@ public sealed class InvoiceService : IInvoiceService
     private readonly IFileStorage _storage;
     private readonly ILogger<InvoiceService> _logger;
     private readonly ITenantProvider? _tenantProvider;
+    private readonly TimeProvider _clock;
 
     private const decimal VatRate = 0.23m;
     private const string VatLabel = "23%";
@@ -46,255 +47,181 @@ public sealed class InvoiceService : IInvoiceService
         IDbContextFactory<ApplicationDbContext> dbFactory,
         IFileStorage storage,
         ILogger<InvoiceService> logger,
-        ITenantProvider? tenantProvider = null)
+        ITenantProvider? tenantProvider = null,
+        TimeProvider? clock = null)
     {
         _dbFactory = dbFactory;
         _storage = storage;
         _logger = logger;
         _tenantProvider = tenantProvider;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<Invoice> CreateForRentalAsync(Guid rentalId, Guid? tenantId = null, CancellationToken ct = default)
     {
-        var effectiveTenantId = ResolveEffectiveTenantId(tenantId);
-
+        var scope = ResolveEffectiveTenantId(tenantId);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-
-        var rental = await db.Rentals
-            .IgnoreQueryFilters()
-            .Include(r => r.Customer)
-            .Include(r => r.Items)
-            .FirstOrDefaultAsync(r => r.Id == rentalId, ct)
-            ?? throw new InvalidOperationException($"Nie znaleziono wynajmu {rentalId}.");
-
-        if (effectiveTenantId.HasValue && effectiveTenantId.Value != Guid.Empty && rental.TenantId != effectiveTenantId.Value)
-            throw new UnauthorizedAccessException("Brak dostępu do wskazanego wynajmu.");
-
-        db.RequireTenant(rental.TenantId);
-
-        if (rental.Customer == null)
-            throw new InvalidOperationException("Wynajem musi być powiązany z klientem, aby wystawić fakturę.");
-
-        if (rental.Status == RentalStatus.Cancelled)
-            throw new InvalidOperationException("Nie można wystawić faktury VAT dla anulowanego wypożyczenia.");
-
-        var existing = await db.Invoices
-            .FirstOrDefaultAsync(i => i.RentalId == rentalId, ct);
-        if (existing != null)
-            return existing;
-
-        var nowUtc = DateTime.UtcNow;
-        var year = PolishTimeZone.FromUtc(nowUtc).Year;
-        var gross = rental.TotalAmount;
-        var net = Math.Round(gross / (1 + VatRate), 2, MidpointRounding.AwayFromZero);
-        var vat = Math.Round(gross - net, 2, MidpointRounding.AwayFromZero);
-        var status = RentalGuards.IsRentalPaid(rental) ? InvoiceStatus.Paid : InvoiceStatus.Issued;
-        var buyerSnapshot = await ResolveBuyerSnapshotForRentalAsync(db, rental, ct);
-        var sellerCompany = await db.CompanyInfos
-            .AsNoTracking()
-            .FirstOrDefaultAsync(ci => ci.TenantId == rental.TenantId, ct);
-        var sellerTenantName = await db.Tenants
-            .AsNoTracking()
-            .IgnoreQueryFilters()
-            .Where(t => t.Id == rental.TenantId)
-            .Select(t => t.Name)
-            .FirstOrDefaultAsync(ct);
-        var sellerName = !string.IsNullOrWhiteSpace(sellerCompany?.Name) ? sellerCompany.Name : sellerTenantName;
-
-        if (db.Database.IsRelational())
+        var postgres = db.Database.IsNpgsql();
+        if (!postgres)
+            await InMemoryCounterLock.WaitAsync(ct);
+        try
         {
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            var lockKey = BitConverter.ToInt64(rentalId.ToByteArray(), 0);
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({lockKey})", ct);
-
-            var existingInTx = await db.Invoices
-                .FirstOrDefaultAsync(i => i.RentalId == rentalId, ct);
-            if (existingInTx != null)
+            await using var tx = postgres ? await db.Database.BeginTransactionAsync(ct) : null;
+            if (postgres)
             {
-                await tx.CommitAsync(ct);
-                return existingInTx;
+                // Both the counter editor and the cancellation workflow update
+                // this row. Take the lock before reading any document details.
+                // With READ COMMITTED the next statement sees the winning edit.
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT 1 FROM \"Rentals\" WHERE \"Id\" = {rentalId} FOR UPDATE", ct);
             }
 
-            var nextNumber = await AllocateNextNumberAsync(db, rental.TenantId, year, ct);
-            var invoiceNumber = $"FV/{year}/{nextNumber:D4}";
+            var source = await db.Rentals.IgnoreQueryFilters().AsNoTracking()
+                .AsSingleQuery()
+                .Include(r => r.Customer)
+                .Include(r => r.Items).ThenInclude(item => item.Product)
+                .Where(r => r.Id == rentalId)
+                .Select(r => new
+                {
+                    Rental = r,
+                    Seller = db.CompanyInfos.AsNoTracking().FirstOrDefault(c => c.TenantId == r.TenantId),
+                    ShopName = db.Tenants.Where(t => t.Id == r.TenantId).Select(t => t.Name).FirstOrDefault()
+                })
+                .SingleOrDefaultAsync(ct)
+                ?? throw new InvalidOperationException($"Nie znaleziono wynajmu {rentalId}.");
+            var rental = source.Rental;
+            if (scope.HasValue && scope.Value != rental.TenantId)
+                throw new UnauthorizedAccessException("Brak dostępu do wskazanego wynajmu.");
+            db.RequireTenant(rental.TenantId);
 
+            if (rental.Customer is null)
+                throw new InvalidOperationException("Wynajem musi być powiązany z klientem, aby wystawić fakturę.");
+            if (rental.Status == RentalStatus.Cancelled)
+                throw new InvalidOperationException("Nie można wystawić faktury VAT dla anulowanego wypożyczenia.");
+
+            var existing = await db.Invoices.FirstOrDefaultAsync(i => i.RentalId == rentalId, ct);
+            if (existing is not null)
+            {
+                if (tx is not null) await tx.CommitAsync(ct);
+                return existing;
+            }
+
+            var buyer = await ResolveBuyerSnapshotForRentalAsync(db, rental, ct);
+            var seller = source.Seller;
+            var nowUtc = _clock.GetUtcNow().UtcDateTime;
+            var issuedLocal = PolishTimeZone.FromUtc(nowUtc);
+            var number = postgres
+                ? await AllocateNextNumberAsync(db, rental.TenantId, issuedLocal.Year, ct)
+                : await AllocateNextNumberInlineInMemoryAsync(db, rental.TenantId, issuedLocal.Year, ct);
+
+            var gross = rental.TotalAmount;
+            var net = Math.Round(gross / (1 + VatRate), 2, MidpointRounding.AwayFromZero);
             var invoice = new Invoice
             {
                 Id = Guid.NewGuid(),
                 TenantId = rental.TenantId,
                 RentalId = rentalId,
                 CustomerId = rental.CustomerId,
-                Number = invoiceNumber,
+                Number = FormattableString.Invariant($"FV/{issuedLocal.Year}/{number:D4}"),
                 IssuedAtUtc = nowUtc,
-                DueAtUtc = nowUtc.AddDays(14),
+                DueAtUtc = PolishTimeZone.ToUtc(issuedLocal.AddDays(14)),
                 NetAmount = net,
-                VatAmount = vat,
+                VatAmount = Math.Round(gross - net, 2, MidpointRounding.AwayFromZero),
                 GrossAmount = gross,
                 VatRate = VatLabel,
-                Status = status,
-                BuyerFullName = buyerSnapshot.FullName,
-                BuyerCompanyName = buyerSnapshot.CompanyName,
-                BuyerNip = buyerSnapshot.Nip,
-                BuyerAddress = buyerSnapshot.Address,
-                BuyerEmail = buyerSnapshot.Email,
-                BuyerPhoneNumber = buyerSnapshot.PhoneNumber,
-                SellerName = sellerName,
-                SellerNip = sellerCompany?.NIP,
-                SellerAddress = sellerCompany?.Address,
-                SellerPostalCode = sellerCompany?.PostalCode,
-                SellerCity = sellerCompany?.City,
-                SellerEmail = sellerCompany?.Email,
-                SellerPhoneNumber = sellerCompany?.PhoneNumber
+                Status = RentalGuards.IsRentalPaid(rental) ? InvoiceStatus.Paid : InvoiceStatus.Issued,
+                RentalSnapshot = InvoiceRentalSnapshot.Capture(rental),
+                BuyerFullName = buyer.FullName,
+                BuyerCompanyName = buyer.CompanyName,
+                BuyerNip = buyer.Nip,
+                BuyerAddress = buyer.Address,
+                BuyerEmail = buyer.Email,
+                BuyerPhoneNumber = buyer.PhoneNumber,
+                SellerName = !string.IsNullOrWhiteSpace(seller?.Name) ? seller.Name : source.ShopName,
+                SellerNip = seller?.NIP,
+                SellerAddress = seller?.Address,
+                SellerPostalCode = seller?.PostalCode,
+                SellerCity = seller?.City,
+                SellerEmail = seller?.Email,
+                SellerPhoneNumber = seller?.PhoneNumber
             };
 
             db.Invoices.Add(invoice);
             try
             {
                 await db.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
+                if (tx is not null) await tx.CommitAsync(ct);
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException) when (tx is not null)
             {
-                await tx.RollbackAsync(ct);
-                var concurrent = await db.Invoices
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(i => i.RentalId == rentalId, ct);
-                if (concurrent != null)
+                await tx.RollbackAsync(CancellationToken.None);
+                await using var check = await _dbFactory.CreateTenantDbContextAsync(rental.TenantId, ct);
+                var concurrent = await check.Invoices.AsNoTracking().FirstOrDefaultAsync(i => i.RentalId == rentalId, ct);
+                if (concurrent is not null)
                     return concurrent;
                 throw;
             }
 
             _logger.LogInformation(
                 "Created invoice {Number} for rental {RentalId} in tenant {TenantId} (gross={Gross}, status={Status})",
-                invoiceNumber, rentalId, rental.TenantId, gross, status);
-
-            return invoice;
-        }
-
-        await InMemoryCounterLock.WaitAsync(ct);
-        try
-        {
-            var existingInMem = await db.Invoices
-                .FirstOrDefaultAsync(i => i.RentalId == rentalId, ct);
-            if (existingInMem != null)
-                return existingInMem;
-
-            var nextNumber = await AllocateNextNumberInlineInMemoryAsync(db, rental.TenantId, year, ct);
-            var invoiceNumber = $"FV/{year}/{nextNumber:D4}";
-
-            var invoice = new Invoice
-            {
-                Id = Guid.NewGuid(),
-                TenantId = rental.TenantId,
-                RentalId = rentalId,
-                CustomerId = rental.CustomerId,
-                Number = invoiceNumber,
-                IssuedAtUtc = nowUtc,
-                DueAtUtc = nowUtc.AddDays(14),
-                NetAmount = net,
-                VatAmount = vat,
-                GrossAmount = gross,
-                VatRate = VatLabel,
-                Status = status,
-                BuyerFullName = buyerSnapshot.FullName,
-                BuyerCompanyName = buyerSnapshot.CompanyName,
-                BuyerNip = buyerSnapshot.Nip,
-                BuyerAddress = buyerSnapshot.Address,
-                BuyerEmail = buyerSnapshot.Email,
-                BuyerPhoneNumber = buyerSnapshot.PhoneNumber,
-                SellerName = sellerName,
-                SellerNip = sellerCompany?.NIP,
-                SellerAddress = sellerCompany?.Address,
-                SellerPostalCode = sellerCompany?.PostalCode,
-                SellerCity = sellerCompany?.City,
-                SellerEmail = sellerCompany?.Email,
-                SellerPhoneNumber = sellerCompany?.PhoneNumber
-            };
-
-            db.Invoices.Add(invoice);
-            await db.SaveChangesAsync(ct);
-
-            _logger.LogInformation(
-                "Created invoice {Number} for rental {RentalId} in tenant {TenantId} (gross={Gross}, status={Status})",
-                invoiceNumber, rentalId, rental.TenantId, gross, status);
-
+                invoice.Number, rentalId, rental.TenantId, gross, invoice.Status);
             return invoice;
         }
         finally
         {
-            InMemoryCounterLock.Release();
+            if (!postgres) InMemoryCounterLock.Release();
         }
     }
 
     private static async Task<long> AllocateNextNumberAsync(
-        ApplicationDbContext db,
-        Guid tenantId,
-        int year,
-        CancellationToken ct)
+        ApplicationDbContext db, Guid tenantId, int year, CancellationToken ct)
     {
-        if (db.Database.IsRelational())
-        {
-            var counterId = Guid.NewGuid();
-            var prefixPattern = $"FV/{year}/%";
-            var rows = await db.Database.SqlQuery<long>($"""
-                INSERT INTO "InvoiceCounters" ("Id", "TenantId", "Year", "NextNumber")
-                VALUES ({counterId}, {tenantId}, {year}, 2)
-                ON CONFLICT ("TenantId", "Year")
-                DO UPDATE SET "NextNumber" = GREATEST(
-                    "InvoiceCounters"."NextNumber",
-                    COALESCE((
-                        SELECT COUNT(*) + 1
-                        FROM "Invoices" i
-                        WHERE i."TenantId" = {tenantId}
-                          AND i."Number" LIKE {prefixPattern}
-                    ), 1)
-                ) + 1
-                RETURNING ("NextNumber" - 1) AS "Value"
-                """).ToListAsync(ct);
-            return rows.Single();
-        }
-
-        await InMemoryCounterLock.WaitAsync(ct);
-        try
-        {
-            return await AllocateNextNumberInlineInMemoryAsync(db, tenantId, year, ct);
-        }
-        finally
-        {
-            InMemoryCounterLock.Release();
-        }
+        // Older ledgers may have no counter, gaps or unrelated suffixes.
+        // Count only canonical numeric serials, including cancelled documents.
+        var prefix = FormattableString.Invariant($"FV/{year}/");
+        var pattern = "^" + prefix + "([0-9]{1,18})$";
+        var likePrefix = prefix + "%";
+        var counterId = Guid.NewGuid();
+        var rows = await db.Database.SqlQuery<long>($"""
+            INSERT INTO "InvoiceCounters" ("Id", "TenantId", "Year", "NextNumber")
+            VALUES ({counterId}, {tenantId}, {year}, COALESCE((
+                SELECT MAX(substring(i."Number" FROM {pattern})::bigint)
+                FROM "Invoices" i
+                WHERE i."TenantId" = {tenantId} AND i."Number" LIKE {likePrefix}
+            ), 0) + 2)
+            ON CONFLICT ("TenantId", "Year")
+            DO UPDATE SET "NextNumber" = GREATEST(
+                "InvoiceCounters"."NextNumber" + 1, EXCLUDED."NextNumber")
+            RETURNING ("NextNumber" - 1) AS "Value"
+            """).ToListAsync(ct);
+        return rows.Single();
     }
 
     private static async Task<long> AllocateNextNumberInlineInMemoryAsync(
-        ApplicationDbContext db,
-        Guid tenantId,
-        int year,
-        CancellationToken ct)
+        ApplicationDbContext db, Guid tenantId, int year, CancellationToken ct)
     {
         var counter = await db.InvoiceCounters
             .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.Year == year, ct);
-        var existingCount = await db.Invoices
-            .IgnoreQueryFilters()
-            .CountAsync(i => i.TenantId == tenantId && i.Number.StartsWith($"FV/{year}/"), ct);
-
-        if (counter == null)
+        var prefix = FormattableString.Invariant($"FV/{year}/");
+        var numbers = await db.Invoices.IgnoreQueryFilters()
+            .Where(i => i.TenantId == tenantId && i.Number.StartsWith(prefix))
+            .Select(i => i.Number).ToListAsync(ct);
+        long last = 0;
+        foreach (var number in numbers)
         {
-            var firstAllocated = Math.Max(1L, existingCount + 1L);
-            counter = new InvoiceCounter
-            {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                Year = year,
-                NextNumber = firstAllocated + 1
-            };
-            db.InvoiceCounters.Add(counter);
-            await db.SaveChangesAsync(ct);
-            return firstAllocated;
+            var suffix = number.AsSpan(prefix.Length);
+            if (suffix.Length is > 0 and <= 18 &&
+                long.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out var serial))
+                last = Math.Max(last, serial);
         }
 
-        var allocated = Math.Max(counter.NextNumber, existingCount + 1L);
+        if (counter is null)
+        {
+            counter = new InvoiceCounter { Id = Guid.NewGuid(), TenantId = tenantId, Year = year };
+            db.InvoiceCounters.Add(counter);
+        }
+        var allocated = Math.Max(counter.NextNumber, last + 1L);
         counter.NextNumber = allocated + 1;
-        await db.SaveChangesAsync(ct);
         return allocated;
     }
 
@@ -497,7 +424,7 @@ public sealed class InvoiceService : IInvoiceService
                     footer.Item().LineHorizontal(0.5f).LineColor("#CBD5E1");
                     footer.Item().PaddingTop(5).Text(text =>
                     {
-                        text.Span($"{company?.Name ?? inv.Tenant?.Name ?? "RentSpot"} · dokument wygenerowany w systemie RentSpot").FontSize(7.5f).FontColor(MutedHex);
+                        text.Span($"{inv.SellerName ?? company?.Name ?? inv.Tenant?.Name ?? "RentSpot"} · dokument wygenerowany w systemie RentSpot").FontSize(7.5f).FontColor(MutedHex);
                         text.Span($"  ·  {generatedLocal:dd.MM.yyyy HH:mm} (Europe/Warsaw)").FontSize(7.5f).FontColor(MutedHex);
                     });
                 });
@@ -516,25 +443,23 @@ public sealed class InvoiceService : IInvoiceService
         return current.HasValue && current.Value != Guid.Empty ? current : null;
     }
 
-    private static string BuildLineItemDescription(Invoice inv)
+    internal static string BuildLineItemDescription(Invoice inv)
     {
         var shortRentalId = inv.RentalId.ToString("N")[..8].ToUpperInvariant();
-        if (inv.Rental == null)
+        if (InvoiceRentalSnapshot.Read(inv) is not { } service)
             return $"Wynajem sprzętu sportowego (umowa #{shortRentalId})";
 
-        var startLocal = PolishTimeZone.FromUtc(inv.Rental.StartDateUtc);
-        var endLocal = PolishTimeZone.FromUtc(inv.Rental.EndDateUtc);
+        var startLocal = PolishTimeZone.FromUtc(service.StartDateUtc);
+        var endLocal = PolishTimeZone.FromUtc(service.EndDateUtc);
         var period = $"{startLocal:dd.MM.yyyy}–{endLocal:dd.MM.yyyy}";
 
-        if (inv.Rental.Items is { Count: > 0 } items)
+        if (!service.Items.IsDefaultOrEmpty)
         {
-            var names = items
-                .Select(i =>
-                {
-                    var name = string.IsNullOrWhiteSpace(i.Product?.Name) ? "Sprzęt sportowy" : i.Product!.Name;
-                    return $"{name} ({i.Quantity} szt.)";
-                })
-                .ToList();
+            var names = service.Items.Select(item =>
+            {
+                var name = string.IsNullOrWhiteSpace(item.Name) ? "Sprzęt sportowy" : item.Name;
+                return $"{name} ({item.Quantity} szt.)";
+            });
             return $"Wynajem sprzętu sportowego: {string.Join(", ", names)} — umowa #{shortRentalId}, okres {period}";
         }
 
