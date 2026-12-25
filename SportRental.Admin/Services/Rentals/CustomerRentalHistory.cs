@@ -17,7 +17,7 @@ internal sealed class CustomerRentalHistory(
     private IQueryable<Rental> Mine => db.Rentals.IgnoreQueryFilters().AsNoTracking()
         .Where(r => r.CustomerId == customerId && customerId != Guid.Empty);
 
-    internal Task<List<MyRentalDto>> ReadAsync(
+    internal async Task<List<MyRentalDto>> ReadAsync(
         string? status, DateTime? from, DateTime? to, Guid? orderId, Guid[]? ids, CancellationToken ct)
     {
         var query = Mine;
@@ -31,7 +31,10 @@ internal sealed class CustomerRentalHistory(
             query = query.Where(r => r.EndDateUtc >= PolishRentalTime.NormalizeUtc(start));
         if (to is { } end)
             query = query.Where(r => r.StartDateUtc <= PolishRentalTime.NormalizeUtc(end));
-        return ReadRowsAsync(query, ct);
+        var rows = await ReadRowsAsync(query, ct);
+        if (orderId.HasValue)
+            rows = [.. rows.OrderBy(r => r.OrderSequence ?? int.MaxValue).ThenBy(r => r.Id)];
+        return rows;
     }
 
     internal async Task<RentalHistoryPage> PageAsync(RentalHistoryRequest request, CancellationToken ct)
@@ -39,49 +42,54 @@ internal sealed class CustomerRentalHistory(
         // Keep counts, selected order keys and item prices on a single snapshot.
         await using var snapshot = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct) : null;
-        var matches = Search(request.Search);
-        var counts = await matches.GroupBy(r => r.CustomerId)
-            .Select(g => new RentalHistoryCounts(
-                g.Count(r => r.Status != RentalStatus.Cancelled && r.Status != RentalStatus.Completed && r.ReturnedAtUtc == null),
-                g.Count(r => r.Status != RentalStatus.Cancelled && (r.Status == RentalStatus.Completed || r.ReturnedAtUtc != null)),
-                g.Count(r => r.Status == RentalStatus.Cancelled)))
-            .SingleOrDefaultAsync(ct) ?? new RentalHistoryCounts(0, 0, 0);
-
-        var filtered = request.Status switch
+        var status = request.Status;
+        var matches = Search(request.Search).Select(r => new
         {
-            "active" => matches.Where(r => r.Status != RentalStatus.Cancelled &&
-                r.Status != RentalStatus.Completed && r.ReturnedAtUtc == null),
-            "completed" => matches.Where(r => r.Status != RentalStatus.Cancelled &&
-                (r.Status == RentalStatus.Completed || r.ReturnedAtUtc != null)),
-            "cancelled" => matches.Where(r => r.Status == RentalStatus.Cancelled),
-            _ => matches
-        };
+            r.Id,
+            Order = r.MarketplaceOrderId ?? r.Id,
+            r.StartDateUtc,
+            State = r.Status == RentalStatus.Cancelled ? "cancelled" :
+                r.Status == RentalStatus.Completed || r.ReturnedAtUtc != null ? "completed" : "active",
+            Next = r.Status == RentalStatus.Active || r.IssuedAtUtc != null ? r.EndDateUtc : r.StartDateUtc
+        });
 
-        // Group before paging. A ten-shop checkout always stays on one page.
-        // Show the next pickup or return first, and history from newest to oldest.
-        var groups = filtered.GroupBy(r => r.MarketplaceOrderId ?? r.Id)
-            .Select(g => new
-            {
-                Id = g.Key,
-                Next = g.Min(r => r.Status == RentalStatus.Cancelled || r.Status == RentalStatus.Completed ||
-                    r.ReturnedAtUtc != null ? (DateTime?)null :
-                    r.Status == RentalStatus.Active || r.IssuedAtUtc != null ? r.EndDateUtc : r.StartDateUtc),
-                Latest = g.Max(r => r.StartDateUtc)
-            });
-        var orders = counts.All == 0 ? 0 : await groups.CountAsync(ct);
-        var page = Math.Clamp(request.Page, 1, RentalHistoryPage.PageCount(orders));
+        // Count matching lines for the chips and distinct visible orders for the pager together.
+        var summary = await matches.GroupBy(_ => 1).Select(g => new
+        {
+            Active = g.Count(r => r.State == "active"),
+            Completed = g.Count(r => r.State == "completed"),
+            Cancelled = g.Count(r => r.State == "cancelled"),
+            Orders = g.Where(r => status == "all" || r.State == status)
+                .Select(r => r.Order).Distinct().Count()
+        }).SingleOrDefaultAsync(ct);
+        var counts = summary is null ? new RentalHistoryCounts(0, 0, 0)
+            : new RentalHistoryCounts(summary.Active, summary.Completed, summary.Cancelled);
+        var orders = summary?.Orders ?? 0;
         if (orders == 0)
             return new RentalHistoryPage([], counts, 1, 0);
 
-        var keys = await groups.OrderBy(g => g.Next == null)
+        // A checkout's matching rentals stay on the same page. Only fetch the
+        // selected booking ids in the third query, without repeating text search.
+        var page = Math.Clamp(request.Page, 1, RentalHistoryPage.PageCount(orders));
+        var selected = await matches.Where(r => status == "all" || r.State == status)
+            .GroupBy(r => r.Order)
+            .Select(g => new
+            {
+                Id = g.Key,
+                Next = g.Min(r => r.State == "active" ? (DateTime?)r.Next : null),
+                Latest = g.Max(r => r.StartDateUtc),
+                RentalIds = EF.Functions.ArrayAgg(g.Select(r => r.Id))
+            })
+            .OrderBy(g => g.Next == null)
             .ThenBy(g => g.Next).ThenByDescending(g => g.Latest).ThenBy(g => g.Id)
             .Skip((page - 1) * RentalHistoryRequest.PageSize).Take(RentalHistoryRequest.PageSize)
-            .Select(g => g.Id).ToArrayAsync(ct);
-        var rows = await ReadRowsAsync(filtered.Where(r => keys.Contains(r.MarketplaceOrderId ?? r.Id)), ct);
+            .ToListAsync(ct);
+        var ids = selected.SelectMany(g => g.RentalIds ?? []).ToArray();
+        var rows = await ReadRowsAsync(Mine.Where(r => ids.Contains(r.Id)), ct);
         if (snapshot is not null)
             await snapshot.CommitAsync(ct);
 
-        var positions = keys.Select((id, index) => (id, index)).ToDictionary(p => p.id, p => p.index);
+        var positions = selected.Select((order, index) => (order.Id, index)).ToDictionary(p => p.Id, p => p.index);
         return new RentalHistoryPage([.. rows.OrderBy(r => positions[r.MarketplaceOrderId ?? r.Id])
             .ThenBy(r => r.OrderSequence ?? int.MaxValue).ThenBy(r => r.Id)], counts, page, orders);
     }
@@ -96,12 +104,13 @@ internal sealed class CustomerRentalHistory(
             return Mine.Where(r => r.Id == id || r.MarketplaceOrderId == id);
 
         var pattern = $"%{SearchService.EscapeLikePattern(search)}%";
+        var orderPattern = code.Length == 0 ? pattern : $"%{SearchService.EscapeLikePattern(code)}%";
         var prefix = code is { Length: > 0 and <= 8 } && code.All(char.IsAsciiHexDigit)
             ? code.ToLowerInvariant() : null;
         return Mine.Where(r =>
             (prefix != null && r.Id.ToString().StartsWith(prefix)) ||
             (r.MarketplaceOrder != null && r.MarketplaceOrder.CustomerId == customerId &&
-                EF.Functions.ILike(r.MarketplaceOrder.OrderNumber, pattern, "\\")) ||
+                EF.Functions.ILike(r.MarketplaceOrder.OrderNumber, orderPattern, "\\")) ||
             db.Tenants.Any(t => t.Id == r.TenantId && EF.Functions.ILike(t.Name, pattern, "\\")) ||
             db.CompanyInfos.IgnoreQueryFilters().Any(c => c.TenantId == r.TenantId &&
                 ((c.City != null && EF.Functions.ILike(c.City, pattern, "\\")) ||
@@ -200,7 +209,7 @@ internal sealed class CustomerRentalHistory(
             dto.StartDateUtc = rental.StartDateUtc;
             dto.EndDateUtc = rental.EndDateUtc;
             dto.Status = rental.Status.ToString();
-            dto.Title = dto.Items.FirstOrDefault()?.ProductName ?? "Wynajem";
+            dto.Title = dto.Items.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i.ProductName))?.ProductName ?? "Wynajem";
             if (dto.Items.Count > 1)
                 dto.Title += $" (+{dto.Items.Count - 1})";
             dto.Quantity = dto.Items.Sum(i => i.Quantity);

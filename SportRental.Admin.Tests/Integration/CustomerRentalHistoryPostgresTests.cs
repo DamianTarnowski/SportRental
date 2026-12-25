@@ -47,7 +47,8 @@ public sealed class CustomerRentalHistoryPostgresTests(PostgresFixture pg)
         page.Counts.Should().Be(new RentalHistoryCounts(12, 1, 1));
         page.Items.Select(i => i.Id).Should().Equal(ordinary.Take(9).Select(r => r.Id).Append(first.Id).Append(second.Id));
         page.Items.TakeLast(2).Should().OnlyContain(i => i.OrderRentalCount == 2 && i.MarketplaceOrderNumber == order.OrderNumber);
-        commands.Sql.Should().HaveCount(4);
+        commands.Sql.Should().HaveCount(3);
+        commands.Sql[1].Should().ContainEquivalentOf("array_agg");
         commands.Sql.Last().Should().NotContain("RegulationsTextSnapshot");
         db.ChangeTracker.Entries().Should().BeEmpty();
 
@@ -56,13 +57,16 @@ public sealed class CustomerRentalHistoryPostgresTests(PostgresFixture pg)
         following.Items.Select(i => i.Id).Should().Equal(ordinary[9].Id, ordinary[10].Id, cancelled.Id);
         page.Items.Select(i => i.Id).Intersect(following.Items.Select(i => i.Id)).Should().BeEmpty();
 
-        var open = await history.PageAsync(new() { Status = "active", Search = "rs-test" }, default);
+        var open = await history.PageAsync(new() { Status = "Active", Search = "#rs-test" }, default);
         open.Counts.Should().Be(new RentalHistoryCounts(1, 1, 0));
         var visible = open.Items.Should().ContainSingle().Subject;
         visible.Id.Should().Be(second.Id);
         visible.OrderSequence.Should().Be(2);
         visible.OrderRentalCount.Should().Be(2);
+        commands.Sql.Last().Should().NotContainEquivalentOf("ILIKE");
+        var previous = commands.Sql.Count;
         var empty = await history.PageAsync(new() { Status = "cancelled", Search = order.OrderNumber }, default);
+        commands.Sql.Count.Should().Be(previous + 1);
         empty.Counts.All.Should().Be(2);
         empty.Orders.Should().Be(0);
         empty.Items.Should().BeEmpty();
@@ -118,7 +122,7 @@ public sealed class CustomerRentalHistoryPostgresTests(PostgresFixture pg)
         reads.Sql.Single().Should().NotContain("RegulationsTextSnapshot");
 
         var group = await history.ReadAsync(null, null, null, order.Id, null, default);
-        group.Select(r => r.Id).Should().BeEquivalentTo([bike.Id, kayak.Id]);
+        group.Select(r => r.Id).Should().Equal(bike.Id, kayak.Id);
         (await history.ReadAsync(null, null, null, null, [], default)).Should().BeEmpty();
         var list = await history.ReadAsync("confirmed", Now, Now.AddDays(7), null, null, default);
         list.Should().ContainSingle().Which.Id.Should().Be(bike.Id);
