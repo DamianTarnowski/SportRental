@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Guards;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Models;
 using SportRental.Shared.Time;
 
 namespace SportRental.Admin.Services;
@@ -35,12 +36,29 @@ internal sealed class CatalogAvailability
             .Where(p => p.IsActive && !p.Disabled && !p.IsDeleted && p.Available && p.AvailableQuantity > 0 &&
                         matchingIds.Contains(p.Id) && db.Tenants.Any(t => t.Id == p.TenantId && !t.IsDemo));
         var tenants = await products.Select(p => p.TenantId).Distinct().ToArrayAsync(ct);
+        return await ReadAsync(db, products, tenants, period, DateTime.UtcNow, ct);
+    }
+
+    /// <summary>Rows were selected from the public catalog in the same database snapshot.</summary>
+    public static Task<CatalogAvailability> ForBatchAsync(
+        ApplicationDbContext db, IReadOnlyList<ProductDto> rows, RentalPeriod period, DateTime asOfUtc, CancellationToken ct)
+    {
+        var ids = rows.Select(p => p.Id).ToArray();
+        var tenants = rows.Select(p => p.TenantId).Distinct().ToArray();
+        var products = db.Products.AsNoTracking().Where(p => ids.Contains(p.Id));
+        return ReadAsync(db, products, tenants, period, asOfUtc, ct);
+    }
+
+    private static async Task<CatalogAvailability> ReadAsync(
+        ApplicationDbContext db, IQueryable<Product> products, Guid[] tenants, RentalPeriod period,
+        DateTime asOfUtc, CancellationToken ct)
+    {
         if (tenants.Length == 0)
             return new CatalogAvailability(period, new InventoryAvailability());
 
         var calendar = await ShopCalendar.LoadAsync(db, tenants, period.StartUtc, period.EndUtc, ct);
         var stock = await InventoryAvailability.ReadAsync(
-            db, products, period.StartUtc, period.EndUtc, DateTime.UtcNow, ct);
+            db, products, period.StartUtc, period.EndUtc, asOfUtc, ct);
         var result = new CatalogAvailability(period, stock);
         foreach (var tenant in tenants)
         {

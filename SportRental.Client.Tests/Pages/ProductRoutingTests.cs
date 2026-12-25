@@ -610,6 +610,45 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     }
 
     [Fact]
+    public void Details_DailyOnlyEquipmentStillOffersHourlyAlternativesForTheCartWindow()
+    {
+        var pickup = PolishRentalTime.TodayLocal.AddDays(9).AddHours(9);
+        var tenant = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        _cart.Items.Add(new CartItem
+        {
+            ProductId = Guid.NewGuid(), ProductName = "Rower", TenantId = tenant, HourlyPrice = 20m,
+            StartDate = pickup, EndDate = pickup.AddHours(3), RentalType = RentalTypeDto.Hourly, HoursRented = 3
+        });
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo($"products/{id}?pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(pickup.AddHours(3))}&tariff=hourly");
+        _apiService.Setup(s => s.GetProductForPeriodAsync(
+                id, It.IsAny<RentalPeriod>(), RentalTypeDto.Hourly, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProductDto
+            {
+                Id = id, TenantId = tenant, Name = "Miejski", DailyPrice = 80m, IsAvailable = false,
+                AvailabilityMessage = "Ten sprzęt można wypożyczyć tylko na dni.",
+                Alternatives = [new()
+                {
+                    Id = Guid.NewGuid(), TenantId = tenant, Name = "Trekking", AvailableQuantity = 2,
+                    HourlyPrice = 15m, PeriodPrice = 45m
+                }]
+            });
+
+        var page = Render<ProductDetails>(p => p.Add(c => c.Id, id));
+        page.WaitForAssertion(() =>
+        {
+            page.Find("[data-testid=booking-cart-terms] a").GetAttribute("href").Should().Be("cart");
+            page.Find("[data-testid=product-tariff]").HasAttribute("disabled").Should().BeTrue();
+            page.Find(".booking-warning").TextContent.Should().Contain("tylko na dni");
+            page.Find(".product-details-add-btn").HasAttribute("disabled").Should().BeTrue();
+            page.Find("a.related-product-card").TextContent.Should().Contain("Trekking").And.Contain("45,00 zł");
+        });
+        _apiService.Verify(s => s.GetProductForPeriodAsync(
+            id, It.IsAny<RentalPeriod>(), RentalTypeDto.Hourly, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public void Details_UnavailableWindowShowsReasonAndRecoversAfterDateChange()
     {
         var id = Guid.NewGuid();

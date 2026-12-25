@@ -419,7 +419,7 @@ else
                        min="@(startDate is { } start ? RentalPeriod.Format(start) : null)"
                        readonly="@(selectedRentalType == 1)" disabled="@LockTerms" data-testid="product-return" />
             </label>
-            @if (current.HourlyPrice is > 0)
+            @if (current.HourlyPrice is > 0 || selectedRentalType == 1)
             {
                 <label>
                     <span>Typ wynajmu</span>
@@ -445,9 +445,10 @@ else
             {
                 <span>Sprawdzam dostępność i cenę…</span>
             }
-            else if (_periodError is not null || !current.IsAvailable)
+            else if (_periodError is not null || !current.IsAvailable || HourlyRateMissing)
             {
-                <p class="booking-warning">@(_periodError ?? current.AvailabilityMessage ?? "Sprzęt jest niedostępny.")</p>
+                <p class="booking-warning">@(_periodError ?? current.AvailabilityMessage ??
+                    (HourlyRateMissing ? "Ten sprzęt można wypożyczyć tylko na dni." : "Sprzęt jest niedostępny."))</p>
                 @if (_retryPeriod)
                 {
                     <button class="booking-retry" type="button" @onclick="DatesChangedAsync">Sprawdź ponownie</button>
@@ -479,7 +480,8 @@ else
     private CancellationTokenSource? _preview;
     private string InputPrefix => _isMobile ? "mobile" : "desktop";
     private bool LockTerms => _adding || _cartTemplate is not null;
-    private bool CannotAdd => _adding || _checking || _period is null || _periodError is not null ||
+    private bool HourlyRateMissing => selectedRentalType == 1 && product?.HourlyPrice is not > 0;
+    private bool CannotAdd => _adding || _checking || HourlyRateMissing || _period is null || _periodError is not null ||
                               product is not { IsAvailable: true, AvailableQuantity: > 0 };
 
     protected override Task OnParametersSetAsync() => LoadProductAsync();
@@ -555,7 +557,7 @@ else
                 }
             }
             if (product is not null && RendererInfo.IsInteractive)
-                await ApplyCartTermsAsync(version);
+                await ApplyCartTermsAsync(version, justLoaded: true);
         }
         catch (Exception ex)
         {
@@ -571,7 +573,7 @@ else
         }
     }
 
-    private async Task ApplyCartTermsAsync(int version)
+    private async Task ApplyCartTermsAsync(int version, bool justLoaded = false)
     {
         await CartService.EnsureLoadedAsync();
         if (version != _loadVersion || product is not { } current)
@@ -579,6 +581,14 @@ else
 
         _cartTemplate = CartService.GetCart().Items.FirstOrDefault(item => item.TenantId == current.TenantId);
         if (_cartTemplate is not { } template)
+            return;
+
+        // The freshly loaded response already includes prices, stock and alternatives
+        // for this window. A successful add must still refresh the remaining units.
+        if (justLoaded && _periodError is null && _period is { } currentPeriod &&
+            currentPeriod.PickupLocal == template.StartDate && currentPeriod.ReturnLocal == template.EndDate &&
+            (RentalTypeDto)selectedRentalType == template.RentalType &&
+            (template.RentalType != RentalTypeDto.Hourly || selectedHours == template.HoursRented))
             return;
 
         startDate = template.StartDate;
@@ -612,11 +622,6 @@ else
         CancelPreview();
         _period = null;
         _retryPeriod = false;
-        if (selectedRentalType == 1 && product?.HourlyPrice is not > 0)
-        {
-            _periodError = "Ten sprzęt jest dostępny tylko na dni. Zmień taryfę w koszyku.";
-            return;
-        }
         if (selectedRentalType == 1 && _cartTemplate is null)
         {
             var hourly = RentalPeriod.ByHours(startDate, selectedHours ?? 0);
