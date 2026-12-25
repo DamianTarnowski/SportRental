@@ -180,6 +180,10 @@
                             <div class="rs-pay-contribution" data-testid="payment-contribution">@amount.Pln()</div>
                         }
                         @row.PaidAmount.Pln() / @row.TotalAmount.Pln()
+                        @if (row.Refund.VoucherAmount > 0m)
+                        {
+                            <MudText Typo="Typo.caption">W tym voucher @row.Refund.VoucherAmount.Pln()</MudText>
+                        }
                         @if (row.OutstandingAmount > 0m && row.Status != RentalStatus.Cancelled)
                         {
                             <MudText Typo="Typo.caption" Color="Color.Warning">
@@ -227,7 +231,7 @@
                                                OnClick="() => SendPaymentReminder(row)" Size="Size.Small" />
                             </MudTooltip>
                         }
-                        @if ((row.IsFullyPaid || row.HasPayment || row.HasDeposit) && row.Status != RentalStatus.Cancelled)
+                        @if (row.Refund.CanRefund)
                         {
                             <MudTooltip Text="Zwrot płatności">
                                 <MudIconButton Icon="@Icons.Material.Filled.Undo" Color="Color.Error"
@@ -379,8 +383,9 @@
         RentalStatus Status, bool IsFullyPaid, bool HasPayment, bool HasDeposit, bool IsOverdue, string? Method,
         string StatusText, Color StatusColor, Guid? InvoiceId, string? InvoiceNumber,
         KsefSubmissionStatus KsefStatus, string? KsefNumber, bool HasKsefUpo, string? KsefLastError, decimal? Contribution,
-        FeeToCollect Fee)
+        RefundQuote Refund)
     {
+        public FeeToCollect Fee => Refund.Fee;
         public decimal FeeDue => Fee.Due;
     }
 
@@ -619,23 +624,33 @@
 
     private Task RefundPayment(PaymentRow row)
     {
-        var refundTargetLabel = row.HasPayment
-            ? $"płatność {row.PaidAmount.Pln()}"
-            : $"kaucję {row.DepositAmount.Pln()}";
+        if (!row.Refund.CanRefund) return Task.CompletedTask;
+        var target = row.Refund.Target;
+        var refundTargetLabel = target switch
+        {
+            RefundTarget.RentalFee => $"opłatę za wynajem {target.Amount.Pln()}",
+            RefundTarget.SecurityDeposit => $"kaucję {target.Amount.Pln()}"
+        };
+        var explanation = target.Online
+            ? "Zlecimy zwrot w Stripe." : "Potwierdź dopiero po przekazaniu pieniędzy klientowi w punkcie.";
+        if (row.Refund.VoucherAmount > 0m)
+            explanation += $" Kwota z vouchera ({row.Refund.VoucherAmount.Pln()}) pozostanie na wynajmie.";
 
         return DialogService.ShowConfirmDialogAsync(
             title: "Zwrot płatności",
-            message: $"Zwrócić {refundTargetLabel} dla wynajmu #{row.RentalId.ToString()[..8].ToUpperInvariant()}?",
+            message: $"Zwrócić {refundTargetLabel} dla wynajmu #{row.RentalId.ToString()[..8].ToUpperInvariant()}? {explanation}",
             onConfirmAsync: async () =>
             {
                 try
                 {
                     var (_, _, actorId, actorName) = await ResolveCallerAsync();
                     var op = await RentalLifecycle.RefundPaymentAsync(
-                        new RentalRefundPaymentCommand(row.TenantId, row.RentalId, actorId, actorName));
+                        new RentalRefundPaymentCommand(row.TenantId, row.RentalId, actorId, actorName, row.Refund));
                     if (!op.Succeeded)
                     {
                         Snackbar.Add(op.ErrorMessage ?? "Nie udało się wykonać zwrotu.", MudBlazor.Severity.Error);
+                        await Load();
+                        await InvokeAsync(StateHasChanged);
                         return;
                     }
 
@@ -649,10 +664,11 @@
                 }
                 catch (Exception ex)
                 {
-                    Snackbar.Add($"Błąd zwrotu: {ex.Message}", MudBlazor.Severity.Error);
+                    Logger.LogError(ex, "Unable to confirm refund for {RentalId}", row.RentalId);
+                    Snackbar.Add("Nie udało się potwierdzić zwrotu. Sprawdź rozliczenie przed kolejną próbą.", Severity.Warning);
                 }
             },
-            confirmText: "Zwróć",
+            confirmText: target.Online ? "Zleć zwrot" : "Potwierdź zwrot",
             cancelText: "Anuluj",
             confirmColor: Color.Warning);
     }

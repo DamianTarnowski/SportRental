@@ -17,7 +17,7 @@ internal closed record class PaymentSelection
 
 public sealed record PaymentCounts(int All = 0, int Pending = 0, int Overdue = 0, int Paid = 0, int Cancelled = 0);
 
-internal sealed record RegisterEntry(Rental Rental, string CustomerName, bool Overdue, decimal? Contribution);
+internal sealed record RegisterEntry(Rental Rental, string CustomerName, bool Overdue, decimal? Contribution, decimal VoucherAmount);
 
 internal sealed record PaymentRegisterPage(
     PaymentOverview Overview, PaymentCounts Counts, List<RegisterEntry> Entries,
@@ -89,11 +89,15 @@ internal static class PaymentRegister
             {
                 x.Booking,
                 Customer = x.Booking.Customer != null ? x.Booking.Customer.FullName : "—",
+                Voucher = db.VoucherRedemptions
+                    .Where(v => v.TenantId == x.Booking.TenantId && v.RentalId == x.Booking.Id)
+                    .Sum(v => v.Amount),
                 x.Overdue
             })
             .ToListAsync(ct);
         var entries = pageRows.Select(x => new RegisterEntry(
-            x.Booking, x.Customer, x.Overdue, flow.Contributions.TryGetValue(x.Booking.Id, out var value) ? value : null));
+            x.Booking, x.Customer, x.Overdue, flow.Contributions.TryGetValue(x.Booking.Id, out var value) ? value : null,
+            x.Voucher));
         return new PaymentRegisterPage(flow.Totals, counts, [.. entries], number, count,
             window is null ? null : flow.Contributions.Values.Sum());
     }

@@ -159,7 +159,7 @@ public partial class Payments : IDisposable
                 outstanding, r.StartDateUtc.ToPolishTime(), r.PaidAtUtc, r.DepositPaidAtUtc,
                 r.Status, fullyPaid, paid > 0m, deposit, entry.Overdue, r.PaymentMethod, label, color,
                 invoice?.Id, invoice?.Number, invoice?.KsefStatus ?? KsefSubmissionStatus.NotSent,
-                invoice?.KsefNumber, invoice?.HasUpo == true, invoice?.KsefLastError, entry.Contribution, FeeToCollect.Capture(r));
+                invoice?.KsefNumber, invoice?.HasUpo == true, invoice?.KsefLastError, entry.Contribution, RefundQuote.Capture(r, entry.VoucherAmount));
         }).ToList();
     }
 }

@@ -712,17 +712,19 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
             throw new UnauthorizedAccessException("Wymagany aktywny kontekst wypożyczalni (TenantId).");
 
         Rental? preflight;
+        RefundQuote quote;
         await using (var preDb = await _dbFactory.CreateTenantDbContextAsync(command.TenantId, ct))
         {
             preflight = await preDb.Rentals
                 .AsNoTracking()
                 .FirstOrDefaultAsync(r => r.Id == command.RentalId, ct);
+            if (preflight is null)
+                return RentalOperationResult.Fail(RentalOperationErrorKind.NotFound, "Nie znaleziono wypożyczenia.");
+            quote = await RefundQuote.ReadAsync(preDb, preflight, ct);
         }
 
-        if (preflight is null)
-        {
-            return RentalOperationResult.Fail(RentalOperationErrorKind.NotFound, "Nie znaleziono wypożyczenia.");
-        }
+        if (command.Expected is { } expected && quote != expected)
+            return RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, RefundQuote.Changed, preflight.Status);
 
         if (string.Equals(preflight.PaymentStatus?.Trim(), "Refunded", StringComparison.OrdinalIgnoreCase))
         {
@@ -733,37 +735,15 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                 snapshot: preflight);
         }
 
-        var paidAmount = RentalGuards.GetPaidAmount(preflight);
-        var depositCollected = RentalGuards.IsDepositCollected(preflight);
+        if (!quote.CanRefund)
+            return RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, RefundQuote.NothingToReturn, preflight.Status);
 
-        if (paidAmount <= 0m && !depositCollected)
-        {
-            return RentalOperationResult.Fail(
-                RentalOperationErrorKind.Conflict,
-                "Wypożyczenie nie posiada opłaconej kwoty ani pobranej kaucji do zwrotu.",
-                preflight.Status);
-        }
-
-        var refundingRentalFee = paidAmount > 0m;
-        var hasPaymentIntent = !string.IsNullOrWhiteSpace(preflight.PaymentIntentId);
-        var isOnlineRentalFee = refundingRentalFee &&
-                                hasPaymentIntent &&
-                                !preflight.MarketplaceOrderId.HasValue &&
-                                IsOnlinePaymentMethod(preflight.PaymentMethod);
-        var isOnlineStandaloneDeposit = !refundingRentalFee &&
-                                        depositCollected &&
-                                        hasPaymentIntent;
-
-        var gatewayRefundAmount = isOnlineRentalFee
-            ? paidAmount
-            : isOnlineStandaloneDeposit
-                ? preflight.DepositAmount
-                : 0m;
-
+        var target = quote.Target;
+        var gatewayRefundAmount = target.Online ? target.Amount : 0m;
         var gatewayRefunded = false;
         if (gatewayRefundAmount > 0m)
         {
-            var idempotencyKey = isOnlineRentalFee
+            var idempotencyKey = target is RefundTarget.RentalFee
                 ? $"admin-refund-payment:{preflight.Id:N}:{gatewayRefundAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}"
                 : $"admin-refund-deposit:{preflight.Id:N}:{gatewayRefundAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}";
 
@@ -823,15 +803,9 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                         snapshot: rental), false);
                 }
 
-                var currentPaid = RentalGuards.GetPaidAmount(rental);
-                var currentDepositCollected = RentalGuards.IsDepositCollected(rental);
-                if (currentPaid <= 0m && !currentDepositCollected)
-                {
-                    return (RentalOperationResult.Fail(
-                        RentalOperationErrorKind.Conflict,
-                        "Płatność została już wcześniej rozliczona lub zwrócona.",
-                        rental.Status), false);
-                }
+                var current = await RefundQuote.ReadAsync(db, rental, innerCt);
+                if (current != quote || rental.PaymentIntentId != preflight.PaymentIntentId)
+                    return (RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, RefundQuote.Changed, rental.Status), false);
 
                 MarketplaceOrder? marketplaceOrder = null;
                 if (rental.MarketplaceOrderId.HasValue)
@@ -846,16 +820,28 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
                             .FirstOrDefaultAsync(o => o.Id == rental.MarketplaceOrderId.Value, innerCt);
                 }
 
-                if (currentPaid > 0m)
+                persistedRefundAmount = target.Amount;
+                if (target is RefundTarget.RentalFee)
                 {
-                    persistedRefundAmount = currentPaid;
-                    rental.PaidAmount = 0m;
-                    rental.PaidAtUtc = null;
-                    rental.PaymentStatus = currentDepositCollected ? "DepositPaid" : "Refunded";
+                    // A cash/card refund excludes redeemed voucher credit. The
+                    // original redemption stays on the booking until cancellation.
+                    rental.PaidAmount = quote.VoucherAmount;
+                    if (quote.VoucherAmount > 0m)
+                    {
+                        rental.PaidAtUtc = await db.VoucherRedemptions.AsNoTracking()
+                            .Where(v => v.TenantId == rental.TenantId && v.RentalId == rental.Id)
+                            .MaxAsync(v => (DateTime?)v.RedeemedAtUtc, innerCt);
+                        rental.PaymentMethod = quote.Deposit > 0m && quote.DepositOnline ? "Voucher+Online" : "Voucher";
+                        rental.PaymentStatus = quote.Deposit > 0m ? "DepositPaid" : "PartiallyPaid";
+                    }
+                    else
+                    {
+                        rental.PaidAtUtc = null;
+                        rental.PaymentStatus = quote.Deposit > 0m ? "DepositPaid" : "Refunded";
+                    }
                 }
                 else
                 {
-                    persistedRefundAmount = rental.DepositAmount;
                     rental.DepositPaidAtUtc = null;
                     rental.ReturnDepositRefund = rental.DepositAmount;
                     rental.PaymentStatus = "DepositRefunded";
@@ -1086,14 +1072,6 @@ public sealed class RentalLifecycleService : IRentalLifecycleService
         }
 
         return result;
-    }
-
-    private static bool IsOnlinePaymentMethod(string? method)
-    {
-        if (string.IsNullOrWhiteSpace(method))
-            return true;
-
-        return method.Trim().ToLowerInvariant() is "stripe" or "online";
     }
 
     private static string FormatConditionLabel(string? condition) =>
