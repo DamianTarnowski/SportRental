@@ -3021,6 +3021,8 @@ html.dark .checkout-promo-feedback,
     background: #fcfcfd;
 }
 
+.receipt-calendar { padding: .9rem 1rem; }
+
 .success-contract-link,
 .success-contract-pending {
     display: block;

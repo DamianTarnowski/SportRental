@@ -1,0 +1,55 @@
+@inject IJSRuntime JS
+
+@if (RentalCalendar.CanDownload(Rental, DateTime.UtcNow) || _problem is not null)
+{
+    <div class="rental-calendar">
+        <button type="button" class="calendar-download" disabled="@_saving"
+                data-testid="download-rental-calendar" @onclick="DownloadAsync">
+            <MudIcon Icon="@Icons.Material.Outlined.CalendarMonth" Size="Size.Small" aria-hidden="true" />
+            @(_saving ? "Przygotowujemy plik…" : "Dodaj do kalendarza (.ics)")
+        </button>
+        <p>Plik zapisuje bieżący termin. Po zmianie rezerwacji zaktualizuj swój kalendarz.</p>
+        @if (_problem is not null)
+        {
+            <p role="alert">@_problem</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public MyRentalDto Rental { get; set; } = null!;
+    private bool _saving;
+    private string? _problem;
+
+    private async Task DownloadAsync()
+    {
+        if (_saving)
+            return;
+        _saving = true;
+        _problem = null;
+        try
+        {
+            switch (RentalCalendar.Export(Rental, DateTime.UtcNow))
+            {
+                case RentalCalendarFile file:
+                    using (var stream = new DotNetStreamReference(new MemoryStream(file.Content, writable: false)))
+                        await JS.InvokeVoidAsync("downloadFileFromStream", file.FileName, "text/calendar;charset=utf-8", stream);
+                    break;
+                case CalendarUnavailable unavailable:
+                    _problem = unavailable.Reason;
+                    break;
+                case null:
+                    _problem = "Nie udało się przygotować terminu.";
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or InvalidOperationException)
+        {
+            _problem = "Nie udało się pobrać pliku. Spróbuj ponownie.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}
