@@ -72,7 +72,14 @@ Gdy wybrana oferta jest zajęta albo punkt jest zamknięty w chwili odbioru lub 
 
 Dla wynajmu na godziny dodaj w API `hourly=true` z terminem do 24 godzin. Pole `periodPrice` uwzględnia wtedy cenę za każdą rozpoczętą godzinę. Jeśli druga taryfa daje niższą cenę za identyczny termin, `cheaperRate` zawiera jej typ (`tariff`), kwotę za sztukę (`amount`) i oszczędność (`saving`). Porównanie dotyczy pełnych godzin od 1 do 24 i uwzględnia reguły sezonowe. Link do strony produktu używa `tariff=hourly` i zachowuje daty odbioru i zwrotu. Aby pobrać kontakt i godziny pracy jednego punktu, przekaż jego `tenantId` do `/api/tenants/locations`.
 
-Odczyt nie rezerwuje sprzętu. `available=true` działa przed wyliczeniem statystyk i podziałem na strony. Filtr `minPrice` / `maxPrice`, sortowanie po cenie, `averagePrice` i `minimumPrice` odnoszą się do stawki bazowej za dzień. Przy tej samej wartości sortowania kolejność stabilizuje identyfikator produktu. Filtr `tenant` uwzględnia nazwę publiczną oraz nazwę zarejestrowanego punktu. Gdy produkt ma puste pola miasta lub województwa, korzysta z danych punktu. Numer strony trafia do zakresu aktualnych wyników.
+Odczyt nie rezerwuje sprzętu. `available=true` działa przed wyliczeniem statystyk i podziałem na strony. Filtry `minPrice` i `maxPrice` oraz statystyki `averagePrice` i `minimumPrice` odnoszą się do stawki bazowej za dzień.
+
+| Wartość `sort` | Zasada porównania |
+| --- | --- |
+| `price-asc`, `price-desc` | Bazowa stawka dzienna, rosnąco lub malejąco. |
+| `period-asc`, `period-desc` | Kwota za jedną sztukę na cały okres z regułami sezonowymi, przed rabatami. Sprzęt bez wyceny trafia na koniec w obu kierunkach. Bez terminu obowiązuje kolejność według stawki dziennej. |
+
+[Sortowanie kosztu całego okresu](../SportRental.Admin/Api/Endpoints.PriceOrder.cs) uwzględnia wszystkie pasujące oferty przed podziałem na strony. Przy tej samej kwocie kolejność stabilizuje identyfikator produktu. Filtr `tenant` uwzględnia nazwę publiczną oraz nazwę zarejestrowanego punktu. Gdy produkt ma puste pola miasta lub województwa, korzysta z danych punktu. Numer strony trafia do zakresu aktualnych wyników.
 
 Niepełny zakres, nieistniejąca godzina wiosennej zmiany czasu, odbiór za mniej niż dwie minuty i okres dłuższy niż 365 dób powodują HTTP 400. Jesienią obowiązuje późniejsze wystąpienie powtarzającej się godziny. Przy zapisie blokady i zamówienia pola `startDateUtc` i `endDateUtc` zawierają już czas UTC.
 

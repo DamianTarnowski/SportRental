@@ -18,6 +18,14 @@ Rezerwacja zajmuje przedział `[odbiór, zwrot)`. W przykładzie z nartami maksy
 
 Terminy w interfejsie dotyczą czasu w Polsce. [RentalPeriod](SportRental.Shared/Time/RentalPeriod.cs) sprawdza poprawność godzin, także przy zmianie czasu. [Plan dnia](SportRental.Admin/Services/Rentals/ScheduleDay.cs) uwzględnia zwrot o północy w nowym dniu, mimo że od tej chwili można już rezerwować sprzęt na następną zmianę.
 
+## Która oferta rzeczywiście kosztuje mniej
+
+Dwa produkty kosztują zwykle 20 i 60 zł za dzień. Drugi ma na wybraną datę cenę sezonową 10 zł. Klient wybiera **Najtaniej za termin**. Nawet przy jednej ofercie na stronie powinien najpierw zobaczyć drugi produkt.
+
+[Serwer](SportRental.Admin/Api/Endpoints.PriceOrder.cs) oblicza ceny produktów z regułami sezonowymi w kolejności identyfikatorów. W pamięci przechowuje tylko reguły aktualnie wycenianego produktu oraz identyfikatory i sumy do porównania. Pozostałe oferty mają wspólny mnożnik, czyli liczbę dni. Wystarczy odczytać z bazy fragment uporządkowanej listy, który po wstawieniu cen sezonowych może trafić na daną stronę.
+
+Przykładowo, przy 10 ofertach sezonowych i 50 wcześniejszych wynikach można pominąć pierwszych 40 ofert ze stałą ceną. Nawet jeśli cała dziesiątka sezonowa będzie tańsza, te 40 pozycji zmieści się na poprzednich stronach. [Testy z PostgreSQL](SportRental.Admin.Tests/Integration/CatalogSnapshotPostgresTests.cs) obejmują zmianę kolejności, remis na granicy stron i osobną stronę z samymi niedostępnymi produktami.
+
 ## Kto ma pierwszeństwo przy równoczesnej zmianie koszyka i płatności
 
 Klient wybrał narty i kask z tego samego punktu. W pierwszej karcie zmienia termin, w drugiej przechodzi do płatności. Warunki dla obu pozycji muszą być spójne.

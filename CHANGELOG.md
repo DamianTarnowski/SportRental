@@ -8,33 +8,48 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Zmiany oczekujące na wydanie
 
+### Przed aktualizacją
+
+Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-koszyka-i-rozpoczęcie-płatności) podczas tworzenia sesji. Starszą kartę aplikacji należy odświeżyć. Przed aktualizacją bazy wykonaj kopię zapasową i sprawdź migrację na osobnej kopii zgodnie z [przewodnikiem testowania](doc/TESTING_GUIDE.md#pełna-bramka).
+
+### Katalog i konto klienta
+
+- Wyszukiwarka na stronie głównej i nowe ilustracje prowadzą do ofert sprzętu. [Galeria](docs/SHOWCASE.md) zawiera aktualne widoki na telefonie i komputerze.
+- Katalog pokazuje wolne sztuki i cenę sezonową dla wybranego terminu. Można uporządkować oferty według kwoty za cały wynajem lub stawki dziennej. Link zachowuje filtry, sortowanie, termin i numer strony.
 - Gdy zabraknie sprzętu, klient może [sprawdzić najbliższy termin](docs/SHOWCASE.md#następny-wolny-termin) w tych samych godzinach w ciągu kolejnych 14 dni. Wycena uwzględnia kalendarz i stawki na nowy dzień.
+- Karta produktu pokazuje do czterech dostępnych ofert na ten sam termin. Koszyk pobiera dane o stanie i punkcie odbioru jednym wywołaniem dla maksymalnie 50 produktów.
+- Karta sprzętu porównuje dostępne taryfy na te same godziny i podaje kwotę oszczędności. Zmiana taryfy zależy od klienta.
 - Katalog odświeża stan po szybkim dodaniu sprzętu, zmianie w drugiej karcie i wygaśnięciu blokady. Na telefonie widać oferty i ceny już w pierwszym widoku HTML.
 - Zmiana taryfy w koszyku zachowuje godziny odbioru i zwrotu. Przy niepełnej godzinie klient widzi czas wynajmu oraz liczbę godzin do zapłaty. Gdy termin jest dłuższy niż 24 godziny, dotychczasowa rezerwacja pozostaje bez zmian.
-- Właściciel widzi aktywny tryb zapisu asystenta i limity z dokładnością do czterech miejsc po przecinku. [Ekran ustawień](docs/sportrental-instrukcja-wypozyczalnia.md#asystent) pozwala cofnąć ostatni zapis i rozpoznaje zmiany w innym oknie.
-- Lista wynajmów pobiera kontakty i nazwy sprzętu dla widocznej strony. W formularzu można wyszukać klienta po telefonie, a produkty po nazwie, kategorii i kodzie magazynowym.
-- [Nowa faktura zachowuje nazwy sprzętu i okres wynajmu](doc/adr/0004-immutable-vat-snapshots-and-ksef-fa3-xsd.md) po późniejszej edycji. Migracja `FreezeInvoiceRental` pozostawia starsze dokumenty bez zmian. Wiersze FA(3) uwzględniają zaokrąglenia przy wysokich rabatach.
-- [Profil `katalog`](docs/QUICKSTART.md#pierwsza-wycena) pozwala po sklonowaniu repozytorium porównać oferty, zablokować ostatnią sztukę i sprawdzić koszyk bez konta właściciela ani konfiguracji płatności.
-- Szczegóły dnia pokazują również sprzęt wypożyczony wcześniej. Wydania, zwroty, umowy i należności korzystają ze wspólnego odczytu. Link do płatności prowadzi do rozliczenia konkretnego wynajmu.
-- Po przyjęciu sprzętu pracownik może zapisać [dopłatę za szkodę](docs/sportrental-instrukcja-wypozyczalnia.md#szkoda-większa-niż-kaucja) i cofnąć pomyłkę. Migracja `RecordDamageSettlements` zachowuje rozliczenie niezależnie od ceny wynajmu.
-- W profilu można zapisać domyślną firmę i zamówić sprzęt prywatnie. [Dane nabywcy dla zamówienia](doc/API_DOCUMENTATION.md#dane-do-faktury-dla-jednego-zamówienia) pozostają niezależne od późniejszych poprawek. Przy równoczesnej edycji profilu aplikacja chroni nowsze dane przed nadpisaniem.
-- [Zwrot kaucji i zwrot opłaty](doc/adr/0008-zwroty.md) mają osobne przyciski. Wpłata do zwrotu pomija część pokrytą voucherem. Migracja `ReserveRentalRefund` pozwala wznowić rozpoczęte rozliczenie po utracie odpowiedzi operatora.
-- Historia grupuje rezerwacje z różnych punktów, zachowuje stronę i filtry oraz pokazuje najbliższe terminy. Karta odbioru zawiera kod, adres, godziny i [plik kalendarza](docs/SHOWCASE.md#karta-odbioru).
-- Biblioteki mapy, kadrowania zdjęć i skanowania są ładowane na żądanie. Skaner zatrzymuje poprzedni strumień przed otwarciem kolejnego widoku.
-- Karta sprzętu porównuje dostępne taryfy na te same godziny i podaje kwotę oszczędności. Zmiana taryfy zależy od klienta.
 - Koszyk synchronizuje zmiany między kartami. Otwarcie wcześniejszego potwierdzenia nie usuwa nowszych rezerwacji. Odświeżenie szczegółów opłaconego zamówienia nie ponawia płatności.
+- Historia grupuje rezerwacje z różnych punktów, zachowuje stronę i filtry oraz pokazuje najbliższe terminy. Karta odbioru zawiera kod, adres, godziny i [plik kalendarza](docs/SHOWCASE.md#karta-odbioru).
+- W profilu można zapisać domyślną firmę i zamówić sprzęt prywatnie. [Dane nabywcy dla zamówienia](doc/API_DOCUMENTATION.md#dane-do-faktury-dla-jednego-zamówienia) pozostają niezależne od późniejszych poprawek. Przy równoczesnej edycji profilu aplikacja chroni nowsze dane przed nadpisaniem.
 - Menu klienta współdzieli dane profilu między wersją mobilną i komputerową. Zamknięcie strony podczas ładowania koszyka kończy obsługę zdarzeń.
+
+### Praca przy ladzie
+
 - Pulpit pokazuje dzisiejsze wydania i zwroty, stan dostępny teraz i rozliczenia. Linki prowadzą do odpowiednich rezerwacji oraz kwot składających się na wpływy.
+- Szczegóły dnia pokazują również sprzęt wypożyczony wcześniej. W szczegółach widać wydania, zwroty, umowy i należności. Link do płatności prowadzi do rozliczenia konkretnego wynajmu.
+- Lista wynajmów pobiera kontakty i nazwy sprzętu dla widocznej strony. W formularzu można wyszukać klienta po telefonie, a produkty po nazwie, kategorii i kodzie magazynowym.
 - Formularz obsługuje ceny godzinowe, zachowuje uzgodnioną kwotę i rozpoznaje równoczesną edycję wynajmu. Wydanie sprzętu uwzględnia spóźnione zwroty i wcześniejsze odbiory.
-- Pracownik może przeszukiwać pełną historię klientów, sprzętu, wynajmów, umów i płatności. Eksport CSV obejmuje wszystkie wyniki wybranego filtra.
 - Wydania, zwroty i historia mają wspólną wyszukiwarkę. Historia uwzględnia ostatnią czynność, także dla umów zawartych wcześniej. W szczegółach wynajmu widać kolejne etapy, dokumenty i saldo po rozliczeniu szkody.
-- Karta produktu pokazuje do czterech dostępnych ofert na ten sam termin. Koszyk pobiera dane o stanie i punkcie odbioru jednym wywołaniem dla maksymalnie 50 produktów.
-- Przerwa w połączeniu zachowuje kody rabatowe i vouchery. Klient widzi ponownie wycenę po zmianie ceny. Klienci API muszą przesyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-koszyka-i-rozpoczęcie-płatności) podczas tworzenia sesji.
+- Pracownik może przeszukiwać pełną historię klientów, sprzętu, wynajmów, umów i płatności. Eksport CSV obejmuje wszystkie wyniki wybranego filtra.
 - Kalendarz pokazuje siedem dni w tygodniu i otwiera szczegóły wskazanej daty. Na małym ekranie można odczytać pełne daty, kody voucherów i kwotę wynajmu.
-- Katalog pokazuje wolne sztuki i cenę sezonową dla wybranego terminu. Filtry, termin i numer strony można zachować w linku.
-- Wyszukiwarka na stronie głównej i nowe ilustracje prowadzą do ofert sprzętu. [Galeria](docs/SHOWCASE.md) zawiera aktualne widoki na telefonie i komputerze.
+- Właściciel widzi aktywny tryb zapisu asystenta i limity z dokładnością do czterech miejsc po przecinku. [Ekran ustawień](docs/sportrental-instrukcja-wypozyczalnia.md#asystent) pozwala cofnąć ostatni zapis i rozpoznaje zmiany w innym oknie.
+
+### Płatności, kaucje i faktury
+
 - Panel, koszyk i finalizacja płatności korzystają ze wspólnej reguły jednoczesnego zajęcia sprzętu. Zmiana liczby sztuk lub terminu nie zwalnia poprzedniej rezerwacji przed jej potwierdzeniem.
+- Przerwa w połączeniu zachowuje kody rabatowe i vouchery. Klient widzi ponownie wycenę po zmianie ceny.
 - [Migracja blokad](doc/adr/0006-availability-and-checkout.md) wiąże aktywne rezerwacje z rozpoczętymi płatnościami. Zmianę koszyka można ponowić po utracie odpowiedzi.
+- [Zwrot kaucji i zwrot opłaty](doc/adr/0008-zwroty.md) mają osobne przyciski. Wpłata do zwrotu pomija część pokrytą voucherem. Migracja `ReserveRentalRefund` pozwala wznowić rozpoczęte rozliczenie po utracie odpowiedzi operatora.
+- Po przyjęciu sprzętu pracownik może zapisać [dopłatę za szkodę](docs/sportrental-instrukcja-wypozyczalnia.md#szkoda-większa-niż-kaucja) i cofnąć pomyłkę. Migracja `RecordDamageSettlements` zachowuje rozliczenie niezależnie od ceny wynajmu.
+- [Nowa faktura zachowuje nazwy sprzętu i okres wynajmu](doc/adr/0004-immutable-vat-snapshots-and-ksef-fa3-xsd.md) po późniejszej edycji. Migracja `FreezeInvoiceRental` pozostawia starsze dokumenty bez zmian. Wiersze FA(3) uwzględniają zaokrąglenia przy wysokich rabatach.
+
+### Uruchamianie i wydajność
+
+- [Profil `katalog`](docs/QUICKSTART.md#pierwsza-wycena) pozwala po sklonowaniu repozytorium porównać oferty, zablokować ostatnią sztukę i sprawdzić koszyk bez konta właściciela ani konfiguracji płatności.
+- Biblioteki mapy, kadrowania zdjęć i skanowania są ładowane na żądanie. Skaner zatrzymuje poprzedni strumień przed otwarciem kolejnego widoku.
 - Odświeżono pliki blokady NuGet, ustalono wersję SDK i włączono równoległe zestawy Kombajnu na osobnych bazach. Testcontainers wymaga jawnego wyboru.
 
 ## [2.0.0] - 2026-11 — Unified .NET 11 Architecture, KSeF 2.0 Live Integration, Ziarno AI & 1,040-Test Gate

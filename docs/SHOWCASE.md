@@ -25,7 +25,7 @@ Strona [`/home`](../SportRental.Client/Pages/Home.razor) działa także przed ur
 
 ### Katalog
 
-Na ekranie poniżej klient wybrał dzień od 09:00 do 17:00. Widać cenę za jedną sztukę na cały okres, stan w wybranym terminie i adres punktu odbioru. **Więcej filtrów** pozwala zawęzić wyniki do wypożyczalni, wybrać kolejność i podać zakres stawek dziennych.
+Na ekranie poniżej klient wybrał dzień od 09:00 do 17:00. Widać cenę za jedną sztukę na cały okres, stan w wybranym terminie i adres punktu odbioru. W sekcji **Więcej filtrów** wybierz **Najtaniej za termin**, aby uwzględnić stawki sezonowe. Po usunięciu dat lista wraca do sortowania po cenie dziennej. Na telefonie przycisk **Pokaż wyniki** zamyka filtry i ustawia fokus przy liczbie ofert.
 
 | Jasny motyw | Ciemny motyw |
 | --- | --- |
