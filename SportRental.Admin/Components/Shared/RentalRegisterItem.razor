@@ -6,7 +6,8 @@
     var contact = !string.IsNullOrWhiteSpace(Customer?.PhoneNumber) ? Customer.PhoneNumber : Customer?.Email;
     var totalDue = RentalGuards.GetOutstandingAmount(Rental);
     var settlement = totalDue <= 0m ? "Opłacono" :
-        totalDue < Rental.TotalAmount ? $"Zostało {totalDue.Pln()}" : "Do zapłaty";
+        totalDue < Rental.TotalAmount ? $"Zostało {totalDue.Pln()}" :
+        totalDue > Rental.TotalAmount ? $"Do zapłaty {totalDue.Pln()}" : "Do zapłaty";
     var active = Rental.Status == RentalStatus.Active && Rental.ReturnedAtUtc is null;
     var overdue = active && Rental.EndDateUtc < MeasuredAtUtc;
     var panelId = $"rental-info-{Rental.Id:N}";
@@ -65,7 +66,7 @@
 
             <div class="order-summary">
                 <span class="rs-status-chip order-state">@(overdue ? "Po terminie" : Status)</span>
-                <strong>@Rental.TotalAmount.Pln()</strong>
+                <strong>@(totalDue > Rental.TotalAmount ? "Wynajem " : "")@Rental.TotalAmount.Pln()</strong>
                 @if (Rental.Status != RentalStatus.Cancelled)
                 {
                     <span class="rs-status-chip @(totalDue <= 0 ? "settled" : "due")">@settlement</span>
@@ -147,7 +148,15 @@
 
     private bool _expanded;
 
-    protected override void OnInitialized() => _expanded = Focused;
+    private (Guid Id, bool Focused)? _shown;
+
+    protected override void OnParametersSet()
+    {
+        var next = (Rental.Id, Focused);
+        if (_shown == next) return;
+        _shown = next;
+        _expanded = Focused;
+    }
 
     private void ToggleDetails() => _expanded = !_expanded;
 

@@ -54,7 +54,7 @@
         }
 
         @QueueSearch
-        <MudTabs ActivePanelIndex="@_queue.Index" ActivePanelIndexChanged="SwitchQueueAsync" MinimumTabWidth="80px" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-2" Style="border-radius: 12px;" Class="rs-handling-tabs rs-handling-tabs-mobile">
+        <MudTabs ActivePanelIndex="@_queue.Index" ActivePanelIndexChanged="SwitchQueue" MinimumTabWidth="80px" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-2" Style="border-radius: 12px;" Class="rs-handling-tabs rs-handling-tabs-mobile">
             <MudTabPanel Text="Wydanie" Icon="@Icons.Material.Filled.Output" BadgeData="@_toIssueCount" BadgeColor="Color.Warning">
                 @Pager
                 @if (_loadError is not null)
@@ -250,7 +250,7 @@ else
         }
 
         @QueueSearch
-        <MudTabs ActivePanelIndex="@_queue.Index" ActivePanelIndexChanged="SwitchQueueAsync" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-6" Style="border-radius: 12px;" Class="rs-handling-tabs">
+        <MudTabs ActivePanelIndex="@_queue.Index" ActivePanelIndexChanged="SwitchQueue" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-6" Style="border-radius: 12px;" Class="rs-handling-tabs">
             <MudTabPanel Text="Do wydania" Icon="@Icons.Material.Filled.Output" BadgeData="@_toIssueCount" BadgeColor="Color.Warning">
                 @Pager
                 <MudText Typo="Typo.h6" Class="mb-4">
@@ -668,7 +668,7 @@ else
                 {
                     if (_disposed) return;
                     if (RentalId == rental.Id)
-                        await SwitchQueueAsync(1);
+                        SwitchQueue(1);
                     else
                         await LoadData();
                     if (_disposed) return;
@@ -691,7 +691,7 @@ else
                 {
                     if (_disposed) return;
                     if (RentalId == rental.Id)
-                        await SwitchQueueAsync(2);
+                        SwitchQueue(2);
                     else
                         await LoadData();
                     if (_disposed) return;

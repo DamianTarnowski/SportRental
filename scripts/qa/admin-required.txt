@@ -354,6 +354,8 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.CustomerTrustCal
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.ZiarnoAiIntegrationUnitTests.EvaluateResponseTurn_ContentFilterFinishReason_DiscardsToolCalls_D260
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.QuestPdfContractGeneratorTests.GenerateAndSaveRentalContractAsync_WithEmptyRentalItems_ShouldThrowArgumentException
 SportRental.Admin.Tests › SportRental.Admin.Tests.Components.RentalReminderActionTests.BeforeSending_RendersVisibleOutlinedBell
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.RentalRegisterItemTests.OpenDamageAboveTheRentalFeeShowsTheActualBalanceEvenWhenRentalIsFree
+SportRental.Admin.Tests › SportRental.Admin.Tests.Components.RentalRegisterItemTests.CountdownUsesTheQueryTimeAndDetailsFollowOnlyChangesInBookingOrFocus
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveClient_RequiresClientPathBoundary(input: "/home?view=map", expected: "/home?view=map")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendReminderAsync_WithoutCustomMessage_ShouldUseDefaultMessage
 SportRental.Admin.Tests › SportRental.Admin.Tests.DbContextTests.CustomersAndRentals_AreFilteredByTenant

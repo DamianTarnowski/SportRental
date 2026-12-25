@@ -181,7 +181,7 @@
                 @foreach (var rental in rentals)
                 {
                     var focused = _view is RentalView.Single;
-                    <RentalRegisterItem @key="(rental.Id, focused)" Rental="rental" MeasuredAtUtc="_list.MeasuredAtUtc"
+                    <RentalRegisterItem @key="rental.Id" Rental="rental" MeasuredAtUtc="_list.MeasuredAtUtc"
                                         Customer="@customersDict.GetValueOrDefault(rental.CustomerId)"
                                         Status="@GetStatusText(rental.Status)" Focused="focused"
                                         Equipment="@GetItemsSummary(rental, 2)">
@@ -2045,8 +2045,8 @@
         return paid > 0m
             ? $"Wpłacono {paid.Pln()} · pozostało {outstanding.Pln()}"
             : SportRental.Admin.Services.Guards.RentalGuards.IsDepositCollected(rental) && rental.DepositAmount > 0m
-                ? $"{rental.TotalAmount.Pln()} do zapłaty · depozyt {rental.DepositAmount.Pln()} pobrany"
-                : $"{rental.TotalAmount.Pln()} (do zapłaty)";
+                ? $"{outstanding.Pln()} do zapłaty · depozyt {rental.DepositAmount.Pln()} pobrany"
+                : $"{outstanding.Pln()} (do zapłaty)";
     }
 
     // NXRE 6 — reminder o zwrocie tylko po faktycznym wydaniu (IssuedAtUtc + nie zwrócony + aktywny).
