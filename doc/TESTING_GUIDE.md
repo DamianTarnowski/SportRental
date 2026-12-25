@@ -7,10 +7,10 @@ Kod aplikacji, testy i dane przykładowe są rozdzielone od usług zewnętrznych
 | Zestaw | Wymagane przypadki | Co sprawdza |
 | --- | ---: | --- |
 | [Klient](../scripts/qa/client-required.txt) | 165 | bUnit, strony SSR i interaktywne, formularze, obsługa terminów oraz kontrakty HTTP. |
-| [Serwer](../scripts/qa/admin-required.txt) | 873 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
+| [Serwer](../scripts/qa/admin-required.txt) | 874 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
 | [Przeglądarka](../scripts/qa/e2e-required.txt) | 116 | Playwright w Chromium, zakup, panel partnera, dane w bazie, testowy odbiornik poczty i dostępność z axe-core. |
 
-Łącznie bramka wymaga **1154 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
+Łącznie bramka wymaga **1155 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
 
 ## Szybki test z czystej kopii
 
@@ -38,6 +38,21 @@ Testy **czyszczą dane** w bazie roboczej. Wartość `SR_TEST_DB` zachowaj poza 
 ```bash
 dotnet test SportRental.Admin.Tests -c Release --no-build --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"
 ```
+
+## Pomiar kosztu wyceny sezonowej
+
+[Test wyceny](../SportRental.Admin.Tests/Services/SeasonalQuoteTests.cs) porównuje wynik za trzy sztuki przy stawce bazowej 80 zł. Prosty wariant wybiera regułę dzień po dniu. [Kod używany przez serwer](../SportRental.Admin/Services/PriceCalculator.cs) przelicza stawkę przy zmianie reguły. Oba warianty wyznaczają cenę średnią i sumę pozycji. Test w każdym przebiegu sprawdza poprawność tych liczb, a na życzenie wypisuje również koszty obliczeń.
+
+Po kompilacji Release uruchom w Bash tylko ten przypadek.
+
+```bash
+SR_PROFILE_PRICING=1 DOTNET_TieredCompilation=0 DOTNET_PROCESSOR_COUNT=1 \
+  dotnet test SportRental.Admin.Tests -c Release --no-build \
+  --filter FullyQualifiedName~Quote_MatchesCalendarPricingFromOneDayThroughAnEntireSeason \
+  --logger "console;verbosity=detailed"
+```
+
+Wiersze `PRICING` podają mediany z siedmiu serii po rozgrzaniu kodu. Każda seria obejmuje oba warianty w naprzemiennej kolejności. Pola `calendarUs` i `quotedUs` pokazują mikrosekundy na jedną pozycję. `calendarBytes` i `quotedBytes` mierzą bajty przydzielone na tym samym wątku. Pomiar obejmuje samą arytmetykę i wybór stawek, z pominięciem sieci, bazy i renderowania strony. Powtórz go w zbliżonych warunkach obciążenia.
 
 ## Pełna bramka
 
