@@ -11,7 +11,32 @@ public partial class ProductDetails
     private CartItem? _cartTemplate;
     private CancellationTokenSource? _expiryWatch;
     private bool _cartChangedWhileBusy;
-    private DateTime UtcNow => Clock.GetUtcNow().UtcDateTime;
+    private TimeSpan _stockClockOffset;
+    private DateTime UtcNow => Clock.GetUtcNow().UtcDateTime + _stockClockOffset;
+
+    // A customer device may be minutes ahead or behind. Use the same timestamp
+    // as the stock query, never the older timestamp from prerendered HTML.
+    private void ObserveStockTime(ProductDto? offer)
+    {
+        if (offer?.StockCheckedAtUtc is not { } asOf)
+            return;
+        _stockClockOffset = asOf - Clock.GetUtcNow().UtcDateTime;
+        if (_reservation.HasValue)
+            TrackReservation(restart: true);
+    }
+
+    private void TrackReservation(bool restart = false)
+    {
+        CartReservation? current = ProductLine is { } line
+            ? new CartReservation(line.HoldExpiresAtUtc > UtcNow ? line.HoldId : null, line.HoldExpiresAtUtc, line.Quantity)
+            : null;
+        if (!restart && current == _reservation)
+            return;
+        StopWatching();
+        _reservation = current;
+        if (current is { Id: not null, Expiry: DateTime expiry } && expiry > UtcNow)
+            _ = WatchExpiryAsync(expiry);
+    }
 
     private CartItem? ProductLine => product is not { } current ? null :
         CartService.GetCart().Items.FirstOrDefault(line =>
@@ -49,8 +74,13 @@ public partial class ProductDetails
                 await Task.Delay(TimeSpan.FromMilliseconds(Math.Clamp(Math.Ceiling(delay), 1, 86_400_000)),
                     Clock, watch.Token);
             }
-            if (_disposed || _expiryWatch != watch || _adding || !NeedsConfirmation)
+            if (_disposed || _expiryWatch != watch || !NeedsConfirmation)
                 return;
+            if (_adding || isLoading)
+            {
+                _cartChangedWhileBusy = true;
+                return;
+            }
             _expiryWatch = null;
             var version = _loadVersion;
             await ApplyCartTermsAsync(version);
@@ -100,24 +130,16 @@ public partial class ProductDetails
         return request;
     }
 
-    private async Task ApplyCartTermsAsync(int version, bool justLoaded = false)
+    private async Task ApplyCartTermsAsync(int version, bool justLoaded = false, bool fromSnapshot = false)
     {
         await CartService.EnsureLoadedAsync();
-        if (version != _loadVersion || product is not { } current)
+        if (_disposed || version != _loadVersion || product is not { } current)
             return;
 
         var changedWhileBusy = _cartChangedWhileBusy;
         _cartChangedWhileBusy = false;
         var previous = _reservation;
-        _reservation = ProductLine is { } line
-            ? new CartReservation(line.HoldExpiresAtUtc > UtcNow ? line.HoldId : null, line.HoldExpiresAtUtc, line.Quantity)
-            : null;
-        if (previous != _reservation)
-        {
-            StopWatching();
-            if (_reservation is { Id: not null, Expiry: DateTime expiry } && expiry > UtcNow)
-                _ = WatchExpiryAsync(expiry);
-        }
+        TrackReservation();
 
         _cartTemplate = CartService.GetCart().Items.FirstOrDefault(item => item.TenantId == current.TenantId);
         if (_cartTemplate is not { } template)
@@ -129,7 +151,9 @@ public partial class ProductDetails
 
         // Extending the same reservation does not affect the number of free units.
         var sameStock = previous?.Id == _reservation?.Id && previous?.Quantity == _reservation?.Quantity;
-        if (justLoaded && !changedWhileBusy && (sameStock || isLoading) && _periodError is null && _period is { } currentPeriod &&
+        var freshLoad = isLoading && !NeedsConfirmation && (!fromSnapshot || !_reservation.HasValue);
+        if (justLoaded && !changedWhileBusy && (sameStock || freshLoad) &&
+            _periodError is null && _period is { } currentPeriod &&
             currentPeriod.PickupLocal == template.StartDate && currentPeriod.ReturnLocal == template.EndDate &&
             (RentalTypeDto)selectedRentalType == template.RentalType &&
             (template.RentalType != RentalTypeDto.Hourly || selectedHours == template.HoursRented))

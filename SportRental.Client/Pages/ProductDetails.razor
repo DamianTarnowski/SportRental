@@ -527,6 +527,12 @@ else
     private bool CannotAdd => _adding || _checking || NeedsConfirmation || HourlyRateMissing || _period is null || _periodError is not null ||
                               product is not { IsAvailable: true, AvailableQuantity: > 0 };
 
+    protected override void OnInitialized()
+    {
+        if (RendererInfo.IsInteractive)
+            CartService.CartChanged += CartChanged;
+    }
+
     protected override Task OnParametersSetAsync() => LoadProductAsync();
 
     private async Task LoadProductAsync()
@@ -541,6 +547,7 @@ else
         _cartTemplate = null;
         _reservation = null;
         _cartChangedWhileBusy = false;
+        _stockClockOffset = TimeSpan.Zero;
         product = null;
         _tenantLocation = null;
         _tenantReviewSummary = null;
@@ -567,7 +574,8 @@ else
         {
             var snapshot = InitialState;
             InitialState = null;
-            if (snapshot?.ProductId == Id && snapshot.PeriodKey == key)
+            var fromSnapshot = snapshot?.ProductId == Id && snapshot.PeriodKey == key;
+            if (fromSnapshot && snapshot is not null)
             {
                 notFound = snapshot.NotFound;
                 product = snapshot.Product;
@@ -582,6 +590,7 @@ else
                 if (version != _loadVersion)
                     return;
                 product = current;
+                ObserveStockTime(current);
                 notFound = current is null;
                 if (current is not null)
                 {
@@ -603,7 +612,7 @@ else
                 }
             }
             if (product is not null && RendererInfo.IsInteractive)
-                await ApplyCartTermsAsync(version, justLoaded: true);
+                await ApplyCartTermsAsync(version, justLoaded: true, fromSnapshot: fromSnapshot);
         }
         catch (Exception ex)
         {
@@ -714,6 +723,7 @@ else
                 return;
             }
             product = checkedProduct;
+            ObserveStockTime(checkedProduct);
             _period = period;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
@@ -749,7 +759,6 @@ else
     {
         if (firstRender)
         {
-            CartService.CartChanged += CartChanged;
             _viewport = new MobileViewport<ProductDetails>(JS, this);
             await _viewport.StartAsync();
         }

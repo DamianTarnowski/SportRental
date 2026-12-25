@@ -128,6 +128,7 @@ public static partial class Endpoints
         var count = 24;
         var offset = 0;
         var asOfUtc = DateTime.UtcNow;
+        product.StockCheckedAtUtc = asOfUtc;
         int? hours = hourly ? period.Hours : null;
         List<ProductDto> related = [];
         while (true)

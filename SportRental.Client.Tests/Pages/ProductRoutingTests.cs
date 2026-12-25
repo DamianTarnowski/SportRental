@@ -829,11 +829,18 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     {
         var now = PolishRentalTime.ToUtc(PolishRentalTime.TodayLocal.AddHours(13).AddMinutes(13));
         var clock = _clock;
-        clock.SetUtcNow(now);
+        // A fast device clock must not wake the page before the server releases the unit.
+        clock.SetUtcNow(now.AddMinutes(3));
         var item = SetUpReservedProduct(now);
         _apiService.Setup(s => s.GetProductForPeriodAsync(
                 item.ProductId, It.IsAny<RentalPeriod>(), RentalTypeDto.Daily, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => Availability(item, clock.GetUtcNow().UtcDateTime >= item.HoldExpiresAtUtc ? 1 : 0));
+            .ReturnsAsync(() =>
+            {
+                var serverTime = clock.GetUtcNow().UtcDateTime.AddMinutes(-3);
+                var result = Availability(item, serverTime >= item.HoldExpiresAtUtc ? 1 : 0);
+                result.StockCheckedAtUtc = serverTime;
+                return result;
+            });
         var page = Render<ProductDetails>(p => p.Add(c => c.Id, item.ProductId));
         page.WaitForElement("[data-testid=product-reserved]").TextContent.Should().Contain("13:23:00");
         var first = clock.Pending!;
@@ -892,6 +899,60 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         page.FindAll("[data-testid=product-reserved]").Should().BeEmpty();
         page.Find(".product-details-add-btn").HasAttribute("disabled").Should().BeFalse();
         alarm.Stopped.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ExpiryDuringInterruptedAdd_RechecksReleasedUnitsAndDoesNotBookOnItsOwn()
+    {
+        var now = DateTime.UtcNow;
+        _clock.SetUtcNow(now);
+        var item = SetUpReservedProduct(now);
+        var firstOffer = Availability(item, 1);
+        _apiService.SetupSequence(s => s.GetProductForPeriodAsync(
+                item.ProductId, It.IsAny<RentalPeriod>(), RentalTypeDto.Daily, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(firstOffer).ReturnsAsync(Availability(item, 2));
+        var pending = new TaskCompletionSource<CartUpdateResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _cartService.Setup(s => s.AddToCartAsync(firstOffer, 1, item.StartDate, item.EndDate)).Returns(pending.Task);
+
+        var page = Render<ProductDetails>(p => p.Add(c => c.Id, item.ProductId));
+        var click = page.WaitForElement(".product-details-add-btn").ClickAsync();
+        page.WaitForAssertion(() => page.Find(".product-details-add-btn").HasAttribute("disabled").Should().BeTrue());
+        await page.InvokeAsync(_clock.Pending!.Fire);
+        pending.SetException(new HttpRequestException("Przerwano połączenie"));
+        await click;
+
+        page.WaitForAssertion(() =>
+        {
+            page.Find(".booking-quantity").TextContent.Should().Contain("Wolne sztuki: 2");
+            page.Find("[data-testid=product-unconfirmed]").TextContent.Should().Contain("bez aktywnej rezerwacji");
+        });
+        _cart.Items.Single().Quantity.Should().Be(1);
+        _cartService.Verify(s => s.AddToCartAsync(firstOffer, 1, item.StartDate, item.EndDate), Times.Once);
+        _cartService.Verify(s => s.RefreshHoldsIfNeededAsync(It.IsAny<TimeSpan?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ExpiredDuringLoad_RechecksBeforeShowingStockAndDoesNotLeaveAnAlarm()
+    {
+        var now = DateTime.UtcNow;
+        _clock.SetUtcNow(now);
+        var item = SetUpReservedProduct(now);
+        var response = new TaskCompletionSource<ProductDto?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _apiService.SetupSequence(s => s.GetProductForPeriodAsync(
+                item.ProductId, It.IsAny<RentalPeriod>(), RentalTypeDto.Daily, It.IsAny<CancellationToken>()))
+            .Returns(response.Task).ReturnsAsync(Availability(item, 1));
+        var page = Render<ProductDetails>(p => p.Add(c => c.Id, item.ProductId));
+
+        await page.InvokeAsync(() => _clock.SetUtcNow(now.AddMinutes(11)));
+        response.SetResult(Availability(item, 0));
+
+        page.WaitForAssertion(() =>
+        {
+            page.Find(".booking-quantity").TextContent.Should().Contain("Wolne sztuki: 1");
+            page.Find("[data-testid=product-unconfirmed] a").GetAttribute("href").Should().Be("cart");
+            page.FindAll("[data-testid=product-reserved]").Should().BeEmpty();
+        });
+        _clock.Pending.Should().BeNull();
     }
 
     [Fact]
