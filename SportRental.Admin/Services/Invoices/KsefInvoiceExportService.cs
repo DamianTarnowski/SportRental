@@ -30,7 +30,7 @@ public interface IKsefInvoiceExportService
 /// przestrzeń nazw <c>http://crd.gov.pl/wzor/2025/06/25/13775/</c>) oraz okresowego rejestru sprzedaży CSV (UTF-8 z BOM)
 /// dla biur rachunkowych.
 /// </summary>
-public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbContext> dbFactory) : IKsefInvoiceExportService
+public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbContext> dbFactory, TimeProvider? clock = null) : IKsefInvoiceExportService
 {
     public const string KsefFa3Namespace = "http://crd.gov.pl/wzor/2025/06/25/13775/";
 
@@ -119,11 +119,10 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
 
         var issuedLocal = PolishTimeZone.FromUtc(invoice.IssuedAtUtc);
         var dueLocal = PolishTimeZone.FromUtc(invoice.DueAtUtc);
-        var serviceEndLocal = invoice.Rental is not null
-            ? PolishTimeZone.FromUtc(invoice.Rental.EndDateUtc)
-            : issuedLocal;
+        var service = InvoiceRentalSnapshot.Read(invoice);
+        var serviceEndLocal = service is null ? issuedLocal : PolishTimeZone.FromUtc(service.EndDateUtc);
 
-        var vatCode = NormalizeVatRateCode(invoice.VatRate, out var vatDecimalRate);
+        var vatCode = NormalizeVatRateCode(invoice.VatRate);
 
         XNamespace ns = KsefFa3Namespace;
 
@@ -190,7 +189,7 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
                     new XElement(ns + "P_PMarzyN", "1"))),
             new XElement(ns + "RodzajFaktury", "VAT"));
 
-        foreach (var line in BuildLineElements(ns, invoice, vatCode, vatDecimalRate))
+        foreach (var line in BuildLineElements(ns, invoice, service, vatCode))
         {
             faElement.Add(line);
         }
@@ -198,7 +197,7 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
         var platnosc = new XElement(ns + "Platnosc");
         if (invoice.Status == InvoiceStatus.Paid)
         {
-            var paidDate = invoice.Rental?.PaidAtUtc is { } paidUtc
+            var paidDate = service?.PaidAtUtc is { } paidUtc
                 ? PolishTimeZone.FromUtc(paidUtc)
                 : issuedLocal;
             platnosc.Add(
@@ -265,11 +264,7 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         db.RequireTenant(tenantId);
 
-        var query = db.Invoices
-            .AsNoTracking()
-            .Include(i => i.Customer)
-            .Include(i => i.Rental)
-            .Where(i => i.Status != InvoiceStatus.Cancelled);
+        var query = db.Invoices.AsNoTracking().Where(i => i.Status != InvoiceStatus.Cancelled);
 
         if (fromDate.HasValue)
         {
@@ -277,22 +272,32 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
             query = query.Where(i => i.IssuedAtUtc >= startUtc);
         }
 
-        if (toDate.HasValue)
+        if (toDate.HasValue && toDate.Value < DateOnly.MaxValue)
         {
             var endExclusiveUtc = PolishTimeZone.ToUtc(toDate.Value.AddDays(1).ToDateTime(TimeOnly.MinValue));
             query = query.Where(i => i.IssuedAtUtc < endExclusiveUtc);
         }
 
-        var invoices = await query
-            .OrderBy(i => i.IssuedAtUtc)
-            .ThenBy(i => i.Number)
-            .ToListAsync(ct);
-
+        // Avoid bringing full customer records, rental notes and terms into
+        // memory. Read one row at a time in the same order as the document.
+        var invoices = query.OrderBy(i => i.IssuedAtUtc).ThenBy(i => i.Number)
+            .Select(i => new
+            {
+                i.Number, i.IssuedAtUtc, i.DueAtUtc, i.Status, i.RentalId, i.VatRate,
+                i.NetAmount, i.VatAmount, i.GrossAmount, i.RentalSnapshot,
+                Name = i.BuyerFullName ?? (i.Customer == null ? null : i.Customer.FullName),
+                Company = i.BuyerFullName != null ? i.BuyerCompanyName : i.Customer == null ? null : i.Customer.CompanyName,
+                Email = i.BuyerFullName != null ? i.BuyerEmail : i.Customer == null ? null : i.Customer.Email,
+                Nip = i.BuyerFullName != null ? i.BuyerNip : i.Customer == null ? null : i.Customer.Nip,
+                PreviousMethod = i.Rental == null ? null : i.Rental.PaymentMethod
+            });
+        var count = 0;
         var sb = new StringBuilder();
         sb.AppendLine("NumerFaktury;DataWystawienia;TerminPlatnosci;Status;Nabywca;EmailNabywcy;StawkaVAT;KwotaNettoPLN;KwotaVATPLN;KwotaBruttoPLN;MetodaPlatnosci;IdWynajmu;NipNabywcy;NazwaFirmyNabywcy");
 
-        foreach (var inv in invoices)
+        await foreach (var inv in invoices.AsAsyncEnumerable().WithCancellation(ct))
         {
+            count++;
             var issuedLocal = PolishTimeZone.FromUtc(inv.IssuedAtUtc).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var dueLocal = PolishTimeZone.FromUtc(inv.DueAtUtc).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var statusLabel = inv.Status switch
@@ -302,29 +307,25 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
                 InvoiceStatus.Draft => "Szkic",
                 _ => inv.Status.ToString()
             };
-            var hasFrozenBuyer = inv.BuyerFullName is not null;
-            var frozenCompany = hasFrozenBuyer ? inv.BuyerCompanyName : inv.Customer?.CompanyName;
-            var frozenFullName = hasFrozenBuyer ? inv.BuyerFullName : inv.Customer?.FullName;
-            var frozenEmail = hasFrozenBuyer ? inv.BuyerEmail : inv.Customer?.Email;
-            var frozenNip = hasFrozenBuyer ? inv.BuyerNip : inv.Customer?.Nip;
-            var buyerLabel = !string.IsNullOrWhiteSpace(frozenCompany)
-                ? frozenCompany
-                : (!string.IsNullOrWhiteSpace(frozenFullName) ? frozenFullName : "Nabywca detaliczny");
+            var buyerLabel = !string.IsNullOrWhiteSpace(inv.Company)
+                ? inv.Company
+                : (!string.IsNullOrWhiteSpace(inv.Name) ? inv.Name : "Nabywca detaliczny");
+            var method = inv.RentalSnapshot is { } history ? history.PaymentMethod : inv.PreviousMethod;
 
             sb.Append(EscapeCsvCell(inv.Number)).Append(';')
               .Append(EscapeCsvCell(issuedLocal)).Append(';')
               .Append(EscapeCsvCell(dueLocal)).Append(';')
               .Append(EscapeCsvCell(statusLabel)).Append(';')
               .Append(EscapeCsvCell(buyerLabel)).Append(';')
-              .Append(EscapeCsvCell(frozenEmail ?? string.Empty)).Append(';')
+              .Append(EscapeCsvCell(inv.Email ?? string.Empty)).Append(';')
               .Append(EscapeCsvCell(inv.VatRate)).Append(';')
               .Append(FmtMoney(inv.NetAmount)).Append(';')
               .Append(FmtMoney(inv.VatAmount)).Append(';')
               .Append(FmtMoney(inv.GrossAmount)).Append(';')
-              .Append(EscapeCsvCell(inv.Rental?.PaymentMethod ?? string.Empty)).Append(';')
+              .Append(EscapeCsvCell(method ?? string.Empty)).Append(';')
               .Append(inv.RentalId.ToString("D")).Append(';')
-              .Append(EscapeCsvCell(NormalizeDigits(frozenNip))).Append(';')
-              .Append(EscapeCsvCell(frozenCompany ?? string.Empty))
+              .Append(EscapeCsvCell(NormalizeDigits(inv.Nip))).Append(';')
+              .Append(EscapeCsvCell(inv.Company ?? string.Empty))
               .AppendLine();
         }
 
@@ -334,20 +335,21 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
             ({ } f, { } t) => $"{f:yyyyMMdd}_{t:yyyyMMdd}",
             ({ } f, null) => $"od_{f:yyyyMMdd}",
             (null, { } t) => $"do_{t:yyyyMMdd}",
-            _ => PolishTimeZone.Today.ToString("yyyyMM", CultureInfo.InvariantCulture)
+            _ => (clock ?? TimeProvider.System).WarsawToday.ToString("yyyyMM", CultureInfo.InvariantCulture)
         };
 
-        return (csvBytes, $"rejestr_faktur_vat_{periodSuffix}.csv", invoices.Count);
+        return (csvBytes, $"rejestr_faktur_vat_{periodSuffix}.csv", count);
     }
 
-    private static List<XElement> BuildLineElements(
+    internal static List<XElement> BuildLineElements(
         XNamespace ns,
         Invoice invoice,
-        string vatCode,
-        decimal vatDecimalRate)
+        InvoiceRentalSnapshot? service,
+        string vatCode)
     {
-        var items = invoice.Rental?.Items?.ToList() ?? [];
-        if (items.Count == 0 || items.Sum(i => i.Subtotal) <= 0m)
+        var items = service?.Items ?? [];
+        var rawGrossSum = items.IsDefaultOrEmpty ? 0m : items.Sum(i => Math.Max(0m, i.Subtotal));
+        if (rawGrossSum <= 0m)
         {
             return
             [
@@ -363,43 +365,34 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
             ];
         }
 
-        var rawGrossSum = items.Sum(i => i.Subtotal);
-        var lines = new List<XElement>(items.Count);
-        decimal allocatedGross = 0m;
-        decimal allocatedNet = 0m;
-        decimal allocatedVat = 0m;
+        var lines = new List<XElement>(items.Length);
+        decimal weight = 0m, allocatedGross = 0m, allocatedNet = 0m;
 
-        for (var idx = 0; idx < items.Count; idx++)
+        for (var idx = 0; idx < items.Length; idx++)
         {
             var item = items[idx];
-            var isLast = idx == items.Count - 1;
             var qty = Math.Max(1, item.Quantity);
 
-            decimal lineGross;
-            decimal lineNet;
-            decimal lineVat;
-
-            if (isLast)
-            {
-                lineGross = Math.Round(invoice.GrossAmount - allocatedGross, 2, MidpointRounding.AwayFromZero);
-                lineNet = Math.Round(invoice.NetAmount - allocatedNet, 2, MidpointRounding.AwayFromZero);
-                lineVat = Math.Round(invoice.VatAmount - allocatedVat, 2, MidpointRounding.AwayFromZero);
-            }
-            else
-            {
-                var ratio = item.Subtotal / rawGrossSum;
-                lineGross = Math.Round(invoice.GrossAmount * ratio, 2, MidpointRounding.AwayFromZero);
-                lineNet = Math.Round(lineGross / (1m + vatDecimalRate), 2, MidpointRounding.AwayFromZero);
-                lineVat = Math.Round(lineGross - lineNet, 2, MidpointRounding.AwayFromZero);
-                allocatedGross += lineGross;
-                allocatedNet += lineNet;
-                allocatedVat += lineVat;
-            }
+            // Round cumulative shares and subtract the preceding boundary.
+            // Independent rounding per item can overdraw the entire invoice
+            // before a small final item, especially after an order discount.
+            weight += Math.Max(0m, item.Subtotal);
+            var grossThroughHere = weight >= rawGrossSum
+                ? invoice.GrossAmount
+                : Math.Round(invoice.GrossAmount * (weight / rawGrossSum), 2, MidpointRounding.AwayFromZero);
+            var netThroughHere = grossThroughHere == invoice.GrossAmount
+                ? invoice.NetAmount
+                : Math.Round(invoice.NetAmount * (grossThroughHere / invoice.GrossAmount), 2, MidpointRounding.AwayFromZero);
+            var lineGross = grossThroughHere - allocatedGross;
+            var lineNet = netThroughHere - allocatedNet;
+            var lineVat = lineGross - lineNet;
+            allocatedGross = grossThroughHere;
+            allocatedNet = netThroughHere;
 
             var unitGross = Math.Round(lineGross / qty, 2, MidpointRounding.AwayFromZero);
             var exactUnitReconciles = unitGross * qty == lineGross;
-            var baseTitle = !string.IsNullOrWhiteSpace(item.Product?.Name)
-                ? $"Najem: {item.Product.Name}"
+            var baseTitle = !string.IsNullOrWhiteSpace(item.Name)
+                ? $"Najem: {item.Name}"
                 : "Usługa wypożyczenia sprzętu sportowego";
             var itemName = SanitizeXmlText(
                 !exactUnitReconciles && qty > 1
@@ -445,24 +438,12 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
         return cleaned;
     }
 
-    private static string NormalizeVatRateCode(string? vatRate, out decimal decimalRate)
+    private static string NormalizeVatRateCode(string? vatRate) => vatRate?.Trim().ToLowerInvariant() switch
     {
-        var trimmed = vatRate?.Trim().ToLowerInvariant() ?? "23%";
-        if (trimmed.StartsWith("8", StringComparison.Ordinal))
-        {
-            decimalRate = 0.08m;
-            return "8";
-        }
-
-        if (trimmed.StartsWith("zw", StringComparison.Ordinal))
-        {
-            decimalRate = 0m;
-            return "zw";
-        }
-
-        decimalRate = 0.23m;
-        return "23";
-    }
+        ['8', ..] => "8",
+        ['z', 'w', ..] => "zw",
+        _ => "23"
+    };
 
     private static string NormalizeDigits(string? input)
     {
