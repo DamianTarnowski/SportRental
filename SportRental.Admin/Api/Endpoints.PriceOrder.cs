@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services;
 using SportRental.Infrastructure.Data;
+using SportRental.Infrastructure.Domain;
 
 namespace SportRental.Admin.Api;
 
@@ -17,47 +18,76 @@ public static partial class Endpoints
         IQueryable<Listing> available, IQueryable<Listing> unavailable, int availableCount,
         int skip, int take, bool descending, CancellationToken ct)
     {
-        List<Guid> ids = [];
+        if (take == 0) return [];
         var count = Math.Clamp(availableCount - skip, 0, take);
-        if (count > 0)
-        {
-            var changes = await available.Join(preview.ActiveRates(db),
-                    p => new { p.TenantId, ProductId = p.Id }, r => new { r.TenantId, r.ProductId },
-                    (p, rule) => new { p.DailyPrice, Rule = rule })
-                .ToArrayAsync(ct);
-            preview.UseRates(changes.Select(row => row.Rule));
-            var seasonal = changes.DistinctBy(row => row.Rule.ProductId)
-                .Select(row => new PricedId(row.Rule.ProductId,
-                    preview.Price(row.Rule.TenantId, row.Rule.ProductId, row.DailyPrice)))
-                .ToArray();
+        // Unavailable items have no quote. Put them last in either direction.
+        var tail = unavailable.OrderBy(p => p.Name).ThenBy(p => p.Id);
+        if (count == 0)
+            return await tail.Skip(skip - availableCount).Take(take).ToListAsync(ct);
 
-            // At most S seasonal products can precede an ordinary one. Ordinary
-            // rows before skip - S always precede the page. Rows at or beyond
-            // skip + count can never reach it, even if every seasonal price rises.
-            var start = Math.Max(0, skip - seasonal.Length);
-            var plain = available;
-            if (seasonal.Length > 0)
-            {
-                var adjustedIds = seasonal.Select(p => p.Id).ToArray();
-                plain = plain.Where(p => !adjustedIds.Contains(p.Id));
-            }
+        var rates = preview.ActiveRates(db);
+        var prices = await SeasonalAmountsAsync(preview, available, rates, ct);
+        if (prices.Count == 0 && count == take)
+        {
+            // With a common duration and no seasonal changes, daily order is exact.
+            var basic = descending ? available.OrderByDescending(p => p.DailyPrice) : available.OrderBy(p => p.DailyPrice);
+            return await basic.ThenBy(p => p.Id).Skip(skip).Take(take).ToListAsync(ct);
+        }
+
+        // At most S seasonal products can precede an ordinary one. Ordinary
+        // rows before skip - S always precede the page. Rows at or beyond
+        // skip + count can never reach it, even if every seasonal price rises.
+        var start = 0;
+        if (prices.Count < availableCount)
+        {
+            start = Math.Max(0, skip - prices.Count);
+            var plain = available.Where(p => !rates.Any(r => r.ProductId == p.Id && r.TenantId == p.TenantId));
             var ordered = descending ? plain.OrderByDescending(p => p.DailyPrice) : plain.OrderBy(p => p.DailyPrice);
             var regular = await ordered.ThenBy(p => p.Id)
                 .Skip(start).Take(skip - start + count)
                 .Select(p => new { p.Id, p.DailyPrice })
                 .ToListAsync(ct);
-            var merged = seasonal.Concat(regular.Select(p => new PricedId(p.Id, preview.BasePrice(p.DailyPrice))));
-            var ranked = descending ? merged.OrderByDescending(p => p.Amount) : merged.OrderBy(p => p.Amount);
-            ids.AddRange(ranked.ThenBy(p => p.Id).Skip(skip - start).Take(count).Select(p => p.Id));
+            prices.AddRange(regular.Select(p => new PricedId(p.Id, preview.UnitTotal(p.DailyPrice, []))));
         }
 
-        // Without a quote, a listing belongs after the priced offers in either direction.
+        var ranked = descending ? prices.OrderByDescending(p => p.Amount) : prices.OrderBy(p => p.Amount);
+        var page = ranked.ThenBy(p => p.Id).Skip(skip - start).Take(count).ToArray();
+        var ids = page.Select(p => p.Id).ToList();
         if (count < take)
-            ids.AddRange(await unavailable.OrderBy(p => p.Name).ThenBy(p => p.Id)
-                .Skip(Math.Max(0, skip - availableCount)).Take(take - count).Select(p => p.Id).ToListAsync(ct));
-        if (ids.Count == 0) return [];
+            ids.AddRange(await tail.Take(take - count).Select(p => p.Id).ToListAsync(ct));
 
         var selected = await catalog.Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        foreach (var offer in page)
+            selected[offer.Id].PeriodPrice = offer.Amount;
         return [.. ids.Select(id => selected[id])];
+    }
+
+    private static async Task<List<PricedId>> SeasonalAmountsAsync(
+        CatalogAvailability preview, IQueryable<Listing> available, IQueryable<PriceRule> rates, CancellationToken ct)
+    {
+        var changes = available.Join(rates, p => new { p.TenantId, ProductId = p.Id },
+                r => new { r.TenantId, r.ProductId }, (p, rule) => new { p.DailyPrice, Rule = rule })
+            .OrderBy(row => row.Rule.ProductId);
+
+        // Only one product's rules are retained at a time, even in a shop-wide sale.
+        List<PricedId> prices = [];
+        List<PriceRule> rules = [];
+        decimal daily = 0;
+        void Finish()
+        {
+            if (rules.Count == 0) return;
+            prices.Add(new PricedId(rules[0].ProductId, preview.UnitTotal(daily, rules)));
+            rules.Clear();
+        }
+
+        await foreach (var row in changes.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            if (rules.Count != 0 && rules[0].ProductId != row.Rule.ProductId)
+                Finish();
+            daily = row.DailyPrice;
+            rules.Add(row.Rule);
+        }
+        Finish();
+        return prices;
     }
 }
