@@ -7,7 +7,18 @@
     color: var(--text-display);
 }
 .cart-opening h1 { margin: 0 0 .4rem; font-size: 1.4rem; font-weight: 700; }
-.cart-opening a { display: inline-block; padding: .8rem 0; }
+.cart-opening a { display: inline-block; padding: .8rem 1rem .8rem 0; }
+.cart-check {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: .3rem .6rem;
+    padding: .85rem 1rem;
+    background: var(--surface-card);
+    color: var(--text-display);
+    line-height: 1.4;
+}
+.cart-check a { text-decoration: underline; font-weight: 600; color: inherit; }
 .cart-opening a, .cart-product-link {
     color: inherit;
     text-decoration: underline;

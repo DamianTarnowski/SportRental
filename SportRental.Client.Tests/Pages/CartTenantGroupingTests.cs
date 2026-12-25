@@ -219,6 +219,44 @@ public sealed class CartTenantGroupingTests : AsyncBunitContext
         api.Verify(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>()), Times.Once);
     }
 
+    [Fact]
+    public void Cart_ShowsStoredItemsOnSlowRefreshAndSurvivesATimeoutWithoutASecondAdd()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddMudServices();
+        var past = PolishRentalTime.TodayLocal.AddDays(-4).AddHours(9);
+        var item = CreateItem(Guid.NewGuid(), Guid.NewGuid(), "Port", "Molo 1", "Sopot", "Kajak", past,
+            past.AddHours(3), RentalTypeDto.Hourly, 15m, 3);
+        item.HoldExpiresAtUtc = DateTime.UtcNow.AddMinutes(-5);
+        var cart = new Cart { Items = [item] };
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = new Mock<ICartService>();
+        service.Setup(s => s.GetCart()).Returns(cart);
+        service.Setup(s => s.RefreshHoldsIfNeededAsync(It.IsAny<TimeSpan?>())).Returns(pending.Task);
+        var api = new Mock<IApiService>();
+        api.Setup(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>())).ThrowsAsync(new HttpRequestException());
+        Services.AddSingleton(service.Object);
+        Services.AddSingleton(api.Object);
+
+        var page = Render<CartPage>();
+        page.WaitForElement(".cart-check").TextContent.Should().Contain("Sprawdzam ważność");
+        page.Find(".cart-product-link").TextContent.Should().Be("Kajak");
+        page.Find(".cart-product-link").GetAttribute("href").Should().Be($"products/{item.ProductId:D}?tenantId={item.TenantId:D}");
+        page.Find(".cart-remove-btn").HasAttribute("disabled").Should().BeTrue();
+        pending.SetException(new TaskCanceledException());
+
+        page.WaitForAssertion(() =>
+        {
+            page.Find(".cart-check a").GetAttribute("href").Should().Be("cart");
+            page.Find(".cart-check").TextContent.Should().Contain("Sprzęt pozostaje w koszyku");
+            page.Find(".cart-remove-btn").HasAttribute("disabled").Should().BeFalse();
+            page.Find(".cart-hold-missing").TextContent.Should().Contain("Brak aktywnej rezerwacji");
+        });
+        cart.Items.Single().Quantity.Should().Be(1);
+        service.Verify(s => s.AddToCartAsync(It.IsAny<ProductDto>(), It.IsAny<int>(),
+            It.IsAny<DateTime?>(), It.IsAny<DateTime?>()), Times.Never);
+    }
+
     private static CartItem CreateItem(
         Guid productId,
         Guid tenantId,
