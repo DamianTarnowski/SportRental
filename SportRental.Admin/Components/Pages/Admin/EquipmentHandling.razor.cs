@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.EntityFrameworkCore;
+using SportRental.Infrastructure.Data;
 using SportRental.Admin.Services.Rentals;
 using SportRental.Admin.Services.UI;
 using SportRental.Infrastructure.Domain;
@@ -47,15 +49,15 @@ public partial class EquipmentHandling : IDisposable
         return ReadPageAsync(1);
     }
 
-    private Task SwitchQueueAsync(int index)
+    private void SwitchQueue(int index)
     {
-        if (_disposed || index == _queue.Index)
-            return Task.CompletedTask;
+        if (_disposed || index is < 0 or > 2 || index == _queue.Index)
+            return;
 
-        _queue = EquipmentQueue.FromIndex(index);
-        _lastContext = (ProductId, RentalId, _queue);
-        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("action", _queue.Action), replace: true);
-        return ReadPageAsync(1);
+        // Only the route handler publishes a tab and starts its query. This also
+        // covers scanner links, navigation history and a delayed browser round trip.
+        var target = EquipmentQueue.FromIndex(index);
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("action", target.Action), replace: true);
     }
 
     private void ClearContextFilter() =>
@@ -83,12 +85,12 @@ public partial class EquipmentHandling : IDisposable
         var query = new EquipmentQuery(_queue, RentalId, ProductId, _search);
         return _load.RunAsync<EquipmentPage?>(async ct =>
         {
-            var shopId = await ResolveShopAsync();
+            await using var db = await DbFactory.CreateDbContextAsync(ct);
+            var shopId = await ResolveShopAsync(db, ct);
             ct.ThrowIfCancellationRequested();
             if (shopId == Guid.Empty)
                 return null;
 
-            await using var db = await DbFactory.CreateDbContextAsync(ct);
             return await query.ReadAsync(db, shopId, number, Clock.GetUtcNow().UtcDateTime, ct);
         }, result =>
         {
@@ -103,7 +105,7 @@ public partial class EquipmentHandling : IDisposable
         }, debounce);
     }
 
-    private async Task<Guid> ResolveShopAsync()
+    private async Task<Guid> ResolveShopAsync(ApplicationDbContext db, CancellationToken ct)
     {
         if (TenantProvider.GetCurrentTenantId() is Guid tenant && tenant != Guid.Empty)
             return tenant;
@@ -114,7 +116,10 @@ public partial class EquipmentHandling : IDisposable
 #pragma warning restore BL0013
         if (Guid.TryParse(authState.User.FindFirst("tenant-id")?.Value, out var fromClaim) && fromClaim != Guid.Empty)
             return fromClaim;
-        return (await UserManager.GetUserAsync(authState.User))?.TenantId ?? Guid.Empty;
+        if (!Guid.TryParse(UserManager.GetUserId(authState.User), out var userId))
+            return Guid.Empty;
+        return await db.Users.AsNoTracking().Where(u => u.Id == userId)
+            .Select(u => u.TenantId).SingleOrDefaultAsync(ct) ?? Guid.Empty;
     }
 
     public void Dispose()
