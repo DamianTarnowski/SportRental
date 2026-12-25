@@ -52,6 +52,7 @@ chromium › full-lifecycle.spec.ts › full-lifecycle — full rental E2E od ut
 chromium › partner-booking.spec.ts › Panel wypożyczalni › wynajem godzinowy z pulpitu zachowuje stawkę i cenę uzgodnioną z klientem
 chromium › partner-booking.spec.ts › Panel wypożyczalni › lista pokazuje następny krok, a dokumenty i etapy można otworzyć klawiaturą
 chromium › partner-booking.spec.ts › Panel wypożyczalni › historia wydań i zwrotów zachowuje filtr i otwiera tę samą rezerwację na telefonie
+chromium › partner-booking.spec.ts › Panel wypożyczalni › rozliczenie szkody zachowuje opłatę za wynajem i cofa wyłącznie dopłatę
 chromium › partner-booking.spec.ts › Panel wypożyczalni › alerty na pulpicie i numer w płatnościach prowadzą do właściwych wynajmów
 chromium › partner-booking.spec.ts › Panel wypożyczalni › plan dnia ma osobne odnośniki, mieści się na 320 px i działa w ciemnym motywie
 chromium › partner-booking.spec.ts › Panel wypożyczalni › pulpit i magazyn pokazują te same wolne produkty z uwzględnieniem częściowych wydań
