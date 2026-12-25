@@ -295,7 +295,7 @@
    ============================================ *@
 else
 {
-<MudContainer MaxWidth="MaxWidth.ExtraExtraLarge" Class="py-4">
+<MudContainer MaxWidth="MaxWidth.ExtraExtraLarge" Class="py-4 catalog-wide">
 
     <!-- =============================================
          HERO SECTION
@@ -317,6 +317,26 @@ else
                     <span class="products-stat-label">śr. za dzień</span>
                 </div>
             </div>
+        </div>
+        @* First paint on small screens. Keep the actual product links usable while
+           Blazor initializes, without rendering a second form or duplicate IDs. *@
+        <div class="catalog-first-view">
+            @if (_periodError is not null)
+            {
+                <span role="alert">@_periodError</span>
+            }
+            else if (_filters.Period is { } selected)
+            {
+                <span>@CatalogPeriodPicker.PeriodLabel(selected)</span>
+            }
+            else if (!string.IsNullOrWhiteSpace(_filters.Search))
+            {
+                <span>Wyniki dla „@_filters.Search”</span>
+            }
+            else
+            {
+                <span>Wybierz sprzęt, aby sprawdzić termin</span>
+            }
         </div>
         <CatalogPeriodPicker @key="_pickerKey" Value="_filters.Period" ValueChanged="ChangePeriodAsync"
                              Busy="isLoading" Error="@_periodError" />
