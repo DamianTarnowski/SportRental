@@ -10,7 +10,7 @@
                    Summary="Plan wydań i zwrotów, aktywne wynajmy, wolny sprzęt, płatności i zaległości."
                    EntityType="tenant" />
 
-<div class="overview">
+<section class="overview" aria-labelledby="dashboard-shop">
     <header class="rs-dash-hero">
         <div class="identity">
             <div class="eyebrow">
@@ -24,7 +24,7 @@
                     <time datetime="@current.AsOfLocal.ToString("yyyy-MM-dd")">@current.AsOfLocal.ToString("dddd, d MMMM yyyy", Polish)</time>
                 }
             </div>
-            <h1>@(_data?.TenantName ?? "Pulpit wypożyczalni")</h1>
+            <h1 id="dashboard-shop">@(_data?.TenantName ?? "Pulpit wypożyczalni")</h1>
             <div class="actions">
                 <a class="create" href="/admin/rentals?new=true"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" />Nowy wynajem</a>
                 <a href="/admin/products">Produkty</a>
@@ -238,4 +238,4 @@
             }
         </div>
     }
-</div>
+</section>

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Guards;
+using SportRental.Admin.Services.Time;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Shared.Identity;
@@ -90,7 +91,7 @@ public class DemoTenantSeeder
         });
 
         // 4. PRODUKTY — 48 sztuk z lokalnymi ilustracjami SVG kategorii (0 zewnętrznych żądań CDN)
-        var products = BuildProducts(tenant.Id);
+        var products = BuildProducts(tenant.Id, now);
         db.Products.AddRange(products);
 
         // 5. KLIENCI — 28 osób z różnymi trust levels
@@ -255,7 +256,7 @@ public class DemoTenantSeeder
 
     // ==================== PRODUKTY ====================
 
-    private static Product[] BuildProducts(Guid tenantId)
+    private static Product[] BuildProducts(Guid tenantId, DateTime now)
     {
         static string ResolveCategoryImageUrl(string category) =>
             category.Trim().ToLowerInvariant() switch
@@ -337,7 +338,8 @@ public class DemoTenantSeeder
             ("Wiosło SUP carbon Aqua Marina Solid", "PADDLE-SUP-001", "Akcesoria", 18m, 8, "Aqua Marina", "Carbon Solid", "Wiosło SUP z carbonu, regulacja 170-220cm. Lekkie 750g.", "1551632811-561732d1e306"),
         };
 
-        return templates.Select(t => new Product
+        var dates = new Random(731);
+        return templates.Select((t, index) => new Product
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
@@ -355,7 +357,7 @@ public class DemoTenantSeeder
             ImageUrl = ResolveCategoryImageUrl(t.Cat),
             Available = true,
             IsActive = true,
-            CreatedAtUtc = DateTime.UtcNow.AddDays(-Random.Shared.Next(7, 180))
+            CreatedAtUtc = now.AddDays(-dates.Next(7, 180)).AddMinutes(-index)
         }).ToArray();
     }
 
@@ -383,7 +385,7 @@ public class DemoTenantSeeder
                 PhoneNumber = $"+48{500 + rng.Next(99)}{rng.Next(100, 1000)}{rng.Next(100, 1000)}",
                 DocumentNumber = i % 4 == 0 ? $"{80 + rng.Next(20):00}{rng.Next(1, 13):00}{rng.Next(1, 28):00}{rng.Next(10000, 99999):00000}" : null,
                 TrustLevel = trustOpts[i % trustOpts.Length],
-                CreatedAtUtc = now.AddDays(-rng.Next(5, 540))
+                CreatedAtUtc = now.AddDays(-rng.Next(5, 540)).AddMinutes(-i)
             };
         }).ToArray();
     }
@@ -397,7 +399,8 @@ public class DemoTenantSeeder
         var items = new List<RentalItem>();
         var reviews = new List<RentalReview>();
         var rng = new Random(123);
-        var today = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(now).Date;
+        var today = PolishTimeZone.FromUtc(now).Date;
+        DateTime At(int day, double hour) => PolishTimeZone.ToUtc(today.AddDays(day).AddHours(hour));
 
         // 8 zakończonych z historią (różne czasy zwrotu, część z opiniami)
         for (int i = 0; i < 8; i++)
@@ -406,8 +409,8 @@ public class DemoTenantSeeder
             var duration = rng.Next(2, 8);
             var customer = customers[rng.Next(customers.Length)];
             var product = products[rng.Next(products.Length)];
-            var startUtc = now.AddDays(startOffset);
-            var endUtc = startUtc.AddDays(duration);
+            var startUtc = At(startOffset, 9 + i * 0.5);
+            var endUtc = At(startOffset + duration, 9 + i * 0.5);
             var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Completed, "Paid",
                 startUtc, endUtc, product.DailyPrice * duration, now);
             rentals.Add(rental);
@@ -442,10 +445,9 @@ public class DemoTenantSeeder
         {
             var customer = customers[(i + 5) % customers.Length];
             var product = products[(i * 4) % products.Length];
-            var startUtc = now.AddDays(-rng.Next(1, 5));
-            var endUtc = now.AddDays(rng.Next(1, 4));
-            if (i < 2)
-                endUtc = SportRental.Admin.Services.Time.PolishTimeZone.ToUtc(today.AddHours(i == 0 ? 12.5 : 17.25));
+            var startUtc = At(-rng.Next(1, 5), 9 + i * 0.5);
+            var daysUntilReturn = rng.Next(1, 4);
+            var endUtc = i < 2 ? At(0, i == 0 ? 12.5 : 17.25) : At(daysUntilReturn, 10 + i);
             var duration = SportRental.Shared.Time.PolishRentalTime.CalculateBillableDays(startUtc, endUtc);
             var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Active, "Paid",
                 startUtc, null, product.DailyPrice * duration, now);
@@ -461,12 +463,12 @@ public class DemoTenantSeeder
         {
             var customer = customers[(i * 3 + 1) % customers.Length];
             var product = products[(i * 5 + 2) % products.Length];
-            var startUtc = now.AddDays(rng.Next(1, 14));
-            if (i < 2)
-                startUtc = SportRental.Admin.Services.Time.PolishTimeZone.ToUtc(today.AddHours(i == 0 ? 9 : 11.5));
+            var startOffset = rng.Next(1, 14);
+            if (i < 2) startOffset = 0;
+            var startHour = i == 0 ? 9 : 10.5 + i;
+            var startUtc = At(startOffset, startHour);
             var duration = rng.Next(2, 6);
-            var endUtc = SportRental.Admin.Services.Time.PolishTimeZone.ToUtc(
-                SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(startUtc).AddDays(duration));
+            var endUtc = At(startOffset + duration, startHour);
             var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Confirmed, "Paid",
                 null, null, product.DailyPrice * duration, now);
             rentals.Add(rental);
@@ -478,14 +480,20 @@ public class DemoTenantSeeder
         {
             var customer = customers[(i * 2 + 7) % customers.Length];
             var product = products[(i * 6 + 3) % products.Length];
-            var startUtc = now.AddDays(rng.Next(2, 10));
+            var startOffset = rng.Next(2, 10);
+            var startUtc = At(startOffset, 9.5 + i);
             var duration = rng.Next(2, 4);
-            var endUtc = startUtc.AddDays(duration);
+            var endUtc = At(startOffset + duration, 9.5 + i);
             var rental = NewRental(tenantId, customer.Id, startUtc, endUtc, RentalStatus.Pending, "",
                 null, null, product.DailyPrice * duration, now);
             rentals.Add(rental);
             items.Add(NewItem(rental.Id, product.Id, 1, product.DailyPrice, product.DailyPrice * duration));
         }
+
+        // Distinct creation times keep the demo ordering independent of the
+        // random per-session identifiers, including orders made on the same day.
+        for (var index = 0; index < rentals.Count; index++)
+            rentals[index].CreatedAtUtc = rentals[index].CreatedAtUtc.AddMinutes(-index);
 
         return (rentals, items, reviews);
     }
