@@ -133,13 +133,13 @@
                         <div class="checkout-mobile-form">
                             <div class="form-group">
                                 <label for="checkout-mobile-fullname">Imię i nazwisko *</label>
-                                <InputText id="checkout-mobile-fullname" @bind-Value="_customer.FullName" placeholder="Jan Kowalski" />
+                                <InputText @ref="_nameInput" id="checkout-mobile-fullname" autocomplete="name" @bind-Value="_customer.FullName" placeholder="Jan Kowalski" />
                                 <ValidationMessage For="@(() => _customer.FullName)" />
                             </div>
                             <div class="form-group-row">
                                 <div class="form-group flex-1">
                                     <label for="checkout-mobile-email">Email *</label>
-                                    <InputText id="checkout-mobile-email" @bind-Value="_customer.Email" type="email"
+                                    <InputText @ref="_emailInput" id="checkout-mobile-email" autocomplete="email" @bind-Value="_customer.Email" type="email"
                                                @onfocusout="HandleEmailBlur" placeholder="jan@example.com" />
                                     <ValidationMessage For="@(() => _customer.Email)" />
                                 </div>
@@ -153,13 +153,13 @@
                                 }
                             </div>
                             <div class="form-group">
-                                <PhoneInput @bind-Value="_customer.PhoneNumber" Label="Numer telefonu *" Required="true"
+                                <PhoneInput @ref="_phoneInput" @bind-Value="_customer.PhoneNumber" Label="Numer telefonu *" Required="true"
                                             Variant="MudBlazor.Variant.Outlined" />
                                 <ValidationMessage For="@(() => _customer.PhoneNumber)" />
                             </div>
                             <div class="form-group">
                                 <label for="checkout-mobile-address">Adres</label>
-                                <InputTextArea id="checkout-mobile-address" @bind-Value="_customer.Address" rows="2" placeholder="ul. Sportowa 123" />
+                                <InputTextArea @ref="_addressInput" id="checkout-mobile-address" autocomplete="street-address" @bind-Value="_customer.Address" rows="2" placeholder="ul. Sportowa 123" />
                                 <ValidationMessage For="@(() => _customer.Address)" />
                             </div>
                             <div class="form-group">
@@ -174,7 +174,7 @@
                             {
                                 <div class="form-group">
                                     <label for="checkout-mobile-company-name">Nazwa firmy *</label>
-                                    <InputText id="checkout-mobile-company-name"
+                                    <InputText @ref="_companyInput" id="checkout-mobile-company-name" autocomplete="organization"
                                                data-testid="checkout-company-name"
                                                @bind-Value="_customer.CompanyName"
                                                placeholder="np. Sport Team Sp. z o.o." />
@@ -182,7 +182,7 @@
                                 </div>
                                 <div class="form-group">
                                     <label for="checkout-mobile-company-nip">NIP firmy *</label>
-                                    <InputText id="checkout-mobile-company-nip"
+                                    <InputText @ref="_nipInput" id="checkout-mobile-company-nip" inputmode="numeric"
                                                data-testid="checkout-company-nip"
                                                @bind-Value="_customer.Nip"
                                                placeholder="526-104-08-28" />
@@ -314,7 +314,7 @@
                                 <details class="checkout-rental-terms">
                                     <summary>
                                         @tenant.RentalTerms.Title
-                                        @if (tenant.RentalTerms.UsesPlatformDefault)
+                                        @if (tenant.RentalTerms.UsesPlatformDefault && !tenant.RentalTerms.Title.Contains("RentSpot", StringComparison.OrdinalIgnoreCase))
                                         {
                                             <span>standard RentSpot</span>
                                         }
@@ -521,7 +521,7 @@ else
                             <div class="space-y-4">
                                 <div>
                                     <label for="checkout-fullname" class="block text-sm font-medium text-gray-700 mb-1">Imię i nazwisko *</label>
-                                    <InputText id="checkout-fullname" @bind-Value="_customer.FullName"
+                                    <InputText @ref="_nameInput" id="checkout-fullname" autocomplete="name" @bind-Value="_customer.FullName"
                                                class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
                                                placeholder="Jan Kowalski" />
                                     <ValidationMessage For="@(() => _customer.FullName)" />
@@ -530,7 +530,7 @@ else
                                 <div class="flex gap-2">
                                     <div class="flex-1">
                                         <label for="checkout-email" class="block text-sm font-medium text-gray-700 mb-1">Email *</label>
-                                        <InputText id="checkout-email" @bind-Value="_customer.Email" type="email"
+                                        <InputText @ref="_emailInput" id="checkout-email" autocomplete="email" @bind-Value="_customer.Email" type="email"
                                                    @onfocusout="HandleEmailBlur"
                                                    class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
                                                    placeholder="jan@example.com" />
@@ -548,7 +548,7 @@ else
                                 </div>
 
                                 <div>
-                                    <PhoneInput @bind-Value="_customer.PhoneNumber"
+                                    <PhoneInput @ref="_phoneInput" @bind-Value="_customer.PhoneNumber"
                                                 Label="Numer telefonu *"
                                                 Required="true"
                                                 Variant="MudBlazor.Variant.Outlined" />
@@ -557,7 +557,7 @@ else
 
                                 <div>
                                     <label for="checkout-address" class="block text-sm font-medium text-gray-700 mb-1">Adres (opcjonalnie)</label>
-                                    <InputTextArea id="checkout-address" @bind-Value="_customer.Address" rows="2"
+                                    <InputTextArea @ref="_addressInput" id="checkout-address" autocomplete="street-address" @bind-Value="_customer.Address" rows="2"
                                                    class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
                                                    placeholder="ul. Sportowa 123, Warszawa" />
                                     <ValidationMessage For="@(() => _customer.Address)" />
@@ -577,7 +577,7 @@ else
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl border border-gray-200">
                                         <div>
                                             <label for="checkout-company-name" class="block text-sm font-medium text-gray-700 mb-1">Nazwa firmy *</label>
-                                            <InputText id="checkout-company-name"
+                                            <InputText @ref="_companyInput" id="checkout-company-name" autocomplete="organization"
                                                        data-testid="checkout-company-name"
                                                        @bind-Value="_customer.CompanyName"
                                                        class="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
@@ -586,7 +586,7 @@ else
                                         </div>
                                         <div>
                                             <label for="checkout-company-nip" class="block text-sm font-medium text-gray-700 mb-1">NIP firmy *</label>
-                                            <InputText id="checkout-company-nip"
+                                            <InputText @ref="_nipInput" id="checkout-company-nip" inputmode="numeric"
                                                        data-testid="checkout-company-nip"
                                                        @bind-Value="_customer.Nip"
                                                        class="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
@@ -764,7 +764,7 @@ else
                                         <details class="checkout-rental-terms">
                                             <summary>
                                                 @tenant.RentalTerms.Title
-                                                @if (tenant.RentalTerms.UsesPlatformDefault)
+                                                @if (tenant.RentalTerms.UsesPlatformDefault && !tenant.RentalTerms.Title.Contains("RentSpot", StringComparison.OrdinalIgnoreCase))
                                                 {
                                                     <span>standard RentSpot</span>
                                                 }
@@ -935,6 +935,11 @@ else
             _viewport = new MobileViewport<Checkout>(JS, this);
             await _viewport.StartAsync();
             await RefreshPaymentSummaryAsync();
+        }
+        if (_focusFirstError && !OrderLocked && !_disposed)
+        {
+            _focusFirstError = false;
+            await FocusFirstErrorAsync();
         }
     }
     
@@ -1153,6 +1158,7 @@ else
             _customer.PhoneNumber = _customer.PhoneNumber?.Trim() ?? string.Empty;
             if (!await _customerEditContext.ValidateAsync())
             {
+                _focusFirstError = true;
                 Snackbar.Add("Popraw oznaczone dane klienta.", Severity.Error);
                 return;
             }
@@ -1482,7 +1488,7 @@ else
         public string Email { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Telefon jest wymagany.")]
-        [Phone(ErrorMessage = "Podaj poprawny numer telefonu.")]
+        [CheckoutPhone]
         public string PhoneNumber { get; set; } = string.Empty;
 
         [StringLength(200, ErrorMessage = "Adres może mieć maksymalnie {1} znaków.")]

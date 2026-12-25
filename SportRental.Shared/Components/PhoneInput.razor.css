@@ -1,0 +1,15 @@
+.phone-input {
+    container-type: inline-size;
+    width: 100%;
+    min-width: 0;
+}
+.phone-fields {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: .5rem;
+    align-items: start;
+}
+.phone-fields > div { min-width: 0; }
+@container (max-width: 20rem) {
+    .phone-fields { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+}
