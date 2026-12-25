@@ -73,6 +73,10 @@
                     {
                         <span class="badge-available">Dostępny</span>
                     }
+                    else if (product.FullyBooked && HeldQuantity > 0)
+                    {
+                        <span class="badge-available">W koszyku</span>
+                    }
                     else
                     {
                         <span class="badge-unavailable">Niedostępny</span>
@@ -149,7 +153,7 @@
                 <button class="product-mobile-add"
                         disabled="@CannotAdd"
                         @onclick="AddToCart">
-                    @(_adding ? "Rezerwuję…" : "Dodaj do koszyka")
+                    @AddActionText
                 </button>
                 @if (!_adding && CartService.GetCart().TotalItems > 0)
                 {
@@ -312,6 +316,10 @@ else
                         {
                             <span class="product-details-availability available">Dostępny</span>
                         }
+                        else if (product.FullyBooked && HeldQuantity > 0)
+                        {
+                            <span class="product-details-availability available">W koszyku</span>
+                        }
                         else
                         {
                             <span class="product-details-availability unavailable">Niedostępny</span>
@@ -324,7 +332,7 @@ else
                         <button class="product-details-add-btn"
                                 disabled="@CannotAdd"
                                 @onclick="AddToCart">
-                            @(_adding ? "Rezerwuję…" : "Dodaj do koszyka")
+                            @AddActionText
                         </button>
                         @if (!_adding && CartService.GetCart().TotalItems > 0)
                         {
@@ -441,9 +449,17 @@ else
             }
         </div>
         <div class="booking-feedback" role="status" aria-live="polite">
+            @if (!_checking && HeldQuantity is > 0 and var quantity)
+            {
+                <p class="booking-held" data-testid="product-reserved">W Twoim koszyku · @quantity szt.</p>
+            }
             @if (_checking)
             {
                 <span>Sprawdzam dostępność i cenę…</span>
+            }
+            else if (current.FullyBooked && HeldQuantity > 0)
+            {
+                <span>Na ten termin nie ma już dodatkowych sztuk.</span>
             }
             else if (_periodError is not null || !current.IsAvailable || HourlyRateMissing)
             {
@@ -491,6 +507,25 @@ else
     private CancellationTokenSource? _preview;
     private string InputPrefix => _isMobile ? "mobile" : "desktop";
     private bool LockTerms => _adding || _cartTemplate is not null;
+    private int HeldQuantity
+    {
+        get
+        {
+            if (_viewedHold is not Guid hold || _period is not { } period || product is null ||
+                _periodError is not null || HourlyRateMissing)
+                return 0;
+            var item = CartService.GetCart().Items.FirstOrDefault(line =>
+                line.ProductId == product.Id && line.TenantId == product.TenantId &&
+                line.HoldId == hold && line.HoldExpiresAtUtc > DateTime.UtcNow &&
+                line.StartDate == period.PickupLocal && line.EndDate == period.ReturnLocal &&
+                line.RentalType == (RentalTypeDto)selectedRentalType);
+            return item?.Quantity ?? 0;
+        }
+    }
+
+    private string AddActionText => _adding ? "Rezerwuję…" :
+        HeldQuantity == 0 ? "Dodaj do koszyka" :
+        product?.FullyBooked == true ? "W koszyku" : "Dodaj kolejną sztukę";
     private bool HourlyRateMissing => selectedRentalType == 1 && product?.HourlyPrice is not > 0;
     private bool CannotAdd => _adding || _checking || HourlyRateMissing || _period is null || _periodError is not null ||
                               product is not { IsAvailable: true, AvailableQuantity: > 0 };
@@ -859,13 +894,11 @@ else
             var update = selectedRentalType == 1
                 ? await CartService.AddHourlyToCartAsync(current, period)
                 : await CartService.AddToCartAsync(current, 1, period.PickupLocal, period.ReturnLocal);
+            if (version != _loadVersion || _disposed)
+                return;
             if (update.Problem is { } message)
                 Snackbar.Add(message, Severity.Error);
-            else
-                Snackbar.Add($"Sprzęt {current.Name} zarezerwowany i dodany do koszyka.", Severity.Success);
-
-            if (version == _loadVersion)
-                await ApplyCartTermsAsync(version);
+            await ApplyCartTermsAsync(version);
         }
         catch (Exception)
         {

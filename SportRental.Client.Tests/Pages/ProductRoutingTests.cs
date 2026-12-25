@@ -696,6 +696,73 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     }
 
     [Fact]
+    public async Task YourLastUnitInTheCart_IsNotShownAsALostReservationOnDesktopOrMobile()
+    {
+        var pickup = PolishRentalTime.TodayLocal.AddDays(6).AddHours(9);
+        var item = new CartItem
+        {
+            ProductId = Guid.NewGuid(), ProductName = "Narty", TenantId = Guid.NewGuid(), Quantity = 1,
+            StartDate = pickup, EndDate = pickup.AddHours(3), HoldId = Guid.NewGuid(),
+            HoldExpiresAtUtc = DateTime.UtcNow.AddMinutes(10)
+        };
+        _cart.Items.Add(item);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(
+            $"products/{item.ProductId}?pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(item.EndDate)}");
+        var offer = new ProductDto
+        {
+            Id = item.ProductId, TenantId = item.TenantId, Name = item.ProductName, DailyPrice = 115m,
+            IsAvailable = false, FullyBooked = true, AvailableQuantity = 0,
+            AvailabilityMessage = "Brak wolnych sztuk w tym terminie."
+        };
+        _apiService.Setup(s => s.GetProductForPeriodAsync(
+                offer.Id, It.IsAny<RentalPeriod>(), RentalTypeDto.Daily, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(offer);
+
+        var page = Render<ProductDetails>(p => p.Add(c => c.Id, item.ProductId));
+        foreach (var mobile in new[] { false, true })
+        {
+            await page.InvokeAsync(() => page.Instance.OnScreenResize(mobile));
+            page.WaitForElement("[data-testid=product-reserved]").TextContent.Should().Contain("1 szt.");
+            page.FindAll(".booking-warning").Should().BeEmpty();
+            var add = page.Find(mobile ? ".product-mobile-add" : ".product-details-add-btn");
+            add.HasAttribute("disabled").Should().BeTrue();
+            add.TextContent.Should().Contain("W koszyku");
+            page.Find(mobile ? ".product-mobile-cart-cta" : ".product-details-cart-link")
+                .GetAttribute("href").Should().Be("cart");
+        }
+
+        item.HoldExpiresAtUtc = DateTime.UtcNow.AddSeconds(-1);
+        await page.InvokeAsync(() => page.Instance.OnScreenResize(false));
+        page.WaitForElement(".booking-warning").TextContent.Should().Contain("Brak wolnych sztuk");
+        page.FindAll("[data-testid=product-reserved]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void YourExistingHoldDoesNotHideAChangeInShopOpeningHours()
+    {
+        var pickup = PolishRentalTime.TodayLocal.AddDays(9).AddHours(10);
+        var item = new CartItem
+        {
+            ProductId = Guid.NewGuid(), ProductName = "Narty", TenantId = Guid.NewGuid(),
+            StartDate = pickup, EndDate = pickup.AddHours(3), HoldId = Guid.NewGuid(),
+            HoldExpiresAtUtc = DateTime.UtcNow.AddMinutes(10)
+        };
+        _cart.Items.Add(item);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(
+            $"products/{item.ProductId}?pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(item.EndDate)}");
+        _apiService.Setup(s => s.GetProductForPeriodAsync(
+                item.ProductId, It.IsAny<RentalPeriod>(), RentalTypeDto.Daily, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProductDto
+            {
+                Id = item.ProductId, TenantId = item.TenantId, Name = "Narty", IsAvailable = false,
+                AvailabilityMessage = "Wypożyczalnia jest zamknięta w godzinie odbioru."
+            });
+        var page = Render<ProductDetails>(p => p.Add(c => c.Id, item.ProductId));
+        page.WaitForElement(".booking-warning").TextContent.Should().Contain("zamknięta");
+        page.Find(".product-details-add-btn").HasAttribute("disabled").Should().BeTrue();
+    }
+
+    [Fact]
     public void Details_UnavailableWindowShowsReasonAndRecoversAfterDateChange()
     {
         var id = Guid.NewGuid();

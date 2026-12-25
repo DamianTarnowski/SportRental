@@ -89,6 +89,8 @@ namespace SportRental.Shared.Models
         public bool IsAvailable { get; set; } = true;
         public int AvailableQuantity { get; set; }
         public string? AvailabilityMessage { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public bool FullyBooked { get; set; }
         public decimal? PeriodPrice { get; set; }
 
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
