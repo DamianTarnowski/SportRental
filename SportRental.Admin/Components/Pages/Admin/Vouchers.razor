@@ -140,7 +140,7 @@
                     </HeaderContent>
                     <RowTemplate Context="v">
                         <MudTd DataLabel="Kod">
-                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="rs-voucher-code">
                                 <MudText Style="font-family: 'IBM Plex Mono', monospace; font-size: 0.85rem;">@v.Code</MudText>
                                 <MudTooltip Text="Kopiuj kod vouchera">
                                     <MudIconButton Icon="@Icons.Material.Filled.ContentCopy"
@@ -153,11 +153,13 @@
                             </MudStack>
                         </MudTd>
                         <MudTd DataLabel="Dla kogo">
-                            <span class="d-block">@(v.IssuedToName ?? "—")</span>
-                            @if (!string.IsNullOrWhiteSpace(v.IssuedToEmail))
-                            {
-                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">@v.IssuedToEmail</MudText>
-                            }
+                            <div class="rs-voucher-recipient">
+                                <span class="d-block">@(v.IssuedToName ?? "—")</span>
+                                @if (!string.IsNullOrWhiteSpace(v.IssuedToEmail))
+                                {
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">@v.IssuedToEmail</MudText>
+                                }
+                            </div>
                         </MudTd>
                         <MudTd DataLabel="Saldo początkowe">@v.InitialBalance.Pln()</MudTd>
                         <MudTd DataLabel="Saldo pozostałe">
@@ -195,6 +197,38 @@
         }
     }
 </MudContainer>
+
+<style>
+    .rs-voucher-recipient, .rs-voucher-code {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    @@media (max-width: 599px) {
+        [data-testid="vouchers-table"] table {
+            table-layout: fixed;
+            width: 100%;
+        }
+        [data-testid="vouchers-table"] .mud-table-cell {
+            gap: 8px;
+            padding: 8px 12px;
+            align-items: center;
+            white-space: normal;
+        }
+        [data-testid="vouchers-table"] .mud-table-cell::before {
+            padding: 0;
+            margin: 0;
+            flex: 0 0 35%;
+        }
+        .rs-voucher-code, .rs-voucher-recipient {
+            text-align: right;
+            max-width: 62%;
+        }
+        .rs-voucher-code .mud-typography {
+            min-width: 0;
+            white-space: normal;
+        }
+    }
+</style>
 
 @code {
     private bool _loading = true;

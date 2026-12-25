@@ -1615,6 +1615,8 @@
 
     // ==================== BREAKPOINT ====================
     private bool _isMobile = false;
+    private bool _viewportReady;
+    private IDisposable? _initialViewport;
     private bool _jsReady = false;
     private bool _smsConfirmationEnabled;
     private IDisposable? _notificationSubscription;
@@ -1622,6 +1624,10 @@
     private void OnBreakpointChanged(Breakpoint breakpoint)
     {
         _isMobile = breakpoint < Breakpoint.Md;
+        _viewportReady = true;
+        StateHasChanged();
+        _initialViewport?.Dispose();
+        _initialViewport = null;
     }
 
     protected override void OnAfterRender(bool firstRender)
@@ -1719,6 +1725,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (RendererInfo.IsInteractive)
+            _initialViewport = Busy.Begin("rental-list-viewport");
         try
         {
             // Resolve tenant ID asynchronously first (works in both HTTP and SignalR contexts)
@@ -1808,6 +1816,7 @@
     public ValueTask DisposeAsync()
     {
         _disposed = true;
+        _initialViewport?.Dispose();
         _listRequest?.Cancel();
         _inventoryRequest++;
         _notificationSubscription?.Dispose();
