@@ -2,7 +2,7 @@
 
 **Rezerwacje sprzętu sportowego dla klientów i panel pracy wypożyczalni.** Klient sprawdza termin, porównuje punkty odbioru i płaci depozyt. Pracownik w tym samym systemie widzi rezerwację, wydaje sprzęt i rozlicza zwrot.
 
-[Uruchom lokalnie](docs/QUICKSTART.md) · [Obejrzyj 23 s na telefonie](docs/screenshots/32-rezerwacja.webp) · [Galeria](docs/SHOWCASE.md) · [Poznaj architekturę](doc/ARCHITECTURE.md) · [Przejrzyj testy](doc/TESTING_GUIDE.md)
+[Uruchom lokalnie](docs/QUICKSTART.md) · [Rezerwacja na telefonie w 23 s](docs/screenshots/32-rezerwacja.webp) · [Galeria](docs/SHOWCASE.md) · [Poznaj architekturę](doc/ARCHITECTURE.md) · [Przejrzyj testy](doc/TESTING_GUIDE.md)
 
 [![RentSpot. Wyszukiwarka i wybór sprzętu na lato i zimę](docs/screenshots/01-hero-marketplace-light.png)](docs/SHOWCASE.md)
 
@@ -11,7 +11,7 @@
 | Gdzie zacząć | Co można zrobić |
 | --- | --- |
 | **Klient** · `/home` | Wyszukać sprzęt, porównać oferty w wybranym mieście i sprawdzić godziny odbioru. |
-| **Katalog** · `/products` | Wybrać daty, zobaczyć liczbę wolnych sztuk i cenę z uwzględnieniem sezonu. Link zachowuje filtry, termin i stronę wyników. |
+| **Katalog** · `/products` | Wybrać daty, zobaczyć liczbę wolnych sztuk i posortować oferty według ceny za cały termin. Link zachowuje filtry, termin i stronę wyników. |
 | **Oferta** · [Przykład z nartami](docs/SHOWCASE.md#szczegóły-oferty) | Porównać taryfy i wolny sprzęt na te same godziny. Gdy zabraknie wybranego modelu, sprawdzić [kolejny termin](docs/SHOWCASE.md#następny-wolny-termin). |
 | **Koszyk** · `/cart` | Ustawić osobny termin dla każdej wypożyczalni i widzieć zmiany w innych kartach przeglądarki. |
 | **Zamówienie** · `/checkout` | Sprawdzić depozyt, rabat i kwotę przy odbiorze. Zmiana ceny zatrzymuje przejście do płatności i pokazuje aktualne wyliczenie. |
