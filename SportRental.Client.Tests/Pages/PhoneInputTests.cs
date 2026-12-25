@@ -2,6 +2,7 @@ using Bunit;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
+using MudBlazor.Extensions;
 using MudBlazor.Services;
 using SportRental.Shared.Components;
 
@@ -42,7 +43,8 @@ public sealed class PhoneInputTests : AsyncBunitContext
         number.Should().Be("+12025550134");
         phone.Render(p => p.Add(c => c.Value, number));
         phone.Find("input[inputmode=tel]").GetAttribute("value").Should().Be("2025550134");
-        phone.FindComponent<MudSelect<SportRental.Shared.Services.CountryCode>>().Instance.Value!.IsoCode.Should().Be("US");
+        phone.FindComponent<MudSelect<SportRental.Shared.Services.CountryCode>>()
+            .Instance.GetState(s => s.Value)!.IsoCode.Should().Be("US");
         await input.InputAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "" });
         number.Should().BeNull();
     }
