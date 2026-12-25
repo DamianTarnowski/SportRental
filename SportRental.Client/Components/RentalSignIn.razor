@@ -1,0 +1,12 @@
+<section class="success-card mx-auto" role="alert" data-testid="rental-sign-in">
+    <h2 class="success-title">Otwórz ponownie swoje rezerwacje</h2>
+    <p class="success-subtitle">Zaloguj się lub poproś o nowy link do zamówienia złożonego jako gość.</p>
+    <div class="success-actions">
+        <a class="checkout-submit-btn" href="@($"login?returnUrl={Uri.EscapeDataString(ReturnPath)}")">Zaloguj się</a>
+        <a class="product-details-back-btn" href="guest-access">Odzyskaj rezerwacje gościa</a>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string ReturnPath { get; set; } = null!;
+}

@@ -1,7 +1,6 @@
 @page "/my-rentals/{id:guid}"
-@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+@rendermode InteractiveAuto
 @inherits RentalHistoryPageBase
-@implements IDisposable
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using SportRental.Client.Helpers
 @using SportRental.Shared.Models
@@ -14,19 +13,23 @@
 <ClientMudProviders />
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="mt-8" Style="overflow-x: hidden;">
-    @if (_load.IsBusy)
+    @if (Loading)
     {
         <MudPaper Elevation="2" Class="pa-8 text-center">
             <MudProgressCircular Indeterminate="true" Size="Size.Large" Class="mb-4" aria-label="Ładowanie..." />
             <MudText Typo="Typo.h6">Ładowanie szczegółów wypożyczenia...</MudText>
         </MudPaper>
     }
-    else if (_loadError is not null)
+    else if (SignInRequired)
+    {
+        <RentalSignIn ReturnPath="@($"my-rentals/{Id:D}{ReadFilters().QueryString()}")" />
+    }
+    else if (Failed)
     {
         <MudPaper Elevation="2" Class="pa-8 text-center" role="alert">
             <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Large" Color="Color.Error" Class="mb-4" />
             <MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-2">Nie udało się pobrać wypożyczenia</MudText>
-            <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">@_loadError</MudText>
+            <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">Sprawdź połączenie z internetem i spróbuj ponownie.</MudText>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadRentalAsync">
                 Spróbuj ponownie
             </MudButton>
@@ -475,15 +478,12 @@
     [Parameter]
     public Guid Id { get; set; }
 
-    private readonly LatestRead _load = new();
     private MyRentalDto? _rental;
-    private bool _disposed;
     private Guid? _cancelling;
-    private string? _loadError;
     private string? _actionError;
     private string BackUrl => HistoryUrl(ReadFilters());
 
-    protected override Task OnParametersSetAsync()
+    protected override Task LoadRouteAsync()
     {
         _actionError = null;
         return LoadRentalAsync();
@@ -493,16 +493,14 @@
     {
         var requested = Id;
         _rental = null;
-        _loadError = null;
-        return _load.RunAsync(
+        return ReadAsync(
             ct => Api.GetRentalSelectionAsync([requested], ct: ct),
-            items => _rental = items.FirstOrDefault(r => r.Id == requested),
-            _ => _loadError = "Sprawdź połączenie z internetem i spróbuj ponownie.");
+            items => _rental = items.FirstOrDefault(r => r.Id == requested));
     }
 
     private Task CancelRentalAsync()
     {
-        if (_disposed || _rental is not { CanCancel: true } target || _cancelling.HasValue)
+        if (Disposed || _rental is not { CanCancel: true } target || _cancelling.HasValue)
             return Task.CompletedTask;
         var pickup = PolishRentalTime.FromUtc(target.StartDateUtc);
         return DialogService.ShowConfirmDialogAsync(
@@ -518,7 +516,7 @@
     {
         // The confirmation may outlive this route. Never read a new Id from
         // the page and cancel a different booking than the one in the dialog.
-        if (_disposed || _cancelling.HasValue || Id != target.Id ||
+        if (Disposed || _cancelling.HasValue || Id != target.Id ||
             !ReferenceEquals(_rental, target) || !target.CanCancel)
             return;
 
@@ -528,7 +526,7 @@
         try
         {
             var result = await Api.RequestCancellationAsync(target.Id);
-            if (_disposed || Id != target.Id)
+            if (Disposed || Id != target.Id)
                 return;
             switch (result)
             {
@@ -548,15 +546,9 @@
         finally
         {
             _cancelling = null;
-            if (!_disposed)
+            if (!Disposed)
                 await InvokeAsync(StateHasChanged);
         }
-    }
-
-    public void Dispose()
-    {
-        _disposed = true;
-        _load.Dispose();
     }
 
     private static bool CanReview(MyRentalDto rental) => RentalPresentation.CanReview(rental);
@@ -571,9 +563,9 @@
             [nameof(ReviewDialog.Items)] = _rental.Items,
             [nameof(ReviewDialog.OnSubmittedAsync)] = (Func<Task>)(async () =>
             {
-                if (_disposed) return;
+                if (Disposed) return;
                 await LoadRentalAsync();
-                if (!_disposed) await InvokeAsync(StateHasChanged);
+                if (!Disposed) await InvokeAsync(StateHasChanged);
             })
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
