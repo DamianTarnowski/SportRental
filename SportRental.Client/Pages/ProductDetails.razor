@@ -138,6 +138,10 @@
                         <p>@product.Description</p>
                     </div>
                 }
+                @if (_period is { } offeredPeriod && _periodError is null)
+                {
+                    <ProductAlternatives Product="product" Catalog="_catalog" Period="offeredPeriod" Hourly="@(selectedRentalType == 1)" />
+                }
             </div>
 
             <!-- Mobile Add to Cart - Sticky -->
@@ -339,58 +343,9 @@ else
                 </div>
             </div>
 
-            <!-- Related Products -->
-            @if (relatedProducts.Any())
+            @if (_period is { } offeredPeriod && _periodError is null)
             {
-                <div class="related-products">
-                    <h2>Polecane dla Ciebie</h2>
-                    <div class="related-products-grid">
-                        @foreach (var related in relatedProducts)
-                        {
-                            <div class="related-product-card" @key="related.Id"
-                                 role="link"
-                                 tabindex="0"
-                                 aria-label="@RelatedProductAriaLabel(related)"
-                                 @onclick="@(() => NavigateToProduct(related.Id))"
-                                 @onkeydown="@(args => OpenRelatedProductFromKeyboard(args, related.Id))">
-                                @{
-                                    var relatedImage = related.GetImageUrl(400);
-                                    if (string.IsNullOrWhiteSpace(relatedImage))
-                                    {
-                                        relatedImage = related.FullImageUrl;
-                                    }
-                                }
-                                @if (!string.IsNullOrWhiteSpace(relatedImage))
-                                {
-                                    <img src="@relatedImage"
-                                         data-fallback-src="@related.ImageUrl"
-                                         alt="@related.Name"
-                                         class="related-product-image"
-                                         onerror="srImg(this)" />
-                                }
-                                else
-                                {
-                                    <EquipmentPlaceholder Product="@related" Class="related-product-image" />
-                                }
-                                <div class="related-product-info">
-                                    @if (product is not null && related.TenantId != product.TenantId)
-                                    {
-                                        <div class="related-product-other-tenant">Inna wypożyczalnia</div>
-                                    }
-                                    <div class="related-product-name">@related.Name</div>
-                                    <div class="related-product-tenant">
-                                        @(string.IsNullOrWhiteSpace(related.TenantName) ? "Wypożyczalnia partnerska" : related.TenantName)
-                                    </div>
-                                    <div class="related-product-pickup">
-                                        <Icon Name="map" Size="14" />
-                                        <span>@RelatedPickupDisplay(related)</span>
-                                    </div>
-                                    <div class="related-product-price">@related.DailyPrice.Pln() / dzień</div>
-                                </div>
-                            </div>
-                        }
-                    </div>
-                </div>
+                <ProductAlternatives Product="product" Catalog="_catalog" Period="offeredPeriod" Hourly="@(selectedRentalType == 1)" />
             }
         }
     </div>
@@ -421,7 +376,7 @@ else
     [Parameter] public Guid Id { get; set; }
 
     private ProductDto? product;
-    private List<ProductDto> relatedProducts = new();
+    [SupplyParameterFromQuery(Name = "tariff")] private string? TariffQuery { get; set; }
     private TenantLocationDto? _tenantLocation;
     private ReviewSummaryDto? _tenantReviewSummary;
     private bool isLoading = true;
@@ -541,7 +496,6 @@ else
         product = null;
         _tenantLocation = null;
         _tenantReviewSummary = null;
-        relatedProducts = [];
         selectedRentalType = 0;
         selectedHours = 1;
         _catalog = ReadCatalogFilters(out _periodError);
@@ -554,7 +508,13 @@ else
         }
         startDate = _period?.PickupLocal;
         endDate = _period?.ReturnLocal;
-        var key = _period?.ToQueryString();
+        if (TariffQuery == "hourly" && _catalog.Period is { } requested &&
+            RentalPeriod.MatchesHourlyCharge(requested.StartUtc, requested.EndUtc, requested.Hours))
+        {
+            selectedRentalType = 1;
+            selectedHours = requested.Hours;
+        }
+        var key = _period?.ToQueryString() + (selectedRentalType == 1 ? "&tariff=hourly" : "");
         try
         {
             var snapshot = InitialState;
@@ -565,13 +525,12 @@ else
                 product = snapshot.Product;
                 _tenantLocation = snapshot.TenantLocation;
                 _tenantReviewSummary = snapshot.TenantReviewSummary;
-                relatedProducts = snapshot.RelatedProducts ?? [];
             }
             else
             {
                 var current = _period is null
                     ? await ApiService.GetProductAsync(Id)
-                    : await ApiService.GetProductForPeriodAsync(Id, _period);
+                    : await ApiService.GetProductForPeriodAsync(Id, _period, (RentalTypeDto)selectedRentalType);
                 if (version != _loadVersion)
                     return;
                 product = current;
@@ -580,21 +539,18 @@ else
                 {
                     var location = FetchTenantLocationAsync(current.TenantId);
                     var review = FetchTenantReviewSummaryAsync(current.TenantId);
-                    var related = FetchRelatedProductsAsync(current);
-                    await Task.WhenAll(location, review, related);
+                    await Task.WhenAll(location, review);
                     if (version != _loadVersion)
                         return;
                     _tenantLocation = location.Result;
                     _tenantReviewSummary = review.Result;
-                    relatedProducts = related.Result;
                 }
                 if (!RendererInfo.IsInteractive)
                 {
                     InitialState = new ProductDetailsInitialSnapshot
                     {
                         ProductId = Id, PeriodKey = key, Product = current, NotFound = notFound,
-                        TenantLocation = _tenantLocation, TenantReviewSummary = _tenantReviewSummary,
-                        RelatedProducts = relatedProducts
+                        TenantLocation = _tenantLocation, TenantReviewSummary = _tenantReviewSummary
                     };
                 }
             }
@@ -691,7 +647,8 @@ else
         _checking = true;
         try
         {
-            var checkedProduct = await ApiService.GetProductForPeriodAsync(Id, period, request.Token);
+            var checkedProduct = await ApiService.GetProductForPeriodAsync(
+                Id, period, (RentalTypeDto)selectedRentalType, request.Token);
             if (_preview != request)
                 return;
             if (checkedProduct is null)
@@ -729,7 +686,6 @@ else
         public bool NotFound { get; set; }
         public TenantLocationDto? TenantLocation { get; set; }
         public ReviewSummaryDto? TenantReviewSummary { get; set; }
-        public List<ProductDto> RelatedProducts { get; set; } = new();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -759,45 +715,11 @@ else
             await _viewport.DisposeAsync();
     }
 
-    private async Task<List<ProductDto>> FetchRelatedProductsAsync(ProductDto current)
-    {
-        try
-        {
-            var catalog = await ApiService.GetProductsAsync(1, 200);
-            IEnumerable<ProductDto> candidates = catalog.Where(p => p.Id != current.Id);
-
-            if (!string.IsNullOrWhiteSpace(current.Category))
-            {
-                var sameCategory = candidates.Where(p => string.Equals(p.Category, current.Category, StringComparison.OrdinalIgnoreCase)).ToList();
-                if (sameCategory.Count >= 4)
-                {
-                    candidates = sameCategory;
-                }
-                else if (sameCategory.Any())
-                {
-                    var remainder = candidates.Except(sameCategory).OrderByDescending(p => p.IsAvailable).ThenBy(p => p.Name);
-                    candidates = sameCategory.Concat(remainder);
-                }
-            }
-
-            return candidates
-                .OrderByDescending(p => p.IsAvailable)
-                .ThenBy(p => Math.Abs(p.DailyPrice - current.DailyPrice))
-                .Take(4)
-                .ToList();
-        }
-        catch
-        {
-            // Recommendations are optional
-            return new List<ProductDto>();
-        }
-    }
-
     private async Task<TenantLocationDto?> FetchTenantLocationAsync(Guid tenantId)
     {
         try
         {
-            return (await ApiService.GetTenantLocationsAsync())
+            return (await ApiService.GetTenantLocationsAsync(tenantId))
                 .FirstOrDefault(location => location.TenantId == tenantId);
         }
         catch
@@ -830,19 +752,6 @@ else
         var mod10 = count % 10;
         var mod100 = count % 100;
         return mod10 is >= 2 and <= 4 && (mod100 < 10 || mod100 >= 20) ? "opinie" : "opinii";
-    }
-
-    private static string RelatedPickupDisplay(ProductDto related) =>
-        !string.IsNullOrWhiteSpace(related.PickupAddress)
-            ? related.PickupAddress.Trim()
-            : related.GetPickupDisplayText();
-
-    private static string RelatedProductAriaLabel(ProductDto related)
-    {
-        var tenantName = string.IsNullOrWhiteSpace(related.TenantName)
-            ? "wypożyczalnia partnerska"
-            : related.TenantName.Trim();
-        return $"Zobacz polecany produkt {related.Name}, {tenantName}, odbiór: {RelatedPickupDisplay(related)}";
     }
 
     private string ProductPickupDisplay(ProductDto currentProduct)
@@ -910,16 +819,6 @@ else
     }
 
     private void GoBack() => Navigation.NavigateTo(_catalog.ToCatalogPath());
-
-    private void NavigateToProduct(Guid id) => Navigation.NavigateTo(_catalog.ToCatalogPath(id));
-
-    private void OpenRelatedProductFromKeyboard(KeyboardEventArgs args, Guid productId)
-    {
-        if (args.Key is "Enter" or " ")
-        {
-            NavigateToProduct(productId);
-        }
-    }
 
     // Image Lightbox
     private bool _showLightbox = false;

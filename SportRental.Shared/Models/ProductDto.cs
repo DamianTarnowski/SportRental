@@ -87,6 +87,10 @@ namespace SportRental.Shared.Models
         public int AvailableQuantity { get; set; }
         public string? AvailabilityMessage { get; set; }
         public decimal? PeriodPrice { get; set; }
+
+        /// <summary>Up to four alternative offers for the selected period and tariff. Never nested.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public List<ProductDto>? Alternatives { get; set; }
         
         // Location
         public string? PickupAddress { get; set; }

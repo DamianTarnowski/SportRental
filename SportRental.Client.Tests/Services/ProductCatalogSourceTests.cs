@@ -25,7 +25,8 @@ public sealed class ProductCatalogSourceTests
         {
             Path.Combine(clientRoot, "Pages", "Products.razor"),
             Path.Combine(clientRoot, "Pages", "ProductDetails.razor"),
-            Path.Combine(clientRoot, "Components", "ProductDetailsDialog.razor")
+            Path.Combine(clientRoot, "Components", "ProductDetailsDialog.razor"),
+            Path.Combine(clientRoot, "Components", "ProductAlternatives.razor")
         };
         var productImages = presentationFiles
             .SelectMany(path => Regex.Matches(

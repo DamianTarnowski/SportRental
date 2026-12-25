@@ -65,8 +65,10 @@ namespace SportRental.Admin.Api
                 Guid id,
                 string? pickup,
                 string? returnAt,
+                bool? alternatives,
+                bool? hourly,
                 CancellationToken ct) =>
-                GetProductByIdResultAsync(request, dbFactory, id, ct, pickup, returnAt));
+                GetProductByIdResultAsync(request, dbFactory, id, ct, pickup, returnAt, alternatives == true, hourly == true));
 
             api.MapGet("/tenants", [AllowAnonymous] (
                 IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -75,8 +77,9 @@ namespace SportRental.Admin.Api
 
             api.MapGet("/tenants/locations", [AllowAnonymous] (
                 IDbContextFactory<ApplicationDbContext> dbFactory,
+                Guid? tenantId,
                 CancellationToken ct) =>
-                GetTenantLocationsResultAsync(dbFactory, ct));
+                GetTenantLocationsResultAsync(dbFactory, ct, tenantId));
 
             api.MapGet("/contact", [AllowAnonymous] (
                 Guid? tenantId,
@@ -120,39 +123,7 @@ namespace SportRental.Admin.Api
                 // Publiczny katalog jest marketplace'em i nie może dziedziczyć tenant scope
                 // z JWT Ownera/SuperAdmina. Wypożyczalnię zawężamy wyłącznie jawnym
                 // filtrem, identycznie dla gościa i zalogowanego klienta.
-                var baseQuery = db.Products.IgnoreQueryFilters().AsNoTracking()
-                    .Where(p => p.IsActive && !p.Disabled && !p.IsDeleted);
-                
-                // Join with Tenants and CompanyInfos
-                var query = baseQuery
-                    .Join(db.Tenants, p => p.TenantId, t => t.Id, (p, t) => new { Product = p, Tenant = t })
-                    .Where(x => !x.Tenant.IsDemo)
-                    .GroupJoin(db.CompanyInfos, x => x.Product.TenantId, ci => ci.TenantId, (x, cis) => new { x.Product, x.Tenant, CompanyInfo = cis.FirstOrDefault() })
-                    .Select(x => new
-                    {
-                        Id = x.Product.Id,
-                        TenantId = x.Product.TenantId,
-                        TenantName = x.Tenant.Name,
-                        Name = x.Product.Name,
-                        Sku = x.Product.Sku,
-                        Category = x.Product.Category,
-                        Description = x.Product.Description,
-                        ImageUrl = x.Product.ImageUrl,
-                        ImageBasePath = x.Product.ImageBasePath,
-                        ImageVariantWidths = x.Product.ImageVariantWidths,
-                        HasOriginalImage = x.Product.HasOriginalImage,
-                        PricePerDay = x.Product.DailyPrice,
-                        DailyPrice = x.Product.DailyPrice,
-                        HourlyPrice = x.Product.HourlyPrice,
-                        Quantity = x.Product.AvailableQuantity,
-                        AvailableQuantity = x.Product.AvailableQuantity,
-                        IsAvailable = x.Product.Available && x.Product.IsActive && x.Product.AvailableQuantity > 0,
-                        PickupAddress = x.CompanyInfo != null ? x.CompanyInfo.Address : null,
-                        City = x.Product.City ?? x.CompanyInfo!.City,
-                        Voivodeship = x.Product.Voivodeship ?? x.CompanyInfo!.Voivodeship,
-                        Lat = x.CompanyInfo != null ? x.CompanyInfo.Lat : (double?)null,
-                        Lon = x.CompanyInfo != null ? x.CompanyInfo.Lon : (double?)null
-                    });
+                var query = PublicListings(db, catalogTenantId);
 
                 // Apply filters
                 if (!string.IsNullOrWhiteSpace(search))
@@ -196,16 +167,13 @@ namespace SportRental.Admin.Api
                          p.Voivodeship.ToLower() == voivodeshipCandidates.Legacy));
                 }
 
-                if (catalogTenantId.HasValue)
-                {
-                    query = query.Where(p => p.TenantId == catalogTenantId.Value);
-                }
-                else if (!string.IsNullOrWhiteSpace(tenant))
+                if (!catalogTenantId.HasValue && !string.IsNullOrWhiteSpace(tenant))
                 {
                     var tenantCandidates = LegacyPublicTextNormalizer.GetFilterCandidates(tenant);
                     query = query.Where(p =>
-                        p.TenantName.ToLower() == tenantCandidates.Canonical ||
-                        p.TenantName.ToLower() == tenantCandidates.Legacy);
+                        p.TenantName != null &&
+                        (p.TenantName.ToLower() == tenantCandidates.Canonical ||
+                         p.TenantName.ToLower() == tenantCandidates.Legacy));
                 }
 
                 if (minPrice.HasValue)
@@ -269,31 +237,7 @@ namespace SportRental.Admin.Api
                 if (preview is not null)
                     await preview.LoadRatesAsync(db, [.. items.Select(row => row.Product.Id)], ct);
 
-                var itemsWithAbsoluteUrls = items.Select(row =>
-                {
-                    var p = row.Product;
-                    return new
-                    {
-                        p.Id,
-                        p.TenantId,
-                        TenantName = LegacyPublicTextNormalizer.Normalize(p.TenantName),
-                        Name = LegacyPublicTextNormalizer.Normalize(p.Name),
-                        p.Sku,
-                        Category = LegacyPublicTextNormalizer.Normalize(p.Category),
-                        Description = LegacyPublicTextNormalizer.Normalize(p.Description),
-                        ImageUrl = ToAbsoluteUrl(p.ImageUrl, request),
-                        p.ImageBasePath, p.ImageVariantWidths, p.HasOriginalImage,
-                        p.PricePerDay, p.DailyPrice, p.HourlyPrice, p.Quantity,
-                        AvailableQuantity = preview?.Free(p.Id, p.AvailableQuantity, row.IsAvailable) ?? p.AvailableQuantity,
-                        row.IsAvailable,
-                        AvailabilityMessage = preview?.Reason(p.TenantId, p.Id, p.IsAvailable),
-                        PeriodPrice = row.IsAvailable ? preview?.Price(p.TenantId, p.Id, p.DailyPrice) : null,
-                        PickupAddress = LegacyPublicTextNormalizer.Normalize(p.PickupAddress),
-                        City = LegacyPublicTextNormalizer.Normalize(p.City),
-                        Voivodeship = LegacyPublicTextNormalizer.Normalize(p.Voivodeship),
-                        p.Lat, p.Lon
-                    };
-                }).ToList();
+                var itemsWithAbsoluteUrls = items.Select(row => Present(row.Product, request, preview)).ToList();
 
                 return Results.Ok(new
                 {
@@ -402,94 +346,51 @@ namespace SportRental.Admin.Api
             Guid id,
             CancellationToken ct = default,
             string? pickup = null,
-            string? returnAt = null)
+            string? returnAt = null,
+            bool alternatives = false,
+            bool hourly = false)
         {
+            var window = ReadCatalogPeriod(pickup, returnAt);
+            if (window is RentalPeriodError invalid)
+                return Results.BadRequest(new { error = invalid.Message });
+            if (hourly && (window is not RentalPeriod hours ||
+                !RentalPeriod.MatchesHourlyCharge(hours.StartUtc, hours.EndUtc, hours.Hours)))
+                return Results.BadRequest(new { error = RentalPeriod.InvalidHours });
+
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            db.EnableSystemCrossTenantAccess();
+            var catalog = PublicListings(db, ResolvePublicCatalogTenantId(request));
+            var selected = catalog.Where(p => p.Id == id);
+            var product = await selected.FirstOrDefaultAsync(ct);
+            if (product is null)
+                return Results.NotFound();
+            if (window is not RentalPeriod period)
+                return Results.Ok(Present(product, request, null));
+
+            // Evaluate stock and shop hours for the main card and alternatives together.
+            // Filter before Take so a busy first page never hides a free product.
+            var matchingIds = selected.Select(p => p.Id);
+            var candidates = alternatives ? Alternatives(catalog, product, hourly) : null;
+            if (candidates is not null)
+                matchingIds = matchingIds.Concat(candidates.Select(p => p.Id));
+            var preview = await CatalogAvailability.LoadAsync(db, matchingIds, period, ct);
+
+            List<Listing> related = [];
+            if (candidates is not null)
             {
-                var window = ReadCatalogPeriod(pickup, returnAt);
-                if (window is RentalPeriodError invalid)
-                    return Results.BadRequest(new { error = invalid.Message });
-
-                await using var db = await dbFactory.CreateDbContextAsync(ct);
-                db.EnableSystemCrossTenantAccess();
-                var catalogTenantId = ResolvePublicCatalogTenantId(request);
-
-                var baseQuery = db.Products.IgnoreQueryFilters().AsNoTracking()
-                    .Where(p => p.IsActive && !p.Disabled && !p.IsDeleted);
-                if (catalogTenantId.HasValue)
-                {
-                    baseQuery = baseQuery.Where(p => p.TenantId == catalogTenantId.Value);
-                }
-
-                var product = await baseQuery
-                    .Where(p => p.Id == id)
-                    .Join(db.Tenants, p => p.TenantId, t => t.Id, (p, t) => new { Product = p, TenantName = t.Name })
-                    .Where(x => !db.Tenants.Any(t => t.Id == x.Product.TenantId && t.IsDemo))
-                    .Select(x => new
-                    {
-                        Id = x.Product.Id,
-                        TenantId = x.Product.TenantId,
-                        TenantName = x.TenantName,
-                        Name = x.Product.Name,
-                        Sku = x.Product.Sku,
-                        Category = x.Product.Category,
-                        Description = x.Product.Description,
-                        ImageUrl = x.Product.ImageUrl,
-                        ImageBasePath = x.Product.ImageBasePath,
-                        ImageVariantWidths = x.Product.ImageVariantWidths,
-                        HasOriginalImage = x.Product.HasOriginalImage,
-                        PricePerDay = x.Product.DailyPrice,
-                        DailyPrice = x.Product.DailyPrice,
-                        HourlyPrice = x.Product.HourlyPrice,
-                        Quantity = x.Product.AvailableQuantity,
-                        AvailableQuantity = x.Product.AvailableQuantity,
-                        IsAvailable = x.Product.Available && x.Product.IsActive && x.Product.AvailableQuantity > 0,
-                        PickupAddress = db.CompanyInfos.IgnoreQueryFilters()
-                            .Where(info => info.TenantId == x.Product.TenantId)
-                            .Select(info => info.Address)
-                            .FirstOrDefault(),
-                        City = x.Product.City ?? db.CompanyInfos.IgnoreQueryFilters()
-                            .Where(info => info.TenantId == x.Product.TenantId)
-                            .Select(info => info.City)
-                            .FirstOrDefault(),
-                        Voivodeship = x.Product.Voivodeship ?? db.CompanyInfos.IgnoreQueryFilters()
-                            .Where(info => info.TenantId == x.Product.TenantId)
-                            .Select(info => info.Voivodeship)
-                            .FirstOrDefault()
-                    })
-                    .FirstOrDefaultAsync(ct);
-
-                if (product is null) return Results.NotFound();
-                
-                var preview = window is RentalPeriod period
-                    ? await CatalogAvailability.LoadAsync(db, baseQuery.Where(p => p.Id == id).Select(p => p.Id), period, ct)
-                    : null;
-                var reason = preview?.Reason(product.TenantId, id, product.IsAvailable);
-                var isAvailable = product.IsAvailable && reason is null;
-                if (preview is not null && isAvailable)
-                    await preview.LoadRatesAsync(db, [id], ct);
-
-                return Results.Ok(new
-                {
-                    product.Id,
-                    product.TenantId,
-                    TenantName = LegacyPublicTextNormalizer.Normalize(product.TenantName),
-                    Name = LegacyPublicTextNormalizer.Normalize(product.Name),
-                    product.Sku,
-                    Category = LegacyPublicTextNormalizer.Normalize(product.Category),
-                    Description = LegacyPublicTextNormalizer.Normalize(product.Description),
-                    ImageUrl = ToAbsoluteUrl(product.ImageUrl, request),
-                    product.ImageBasePath, product.ImageVariantWidths, product.HasOriginalImage,
-                    product.PricePerDay, product.DailyPrice, product.HourlyPrice,
-                    product.Quantity,
-                    AvailableQuantity = preview?.Free(id, product.AvailableQuantity, isAvailable) ?? product.AvailableQuantity,
-                    IsAvailable = isAvailable,
-                    AvailabilityMessage = reason,
-                    PeriodPrice = isAvailable ? preview?.Price(product.TenantId, id, product.DailyPrice) : null,
-                    PickupAddress = LegacyPublicTextNormalizer.Normalize(product.PickupAddress),
-                    City = LegacyPublicTextNormalizer.Normalize(product.City),
-                    Voivodeship = LegacyPublicTextNormalizer.Normalize(product.Voivodeship)
-                });
+                var closed = preview.ClosedTenants;
+                var full = preview.FullyBookedProducts;
+                related = await candidates.Where(p => !closed.Contains(p.TenantId) && !full.Contains(p.Id))
+                    .Take(4).ToListAsync(ct);
             }
+
+            int? duration = hourly ? period.Hours : null;
+            if (!hourly)
+                await preview.LoadRatesAsync(db, [id, .. related.Select(p => p.Id)], ct);
+
+            if (alternatives)
+                product.Alternatives = [.. related.Select(p => Present(p, request, preview, duration))];
+            return Results.Ok(Present(product, request, preview, duration));
         }
 
         internal static async Task<IResult> GetTenantsResultAsync(
@@ -571,22 +472,26 @@ namespace SportRental.Admin.Api
 
         internal static async Task<IResult> GetTenantLocationsResultAsync(
             IDbContextFactory<ApplicationDbContext> dbFactory,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            Guid? tenantId = null)
         {
             {
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
 
+                db.EnableSystemCrossTenantAccess();
                 var productCounts = await db.Products
                     .IgnoreQueryFilters()
                     .AsNoTracking()
-                    .Where(product => product.IsActive && !product.Disabled && !product.IsDeleted)
+                    .Where(product => (!tenantId.HasValue || product.TenantId == tenantId) &&
+                                      product.IsActive && !product.Disabled && !product.IsDeleted)
                     .GroupBy(product => product.TenantId)
                     .Select(group => new { TenantId = group.Key, Count = group.Count() })
                     .ToDictionaryAsync(row => row.TenantId, row => row.Count, ct);
 
                 var locationRows = await db.CompanyInfos
                     .AsNoTracking()
-                    .Join(db.Tenants, ci => ci.TenantId, t => t.Id, (ci, t) => new
+                    .Where(ci => !tenantId.HasValue || ci.TenantId == tenantId)
+                    .Join(db.Tenants.Where(t => !t.IsDemo), ci => ci.TenantId, t => t.Id, (ci, t) => new
                     {
                         TenantId = t.Id,
                         CompanyName = ci.Name,
@@ -600,7 +505,6 @@ namespace SportRental.Admin.Api
                         Email = ci.Email,
                         LogoUrl = t.LogoUrl
                     })
-                    .Where(x => !db.Tenants.Any(t => t.Id == x.TenantId && t.IsDemo))
                     .ToListAsync(ct);
 
                 var tenantIds = locationRows.Select(location => location.TenantId).Distinct().ToList();
