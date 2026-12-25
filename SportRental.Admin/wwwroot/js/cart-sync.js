@@ -19,6 +19,7 @@
     }
 
     function release(ticket) {
+        waiting.get(ticket)?.controller.abort();
         const writer = writers.get(ticket);
         if (!writer) return;
         writers.delete(ticket);
@@ -28,33 +29,36 @@
 
     function disconnect(id) {
         observers.delete(id);
-        waiting.get(id)?.abort();
+        for (const [ticket, request] of waiting) {
+            if (request.id === id) release(ticket);
+        }
         for (const [ticket, writer] of writers) {
             if (writer.id === id) release(ticket);
         }
     }
 
     function connect(id, key, callback) {
+        let raw;
         try {
-            localStorage.getItem(key);
+            raw = localStorage.getItem(key);
         } catch {
-            return false;
+            return null;
         }
         observers.set(id, { key, callback });
-        return true;
+        return { raw };
     }
 
     function begin(id, ticket) {
         const observer = observers.get(id);
-        if (!observer || waiting.has(id)) return null;
+        if (!observer || waiting.has(ticket) || writers.has(ticket)) return null;
 
         return new Promise(resolve => {
             const controller = new AbortController();
-            waiting.set(id, controller);
+            waiting.set(ticket, { id, controller });
             const timeout = setTimeout(() => controller.abort(), 15000);
 
             function failed() {
-                waiting.delete(id);
+                waiting.delete(ticket);
                 clearTimeout(timeout);
                 resolve(null);
             }
@@ -62,7 +66,7 @@
             function acquired() {
                 return new Promise(unlock => {
                     clearTimeout(timeout);
-                    waiting.delete(id);
+                    waiting.delete(ticket);
                     if (controller.signal.aborted || observers.get(id) !== observer) {
                         unlock();
                         resolve(null);
@@ -112,7 +116,7 @@
         if (event.persisted) notify(null);
     });
     window.addEventListener("pagehide", () => {
-        for (const request of waiting.values()) request.abort();
+        for (const request of waiting.values()) request.controller.abort();
         for (const ticket of writers.keys()) release(ticket);
     });
 
