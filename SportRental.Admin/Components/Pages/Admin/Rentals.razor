@@ -82,7 +82,7 @@
                     }
                     @if (ProductId is Guid productId)
                     {
-                        <span>Filtr sprzętu: <strong>@(productsDict.GetValueOrDefault(productId)?.Name ?? $"#{productId.ToString("N")[..8].ToUpperInvariant()}")</strong></span>
+                        <span>Filtr sprzętu: <strong>@(_productNames.GetValueOrDefault(productId) ?? $"#{productId.ToString("N")[..8].ToUpperInvariant()}")</strong></span>
                     }
                     @if (Guid.TryParse(CustomerId, out var customerId))
                     {
@@ -336,10 +336,11 @@
                         <MudAutocomplete T="Customer" Disabled="@HasCustody"
                                          AdornmentAriaLabel="Rozwiń listę klientów"
                                          Label="Wybierz klienta"
-                                         Placeholder="Zacznij pisać imię lub email..."
-                                         Value="@(customers.FirstOrDefault(c => c.Id == editModel.CustomerId))"
-                                         ValueChanged="@(c => editModel.CustomerId = c?.Id ?? Guid.Empty)"
-                                         SearchFunc="@((string s, CancellationToken ct) => Task.FromResult(customers.Where(c => string.IsNullOrWhiteSpace(s) || (c.FullName?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false) || (c.Email?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false))))"
+                                         Placeholder="Imię, telefon, e-mail lub firma"
+                                         Value="_selectedCustomer"
+                                         ValueChanged="SelectCustomer"
+                                         SearchFunc="SearchCustomers"
+                                         MaxItems="10"
                                          ToStringFunc="@(c => c?.FullName ?? "")"
                                          Variant="Variant.Outlined"
                                          Adornment="Adornment.Start"
@@ -385,7 +386,7 @@
                     @* Trust badge wybranego klienta + ostrzeżenie dla Restricted/Watch przed zatwierdzeniem wynajmu *@
                     @if (editModel.CustomerId != Guid.Empty)
                     {
-                        var selectedCustomer = customers.FirstOrDefault(c => c.Id == editModel.CustomerId);
+                        var selectedCustomer = _selectedCustomer;
                         if (selectedCustomer is not null)
                         {
                             <div class="d-flex align-center gap-2 my-2">
@@ -540,7 +541,9 @@
                                                   AdornmentIcon="@Icons.Material.Filled.Search"
                                                   Variant="Variant.Outlined"
                                                   Value="@selectedProduct"
-                                                  ValueChanged="@(p => selectedProduct = p)"
+                                                  ValueChanged="SelectProduct"
+                                                  MaxItems="10"
+                                                  Disabled="@_choosing"
                                                   SearchFunc="SearchProducts"
                                                   ToStringFunc="@(p => p is null ? string.Empty : $"{p.Name}")"
                                                   Class="rounded-lg">
@@ -565,9 +568,12 @@
                                                     <MudText Typo="Typo.caption">•</MudText>
                                                     <MudText Typo="Typo.caption" Color="Color.Success" Style="font-weight: 600;">@ProductRate(context)</MudText>
                                                     <MudText Typo="Typo.caption">•</MudText>
-                                                    <MudChip T="string" Size="Size.Small" Color="@(GetAvail(context.Id) > 0 ? Color.Success : Color.Error)" Variant="Variant.Text">
-                                                        @GetAvail(context.Id) szt.
-                                                    </MudChip>
+                                                    @if (SuggestedFree(context.Id) is int free)
+                                                    {
+                                                        <MudChip T="string" Size="Size.Small" Color="@(free > 0 ? Color.Success : Color.Error)" Variant="Variant.Text">
+                                                            @free szt.
+                                                        </MudChip>
+                                                    }
                                                 </MudStack>
                                             </div>
                                         </MudStack>
@@ -602,7 +608,7 @@
                                            Variant="Variant.Filled"
                                            Color="Color.Success"
                                            StartIcon="@Icons.Material.Filled.Add"
-                                           Disabled="@(_saving || selectedProduct is null || !SupportsSelectedRate(selectedProduct) || CurrentAvail == 0)"
+                                           Disabled="@(_choosing || _saving || selectedProduct is null || !SupportsSelectedRate(selectedProduct) || CurrentAvail == 0)"
                                            OnClick="AddSelectedProduct"
                                            Style="height: 56px;"
                                            Class="rounded-lg">
@@ -638,7 +644,7 @@
                                            Variant="Variant.Filled"
                                            Color="Color.Primary"
                                            StartIcon="@Icons.Material.Filled.Bolt"
-                                           Disabled="@(_inventory is null || _saving)"
+                                           Disabled="@(_choosing || _inventory is null || _saving)"
                                            OnClick="AddItemBySku"
                                            Style="height: 56px;"
                                            Class="rounded-lg">
@@ -1148,9 +1154,6 @@
     }
 
     // ==================== DATA ====================
-    private List<Product> products = new();
-    private List<PriceRule> priceRules = new();
-    private List<Customer> customers = new();
     private Dictionary<Guid, Customer> customersDict = new();
     private Dictionary<Guid, Product> productsDict = new();
     private InventoryAvailability? _inventory;
@@ -1189,11 +1192,11 @@
     private string RateLabel => IsHourly ? "Cena za godzinę" : "Cena za dzień";
     private bool MissingHourlyRate => IsHourly && editItems.Any(item => item.PricePerHour is null or <= 0m);
     private static bool CanEdit(Rental rental) =>
-        !rental.MarketplaceOrderId.HasValue && RentalInventoryAvailability.BlocksInventory(rental);
+        rental.PendingRefund is null && !rental.MarketplaceOrderId.HasValue && RentalInventoryAvailability.BlocksInventory(rental);
 
     private bool HasCustody => editModel.IssuedAtUtc.HasValue || editModel.Status == RentalStatus.Active;
 
-    private bool CanSave => dialogOpen && !_saving && _inventory is not null && editModel.CustomerId != Guid.Empty
+    private bool CanSave => dialogOpen && !_saving && !_choosing && _inventory is not null && editModel.CustomerId != Guid.Empty
         && editItems.Count > 0 && !MissingHourlyRate && StockWarning is null;
 
     private string? StockWarning
@@ -1244,26 +1247,12 @@
             var tenantId = await GetTenantIdAsync();
             if (tenantId == Guid.Empty)
             {
-                products = new();
-                productsDict = new();
-                customers = new();
-                customersDict = new();
                 loadError = "Wybierz wypożyczalnię, aby przejrzeć wynajmy.";
                 return;
             }
             
-            // 3 równoległe konteksty (zamiast 6 sekwencyjnych zapytań lub 6 osobnych połączeń z puli Npgsql)
             ReadListContext();
-            var rentalsTask = LoadRentalsAsync(1);
-            var catalogMetaTask = FetchCatalogAndSettingsAsync(tenantId);
-            var customersTask = FetchCustomersAsync(tenantId);
-
-            await Task.WhenAll(rentalsTask, catalogMetaTask, customersTask);
-
-            (products, priceRules, _smsConfirmationEnabled) = catalogMetaTask.Result;
-            productsDict = products.ToDictionary(p => p.Id, p => p);
-            customers = customersTask.Result;
-            customersDict = customers.ToDictionary(c => c.Id, c => c);
+            await Task.WhenAll(LoadRentalsAsync(1), ReadSmsSettingsAsync(tenantId));
 
             if (RendererInfo.IsInteractive && !_disposed)
             {
@@ -1281,22 +1270,13 @@
         }
     }
 
-    private async Task<(List<Product> Products, List<PriceRule> PriceRules, bool SmsEnabled)> FetchCatalogAndSettingsAsync(Guid tenantId)
+    private async Task ReadSmsSettingsAsync(Guid tenantId)
     {
         await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-        var loadedProducts = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
-        var loadedRules = await db.PriceRules.AsNoTracking().Where(r => r.IsActive).ToListAsync();
-        var smsEnabled = await db.CompanyInfos.AsNoTracking()
+        _smsConfirmationEnabled = await db.CompanyInfos.AsNoTracking()
             .Where(ci => ci.TenantId == tenantId)
             .Select(ci => ci.SmsConfirmationEnabled)
             .SingleOrDefaultAsync();
-        return (loadedProducts, loadedRules, smsEnabled);
-    }
-
-    private async Task<List<Customer>> FetchCustomersAsync(Guid tenantId)
-    {
-        await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-        return await db.Customers.AsNoTracking().OrderBy(c => c.FullName).ToListAsync();
     }
 
     private Task ConnectToSignalRAsync()
@@ -1341,6 +1321,10 @@
             return;
 
         _openRequest++;
+        _choosing = false;
+        productsDict = [];
+        _suggestionStock = [];
+        _selectedCustomer = null;
         _originalRental = null;
         editModel = new Rental
         {
@@ -1349,7 +1333,7 @@
             Status = RentalStatus.Draft
         };
         editItems = [];
-        _pricing = new(priceRules);
+        _pricing = new([]);
         skuInput = string.Empty;
         skuQty = 1;
         startDate = Clock.WarsawToday;
@@ -1372,7 +1356,7 @@
 
         var request = ++_openRequest;
         await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-        var r = await db.Rentals.AsNoTracking().Include(rental => rental.Items)
+        var r = await db.Rentals.AsNoTracking().Include(rental => rental.Customer).Include(rental => rental.Items)
             .SingleOrDefaultAsync(rental => rental.Id == selected.Id);
         if (request != _openRequest || _disposed || dialogOpen) return false;
         if (r is null)
@@ -1394,6 +1378,15 @@
             return false;
         }
 
+        var ids = r.Items.Select(i => i.ProductId).Distinct().ToArray();
+        var catalog = await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
+        var rules = await db.PriceRules.AsNoTracking().Where(rule => rule.IsActive && ids.Contains(rule.ProductId))
+            .ToArrayAsync();
+        if (request != _openRequest || _disposed || dialogOpen) return false;
+        _choosing = false;
+        _suggestionStock = [];
+        productsDict = catalog;
+        _selectedCustomer = r.Customer;
         _originalRental = CounterRentalSnapshot.Capture(r, r.Items);
         editModel = r;
         var localStart = r.StartDateUtc.ToPolishTime();
@@ -1403,7 +1396,7 @@
         startTime = localStart.TimeOfDay;
         endTime = localEnd.TimeOfDay;
         editItems = r.Items;
-        _pricing = new(priceRules);
+        _pricing = new(rules);
         customTotalPrice = _pricing.Restore(r, editItems, productsDict);
         skuInput = string.Empty;
         skuQty = 1;
@@ -1419,25 +1412,6 @@
         dialogOpen = true;
         await UpdateReservedMap();
         return true;
-    }
-
-    private void AddItemBySku()
-    {
-        if (string.IsNullOrWhiteSpace(skuInput)) return;
-        var sku = skuInput.Trim();
-        var product = products.FirstOrDefault(p => string.Equals(p.Sku, sku, StringComparison.OrdinalIgnoreCase));
-        if (product is null)
-        {
-            Snackbar.Add("Nie znaleziono sprzętu o tym kodzie.", Severity.Warning);
-            return;
-        }
-
-        var available = GetAvail(product.Id);
-        if (!TryAddProduct(product, skuQty, available))
-            return;
-
-        skuQty = 1;
-        skuInput = string.Empty;
     }
 
     private bool TryAddProduct(Product product, int qty, int available, bool merge = false)
@@ -1481,26 +1455,6 @@
         return true;
     }
 
-    private void OnSkuKeyUp(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter")
-        {
-            AddItemBySku();
-        }
-    }
-
-    private Task<IEnumerable<Product>> SearchProducts(string value, CancellationToken token = default)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return Task.FromResult(products.Where(StockCustody.CanRent));
-        value = value.Trim();
-        var q = products.Where(StockCustody.CanRent).Where(p =>
-            (p.Name?.Contains(value, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (p.Sku?.Contains(value, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (p.Category?.Contains(value, StringComparison.OrdinalIgnoreCase) ?? false));
-        return Task.FromResult(q);
-    }
-
     private void AddSelectedProduct()
     {
         if (selectedProduct is null || !TryAddProduct(selectedProduct, selectedQty, CurrentAvail))
@@ -1518,54 +1472,6 @@
         _showScanner = !_showScanner;
     }
     
-    private async Task OnQrScanned(string qrCode)
-    {
-        if (!_continuousScan)
-            _showScanner = false;
-        
-        var (type, id, skuOrCode) = SportRental.Admin.Services.QrCode.SimpleQrCodeGenerator.ParseQrCodeData(qrCode);
-        
-        var scanTenantId = CurrentTenantId();
-        if (scanTenantId == Guid.Empty)
-        {
-            Snackbar.Add("Brak kontekstu wypożyczalni.", Severity.Warning);
-            return;
-        }
-
-        Product? product = null;
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.RequireTenant(scanTenantId);
-        
-        if (id.HasValue)
-        {
-            product = await db.Products.FirstOrDefaultAsync(p => p.Id == id.Value);
-        }
-        else if (type == "Barcode" && !string.IsNullOrEmpty(skuOrCode))
-        {
-            // Barcode — search by SKU
-            product = await db.Products.FirstOrDefaultAsync(p => p.Sku == skuOrCode);
-            
-            // Try short ID format (SR + first 8 chars of GUID)
-            if (product == null && skuOrCode.StartsWith("SR", StringComparison.OrdinalIgnoreCase) && skuOrCode.Length == 10)
-            {
-                var shortId = skuOrCode[2..];
-                product = products.FirstOrDefault(p =>
-                    p.Id.ToString("N").StartsWith(shortId, StringComparison.OrdinalIgnoreCase));
-            }
-        }
-
-        if (product != null)
-        {
-            var available = GetAvail(product.Id);
-            if (TryAddProduct(product, 1, available, merge: true))
-                Snackbar.Add($"Dodano: {product.Name}", Severity.Success);
-        }
-        else
-        {
-            Snackbar.Add($"Nie znaleziono produktu: {qrCode}", Severity.Warning);
-        }
-    }
-
     private void RemoveItem(RentalItem item)
     {
         if (_saving || HasCustody) return;
@@ -1692,6 +1598,7 @@
         if (_saving) return;
         _openRequest++;
         _inventoryRequest++;
+        _suggestionRequest++;
         _showScanner = false;
         dialogOpen = false;
     }
@@ -1699,6 +1606,8 @@
     private async Task UpdateReservedMap()
     {
         var request = ++_inventoryRequest;
+        _suggestionRequest++;
+        _suggestionStock = [];
         _inventory = null;
         _freeNow = null;
         _canRetryAvailability = false;
@@ -1714,16 +1623,8 @@
         try
         {
             await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-            var now = Clock.GetUtcNow().UtcDateTime;
-            var includeCurrent = !HasCustody && period.StartUtc <= now && now < period.EndUtc;
-            var inventory = await InventoryAvailability.ForTenantAsync(
-                db, tenantId, [.. productsDict.Keys], period.StartUtc, period.EndUtc,
-                now, CancellationToken.None, excludeRentalId: excludedRental);
-            var current = includeCurrent && request == _inventoryRequest
-                ? await CurrentInventory.Query(db, tenantId, now, excludedRental)
-                    .Select(s => new { s.Product.Id, s.Free })
-                    .ToDictionaryAsync(s => s.Id, s => s.Free)
-                : null;
+            var (inventory, current) = await CounterLookup.AvailabilityAsync(
+                db, tenantId, [.. productsDict.Keys], period, excludedRental, HasCustody, Clock.GetUtcNow().UtcDateTime, default);
             if (request == _inventoryRequest)
             {
                 _inventory = inventory;
@@ -1984,7 +1885,7 @@
         
         var names = items.Select(i =>
         {
-            var name = productsDict.GetValueOrDefault(i.ProductId)?.Name ?? "Nieznany";
+            var name = _productNames.GetValueOrDefault(i.ProductId) ?? productsDict.GetValueOrDefault(i.ProductId)?.Name ?? "Nieznany";
             return i.Quantity > 1 ? $"{name} ×{i.Quantity}" : name;
         }).ToList();
         
@@ -2465,8 +2366,7 @@
     private Task OpenNewCustomerFromRental() => OpenCustomerFromRentalAsync(null);
 
     private Task OpenEditCustomerFromRental() =>
-        customersDict.TryGetValue(editModel.CustomerId, out var current)
-            ? OpenCustomerFromRentalAsync(current) : Task.CompletedTask;
+        _selectedCustomer is { } current ? OpenCustomerFromRentalAsync(current) : Task.CompletedTask;
 
     private async Task OpenCustomerFromRentalAsync(Customer? original)
     {
@@ -2480,13 +2380,17 @@
         if (original is not null)
         {
             await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-            if (original.TenantId != tenantId || await CustomerEditor.IsSharedAsync(db, original.Id, tenantId))
+            var id = original.Id;
+            original = await db.Customers.AsNoTracking().SingleOrDefaultAsync(customer => customer.Id == id);
+            if (original is null || original.TenantId != tenantId || await CustomerEditor.IsSharedAsync(db, id, tenantId))
             {
                 Snackbar.Add(CustomerEditor.SharedMessage, Severity.Info);
                 return;
             }
         }
 
+        if (_disposed || !dialogOpen || !ReferenceEquals(editModel, rental) || _saving)
+            return;
         var parameters = new DialogParameters<CustomerEditDialog>
         {
             { x => x.Customer, original is null ? new Customer { TenantId = tenantId } : CustomerEditor.Copy(original) },
@@ -2497,10 +2401,13 @@
                     if (result is CustomerSaved saved && !_disposed)
                     {
                         var updated = saved.Customer;
-                        customersDict[updated.Id] = updated;
-                        customers = [.. customersDict.Values.OrderBy(c => c.FullName)];
+                        if (customersDict.ContainsKey(updated.Id))
+                            customersDict[updated.Id] = updated;
                         if (ReferenceEquals(editModel, rental) && dialogOpen && !_saving)
+                        {
+                            _selectedCustomer = updated;
                             editModel.CustomerId = updated.Id;
+                        }
                         Snackbar.Add(original is null ? "Klient został dodany" : "Klient został zaktualizowany", Severity.Success);
                         await InvokeAsync(StateHasChanged);
                     }

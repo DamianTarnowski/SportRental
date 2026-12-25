@@ -97,8 +97,15 @@ public partial class Rentals
         return _load.RunAsync(async ct =>
         {
             await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId, ct);
-            return await query.ReadAsync(db, number, Clock.GetUtcNow().UtcDateTime, ct);
-        }, result => _list = result, ex =>
+            var result = await query.ReadAsync(db, number, Clock.GetUtcNow().UtcDateTime, ct);
+            var index = await CounterLookup.ForPageAsync(db, result, query.ProductId, query.CustomerId, ct);
+            return (Page: result, Index: index);
+        }, result =>
+        {
+            _list = result.Page;
+            customersDict = result.Index.Customers;
+            _productNames = result.Index.ProductNames;
+        }, ex =>
         {
             Logger.LogError(ex, "Unable to load rental list for tenant {TenantId}", tenantId);
             _listError = "Nie udało się wczytać wynajmów. Spróbuj ponownie.";
@@ -116,12 +123,7 @@ public partial class Rentals
 
         try
         {
-            var tenantId = CurrentTenantId();
-            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-            _smsConfirmationEnabled = await db.CompanyInfos.AsNoTracking()
-                .Where(ci => ci.TenantId == tenantId)
-                .Select(ci => ci.SmsConfirmationEnabled)
-                .SingleOrDefaultAsync();
+            await ReadSmsSettingsAsync(CurrentTenantId());
             Snackbar.Add("Lista wynajmów odświeżona", Severity.Info);
         }
         catch (Exception ex)
