@@ -44,6 +44,7 @@ public interface IApiService
     // Wynajmy
     Task<RentalResponse> CreateRentalAsync(CreateRentalRequest request);
     Task<bool> CancelRentalAsync(Guid rentalId);
+    Task<BookingCancellation> RequestCancellationAsync(Guid rentalId);
     Task<string?> GetContractUrlAsync(Guid rentalId);
     Task<List<MyRentalDto>> GetMyRentalsAsync(string? status = null, DateTime? from = null, DateTime? to = null, Guid? customerId = null);
 

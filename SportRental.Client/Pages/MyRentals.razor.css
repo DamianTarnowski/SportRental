@@ -1,0 +1,221 @@
+.booking-history {
+    --history-text: #1b2350;
+    --history-muted: #495772;
+    --history-border: #d3dae7;
+    --history-accent: #ae2939;
+    --history-surface: #fff;
+    --history-tint: #f5f7fb;
+    --history-action: #bc3040;
+    max-width: 68rem;
+    margin-inline: auto;
+    padding: clamp(1.25rem, 3vw, 2.5rem) clamp(.75rem, 2vw, 1.5rem) 3rem;
+    color: var(--history-text);
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+    container-type: inline-size;
+}
+[data-theme="dark"] .booking-history,
+.mud-theme-dark .booking-history {
+    --history-text: #f6f7ff;
+    --history-muted: #c3cee9;
+    --history-border: #465378;
+    --history-accent: #ffabb2;
+    --history-surface: #1b2449;
+    --history-tint: #141c3c;
+}
+.booking-history :is(h1,h2,p,dl,dt,dd,ul) { margin: 0; }
+.booking-history :is(a,button,input):focus-visible {
+    outline: 3px solid var(--history-accent);
+    outline-offset: 3px;
+}
+.history-heading, .history-info, .rental-order-header,
+.booking-label, .booking-actions, .history-query, .fee, .history-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .625rem 1rem;
+}
+.history-heading {
+    color: #fff;
+    background: #1b2350;
+    border-radius: 1.25rem;
+    padding: clamp(1.1rem, 3vw, 2rem);
+    border: 1px solid #35436d;
+}
+.history-heading h1 {
+    font: 700 clamp(1.55rem, 3vw, 2.1rem)/1.2 var(--font-sans, sans-serif);
+    color: #fff;
+}
+.history-heading p { color: #e5e9f8; margin-top: .25rem; font-size: .95rem; }
+.history-heading .browse, .history-action, .clear-search {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    min-height: 44px;
+    padding: .5rem 1rem;
+    font: inherit;
+    font-size: .9rem;
+    font-weight: 650;
+    text-align: center;
+    border-radius: .75rem;
+    text-decoration: none;
+    cursor: pointer;
+}
+.history-heading .browse {
+    color: #fff;
+    border: 1px solid #aeb9d5;
+}
+.history-heading .browse:is(:hover,:focus-visible) {
+    outline-color: #fff;
+    background: #fff;
+    color: #1b2350;
+}
+.history-search { margin-block: 1.25rem .875rem; }
+.history-search label { display: block; font-size: .9rem; font-weight: 600; margin-bottom: .35rem; }
+.history-query, .booking-actions, .booking-label { gap: .5rem; justify-content: flex-start; }
+.history-query input {
+    flex: 1 1 12rem;
+    width: 100%;
+    min-width: 0;
+    height: 46px;
+    color: inherit;
+    background: var(--history-surface);
+    font-size: 1rem;
+    padding: .6rem .8rem;
+    border-radius: .75rem;
+    border: 1px solid #7d8ba6;
+}
+.history-query input::placeholder { color: var(--history-muted); opacity: 1; }
+.booking-history .rentals-filter-bar { margin-bottom: 1rem; }
+.booking-history .rentals-filter-chip { min-height: 44px; white-space: normal; }
+.history-action {
+    color: var(--history-text);
+    background-color: var(--history-surface);
+    border: 1px solid #7d8ba6;
+}
+.history-action:hover { border-color: var(--history-accent); color: var(--history-accent); }
+.history-action.primary { color: white; background: var(--history-action); border-color: transparent; }
+.history-action.primary:hover { color: white; background: #98202e; }
+.clear-search, .all-bookings, .extra-items {
+    color: var(--history-accent);
+    text-underline-offset: .2em;
+    text-decoration: underline;
+}
+.history-state {
+    margin-top: 1.25rem;
+    padding: 2rem 1rem;
+    border-radius: 1rem;
+    border: 1px solid var(--history-border);
+    background: var(--history-surface);
+    text-align: center;
+}
+.history-state h2 { font-size: 1.25rem; font-weight: 650; color: inherit; }
+.history-state p { margin: .5rem auto 1.25rem; color: var(--history-muted); }
+.history-info { color: var(--history-muted); font-size: .875rem; }
+.booking-group {
+    background: var(--history-surface);
+    border: 1px solid var(--history-border);
+    border-radius: 1rem;
+    margin-top: .875rem;
+    box-shadow: 0 3px 12px #17214108;
+}
+.rental-order-header {
+    font-size: .92rem;
+    background: #e8edf8;
+    color: var(--history-text);
+    border-bottom: 1px solid var(--history-border);
+    border-radius: 1rem 1rem 0 0;
+    padding: 1rem 1.25rem;
+}
+.rental-order-header small { display: block; color: var(--history-muted); font-size: .84rem; }
+.rental-order-header strong { font-weight: 700; }
+.order-amounts { display: flex; flex-wrap: wrap; gap: .2rem 1rem; }
+.booking {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(18.5rem, 33%);
+    border-radius: 1rem;
+    font-size: .915rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+}
+.rental-order-header + .booking { border-start-start-radius: 0; border-start-end-radius: 0; }
+.booking + .booking { border-top: 1px solid var(--history-border); }
+.booking-main, .booking-balance { padding: clamp(.85rem, 2vw, 1.35rem); min-width: 0; }
+.booking-label { font-size: .82rem; color: var(--history-muted); }
+.booking-id { margin-inline-start: auto; font-size: .88rem; font-family: ui-monospace, monospace; }
+.booking-label .rental-status {
+    padding: .25rem .7rem;
+    text-transform: none;
+    line-height: 1.35;
+    font-size: .82rem;
+    letter-spacing: normal;
+    font-weight: 650;
+}
+.booking h2 { font-size: 1.28rem; line-height: 1.25; font-weight: 680; margin-top: .7rem; }
+.booking h2 a { color: var(--history-text); text-decoration: none; }
+.booking h2 a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.point, .type, .booking-dates dt, .booking-balance { color: var(--history-muted); }
+.booking .point { margin-top: .15rem; }
+.booking .late { margin-top: .6rem; color: var(--history-accent); font-weight: 650; }
+.booking .booking-dates {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .45rem;
+    max-width: 30rem;
+    margin-block: .8rem .25rem;
+}
+.booking-dates dt { font-size: .8rem; }
+.booking-dates dd { font-weight: 650; }
+.booking .booking-items {
+    list-style: none;
+    padding: .6rem 0 0;
+    margin-top: .7rem;
+    border-top: 1px solid var(--history-border);
+}
+.booking-items:empty { display: none; }
+.booking-items li { display: flex; gap: .4rem; justify-content: space-between; }
+.booking-items li + li { margin-top: .3rem; }
+.booking-items strong { white-space: nowrap; align-self: flex-end; font-weight: 600; }
+.booking-balance {
+    background: var(--history-tint);
+    border-inline-start: 1px solid var(--history-border);
+    border-radius: 0 1rem 1rem 0;
+    display: flex;
+    flex-direction: column;
+    gap: .32rem;
+    font-size: .875rem;
+}
+.rental-order-header ~ .booking .booking-balance { border-top-right-radius: 0; }
+.booking:not(:last-child) .booking-balance { border-bottom-right-radius: 0; }
+.booking-balance .fee { font-size: 1rem; color: var(--history-text); }
+.fee strong { font-size: 1.3rem; line-height: 1.2; }
+.booking-balance .payment-state { margin: 0 0 .45rem; color: var(--history-text); font-weight: 600; }
+.booking-balance .to-pay { font-weight: 650; color: var(--history-text); }
+.booking-actions { margin-top: auto; padding-top: .55rem; }
+.booking-actions .history-action { flex: 1 1 auto; padding-inline: .7rem; }
+.history-pagination { margin-top: 1.25rem; gap: .6rem; justify-content: center; }
+@container (max-width: 44rem) {
+    .booking { grid-template-columns: minmax(0, 1fr); }
+    .booking-balance { border-inline-start: 0; border-top: 1px solid var(--history-border); border-radius: 0 0 1rem 1rem; }
+    .booking:not(:last-child) .booking-balance { border-bottom-left-radius: 0; }
+    .rental-order-header { padding: 1rem; }
+    .order-amounts { flex-direction: column; font-size: .875rem; }
+    .booking-history .rentals-filter-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+    .booking-history .rentals-filter-chip { padding: .45rem .25rem; font-size: .82rem; }
+}
+@container (max-width: 24rem) {
+    .history-query input { flex-basis: 100%; }
+    .history-query .history-action { flex-grow: 1; }
+    .history-pagination .history-action { padding-inline: .55rem; font-size: .84rem; }
+    .booking-items li { flex-wrap: wrap; }
+    .booking-dates dd { max-width: 7rem; }
+}
+@media (prefers-contrast: more) {
+    .booking-history { --history-text: #10152a; --history-muted: #2e3855; --history-action: #98202e; }
+    [data-theme="dark"] .booking-history, .mud-theme-dark .booking-history {
+        --history-text: #fff;
+        --history-muted: #edf2ff;
+    }
+}

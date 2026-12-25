@@ -247,9 +247,28 @@ public class ApiService : IApiService
 
     public async Task<bool> CancelRentalAsync(Guid rentalId)
     {
-        var response = await _httpClient.DeleteAsync($"{_baseUrl}/api/rentals/{rentalId}");
+        using var response = await _httpClient.DeleteAsync($"{_baseUrl}/api/rentals/{rentalId}");
         await EnsureApiSuccessAsync(response);
         return true;
+    }
+
+    public async Task<BookingCancellation> RequestCancellationAsync(Guid rentalId)
+    {
+        // Keep the older transport contract for existing integrations, but
+        // distinguish a business refusal from an unknown outcome in the UI.
+        try
+        {
+            await CancelRentalAsync(rentalId);
+            return new BookingCancelled();
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        {
+            return new ReservationRefused(ex.Message);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
+        {
+            return new CancellationUnconfirmed();
+        }
     }
 
     public async Task<string?> GetContractUrlAsync(Guid rentalId)

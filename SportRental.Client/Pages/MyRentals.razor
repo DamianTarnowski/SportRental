@@ -1,645 +1,223 @@
 @page "/my-rentals"
-@rendermode InteractiveAuto
-@attribute [Microsoft.AspNetCore.Authorization.Authorize]
-@using SportRental.Client.Components
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+@inherits RentalHistoryPageBase
 @using SportRental.Client.Helpers
-@using SportRental.Shared.Models
-@using SportRental.Shared.Services
-@using MudBlazor
 @inject IApiService Api
-@inject ISnackbar Snackbar
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject IDialogService DialogService
-@implements IAsyncDisposable
 
-<PageTitle>Moje wypożyczenia — RentSpot</PageTitle>
+<PageTitle>Moje wynajmy — RentSpot</PageTitle>
 <ClientMudProviders />
 
-@* ============================================
-   MOBILE UI - Compact rental cards
-   ============================================ *@
-@if (_isMobile)
-{
-    <div class="rentals-mobile">
-        <!-- Mobile Header -->
-        <div class="rentals-mobile-header">
-            <div class="rentals-mobile-title">
-                <h1>Wypożyczenia</h1>
-                @if (_rentals?.Count > 0)
+<div class="booking-history" data-testid="rental-history">
+    <header class="history-heading">
+        <div>
+            <h1>Moje wynajmy</h1>
+            <p>Terminy, punkty odbioru i rozliczenia</p>
+        </div>
+        <a class="browse" href="products">Znajdź sprzęt</a>
+    </header>
+
+    @if (_data is { Counts.All: > 0 } || _filter.Search.Length > 0 || _filter.Status != "all")
+    {
+        <form class="history-search" role="search" aria-label="Wyszukaj w swoich wynajmach"
+              @onsubmit="SubmitSearch" @onsubmit:preventDefault>
+            <label for="rental-query">Szukaj w rezerwacjach</label>
+            <div class="history-query">
+                <input id="rental-query" type="search" maxlength="@RentalHistoryRequest.SearchLimit"
+                       placeholder="Numer, sprzęt lub miasto" @bind="_text" @bind:event="oninput" />
+                <button class="history-action primary" type="submit">Szukaj</button>
+                @if (_filter.Search.Length > 0)
                 {
-                    <span class="rentals-mobile-count">@RentalOrders.Count</span>
+                    <button class="clear-search" type="button" @onclick="ClearSearch">Wyczyść wyszukiwanie</button>
                 }
             </div>
-        </div>
+        </form>
 
-        @if (_isLoading)
-        {
-            <div class="rentals-mobile-loading">
-                <MudProgressCircular Indeterminate="true" Color="Color.Secondary" aria-label="Ładowanie..." />
-                <span>Ładowanie...</span>
-            </div>
-        }
-        else if (_loadError is not null)
-        {
-            <div class="rentals-mobile-empty" role="alert">
-                <span class="empty-icon"><Icon Name="rentals" Size="44" /></span>
-                <h3>Nie udało się pobrać wypożyczeń</h3>
-                <p>@_loadError</p>
-                <button type="button" class="rentals-mobile-cta" @onclick="LoadRentalsAsync">Spróbuj ponownie</button>
-            </div>
-        }
-        else if (_rentals == null || !_rentals.Any())
-        {
-            <div class="rentals-mobile-empty">
-                <span class="empty-icon"><Icon Name="rentals" Size="44" /></span>
-                <h3>Brak wypożyczeń</h3>
-                <p>Zacznij swoją przygodę ze sportem!</p>
-                <a href="products" class="rentals-mobile-cta">Przeglądaj sprzęt</a>
-            </div>
-        }
-        else
-        {
-            <div class="rentals-filter-bar rentals-filter-bar-mobile" role="group" aria-label="Filtruj wypożyczenia według statusu">
-                <button type="button"
-                        class="rentals-filter-chip @(_statusFilter == "all" ? "active" : "")"
-                        aria-pressed="@(_statusFilter == "all" ? "true" : "false")"
-                        @onclick='@(() => _statusFilter = "all")'>
-                    Wszystkie (@_rentals.Count)
-                </button>
-                <button type="button"
-                        class="rentals-filter-chip @(_statusFilter == "active" ? "active" : "")"
-                        aria-pressed="@(_statusFilter == "active" ? "true" : "false")"
-                        @onclick='@(() => _statusFilter = "active")'>
-                    Aktywne (@CountByFilter("active"))
-                </button>
-                <button type="button"
-                        class="rentals-filter-chip @(_statusFilter == "completed" ? "active" : "")"
-                        aria-pressed="@(_statusFilter == "completed" ? "true" : "false")"
-                        @onclick='@(() => _statusFilter = "completed")'>
-                    Zakończone (@CountByFilter("completed"))
-                </button>
-                <button type="button"
-                        class="rentals-filter-chip @(_statusFilter == "cancelled" ? "active" : "")"
-                        aria-pressed="@(_statusFilter == "cancelled" ? "true" : "false")"
-                        @onclick='@(() => _statusFilter = "cancelled")'>
-                    Anulowane (@CountByFilter("cancelled"))
-                </button>
-            </div>
-            @if (!RentalOrders.Any())
-            {
-                <div class="rentals-mobile-empty">
-                    <h3>Brak wypożyczeń w wybranym filtrze</h3>
-                    <p>Zmień filtr statusu, aby zobaczyć pozostałe rezerwacje.</p>
-                    <button type="button" class="rentals-mobile-cta" @onclick='@(() => _statusFilter = "all")'>Pokaż wszystkie</button>
-                </div>
-            }
-            <div class="rentals-mobile-list">
-                @foreach (var order in RentalOrders)
-                {
-                    <section class="rental-order-group">
-                        @if (order.IsMarketplaceOrder)
-                        {
-                            <header class="rental-order-header">
-                                <div>
-                                    <span>Zamówienie</span>
-                                    <strong>@order.Number</strong>
-                                    <small>@PolishCount(order.Rentals.Count, "rezerwacja", "osobne rezerwacje", "osobnych rezerwacji") · @PolishCount(order.Rentals.Count, "punkt odbioru", "punkty odbioru", "punktów odbioru")</small>
-                                </div>
-                                <div class="rental-order-totals">
-                                    <span>Wynajem @order.Rentals.Sum(rental => rental.TotalAmount).Pln()</span>
-                                    <span>Depozyt początkowy @order.Rentals.Sum(rental => rental.DepositAmount).Pln()</span>
-                                    @if (RefundedDeposit(order) > 0m)
-                                    {
-                                        <span>Zwrócono @RefundedDeposit(order).Pln()</span>
-                                    }
-                                </div>
-                            </header>
-                        }
-                    @foreach (var rental in order.Rentals)
-                    {
-                    <div class="rental-mobile-card @(rental.IsOverdue ? "overdue" : "")">
-                        <div class="mb-3">
-                            @if (order.Rentals.Count > 1)
-                            {
-                                <span class="rental-order-sequence">Rezerwacja @(rental.OrderSequence ?? (order.Rentals.IndexOf(rental) + 1)) z @order.Rentals.Count</span>
-                            }
-                            <strong>@TenantName(rental)</strong>
-                            @if (!string.IsNullOrWhiteSpace(RentalPresentation.PickupLocation(rental)))
-                            {
-                                <div class="text-sm text-gray-600">Odbiór: @RentalPresentation.PickupLocation(rental)</div>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(rental.TenantPhoneNumber))
-                            {
-                                <div class="text-sm"><a href="@($"tel:{rental.TenantPhoneNumber}")">@rental.TenantPhoneNumber</a></div>
-                            }
-                        </div>
-                        <!-- Status badges -->
-                        <div class="rental-mobile-badges">
-                            <span class="rental-mobile-status @GetStatusClass(rental.Status)">
-                                @GetStatusText(rental.Status)
-                            </span>
-                            <span class="rental-mobile-status @GetPaymentStatusClass(rental)">
-                                @RentalPresentation.PaymentStatusText(rental)
-                            </span>
-                            <span class="rental-mobile-equip @GetEquipmentStatusClass(rental)" title="@GetEquipmentStatusText(rental)">
-                                <Icon Name="rentals" Size="20" />
-                            </span>
-                        </div>
-
-                        @if (rental.IsOverdue)
-                        {
-                            <div class="rental-mobile-overdue">
-                                Termin minął!
-                            </div>
-                        }
-
-                        <!-- Dates -->
-                        <div class="rental-mobile-dates">
-                            <div class="rental-mobile-date-item">
-                                <span class="date-label">Od</span>
-                                <span class="date-value">@FormatCompactDate(rental.StartDateUtc, rental)</span>
-                            </div>
-                            <span class="date-arrow">→</span>
-                            <div class="rental-mobile-date-item">
-                                <span class="date-label">Do</span>
-                                <span class="date-value">@FormatCompactDate(rental.EndDateUtc, rental)</span>
-                            </div>
-                        </div>
-                        <div class="text-sm text-gray-600 mb-2">
-                            @RentalPresentation.RentalTypeText(rental) · @RentalPresentation.DurationText(rental)
-                        </div>
-
-                        <!-- Products preview -->
-                        <div class="rental-mobile-products">
-                            @foreach (var item in rental.Items.Take(2))
-                            {
-                                <span class="rental-mobile-product">@item.ProductName × @item.Quantity — @RentalPresentation.Money(item.TotalPrice)</span>
-                            }
-                            @if (rental.Items.Count > 2)
-                            {
-                                <span class="rental-mobile-more">+@(rental.Items.Count - 2) więcej</span>
-                            }
-                        </div>
-
-                        <!-- Footer -->
-                        <div class="rental-mobile-footer">
-                            <div class="rental-mobile-amount">
-                                <span class="amount-value">@RentalPresentation.Money(rental.TotalAmount)</span>
-                                <span class="amount-deposit">Opłacono za wynajem: @RentalPresentation.Money(RentalPresentation.PaidAmount(rental))</span>
-                                @if (RentalPresentation.IsDepositCollected(rental))
-                                {
-                                    <span class="amount-deposit">Depozyt pobrany: @RentalPresentation.Money(rental.DepositAmount)</span>
-                                }
-                                @if (RentalPresentation.DepositSettlementText(rental) is { } depositSettlement)
-                                {
-                                    <span class="amount-deposit">@depositSettlement</span>
-                                }
-                                <span class="amount-deposit">Do zapłaty za wynajem: @RentalPresentation.Money(RentalPresentation.OutstandingAmount(rental))</span>
-                            </div>
-                            <button class="rental-mobile-btn" @onclick="@(() => ViewDetails(rental.Id))">
-                                Szczegóły →
-                            </button>
-                        </div>
-                        @if (CanReview(rental))
-                        {
-                            <button class="rental-mobile-review-cta" @onclick="@(() => OpenReviewDialog(rental))">
-                                Oceń wypożyczenie
-                            </button>
-                        }
-                        else if (rental.HasReview)
-                        {
-                            <div class="rental-mobile-review-done">
-                                Dziękujemy za opinię
-                            </div>
-                        }
-                    </div>
-                    }
-                    </section>
-                }
-            </div>
-        }
-    </div>
-}
-@* ============================================
-   DESKTOP UI - Original design
-   ============================================ *@
-else
-{
-<div class="rentals-container">
-    <div class="max-w-5xl mx-auto">
-        <!-- Header -->
-        <div class="rentals-header">
-            <h1>Moje wypożyczenia</h1>
-            <p>Przeglądaj historię swoich wypożyczeń i aktywne rezerwacje</p>
-        </div>
-
-        @if (_isLoading)
-        {
-            <div class="flex items-center justify-center py-20">
-                <div class="text-center">
-                    <div class="w-16 h-16 border-4 rounded-full animate-spin mx-auto mb-4" style="border-color: rgba(200,54,69,0.2); border-top-color: #C83645;"></div>
-                    <p class="text-gray-600">Ładowanie wypożyczeń...</p>
-                </div>
-            </div>
-        }
-        else if (_loadError is not null)
-        {
-            <div class="rentals-empty" role="alert">
-                <div class="rentals-empty-icon"><Icon Name="rentals" Size="44" /></div>
-                <h2 class="text-2xl font-bold text-gray-800 mb-2">Nie udało się pobrać wypożyczeń</h2>
-                <p class="text-gray-600 mb-6">@_loadError</p>
-                <button type="button" class="cart-checkout-btn" style="max-width: 300px; margin: 0 auto;" @onclick="LoadRentalsAsync">
-                    Spróbuj ponownie
-                </button>
-            </div>
-        }
-        else if (_rentals == null || !_rentals.Any())
-        {
-            <div class="rentals-empty">
-                <div class="rentals-empty-icon"><Icon Name="rentals" Size="44" /></div>
-                <h2 class="text-2xl font-bold text-gray-800 mb-2">Brak wypożyczeń</h2>
-                <p class="text-gray-600 mb-6">Nie masz jeszcze żadnych wypożyczeń. Zacznij swoją przygodę ze sportem!</p>
-                <a href="products" class="cart-checkout-btn" style="max-width: 300px; margin: 0 auto; text-decoration: none; background: #C83645; color: #fff;">
-                    Przeglądaj sprzęt
-                </a>
-            </div>
-        }
-        else
+        @if (_data?.Counts is { } counts)
         {
             <div class="rentals-filter-bar" role="group" aria-label="Filtruj wypożyczenia według statusu">
-                <button type="button"
-                        class="rentals-filter-chip @(_statusFilter == "all" ? "active" : "")"
-                        aria-pressed="@(_statusFilter == "all" ? "true" : "false")"
-                        @onclick='@(() => _statusFilter = "all")'>
-                    Wszystkie (@_rentals.Count)
-                </button>
-                <button type="button"
-                        class="rentals-filter-chip @(_statusFilter == "active" ? "active" : "")"
-                        aria-pressed="@(_statusFilter == "active" ? "true" : "false")"
-                        @onclick='@(() => _statusFilter = "active")'>
-                    Aktywne i nadchodzące (@CountByFilter("active"))
-                </button>
-                <button type="button"
-                        class="rentals-filter-chip @(_statusFilter == "completed" ? "active" : "")"
-                        aria-pressed="@(_statusFilter == "completed" ? "true" : "false")"
-                        @onclick='@(() => _statusFilter = "completed")'>
-                    Zakończone (@CountByFilter("completed"))
-                </button>
-                <button type="button"
-                        class="rentals-filter-chip @(_statusFilter == "cancelled" ? "active" : "")"
-                        aria-pressed="@(_statusFilter == "cancelled" ? "true" : "false")"
-                        @onclick='@(() => _statusFilter = "cancelled")'>
-                    Anulowane (@CountByFilter("cancelled"))
-                </button>
+                @FilterButton("all", "Wszystkie", counts.All)
+                @FilterButton("active", "Aktywne", counts.Active)
+                @FilterButton("completed", "Zakończone", counts.Completed)
+                @FilterButton("cancelled", "Anulowane", counts.Cancelled)
             </div>
+        }
+    }
 
-            @if (!RentalOrders.Any())
-            {
-                <div class="rentals-empty">
-                    <h2 class="text-xl font-bold text-gray-800 mb-2">Brak wypożyczeń w wybranym filtrze</h2>
-                    <p class="text-gray-600 mb-4">Zmień filtr statusu, aby zobaczyć pozostałe rezerwacje.</p>
-                    <button type="button" class="rental-btn rental-btn-primary" @onclick='@(() => _statusFilter = "all")'>
-                        Pokaż wszystkie
-                    </button>
-                </div>
-            }
-            <div class="space-y-4">
-                @foreach (var order in RentalOrders)
+    <div aria-busy="@(_load.IsBusy ? "true" : "false")">
+        @if (_load.IsBusy)
+        {
+            <div class="history-state" role="status">
+                <MudProgressCircular Indeterminate="true" Color="Color.Primary" aria-label="Pobieranie danych" />
+                <p>Wczytujemy wynajmy…</p>
+            </div>
+        }
+        else if (_loadError)
+        {
+            <div class="history-state" role="alert">
+                <h2>Nie udało się pobrać wypożyczeń</h2>
+                <p>Sprawdź połączenie z internetem i spróbuj ponownie.</p>
+                <button class="history-action primary" type="button" @onclick="LoadRentalsAsync">Spróbuj ponownie</button>
+            </div>
+        }
+        else if (_orders.Count == 0)
+        {
+            <div class="history-state">
+                @if (_filter.Search.Length > 0 || _filter.Status != "all")
                 {
-                    <section class="rental-order-group rental-order-group-desktop">
-                        @if (order.IsMarketplaceOrder)
-                        {
-                            <header class="rental-order-header">
-                                <div>
-                                    <span>Zamówienie</span>
-                                    <strong>@order.Number</strong>
-                                    <small>@PolishCount(order.Rentals.Count, "rezerwacja", "osobne rezerwacje", "osobnych rezerwacji") w @PolishCount(order.Rentals.Count, "punkcie odbioru", "punktach odbioru", "punktach odbioru")</small>
-                                </div>
-                                <div class="rental-order-totals">
-                                    <span>Łączny wynajem <strong>@order.Rentals.Sum(rental => rental.TotalAmount).Pln()</strong></span>
-                                    <span>Depozyt początkowy <strong>@order.Rentals.Sum(rental => rental.DepositAmount).Pln()</strong></span>
-                                    @if (RefundedDeposit(order) > 0m)
-                                    {
-                                        <span>Zwrócono <strong>@RefundedDeposit(order).Pln()</strong></span>
-                                    }
-                                </div>
-                            </header>
-                        }
-                    @foreach (var rental in order.Rentals)
-                    {
-                    <div class="rental-card">
-                        <div class="mb-4">
-                            @if (order.Rentals.Count > 1)
-                            {
-                                <span class="rental-order-sequence">Rezerwacja @(rental.OrderSequence ?? (order.Rentals.IndexOf(rental) + 1)) z @order.Rentals.Count</span>
-                            }
-                            <div class="text-lg font-bold text-gray-900">@TenantName(rental)</div>
-                            @if (!string.IsNullOrWhiteSpace(RentalPresentation.PickupLocation(rental)))
-                            {
-                                <div class="text-sm text-gray-600">Punkt odbioru: @RentalPresentation.PickupLocation(rental)</div>
-                            }
-                            <div class="text-sm text-gray-600">
-                                @if (!string.IsNullOrWhiteSpace(rental.TenantPhoneNumber))
-                                {
-                                    <a href="@($"tel:{rental.TenantPhoneNumber}")">@rental.TenantPhoneNumber</a>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(rental.TenantEmail))
-                                {
-                                    <span> · <a href="@($"mailto:{rental.TenantEmail}")">@rental.TenantEmail</a></span>
-                                }
-                            </div>
-                            <div class="text-sm text-gray-600">
-                                @RentalPresentation.RentalTypeText(rental) · @RentalPresentation.DurationText(rental)
-                            </div>
-                        </div>
-                        <div class="rental-card-header">
-                            <div class="rental-card-dates">
-                                <div class="rental-date-group">
-                                    <div class="rental-date-label">Od</div>
-                                    <div class="rental-date-value">@FormatDesktopDate(rental.StartDateUtc, rental)</div>
-                                </div>
-                                <div class="rental-date-group">
-                                    <div class="rental-date-label">Do</div>
-                                    <div class="rental-date-value">@FormatDesktopDate(rental.EndDateUtc, rental)</div>
-                                </div>
-                            </div>
-                            <div class="rental-status-badges">
-                                <span class="rental-status @GetStatusClass(rental.Status)">
-                                    @GetStatusText(rental.Status)
-                                </span>
-                                <span class="rental-status @GetPaymentStatusClass(rental)">
-                                    @RentalPresentation.PaymentStatusText(rental)
-                                </span>
-                                <span class="rental-status @GetEquipmentStatusClass(rental)">
-                                    @GetEquipmentStatusText(rental)
-                                </span>
-                            </div>
-                        </div>
-                        
-                        @* Ostrzeżenie o przeterminowaniu *@
-                        @if (rental.IsOverdue)
-                        {
-                            <div class="rental-overdue-warning">
-                                Termin zwrotu minął! Prosimy o pilny kontakt z wypożyczalnią.
-                            </div>
-                        }
-
-                        <div class="rental-products">
-                            @foreach (var item in rental.Items.Take(3))
-                            {
-                                <div class="rental-product-item">
-                                    <span>@item.ProductName × @item.Quantity</span>
-                                    <span class="font-medium">@RentalPresentation.Money(item.TotalPrice)</span>
-                                </div>
-                            }
-                            @if (rental.Items.Count > 3)
-                            {
-                                <div class="text-sm text-gray-500 mt-2">
-                                    + @(rental.Items.Count - 3) więcej...
-                                </div>
-                            }
-                        </div>
-
-                        <div class="rental-card-footer">
-                            <div class="rental-total">
-                                @RentalPresentation.Money(rental.TotalAmount)
-                                <div class="text-sm font-normal text-gray-600">Opłacono za wynajem: @RentalPresentation.Money(RentalPresentation.PaidAmount(rental))</div>
-                                @if (RentalPresentation.IsDepositCollected(rental))
-                                {
-                                    <div class="text-sm font-normal text-gray-600">Depozyt pobrany: @RentalPresentation.Money(rental.DepositAmount)</div>
-                                }
-                                @if (RentalPresentation.DepositSettlementText(rental) is { } depositSettlement)
-                                {
-                                    <div class="text-sm font-normal text-gray-600">@depositSettlement</div>
-                                }
-                                <div class="text-sm font-normal text-gray-600">Do zapłaty za wynajem: @RentalPresentation.Money(RentalPresentation.OutstandingAmount(rental))</div>
-                            </div>
-                            <div class="rental-actions">
-                                @if (CanReview(rental))
-                                {
-                                    <button class="rental-btn rental-btn-review" @onclick="@(() => OpenReviewDialog(rental))">
-                                        Oceń
-                                    </button>
-                                }
-                                else if (rental.HasReview)
-                                {
-                                    <span class="rental-review-done-badge">Oceniono</span>
-                                }
-                                <button class="rental-btn rental-btn-primary" @onclick="@(() => ViewDetails(rental.Id))">
-                                    Szczegóły
-                                </button>
-                                @if (rental.PublicContractUrl != null)
-                                {
-                                    <a href="@rental.PublicContractUrl" target="_blank" rel="noopener" class="rental-btn rental-btn-secondary">
-                                        Umowa
-                                    </a>
-                                }
-                            </div>
-                        </div>
-                    </div>
-                    }
-                    </section>
+                    <h2>Brak wypożyczeń w wybranym filtrze</h2>
+                    <p>Sprawdź numer, nazwę sprzętu lub wybierz inny status.</p>
+                    <button type="button" class="history-action primary" @onclick="Reset">Pokaż wszystkie</button>
+                }
+                else
+                {
+                    <h2>Nie masz jeszcze żadnych wypożyczeń</h2>
+                    <p>Po rezerwacji znajdziesz tutaj termin, adres punktu odbioru i umowę.</p>
+                    <a class="history-action primary" href="products">Przeglądaj sprzęt</a>
                 }
             </div>
+        }
+        else if (_data is { } data)
+        {
+            <p class="history-info" role="status">
+                @if (_filter.Status is "all" or "active" && data.Counts.Active > 0)
+                {
+                    <span>Najpierw najbliższe odbiory i zwroty</span>
+                }
+                else
+                {
+                    <span>Od najnowszego terminu</span>
+                }
+                <span>Strona @data.Page z @data.Pages</span>
+            </p>
+            @foreach (var order in _orders)
+            {
+                <section class="booking-group" @key="order.Id" data-testid="booking-group">
+                    @if (order.IsMarketplace)
+                    {
+                        <header class="rental-order-header">
+                            <div>
+                                <span>Zamówienie</span>
+                                <strong>@order.Number</strong>
+                                <small>@ReservationCount(order.Total)</small>
+                            </div>
+                            @if (order.Total > order.Rentals.Count)
+                            {
+                                <a class="all-bookings" href="@WholeOrderUrl(order)">Pokaż całe zamówienie</a>
+                            }
+                            else
+                            {
+                                <div class="order-amounts">
+                                    <span>Łączny wynajem <strong>@order.Fee.Pln()</strong></span>
+                                    <span>Depozyt początkowy <strong>@order.Deposit.Pln()</strong></span>
+                                    @if (order.Refunded > 0m)
+                                    {
+                                        <span>Zwrócono <strong>@order.Refunded.Pln()</strong></span>
+                                    }
+                                </div>
+                            }
+                        </header>
+                    }
+                    @foreach (var rental in order.Rentals)
+                    {
+                        var details = DetailsUrl(rental);
+                        var cancelled = RentalPresentation.IsCancelled(rental);
+                        <article @key="rental.Id" data-testid="customer-booking"
+                                 class="booking @(_isMobile ? "rental-mobile-card" : "rental-card")">
+                            <div class="booking-main">
+                                <div class="booking-label">
+                                    <span class="rental-status @RentalPresentation.StatusCssClass(rental.Status)">@RentalPresentation.StatusText(rental.Status)</span>
+                                    @if (order.Total > 1)
+                                    {
+                                        <span>Rezerwacja @(rental.OrderSequence ?? order.Rentals.IndexOf(rental) + 1) z @order.Total</span>
+                                    }
+                                    <span class="booking-id">#@ShortCode(rental.Id)</span>
+                                </div>
+                                <h2><a href="@details">@TenantName(rental)</a></h2>
+                                @if (RentalPresentation.PickupLocation(rental) is { Length: > 0 } location)
+                                {
+                                    <p class="point">Punkt odbioru: @location</p>
+                                }
+                                @if (!cancelled && rental.IsOverdue)
+                                {
+                                    <p class="late">Termin zwrotu minął. Skontaktuj się z wypożyczalnią.</p>
+                                }
+                                <dl class="booking-dates">
+                                    <div><dt>Odbiór</dt><dd>@FormatDate(rental.StartDateUtc)</dd></div>
+                                    <div><dt>Zwrot</dt><dd>@FormatDate(rental.EndDateUtc)</dd></div>
+                                </dl>
+                                <p class="type">@RentalPresentation.RentalTypeText(rental) · @RentalPresentation.DurationText(rental)</p>
+                                <ul class="booking-items">
+                                    @foreach (var item in rental.Items.Take(3))
+                                    {
+                                        <li><span>@item.ProductName × @item.Quantity</span><strong>@item.TotalPrice.Pln()</strong></li>
+                                    }
+                                </ul>
+                                @if (rental.Items.Count > 3)
+                                {
+                                    <a class="extra-items" href="@details">Pozostałe pozycje (@(rental.Items.Count - 3))</a>
+                                }
+                            </div>
+                            <div class="booking-balance">
+                                <p class="fee"><span>Wynajem</span><strong>@rental.TotalAmount.Pln()</strong></p>
+                                <p class="payment-state">@RentalPresentation.PaymentStatusText(rental)</p>
+                                <p>Opłacono za wynajem: @RentalPresentation.PaidAmount(rental).Pln()</p>
+                                @if (RentalPresentation.IsDepositCollected(rental))
+                                {
+                                    <p>Depozyt pobrany: @rental.DepositAmount.Pln()</p>
+                                }
+                                @if (RentalPresentation.DepositSettlementText(rental) is { } settlement)
+                                {
+                                    <p>@settlement</p>
+                                }
+                                @if (!cancelled)
+                                {
+                                    <p class="to-pay">Do zapłaty za wynajem: @RentalPresentation.OutstandingAmount(rental).Pln()</p>
+                                }
+                                <div class="booking-actions">
+                                    <a class="history-action primary" href="@details" aria-label="@($"Szczegóły rezerwacji {ShortCode(rental.Id)}")">Szczegóły</a>
+                                    @if (rental.PublicContractUrl is { Length: > 0 } contract)
+                                    {
+                                        <a class="history-action" href="@contract" target="_blank" rel="noopener">Umowa PDF</a>
+                                    }
+                                    @if (RentalPresentation.CanReview(rental))
+                                    {
+                                        <button class="history-action" type="button" @onclick="() => OpenReviewDialog(rental)">Oceń wypożyczenie</button>
+                                    }
+                                    else if (rental.HasReview)
+                                    {
+                                        <span>Dziękujemy za opinię</span>
+                                    }
+                                </div>
+                            </div>
+                        </article>
+                    }
+                </section>
+            }
+
+            @if (data.Pages > 1)
+            {
+                <nav class="history-pagination" aria-label="Strony moich wynajmów">
+                    @if (data.Page > 1)
+                    {
+                        <a class="history-action" rel="prev" href="@PageUrl(data.Page - 1)">Poprzednia</a>
+                    }
+                    <span>@data.Page z @data.Pages</span>
+                    @if (data.Page < data.Pages)
+                    {
+                        <a class="history-action" rel="next" href="@PageUrl(data.Page + 1)">Następna</a>
+                    }
+                </nav>
+            }
         }
     </div>
 </div>
-} @* End of Desktop UI *@
 
 @code {
-    private bool _isLoading = true;
-    private List<MyRentalDto>? _rentals;
-    private string? _loadError;
-    private string _statusFilter = "all";
-    private bool _isMobile = false;
-    private MobileViewport<MyRentals>? _viewport;
-
-    private IReadOnlyList<RentalOrderView> RentalOrders => (_rentals ?? new List<MyRentalDto>())
-        .Where(rental => MatchesStatusFilter(rental, _statusFilter))
-        .GroupBy(rental => rental.MarketplaceOrderId ?? rental.Id)
-        .Select(group =>
-        {
-            var rentals = group
-                .OrderBy(rental => rental.OrderSequence ?? int.MaxValue)
-                .ThenBy(rental => rental.StartDateUtc)
-                .ToList();
-            return new RentalOrderView(
-                group.Key,
-                rentals.Select(rental => rental.MarketplaceOrderNumber)
-                    .FirstOrDefault(number => !string.IsNullOrWhiteSpace(number)),
-                rentals[0].MarketplaceOrderId.HasValue,
-                rentals);
-        })
-        .OrderByDescending(order => order.Rentals.Max(rental => rental.StartDateUtc))
-        .ToList();
-
-    private int CountByFilter(string filter) =>
-        (_rentals ?? new List<MyRentalDto>()).Count(rental => MatchesStatusFilter(rental, filter));
-
-    private static bool MatchesStatusFilter(MyRentalDto rental, string filter) => filter switch
-    {
-        "active" => !IsCancelledStatus(rental.Status) && !IsCompletedStatus(rental),
-        "completed" => IsCompletedStatus(rental),
-        "cancelled" => IsCancelledStatus(rental.Status),
-        _ => true
-    };
-
-    private static bool IsCompletedStatus(MyRentalDto rental) =>
-        rental.ReturnedAtUtc.HasValue ||
-        string.Equals(rental.Status, "Completed", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(rental.Status, "Returned", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsCancelledStatus(string? status) =>
-        string.Equals(status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(status, "Canceled", StringComparison.OrdinalIgnoreCase);
-
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadRentalsAsync();
-    }
-    
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            _viewport = new MobileViewport<MyRentals>(JS, this);
-            await _viewport.StartAsync();
-        }
-    }
-    
-    [JSInvokable]
-    public void OnScreenResize(bool isMobile)
-    {
-        if (_isMobile != isMobile)
-        {
-            _isMobile = isMobile;
-            InvokeAsync(StateHasChanged);
-        }
-    }
-    
-    public async ValueTask DisposeAsync()
-    {
-        if (_viewport is not null)
-            await _viewport.DisposeAsync();
-    }
-
-    private async Task LoadRentalsAsync()
-    {
-        _isLoading = true;
-        _loadError = null;
-
-        try
-        {
-            _rentals = await Api.GetMyRentalsAsync();
-        }
-        catch (Exception ex)
-        {
-            _loadError = "Sprawdź połączenie z internetem i spróbuj ponownie.";
-            Snackbar.Add("Nie udało się pobrać wypożyczeń.", Severity.Error);
-            Console.Error.WriteLine($"Nie udało się pobrać wypożyczeń: {ex.Message}");
-        }
-        finally
-        {
-            _isLoading = false;
-        }
-    }
-
-    private static string GetStatusClass(string status) => RentalPresentation.StatusCssClass(status);
-
-    private static string GetStatusText(string status) => RentalPresentation.StatusText(status);
-
-    private static string GetPaymentStatusClass(MyRentalDto rental) =>
-        RentalPresentation.IsPaymentConfirmed(rental) ? "active" : "pending";
-
-    // Status wydania/zwrotu sprzętu
-    private string GetEquipmentStatusClass(MyRentalDto rental)
-    {
-        if (rental.ReturnedAtUtc.HasValue)
-            return "completed";
-        if (string.Equals(rental.Status, "Completed", StringComparison.OrdinalIgnoreCase))
-            return "completed";
-        if (string.Equals(rental.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
-            return "cancelled";
-        if (rental.IssuedAtUtc.HasValue)
-            return rental.IsOverdue ? "overdue" : "active";
-        if (string.Equals(rental.Status, "Active", StringComparison.OrdinalIgnoreCase))
-            return rental.IsOverdue ? "overdue" : "active";
-        return "pending";
-    }
-
-    private string GetEquipmentStatusText(MyRentalDto rental)
-    {
-        if (rental.ReturnedAtUtc.HasValue)
-            return $"Zwrócono {PolishRentalTime.FromUtc(rental.ReturnedAtUtc.Value):dd.MM}";
-        if (string.Equals(rental.Status, "Completed", StringComparison.OrdinalIgnoreCase))
-            return "Sprzęt zwrócony";
-        if (string.Equals(rental.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
-            return "Bez wydania";
-        if (rental.IssuedAtUtc.HasValue)
-            return $"Wydano {PolishRentalTime.FromUtc(rental.IssuedAtUtc.Value):dd.MM}";
-        if (string.Equals(rental.Status, "Active", StringComparison.OrdinalIgnoreCase))
-            return "Sprzęt wydany";
-        return "Oczekuje na odbiór";
-    }
-
-    private void ViewDetails(Guid rentalId)
-    {
-        Nav.NavigateTo($"my-rentals/{rentalId}");
-    }
-
-    private static bool CanReview(MyRentalDto rental) => RentalPresentation.CanReview(rental);
-
-    private static string TenantName(MyRentalDto rental) =>
-        string.IsNullOrWhiteSpace(rental.TenantName) ? "Wypożyczalnia" : rental.TenantName;
-
-    private static decimal RefundedDeposit(RentalOrderView order) =>
-        order.Rentals.Sum(rental =>
-            rental.ReturnDepositRefund ??
-            (string.Equals(rental.PaymentStatus, "DepositRefunded", StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(rental.PaymentStatus, "Refunded", StringComparison.OrdinalIgnoreCase)
-                ? rental.DepositAmount
-                : 0m));
-
-    private static string PolishCount(int count, string singular, string paucal, string plural)
-    {
-        var absolute = Math.Abs(count);
-        var lastTwoDigits = absolute % 100;
-        var noun = absolute == 1
-            ? singular
-            : lastTwoDigits is >= 12 and <= 14
-                ? plural
-                : absolute % 10 is >= 2 and <= 4
-                    ? paucal
-                    : plural;
-        return $"{count} {noun}";
-    }
-
-    private static string FormatCompactDate(DateTime value, MyRentalDto rental) =>
-        PolishRentalTime.FromUtc(value).ToString(rental.RentalType == RentalTypeDto.Hourly ? "dd.MM HH:mm" : "dd.MM.yyyy");
-
-    private static string FormatDesktopDate(DateTime value, MyRentalDto rental) =>
-        PolishRentalTime.FromUtc(value).ToString(rental.RentalType == RentalTypeDto.Hourly ? "dd.MM.yyyy HH:mm" : "dd.MM.yyyy");
-
-    private async Task OpenReviewDialog(MyRentalDto rental)
-    {
-        var parameters = new DialogParameters
-        {
-            [nameof(ReviewDialog.RentalId)] = rental.Id,
-            [nameof(ReviewDialog.Items)] = rental.Items,
-            [nameof(ReviewDialog.OnSubmittedAsync)] = (Func<Task>)(async () =>
-            {
-                await LoadRentalsAsync();
-                await InvokeAsync(StateHasChanged);
-            })
-        };
-        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
-        await DialogService.ShowAsync<ReviewDialog>("Oceń wypożyczenie", parameters, options);
-    }
-
-    private sealed record RentalOrderView(
-        Guid Id,
-        string? Number,
-        bool IsMarketplaceOrder,
-        List<MyRentalDto> Rentals);
+    private RenderFragment FilterButton(string key, string label, int count) =>
+        @<button type="button" class="rentals-filter-chip @(_filter.Status == key ? "active" : "")"
+                 aria-pressed="@(_filter.Status == key ? "true" : "false")"
+                 @onclick="() => SelectStatus(key)">@label (@count)</button>;
 }

@@ -43,3 +43,7 @@ public sealed record RentalHistoryPage(
     public int Pages => PageCount(Orders);
     public static int PageCount(int orders) => orders <= 0 ? 1 : (orders - 1) / RentalHistoryRequest.PageSize + 1;
 }
+
+public sealed record BookingCancelled;
+public sealed record CancellationUnconfirmed;
+public union BookingCancellation(BookingCancelled, ReservationRefused, CancellationUnconfirmed);

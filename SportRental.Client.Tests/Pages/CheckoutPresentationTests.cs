@@ -497,7 +497,7 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         _api.Setup(s => s.FinalizeCheckoutSessionAsync("completed"))
             .ReturnsAsync(new FinalizeSessionResponse(true, "", skis.Id, [skis.Id, bike.Id],
                 MarketplaceOrderNumber: "RS-12345", CartReference: reference));
-        _api.SetupSequence(s => s.GetMyRentalsAsync(null, null, null, null))
+        _api.SetupSequence(s => s.GetRentalSelectionAsync(It.Is<Guid[]>(ids => ids.SequenceEqual(new[] { skis.Id, bike.Id })), null, It.IsAny<CancellationToken>()))
             .ReturnsAsync([other, bike]).ReturnsAsync([other, bike, skis]);
         _cart.SetupSequence(c => c.CompleteCheckoutAsync(reference))
             .ReturnsAsync((CartUpdateResult)new ReservationRefused("Koszyk chwilowo zajęty."))
@@ -535,6 +535,7 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         page.FindAll(".success-rental-group, .success-order-summary").Should().BeEmpty();
         page.Markup.Should().NotContain("Obce zamówienie");
         _api.Verify(s => s.GetMyRentalsAsync(null, null, null, null), Times.Never);
+        _api.Verify(s => s.GetRentalSelectionAsync(It.IsAny<Guid[]>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
         _cart.Verify(c => c.CompleteCheckoutAsync(It.IsAny<Guid>()), Times.Never);
         _cart.Verify(c => c.ClearCartAsync(), Times.Never);
     }
@@ -549,7 +550,7 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         second.Status = "Cancelled";
         _api.Setup(s => s.FinalizeCheckoutSessionAsync("order"))
             .ReturnsAsync(new FinalizeSessionResponse(true, "", first.Id, MarketplaceOrderId: order));
-        _api.SetupSequence(s => s.GetMyRentalsAsync(null, null, null, null))
+        _api.SetupSequence(s => s.GetRentalSelectionAsync(It.IsAny<Guid[]>(), order, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Temporary failure"))
             .ReturnsAsync([second, ReceiptRental("Kolejne zakupy", 1, 900m), first]);
 
@@ -582,6 +583,7 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         _api.Verify(s => s.FinalizeCheckoutSessionAsync("refunded"), Times.Once);
         _cart.Verify(c => c.CompleteCheckoutAsync(It.IsAny<Guid>()), Times.Never);
         _api.Verify(s => s.GetMyRentalsAsync(null, null, null, null), Times.Never);
+        _api.Verify(s => s.GetRentalSelectionAsync(It.IsAny<Guid[]>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
