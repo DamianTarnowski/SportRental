@@ -14,6 +14,10 @@ public static partial class Endpoints
     {
         public decimal PricePerDay => DailyPrice;
         public int Quantity { get; init; }
+
+        // Accept old name-based search links even after the public trading name changes.
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string RegisteredName { get; init; } = string.Empty;
     }
 
     private static IQueryable<Listing> PublicListings(ApplicationDbContext db, Guid? shopId)
@@ -30,7 +34,8 @@ public static partial class Endpoints
                 {
                     Id = row.Product.Id,
                     TenantId = row.Product.TenantId,
-                    TenantName = row.Name,
+                    RegisteredName = row.Name,
+                    TenantName = info == null || string.IsNullOrWhiteSpace(info.Name) ? row.Name : info.Name.Trim(),
                     Name = row.Product.Name,
                     Sku = row.Product.Sku,
                     Category = row.Product.Category,
@@ -45,8 +50,10 @@ public static partial class Endpoints
                     AvailableQuantity = row.Product.AvailableQuantity,
                     IsAvailable = row.Product.Available && row.Product.AvailableQuantity > 0,
                     PickupAddress = info == null ? null : info.Address,
-                    City = row.Product.City ?? (info == null ? null : info.City),
-                    Voivodeship = row.Product.Voivodeship ?? (info == null ? null : info.Voivodeship),
+                    City = !string.IsNullOrWhiteSpace(row.Product.City) ? row.Product.City.Trim()
+                        : info == null || info.City == null ? null : info.City.Trim(),
+                    Voivodeship = !string.IsNullOrWhiteSpace(row.Product.Voivodeship) ? row.Product.Voivodeship.Trim()
+                        : info == null || info.Voivodeship == null ? null : info.Voivodeship.Trim(),
                     Lat = info == null ? null : info.Lat,
                     Lon = info == null ? null : info.Lon
                 });

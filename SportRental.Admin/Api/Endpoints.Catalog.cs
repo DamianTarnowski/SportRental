@@ -182,9 +182,11 @@ namespace SportRental.Admin.Api
                 {
                     var tenantCandidates = LegacyPublicTextNormalizer.GetFilterCandidates(tenant);
                     query = query.Where(p =>
+                        p.RegisteredName.Trim().ToLower() == tenantCandidates.Canonical ||
+                        p.RegisteredName.Trim().ToLower() == tenantCandidates.Legacy ||
                         p.TenantName != null &&
-                        (p.TenantName.ToLower() == tenantCandidates.Canonical ||
-                         p.TenantName.ToLower() == tenantCandidates.Legacy));
+                        (p.TenantName.Trim().ToLower() == tenantCandidates.Canonical ||
+                         p.TenantName.Trim().ToLower() == tenantCandidates.Legacy));
                 }
 
                 if (minPrice.HasValue)
@@ -299,6 +301,7 @@ namespace SportRental.Admin.Api
                         .Select(row => SharedModels.CatalogCategory.FilterName(LegacyPublicTextNormalizer.Normalize(row.Category)))
                         .Where(category => !string.IsNullOrWhiteSpace(category))
                         .Select(category => category!)
+                        .OrderBy(category => category, StringComparer.Ordinal)
                         .Distinct(StringComparer.OrdinalIgnoreCase)
                         .OrderBy(category => category, StringComparer.CurrentCultureIgnoreCase)
                         .ToList(),
@@ -311,6 +314,10 @@ namespace SportRental.Admin.Api
                         .Where(location =>
                             !string.IsNullOrWhiteSpace(location.City) ||
                             !string.IsNullOrWhiteSpace(location.Voivodeship))
+                        .OrderBy(location => location.City, StringComparer.CurrentCultureIgnoreCase)
+                        .ThenBy(location => location.Voivodeship, StringComparer.CurrentCultureIgnoreCase)
+                        .ThenBy(location => location.City, StringComparer.Ordinal)
+                        .ThenBy(location => location.Voivodeship, StringComparer.Ordinal)
                         .DistinctBy(location => new
                         {
                             City = location.City?.ToUpperInvariant(),
@@ -395,7 +402,7 @@ namespace SportRental.Admin.Api
                     {
                         TenantId = group.Key,
                         ProductCount = group.Count(),
-                        ProductCity = group.Min(p => string.IsNullOrWhiteSpace(p.City) ? null : p.City)
+                        ProductCity = group.Min(p => string.IsNullOrWhiteSpace(p.City) ? null : p.City.Trim())
                     });
                 var shops = await db.Tenants.AsNoTracking()
                     .Where(t => !t.IsDemo)
@@ -415,13 +422,13 @@ namespace SportRental.Admin.Api
                 {
                     shop.Id,
                     Name = LegacyPublicTextNormalizer.Normalize(
-                        string.IsNullOrWhiteSpace(shop.Company) ? shop.Name : shop.Company) ?? shop.Name,
+                        string.IsNullOrWhiteSpace(shop.Company) ? shop.Name : shop.Company.Trim()) ?? shop.Name,
                     shop.LogoUrl,
                     PrimaryColor = BrandColor.NormalizeHex(shop.PrimaryColorHex),
                     SecondaryColor = BrandColor.NormalizeHex(shop.SecondaryColorHex),
                     shop.ProductCount,
                     City = LegacyPublicTextNormalizer.Normalize(
-                        string.IsNullOrWhiteSpace(shop.City) ? shop.ProductCity : shop.City)
+                        string.IsNullOrWhiteSpace(shop.City) ? shop.ProductCity : shop.City.Trim())
                 }).OrderBy(shop => shop.Name).ThenBy(shop => shop.Id).ToList();
 
                 return Results.Ok(result);
@@ -491,7 +498,7 @@ namespace SportRental.Admin.Api
                     .Select(location =>
                     {
                         var preferredName = !string.IsNullOrWhiteSpace(location.CompanyName)
-                            ? location.CompanyName
+                            ? location.CompanyName.Trim()
                             : location.TenantName;
                         return new SharedModels.TenantLocationDto
                         {

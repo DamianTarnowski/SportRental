@@ -125,6 +125,17 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.True(page.TryGetProperty("items", out var items) || page.TryGetProperty("Items", out items));
         Assert.Equal(JsonValueKind.Array, items.ValueKind);
         Assert.Equal(0, items.GetArrayLength());
+        var facets = await client.GetFromJsonAsync<ProductCatalogFacetsDto>("/api/products/facets");
+        Assert.NotNull(facets);
+        Assert.Empty(facets.Tenants);
+        Assert.Empty(facets.Locations);
+        Assert.Empty(facets.Categories);
+        Assert.Equal(0, facets.TotalCount);
+        Assert.Equal(0m, facets.AveragePrice);
+        Assert.Equal(0m, facets.MinimumPrice);
+        Assert.Equal(0m, facets.MaximumPrice);
+        var shops = await client.GetFromJsonAsync<JsonElement>("/api/tenants");
+        Assert.Equal(0, shops.GetArrayLength());
     }
 
     [Fact]
@@ -545,6 +556,16 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             product.Category = "Narty";
             product.City = "Kraków";
             product.Voivodeship = "małopolskie";
+            db.CompanyInfos.Add(new CompanyInfo
+            {
+                Id = Guid.NewGuid(), TenantId = TestTenantId, Name = "Górski sport",
+                City = "Szczyrk", Voivodeship = "śląskie"
+            });
+            db.Products.Add(new Product
+            {
+                Id = Guid.NewGuid(), TenantId = TestTenantId, Name = "Buty", Sku = "BT-01",
+                City = "   ", Voivodeship = "", Category = "Buty", DailyPrice = 80m
+            });
             await db.SaveChangesAsync();
         }
 
@@ -561,6 +582,17 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.True(facets.AvailableCount >= 1);
         Assert.True(facets.MinimumPrice <= 125m);
         Assert.True(facets.MaximumPrice >= 125m);
+        Assert.Contains(facets.Locations, location => location.City == "Szczyrk" && location.Voivodeship == "śląskie");
+        Assert.Equal("Górski sport", facets.Tenants.Single(t => t.TenantId == TestTenantId).Name);
+        foreach (var shop in new[] { "Test Tenant", "Górski sport" })
+        {
+            var result = await client.GetFromJsonAsync<ProductsPagedResponse>(
+                $"/api/products?tenant={Uri.EscapeDataString(shop)}&city=Szczyrk");
+            var product = Assert.Single(result!.Items);
+            Assert.Equal("Buty", product.Name);
+            Assert.Equal("Górski sport", product.TenantName);
+            Assert.Equal("śląskie", product.Voivodeship);
+        }
     }
 
     [Fact]

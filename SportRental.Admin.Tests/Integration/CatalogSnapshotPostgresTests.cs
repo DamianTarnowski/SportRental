@@ -104,7 +104,7 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
             {
                 Id = Guid.NewGuid(), TenantId = mountains, Sku = $"P-{n}", Name = $"Produkt {n}",
                 Category = n == 400 ? "Kaski" : "Narty", DailyPrice = n == 400 ? 125m : 75m,
-                AvailableQuantity = n % 2
+                AvailableQuantity = n % 2, City = n % 2 == 0 ? " " : null, Voivodeship = n % 2 == 0 ? "" : null
             }));
             seed.Products.AddRange(
                 new Product { Id = Guid.NewGuid(), TenantId = seaside, Name = "A", Sku = "A", Category = "Rowery",
@@ -123,7 +123,9 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
         var response = await Endpoints.GetProductFacetsResultAsync(factory);
         var facets = Assert.IsType<ProductCatalogFacetsDto>(Assert.IsAssignableFrom<IValueHttpResult>(response).Value);
         facets.Categories.Should().BeEquivalentTo(["Narty", "Kask", "Rower"]);
-        facets.Locations.Select(p => p.City).Should().BeEquivalentTo(["Szczyrk", "Gdynia", "Gdańsk"]);
+        facets.Locations.Select(p => p.City).Should().Equal("Gdańsk", "Gdynia", "Szczyrk");
+        facets.Locations.Single(l => l.City == "Szczyrk").Voivodeship.Should().Be("śląskie");
+        facets.Tenants.Single(t => t.TenantId == mountains).Name.Should().Be("Pod stokiem");
         facets.Tenants.Select(t => t.TenantId).Should().BeEquivalentTo([mountains, seaside]);
         facets.TotalCount.Should().Be(402);
         facets.AvailableCount.Should().Be(201);
