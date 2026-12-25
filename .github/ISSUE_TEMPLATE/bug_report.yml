@@ -1,97 +1,69 @@
-name: 🐛 Bug Report
-description: Report a bug or unexpected behavior
-title: "[Bug]: "
+name: Zgłoś błąd
+description: Opisz, co poszło nie tak w RentSpot i jak to powtórzyć.
+title: "[Błąd] "
 labels: ["bug", "triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report this bug! Please fill out the form below.
-
-  - type: textarea
-    id: description
-    attributes:
-      label: Description
-      description: A clear and concise description of the bug
-      placeholder: What happened?
-    validations:
-      required: true
-
-  - type: textarea
-    id: steps
-    attributes:
-      label: Steps to Reproduce
-      description: Steps to reproduce the behavior
-      placeholder: |
-        1. Go to '...'
-        2. Click on '...'
-        3. Scroll down to '...'
-        4. See error
-    validations:
-      required: true
-
-  - type: textarea
-    id: expected
-    attributes:
-      label: Expected Behavior
-      description: What did you expect to happen?
-      placeholder: Describe what should have happened
-    validations:
-      required: true
-
-  - type: textarea
-    id: actual
-    attributes:
-      label: Actual Behavior
-      description: What actually happened?
-      placeholder: Describe what actually happened
-    validations:
-      required: true
-
-  - type: textarea
-    id: logs
-    attributes:
-      label: Logs & Screenshots
-      description: Add any relevant logs or screenshots
-      placeholder: Paste logs or drag images here
-
+        Zgłoszenie jest publiczne. Użyj danych przykładowych. Usuń dane klientów, hasła, linki do umów, płatności i kanałów iCal.
+        Sprawy dotyczące bezpieczeństwa opisz [w zgłoszeniu prywatnym](https://github.com/DamianTarnowski/SportRental/security/advisories).
   - type: dropdown
     id: component
     attributes:
-      label: Component
-      description: Which component is affected?
+      label: Gdzie wystąpił problem?
       options:
-        - API (SportRental.Api)
-        - Admin Panel (SportRental.Admin)
-        - Client (SportRental.Client)
-        - Media Storage (SportRental.MediaStorage)
-        - Infrastructure
-        - Other
+        - Wyszukiwanie, katalog i mapa
+        - Koszyk, płatność lub moje rezerwacje
+        - Panel wypożyczalni, kalendarz i obsługa sprzętu
+        - Umowy, faktury i rozliczenia
+        - Konto, logowanie lub profil
+        - Asystent AI
+        - API lub integracje
+        - Uruchomienie lokalne, testy lub dokumentacja
+        - Inny obszar
     validations:
       required: true
-
+  - type: textarea
+    id: steps
+    attributes:
+      label: Jak odtworzyć problem?
+      description: Podaj ekran, rolę użytkownika i kolejne czynności. Przy problemach z terminem podaj godziny w Polsce.
+      placeholder: |
+        1. W wypożyczalni demo wybieram Nowy wynajem.
+        2. Dodaję dwa rowery od 9 do 12 w taryfie godzinowej.
+        3. Zmieniam liczbę sztuk na jedną.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Jakiego wyniku oczekujesz?
+      placeholder: Przy stawce 20 zł za godzinę jeden rower na trzy godziny kosztuje 60 zł.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Co pokazuje aplikacja?
+      description: Wklej dokładny komunikat lub podaj otrzymaną kwotę. Napisz, czy problem powtarza się po odświeżeniu.
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
-      label: Version
-      description: What version are you using?
-      placeholder: e.g., 1.0.0, commit SHA
-
+      label: Wersja lub identyfikator commita
+      placeholder: W kopii lokalnej sprawdzisz go poleceniem git rev-parse --short HEAD.
   - type: textarea
     id: environment
     attributes:
-      label: Environment
-      description: Your environment details
-      value: |
-        - OS: [e.g., Windows 11, Ubuntu 22.04]
-        - .NET Version: [e.g., 9.0.0]
-        - Browser: [e.g., Chrome 120]
-      render: markdown
+      label: Środowisko
+      description: Podaj urządzenie, system i przeglądarkę. Przy uruchomieniu lokalnym dodaj wersje SDK i PostgreSQL.
+      placeholder: Telefon, ekran 390 × 844, Safari. Lokalnie SDK .NET 11 i PostgreSQL 17.
     validations:
       required: true
-
   - type: textarea
-    id: additional
+    id: evidence
     attributes:
-      label: Additional Context
-      description: Any other context about the problem
+      label: Dodatkowe informacje
+      description: Możesz dołączyć zrzut ekranu lub krótki fragment logu po usunięciu danych prywatnych.

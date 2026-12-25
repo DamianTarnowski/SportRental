@@ -1,76 +1,47 @@
-name: 💡 Feature Request
-description: Suggest a new feature or enhancement
-title: "[Feature]: "
+name: Zaproponuj ulepszenie
+description: Opisz zadanie, które chcesz wykonać w RentSpot.
+title: "[Pomysł] "
 labels: ["enhancement", "triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for suggesting a feature! Please describe your idea below.
-
+        Użyj przykładu z fikcyjnej wypożyczalni. Pomiń dane klientów i prywatne dokumenty.
+  - type: dropdown
+    id: audience
+    attributes:
+      label: Komu ma pomóc ta zmiana?
+      multiple: true
+      options:
+        - Osobom wypożyczającym sprzęt
+        - Pracownikom wypożyczalni
+        - Właścicielom punktów
+        - Administratorom
+        - Osobom uruchamiającym lub integrującym aplikację
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:
-      label: Problem Statement
-      description: What problem are you trying to solve?
-      placeholder: Is your feature request related to a problem? Please describe.
+      label: Co jest dziś trudne?
+      description: Opisz sytuację, najczęściej używany ekran i obecny sposób wykonania zadania.
+      placeholder: W sobotę przyjmujemy kilka zwrotów naraz. Gdy klient ma dwie rezerwacje, muszę sprawdzić każdą umowę.
     validations:
       required: true
-
   - type: textarea
     id: solution
     attributes:
-      label: Proposed Solution
-      description: Describe the solution you'd like
-      placeholder: A clear and concise description of what you want to happen
+      label: Jak powinna działać zmiana?
+      description: Podaj przykład od pierwszego kroku do oczekiwanego wyniku.
     validations:
       required: true
-
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Po czym poznamy, że zmiana działa?
+      placeholder: Po wpisaniu kodu sprzętu widzę właściwy wynajem i mogę przyjąć zwrot bez otwierania drugiej umowy.
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives Considered
-      description: Have you considered any alternative solutions?
-      placeholder: Describe alternatives you've considered
-
-  - type: dropdown
-    id: component
-    attributes:
-      label: Component
-      description: Which component would this feature affect?
-      options:
-        - API (SportRental.Api)
-        - Admin Panel (SportRental.Admin)
-        - Client (SportRental.Client)
-        - Media Storage (SportRental.MediaStorage)
-        - Infrastructure
-        - All components
-        - Other
-    validations:
-      required: true
-
-  - type: checkboxes
-    id: benefits
-    attributes:
-      label: Benefits
-      description: Who would benefit from this feature?
-      options:
-        - label: End users (customers)
-        - label: Business owners (rental shops)
-        - label: Developers
-        - label: System administrators
-
-  - type: textarea
-    id: additional
-    attributes:
-      label: Additional Context
-      description: Add any other context, mockups, or screenshots
-
-  - type: checkboxes
-    id: terms
-    attributes:
-      label: Contribution
-      description: Would you be willing to contribute this feature?
-      options:
-        - label: I'm willing to submit a PR for this feature
-        - label: I can help with testing
+      label: Inne rozwiązania lub ograniczenia
+      description: Jeśli to istotne, napisz, czy korzystasz z telefonu, skanera lub kilku punktów odbioru.

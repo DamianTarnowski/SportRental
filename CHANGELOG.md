@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Pulpit pokazuje dzisiejsze wydania i zwroty, stan dostępny teraz i rozliczenia. Linki prowadzą do odpowiednich rezerwacji oraz kwot składających się na wpływy.
 - Formularz obsługuje ceny godzinowe, zachowuje uzgodnioną kwotę i rozpoznaje równoczesną edycję wynajmu. Wydanie sprzętu uwzględnia spóźnione zwroty i wcześniejsze odbiory.
 - Pracownik może przeszukiwać pełną historię klientów, sprzętu, wynajmów, umów i płatności. Eksport CSV obejmuje wszystkie wyniki wybranego filtra.
+- Wydania, zwroty i historia mają wspólną wyszukiwarkę. Historia uwzględnia ostatnią czynność, także dla umów zawartych wcześniej. W szczegółach wynajmu widać kolejne etapy, dokumenty i saldo po rozliczeniu szkody.
+- Karta produktu pokazuje do czterech dostępnych ofert na ten sam termin. Koszyk pobiera dane o stanie i punkcie odbioru jednym wywołaniem dla maksymalnie 50 produktów.
+- Przerwa w połączeniu zachowuje kody rabatowe i vouchery. Klient widzi ponownie wycenę po zmianie ceny. Klienci API powinni przesyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-koszyka-i-rozpoczęcie-płatności) podczas tworzenia sesji.
 - Kalendarz pokazuje siedem dni w tygodniu i otwiera szczegóły wskazanej daty. Na małym ekranie można odczytać pełne daty, kody voucherów i kwotę wynajmu.
 - Katalog pokazuje wolne sztuki i cenę sezonową dla wybranego terminu. Filtry, termin i numer strony można zachować w linku.
 - Wyszukiwarka na stronie głównej i nowe ilustracje prowadzą do ofert sprzętu. [Galeria](docs/SHOWCASE.md) zawiera aktualne widoki na telefonie i komputerze.
