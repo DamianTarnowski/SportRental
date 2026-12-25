@@ -56,11 +56,13 @@ export default defineConfig({
       name: 'desktop',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
       testIgnore: [/cross-browser\.spec\.ts/, /mobile-audit-adhoc\.spec\.ts/],
+      grepInvert: /Visual regression — mobile baselines/,
     },
     {
       name: 'mobile',
       use: { ...devices['iPhone 14'] },
-      testMatch: /mobile-(viewport|audit-adhoc)\.spec\.ts/,
+      testMatch: /(?:mobile-(?:viewport|audit-adhoc)|visual-regression)\.spec\.ts/,
+      grepInvert: /Visual regression — desktop baselines/,
     },
     {
       name: 'desktop-chromium',

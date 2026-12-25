@@ -1,10 +1,9 @@
-import { devices } from '@playwright/test';
-import { test, expect } from '../kombajn-fixture.mjs';
-import { signInAsDemo, waitForBlazorReady, setDarkMode } from '../helpers/demo';
+import { devices, type Page } from '@playwright/test';
+import { test, expect, act } from '../kombajn-fixture.mjs';
+import { e2eShotPath, signInAsDemo, waitForBlazorReady, setDarkMode } from '../helpers/demo';
 
 const { defaultBrowserType: _ignoredBrowserType, ...iPhone14Viewport } = devices['iPhone 14'];
 test.use(iPhone14Viewport);
-test.describe.configure({ mode: 'serial' });
 
 const PAGES = [
   { path: '/dashboard', name: 'dashboard' },
@@ -19,75 +18,62 @@ const PAGES = [
   { path: '/admin/company-settings', name: 'company-settings' },
 ];
 
+async function checkPages(page: Page, theme: 'dark' | 'light') {
+  await signInAsDemo(page);
+  if (theme === 'dark') await setDarkMode(page, true);
+  for (const p of PAGES) {
+    await test.step(p.name, async () => {
+      const response = await page.goto(p.path, { waitUntil: 'domcontentloaded' });
+      expect(response?.ok()).toBe(true);
+      await waitForBlazorReady(page);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      await expect(page.locator('.rs-appbar')).toBeVisible();
+      const clipped = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(clipped, p.path).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: e2eShotPath(`mobile-audit/${theme}-${p.name}.png`), animations: 'disabled' });
+    });
+  }
+}
+
 test.describe('Mobile audit — light mode', () => {
   test('all pages light', async ({ page }) => {
     test.setTimeout(180_000);
-    await signInAsDemo(page);
-    for (const p of PAGES) {
-      await page.goto(p.path, { waitUntil: 'domcontentloaded' });
-      await waitForBlazorReady(page);
-      await page.waitForTimeout(1200);
-      await page.screenshot({ path: `test-results/mobile-audit/light-${p.name}.png`, fullPage: false });
-    }
+    await checkPages(page, 'light');
   });
 
   test('open hamburger menu', async ({ page }) => {
-    test.setTimeout(60_000);
     await signInAsDemo(page);
-    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-    await waitForBlazorReady(page);
-    await page.waitForTimeout(800);
-    const burger = page.getByRole('button', { name: /menu|Otwórz/i }).first();
-    await burger.click().catch(() => {});
-    await page.waitForTimeout(500);
-    await page.screenshot({ path: 'test-results/mobile-audit/light-drawer-open.png', fullPage: false });
+    const menu = page.getByRole('button', { name: 'Otwórz/zamknij menu' });
+    await act(page, () => menu.click());
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('.rs-drawer')).toBeInViewport();
+    await page.screenshot({ path: e2eShotPath('mobile-audit/light-drawer-open.png'), animations: 'disabled' });
   });
 
   test('open new rental dialog', async ({ page }) => {
-    test.setTimeout(90_000);
     await signInAsDemo(page);
     await page.goto('/admin/rentals', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    await page.waitForTimeout(1500);
-    const newBtn = page
-      .getByRole('button', { name: /nowy wynajem|dodaj wynajem/i })
-      .or(page.locator('.mud-fab'))
-      .first();
-    if (await newBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      await newBtn.click();
-      await page.waitForTimeout(800);
-      await page.screenshot({ path: 'test-results/mobile-audit/light-new-rental-dialog.png', fullPage: false });
-    }
+    await act(page, () => page.getByRole('button', { name: 'Dodaj wynajem' }).click());
+    const dialog = page.locator('.mud-dialog').filter({ hasText: 'Nowy wynajem' });
+    await expect(dialog.getByLabel('Wybierz klienta')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Utwórz wynajem' })).toBeDisabled();
+    await page.screenshot({ path: e2eShotPath('mobile-audit/light-new-rental-dialog.png'), animations: 'disabled' });
   });
 
   test('open new customer dialog', async ({ page }) => {
-    test.setTimeout(90_000);
     await signInAsDemo(page);
     await page.goto('/admin/customers', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    await page.waitForTimeout(1200);
-    const addBtn = page
-      .getByRole('button', { name: /dodaj klienta|nowy klient/i })
-      .or(page.locator('.mud-fab, [aria-label*="Dodaj"]'))
-      .first();
-    if (await addBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      await addBtn.click();
-      await page.waitForTimeout(800);
-      await page.screenshot({ path: 'test-results/mobile-audit/light-new-customer-dialog.png', fullPage: false });
-    }
+    await act(page, () => page.getByRole('button', { name: /dodaj klienta|nowy klient/i }).first().click());
+    await expect(page.locator('.mud-dialog').filter({ hasText: /Nowy klient|Dodaj klienta/i })).toBeVisible();
+    await page.screenshot({ path: e2eShotPath('mobile-audit/light-new-customer-dialog.png'), animations: 'disabled' });
   });
 });
 
 test.describe('Mobile audit — dark mode', () => {
   test('all pages dark', async ({ page }) => {
     test.setTimeout(180_000);
-    await signInAsDemo(page);
-    await setDarkMode(page, true);
-    for (const p of PAGES.slice(0, 6)) {
-      await page.goto(p.path, { waitUntil: 'domcontentloaded' });
-      await waitForBlazorReady(page);
-      await page.waitForTimeout(1200);
-      await page.screenshot({ path: `test-results/mobile-audit/dark-${p.name}.png`, fullPage: false });
-    }
+    await checkPages(page, 'dark');
   });
 });

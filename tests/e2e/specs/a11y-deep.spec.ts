@@ -3,10 +3,11 @@ import AxeBuilder from '@axe-core/playwright';
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect } from '../kombajn-fixture.mjs';
-import { signInAsDemo, waitForBlazorReady } from '../helpers/demo';
+import { e2eShotPath, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
 type AxeViolation = {
   id: string;
+  tags: string[];
   impact?: string | null;
   description: string;
   help: string;
@@ -22,7 +23,7 @@ type PageReport = {
   topIds: string[];
 };
 
-const REPORT_PATH = 'test-results/a11y-deep-report.json';
+const REPORT_PATH = e2eShotPath('a11y-deep-report.json');
 const allReports: PageReport[] = [];
 
 function ensureReportDir(): void {
@@ -79,13 +80,16 @@ function annotate(pageName: string, report: PageReport): void {
 }
 
 async function fullAxeScan(page: Page, url: string, pageName: string): Promise<AxeViolation[]> {
-  await page.goto(url, { waitUntil: 'networkidle' }).catch(async () => {
-    await page.goto(url, { waitUntil: 'domcontentloaded' });
-  });
-  await waitForBlazorReady(page).catch(() => {
-    /* unauth pages allowed */
-  });
-  await page.waitForTimeout(1500);
+  const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
+  expect(response?.ok(), url).toBe(true);
+  await expect(page).toHaveURL(new URL(url, page.url()).href);
+  if (pageName === 'Login') {
+    await expect(page.locator('#password')).toBeVisible();
+  } else {
+    await waitForBlazorReady(page);
+  }
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready);
 
   const results = await new AxeBuilder({ page })
     .withTags([
@@ -98,6 +102,7 @@ async function fullAxeScan(page: Page, url: string, pageName: string): Promise<A
     ])
     .analyze();
 
+  expect(results.passes.length, 'Skan musi wykonać kontrole').toBeGreaterThan(0);
   const violations = results.violations as AxeViolation[];
   const report = buildReport(pageName, url, violations);
   allReports.push(report);
@@ -115,7 +120,7 @@ async function fullAxeScan(page: Page, url: string, pageName: string): Promise<A
 
   const safe = pageName.replace(/[^a-z0-9-]/gi, '_').toLowerCase();
   await page.screenshot({
-    path: `test-results/a11y-deep/${safe}.png`,
+    path: e2eShotPath(`a11y-deep/${safe}.png`),
     fullPage: true,
   });
 
@@ -362,13 +367,18 @@ async function runSemanticChecks(page: Page, pageName: string): Promise<void> {
   }
 }
 
+// Preserve the full report including best practices and AAA. The same A and AA
+// findings as in the main gate are failures even in this supplementary run.
+function requireCoreRules(violations: AxeViolation[]): void {
+  const required = new Set(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']);
+  expect(violations.filter(v => v.tags.some(tag => required.has(tag))).map(v => v.id)).toEqual([]);
+}
+
 // ============================================================================
 // TESTS
 // ============================================================================
 
 test.describe('A11y deep audit (axe full + semantic checks)', () => {
-  test.describe.configure({ mode: 'serial' });
-
   const authPages: { url: string; name: string }[] = [
     { url: '/dashboard', name: 'Dashboard' },
     { url: '/admin/rentals', name: 'Rentals' },
@@ -386,69 +396,15 @@ test.describe('A11y deep audit (axe full + semantic checks)', () => {
       const violations = await fullAxeScan(page, p.url, p.name);
       await runSemanticChecks(page, p.name);
 
-      // Informational — not blocking
-      expect(violations.length).toBeGreaterThanOrEqual(0);
+      requireCoreRules(violations);
     });
   }
 
   test('axe-login-page (unauthenticated)', async ({ page }) => {
     test.setTimeout(60_000);
-
-    const loginCandidates = ['/Account/Login', '/Identity/Account/Login', '/login'];
-    let landed = false;
-    let landedUrl = '/Account/Login';
-
-    for (const url of loginCandidates) {
-      const resp = await page.goto(url, { waitUntil: 'domcontentloaded' }).catch(() => null);
-      if (resp && resp.ok()) {
-        landed = true;
-        landedUrl = url;
-        break;
-      }
-    }
-
-    if (!landed) {
-      await page.goto('/', { waitUntil: 'domcontentloaded' });
-      const loginBtn = page.getByRole('link', { name: /Zaloguj się/i }).first();
-      if (await loginBtn.isVisible().catch(() => false)) {
-        await loginBtn.click();
-        await page.waitForLoadState('domcontentloaded');
-        landedUrl = page.url();
-      }
-    }
-
-    await page.waitForTimeout(1500);
-
-    const results = await new AxeBuilder({ page })
-      .withTags([
-        'wcag2a',
-        'wcag2aa',
-        'wcag2aaa',
-        'wcag21a',
-        'wcag21aa',
-        'best-practice',
-      ])
-      .analyze();
-
-    const violations = results.violations as AxeViolation[];
-    const report = buildReport('Login', landedUrl, violations);
-    allReports.push(report);
-    annotate('Login', report);
-
-    // eslint-disable-next-line no-console
-    console.log(
-      `\n[a11y-deep] Login (${landedUrl}) — ${violations.length} violations  ` +
-        JSON.stringify(report.byImpact)
-    );
-
+    const violations = await fullAxeScan(page, '/Account/Login', 'Login');
     await runSemanticChecks(page, 'Login');
-
-    await page.screenshot({
-      path: 'test-results/a11y-deep/login.png',
-      fullPage: true,
-    });
-
-    expect(violations.length).toBeGreaterThanOrEqual(0);
+    requireCoreRules(violations);
   });
 
   test.afterAll(() => {

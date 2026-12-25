@@ -1,473 +1,184 @@
 import type { BrowserContext, Page } from '@playwright/test';
-import { test, expect } from '../kombajn-fixture.mjs';
+import { test, expect, act, settle } from '../kombajn-fixture.mjs';
 import { newTrackedContext, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
-/**
- * Stress + resilience tests — concurrent users, SignalR reconnect, edge cases.
- *
- * Te testy ŚWIADOMIE biją w infra (równoległe konteksty, offline toggling, długie inputy).
- * Każdy ma własny timeout (≥60s) i fail-only screenshoty (manual przy errorach).
- *
- * UWAGA: niektóre testy są inherentnie flaky na slow link (SignalR reconnect na cold start)
- * — tolerujemy partial pass z annotation gdy reconnect przekroczy budżet.
- */
-
-const SCREENSHOT_DIR = 'test-results/stress-resilience';
-
-/**
- * Próbuje wyciągnąć unikalny identyfikator demo tenanta (email/sidebar/cookie).
- * Skopiowany z smoke.spec — ale uproszczony, bez user menu (concurrent contexty,
- * nie chcemy kliknięć na DOM podczas porównywania).
- */
 async function readDemoIdentity(page: Page): Promise<string> {
-  // 1. Body HTML scan — email demo+<hex>@rentspot.eu
-  const html = await page.content().catch(() => '');
-  const m = html.match(/demo\+[0-9a-fA-F]+@rentspot\.eu/);
-  if (m) return m[0];
+  const title = page.locator('.rs-dash-hero h1');
+  await expect(title).toHaveText(/^Demo Wypożyczalnia \[[A-F0-9]{8}\]$/);
+  return (await title.innerText()).trim();
+}
 
-  // 2. Sidebar text — tenant name
-  const sidebar = await page.locator('.rs-drawer').innerText().catch(() => '');
-  if (sidebar.length > 0) return `sidebar:${sidebar.slice(0, 200)}`;
-
-  // 3. Cookie session
-  const cookies = await page.context().cookies();
-  const auth = cookies.find(
-    (c) => c.name.toLowerCase().includes('auth') || c.name.toLowerCase().includes('identity'),
-  );
-  return auth ? `cookie:${auth.value.slice(0, 32)}` : '';
+async function heapSize(page: Page) {
+  return page.evaluate(() => (performance as Performance & {
+    memory?: { usedJSHeapSize: number };
+  }).memory?.usedJSHeapSize ?? null);
 }
 
 test.describe('stress-resilience', () => {
   test.setTimeout(120_000);
 
-  test('concurrent-demo-signins: 5 równoległych contextów dostaje 5 różnych tenantów', async ({
-    browser,
-  }) => {
-    test.setTimeout(120_000);
-
-    const N = 5;
+  test('concurrent-demo-signins: 5 równoległych contextów dostaje 5 różnych tenantów', async ({ browser }, testInfo) => {
     const contexts: BrowserContext[] = [];
     try {
-      // Stwórz N fresh contextów
-      for (let i = 0; i < N; i++) {
-        contexts.push(await browser.newContext());
-      }
-      const pages = await Promise.all(contexts.map((c) => c.newPage()));
+      for (let i = 0; i < 5; i++)
+        contexts.push(await newTrackedContext(browser, testInfo));
 
-      // ODPALAMY signInAsDemo równolegle — Promise.all
-      const results = await Promise.allSettled(
-        pages.map(async (p, i) => {
-          await signInAsDemo(p);
-          await waitForBlazorReady(p).catch(() => {});
-          // Daj circuit chwilę by zapisał tenant name w sidebar
-          await p.waitForTimeout(1000);
-          const ident = await readDemoIdentity(p);
-          return { i, ident };
-        }),
-      );
-
-      const succeeded = results.filter((r) => r.status === 'fulfilled') as PromiseFulfilledResult<{
-        i: number;
-        ident: string;
-      }>[];
-      const failed = results.filter((r) => r.status === 'rejected');
-
-      // Tolerujemy max 1 fail na 5 (cold start / SignalR race)
-      expect(failed.length, `Zbyt wiele signin failów: ${failed.length}/${N}`).toBeLessThanOrEqual(1);
-      expect(succeeded.length).toBeGreaterThanOrEqual(N - 1);
-
-      const idents = succeeded.map((r) => r.value.ident).filter((x) => x.length > 0);
-      // Wszystkie identyfikatory muszą być różne (unikalne tenanty)
-      const unique = new Set(idents);
-      expect(
-        unique.size,
-        `Oczekiwano ${idents.length} unikalnych identów, było ${unique.size}: ${idents.join(' | ')}`,
-      ).toEqual(idents.length);
-
-      // Wzbogać raport
-      test.info().annotations.push({
-        type: 'info',
-        description: `Concurrent signins OK: ${idents.length} unikalnych identów`,
-      });
+      const identities = await Promise.all(contexts.map(async context => {
+        const page = await context.newPage();
+        await signInAsDemo(page);
+        return readDemoIdentity(page);
+      }));
+      expect(new Set(identities).size).toBe(5);
     } finally {
-      for (const c of contexts) {
-        await c.close().catch(() => {});
-      }
+      await Promise.all(contexts.map(c => c.close()));
     }
   });
 
   test('rapid-navigation: 8 szybkich nawigacji bez crashów', async ({ page }) => {
     test.setTimeout(90_000);
-
     const pageErrors: Error[] = [];
-    const consoleErrors: string[] = [];
-    page.on('pageerror', (e) => pageErrors.push(e));
-    page.on('console', (m) => {
-      if (m.type() === 'error') consoleErrors.push(m.text());
+    const critical: string[] = [];
+    page.on('pageerror', e => pageErrors.push(e));
+    page.on('console', message => {
+      if (message.type() !== 'error') return;
+      const text = message.text();
+      // A deliberately interrupted request can be cancelled by the browser.
+      if (text.trim() && !/net::ERR_ABORTED|WebSocket is closed before the connection is established/i.test(text))
+        critical.push(text);
     });
 
     await signInAsDemo(page);
-    await waitForBlazorReady(page);
-
     const urls = [
-      '/dashboard',
-      '/admin/rentals',
-      '/admin/customers',
-      '/admin/products',
-      '/admin/payments',
-      '/admin/contracts',
-      '/admin/equipment-handling',
-      '/admin/schedule',
+      '/dashboard', '/admin/rentals', '/admin/customers', '/admin/products',
+      '/admin/payments', '/admin/contracts', '/admin/equipment-handling', '/admin/schedule',
     ];
-
     for (const url of urls) {
-      try {
-        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 15_000 });
-      } catch {
-        // net::ERR_ABORTED ok podczas rapid nav
-      }
-      await page.waitForTimeout(200);
+      const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 15_000 });
+      expect(response?.ok(), url).toBe(true);
     }
-
-    // Po nawigacji daj 2s na settle
-    await page.waitForTimeout(2_000);
-
-    // .rs-appbar nadal widoczny — circuit żyje
-    await expect(page.locator('.rs-appbar')).toBeVisible({ timeout: 10_000 });
-
-    // Filter szumy
-    const critical = consoleErrors.filter((e) => {
-      const l = e.toLowerCase();
-      if (l.includes('resizeobserver')) return false;
-      if (l.includes('failed to load resource')) return false;
-      if (l.includes('net::err_aborted')) return false;
-      if (l.includes('websocket')) return false;
-      if (l.includes('connection disconnected')) return false;
-      if (l.includes('circuit')) return false;
-      if (l.includes('mudblazor')) return false;
-      if (l.includes('deprecated')) return false;
-      if (l.includes('favicon')) return false;
-      return l.trim().length > 0;
-    });
-
-    expect(
-      pageErrors,
-      `JS pageerror podczas rapid nav: ${pageErrors.map((e) => e.message).join('\n')}`,
-    ).toHaveLength(0);
-    expect(critical, `Krytyczne console errors:\n${critical.join('\n')}`).toHaveLength(0);
+    await waitForBlazorReady(page);
+    await expect(page).toHaveURL(/\/admin\/schedule$/);
+    await expect(page.locator('.rs-appbar')).toBeVisible();
+    expect(pageErrors).toHaveLength(0);
+    expect(critical).toHaveLength(0);
   });
 
   test('dialog-open-close-20x: brak memory leak', async ({ page }, testInfo) => {
-    test.setTimeout(120_000);
-    // Mobile używa MudMenu zamiast widocznego buttona — skip
-    if (testInfo.project.name === 'mobile') {
-      testInfo.skip(true, 'dialog stress: mobile ma MudMenu, dedykowany test TODO');
-    }
-
     await signInAsDemo(page);
-    await waitForBlazorReady(page);
     await page.goto('/admin/rentals', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    await page.waitForTimeout(1500);
-
-    // Baseline memory (jeśli Chrome eksponuje performance.memory)
-    const memBefore = await page
-      .evaluate(() => {
-        // @ts-expect-error performance.memory non-standard
-        const m = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
-        return m ? m.usedJSHeapSize : null;
-      })
-      .catch(() => null);
-
-    const ITER = 20;
-    let opened = 0;
-
-    for (let i = 0; i < ITER; i++) {
-      const btn = page.getByRole('button', { name: /Oznacz jako opłacone/i }).first();
-      if (!(await btn.isVisible({ timeout: 5_000 }).catch(() => false))) {
-        testInfo.annotations.push({
-          type: 'warn',
-          description: `Brak buttona "Oznacz jako opłacone" w iter ${i} — możliwe że wszystkie wynajmy już opłacone`,
-        });
-        break;
-      }
-
-      await btn.scrollIntoViewIfNeeded();
-      await btn.click();
-
-      const dialog = page.locator('.mud-dialog').first();
-      await expect(dialog).toBeVisible({ timeout: 10_000 });
-
-      // Anuluj — szukamy Anuluj/Zamknij button w dialogu, lub naciskamy Escape
-      const cancel = dialog
-        .getByRole('button', { name: /Anuluj|Zamknij|Cancel/i })
-        .first();
-      if (await cancel.isVisible().catch(() => false)) {
-        await cancel.click();
-      } else {
-        await page.keyboard.press('Escape');
-      }
-
-      await expect(dialog).toBeHidden({ timeout: 10_000 });
-      opened++;
-      // Mały delay między iteracjami
-      await page.waitForTimeout(100);
+    const before = await heapSize(page);
+    const btn = page.getByRole('button', { name: /Oznacz jako opłacone/i }).first();
+    const dialog = page.locator('.mud-dialog').first();
+    for (let i = 0; i < 20; i++) {
+      await act(page, () => btn.click());
+      await expect(dialog).toBeVisible();
+      await act(page, () => dialog.getByRole('button', { name: 'Anuluj' }).click());
+      await expect(dialog).toBeHidden();
+      await expect(page.locator('.mud-dialog:visible')).toHaveCount(0);
     }
 
-    // Co najmniej 5 iteracji się udało — w przeciwnym wypadku mark-paid zjadł wszystkie wynajmy
-    expect(opened, `Oczekiwano ≥5 udanych open/close cykli, było ${opened}`).toBeGreaterThanOrEqual(5);
-
-    // Memory check — jeśli dostępny, tolerancja 50MB (Blazor circuit + MudBlazor refs)
-    const memAfter = await page
-      .evaluate(() => {
-        // @ts-expect-error performance.memory non-standard
-        const m = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
-        return m ? m.usedJSHeapSize : null;
-      })
-      .catch(() => null);
-
-    if (memBefore && memAfter) {
-      const growthMB = (memAfter - memBefore) / (1024 * 1024);
-      testInfo.annotations.push({
-        type: 'info',
-        description: `JS heap growth po ${opened} cyklach: ${growthMB.toFixed(2)} MB`,
-      });
-      // Tolerancja 100MB — Blazor Server trzyma DOM refs między komponentami
-      expect(growthMB, `Memory leak? Wzrost ${growthMB.toFixed(2)} MB`).toBeLessThan(100);
-    } else {
-      testInfo.annotations.push({
-        type: 'info',
-        description: 'performance.memory niedostępne — memory check pominięty',
-      });
-    }
+    const after = await heapSize(page);
+    expect(before).not.toBeNull();
+    expect(after).not.toBeNull();
+    const growthMB = (after! - before!) / (1024 * 1024);
+    testInfo.annotations.push({ type: 'heap', description: growthMB.toFixed(2) + ' MiB' });
+    expect(growthMB).toBeLessThan(100);
   });
 
   test('long-text-input: 5000 znaków w Notatki klienta', async ({ page }) => {
     test.setTimeout(90_000);
-
     await signInAsDemo(page);
-    await waitForBlazorReady(page);
     await page.goto('/admin/customers', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    await page.waitForTimeout(1500);
-
-    // Otwórz "Nowy klient" — przycisk z aria-label="Dodaj klienta" lub text "Nowy klient"
-    const addBtn = page
-      .getByRole('button', { name: /Dodaj klienta|Nowy klient/i })
-      .first();
-    await expect(addBtn).toBeVisible({ timeout: 15_000 });
-    await addBtn.click();
-
+    const addBtn = page.getByRole('button', { name: /Dodaj klienta|Nowy klient/i }).first();
+    await act(page, () => addBtn.click());
     const dialog = page.locator('.mud-dialog').first();
-    await expect(dialog).toBeVisible({ timeout: 10_000 });
-
-    // Notatki textfield
-    const notesField = dialog
-      .locator('textarea, input')
-      .filter({ has: page.locator('xpath=ancestor::*[contains(@class,"mud-input-control")]//label[contains(text(),"Notatki")]') })
-      .first();
-
-    // Fallback: szukaj po label tekstowym
-    const notesByLabel = dialog
-      .locator('.mud-input-control')
-      .filter({ hasText: /Notatki/i })
-      .locator('textarea, input')
-      .first();
-
-    const targetField = (await notesField.count().catch(() => 0)) > 0 ? notesField : notesByLabel;
-    await expect(targetField).toBeVisible({ timeout: 10_000 });
-
+    const notes = dialog.getByLabel('Notatki');
+    const customer = 'Test długiej notatki';
+    await dialog.getByLabel(/Imię i nazwisko/).fill(customer);
     const longText = 'X'.repeat(5000);
-    await targetField.fill(longText);
-
-    // Verify length w polu
-    const actualValue = await targetField.inputValue();
-    expect(actualValue.length, `Notatki długość po fill: ${actualValue.length}`).toEqual(5000);
-
-    // Wypełnij minimalne wymagane pola — Imię, Nazwisko (Email opcjonalnie)
-    const firstName = dialog
-      .locator('.mud-input-control')
-      .filter({ hasText: /Imię/i })
-      .locator('input')
-      .first();
-    if (await firstName.isVisible().catch(() => false)) {
-      await firstName.fill('StressTest');
-    }
-    const lastName = dialog
-      .locator('.mud-input-control')
-      .filter({ hasText: /Nazwisko/i })
-      .locator('input')
-      .first();
-    if (await lastName.isVisible().catch(() => false)) {
-      await lastName.fill('Resilience');
-    }
-
-    // Submit — szukamy Zapisz/Save/Dodaj
-    const saveBtn = dialog
-      .getByRole('button', { name: /Zapisz|Save|Dodaj|Utwórz/i })
-      .first();
-    await expect(saveBtn).toBeVisible({ timeout: 5_000 });
-    await saveBtn.click();
-
-    // Dialog się zamyka (success) ALBO pokazuje validation error — w obu wypadkach NIE crashuje
-    const dialogClosed = await dialog
-      .waitFor({ state: 'hidden', timeout: 15_000 })
-      .then(() => true)
-      .catch(() => false);
-
-    // Page nadal żyje (nie ma crashu)
-    await expect(page.locator('.rs-appbar')).toBeVisible({ timeout: 5_000 });
-
-    test.info().annotations.push({
-      type: 'info',
-      description: `5000-char notes save: dialog ${dialogClosed ? 'zamknięty (sukces)' : 'nadal otwarty (validation lub wolny zapis) — ale brak crashu'}`,
-    });
+    await act(page, () => notes.fill(longText));
+    await expect(notes).toHaveValue(longText);
+    const add = dialog.getByRole('button', { name: 'Dodaj', exact: true });
+    await act(page, () => add.click());
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Notatki mogą mieć maksymalnie 1024 znaki.');
+    await expect(notes).toHaveValue(longText);
+    await act(page, () => notes.fill('Sprzęt oddany w terminie.'));
+    await act(page, () => add.click());
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('.customer-card').filter({ hasText: customer })).toHaveCount(1);
+    await expect(page.locator('.rs-appbar')).toBeVisible();
   });
 
   test('browser-back-forward: state OK po back/forward', async ({ page }) => {
     test.setTimeout(60_000);
-
+    const errors: Error[] = [];
+    page.on('pageerror', e => errors.push(e));
     await signInAsDemo(page);
-    await waitForBlazorReady(page);
-
-    // Dashboard
-    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-    await waitForBlazorReady(page);
-    await page.waitForTimeout(800);
-    expect(page.url()).toContain('/dashboard');
-
-    // Rentals
+    const shop = await readDemoIdentity(page);
     await page.goto('/admin/rentals', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    await page.waitForTimeout(800);
-    expect(page.url()).toContain('/admin/rentals');
-
-    // Back → dashboard
+    await expect(page).toHaveURL(/\/admin\/rentals$/);
     await page.goBack({ waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    await page.waitForTimeout(800);
-    expect(page.url()).toContain('/dashboard');
-
-    // Sidebar nadal działa
-    await expect(page.locator('.rs-appbar')).toBeVisible({ timeout: 5_000 });
-
-    // Forward → rentals
+    await expect(page).toHaveURL(/\/dashboard$/);
+    expect(await readDemoIdentity(page)).toBe(shop);
+    await expect(page.locator('.rs-appbar')).toBeVisible();
     await page.goForward({ waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    await page.waitForTimeout(800);
-    expect(page.url()).toContain('/admin/rentals');
-
-    // Topbar i sidebar nadal działają
-    await expect(page.locator('.rs-appbar')).toBeVisible({ timeout: 5_000 });
-
-    // Brak page errors
-    const errors: Error[] = [];
-    page.on('pageerror', (e) => errors.push(e));
-    await page.waitForTimeout(500);
-    expect(errors, `pageerror po back/forward: ${errors.map((e) => e.message).join('\n')}`).toHaveLength(0);
+    await expect(page).toHaveURL(/\/admin\/rentals$/);
+    await expect(page.locator('.rs-appbar')).toBeVisible();
+    await expect(page.locator('[data-rental-id]')).toHaveCount(20);
+    expect(errors).toHaveLength(0);
   });
 
-  test('signalr-disconnect-reconnect: offline 5s → online, circuit przepina się', async ({
-    page,
-    context,
-  }) => {
-    test.setTimeout(120_000);
-
+  test('signalr-disconnect-reconnect: offline 5s → online, circuit przepina się', async ({ page, context }) => {
     await signInAsDemo(page);
-    await waitForBlazorReady(page);
-    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-    await waitForBlazorReady(page);
-    await page.waitForTimeout(1500);
+    const before = await readDemoIdentity(page);
+    await expect(page.locator('.rs-appbar')).toBeVisible();
 
-    await expect(page.locator('.rs-appbar')).toBeVisible({ timeout: 10_000 });
-
-    // Offline na 5 sekund — Blazor wykryje disconnect i pokaże reconnect modal
-    await context.setOffline(true);
-    await page.waitForTimeout(5_000);
-
-    // Reconnect modal może się pokazać (#components-reconnect-modal)
-    const reconnectModal = page.locator('#components-reconnect-modal');
-    const modalVisible = await reconnectModal.isVisible().catch(() => false);
-    test.info().annotations.push({
-      type: 'info',
-      description: `Reconnect modal po 5s offline: ${modalVisible ? 'visible' : 'hidden (circuit tolerated)'}`,
+    // Five seconds is the outage under test. Measure it while offline, then
+    // verify a server event on the original page before navigating.
+    await page.evaluate(() => {
+      window.addEventListener('offline', () => performance.mark('lost-connection'), { once: true });
     });
-
-    // Online
-    await context.setOffline(false);
-
-    // Daj 15s na reconnect (Blazor exponential backoff, default 8 prób)
-    await page.waitForFunction(
-      () => {
-        const modal = document.getElementById('components-reconnect-modal');
-        if (!modal) return true;
-        const style = window.getComputedStyle(modal);
-        return style.display === 'none' || modal.classList.contains('components-reconnect-hide');
-      },
-      { timeout: 30_000 },
-    ).catch(() => {
-      test.info().annotations.push({
-        type: 'warn',
-        description: 'Reconnect modal nie zniknął w 30s — może wymagać reload',
-      });
-    });
-
-    // Sidebar/appbar nadal widoczne (DOM przeżywa disconnect)
-    await expect(page.locator('.rs-appbar')).toBeVisible({ timeout: 10_000 });
-
-    // Test interaktywności po reconnect — kliknij na sidebar item lub nawiguj
-    await page.goto('/admin/rentals', { waitUntil: 'domcontentloaded' }).catch(() => {});
-    await page.waitForTimeout(2_000);
-    await expect(page.locator('.rs-appbar')).toBeVisible({ timeout: 15_000 });
+    try {
+      await context.setOffline(true);
+      await page.waitForFunction(() => {
+        const mark = performance.getEntriesByName('lost-connection')[0];
+        return !navigator.onLine && !!mark && performance.now() - mark.startTime >= 5000;
+      }, undefined, { timeout: 15_000 });
+    } finally {
+      await context.setOffline(false);
+    }
+    await page.waitForFunction(() => navigator.onLine);
+    await expect(page.locator('#components-reconnect-modal')).toBeHidden({ timeout: 30_000 });
+    await settle(page);
+    await act(page, () => page.getByRole('button', { name: 'Odśwież pulpit' }).click());
+    expect(await readDemoIdentity(page)).toBe(before);
+    await page.getByRole('link', { name: 'Nowy wynajem' }).click();
+    await expect(page.locator('.mud-dialog').filter({ hasText: 'Nowy wynajem' })).toBeVisible();
+    await expect(page.locator('.rs-appbar')).toBeVisible();
   });
 
-  test('tab-switch-persistence: dwie zakładki w tym samym contextcie widzą ten sam tenant', async ({
-    browser,
-  }) => {
+  test('tab-switch-persistence: dwie zakładki w tym samym contextcie widzą ten sam tenant', async ({ browser }, testInfo) => {
     test.setTimeout(90_000);
-
-    // Jeden context = shared cookies
-    const ctx = await browser.newContext();
+    const ctx = await newTrackedContext(browser, testInfo);
     try {
       const pageA = await ctx.newPage();
       await signInAsDemo(pageA);
-      await waitForBlazorReady(pageA);
-      await pageA.waitForTimeout(1000);
       const identA = await readDemoIdentity(pageA);
-      expect(identA, 'Tab A nie zwróciła identyfikatora').toBeTruthy();
-
-      // Druga zakładka w TYM SAMYM contextcie — shared cookies, więc ten sam tenant
       const pageB = await ctx.newPage();
-      // Idziemy direct na /dashboard — auth cookie powinien załatwić sign-in
-      await pageB.goto('/dashboard', { waitUntil: 'domcontentloaded', timeout: 30_000 });
-      await waitForBlazorReady(pageB).catch(() => {});
-      await pageB.waitForTimeout(1500);
-
-      // Jeśli redirect na sign-in (nie ma cookie auth) — fallback to /Account/Demo na pageB?
-      // Nie — wtedy stworzy nowy tenant. Sprawdźmy URL.
-      if (pageB.url().includes('/Account/Login') || pageB.url().includes('/Identity/Account')) {
-        test.info().annotations.push({
-          type: 'warn',
-          description: `Tab B redirected na login — cookie auth nie shared? URL: ${pageB.url()}`,
-        });
-      }
-
-      const identB = await readDemoIdentity(pageB);
-      expect(identB, 'Tab B nie zwróciła identyfikatora').toBeTruthy();
-
-      // Oba taby tego samego contextu MUSZĄ widzieć ten sam tenant
-      expect(
-        identB,
-        `Tab A i Tab B w tym samym contextcie powinny być TYM SAMYM tenantem.\n A=${identA}\n B=${identB}`,
-      ).toEqual(identA);
-
-      // Demo chip widoczny w obu zakładkach (Tenant.IsDemo synced via DB)
-      const demoChipA = pageA.locator('.rs-demo-chip').first();
-      const demoChipB = pageB.locator('.rs-demo-chip').first();
-      await expect(demoChipA).toBeVisible({ timeout: 10_000 });
-      await expect(demoChipB).toBeVisible({ timeout: 10_000 });
+      await pageB.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+      await waitForBlazorReady(pageB);
+      await expect(pageB).toHaveURL(/\/dashboard$/);
+      expect(await readDemoIdentity(pageB)).toEqual(identA);
+      await expect(pageA.locator('.rs-demo-chip').first()).toBeVisible();
+      await expect(pageB.locator('.rs-demo-chip').first()).toBeVisible();
     } finally {
-      await ctx.close().catch(() => {});
+      await ctx.close();
     }
   });
 });
