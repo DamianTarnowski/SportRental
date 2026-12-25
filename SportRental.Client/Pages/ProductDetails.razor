@@ -407,8 +407,12 @@ else
     public ProductDetailsInitialSnapshot? InitialState { get; set; }
 
     private RenderFragment BookingPanel(ProductDto current) => @<section class="@(_isMobile ? "product-mobile-dates" : "product-details-dates") booking-panel"
-            aria-label="Termin i wycena" aria-busy="@(_bookingReady ? "false" : "true")">
+            aria-label="Termin i wycena">
         <h2>Termin wypożyczenia</h2>
+        @if (!_bookingReady)
+        {
+            <p class="booking-starting" role="status">Ładowanie formularza…</p>
+        }
         <noscript>Włącz JavaScript, aby zmienić termin i dodać sprzęt do koszyka.</noscript>
         @if (_cartTemplate is not null)
         {

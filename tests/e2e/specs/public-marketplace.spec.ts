@@ -346,6 +346,7 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
           await expect(preview.getByTestId('product-tariff')).toBeDisabled();
           await expect(preview.locator('.product-details-add-btn')).toBeDisabled();
           await expect(preview.locator('.booking-panel')).toContainText('Włącz JavaScript');
+          await expect(preview.locator('.booking-panel')).not.toHaveAttribute('aria-busy', 'true');
           expect(await preview.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
           expect(new URL(preview.url()).searchParams.get('pickup')).toBe(pickup);
           expect(new URL(preview.url()).searchParams.get('returnAt')).toBe(dropoff);
@@ -366,6 +367,8 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       await expect(custPage.getByTestId('product-pickup')).toBeEnabled();
       await expect(custPage.getByTestId('product-return')).toBeEnabled();
       await expect(custPage.getByTestId('product-tariff')).toBeEnabled();
+      await expect(custPage.locator('.booking-starting')).toHaveCount(0);
+      await expect(custPage.locator('.product-details-add-btn')).toBeEnabled();
       await expect(custPage.getByTestId('product-period-price')).toContainText('150,00 zł');
       await custPage.getByTestId('catalog-back').click();
       await custPage.waitForURL(currentResults.href);
