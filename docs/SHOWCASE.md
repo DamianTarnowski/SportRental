@@ -42,9 +42,21 @@ Na stronie [`/`](../SportRental.Admin/Components/Pages/Home.razor) można wejś�
 
 ### Plan dnia
 
+Każdy wpis na osi czasu otwiera konkretny wynajem. Alerty zawężają listę do zaległych zwrotów, brakujących umów lub opłat. Kliknięcie kwoty pokazuje rezerwacje, z których się składa. Plan uwzględnia wartość dzisiejszych odbiorów, a wpływy zależą od terminu płatności.
+
 | Widok właściciela | Widok nocny |
 | --- | --- |
 | ![Wydania, zwroty, płatności i oś czasu](screenshots/05-partner-dashboard-light.png) | ![Pulpit w ciemnym motywie](screenshots/06-partner-dashboard-dark.png) |
+
+### Obsługa przy ladzie
+
+Na przykładzie poniżej klient wypożycza dwa rowery na trzy godziny. Stawka 17 zł za godzinę daje 102 zł. Pracownik uzgadnia cenę 95 zł, która pozostaje widoczna przy zapisie i po ponownym otwarciu formularza.
+
+| Dzień pracy | Cena indywidualna |
+| --- | --- |
+| <img src="screenshots/14-mobile-partner-dashboard.png" alt="Plan dnia na ekranie telefonu" width="300" /> | <img src="screenshots/15-mobile-hourly-rental.png" alt="Rozliczenie wynajmu dwóch rowerów na trzy godziny" width="300" /> |
+
+[Reguły wydania i rozliczenia](../doc/adr/0007-panel-wypozyczalni.md) · [Test przeglądarkowy z kontrolą zapisu w PostgreSQL](../tests/e2e/specs/partner-booking.spec.ts)
 
 ### Rezerwacje i dokumenty
 
