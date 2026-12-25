@@ -123,6 +123,50 @@ test.describe('Panel wypożyczalni', () => {
     expect(await readBikeRental(tenantId)).toEqual(saved);
   });
 
+  test('wyszukiwanie po telefonie i dodanie sprzętu po kodzie działają poza pierwszą stroną', async ({ page }) => {
+    await signInAsDemo(page);
+    const shop = await demoId(page);
+    const contacts = await queryOracleJson<{ FullName: string; PhoneNumber: string }>(`
+      SELECT "FullName", "PhoneNumber" FROM "Customers"
+      WHERE "TenantId" = '${shop}' AND "PhoneNumber" IS NOT NULL AND "PhoneNumber" <> ''
+      ORDER BY "FullName" DESC, "Id" DESC LIMIT 1`);
+    expect(contacts).toHaveLength(1);
+    const customer = contacts[0];
+    const count = await queryOracleScalar(`SELECT count(*) FROM "Customers" WHERE "TenantId" = '${shop}'`);
+    expect(Number(count)).toBeGreaterThan(10);
+    await page.getByRole('link', { name: 'Nowy wynajem' }).click();
+    await waitForBlazorReady(page);
+    const dialog = page.locator('.mud-dialog').filter({ hasText: 'Nowy wynajem' });
+    const field = dialog.getByLabel('Wybierz klienta');
+    await field.fill(customer.PhoneNumber);
+    const person = page.locator('.mud-popover-open .mud-list-item').filter({ hasText: customer.FullName });
+    await expect(person).toHaveCount(1);
+    await act(page, () => person.click());
+    await expect(field).toHaveValue(customer.FullName);
+
+    const now = Date.now();
+    const dateIn = (days: number) => new Date(now + days * 86_400_000)
+      .toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', year: 'numeric' });
+    await enter(page, dialog.getByLabel('Data zakończenia'), dateIn(36));
+    await enter(page, dialog.getByLabel('Data rozpoczęcia'), dateIn(35));
+    const sku = dialog.getByLabel('SKU lub kod kreskowy');
+    await sku.fill('bike-mtb-001');
+    await act(page, () => sku.press('Enter'));
+    await expect(sku).toHaveValue('');
+    const bike = dialog.getByRole('row').filter({ hasText: 'Rower MTB Trek Marlin 6' });
+    await expect(bike).toHaveCount(1);
+    await expect(bike.getByLabel('Liczba sztuk')).toHaveValue('1');
+    await expect(dialog.getByRole('button', { name: 'Utwórz wynajem' })).toBeEnabled();
+
+    await act(page, () => dialog.getByRole('button', { name: 'Anuluj', exact: true }).click());
+    await expect(dialog).toBeHidden();
+    await act(page, () => page.getByRole('button', { name: 'Nowy wynajem', exact: true }).first().click());
+    await expect(dialog).toBeVisible();
+    await expect(field).toHaveValue('');
+    await expect(bike).toHaveCount(0);
+    expect(await queryOracleScalar(`SELECT count(*) FROM "Rentals" WHERE "TenantId" = '${shop}'`)).toBe('20');
+  });
+
   test('lista pokazuje następny krok, a dokumenty i etapy można otworzyć klawiaturą', async ({ page }) => {
     await signInAsDemo(page);
     await page.setViewportSize({ width: 1440, height: 970 });

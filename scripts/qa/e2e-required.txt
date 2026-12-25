@@ -50,6 +50,7 @@ chromium › demo-signin.spec.ts › demo signin flow › nav-links-present: klu
 chromium › demo-signin.spec.ts › demo signin flow › kpi-tiles-render: 4 oryginalne + 4 payment KPI tiles
 chromium › full-lifecycle.spec.ts › full-lifecycle — full rental E2E od utworzenia do zwrotu › full-rental-lifecycle-create-pay-issue-return-complete
 chromium › partner-booking.spec.ts › Panel wypożyczalni › wynajem godzinowy z pulpitu zachowuje stawkę i cenę uzgodnioną z klientem
+chromium › partner-booking.spec.ts › Panel wypożyczalni › wyszukiwanie po telefonie i dodanie sprzętu po kodzie działają poza pierwszą stroną
 chromium › partner-booking.spec.ts › Panel wypożyczalni › lista pokazuje następny krok, a dokumenty i etapy można otworzyć klawiaturą
 chromium › partner-booking.spec.ts › Panel wypożyczalni › historia wydań i zwrotów zachowuje filtr i otwiera tę samą rezerwację na telefonie
 chromium › partner-booking.spec.ts › Panel wypożyczalni › rozliczenie szkody zachowuje opłatę za wynajem i cofa wyłącznie dopłatę
