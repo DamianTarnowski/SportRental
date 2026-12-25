@@ -221,6 +221,74 @@ test.describe('Panel wypożyczalni', () => {
     await expect(page.getByRole('list', { name: 'Etapy wynajmu' })).toBeVisible();
   });
 
+  test('rozliczenie szkody zachowuje opłatę za wynajem i cofa wyłącznie dopłatę', async ({ page }) => {
+    await signInAsDemo(page);
+    const shop = await demoId(page);
+    const issued = await queryOracleJson<{ Id: string; PaidAmount: number; TotalAmount: number }>(`
+      SELECT "Id", "PaidAmount", "TotalAmount" FROM "Rentals"
+      WHERE "TenantId" = '${shop}' AND "Status" = 3 AND "IssuedAtUtc" IS NOT NULL AND "ReturnedAtUtc" IS NULL
+      ORDER BY "EndDateUtc", "Id"`);
+    expect(issued).toHaveLength(4);
+    const { Id: id, PaidAmount: fee, TotalAmount: price } = issued[0];
+    expect(id).toMatch(/^[a-f0-9-]{36}$/);
+    expect(fee).toBeGreaterThan(0);
+    expect(fee).toBe(price);
+
+    await page.goto(`/admin/equipment-handling?action=return&rentalId=${id}`, { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    await act(page, () => page.locator(`[data-handling-id="${id}"]`).getByRole('button', { name: /Przyjmij zwrot/ }).click());
+    const dialog = page.locator('.mud-dialog');
+    await enter(page, dialog.getByLabel('Za uszkodzenia'), '45');
+    await expect(dialog.getByTestId('damage-summary')).toContainText('Dopłata za szkodę 45,00 zł');
+    await act(page, () => dialog.locator('.mud-chip').filter({ hasText: /^Drobne$/ }).click());
+    await act(page, () => dialog.getByRole('button', { name: 'Potwierdź' }).click());
+    await expect(dialog).toBeHidden();
+
+    await page.goto(`/admin/rentals?focus=${id}`, { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    const link = page.locator(`[data-rental-id="${id}"]`).getByRole('link', { name: 'Rozlicz szkodę' });
+    await expect(link).toHaveAttribute('href', `/admin/payments?focus=${id}`);
+    await link.click();
+    await waitForBlazorReady(page);
+    const filter = page.getByTestId('filter-damages');
+    await expect(filter).toHaveText('Dopłaty za szkody · 1');
+    await act(page, () => filter.click());
+    await expect(page.getByTestId('damage-amount')).toContainText('Szkoda 45,00 zł');
+    await act(page, () => page.getByTestId('collect-damage').click());
+    await expect(dialog).toContainText('Dopłata za uszkodzenia');
+    await expect(dialog).toContainText('45,00 zł');
+    await act(page, () => dialog.getByText('Karta (terminal)').click());
+    await act(page, () => dialog.getByRole('button', { name: 'Zatwierdź płatność' }).click());
+    await expect(dialog).toBeHidden();
+    await expect(filter).toHaveText('Dopłaty za szkody · 0');
+
+    const readBalance = () => queryOracleJson<{
+      Status: number; PaidAmount: number; TotalAmount: number; DamageCharge: number;
+      DepositAppliedToDamage: number; Damage: number | null; Method: string | null; Logged: number;
+    }>(`
+      SELECT "Status", "PaidAmount", "TotalAmount", "DamageCharge", "DepositAppliedToDamage",
+             "DamagePayment_Amount" AS "Damage", "DamagePayment_Method" AS "Method",
+             (SELECT count(*) FROM "AuditLogs" WHERE "TenantId" = '${shop}' AND "EntityId" = '${id}'
+              AND "Action" IN ('DamagePaymentRecorded', 'DamagePaymentReversed')) AS "Logged"
+      FROM "Rentals" WHERE "TenantId" = '${shop}' AND "Id" = '${id}'`);
+    const stable = { Status: 4, TotalAmount: price, PaidAmount: fee, DamageCharge: 45, DepositAppliedToDamage: 0 };
+    expect(await readBalance()).toEqual([{ ...stable, Damage: 45, Method: 'Card', Logged: 1 }]);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    await expect(page.getByTestId('damage-receipt')).toContainText('Dopłacono 45,00 zł · Karta');
+    await expect(page.getByTestId('collect-damage')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await act(page, () => page.getByTestId('reverse-damage').click());
+    await expect(dialog).toContainText('45,00 zł');
+    await act(page, () => dialog.getByTestId('confirm-dialog-accept').click());
+    await expect(dialog).toBeHidden();
+    await expect(page.getByTestId('collect-damage')).toBeVisible();
+    await expect(filter).toHaveText('Dopłaty za szkody · 1');
+    expect(await readBalance()).toEqual([{ ...stable, Damage: null, Method: null, Logged: 2 }]);
+  });
+
   test('alerty na pulpicie i numer w płatnościach prowadzą do właściwych wynajmów', async ({ page }) => {
     await signInAsDemo(page);
     const tenantId = await demoId(page);
