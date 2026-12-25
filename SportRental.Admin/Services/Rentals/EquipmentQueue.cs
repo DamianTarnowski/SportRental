@@ -68,7 +68,8 @@ internal sealed record EquipmentQuery(EquipmentQueue Queue, Guid? RentalId, Guid
             .Select(s => new
             {
                 Rental = s.Booking,
-                Ready = s.Booking.ContractUrl != null && s.Booking.ContractUrl != "" && s.Amount >= s.Booking.TotalAmount
+                Ready = s.Booking.PendingRefund == null && s.Booking.ContractUrl != null &&
+                    s.Booking.ContractUrl != "" && s.Amount >= s.Booking.TotalAmount
             });
         var returns = scope.Where(r => r.Status == RentalStatus.Active &&
             r.IssuedAtUtc != null && r.ReturnedAtUtc == null);

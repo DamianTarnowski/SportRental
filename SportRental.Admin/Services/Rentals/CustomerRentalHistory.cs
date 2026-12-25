@@ -146,6 +146,7 @@ internal sealed class CustomerRentalHistory(
                     PaidAmount = row.Booking.PaidAmount,
                     PaymentStatus = row.Booking.PaymentStatus,
                     PaymentIntentId = row.Booking.PaymentIntentId,
+                    PendingRefund = row.Booking.PendingRefund,
                     DepositPaidAtUtc = row.Booking.DepositPaidAtUtc,
                     PaidAtUtc = row.Booking.PaidAtUtc,
                     DamageCharge = row.Booking.DamageCharge,
@@ -229,6 +230,7 @@ internal sealed class CustomerRentalHistory(
             dto.CreditedAmount = RentalGuards.GetPaidAmount(rental);
             dto.AmountDue = rental.Status == RentalStatus.Cancelled ? 0m : RentalGuards.GetOutstandingAmount(rental);
             dto.CanCancel = RentalGuards.CancellationBlock(rental, dto.VoucherAmount, byStaff: false, nowUtc) is null;
+            dto.RefundPending = rental.PendingRefund is not null;
             if (!string.IsNullOrWhiteSpace(dto.ContractUrl))
                 dto.PublicContractUrl = contracts.CreatePath(dto.Id);
             result.Add(dto);

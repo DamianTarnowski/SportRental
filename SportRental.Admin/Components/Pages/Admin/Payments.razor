@@ -206,6 +206,10 @@
                         <MudChip T="string" Size="Size.Small" Color="@row.StatusColor" Variant="Variant.Filled">
                             @row.StatusText
                         </MudChip>
+                        @if (row.PendingNote is { } notice)
+                        {
+                            <MudText Typo="Typo.caption" data-testid="pending-refund">@notice</MudText>
+                        }
                         @if (row.InvoiceId.HasValue && row.KsefStatus != KsefSubmissionStatus.NotSent)
                         {
                             var (ksefLabel, ksefColor) = FormatKsefChip(row.KsefStatus, row.KsefNumber);
@@ -218,7 +222,7 @@
                     </MudTd>
                     <MudTd DataLabel="Metoda">@FormatMethod(row.Method)</MudTd>
                     <MudTd DataLabel="Akcje" Style="text-align: right;">
-                        @if (!row.IsFullyPaid && row.Status != RentalStatus.Cancelled)
+                        @if (!row.IsFullyPaid && row.Status != RentalStatus.Cancelled && row.PendingAttempt is null)
                         {
                             <MudTooltip Text="Oznacz jako opłacone">
                                 <MudIconButton Icon="@Icons.Material.Filled.Paid" Color="Color.Success"
@@ -231,13 +235,29 @@
                                                OnClick="() => SendPaymentReminder(row)" Size="Size.Small" />
                             </MudTooltip>
                         }
-                        @if (row.Refund.CanRefund)
+                        @if (row.PendingAttempt is Guid attempt)
                         {
-                            <MudTooltip Text="Zwrot płatności">
-                                <MudIconButton Icon="@Icons.Material.Filled.Undo" Color="Color.Error"
-                                               title="Zwrot płatności" aria-label="Zwrot płatności"
-                                               OnClick="() => RefundPayment(row)" Size="Size.Small" />
-                            </MudTooltip>
+                            <MudButton Color="Color.Primary" Size="Size.Small" OnClick="() => ResumeRefund(row, attempt)"
+                                       data-testid="resume-refund">Dokończ zwrot</MudButton>
+                        }
+                        else if (row.Refund.CanRefund)
+                        {
+                            @if (row.Refund.PaidWithMoney > 0m)
+                            {
+                                <MudTooltip Text="Zwrot opłaty za wynajem">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Undo" Color="Color.Error"
+                                                   title="Zwrot opłaty za wynajem" aria-label="Zwrot opłaty za wynajem"
+                                                   OnClick="() => RefundPayment(row, row.Refund.Target)" Size="Size.Small" />
+                                </MudTooltip>
+                            }
+                            @if (row.Refund.Deposit > 0m)
+                            {
+                                <MudTooltip Text="Zwrot kaucji">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Savings" Color="Color.Warning"
+                                                   title="Zwrot kaucji" aria-label="Zwrot kaucji"
+                                                   OnClick="() => RefundPayment(row, row.Refund.DepositTarget)" Size="Size.Small" />
+                                </MudTooltip>
+                            }
                         }
                         @if (row.InvoiceId.HasValue)
                         {
@@ -383,7 +403,7 @@
         RentalStatus Status, bool IsFullyPaid, bool HasPayment, bool HasDeposit, bool IsOverdue, string? Method,
         string StatusText, Color StatusColor, Guid? InvoiceId, string? InvoiceNumber,
         KsefSubmissionStatus KsefStatus, string? KsefNumber, bool HasKsefUpo, string? KsefLastError, decimal? Contribution,
-        RefundQuote Refund)
+        RefundQuote Refund, Guid? PendingAttempt, string? PendingNote)
     {
         public FeeToCollect Fee => Refund.Fee;
         public decimal FeeDue => Fee.Due;
@@ -622,10 +642,34 @@
         }
     }
 
-    private Task RefundPayment(PaymentRow row)
+    private Task ResumeRefund(PaymentRow row, Guid attempt) => DialogService.ShowConfirmDialogAsync(
+        title: "Dokończenie zwrotu",
+        message: $"{row.PendingNote} Sprawdzimy wcześniejsze zlecenie. W razie potrzeby ponowimy je na tych samych warunkach.",
+        onConfirmAsync: async () =>
+        {
+            try
+            {
+                var (_, _, actorId, actorName) = await ResolveCallerAsync();
+                var result = await RentalLifecycle.ResumeRefundAsync(
+                    new ResumeRefundCommand(row.TenantId, row.RentalId, attempt, actorId, actorName));
+                Snackbar.Add(result.Succeeded ? "Zwrot został rozliczony." :
+                    result.ErrorMessage ?? RentalRefunds.Pending, result.Succeeded ? Severity.Success : Severity.Warning);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Unable to resolve refund for {RentalId}", row.RentalId);
+                Snackbar.Add("Nie udało się potwierdzić zwrotu. Sprawdź jego stan ponownie.", Severity.Warning);
+            }
+            await Load();
+            await InvokeAsync(StateHasChanged);
+        },
+        confirmText: "Sprawdź i dokończ",
+        cancelText: "Zamknij",
+        confirmColor: Color.Warning);
+
+    private Task RefundPayment(PaymentRow row, RefundTarget target)
     {
         if (!row.Refund.CanRefund) return Task.CompletedTask;
-        var target = row.Refund.Target;
         var refundTargetLabel = target switch
         {
             RefundTarget.RentalFee => $"opłatę za wynajem {target.Amount.Pln()}",
@@ -645,7 +689,7 @@
                 {
                     var (_, _, actorId, actorName) = await ResolveCallerAsync();
                     var op = await RentalLifecycle.RefundPaymentAsync(
-                        new RentalRefundPaymentCommand(row.TenantId, row.RentalId, actorId, actorName, row.Refund));
+                        new RentalRefundPaymentCommand(row.TenantId, row.RentalId, actorId, actorName, row.Refund, target));
                     if (!op.Succeeded)
                     {
                         Snackbar.Add(op.ErrorMessage ?? "Nie udało się wykonać zwrotu.", MudBlazor.Severity.Error);

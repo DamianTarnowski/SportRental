@@ -149,6 +149,10 @@
             <section class="detail-block payments">
                 <h2>Rozliczenie</h2>
                 <p class="payment-state">@RentalPresentation.PaymentStatusText(rental)</p>
+                @if (rental.RefundPending)
+                {
+                    <p class="note" role="status">Czekamy na potwierdzenie zwrotu środków.</p>
+                }
                 <dl class="amounts">
                     @if (rental.VoucherAmount > 0m)
                     {
@@ -229,7 +233,7 @@
                 @if (rental.CanCancel)
                 {
                     <button class="action cancel" type="button" disabled="@_cancelling.HasValue" @onclick="CancelRentalAsync">
-                        @(_cancelling == rental.Id ? "Anulowanie…" : "Anuluj wypożyczenie")
+                        @(_cancelling == rental.Id ? "Trwa sprawdzanie…" : rental.RefundPending ? "Sprawdź anulowanie" : "Anuluj wypożyczenie")
                     </button>
                 }
             </section>

@@ -12,4 +12,15 @@ public sealed record PendingRentalRefund(
     string PaymentId,
     DateTime StartedAtUtc,
     DateTime AttemptedAtUtc,
-    string? ProviderReference = null);
+    string? ProviderReference = null,
+    PendingReturnDetails? Equipment = null);
+
+/// <summary>Original counter decisions required to resume the same equipment return after a restart.</summary>
+public sealed record PendingReturnDetails(
+    string Condition,
+    string? Notes,
+    decimal? DamageCharge,
+    int TimelinessScore,
+    int ConditionScore,
+    int CommunicationScore,
+    bool RateCustomer);

@@ -102,6 +102,8 @@ internal static class CounterRentalWriter
                     if (existing is null || existing.MarketplaceOrderId.HasValue
                         || !RentalInventoryAvailability.BlocksInventory(existing))
                         return (new CounterRentalRefused("Nie można edytować tego wynajmu."), false);
+                    if (existing.PendingRefund is not null)
+                        return (new CounterRentalRefused(RentalRefunds.InProgress), false);
 
                     // A retry starts with a fresh context. Check the original version on every attempt.
                     if (!original!.Matches(CounterRentalSnapshot.Capture(existing, existing.Items)))

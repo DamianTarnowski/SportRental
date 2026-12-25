@@ -171,6 +171,10 @@
                             <div class="booking-balance">
                                 <p class="fee"><span>Wynajem</span><strong>@rental.TotalAmount.Pln()</strong></p>
                                 <p class="payment-state">@RentalPresentation.PaymentStatusText(rental)</p>
+                                @if (rental.RefundPending)
+                                {
+                                    <p>Zwrot środków czeka na potwierdzenie.</p>
+                                }
                                 <p>Opłacono za wynajem: @RentalPresentation.PaidAmount(rental).Pln()</p>
                                 @if (RentalPresentation.IsDepositCollected(rental))
                                 {
