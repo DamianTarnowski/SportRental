@@ -272,6 +272,127 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
         });
     }
 
+    [Fact]
+    public void FilteredOrder_KeepsSequenceAndLinksToAllBookingsWithoutMisleadingTotals()
+    {
+        var rental = CreateHourlyRental();
+        rental.OrderSequence = 2;
+        rental.OrderRentalCount = 2;
+        rental.MarketplaceOrderId = Guid.NewGuid();
+        rental.MarketplaceOrderNumber = "RS-0201-ABC";
+        var navigation = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        navigation.NavigateTo("my-rentals?q=%23ABC&status=active&page=2");
+        _api.Setup(a => a.GetRentalHistoryAsync(It.Is<RentalHistoryRequest>(r =>
+                r.Page == 2 && r.Status == "active" && r.Search == "#ABC"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RentalHistoryPage([rental], new RentalHistoryCounts(21, 3, 0), 2, 21));
+        var page = Render<MyRentals>();
+
+        page.WaitForElement(".rental-card");
+        page.Find(".booking-label").TextContent.Should().Contain("Rezerwacja 2 z 2");
+        page.FindAll(".order-amounts").Should().BeEmpty();
+        page.Find(".rental-order-header a").GetAttribute("href").Should().Be("my-rentals?q=RS-0201-ABC");
+        page.Find(".booking-actions a").GetAttribute("href").Should()
+            .Be($"my-rentals/{rental.Id:D}?q=%23ABC&status=active&page=2");
+        page.Find("a[rel=prev]").GetAttribute("href").Should().Be("my-rentals?q=%23ABC&status=active");
+        page.Find("a[rel=next]").GetAttribute("href").Should().Be("my-rentals?q=%23ABC&status=active&page=3");
+        _api.Verify(a => a.GetMyRentalsAsync(null, null, null, null), Times.Never);
+    }
+
+    [Fact]
+    public async Task HistorySearch_DiscardsAnOlderResultAfterANewerSearchAndResetsPagination()
+    {
+        var initial = CreateHourlyRental();
+        var later = CreateHourlyRental();
+        later.TenantName = "Punkt w Gdyni";
+        var pending = new TaskCompletionSource<RentalHistoryPage>();
+        var cancelled = false;
+        var navigation = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        navigation.NavigateTo("my-rentals?status=active&page=2");
+        _api.Setup(a => a.GetRentalHistoryAsync(It.IsAny<RentalHistoryRequest>(), It.IsAny<CancellationToken>()))
+            .Returns((RentalHistoryRequest filter, CancellationToken ct) =>
+            {
+                if (filter.Search == "Narty")
+                {
+                    ct.Register(() => cancelled = true);
+                    return pending.Task;
+                }
+                var item = filter.Search == "Gdynia" ? later : initial;
+                return Task.FromResult(new RentalHistoryPage([item], new(11, 0, 0), filter.Page, 11));
+            });
+        var page = Render<MyRentals>();
+        page.WaitForElement("#rental-query").Input("Narty");
+        page.Find("form.history-search").Submit();
+        page.WaitForAssertion(() => navigation.Uri.Should().EndWith("?q=Narty&status=active"));
+        page.Find("#rental-query").Input(" Gdynia ");
+        page.Find("form.history-search").Submit();
+        page.WaitForAssertion(() => page.Find(".rental-card").TextContent.Should().Contain(later.TenantName));
+
+        await page.InvokeAsync(() => pending.SetResult(new RentalHistoryPage([initial], new(1, 0, 0), 1, 1)));
+        cancelled.Should().BeTrue();
+        page.Find(".rental-card").TextContent.Should().Contain(later.TenantName).And.NotContain(initial.TenantName);
+        navigation.Uri.Should().EndWith("my-rentals?q=Gdynia&status=active");
+    }
+
+    [Fact]
+    public async Task RentalDetails_ReadsOnlyTheSelectedIdAndKeepsTheReturnPathDuringRapidNavigation()
+    {
+        var first = CreateHourlyRental();
+        var current = CreateHourlyRental();
+        current.TenantName = "Rower w górach";
+        var pending = new TaskCompletionSource<List<MyRentalDto>>();
+        var navigation = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        navigation.NavigateTo($"my-rentals/{first.Id:D}?status=active&q=%C5%81%C3%B3d%C5%BA&page=3");
+        _api.Setup(a => a.GetRentalSelectionAsync(It.IsAny<Guid[]>(), null, It.IsAny<CancellationToken>()))
+            .Returns((Guid[] ids, Guid? order, CancellationToken ct) =>
+                ids.Single() == first.Id ? pending.Task : Task.FromResult(new List<MyRentalDto> { current }));
+
+        var page = Render<RentalDetails>(p => p.Add(c => c.Id, first.Id));
+        page.Render(p => p.Add(c => c.Id, current.Id));
+        page.WaitForAssertion(() => page.Markup.Should().Contain(current.TenantName));
+        await page.InvokeAsync(() => pending.SetResult([first]));
+        page.Markup.Should().Contain(current.TenantName).And.NotContain(first.TenantName);
+        page.FindAll("a[href]").Should().Contain(a =>
+            a.GetAttribute("href") == "my-rentals?q=%C5%81%C3%B3d%C5%BA&status=active&page=3");
+        _api.Verify(a => a.GetRentalSelectionAsync(It.Is<Guid[]>(ids => ids[0] == current.Id), null,
+            It.IsAny<CancellationToken>()), Times.Once);
+        _api.Verify(a => a.GetMyRentalsAsync(null, null, null, null), Times.Never);
+    }
+
+    [Fact]
+    public void DailyRental_KeepsPickupAndReturnClockTimesAndNeverChargesACancelledBooking()
+    {
+        var rental = CreateHourlyRental();
+        rental.RentalType = RentalTypeDto.Daily;
+        rental.Status = "Cancelled";
+        rental.PaymentStatus = "Refunded";
+        rental.DepositPaidAtUtc = DateTime.UtcNow;
+        rental.PaidAmount = 100m;
+        rental.CreditedAmount = 0m;
+        rental.AmountDue = 0m;
+        HistoryResponses.Arrange(_api, rental);
+
+        var page = Render<MyRentals>();
+        var booking = page.WaitForElement(".rental-card").TextContent;
+        booking.Should().Contain("14.07.2026, 10:00").And.Contain("14.07.2026, 14:00");
+        booking.Should().Contain("Opłacono za wynajem: 0,00 zł").And.NotContain("Do zapłaty za wynajem:");
+        booking.Should().NotContain("Depozyt pobrany:").And.Contain("Depozyt zwrócony: 125,00 zł");
+    }
+
+    [Fact]
+    public void EarlyHandover_HidesThePickupPassAndShowsTheActualIssueTimeOnly()
+    {
+        var rental = CreateHourlyRental();
+        rental.IssuedAtUtc = rental.StartDateUtc.AddHours(-1);
+        rental.Status = "Active";
+        HistoryResponses.Arrange(_api, rental);
+        var page = Render<RentalDetails>(p => p.Add(c => c.Id, rental.Id));
+        page.WaitForAssertion(() =>
+        {
+            page.Markup.Should().Contain("Wydano 14.07.2026, 09:00").And.Contain("Planowany zwrot sprzętu");
+            page.Markup.Should().NotContain("Sprzęt został zwrócony").And.NotContain("Karta odbioru rezerwacji");
+        });
+    }
+
     private static MyRentalDto CreateHourlyRental() => new()
     {
         Id = Guid.NewGuid(),
