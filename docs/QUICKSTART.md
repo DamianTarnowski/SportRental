@@ -10,6 +10,8 @@ Uruchamiasz jeden projekt, `SportRental.Admin`. Ten sam proces udostępnia panel
 
 ## Pobieranie i kompilacja
 
+Domyślnie Git pobiera do pracy gałąź główną. Jeśli na GitHubie oglądasz inną gałąź, po wejściu do katalogu wybierz ją poleceniem `git switch nazwa-gałęzi` przed przywróceniem pakietów. Wersja SDK, schemat bazy i lista testów zależą od wybranej wersji kodu.
+
 ```bash
 git clone https://github.com/DamianTarnowski/SportRental.git
 cd SportRental
