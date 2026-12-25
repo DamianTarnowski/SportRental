@@ -12,12 +12,15 @@
 | --- | --- |
 | **Klient** · `/home` | Wyszukać sprzęt, porównać oferty w wybranym mieście i sprawdzić godziny odbioru. |
 | **Katalog** · `/products` | Wybrać daty, zobaczyć liczbę wolnych sztuk i cenę z uwzględnieniem sezonu. Link zachowuje filtry, termin i stronę wyników. |
-| **Koszyk** · `/cart` | Ustawić osobny termin dla każdej wypożyczalni. Produkty z jednego punktu mają wspólne warunki. |
+| **Oferta** · [Przykład z nartami](docs/SHOWCASE.md#szczegóły-oferty) | Sprawdzić tańszą taryfę i porównać wolny sprzęt na te same godziny. |
+| **Koszyk** · `/cart` | Ustawić osobny termin dla każdej wypożyczalni i widzieć zmiany w innych kartach przeglądarki. |
 | **Zamówienie** · `/checkout` | Sprawdzić depozyt, rabat i kwotę przy odbiorze. Zmiana ceny zatrzymuje przejście do płatności i pokazuje aktualne wyliczenie. |
 | **Panel partnera** · `/Account/Demo` | Otworzyć przykładową wypożyczalnię, utworzyć wynajem i przejść przez wydanie, zwrot oraz rozliczenie. |
 | **Powrót do zamówienia** · `/guest-access` | Odszukać rezerwację złożoną bez konta. |
 
 ![Wyniki dla soboty od 9 do 17. Cztery produkty z cenami i liczbą dostępnych sztuk](docs/screenshots/02-catalog-marketplace-light.png)
+
+[Zobacz, jak klient wybiera taryfę, przechodzi do koszyka i sprawdza depozyt na telefonie](docs/SHOWCASE.md#od-produktu-do-płatności)
 
 ### Kiedy sprzęt jest naprawdę wolny
 

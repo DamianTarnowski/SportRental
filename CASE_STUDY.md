@@ -135,6 +135,22 @@ catch (Exception ex) when (attempt < maxAttempts && IsTransientSerializationConf
 
 ---
 
+#### Ile kosztuje wycena sezonowa
+
+[PriceCalculator.QuoteDaily](SportRental.Admin/Services/PriceCalculator.cs) wyznacza granice obowiązywania stawek. Gdy w środku tygodnia stawka się nie zmienia, kalkulator mnoży ją przez długość odcinka. [Test porównawczy](SportRental.Admin.Tests/Services/SeasonalQuoteTests.cs) sprawdza wyniki względem sumy wyliczonej dzień po dniu.
+
+| Dni | Reguły | Czas dzień po dniu | Czas odcinkami | Pamięć dzień po dniu | Pamięć odcinkami |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 7 | 3 | 3,37 µs | 1,25 µs | 3 864 B | 704 B |
+| 30 | 8 | 14,59 µs | 2,18 µs | 16 560 B | 1 016 B |
+| 365 | 24 | 224,16 µs | 6,59 µs | 201 480 B | 2 040 B |
+
+W przykładzie miesięcznym obliczenie trwało **6,7 razy krócej** i wymagało o **94% mniej pamięci**. W tabeli podano mediany z siedmiu serii na tej samej maszynie w .NET 11, w konfiguracji Release. Porównanie dotyczy jednej pozycji i niezależnej implementacji referencyjnej. Czasy zapytań do bazy, sieci i renderowania są poza zakresem pomiaru.
+
+[Jak powtórzyć pomiar](doc/TESTING_GUIDE.md#pomiar-kosztu-wyceny-sezonowej)
+
+---
+
 ### 3.3. Polskie finanse, niezmienny snapshot VAT i eksport KSeF FA(3) XML (`1-0E`)
 
 System księgowy dla polskiego rynku musi spełniać wymogi art. 106e ustawy o podatku od towarów i usług oraz schemy Ministerstwa Finansów **KSeF FA(3)** (`http://crd.gov.pl/wzor/2025/06/25/13775/`, `wersjaSchemy="1-0E"`):
