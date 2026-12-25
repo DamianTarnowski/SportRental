@@ -99,6 +99,7 @@
     overflow-wrap: anywhere;
 }
 .booking-next strong { font-size: 1.02rem; }
+.booking-next-quote { display: flex; flex-wrap: wrap; gap: .1rem 1rem; }
 .booking-next a {
     display: inline-flex;
     align-items: center;

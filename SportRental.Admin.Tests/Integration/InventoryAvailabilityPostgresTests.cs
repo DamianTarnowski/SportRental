@@ -90,5 +90,11 @@ public sealed class InventoryAvailabilityPostgresTests(PostgresFixture pg)
         ids.Should().OnlyContain(id => other.Free(id, 40) == 40);
         var outside = await InventoryAvailability.PeaksAsync(db, otherTenant, ids[0], periods, now, default);
         outside.Should().Equal(Enumerable.Repeat(0, periods.Length));
+
+        db.RequireTenant(otherTenant);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            InventoryAvailability.PeaksAsync(db, tenant, ids[0], periods, now, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            SportRental.Admin.Services.ShopCalendar.LoadAsync(db, [tenant], start, end, default));
     }
 }

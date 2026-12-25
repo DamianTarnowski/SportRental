@@ -71,6 +71,9 @@ internal sealed class InventoryAvailability
         ApplicationDbContext db, Guid shop, Guid product, IReadOnlyList<RentalPeriod> windows,
         DateTime nowUtc, CancellationToken ct)
     {
+        ArgumentOutOfRangeException.ThrowIfEqual(shop, Guid.Empty);
+        if (db.TenantId is { } scope && scope != shop)
+            throw new InvalidOperationException("Kontekst wypożyczalni nie odpowiada sprawdzanej ofercie.");
         if (windows.Count == 0) return [];
         for (var i = 1; i < windows.Count; i++)
             if (windows[i].StartUtc < windows[i - 1].StartUtc)

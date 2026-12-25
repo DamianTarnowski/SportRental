@@ -509,7 +509,10 @@ else
             <div class="booking-next" data-testid="product-next-window">
                 <span>Najbliższy wolny termin w tych godzinach</span>
                 <strong>@CatalogPeriodPicker.PeriodLabel(later)</strong>
-                <span>@next.Amount.Pln() za 1 szt. · Wolne sztuki: @next.AvailableQuantity</span>
+                <div class="booking-next-quote">
+                    <span>@next.Amount.Pln() za 1 szt.</span>
+                    <span>Wolne sztuki: @next.AvailableQuantity</span>
+                </div>
                 <a href="@nextPath">Sprawdź ten termin <Icon Name="chevron-right" Size="16" /></a>
             </div>
         }
