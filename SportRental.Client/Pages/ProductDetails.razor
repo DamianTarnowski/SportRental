@@ -152,6 +152,7 @@
             <!-- Mobile Add to Cart - Sticky -->
             <div class="product-mobile-actions">
                 <button class="product-mobile-add"
+                        data-reserved="@(!_adding && product.FullyBooked && HeldQuantity > 0 ? "true" : null)"
                         disabled="@CannotAdd"
                         @onclick="AddToCart">
                     @AddActionText
@@ -160,6 +161,7 @@
                 {
                     <a href="cart" class="product-mobile-cart-cta">
                         Koszyk (@CartService.GetCart().TotalItems)
+                        <Icon Name="chevron-right" Size="16" />
                     </a>
                 }
             </div>
@@ -178,7 +180,7 @@ else
             .rs-crumb { color:#C83645; text-decoration:none; }
             .rs-crumb:hover { color:#BC3138; text-decoration:underline; }
         </style>
-        <div class="mb-6">
+        <div class="mb-6 product-path">
             <nav class="flex flex-wrap items-center gap-2 text-sm text-gray-500" aria-label="Ścieżka nawigacji">
                 <a href="home" class="rs-crumb">Strona główna</a>
                 <span>/</span>
