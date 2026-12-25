@@ -345,7 +345,9 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
           await expect(preview.getByTestId('product-return')).toBeDisabled();
           await expect(preview.getByTestId('product-tariff')).toBeDisabled();
           await expect(preview.locator('.product-details-add-btn')).toBeDisabled();
-          await expect(preview.locator('.booking-panel')).toContainText('Włącz JavaScript');
+          // Playwright's default text matcher omits noscript. Read what the browser renders.
+          await expect(preview.locator('.booking-panel')).toContainText('Włącz JavaScript', { useInnerText: true });
+          await expect(preview.locator('.booking-starting')).toBeHidden();
           await expect(preview.locator('.booking-panel')).not.toHaveAttribute('aria-busy', 'true');
           expect(await preview.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
           expect(new URL(preview.url()).searchParams.get('pickup')).toBe(pickup);
