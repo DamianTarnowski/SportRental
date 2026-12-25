@@ -31,7 +31,7 @@ Rozwiązanie zawiera dokładnie **6 projektów**:
 | `SportRental.Infrastructure` | `ApplicationDbContext`, encje domenowe, strażniki izolacji tenantów (`ITenantProvider`, globalne `HasQueryFilter`), migracje EF Core. |
 | `SportRental.Shared` | Współdzielone kontrakty DTO, walidatory, metadane dokumentów prawnych, formatowanie walut/dat oraz reużywalne komponenty Razor. |
 | `SportRental.Admin.Tests` | Testy jednostkowe, komponentowe (bUnit) i integracyjne xUnit na prawdziwym PostgreSQL 17 dla hosta, API, `Ziarno`, `Kombajn`, PDF/faktur B2B/B2C, pełnego klienta **KSeF 2.0 (`v2.10.0`)** i walidacji XSD **KSeF FA(3) 1-0E**, natywnej kompresji `.NET 11` Zstandard, spójności KPI i osi dnia `DashboardMetricsService`, arkuszy etykiet Code 128 (`Outfit`), iCal, cennika sezonowego (`PriceRules`), RODO, płatności Stripe (`2025-09-30.clover` + async P24), domen kanonicznych, higieny publicznego repozytorium i wielodostępności (`894` wymaganych przypadków w bramce). |
-| `SportRental.Client.Tests` | Testy komponentów bUnit oraz kontraktów klienckich (`176` wymaganych przypadków w bramce). |
+| `SportRental.Client.Tests` | Testy komponentów bUnit oraz kontraktów klienckich (`178` wymaganych przypadków w bramce). |
 
 > [!NOTE]
 > `SportRental.DbTool/` to samodzielny, wyłącznie odczytowy inspektor CLI PostgreSQL poza `.sln`, a testy przeglądarkowe E2E znajdują się w `tests/e2e` (TypeScript Playwright). Wycofane projekty `SportRental.Api`, `MediaStorage` i `Backend` zostały trwale usunięte.
