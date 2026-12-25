@@ -188,7 +188,7 @@
         {
             <div class="products-mobile-empty" role="alert">
                 <span class="empty-icon"><Icon Name="warning" Size="44" /></span>
-                <h3>Nie udało się pobrać katalogu</h3>
+                <h2>Nie udało się pobrać katalogu</h2>
                 <p>@_loadError</p>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadProductsAsync">
                     Spróbuj ponownie
@@ -199,7 +199,7 @@
         {
             <div class="products-mobile-empty">
                 <span class="empty-icon"><Icon Name="search" Size="44" /></span>
-                <h3>Brak produktów</h3>
+                <h2>Brak produktów</h2>
                 <p>Zmień kryteria wyszukiwania</p>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ClearFilters">
                     Resetuj filtry
@@ -533,7 +533,7 @@ else
     {
         <div class="products-empty" role="alert">
             <div class="products-empty-icon"><Icon Name="warning" Size="44" /></div>
-            <h3 class="products-empty-title">Nie udało się pobrać katalogu</h3>
+            <h2 class="products-empty-title">Nie udało się pobrać katalogu</h2>
             <p class="products-empty-text">@_loadError</p>
             <button class="products-reset-btn" @onclick="LoadProductsAsync">
                 Spróbuj ponownie
@@ -544,7 +544,7 @@ else
     {
         <div class="products-empty">
             <div class="products-empty-icon"><Icon Name="search" Size="44" /></div>
-            <h3 class="products-empty-title">Brak produktów</h3>
+            <h2 class="products-empty-title">Brak produktów</h2>
             <p class="products-empty-text">Nie znaleźliśmy produktów spełniających Twoje kryteria.</p>
             <button class="products-reset-btn" @onclick="ClearFilters">
                 Resetuj filtry

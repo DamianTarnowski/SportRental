@@ -1,0 +1,123 @@
+/* Follow the user's contrast setting without replacing forced system colors. */
+@media (prefers-contrast: more) and (forced-colors: none) {
+    :root {
+        --text-secondary: #384967;
+        --text-muted: #40506a;
+        --text-brand: #8f1833;
+        --text-link: #183e85;
+        --line-soft: #8795af;
+        --line-strong: #35446a;
+        --line-input: #35446a;
+        --rs-positive: #005238;
+        --rs-attention: #703400;
+        --rs-negative: #971729;
+        --rs-info: #133b82;
+        --rs-focus-outer: #111b41;
+    }
+    :root[data-theme="dark"], .mud-theme-dark {
+        --text-secondary: #e2e8fa;
+        --text-muted: #d3ddfb;
+        --text-brand: #ffc2c6;
+        --text-link: #c9dbff;
+        --line-soft: #657398;
+        --line-strong: #d5ddf9;
+        --line-input: #d5ddf9;
+        --rs-positive: #92ffd5;
+        --rs-attention: #ffdda0;
+        --rs-negative: #ffc2c6;
+        --rs-info: #bed6ff;
+        --rs-focus-outer: #fff;
+    }
+
+    :root body :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+        outline: 3px solid var(--rs-focus-outer) !important;
+        outline-offset: 3px;
+        box-shadow: 0 0 0 3px var(--surface-card) !important;
+    }
+    :root body .mud-input.mud-input-outlined .mud-input-outlined-border {
+        border-color: var(--line-input) !important;
+    }
+    :root body :is(input,textarea)::placeholder {
+        color: var(--text-secondary);
+        opacity: 1;
+    }
+    :root body :is(.rs-stage-future .rs-stage-label, .rs-kpi-label, .rs-pay-kpi-label, .rs-pay-kpi-sub) {
+        color: var(--text-secondary) !important;
+    }
+    :root body :is(.rs-page-banner, .rs-page-banner-sm) :is(.mud-typography-subtitle1,.mud-typography-body2) {
+        color: white !important;
+        opacity: 1 !important;
+    }
+    :root body .rs-drawer :is(.mud-nav-link-text, .mud-nav-link-icon) {
+        color: #fff !important;
+        opacity: 1;
+    }
+    :root body .rs-drawer .rs-nav-menu.mud-navmenu .mud-nav-link.active .mud-nav-link-text {
+        color: #fff !important;
+    }
+    :root body .rs-drawer .mud-nav-link.active {
+        box-shadow: inset 4px 0 #ffadb6;
+    }
+    :root body .rs-client-preview,
+    :root body .rs-pay-link,
+    :root body .rs-stage-current .rs-stage-label {
+        color: var(--text-brand) !important;
+    }
+
+    :root body :is(.mud-chip-color-primary, .mud-button-outlined-primary, .mud-button-text-primary) {
+        --rs-tone: var(--text-brand);
+    }
+    :root body :is(.mud-chip-color-success, .mud-button-outlined-success, .mud-button-text-success) {
+        --rs-tone: var(--rs-positive);
+    }
+    :root body :is(.mud-chip-color-error, .mud-button-outlined-error, .mud-button-text-error) {
+        --rs-tone: var(--rs-negative);
+    }
+    :root body :is(.mud-chip-color-info, .mud-button-outlined-info, .mud-button-text-info) {
+        --rs-tone: var(--rs-info);
+    }
+    :root body :is(.mud-chip-color-warning, .mud-button-outlined-warning, .mud-button-text-warning) {
+        --rs-tone: var(--rs-attention);
+    }
+    :root body .mud-chip:is(.mud-chip-text,.mud-chip-outlined) .mud-chip-content,
+    :root body .mud-button-root:is(.mud-button-outlined,.mud-button-text) .mud-button-label {
+        color: var(--rs-tone, inherit) !important;
+    }
+    :root body :is(.mud-typography.mud-secondary-text, .mud-chip-color-secondary.mud-chip-text .mud-chip-content),
+    :root body .mud-table-root .mud-table-head .mud-table-cell {
+        color: var(--text-secondary) !important;
+    }
+    :root body .mud-typography.mud-warning-text { color: var(--rs-attention) !important; }
+    :root body .rs-stage-done .rs-stage-label { color: var(--rs-positive) !important; }
+    :root body .rs-dash-hero .create,
+    :root body .mud-button-root.mud-button-filled.mud-button-filled-primary,
+    :root body .mud-chip.mud-chip-filled.mud-chip-color-primary { background: #951c37 !important; }
+    :root body .mud-button-root.mud-button-filled.mud-button-filled-success,
+    :root body .mud-chip.mud-chip-filled.mud-chip-color-success { background: #005238 !important; }
+    :root body .mud-button-root.mud-button-filled.mud-button-filled-info,
+    :root body .mud-chip.mud-chip-filled.mud-chip-color-info { background: #133b82 !important; }
+    :root body .mud-button-root.mud-button-filled.mud-button-filled-error,
+    :root body .mud-chip.mud-chip-filled.mud-chip-color-error { background: #971729 !important; }
+    :root body .mud-button-root.mud-button-filled.mud-button-filled-warning,
+    :root body .mud-chip.mud-chip-filled.mud-chip-color-warning { background: #703400 !important; }
+    :root body .mud-chip.mud-chip-filled:is(.mud-chip-color-primary,.mud-chip-color-success,.mud-chip-color-error,.mud-chip-color-warning,.mud-chip-color-info) .mud-chip-content,
+    :root body .mud-button-root.mud-button-filled:is(.mud-button-filled-primary,.mud-button-filled-success,.mud-button-filled-error,.mud-button-filled-warning,.mud-button-filled-info) {
+        color: white !important;
+    }
+    :root body .overview .event-kind.return, :root body .overview .review-item strong.return {
+        color: #693300;
+    }
+    :root body .auth-page { --auth-text-muted: #c0cfe4; }
+    :root body :is(.rs-static-cta,.sr-home-intro button[type="submit"],.sr-header-login,
+        .period-submit,.products-reset-btn,.filter-chip.active,.filter-chip-mobile.active,
+        .login-button,.register-button,.auth-submit) {
+        background: #951c37 !important;
+        color: white !important;
+    }
+    :root body :is(.rs-role-card p,.products-empty-text,.products-mobile-empty p,.cart-empty p) {
+        color: var(--text-secondary) !important;
+    }
+    :root body :is(.rs-role-cta,.sr-home-heading a,.sr-instructions a) {
+        color: var(--text-brand) !important;
+    }
+}

@@ -57,6 +57,8 @@ chromium › partner-booking.spec.ts › Panel wypożyczalni › plan przychodu 
 chromium › partner-navigation.spec.ts › Nawigacja partnera › po rozszerzeniu okna menu boczne wraca bez odświeżenia strony
 chromium › partner-navigation.spec.ts › Nawigacja partnera › tydzień kalendarza nie powtarza dnia, a kliknięcie miesiąca otwiera wybraną datę
 chromium › partner-navigation.spec.ts › Nawigacja partnera › na 320 px można przeczytać kalendarz i pełny kod vouchera
+chromium › enhanced-contrast.spec.ts › Zwiększony kontrast › czytelne rozliczenia i listy partnera w obu motywach
+chromium › enhanced-contrast.spec.ts › Zwiększony kontrast › czytelne wejście do serwisu i logowanie klienta
 chromium › kombajn-dogfooding.spec.ts › Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy i WASM R15 › mail-sink-and-demo-isolation: rejestracja klienta trafia do mail = "sink", a wypożyczalnia Demo tłumi wysyłkę (0 wiadomości)
 chromium › kombajn-dogfooding.spec.ts › Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy i WASM R15 › sql-oracle-read-only: wyrocznia _ro weryfikuje stan w public i ziarno_usage oraz odrzuca próby zapisu SQL
 chromium › kombajn-dogfooding.spec.ts › Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy i WASM R15 › expected-refusal-invoice-cancelled: expectRefusal weryfikuje oczekiwaną odmowę biznesową wystawienia faktury dla anulowanego wynajmu
