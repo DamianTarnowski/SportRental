@@ -37,11 +37,12 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | Metoda | Ścieżka | Uwierzytelnianie | Opis |
 |---|---|---|---|
 | `GET` | `/api/products` | Publiczny | Lista aktywnych produktów z wyliczoną dostępnością, stawkami dobowymi/godzinowymi, lokalizacją i wariantami zdjęć (z wyłączeniem tenantów `IsDemo`). |
+| `GET` | `/api/products/locations` | Publiczny | Po jednym podsumowaniu wyniku wyszukiwania na wypożyczalnię, z ceną najtańszej dostępnej pozycji. |
 | `GET` | `/api/products/lookup` | Publiczny | Do 50 identyfikatorów w parametrze `ids` rozdzielonych przecinkiem. Zwraca stan oferty i dane odbioru bez opisów oraz zdjęć. W tym odczycie `availableQuantity` oznacza pojemność magazynu przed odjęciem blokad, także własnych blokad klienta. |
 | `GET` | `/api/products/facets` | Publiczny | Agregaty filtrów katalogowych (kategorie, miasta, województwa, zakresy cen). |
 | `GET` | `/api/products/{id:guid}` | Publiczny | Szczegóły pojedynczego produktu wraz ze specyfikacją i stanem magazynowym. |
 | `GET` | `/api/tenants` | Publiczny | Lista aktywnych wypożyczalni w marketplace. |
-| `GET` | `/api/tenants/locations` | Publiczny | Lista wypożyczalni z koordynatami GPS (`lat`, `lon`), miastem, województwem, godzinami otwarcia i logo dla widoku `/map`. |
+| `GET` | `/api/tenants/locations` | Publiczny | Lista wypożyczalni z koordynatami GPS (`lat`, `lon`), miastem, województwem, godzinami otwarcia i logo do kontaktu i szczegółów produktu. |
 | `GET/POST` | `/api/contact` | Publiczny | Dane kontaktowe wypożyczalni oraz formularz kontaktowy. |
 | `POST` | `/api/payments/quote` | Publiczny | Kalkulacja kwoty najmu (z uwzględnieniem sezonowych reguł `PriceRule`, kodów rabatowych `DiscountCode` i kart podarunkowych `Voucher`) oraz zwrotnej kaucji. |
 | `GET` | `/api/legal/info` | Publiczny | Metadane operatora platformy oraz aktualne wersje regulaminu i polityki prywatności. |
@@ -82,6 +83,22 @@ Odczyt nie rezerwuje sprzętu. `available=true` działa przed wyliczeniem statys
 [Sortowanie kosztu całego okresu](../SportRental.Admin/Api/Endpoints.PriceOrder.cs) uwzględnia wszystkie pasujące oferty przed podziałem na strony. Przy tej samej kwocie kolejność stabilizuje identyfikator produktu. Filtr `tenant` uwzględnia nazwę publiczną oraz nazwę zarejestrowanego punktu. Gdy produkt ma puste pola miasta lub województwa, korzysta z danych punktu. Numer strony trafia do zakresu aktualnych wyników.
 
 Niepełny zakres, nieistniejąca godzina wiosennej zmiany czasu, odbiór za mniej niż dwie minuty i okres dłuższy niż 365 dób powodują HTTP 400. Jesienią obowiązuje późniejsze wystąpienie powtarzającej się godziny. Przy zapisie blokady i zamówienia pola `startDateUtc` i `endDateUtc` zawierają już czas UTC.
+
+#### Jak porównać mapę z katalogiem
+
+[`GET /api/products/locations`](../SportRental.Admin/Api/Endpoints.CatalogMap.cs) przyjmuje te same filtry wyszukiwania co lista. Parametry `page`, `pageSize` i `sort` nie wpływają na grupowanie. Do poniższego przykładu wstaw przyszły termin. Skopiuj zapytanie do `/api/products`, dodaj `tenantId` wybranego punktu i `sort=period-asc`. Przy tym samym stanie bazy najtańsza dostępna pozycja powinna mieć tę samą cenę w obu widokach.
+
+```http
+GET /api/products/locations?category=Narty&pickup=2027-02-13T09%3A00&returnAt=2027-02-14T17%3A00&available=true
+```
+
+Odpowiedź zawiera `stockCheckedAtUtc` i listę `shops`. W każdym punkcie znajdziesz poniższe pola.
+
+- `productCount` podaje liczbę pasujących pozycji katalogu. `availableCount` mówi, ile z nich można wypożyczyć. Każdy model liczy się raz, nawet jeśli ma dziesięć wolnych sztuk.
+- `minimumPrice` na mapie to najniższa kwota za jedną sztukę dostępnego sprzętu. Bez dat jest to stawka dzienna, z datami koszt za **cały termin** w taryfie dziennej, przed rabatami i kaucją. Gdy nic nie jest dostępne, pole ma wartość `null`.
+- `tenantId` pozwala otworzyć wybrany sklep z tymi samymi filtrami. Punkty bez współrzędnych pozostają na liście. Mapa oblicza odległości i stosuje wybrany promień w przeglądarce. Nie umieszcza położenia urządzenia w udostępnianym adresie.
+
+Dla terminu serwer odczytuje wyniki, blokady, godziny pracy i ceny w jednej transakcji `RepeatableRead`. Otwarcie oferty wykonuje nowy odczyt. W międzyczasie inny klient mógł zarezerwować ostatnią sztukę.
 
 ### 2. Uwierzytelnianie klienta, sesje gościa i profil (`Endpoints.Auth.cs`, `Endpoints.CustomersAndReviews.cs`)
 

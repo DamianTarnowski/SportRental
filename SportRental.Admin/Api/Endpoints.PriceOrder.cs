@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services;
 using SportRental.Infrastructure.Data;
@@ -26,7 +27,9 @@ public static partial class Endpoints
             return await tail.Skip(skip - availableCount).Take(take).ToListAsync(ct);
 
         var rates = preview.ActiveRates(db);
-        var prices = await SeasonalAmountsAsync(preview, available, rates, ct);
+        List<PricedId> prices = [];
+        await foreach (var (_, price) in SeasonalAmountsAsync(preview, available, rates, ct))
+            prices.Add(price);
         if (prices.Count == 0)
         {
             // With a common duration and no seasonal changes, daily order is exact.
@@ -44,7 +47,7 @@ public static partial class Endpoints
         if (prices.Count < availableCount)
         {
             start = Math.Max(0, skip - prices.Count);
-            var plain = available.Where(p => !rates.Any(r => r.ProductId == p.Id && r.TenantId == p.TenantId));
+            var plain = WithoutSeasonalPrices(available, rates);
             var ordered = descending ? plain.OrderByDescending(p => p.DailyPrice) : plain.OrderBy(p => p.DailyPrice);
             var regular = await ordered.ThenBy(p => p.Id)
                 .Skip(start).Take(skip - start + count)
@@ -65,8 +68,12 @@ public static partial class Endpoints
         return [.. ids.Select(id => selected[id])];
     }
 
-    private static async Task<List<PricedId>> SeasonalAmountsAsync(
-        CatalogAvailability preview, IQueryable<Listing> available, IQueryable<PriceRule> rates, CancellationToken ct)
+    private static IQueryable<Listing> WithoutSeasonalPrices(IQueryable<Listing> available, IQueryable<PriceRule> rates) =>
+        available.Where(p => !rates.Any(r => r.ProductId == p.Id && r.TenantId == p.TenantId));
+
+    private static async IAsyncEnumerable<(Guid TenantId, PricedId Price)> SeasonalAmountsAsync(
+        CatalogAvailability preview, IQueryable<Listing> available, IQueryable<PriceRule> rates,
+        [EnumeratorCancellation] CancellationToken ct)
     {
         var changes = available.Join(rates, p => new { p.TenantId, ProductId = p.Id },
                 r => new { r.TenantId, r.ProductId }, (p, rule) => new
@@ -74,7 +81,8 @@ public static partial class Endpoints
                     p.DailyPrice,
                     Rule = new PriceRule
                     {
-                        Id = rule.Id, ProductId = rule.ProductId, FromDate = rule.FromDate, ToDate = rule.ToDate,
+                        Id = rule.Id, TenantId = rule.TenantId, ProductId = rule.ProductId,
+                        FromDate = rule.FromDate, ToDate = rule.ToDate,
                         Type = rule.Type, Value = rule.Value, Priority = rule.Priority, IsActive = rule.IsActive,
                         CreatedAtUtc = rule.CreatedAtUtc
                     }
@@ -82,24 +90,22 @@ public static partial class Endpoints
             .OrderBy(row => row.Rule.ProductId);
 
         // Only one product's rules are retained at a time, even in a shop-wide sale.
-        List<PricedId> prices = [];
         List<PriceRule> rules = [];
         decimal daily = 0;
-        void Finish()
-        {
-            if (rules.Count == 0) return;
-            prices.Add(new PricedId(rules[0].ProductId, preview.UnitTotal(daily, rules)));
-            rules.Clear();
-        }
+        (Guid TenantId, PricedId Price) Quote() =>
+            (rules[0].TenantId, new PricedId(rules[0].ProductId, preview.UnitTotal(daily, rules)));
 
         await foreach (var row in changes.AsAsyncEnumerable().WithCancellation(ct))
         {
             if (rules.Count != 0 && rules[0].ProductId != row.Rule.ProductId)
-                Finish();
+            {
+                yield return Quote();
+                rules.Clear();
+            }
             daily = row.DailyPrice;
             rules.Add(row.Rule);
         }
-        Finish();
-        return prices;
+        if (rules.Count != 0)
+            yield return Quote();
     }
 }

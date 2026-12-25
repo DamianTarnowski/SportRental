@@ -49,6 +49,15 @@ public class ApiService : IApiService
             ?? new List<TenantLocationDto>();
     }
 
+    public async Task<CatalogMapResponse> GetCatalogMapAsync(ProductFilterRequest filter, CancellationToken ct = default)
+    {
+        var query = filter.ToMapQueryString();
+        var url = $"{_baseUrl}/api/products/locations";
+        if (query.Length > 0) url += $"?{query}";
+        return await _httpClient.GetFromJsonAsync<CatalogMapResponse>(url, _jsonOptions, ct)
+            ?? throw new JsonException("Brak wyników mapy w odpowiedzi serwera.");
+    }
+
     public async Task<LegalInfoDto> GetLegalInfoAsync()
     {
         return await _httpClient.GetFromJsonAsync<LegalInfoDto>(
