@@ -77,6 +77,7 @@
     font-weight: 700;
     line-height: 1.4;
 }
+.booking-held span { display: block; font-size: .88rem; font-weight: 500; }
 .booking-note { margin: 0 0 1rem; line-height: 1.55; }
 .booking-note a, .booking-retry {
     text-decoration: underline;
