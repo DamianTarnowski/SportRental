@@ -1,4 +1,4 @@
-import { test, expect } from '../kombajn-fixture.mjs';
+import { test, expect, act } from '../kombajn-fixture.mjs';
 import * as fs from 'fs';
 import * as path from 'path';
 import { newTrackedContext, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
@@ -12,7 +12,7 @@ import { newTrackedContext, signInAsDemo, waitForBlazorReady } from '../helpers/
  * Wszystkie pomiary lecą do test-results/perf-metrics.json (append po każdym teście).
  */
 
-const METRICS_FILE = path.join('test-results', 'perf-metrics.json');
+const METRICS_FILE = path.join(process.env.E2E_OUTPUT ?? 'test-results', 'perf-metrics.json');
 
 function recordMetric(name: string, data: Record<string, unknown>): void {
   try {
@@ -34,49 +34,46 @@ function recordMetric(name: string, data: Record<string, unknown>): void {
   }
 }
 
-async function measureWebVital(page: import('@playwright/test').Page, type: 'FCP' | 'LCP', timeoutMs = 10_000): Promise<number | null> {
-  return await page.evaluate(
-    ({ type, timeoutMs }) => new Promise<number | null>((resolve) => {
-      // Najpierw spróbuj już zarejestrowanych entries
-      const buffered = performance.getEntriesByType(type === 'FCP' ? 'paint' : 'largest-contentful-paint');
-      if (type === 'FCP') {
-        const fcp = buffered.find((e) => e.name === 'first-contentful-paint');
-        if (fcp) {
-          resolve(fcp.startTime);
-          return;
-        }
-      } else if (buffered.length > 0) {
-        const last = buffered[buffered.length - 1];
-        resolve(last.startTime);
-        return;
-      }
-      const observer = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          if (type === 'FCP' && entry.name === 'first-contentful-paint') {
-            observer.disconnect();
-            resolve(entry.startTime);
-            return;
-          }
-          if (type === 'LCP') {
-            observer.disconnect();
-            resolve(entry.startTime);
-            return;
-          }
-        }
-      });
-      try {
-        observer.observe({ type: type === 'FCP' ? 'paint' : 'largest-contentful-paint', buffered: true });
-      } catch {
-        resolve(null);
-        return;
-      }
-      setTimeout(() => {
-        observer.disconnect();
-        resolve(null);
-      }, timeoutMs);
-    }),
-    { type, timeoutMs }
-  );
+type Page = import('@playwright/test').Page;
+
+async function measureWebVital(page: Page, type: 'FCP' | 'LCP', timeoutMs = 10_000): Promise<number | null> {
+  await page.waitForLoadState('load');
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+
+  return page.evaluate(({ type, timeoutMs }) => new Promise<number | null>(resolve => {
+    const category = type === 'FCP' ? 'paint' : 'largest-contentful-paint';
+    if (!PerformanceObserver.supportedEntryTypes.includes(category)) {
+      resolve(null);
+      return;
+    }
+    const observer = new PerformanceObserver(list => {
+      const entries = list.getEntries();
+      const entry = type === 'FCP'
+        ? entries.find(e => e.name === 'first-contentful-paint')
+        : entries.at(-1);
+      if (!entry) return;
+      clearTimeout(deadline);
+      observer.disconnect();
+      resolve(entry.startTime);
+    });
+    const deadline = window.setTimeout(() => {
+      observer.disconnect();
+      resolve(null);
+    }, timeoutMs);
+    observer.observe({ type: category, buffered: true });
+  }), { type, timeoutMs });
+}
+
+async function timedPaymentNavigation(page: Page) {
+  const started = Date.now();
+  await page.goto('/admin/payments', { waitUntil: 'domcontentloaded' });
+  await waitForBlazorReady(page);
+  await expect(page.locator('.rs-pay-kpi')).toHaveCount(4);
+  await expect(page.locator('a.rs-pay-link').first()).toBeVisible();
+  return Date.now() - started;
 }
 
 test.describe('Performance — Web Vitals + bundle + boot', () => {
@@ -104,9 +101,7 @@ test.describe('Performance — Web Vitals + bundle + boot', () => {
     await signInAsDemo(page);
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    // Daj LCP candidate moment na pojawienie się (KPI cards renderują po circuit)
-    await page.locator('.rs-kpi-card').first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
-    await page.waitForTimeout(800);
+    await expect(page.locator('.rs-kpi-card').first()).toBeVisible();
 
     const lcp = await measureWebVital(page, 'LCP', 8000);
     console.log(`[perf] dashboard LCP=${lcp?.toFixed(0)}ms`);
@@ -124,13 +119,9 @@ test.describe('Performance — Web Vitals + bundle + boot', () => {
     const tStart = Date.now();
     await page.goto('/admin/rentals', { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
-    // TTI proxy: drawer + appbar widoczne + brak długich tasków przez 500ms.
-    // Czekamy na pierwszy interaktywny element strony — np. nagłówek H1 lub tabelę.
-    await page.locator('h1, h4, .mud-table, .rs-kpi-card').first()
-      .waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
-    // krótki quiet-period
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(300);
+    // Measure a real first interaction with the server-rendered form.
+    await act(page, () => page.getByRole('button', { name: 'Nowy wynajem' }).click());
+    await expect(page.locator('.mud-dialog').getByLabel('Wybierz klienta')).toBeVisible();
     const ttiMs = Date.now() - tStart;
 
     console.log(`[perf] rentals TTI≈${ttiMs}ms`);
@@ -144,9 +135,9 @@ test.describe('Performance — Web Vitals + bundle + boot', () => {
     // Świeży nawigacyjny goto żeby zmierzyć boot circuit od początku
     const tStart = Date.now();
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-    // .rs-drawer widoczny → MudAppBar + drawer zhydrowane przez circuit
-    await page.locator('.rs-drawer, .rs-appbar').first()
-      .waitFor({ state: 'visible', timeout: 20_000 });
+    await waitForBlazorReady(page);
+    await expect(page.locator('.rs-appbar')).toBeVisible();
+    await expect(page.locator('.rs-drawer')).toBeInViewport();
     const bootMs = Date.now() - tStart;
 
     console.log(`[perf] Blazor circuit boot≈${bootMs}ms`);
@@ -168,43 +159,29 @@ test.describe('Performance — Web Vitals + bundle + boot', () => {
     console.log(`[perf] blazor.web.js size=${sizeKb.toFixed(1)}KB encoding=${contentEncoding} baseURL=${baseURL}`);
     recordMetric('bundle-size', { sizeBytes, sizeKb, contentEncoding });
 
-    // .NET 10 Blazor Server blazor.web.js baseline ~195KB; alert >300KB jako regression signal
+    // The limit applies to the decoded framework script, independently of transport compression.
     expect.soft(sizeKb, `blazor.web.js should be < 300KB (got ${sizeKb.toFixed(1)})`).toBeLessThan(300);
   });
 
   test('cold-vs-warm-comparison', async ({ page }) => {
     await signInAsDemo(page);
 
-    // Cold: nawiguj na payments (pewnie nie była odwiedzona w sesji)
-    const coldStart = Date.now();
-    await page.goto('/admin/payments', { waitUntil: 'domcontentloaded' });
-    await page.locator('.rs-pay-kpi, h1, h4').first()
-      .waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
-    const coldMs = Date.now() - coldStart;
-
-    // Wróć na inną stronę, potem warm goto tej samej
+    const coldMs = await timedPaymentNavigation(page);
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(500);
-
-    const warmStart = Date.now();
-    await page.goto('/admin/payments', { waitUntil: 'domcontentloaded' });
-    await page.locator('.rs-pay-kpi, h1, h4').first()
-      .waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
-    const warmMs = Date.now() - warmStart;
+    await waitForBlazorReady(page);
+    const warmMs = await timedPaymentNavigation(page);
 
     const ratio = warmMs > 0 ? coldMs / warmMs : 1;
     console.log(`[perf] cold=${coldMs}ms warm=${warmMs}ms ratio=${ratio.toFixed(2)}x`);
     recordMetric('cold-vs-warm', { coldMs, warmMs, ratio });
 
-    // Warm powinno być >= 1.0x szybsze. Reżim: warm <= cold (czyli ratio >= 1.0).
-    // "drugi <=1.5x szybszy" = warm <= cold (nie wolniej niż 2x cold = regression).
     expect.soft(warmMs, `Warm goto should not be >2x slower than cold (cold=${coldMs}, warm=${warmMs})`)
       .toBeLessThanOrEqual(coldMs * 2);
   });
 
-  test('concurrent-pages-load', async ({ browser }) => {
+  test('concurrent-pages-load', async ({ browser }, testInfo) => {
     test.setTimeout(120_000);
-    const context = await browser.newContext();
+    const context = await newTrackedContext(browser, testInfo);
     const pages: import('@playwright/test').Page[] = [];
     try {
       // 5 stron w jednym kontekście (dzielą session/cookie po signinie)
@@ -226,8 +203,10 @@ test.describe('Performance — Web Vitals + bundle + boot', () => {
         pages.push(p);
         const tp = Date.now();
         try {
-          await p.goto(url, { waitUntil: 'domcontentloaded', timeout: 45_000 });
-          await p.locator('.rs-appbar').waitFor({ state: 'visible', timeout: 20_000 });
+          const response = await p.goto(url, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+          expect(response?.ok(), url).toBe(true);
+          await waitForBlazorReady(p);
+          await expect(p.locator('.rs-appbar')).toBeVisible();
         } catch (e) {
           return { url, ms: Date.now() - tp, ok: false, err: String(e) };
         }
