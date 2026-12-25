@@ -16,9 +16,8 @@ public sealed record DamageBalance(
             return null;
 
         var charge = rental.DamageCharge.Value;
-        var due = RentalCredit.DamageDue(rental);
-        var covered = Math.Max(0m, charge - due - (rental.DamagePayment?.Amount ?? 0m));
-        return new DamageBalance(rental.TenantId, rental.Id, charge, covered, due, rental.DamagePayment);
+        return new DamageBalance(rental.TenantId, rental.Id, charge, RentalCredit.DamageCoveredByDeposit(rental),
+            RentalCredit.DamageDue(rental), rental.DamagePayment);
     }
 }
 

@@ -72,7 +72,7 @@ internal sealed record RentalCashFlow(PaymentOverview Totals, Dictionary<Guid, d
                 TotalAmount = r.TotalAmount, DepositAmount = r.DepositAmount, PaidAmount = r.PaidAmount,
                 StartDateUtc = r.StartDateUtc, DepositPaidAtUtc = r.DepositPaidAtUtc, PaidAtUtc = r.PaidAtUtc,
                 ReturnDepositRefund = r.ReturnDepositRefund, DamageCharge = r.DamageCharge,
-                DepositAppliedToDamage = r.DepositAppliedToDamage, DamagePayment = r.DamagePayment
+                DepositAppliedToDamage = r.DepositAppliedToDamage, DamagePaidAmount = r.DamagePaidAmount
             });
 
         int unpaid = 0, dueCount = 0, lateCount = 0, receiptCount = 0;

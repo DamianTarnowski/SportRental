@@ -151,7 +151,8 @@ internal sealed class CustomerRentalHistory(
                     PaidAtUtc = row.Booking.PaidAtUtc,
                     DamageCharge = row.Booking.DamageCharge,
                     DepositAppliedToDamage = row.Booking.DepositAppliedToDamage,
-                    DamagePayment = row.Booking.DamagePayment,
+                    DamagePaidAmount = row.Booking.DamagePaidAmount,
+                    DamagePaidAtUtc = row.Booking.DamagePaidAtUtc,
                     ReturnDepositRefund = row.Booking.ReturnDepositRefund,
                     IssuedAtUtc = row.Booking.IssuedAtUtc,
                     ReturnedAtUtc = row.Booking.ReturnedAtUtc
@@ -226,9 +227,9 @@ internal sealed class CustomerRentalHistory(
             dto.PaidAtUtc = rental.PaidAtUtc;
             dto.DepositPaidAtUtc = rental.DepositPaidAtUtc;
             dto.DamageCharge = rental.DamageCharge;
-            dto.DamagePaidAmount = rental.DamagePayment?.Amount;
-            dto.DamagePaidAtUtc = rental.DamagePayment?.PaidAtUtc;
-            dto.DepositAppliedToDamage = DamageBalance.Capture(rental)?.CoveredByDeposit;
+            dto.DamagePaidAmount = rental.DamagePaidAmount;
+            dto.DamagePaidAtUtc = rental.DamagePaidAtUtc;
+            dto.DepositAppliedToDamage = rental.DamageCharge > 0m ? RentalCredit.DamageCoveredByDeposit(rental) : null;
             dto.ReturnDepositRefund = rental.ReturnDepositRefund;
             dto.IssuedAtUtc = rental.IssuedAtUtc;
             dto.ReturnedAtUtc = rental.ReturnedAtUtc;

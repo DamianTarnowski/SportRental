@@ -111,7 +111,33 @@ namespace SportRental.Infrastructure.Domain
         public decimal? ReturnDepositRefund { get; set; }  // Ile z depozytu zwrócono
         public decimal? DamageCharge { get; set; }         // Opłata za uszkodzenia
         public decimal? DepositAppliedToDamage { get; set; }
-        public DamageReceipt? DamagePayment { get; set; }
+        // Keep the receipt as one domain value. Scalar storage also supports
+        // providers that cannot materialize nullable EF complex properties.
+        [System.Text.Json.Serialization.JsonIgnore]
+        public Guid? DamageReceiptId { get; private set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? DamagePaymentMethod { get; private set; }
+        public decimal? DamagePaidAmount { get; set; }
+        public DateTime? DamagePaidAtUtc { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        [System.Text.Json.Serialization.JsonIgnore]
+        public DamageReceipt? DamagePayment
+        {
+            get => (DamageReceiptId, DamagePaidAmount, DamagePaymentMethod, DamagePaidAtUtc) switch
+            {
+                (Guid id, decimal amount, string method, DateTime at) =>
+                    new DamageReceipt { Id = id, Amount = amount, Method = method, PaidAtUtc = at },
+                _ => null
+            };
+            set
+            {
+                DamageReceiptId = value?.Id;
+                DamagePaidAmount = value?.Amount;
+                DamagePaymentMethod = value?.Method;
+                DamagePaidAtUtc = value?.PaidAtUtc;
+            }
+        }
 
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
