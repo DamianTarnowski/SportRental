@@ -576,6 +576,19 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(cheap, (await FirstAsync("price-asc", dates)).Id);
         Assert.Equal(cheap, (await FirstAsync("period-asc", "")).Id);
         Assert.Equal(cheap, (await FirstAsync("period-asc", dates + "&page=2")).Id);
+
+        var otherDay = $"&pickup={RentalPeriod.Format(start.AddDays(1))}&returnAt={RentalPeriod.Format(end.AddDays(1))}";
+        Assert.Equal(20m, (await FirstAsync("period-asc", otherDay)).PeriodPrice);
+        using var sale = _factory.Services.CreateScope();
+        var context = sale.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        context.PriceRules.Add(new PriceRule
+        {
+            Id = Guid.NewGuid(), ProductId = cheap, TenantId = TestTenantId, Name = "Dzień promocji",
+            Type = PriceRuleType.Multiplier, Value = .25m, FromDate = day, ToDate = day
+        });
+        await context.SaveChangesAsync();
+        Assert.Equal(5m, (await FirstAsync("period-asc", dates)).PeriodPrice);
+        Assert.Equal(10m, (await FirstAsync("period-desc", dates)).PeriodPrice);
     }
 
     [Fact]

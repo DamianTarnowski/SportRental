@@ -78,7 +78,7 @@ internal sealed class CatalogAvailability
             return;
 
         var rules = await ActiveRates(db).Where(r => productIds.Contains(r.ProductId)).ToListAsync(ct);
-        UseRates(rules);
+        _rules = rules.ToLookup(r => (r.TenantId, r.ProductId));
     }
 
     internal IQueryable<PriceRule> ActiveRates(ApplicationDbContext db)
@@ -88,11 +88,8 @@ internal sealed class CatalogAvailability
             .Where(r => r.IsActive && r.FromDate <= lastDay && r.ToDate >= _firstDay);
     }
 
-    internal void UseRates(IEnumerable<PriceRule> rules) =>
-        _rules = rules.ToLookup(r => (r.TenantId, r.ProductId));
-
-    internal decimal BasePrice(decimal dailyPrice) =>
-        PriceCalculator.CalculateDailySubtotal(dailyPrice, 1, _firstDay, _period.Days, []);
+    internal decimal UnitTotal(decimal dailyPrice, IEnumerable<PriceRule> rules) =>
+        PriceCalculator.CalculateDailySubtotal(dailyPrice, 1, _firstDay, _period.Days, rules);
 
     public int Free(Guid product, int capacity, bool available) =>
         available ? _stock.Free(product, capacity) : 0;
@@ -103,5 +100,5 @@ internal sealed class CatalogAvailability
         _stock.FullyBooked.Contains(product) ? "Brak wolnych sztuk w tym terminie." : null;
 
     public decimal Price(Guid tenant, Guid product, decimal dailyPrice) =>
-        PriceCalculator.CalculateDailySubtotal(dailyPrice, 1, _firstDay, _period.Days, _rules?[(tenant, product)] ?? []);
+        UnitTotal(dailyPrice, _rules?[(tenant, product)] ?? []);
 }

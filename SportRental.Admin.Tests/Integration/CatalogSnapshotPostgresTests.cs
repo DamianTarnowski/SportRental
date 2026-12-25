@@ -226,6 +226,9 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
             Id = Guid.NewGuid(), TenantId = shop, Sku = $"P-{index}", Name = $"Deska {index:D2}",
             DailyPrice = 10m * (index + 1), AvailableQuantity = 1, Available = index != 16
         }).ToArray();
+        // Place the 120 PLN tie on either side of the signed high-bit boundary.
+        products[5].Id = new Guid("7fffffff-ffff-ffff-ffff-ffffffffffff");
+        products[9].Id = new Guid("80000000-0000-0000-0000-000000000000");
         PriceRule Rate(int index, int days, decimal amount, int priority = 1) => new()
         {
             Id = Guid.NewGuid(), TenantId = shop, ProductId = products[index].Id, Name = "Cennik",
@@ -254,22 +257,25 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
         {
             0 => 500m, 9 => 120m, 14 => 15m, _ => 2 * product.DailyPrice
         })).ToArray();
-        foreach (var descending in new[] { false, true })
+        // The last page is mixed at 5, a tie straddles the boundary at 6,
+        // and the last page contains no priced items at 8.
+        foreach (var (descending, size) in new[] { (false, 5), (true, 5), (false, 6), (true, 8) })
         {
             var order = descending ? "period-desc" : "period-asc";
             var ranked = descending ? expected.OrderByDescending(p => p.Amount) : expected.OrderBy(p => p.Amount);
             var sorted = ranked.ThenBy(p => p.Id).ToArray();
             List<ProductDto> all = [];
-            for (var page = 1; page <= 4; page++)
+            var pages = (18 + size - 1) / size;
+            for (var page = 1; page <= pages; page++)
             {
                 var reads = new CatalogReads();
                 var result = await Endpoints.GetProductsResultAsync(new DefaultHttpContext().Request,
-                    new Factory(pg.ConnectionString, reads), page, 5, "Deska", null, null, null, null, shop,
+                    new Factory(pg.ConnectionString, reads), page, size, "Deska", null, null, null, null, shop,
                     null, null, null, order, null, null, RentalPeriod.Format(start), RentalPeriod.Format(end));
                 var json = JsonSerializer.SerializeToElement(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
                 var data = json.Deserialize<ProductsPagedResponse>()!;
                 data.Page.Should().Be(page);
-                data.TotalPages.Should().Be(4);
+                data.TotalPages.Should().Be(pages);
                 data.AvailableCount.Should().Be(16);
                 data.TotalCount.Should().Be(18);
                 reads.Rows.Last().Should().Be(data.Items.Count, "only this page needs full listing data");

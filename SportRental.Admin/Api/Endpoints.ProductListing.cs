@@ -117,7 +117,7 @@ public static partial class Endpoints
         {
             row.PeriodPrice = hours is int count
                 ? PriceCalculator.HourlySubtotal(row.HourlyPrice!.Value, count)
-                : preview.Price(row.TenantId, row.Id, row.DailyPrice);
+                : row.PeriodPrice ?? preview.Price(row.TenantId, row.Id, row.DailyPrice);
         }
         return row;
     }
