@@ -834,6 +834,7 @@ namespace SportRental.Admin.Api
                                 var terms = BuildRentalTermsSummary(company);
                                 return new SharedModels.TenantQuoteBreakdown
                                 {
+                                    IsPreview = SportRental.Admin.Data.SampleCatalog.IsSample(group.TenantId),
                                     TenantId = group.TenantId,
                                     TenantName = tenantNames.GetValueOrDefault(group.TenantId) ?? "Wypożyczalnia",
                                     PickupAddress = company?.Address,

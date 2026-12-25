@@ -79,6 +79,7 @@ public class PaymentQuoteItemBreakdown
 
 public class TenantQuoteBreakdown
 {
+    public bool IsPreview { get; set; }
     public Guid TenantId { get; set; }
     public string TenantName { get; set; } = string.Empty;
     public string? PickupAddress { get; set; }

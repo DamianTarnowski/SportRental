@@ -695,6 +695,12 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         skis.AvailableQuantity.Should().Be(1);
         skis.DailyPrice.Should().Be(115m);
         skis.HourlyPrice.Should().Be(40m);
+        foreach (var category in new[] { "Rower", "Rowery" })
+        {
+            var bikes = (await client.GetFromJsonAsync<ProductsPagedResponse>($"/api/products?category={category}"))!;
+            bikes.TotalCount.Should().Be(2);
+            bikes.Items.Select(p => p.TenantId).Distinct().Should().HaveCount(2);
+        }
         var pickup = PolishRentalTime.TodayLocal.AddDays(3).AddHours(9);
         var start = PolishRentalTime.ToUtc(pickup);
         var end = start.AddHours(3);
@@ -712,6 +718,7 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         quoted.StatusCode.Should().Be(HttpStatusCode.OK);
         var quote = (await quoted.Content.ReadFromJsonAsync<PaymentQuoteResponse>())!;
         quote.IsPreview.Should().BeTrue();
+        quote.Tenants.Single().IsPreview.Should().BeTrue();
         quote.TotalAmount.Should().Be(115m);
         quote.DepositAmount.Should().Be(34.50m);
 
@@ -755,6 +762,35 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         current.Items.Single().Id.Should().Be(product.Id);
         current.Items.Single().DailyPrice.Should().Be(77m);
         (await db.Tenants.AsNoTracking().Select(t => t.Id).ToListAsync()).Should().NotContain(id => SampleCatalog.IsSample(id));
+    }
+
+    [Fact]
+    public async Task ExampleCatalog_StartingTwiceAfterAPrivateDemoCreatesOnlyOnePublicSet()
+    {
+        await pg.ResetDataAsync();
+        await using var factory = new UnifiedWebAppFactory(pg.ConnectionString, "Development");
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false
+        });
+        (await client.GetAsync("/Account/Demo")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var dbFactory = factory.Services.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
+        var environment = factory.Services.GetRequiredService<IWebHostEnvironment>();
+        var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Samples:Catalog"] = "true"
+        }).Build();
+
+        var results = await Task.WhenAll(SampleCatalog.TrySeedAsync(dbFactory, environment, settings),
+            SampleCatalog.TrySeedAsync(dbFactory, environment, settings));
+        results.Count(created => created).Should().Be(1);
+        await using var db = pg.CreateDbContext().EnableSystemCrossTenantAccess();
+        var demoId = (await db.Tenants.SingleAsync(t => t.IsDemo)).Id;
+        (await db.Products.AnyAsync(p => p.TenantId == demoId)).Should().BeTrue();
+        var catalog = (await client.GetFromJsonAsync<ProductsPagedResponse>("/api/products"))!;
+        catalog.TotalCount.Should().Be(8);
+        catalog.Items.Should().OnlyContain(p => p.TenantId != demoId && SampleCatalog.IsSample(p.TenantId));
+        (await SampleCatalog.TrySeedAsync(dbFactory, environment, settings)).Should().BeFalse();
     }
 
     private sealed class UnifiedWebAppFactory(string connectionString, string environment = "Testing", bool samples = false) : WebApplicationFactory<Program>

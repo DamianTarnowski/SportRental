@@ -18,6 +18,7 @@
 .checkout-preview article { background: var(--surface-card); border: 1px solid var(--line); }
 .checkout-preview h2 { font-size: 1.14rem; font-weight: 680; color: var(--text-display); }
 .checkout-preview article > p, .checkout-preview > p { font-size: .92rem; color: var(--text-secondary); }
+.checkout-preview article .sample-mark { margin-block: .35rem; font-weight: 650; color: var(--status-warning-fg); }
 .checkout-preview ul { padding: 0; list-style: none; margin-block: .8rem; }
 .checkout-preview li, .line, .checkout-preview dl div, .checkout-preview footer {
     display: flex;

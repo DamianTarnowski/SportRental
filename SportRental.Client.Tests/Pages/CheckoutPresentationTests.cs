@@ -749,6 +749,7 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         var item = SetUpCart();
         var quote = Quote(item, 115m);
         quote.IsPreview = true;
+        quote.Tenants.Single().IsPreview = true;
         quote.Tenants.Single().PickupCity = "Zakopane";
         _api.Setup(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>())).ReturnsAsync(quote);
         Render<MudPopoverProvider>();
@@ -760,6 +761,42 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         summary.QuerySelector("a[href='cart']").Should().NotBeNull();
         _api.Verify(s => s.CreateGuestSessionAsync(It.IsAny<GuestSessionPayload>()), Times.Never);
         _api.Verify(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Checkout_IdentifiesSampleItemsInAMixedCartBeforeAskingForPersonalData()
+    {
+        var item = SetUpCart();
+        var regular = new CartItem
+        {
+            ProductId = Guid.NewGuid(), ProductName = "Rower", TenantId = Guid.NewGuid(), TenantName = "Sklep",
+            StartDate = item.StartDate, EndDate = item.EndDate, HoldId = Guid.NewGuid(), HoldExpiresAtUtc = item.HoldExpiresAtUtc
+        };
+        _cart.Setup(s => s.GetCart()).Returns(new CartModel { Items = [item, regular] });
+        var preview = Quote(item, 115m);
+        preview.IsPreview = true;
+        preview.Tenants.Single().IsPreview = true;
+        var normal = Quote(regular, 85m);
+        preview.Tenants.Add(normal.Tenants.Single());
+        preview.Items.Add(normal.Items.Single());
+        preview.SubtotalBeforeDiscounts = preview.TotalAmount = preview.AmountDueAtPickup = 200m;
+        preview.DepositAmount = 60m;
+        var loading = new TaskCompletionSource<PaymentQuoteResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _api.Setup(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>())).Returns(loading.Task);
+        Render<MudPopoverProvider>();
+        var page = Render<Checkout>();
+        page.WaitForElement("[data-testid=checkout-loading]");
+        page.FindAll("#checkout-email, #checkout-mobile-email, .checkout-submit-btn").Should().BeEmpty();
+        await page.InvokeAsync(() => loading.SetResult(preview));
+
+        var summary = page.WaitForElement("[data-testid=checkout-preview]");
+        summary.TextContent.Should().Contain("usuń pozycje z punktów").And.Contain("200,00 zł");
+        var shops = summary.QuerySelectorAll("article");
+        shops.Should().HaveCount(2);
+        shops.Single(a => a.TextContent.Contains("Test Sport")).TextContent.Should().Contain("Przykład · usuń sprzęt");
+        shops.Single(a => a.TextContent.Contains("Sklep")).TextContent.Should().NotContain("Przykład · usuń sprzęt");
+        page.FindAll("#checkout-email, #checkout-mobile-email, .checkout-submit-btn").Should().BeEmpty();
+        _api.Verify(s => s.CreateGuestSessionAsync(It.IsAny<GuestSessionPayload>()), Times.Never);
     }
 
     private CartItem SetUpCart()
