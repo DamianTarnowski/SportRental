@@ -5,6 +5,7 @@ using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Reports;
 using SportRental.Admin.Services.Rentals;
 using SportRental.Admin.Services.Search;
+using SportRental.Admin.Services.UI;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Shared.Time;
@@ -19,15 +20,17 @@ public partial class Payments : IDisposable
 
     public sealed record AdminPaymentsInitialSnapshot(
         Guid TenantId, bool IsSuperAdmin, string? WindowKey, PaymentOverview Overview,
-        PaymentCounts Counts, List<PaymentRow> Rows, int Number, int Total, decimal? WindowAmount);
+        PaymentCounts Counts, List<PaymentRow> Rows, int Number, int Total, decimal? WindowAmount)
+    {
+        public DateTime MeasuredAtUtc { get; init; }
+    }
 
     private AdminPaymentsInitialSnapshot _register = new(Guid.Empty, false, null, new(), new(), [], 1, 0, null);
     private PaymentSelection _filter = new PaymentSelection.All();
     private PaymentWindow? _window;
     private string? _search;
-    private CancellationTokenSource? _request;
+    private readonly LatestRead _load = new();
     private bool _initialized;
-    private bool _disposed;
     private string? _listError;
     private int Pages => PaymentRegisterPage.Pages(_register.Total);
     private PaymentOverview Overview => _register.Overview;
@@ -60,34 +63,26 @@ public partial class Payments : IDisposable
         return LoadPageAsync(1, debounce: !string.IsNullOrWhiteSpace(value));
     }
 
-    private async Task LoadPageAsync(int page, bool initialize = false, bool refreshSummary = false, bool debounce = false)
+    private Task LoadPageAsync(int page, bool initialize = false, bool refreshSummary = false, bool debounce = false)
     {
-        if (_disposed) return;
-        using var request = new CancellationTokenSource();
-        var previous = _request;
-        _request = request;
-        previous?.Cancel();
-        var ct = request.Token;
         _listError = null;
-        try
+        var filter = _filter;
+        var window = _window;
+        var term = _search;
+        var key = WindowKey;
+        return _load.RunAsync(async ct =>
         {
-            if (debounce)
-                await Task.Delay(TimeSpan.FromMilliseconds(225), ct);
             var (tenantId, superAdmin, _, _) = await ResolveCallerAsync();
             ct.ThrowIfCancellationRequested();
 
             if (tenantId == Guid.Empty && !superAdmin)
-            {
-                _register = new(Guid.Empty, false, null, new(), new(), [], 1, 0, null);
-                return;
-            }
+                return new AdminPaymentsInitialSnapshot(Guid.Empty, false, null, new(), new(), [], 1, 0, null);
 
             if (initialize && InitialState is { } snapshot && snapshot.TenantId == tenantId
-                && snapshot.IsSuperAdmin == superAdmin && snapshot.WindowKey == WindowKey)
+                && snapshot.IsSuperAdmin == superAdmin && snapshot.WindowKey == key)
             {
                 InitialState = null;
-                _register = snapshot;
-                return;
+                return snapshot;
             }
 
             await using var db = await DbFactory.CreateDbContextAsync(ct);
@@ -96,41 +91,31 @@ public partial class Payments : IDisposable
             else
                 db.EnableSystemCrossTenantAccess();
 
+            var now = DateTime.UtcNow;
             var known = !refreshSummary && _register.TenantId == tenantId && _register.IsSuperAdmin == superAdmin
-                ? Overview : null;
+                && _register.MeasuredAtUtc > now.AddMinutes(-2)
+                && _register.MeasuredAtUtc.ToPolishTime().Date == now.ToPolishTime().Date ? Overview : null;
             var result = await PaymentRegister.ReadAsync(
-                db, _filter, _window, _search, page, DateTime.UtcNow, known, ct);
+                db, filter, window, term, page, now, known, ct);
             var rows = await ToRowsAsync(db, result.Entries, ct);
-            if (!ReferenceEquals(request, _request) || _disposed)
-                return;
-
-            _register = new(tenantId, superAdmin, WindowKey, result.Overview, result.Counts, rows,
-                result.Number, result.Total, result.WindowAmount);
-
-            if (initialize && !RendererInfo.IsInteractive)
-                InitialState = _register;
-        }
-        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            if (!request.IsCancellationRequested)
+            return new AdminPaymentsInitialSnapshot(tenantId, superAdmin, key, result.Overview, result.Counts, rows,
+                result.Number, result.Total, result.WindowAmount)
             {
-                Logger.LogError(ex, "Unable to load payment list");
-                _listError = "Nie udało się odczytać płatności.";
-            }
-        }
-        finally
+                MeasuredAtUtc = known is null || window is not null ? now : _register.MeasuredAtUtc
+            };
+        }, result =>
         {
-            if (ReferenceEquals(_request, request))
-                _request = null;
-        }
+            _register = result;
+            if (initialize && !RendererInfo.IsInteractive)
+                InitialState = result;
+        }, ex =>
+        {
+            Logger.LogError(ex, "Unable to load payment list");
+            _listError = "Nie udało się odczytać płatności.";
+        }, debounce);
     }
 
-    public void Dispose()
-    {
-        _disposed = true;
-        _request?.Cancel();
-    }
+    public void Dispose() => _load.Dispose();
 
     private static async Task<List<PaymentRow>> ToRowsAsync(
         ApplicationDbContext db, List<RegisterEntry> entries, CancellationToken ct)

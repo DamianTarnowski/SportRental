@@ -1,6 +1,7 @@
 @page "/admin/contracts"
 @implements IDisposable
 @using SportRental.Admin.Services.Search
+@using SportRental.Admin.Services.UI
 @inject ILogger<Contracts> Logger
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
@@ -59,7 +60,7 @@
     </MudPaper>
 
     <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 16px;">
-        @if (_request is not null)
+        @if (_load.IsBusy)
         {
             <MudProgressLinear Indeterminate="true" aria-label="Ładowanie..." />
         }
@@ -137,7 +138,7 @@
 @code {
     [PersistentState(AllowUpdates = false)] public ContractPage? InitialState { get; set; }
     private ContractPage _page = new(Guid.Empty, "RentSpot", [], 1, 0);
-    private CancellationTokenSource? _request;
+    private readonly LatestRead _load = new();
     private string? _error;
     private string? _search;
     private DateTime? _dateFrom = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(DateTime.UtcNow).Date.AddMonths(-3);
@@ -166,67 +167,48 @@
         return ReadAsync(1, debounce: !string.IsNullOrWhiteSpace(value));
     }
 
-    private async Task ReadAsync(int page, bool initialize = false, bool debounce = false)
+    private Task ReadAsync(int page, bool initialize = false, bool debounce = false)
     {
-        using var request = new CancellationTokenSource();
-        var previous = _request;
-        _request = request;
-        previous?.Cancel();
         _error = null;
-        try
+        if (_dateFrom > _dateTo)
         {
-            if (_dateFrom > _dateTo)
-            {
-                _error = "Data końcowa nie może być wcześniejsza niż początkowa.";
-                _page = _page with { Total = 0, Rows = [], Number = 1 };
-                _rows = [];
-                return;
-            }
+            _load.Cancel();
+            _error = "Data końcowa nie może być wcześniejsza niż początkowa.";
+            _page = _page with { Total = 0, Rows = [], Number = 1 };
+            _rows = [];
+            return Task.CompletedTask;
+        }
 
+        var from = _dateFrom;
+        var to = _dateTo;
+        var term = _search;
+        return _load.RunAsync(async ct =>
+        {
             if (TenantProvider.GetCurrentTenantId() is not Guid tenantId || tenantId == Guid.Empty)
-            {
-                _page = new(Guid.Empty, "RentSpot", [], 1, 0);
-                _rows = [];
-                return;
-            }
+                return new ContractPage(Guid.Empty, "RentSpot", [], 1, 0);
 
             if (initialize && InitialState is { } snapshot && snapshot.TenantId == tenantId)
             {
                 InitialState = null;
-                ApplyPage(snapshot);
-                return;
+                return snapshot;
             }
 
-            if (debounce)
-                await Task.Delay(TimeSpan.FromMilliseconds(225), request.Token);
-
-            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId, request.Token);
-            var results = await ContractRegister.ReadAsync(db, tenantId, _dateFrom, _dateTo,
-                _search, page, _page.TenantId == tenantId ? _page.CompanyName : null, request.Token);
-            if (!ReferenceEquals(request, _request) || request.IsCancellationRequested)
-                return;
-
-            ApplyPage(results);
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId, ct);
+            return await ContractRegister.ReadAsync(db, tenantId, from, to,
+                term, page, _page.TenantId == tenantId ? _page.CompanyName : null, ct);
+        }, result =>
+        {
+            ApplyPage(result);
             if (initialize && !RendererInfo.IsInteractive)
-                InitialState = results;
-        }
-        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
-        catch (Exception ex)
+                InitialState = result;
+        }, ex =>
         {
-            if (!request.IsCancellationRequested)
-            {
-                Logger.LogWarning(ex, "Unable to load contracts");
-                _error = "Nie udało się odczytać rejestru umów.";
-            }
-        }
-        finally
-        {
-            if (ReferenceEquals(_request, request))
-                _request = null;
-        }
+            Logger.LogWarning(ex, "Unable to load contracts");
+            _error = "Nie udało się odczytać rejestru umów.";
+        }, debounce);
     }
 
-    public void Dispose() => _request?.Cancel();
+    public void Dispose() => _load.Dispose();
 
     private void ApplyPage(ContractPage result)
     {

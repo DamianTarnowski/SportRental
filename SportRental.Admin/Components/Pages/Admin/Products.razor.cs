@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using SportRental.Admin.Services.Search;
+using SportRental.Admin.Services.UI;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 
@@ -11,9 +12,8 @@ public partial class Products : IDisposable
     [PersistentState(AllowUpdates = false)] public PartnerProductPage? InitialState { get; set; }
 
     private PartnerProductPage _catalog = new(Guid.Empty, [], [], [], 1, 0);
-    private CancellationTokenSource? _catalogRequest;
+    private readonly LatestRead _load = new();
     private (Guid? Highlight, string? Tab)? _context;
-    private bool _disposed;
     private string? _catalogError;
     private bool IsAvailableTab => string.Equals(TabQuery, "available", StringComparison.OrdinalIgnoreCase);
     private IReadOnlyList<Product> products => _catalog.Products;
@@ -57,72 +57,42 @@ public partial class Products : IDisposable
         return LoadPageAsync(1);
     }
 
-    private async Task LoadPageAsync(
+    private Task LoadPageAsync(
         int page, bool initialize = false, bool refreshCategories = false, bool debounce = false)
     {
-        if (_disposed) return;
-        using var request = new CancellationTokenSource();
-        var previous = _catalogRequest;
-        _catalogRequest = request;
-        previous?.Cancel();
         _catalogError = null;
         var query = new PartnerProductQuery
         {
             Search = search, Categories = [.. _selectedCategories], Highlight = HighlightProductId,
             ShowAvailable = cbAvailable, ShowRented = cbRented, ServiceOnly = IsServiceTab, AvailableOnly = IsAvailableTab
         };
-        try
+        return _load.RunAsync(async ct =>
         {
             var tenantId = await GetTenantIdAsync();
-            request.Token.ThrowIfCancellationRequested();
+            ct.ThrowIfCancellationRequested();
             if (tenantId == Guid.Empty)
-            {
-                _catalog = new(Guid.Empty, [], [], [], 1, 0);
-                return;
-            }
+                return new PartnerProductPage(Guid.Empty, [], [], [], 1, 0);
 
             if (initialize && InitialState is { } snapshot && snapshot.TenantId == tenantId)
             {
                 InitialState = null;
-                _catalog = snapshot;
-                return;
+                return snapshot;
             }
 
-            if (debounce)
-                await Task.Delay(TimeSpan.FromMilliseconds(225), request.Token);
-
-            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId, request.Token);
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId, ct);
             var known = initialize || refreshCategories || _catalog.TenantId != tenantId ? null : _catalog.Categories;
-            var result = await query.ReadAsync(db, tenantId, page, DateTime.UtcNow, known, request.Token);
-            if (!ReferenceEquals(request, _catalogRequest) || _disposed)
-                return;
-
+            return await query.ReadAsync(db, tenantId, page, DateTime.UtcNow, known, ct);
+        }, result =>
+        {
             _catalog = result;
             if (initialize && !RendererInfo.IsInteractive)
                 InitialState = result;
-        }
-        catch (OperationCanceledException) when (request.IsCancellationRequested)
+        }, ex =>
         {
-            // The next response or navigation owns the view.
-        }
-        catch (Exception ex)
-        {
-            if (ReferenceEquals(_catalogRequest, request) && !_disposed)
-            {
-                Logger.LogError(ex, "Unable to load equipment page for {TenantId}", CurrentTenantId());
-                _catalogError = "Nie udało się odczytać katalogu sprzętu.";
-            }
-        }
-        finally
-        {
-            if (ReferenceEquals(_catalogRequest, request))
-                _catalogRequest = null;
-        }
+            Logger.LogError(ex, "Unable to load equipment page for {TenantId}", CurrentTenantId());
+            _catalogError = "Nie udało się odczytać katalogu sprzętu.";
+        }, debounce);
     }
 
-    public void Dispose()
-    {
-        _disposed = true;
-        _catalogRequest?.Cancel();
-    }
+    public void Dispose() => _load.Dispose();
 }

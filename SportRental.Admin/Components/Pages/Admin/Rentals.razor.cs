@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor;
 using SportRental.Admin.Services.Rentals;
+using SportRental.Admin.Services.UI;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 
@@ -19,10 +20,10 @@ public partial class Rentals
     private RentalListPage _list = new([], 1, 0);
     private RentalView _view = new RentalView.All();
     private (string? Customer, Guid? Product, RentalView View) _loadedContext;
-    private CancellationTokenSource? _listRequest;
+    private readonly LatestRead _load = new();
     private bool _disposed;
     private bool _initializing = true;
-    private bool _loadingList => _initializing || !_viewportReady || _listRequest is not null;
+    private bool _loadingList => _initializing || !_viewportReady || _load.IsBusy;
     private string? _listError;
     private string? searchTerm;
     private bool cbStarted = true;
@@ -84,46 +85,24 @@ public partial class Rentals
         NeedsAttention = cbActionNeeded
     };
 
-    private async Task LoadRentalsAsync(int? page = null, bool debounce = false)
+    private Task LoadRentalsAsync(int? page = null, bool debounce = false)
     {
         var tenantId = CurrentTenantId();
         if (tenantId == Guid.Empty || _disposed)
-            return;
+            return Task.CompletedTask;
 
-        using var request = new CancellationTokenSource();
-        var previous = _listRequest;
-        _listRequest = request;
-        previous?.Cancel();
         _listError = null;
         var query = CurrentQuery();
-
-        try
+        var number = page ?? _list.Number;
+        return _load.RunAsync(async ct =>
         {
-            if (debounce)
-                await Task.Delay(TimeSpan.FromMilliseconds(225), request.Token);
-
-            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId, request.Token);
-            var result = await query.ReadAsync(db, page ?? _list.Number, DateTime.UtcNow, request.Token);
-            if (ReferenceEquals(_listRequest, request) && !_disposed)
-                _list = result;
-        }
-        catch (OperationCanceledException) when (request.IsCancellationRequested)
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId, ct);
+            return await query.ReadAsync(db, number, DateTime.UtcNow, ct);
+        }, result => _list = result, ex =>
         {
-            // A newer location, search or filter owns the next render.
-        }
-        catch (Exception ex)
-        {
-            if (ReferenceEquals(_listRequest, request) && !_disposed)
-            {
-                Logger.LogError(ex, "Unable to load rental list for tenant {TenantId}", tenantId);
-                _listError = "Nie udało się wczytać wynajmów. Spróbuj ponownie.";
-            }
-        }
-        finally
-        {
-            if (ReferenceEquals(_listRequest, request))
-                _listRequest = null;
-        }
+            Logger.LogError(ex, "Unable to load rental list for tenant {TenantId}", tenantId);
+            _listError = "Nie udało się wczytać wynajmów. Spróbuj ponownie.";
+        }, debounce);
     }
 
     private async Task RefreshRentals()
