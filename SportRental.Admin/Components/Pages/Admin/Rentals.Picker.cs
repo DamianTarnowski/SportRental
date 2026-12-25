@@ -15,7 +15,10 @@ public partial class Rentals
     private Dictionary<Guid, string> _productNames = [];
     private Dictionary<Guid, int> _suggestionStock = [];
     private int _suggestionRequest;
-    private bool _choosing;
+    private readonly SemaphoreSlim _productQueue = new(1, 1);
+    private int _listSelection;
+    private int _pendingProducts;
+    private bool _choosing => _pendingProducts > 0;
 
     private void SelectCustomer(Customer? customer)
     {
@@ -98,7 +101,7 @@ public partial class Rentals
 
     private closed record class ProductChoice
     {
-        internal sealed record FromList(Guid Id) : ProductChoice;
+        internal sealed record FromList(Guid Id, int Revision) : ProductChoice;
         internal sealed record BySku(string Code, int Quantity) : ProductChoice;
         internal sealed record Scanned(Guid? Id, string? Code) : ProductChoice;
     }
@@ -119,19 +122,29 @@ public partial class Rentals
 
     private Task SelectProduct(Product? product)
     {
-        selectedProduct = null;
-        return product is null ? Task.CompletedTask : ChooseAsync(new ProductChoice.FromList(product.Id));
+        if (_disposed || _saving || !dialogOpen || HasCustody)
+            return Task.CompletedTask;
+        var revision = ++_listSelection;
+        selectedProduct = product;
+        return product is null ? Task.CompletedTask : ChooseAsync(new ProductChoice.FromList(product.Id, revision));
     }
 
     private async Task ChooseAsync(ProductChoice choice)
     {
         var tenant = CurrentTenantId();
-        if (_disposed || _saving || _choosing || !dialogOpen || HasCustody || tenant == Guid.Empty)
+        if (_disposed || _saving || !dialogOpen || HasCustody || tenant == Guid.Empty)
             return;
         var session = _openRequest;
-        _choosing = true;
+        bool IsCurrent() => !_disposed && dialogOpen && session == _openRequest &&
+            (choice is not ProductChoice.FromList list || list.Revision == _listSelection);
+
+        // Each scan is an addition. A new list choice or clearing the input,
+        // on the other hand, supersedes an earlier selection.
+        _pendingProducts++;
+        await _productQueue.WaitAsync();
         try
         {
+            if (!IsCurrent()) return;
             var (id, code) = choice switch
             {
                 ProductChoice.FromList pick => ((Guid?)pick.Id, (string?)null),
@@ -140,9 +153,10 @@ public partial class Rentals
             };
             await using var db = await DbFactory.CreateTenantDbContextAsync(tenant);
             var product = await CounterLookup.ByCodeAsync(db, id, code, default);
-            if (_disposed || !dialogOpen || session != _openRequest) return;
+            if (!IsCurrent()) return;
             if (product is null || !StockCustody.CanRent(product))
             {
+                if (choice is ProductChoice.FromList) selectedProduct = null;
                 Snackbar.Add("Nie znaleziono dostępnego sprzętu. Sprawdź kod lub wyszukaj produkt po nazwie.", Severity.Warning);
                 return;
             }
@@ -151,7 +165,7 @@ public partial class Rentals
             {
                 var rules = await db.PriceRules.AsNoTracking().Where(r => r.ProductId == product.Id && r.IsActive)
                     .ToArrayAsync();
-                if (_disposed || !dialogOpen || session != _openRequest) return;
+                if (!IsCurrent()) return;
                 _pricing.AddProduct(product.Id, rules);
             }
             productsDict[product.Id] = product;
@@ -160,8 +174,15 @@ public partial class Rentals
 
             // Suggestions are a preview. Recheck the selected product together
             // with the lines in this draft before enabling the add button.
+            var expectedRead = _inventoryRequest + 1;
             await UpdateReservedMap();
-            if (_disposed || !dialogOpen || session != _openRequest || _inventory is null) return;
+            if (!IsCurrent()) return;
+            if (_inventory is null || _inventoryRequest != expectedRead)
+            {
+                if (choice is not ProductChoice.FromList)
+                    Snackbar.Add("Nie dodano sprzętu. Sprawdź termin i ponownie wprowadź kod.", Severity.Warning);
+                return;
+            }
 
             switch (choice)
             {
@@ -183,12 +204,16 @@ public partial class Rentals
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Unable to add equipment to counter draft for {TenantId}", tenant);
-            if (!_disposed && dialogOpen && session == _openRequest)
+            if (IsCurrent())
+            {
+                if (choice is ProductChoice.FromList) selectedProduct = null;
                 Snackbar.Add("Nie udało się wczytać produktu. Wybierz go ponownie.", Severity.Warning);
+            }
         }
         finally
         {
-            if (session == _openRequest) _choosing = false;
+            if (session == _openRequest) _pendingProducts--;
+            _productQueue.Release();
         }
     }
 }

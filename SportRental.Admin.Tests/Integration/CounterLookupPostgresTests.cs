@@ -55,10 +55,12 @@ public sealed class CounterLookupPostgresTests(PostgresFixture pg)
         var last = Gear("Zestaw 100%_Z", "LAST");
         var hidden = Gear("Zestaw 100%_Z", "HIDDEN");
         hidden.Disabled = true;
+        var old = Gear("Stara karta", "last");
+        old.IsDeleted = true;
         var foreign = Gear(last.Name, "FOREIGN");
         foreign.TenantId = _other;
         var others = Enumerable.Range(1, 240).Select(i => Gear($"A-{i:D3}", $"B-{i:D3}")).ToArray();
-        await SeedAsync([last, hidden, foreign, .. others]);
+        await SeedAsync([last, hidden, old, foreign, .. others]);
 
         await using var db = pg.CreateDbContext().RequireTenant(_shop);
         db.Customers.AddRange(Enumerable.Range(1, 240).Select(i => new Customer
@@ -74,6 +76,8 @@ public sealed class CounterLookupPostgresTests(PostgresFixture pg)
             (await CounterLookup.CustomersAsync(db, term, default)).Should().ContainSingle().Which.Id.Should().Be(_customer);
 
         (await CounterLookup.ByCodeAsync(db, null, " last ", default))!.Id.Should().Be(last.Id);
+        (await CounterLookup.ByCodeAsync(db, null, "HIDDEN", default)).Should().BeNull();
+        (await CounterLookup.ByCodeAsync(db, old.Id, null, default)).Should().BeNull();
         (await CounterLookup.ByCodeAsync(db, null, "SR" + last.Id.ToString("N")[..8], default))!.Id.Should().Be(last.Id);
         (await CounterLookup.ByCodeAsync(db, foreign.Id, null, default)).Should().BeNull();
         (await CounterLookup.ByCodeAsync(db, null, "FOREIGN", default)).Should().BeNull();
@@ -90,6 +94,8 @@ public sealed class CounterLookupPostgresTests(PostgresFixture pg)
         await SeedAsync(one, two);
         await using var db = pg.CreateDbContext().RequireTenant(_shop);
         (await CounterLookup.ByCodeAsync(db, null, "SRDA7A1337", default)).Should().BeNull();
+        await db.Products.Where(p => p.Id == two.Id).ExecuteUpdateAsync(set => set.SetProperty(p => p.Disabled, true));
+        (await CounterLookup.ByCodeAsync(db, null, "SRDA7A1337", default))!.Id.Should().Be(one.Id);
         var start = new DateTime(2027, 1, 14, 9, 0, 0);
         var range = RentalPeriod.FromLocal(start, start.AddHours(3), hourly: true);
         var period = range is RentalPeriod valid ? valid : throw new InvalidOperationException();

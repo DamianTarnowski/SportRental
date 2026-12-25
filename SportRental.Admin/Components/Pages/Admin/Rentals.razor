@@ -543,7 +543,7 @@
                                                   Value="@selectedProduct"
                                                   ValueChanged="SelectProduct"
                                                   MaxItems="10"
-                                                  Disabled="@_choosing"
+                                                  Disabled="@_saving"
                                                   SearchFunc="SearchProducts"
                                                   ToStringFunc="@(p => p is null ? string.Empty : $"{p.Name}")"
                                                   Class="rounded-lg">
@@ -1321,7 +1321,7 @@
             return;
 
         _openRequest++;
-        _choosing = false;
+        _pendingProducts = 0;
         productsDict = [];
         _suggestionStock = [];
         _selectedCustomer = null;
@@ -1383,7 +1383,7 @@
         var rules = await db.PriceRules.AsNoTracking().Where(rule => rule.IsActive && ids.Contains(rule.ProductId))
             .ToArrayAsync();
         if (request != _openRequest || _disposed || dialogOpen) return false;
-        _choosing = false;
+        _pendingProducts = 0;
         _suggestionStock = [];
         productsDict = catalog;
         _selectedCustomer = r.Customer;
