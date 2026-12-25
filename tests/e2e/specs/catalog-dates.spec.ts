@@ -65,6 +65,38 @@ test.describe('Katalog i terminy', () => {
     await expect(page.locator('.products-active-filters')).toContainText('Łódź & narty');
   });
 
+  test('sortowanie według kosztu terminu mieści się na 320 px i zachowuje szukaną frazę', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.goto('/products', { waitUntil: 'domcontentloaded' });
+    await waitForCustomerPageReady(page);
+    await page.locator('.products-mobile .period-toggle').click();
+    await page.getByRole('button', { name: 'Jutro', exact: true }).click();
+    await expect(page.getByTestId('catalog-current-period')).toBeVisible();
+    await page.locator('.products-mobile-filter-btn').click();
+    const filters = page.locator('#mobile-product-filters');
+    await filters.locator('.catalog-sort').first().click();
+    await page.getByText('Najtaniej za termin', { exact: true }).filter({ visible: true }).last().click();
+    await expect(page).toHaveURL(/sort=period-asc/);
+    await expect(filters.locator('.catalog-sort').first()).toContainText('Najtaniej za termin');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    const clipped = await filters.locator('.mobile-filter-row').evaluateAll(rows =>
+      rows.some(row => row.scrollWidth > row.clientWidth + 1));
+    expect(clipped).toBe(false);
+    await filters.locator('input[placeholder="Nazwa sprzętu"]').fill('Narty 165');
+    await filters.locator('.catalog-results-button').click();
+    await expect(filters).toBeHidden();
+    await expect(page.locator('.products-mobile-stats')).toBeFocused();
+    expect(new URL(page.url()).searchParams.get('search')).toBe('Narty 165');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForCustomerPageReady(page);
+    await page.locator('.products-mobile .period-toggle').click();
+    await page.getByRole('button', { name: 'Usuń termin', exact: true }).click();
+    await expect(page).toHaveURL(/sort=price-asc/);
+    expect(new URL(page.url()).searchParams.get('search')).toBe('Narty 165');
+    expect(new URL(page.url()).searchParams.has('pickup')).toBe(false);
+  });
+
   test('błędny termin na telefonie o szerokości 320 px można poprawić bez utraty filtrów', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 780 });
     await page.goto('/products?category=Narty&pickup=2000-01-01T10:00&returnAt=2000-01-02T10:00', {

@@ -54,7 +54,7 @@
         </div>
 
         <!-- Mobile Quick Stats -->
-        <div class="products-mobile-stats">
+        <div class="products-mobile-stats" @ref="_mobileResults" tabindex="-1" aria-label="Wyniki wyszukiwania" role="group">
             <div class="mobile-stat">
                 <span>@(isLoading && totalProductCount == 0 ? "— dostępnych" : $"{availableProductCount} {AvailabilityAdjective(availableProductCount)}")</span>
             </div>
@@ -149,7 +149,7 @@
                 </div>
 
                 <!-- Availability & Sort -->
-                <div class="mobile-filter-row">
+                <div class="mobile-filter-row mobile-filter-sort">
                     <MudSwitch T="bool" Value="@(_filters.Available == true)" ValueChanged="AvailabilityChanged" Color="Color.Success" Label="Dostępne" />
                     <MudSelect T="string" Label="Sortuj" Class="catalog-sort" Value="@_filters.Sort" ValueChanged="SortChanged"
                                Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense">
@@ -169,6 +169,10 @@
                     </MudSelect>
                 </div>
 
+                <button type="button" class="catalog-results-button" disabled="@(isLoading || _refreshingStock)"
+                        @onclick="ShowMobileResultsAsync">
+                    @(HasPendingSearch ? "Szukaj" : $"Pokaż wyniki ({totalProductCount})")
+                </button>
                 <MudButton Variant="Variant.Text" Color="Color.Secondary"
                            StartIcon="@Icons.Material.Filled.Refresh"
                            OnClick="ClearFilters" Size="Size.Small" FullWidth="true">
@@ -202,7 +206,7 @@
         {
             <div class="products-mobile-empty">
                 <span class="empty-icon"><Icon Name="search" Size="44" /></span>
-                <h2>Brak produktów</h2>
+                <h2>@(MovedToCart is null ? "Brak produktów" : "Brak kolejnych ofert na ten termin")</h2>
                 <p>Zmień kryteria wyszukiwania</p>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ClearFilters">
                     Resetuj filtry
@@ -572,7 +576,7 @@ else
     {
         <div class="products-empty">
             <div class="products-empty-icon"><Icon Name="search" Size="44" /></div>
-            <h2 class="products-empty-title">Brak produktów</h2>
+            <h2 class="products-empty-title">@(MovedToCart is null ? "Brak produktów" : "Brak kolejnych ofert na ten termin")</h2>
             <p class="products-empty-text">Nie znaleźliśmy produktów spełniających Twoje kryteria.</p>
             <button class="products-reset-btn" @onclick="ClearFilters">
                 Resetuj filtry

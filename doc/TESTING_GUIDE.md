@@ -8,9 +8,9 @@ Kod aplikacji, testy i dane przykładowe są rozdzielone od usług zewnętrznych
 | --- | ---: | --- |
 | [Klient](../scripts/qa/client-required.txt) | 222 | bUnit, strony SSR i interaktywne, formularze, obsługa terminów oraz kontrakty HTTP. |
 | [Serwer](../scripts/qa/admin-required.txt) | 944 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
-| [Przeglądarka](../scripts/qa/e2e-required.txt) | 124 | Playwright w Chromium, zakup, panel partnera, dane w bazie, testowy odbiornik poczty i dostępność z axe-core. |
+| [Przeglądarka](../scripts/qa/e2e-required.txt) | 125 | Playwright w Chromium, zakup, panel partnera, dane w bazie, testowy odbiornik poczty i dostępność z axe-core. |
 
-Łącznie bramka wymaga **1290 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
+Łącznie bramka wymaga **1291 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
 
 ## Szybki test z czystej kopii
 
@@ -122,7 +122,7 @@ W pomiarze porównawczym z 25 grudnia 2026 r. obie strony ładowały po 302 352 
 
 ### Dodatkowe testy w trzech silnikach
 
-Na osobnej instancji testowej projekty `desktop-*` sprawdzają te same scenariusze katalogu i pięć operacji panelu partnera w Chromium, Firefoksie i WebKit. Pełny przebieg daje 27 wyników poza bramką podstawową. Sprawdza też, czy przyciski koszyka i logowania pozostają widoczne od 320 do 1440 px, oraz czy biblioteki mapy są pobierane dopiero po jej otwarciu.
+Na osobnej instancji testowej projekty `desktop-*` sprawdzają te same scenariusze katalogu i pięć operacji panelu partnera w Chromium, Firefoksie i WebKit. Pełny przebieg daje 30 wyników poza bramką podstawową. Sprawdza też, czy przyciski koszyka i logowania pozostają widoczne od 320 do 1440 px, oraz czy biblioteki mapy są pobierane dopiero po jej otwarciu.
 
 ```bash
 npx playwright install chromium firefox webkit

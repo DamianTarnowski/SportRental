@@ -22,6 +22,8 @@ public partial class Products
     private bool _adding;
     private bool _isMobile;
     private bool _showMobileFilters;
+    private ElementReference _mobileResults;
+    private bool _focusResults;
     private bool _showAllCategories;
     private bool _showMoreFilters;
     private bool _disposed;
@@ -56,6 +58,17 @@ public partial class Products
         !_watchingCart || _refreshingStock || _adding || _periodError is not null ||
         product.AvailableQuantity <= 0 || !product.IsAvailable ||
         CartLine(product) is { Until: null };
+
+    private bool HasPendingSearch =>
+        !string.Equals(searchText?.Trim() ?? "", _filters.Search ?? "", StringComparison.Ordinal);
+
+    private async Task ShowMobileResultsAsync()
+    {
+        if (HasPendingSearch) await SearchProducts();
+        if (_disposed || !_isMobile) return;
+        _showMobileFilters = false;
+        _focusResults = true;
+    }
 
     private void ToggleMobileFilters() => _showMobileFilters = !_showMobileFilters;
     private void OpenMobileTenantFilter() => _showMobileFilters = true;
@@ -272,6 +285,16 @@ public partial class Products
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_focusResults)
+        {
+            _focusResults = false;
+            if (!_disposed && _isMobile)
+            {
+                try { await _mobileResults.FocusAsync(); }
+                catch (JSDisconnectedException) { }
+                catch (OperationCanceledException) { }
+            }
+        }
         if (!firstRender)
             return;
 
