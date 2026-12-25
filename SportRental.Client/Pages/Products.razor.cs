@@ -53,7 +53,8 @@ public partial class Products
         _filters.Available == true || _filters.MinPrice.HasValue || _filters.MaxPrice.HasValue;
 
     private bool CannotAdd(ProductDto product) =>
-        _adding || _periodError is not null || product.AvailableQuantity <= 0 || !product.IsAvailable ||
+        !_watchingCart || _refreshingStock || _adding || _periodError is not null ||
+        product.AvailableQuantity <= 0 || !product.IsAvailable ||
         CartLine(product) is { Until: null };
 
     private void ToggleMobileFilters() => _showMobileFilters = !_showMobileFilters;
@@ -105,6 +106,8 @@ public partial class Products
         {
             ApplyFacets(snapshot.Facets);
             ApplyResults(snapshot.FirstPage);
+            _fromSnapshot = true;
+            _stock.Observe(snapshot.FirstPage.StockCheckedAtUtc);
             isLoading = false;
             return;
         }
@@ -151,6 +154,7 @@ public partial class Products
     private async Task RequestProductsAsync(bool quiet)
     {
         var request = ++_request;
+        _refreshingStock = quiet;
         if (!quiet) isLoading = true;
         _loadError = null;
         var filter = _filters with { UserLat = userLat, UserLon = userLon };
@@ -164,11 +168,14 @@ public partial class Products
             if (_facets is null)
                 ApplyFacets(facets.Result);
             ApplyResults(results.Result);
+            _fromSnapshot = false;
             if (results.Result.StockCheckedAtUtc is { } asOf)
             {
                 _stock.Observe(asOf);
+                // Do not absorb a pending storage event into an older response.
+                // Only SyncCartAsync can advance the cart snapshot after startup.
                 if (_watchingCart)
-                    CaptureCart();
+                    ScheduleExpiry();
             }
             if (!RendererInfo.IsInteractive)
             {
@@ -188,7 +195,7 @@ public partial class Products
         finally
         {
             if (!_disposed && request == _request)
-                isLoading = false;
+                _refreshingStock = isLoading = false;
         }
     }
 
@@ -273,7 +280,9 @@ public partial class Products
             return;
         CartService.CartChanged += CartChanged;
         _watchingCart = true;
-        await SyncCartAsync();
+        if (CaptureCart() && (_fromSnapshot || isLoading) && _filters.Period is not null)
+            await RequestProductsAsync(quiet: true);
+        if (!_disposed) StateHasChanged();
         if (_disposed)
             return;
         try
