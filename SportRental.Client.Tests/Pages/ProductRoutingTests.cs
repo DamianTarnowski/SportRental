@@ -773,8 +773,9 @@ public sealed class ProductRoutingTests : AsyncBunitContext
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            if (!_now.HasValue) return base.CreateTimer(callback, state, dueTime, period);
-            period.Should().Be(Timeout.InfiniteTimeSpan);
+            // Keep component library polling on its normal clock. Only the reservation delay is one-shot.
+            if (!_now.HasValue || period != Timeout.InfiniteTimeSpan)
+                return base.CreateTimer(callback, state, dueTime, period);
             return Pending = new Alarm(dueTime, () =>
             {
                 _now += dueTime;
