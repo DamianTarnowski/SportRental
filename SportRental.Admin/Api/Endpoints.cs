@@ -169,39 +169,7 @@ namespace SportRental.Admin.Api
             BusinessHoursSchedule? schedule,
             IReadOnlyCollection<BusinessHoursException> upcomingExceptions)
         {
-            static int DayOrder(DayOfWeek day) => day == DayOfWeek.Sunday ? 7 : (int)day;
-            static string DayLabel(DayOfWeek day) => day switch
-            {
-                DayOfWeek.Monday => "Pn",
-                DayOfWeek.Tuesday => "Wt",
-                DayOfWeek.Wednesday => "Śr",
-                DayOfWeek.Thursday => "Cz",
-                DayOfWeek.Friday => "Pt",
-                DayOfWeek.Saturday => "Sb",
-                DayOfWeek.Sunday => "Nd",
-                _ => day.ToString()
-            };
-
-            string regular;
-            if (schedule is null || schedule.Days.Count == 0)
-            {
-                regular = "Codziennie: 08:00–20:00";
-            }
-            else
-            {
-                var days = Enum.GetValues<DayOfWeek>()
-                    .OrderBy(DayOrder)
-                    .Select(dayOfWeek =>
-                    {
-                        var day = schedule.Days.FirstOrDefault(value => value.DayOfWeek == dayOfWeek);
-                        if (day is null || day.IsClosed || !day.OpenFrom.HasValue || !day.OpenTo.HasValue)
-                            return $"{DayLabel(dayOfWeek)}: zamknięte";
-
-                        return $"{DayLabel(dayOfWeek)}: {day.OpenFrom.Value:HH\\:mm}–{day.OpenTo.Value:HH\\:mm}";
-                    });
-                regular = string.Join("; ", days);
-            }
-
+            var regular = ShopCalendar.DescribeWeek(schedule);
             if (upcomingExceptions.Count == 0)
                 return regular;
 
@@ -220,7 +188,7 @@ namespace SportRental.Admin.Api
                     return $"{exception.Date:dd.MM}: otwarte cały dzień{reasonSuffix}";
                 });
 
-            return $"{regular}. Wyjątki: {string.Join("; ", exceptions)}";
+            return $"{regular}. Wyjątki: {string.Join(" · ", exceptions)}";
         }
 
         // Helper to convert relative URLs to absolute URLs

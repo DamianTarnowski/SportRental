@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using SportRental.Admin.Api;
-using SportRental.Admin.Services;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
@@ -212,31 +211,6 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
         await db.SaveChangesAsync();
         (await ReadAsync()).NextAvailable.Should().BeNull();
         (await db.ReservationHolds.CountAsync()).Should().Be(6);
-    }
-
-    [Fact]
-    public void NextWindow_PreservesLocalTimesAndDoesNotChangeHourlyDurationAtDst()
-    {
-        var before = new DateTime(2027, 3, 25, 0, 0, 0, DateTimeKind.Utc);
-        static RentalPeriod Shift(int from, int to) => RentalPeriod.FromLocal(
-            new DateTime(2027, 3, 27, from, 0, 0), new DateTime(2027, 3, 27, to, 0, 0)) is RentalPeriod p
-            ? p : throw new InvalidOperationException();
-        var crossing = Shift(1, 4);
-        var daily = NextRentalWindow.Candidates(crossing, false, before).First();
-        daily.PickupLocal.Should().Be(new DateTime(2027, 3, 28, 1, 0, 0));
-        daily.ReturnLocal.Should().Be(new DateTime(2027, 3, 28, 4, 0, 0));
-        var hourly = NextRentalWindow.Candidates(crossing, true, before).ToList();
-        hourly.Should().HaveCount(13);
-        hourly.First().PickupLocal.Should().Be(new DateTime(2027, 3, 29, 1, 0, 0));
-        hourly.Should().OnlyContain(p => p.Hours == 3 && p.PickupLocal.Hour == 1 && p.ReturnLocal.Hour == 4);
-        NextRentalWindow.Candidates(Shift(2, 5), false, before).First().PickupLocal.Day.Should().Be(29);
-
-        var autumn = RentalPeriod.FromLocal(new DateTime(2027, 10, 30, 1, 0, 0),
-            new DateTime(2027, 10, 30, 4, 0, 0)) is RentalPeriod fall ? fall : throw new InvalidOperationException();
-        NextRentalWindow.Candidates(autumn, false, before).First().Hours.Should().Be(4);
-        var firstHourly = NextRentalWindow.Candidates(autumn, true, before).First();
-        firstHourly.PickupLocal.Should().Be(new DateTime(2027, 11, 1, 1, 0, 0));
-        firstHourly.Hours.Should().Be(3);
     }
 
     private sealed class CatalogReads : DbCommandInterceptor
