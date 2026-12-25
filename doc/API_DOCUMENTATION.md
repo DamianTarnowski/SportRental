@@ -146,6 +146,14 @@ Przy `POST /api/checkout/create-session` prześlij w `expectedPrice` [kwoty z os
 
 Przed kontaktem z operatorem [obsługa płatności](../SportRental.Admin/Payments/CheckoutReservations.cs) ponownie sprawdza blokady i atomowo przypisuje je do sesji. Zwykłe odświeżanie koszyka nie zmienia terminu ważności przejętego przez płatność. Szczegóły opisuje [ADR-0006](adr/0006-availability-and-checkout.md).
 
+#### Powrót z płatności
+
+Odpowiedź na utworzenie sesji zawiera `cartReference` oraz czas ważności blokad `holdExpiresAtUtc`. Zachowaj referencję przy każdej pozycji objętej tą płatnością do chwili zmiany jej `holdId`. Po udanej finalizacji serwer zwraca tę samą referencję, identyfikatory wypożyczeń `rentalIds` oraz dane zamówienia. Usuń z koszyka tylko pozycje nadal oznaczone zwróconą referencją. W razie braku referencji pozostaw zawartość bez zmian.
+
+- `refunded: true` oznacza zwrot pobranej kwoty. Zakończ próby finalizacji.
+- Przy `retryable: true` i braku rozstrzygnięcia można ponowić weryfikację tej samej sesji. [Klient](../SportRental.Client/Services/CheckoutFinalizationRetrier.cs) wykonuje maksymalnie pięć prób.
+- Po potwierdzeniu płatności ponowny odczyt historii służy wyłącznie do odświeżenia szczegółów. Jeżeli lista jest niekompletna, wstrzymaj prezentację sumy do czasu odczytania wszystkich wypożyczeń.
+
 ### 5. Google Calendar OAuth2, asystent AI (`Ziarno`) i SEO (`Endpoints.RentalsAndHolds.cs`, `ChatEndpoints.cs`, `RealtimeEndpoints.cs`, `Program.cs`)
 
 | Metoda | Ścieżka | Uwierzytelnianie | Opis |

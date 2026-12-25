@@ -2,7 +2,7 @@
 
 [Powrót do repozytorium](../README.md) · [Uruchom aplikację](QUICKSTART.md) · [Opis techniczny](../CASE_STUDY.md)
 
-Poniższe ekrany pokazują przykładowe wypożyczalnie i dane testowe. Nowe zrzuty powstały w Chromium na działającej aplikacji. Ilustracje strony głównej i dyscyplin przygotowano z pomocą narzędzia imagegen.
+Poniższe ekrany pokazują przykładowe wypożyczalnie i dane testowe. Nowe zrzuty pochodzą z działającej aplikacji otwartej w Chromium i WebKit. Ilustracje strony głównej i dyscyplin przygotowano z pomocą narzędzia imagegen.
 
 ## Od wyszukania sprzętu do wyboru terminu
 
@@ -20,9 +20,19 @@ Na ekranie poniżej klient wybrał dzień od 09:00 do 17:00. Widać cenę za jed
 
 ### Szczegóły oferty
 
-Po wybraniu stawki godzinowej system wylicza zwrot z godziny odbioru i długości najmu. Dla taryfy dziennej stosuje cennik sezonowy. Jeżeli w koszyku jest już produkt z tego punktu, warunki zmieniasz wspólnie dla wszystkich pozycji wypożyczalni. Polecane oferty obejmują wyłącznie wolny sprzęt. Otwarcie takiej oferty zachowuje termin i taryfę.
+Klient wybiera narty na trzy godziny, od 9:00 do 12:00. Stawka godzinowa daje **120 zł**. Taryfa dzienna na ten sam termin kosztuje **115 zł**. Jednym kliknięciem można zaoszczędzić 5 zł bez zmiany godzin odbioru i zwrotu.
 
-![Szczegóły nart, informacje o punkcie odbioru i wycena na jeden dzień](screenshots/11-product-availability.png)
+![Narty na trzy godziny, porównanie taryf i trzy dostępne propozycje](screenshots/11-product-availability.png)
+
+### Od produktu do płatności
+
+Na karcie nart widać też dostępny rower. Po przejściu do jego oferty klient zachowuje termin i taryfę godzinową. Trzy godziny po 34 zł dają **102 zł za wynajem**. Depozyt **30,60 zł** jest zwrotny. Koszyk pokazuje, ile klient płaci online, a ile przy odbiorze.
+
+| Koszyk | Dane zamawiającego | Warunki i depozyt |
+| :---: | :---: | :---: |
+| <img src="screenshots/20-mobile-cart.png" alt="Rower na trzy godziny i ważność blokady" width="270" /> | <img src="screenshots/21-mobile-checkout.png" alt="Kwota do zapłaty przy odbiorze i dane kontaktowe" width="270" /> | <img src="screenshots/22-mobile-summary.png" alt="Warunki wypożyczalni, miejsce na kod i kwota depozytu" width="270" /> |
+
+Produkty z tego samego punktu mają wspólne godziny i taryfę. Każdy punkt może mieć inny termin. Po powrocie z płatności koszyk zachowuje sprzęt dodany później w drugiej karcie.
 
 ### Telefon i mapa
 

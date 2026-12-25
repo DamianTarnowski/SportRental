@@ -61,6 +61,14 @@ Widoki katalogu z terminem wykonują powiązane odczyty w krótkiej transakcji `
 
 [Propozycje na karcie produktu](../../SportRental.Admin/Api/Endpoints.ProductListing.cs) zachowują godziny i taryfę. Sprawdzamy pierwszą partię kandydatów i pobieramy następną, gdy brakuje wolnego sprzętu. Odpowiedź zawiera do czterech propozycji. Koszyk pobiera aktualny stan oferty jednym wywołaniem `/api/products/lookup` dla maksymalnie 50 pozycji. Blokady i końcową wycenę potwierdzamy osobno.
 
+### Kilka kart tego samego klienta
+
+Przed zmianą [CartService](../../SportRental.Shared/Services/CartService.Storage.cs) odczytuje ostatni zapis. [Kod w przeglądarce](../../SportRental.Admin/wwwroot/js/cart-sync.js) korzysta z Web Locks, gdy są dostępne. Blokada obejmuje odczyt, żądanie do serwera i publikację wyniku. Dlatego dwa kliknięcia plusa w różnych kartach dodają dwie sztuki. Zdarzenie `storage` uaktualnia pozostałe karty, a lokalne powiadomienie odświeża pozostałe komponenty w tym samym oknie.
+
+W środowisku bez Web Locks aplikacja porównuje zawartość przed zapisem. To pozwala wykryć zmianę podczas oczekiwania na odpowiedź, ale nie gwarantuje wyłączności. Po potwierdzonej kolizji aplikacja ponownie odczytuje koszyk, próbuje zwolnić nowo założone blokady pominięte w zapisie i usuwa nieaktualne identyfikatory. Po utracie odpowiedzi o zapisie nie zwalnia blokad w ciemno. Przy wyłączonym zapisie klient dostaje informację o ograniczeniu trwałości zmian.
+
+Identyfikator `cartReference` przypisujemy tylko pozycjom z blokadami przekazanymi do tej płatności. Zastąpienie lub zwolnienie blokady kasuje przypisanie. [Potwierdzenie](../../SportRental.Client/Pages/CheckoutSuccess.razor.cs) usuwa pozycje z tą samą referencją dopiero po potwierdzonej finalizacji. Starsze potwierdzenie bez referencji pozostawia koszyk bez zmian. Kwoty łączne pojawiają się po odczytaniu całego zamówienia.
+
 ## Zmiana kwoty po wyświetleniu wyceny
 
 [Podsumowanie](../../SportRental.Client/Pages/Checkout.Quote.cs) przechowuje kody rabatowe i vouchery osobno dla każdego punktu. Błąd połączenia wstrzymuje płatność. Ponowna próba zachowuje wybór klienta, a usunięcie kodu dotyczy tylko wskazanej wypożyczalni.
