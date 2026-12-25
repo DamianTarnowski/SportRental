@@ -3,22 +3,18 @@ using MudBlazor;
 using SportRental.Client.Components;
 using SportRental.Client.Services;
 using SportRental.Shared.Models;
-using SportRental.Shared.Services;
 using SportRental.Shared.Time;
 
 namespace SportRental.Client.Pages;
 
-public partial class MyRentals : IAsyncDisposable
+public partial class MyRentals
 {
-    private readonly LatestRead _load = new();
     private RentalHistoryRequest _filter = new();
     private RentalHistoryPage? _data;
     private List<Order> _orders = [];
     private MobileViewport<MyRentals>? _viewport;
     private string _text = "";
-    private bool _loadError;
     private bool _isMobile;
-    private bool _disposed;
 
     private sealed record Order(Guid Id, List<MyRentalDto> Rentals)
     {
@@ -34,29 +30,26 @@ public partial class MyRentals : IAsyncDisposable
                 ? r.DepositAmount : 0m));
     }
 
-    protected override Task OnParametersSetAsync()
+    protected override Task LoadRouteAsync()
     {
         var next = ReadFilters();
-        if (next == _filter && (_data is not null || _load.IsBusy))
+        if (next == _filter && !Failed && (_data is not null || Loading))
             return Task.CompletedTask;
         _filter = next;
         _text = next.Search;
         return LoadRentalsAsync();
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override ValueTask OnReadyAsync()
     {
-        if (firstRender && !_disposed)
-        {
-            _viewport = new MobileViewport<MyRentals>(JS, this);
-            await _viewport.StartAsync();
-        }
+        _viewport = new MobileViewport<MyRentals>(JS, this);
+        return _viewport.StartAsync();
     }
 
     [JSInvokable]
     public void OnScreenResize(bool isMobile)
     {
-        if (!_disposed && _isMobile != isMobile)
+        if (!Disposed && _isMobile != isMobile)
         {
             _isMobile = isMobile;
             _ = InvokeAsync(StateHasChanged);
@@ -66,8 +59,7 @@ public partial class MyRentals : IAsyncDisposable
     private Task LoadRentalsAsync()
     {
         var request = _filter;
-        _loadError = false;
-        return _load.RunAsync(
+        return ReadAsync(
             ct => Api.GetRentalHistoryAsync(request, ct),
             page =>
             {
@@ -75,8 +67,7 @@ public partial class MyRentals : IAsyncDisposable
                 _filter = request with { Page = page.Page };
                 _orders = [.. page.Items.GroupBy(r => r.MarketplaceOrderId ?? r.Id)
                     .Select(g => new Order(g.Key, [.. g.OrderBy(r => r.OrderSequence ?? int.MaxValue)]))];
-            },
-            _ => _loadError = true);
+            });
     }
 
     private void SubmitSearch() => Navigate(_filter with { Page = 1, Search = _text });
@@ -116,9 +107,9 @@ public partial class MyRentals : IAsyncDisposable
             [nameof(ReviewDialog.Items)] = rental.Items,
             [nameof(ReviewDialog.OnSubmittedAsync)] = (Func<Task>)(async () =>
             {
-                if (_disposed) return;
+                if (Disposed) return;
                 await LoadRentalsAsync();
-                if (!_disposed)
+                if (!Disposed)
                     await InvokeAsync(StateHasChanged);
             })
         };
@@ -126,10 +117,8 @@ public partial class MyRentals : IAsyncDisposable
         await DialogService.ShowAsync<ReviewDialog>("Oceń wypożyczenie", parameters, options);
     }
 
-    public async ValueTask DisposeAsync()
+    protected override async ValueTask DetachAsync()
     {
-        _disposed = true;
-        _load.Dispose();
         if (_viewport is not null)
             await _viewport.DisposeAsync();
     }

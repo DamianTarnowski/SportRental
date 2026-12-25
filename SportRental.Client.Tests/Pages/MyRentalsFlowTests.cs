@@ -393,6 +393,22 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
         });
     }
 
+    [Fact]
+    public void ExpiredSession_ShowsLoginAndGuestRecoveryInsteadOfANetworkRetry()
+    {
+        var navigation = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        navigation.NavigateTo("my-rentals?status=completed&page=2");
+        _api.Setup(a => a.GetRentalHistoryAsync(It.IsAny<RentalHistoryRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("expired", null, System.Net.HttpStatusCode.Unauthorized));
+
+        var page = Render<MyRentals>();
+        var notice = page.WaitForElement("[data-testid=rental-sign-in]");
+        notice.QuerySelector("a[href^='login']")!.GetAttribute("href").Should()
+            .Be("login?returnUrl=my-rentals%3Fstatus%3Dcompleted%26page%3D2");
+        notice.QuerySelector("a[href='guest-access']").Should().NotBeNull();
+        page.Markup.Should().NotContain("Spróbuj ponownie").And.NotContain("Nie masz jeszcze");
+    }
+
     private static MyRentalDto CreateHourlyRental() => new()
     {
         Id = Guid.NewGuid(),

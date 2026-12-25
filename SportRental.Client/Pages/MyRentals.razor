@@ -1,5 +1,5 @@
 @page "/my-rentals"
-@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+@rendermode InteractiveAuto
 @inherits RentalHistoryPageBase
 @using SportRental.Client.Helpers
 @inject IApiService Api
@@ -19,7 +19,7 @@
         <a class="browse" href="products">Znajdź sprzęt</a>
     </header>
 
-    @if (_data is { Counts.All: > 0 } || _filter.Search.Length > 0 || _filter.Status != "all")
+    @if (!SignInRequired && (_data is { Counts.All: > 0 } || _filter.Search.Length > 0 || _filter.Status != "all"))
     {
         <form class="history-search" role="search" aria-label="Wyszukaj w swoich wynajmach"
               @onsubmit="SubmitSearch" @onsubmit:preventDefault>
@@ -46,15 +46,19 @@
         }
     }
 
-    <div aria-busy="@(_load.IsBusy ? "true" : "false")">
-        @if (_load.IsBusy)
+    <div aria-busy="@(Loading ? "true" : "false")">
+        @if (Loading)
         {
             <div class="history-state" role="status">
                 <MudProgressCircular Indeterminate="true" Color="Color.Primary" aria-label="Pobieranie danych" />
                 <p>Wczytujemy wynajmy…</p>
             </div>
         }
-        else if (_loadError)
+        else if (SignInRequired)
+        {
+            <RentalSignIn ReturnPath="@HistoryUrl(_filter)" />
+        }
+        else if (Failed)
         {
             <div class="history-state" role="alert">
                 <h2>Nie udało się pobrać wypożyczeń</h2>
