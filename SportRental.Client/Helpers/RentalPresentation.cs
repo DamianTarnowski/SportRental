@@ -49,11 +49,16 @@ internal static class RentalPresentation
             return Math.Max(0m, due);
 
         var rentalFeeOutstanding = Math.Max(0m, rental.TotalAmount - PaidAmount(rental));
-        var damageOutstanding = Math.Max(
-            0m,
-            Math.Max(0m, rental.DamageCharge ?? 0m) - DamageCoveredByDeposit(rental)
+        return rentalFeeOutstanding + DamageDue(rental);
+    }
+
+    public static decimal DamageDue(MyRentalDto rental)
+    {
+        if (IsCancelled(rental))
+            return 0m;
+        var due = Math.Max(0m, (rental.DamageCharge ?? 0m) - DamageCoveredByDeposit(rental)
             - Math.Max(0m, rental.DamagePaidAmount ?? 0m));
-        return rentalFeeOutstanding + damageOutstanding;
+        return rental.AmountDue is { } total ? Math.Min(Math.Max(0m, total), due) : due;
     }
 
     public static decimal DamageCoveredByDeposit(MyRentalDto rental) =>
@@ -199,7 +204,9 @@ internal static class RentalPresentation
         var refunded = rental.ReturnDepositRefund;
         if (rental.DepositAmount <= 0m)
             return null;
-        if (!refunded.HasValue && string.Equals(status, "DepositRefunded", StringComparison.OrdinalIgnoreCase))
+        if (!refunded.HasValue &&
+            (string.Equals(status, "DepositRefunded", StringComparison.OrdinalIgnoreCase) ||
+             IsCancelled(rental) && string.Equals(status, "Refunded", StringComparison.OrdinalIgnoreCase)))
         {
             refunded = rental.DepositAmount;
         }

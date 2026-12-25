@@ -186,7 +186,12 @@
                                 }
                                 @if (!cancelled)
                                 {
-                                    <p class="to-pay">Do zapłaty za wynajem: @RentalPresentation.OutstandingAmount(rental).Pln()</p>
+                                    var damageDue = RentalPresentation.DamageDue(rental);
+                                    <p class="to-pay">Do zapłaty za wynajem: @((RentalPresentation.OutstandingAmount(rental) - damageDue).Pln())</p>
+                                    @if (damageDue > 0m)
+                                    {
+                                        <p class="to-pay">Dopłata za uszkodzenia: @damageDue.Pln()</p>
+                                    }
                                 }
                                 <div class="booking-actions">
                                     <a class="history-action primary" href="@details" aria-label="@($"Szczegóły rezerwacji {ShortCode(rental.Id)}")">Szczegóły</a>
