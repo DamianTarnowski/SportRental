@@ -273,40 +273,26 @@ namespace SportRental.Admin.Api
         {
             {
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
-                var rows = await db.Products
-                    .IgnoreQueryFilters()
-                    .AsNoTracking()
-                    .Where(product => product.IsActive && !product.Disabled && !product.IsDeleted)
-                    .Join(
-                        db.Tenants,
-                        product => product.TenantId,
-                        tenant => tenant.Id,
-                        (product, tenant) => new { Product = product, Tenant = tenant })
-                    .Where(row => !row.Tenant.IsDemo)
-                    .GroupJoin(
-                        db.CompanyInfos,
-                        row => row.Product.TenantId,
-                        company => company.TenantId,
-                        (row, companies) => new
-                        {
-                            row.Product,
-                            TenantId = row.Tenant.Id,
-                            TenantName = row.Tenant.Name,
-                            Company = companies.FirstOrDefault()
-                        })
-                    .Select(row => new
+                db.EnableSystemCrossTenantAccess();
+                // One row per public shop/category/location combination. Keep counts
+                // and sums so that the average stays weighted by individual products.
+                var rows = await PublicListings(db, null)
+                    .GroupBy(p => new { p.TenantId, p.TenantName, p.Category, p.City, p.Voivodeship })
+                    .Select(group => new
                     {
-                        row.TenantId,
-                        row.TenantName,
-                        row.Product.Category,
-                        row.Product.DailyPrice,
-                        IsAvailable = row.Product.Available && row.Product.AvailableQuantity > 0,
-                        City = row.Product.City ?? row.Company!.City,
-                        Voivodeship = row.Product.Voivodeship ?? row.Company!.Voivodeship
+                        group.Key.TenantId,
+                        group.Key.TenantName,
+                        group.Key.Category,
+                        group.Key.City,
+                        group.Key.Voivodeship,
+                        Count = group.Count(),
+                        Available = group.Count(p => p.IsAvailable),
+                        TotalPrice = group.Sum(p => p.DailyPrice),
+                        MinimumPrice = group.Min(p => p.DailyPrice),
+                        MaximumPrice = group.Max(p => p.DailyPrice)
                     })
                     .ToListAsync(ct);
-
-                var prices = rows.Select(row => row.DailyPrice).ToList();
+                var count = rows.Sum(row => row.Count);
                 return Results.Ok(new SharedModels.ProductCatalogFacetsDto
                 {
                     Categories = rows
@@ -336,15 +322,16 @@ namespace SportRental.Admin.Api
                         .Select(group => new SharedModels.ProductCatalogTenantFacetDto
                         {
                             TenantId = group.Key,
-                            Name = group.First().TenantName
+                            Name = LegacyPublicTextNormalizer.Normalize(group.First().TenantName) ?? string.Empty
                         })
                         .OrderBy(tenant => tenant.Name)
+                        .ThenBy(tenant => tenant.TenantId)
                         .ToList(),
-                    TotalCount = rows.Count,
-                    AvailableCount = rows.Count(row => row.IsAvailable),
-                    MinimumPrice = prices.Count > 0 ? prices.Min() : 0m,
-                    MaximumPrice = prices.Count > 0 ? prices.Max() : 0m,
-                    AveragePrice = prices.Count > 0 ? Math.Round(prices.Average(), 2) : 0m
+                    TotalCount = count,
+                    AvailableCount = rows.Sum(row => row.Available),
+                    MinimumPrice = rows.Count > 0 ? rows.Min(row => row.MinimumPrice) : 0m,
+                    MaximumPrice = rows.Count > 0 ? rows.Max(row => row.MaximumPrice) : 0m,
+                    AveragePrice = count > 0 ? Math.Round(rows.Sum(row => row.TotalPrice) / count, 2) : 0m
                 });
             }
         }
@@ -398,70 +385,44 @@ namespace SportRental.Admin.Api
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
                 db.EnableSystemCrossTenantAccess();
 
-                // Pobierz tenant IDs które mają aktywne produkty
-                var tenantIdsWithProducts = await db.Products
-                    .IgnoreQueryFilters()
+                // The tenant page needs one count and a city, never a copy of every
+                // product or of the complete company record. Pick a stable fallback
+                // when several products list different cities.
+                var stock = db.Products.AsNoTracking()
                     .Where(p => p.IsActive && !p.Disabled && !p.IsDeleted)
-                    .Select(p => p.TenantId)
-                    .Distinct()
-                    .ToListAsync(ct);
-
-                var tenants = await db.Tenants
-                    .AsNoTracking()
-                    .Where(t => tenantIdsWithProducts.Contains(t.Id) && !t.IsDemo)
-                    .Select(t => new
+                    .GroupBy(p => p.TenantId)
+                    .Select(group => new
                     {
-                        Id = t.Id,
-                        Name = t.Name,
-                        LogoUrl = t.LogoUrl,
-                        t.PrimaryColorHex,
-                        t.SecondaryColorHex
-                    })
+                        TenantId = group.Key,
+                        ProductCount = group.Count(),
+                        ProductCity = group.Min(p => string.IsNullOrWhiteSpace(p.City) ? null : p.City)
+                    });
+                var shops = await db.Tenants.AsNoTracking()
+                    .Where(t => !t.IsDemo)
+                    .Join(stock, t => t.Id, s => s.TenantId, (tenant, products) => new { tenant, products })
+                    .LeftJoin(db.CompanyInfos, row => row.tenant.Id, c => c.TenantId,
+                        (row, company) => new
+                        {
+                            row.tenant.Id, row.tenant.Name, row.tenant.LogoUrl,
+                            row.tenant.PrimaryColorHex, row.tenant.SecondaryColorHex,
+                            row.products.ProductCount, row.products.ProductCity,
+                            Company = company == null ? null : company.Name,
+                            City = company == null ? null : company.City
+                        })
                     .ToListAsync(ct);
 
-                // Pobierz company info osobno
-                var companyInfos = await db.CompanyInfos
-                    .AsNoTracking()
-                    .Where(ci => tenantIdsWithProducts.Contains(ci.TenantId))
-                    .ToDictionaryAsync(ci => ci.TenantId, ct);
-
-                // Zlicz produkty i wyciągnij fallback miasta dla każdego tenanta
-                var productTenantRows = await db.Products
-                    .IgnoreQueryFilters()
-                    .AsNoTracking()
-                    .Where(p => p.IsActive && !p.Disabled && !p.IsDeleted && tenantIdsWithProducts.Contains(p.TenantId))
-                    .Select(p => new { p.TenantId, p.City })
-                    .ToListAsync(ct);
-
-                var productCounts = productTenantRows
-                    .GroupBy(p => p.TenantId)
-                    .ToDictionary(g => g.Key, g => g.Count());
-
-                var fallbackProductCities = productTenantRows
-                    .Where(p => !string.IsNullOrWhiteSpace(p.City))
-                    .GroupBy(p => p.TenantId)
-                    .ToDictionary(g => g.Key, g => g.Select(x => x.City).FirstOrDefault());
-
-                var result = tenants.Select(t =>
+                var result = shops.Select(shop => new
                 {
-                    var rawName = companyInfos.TryGetValue(t.Id, out var ci) && !string.IsNullOrWhiteSpace(ci.Name)
-                        ? ci.Name
-                        : t.Name;
-                    var rawCity = companyInfos.TryGetValue(t.Id, out var ci2) && !string.IsNullOrWhiteSpace(ci2.City)
-                        ? ci2.City
-                        : fallbackProductCities.GetValueOrDefault(t.Id);
-
-                    return new
-                    {
-                        t.Id,
-                        Name = LegacyPublicTextNormalizer.Normalize(rawName) ?? t.Name,
-                        t.LogoUrl,
-                        PrimaryColor = BrandColor.NormalizeHex(t.PrimaryColorHex),
-                        SecondaryColor = BrandColor.NormalizeHex(t.SecondaryColorHex),
-                        ProductCount = productCounts.GetValueOrDefault(t.Id, 0),
-                        City = LegacyPublicTextNormalizer.Normalize(rawCity)
-                    };
-                }).ToList();
+                    shop.Id,
+                    Name = LegacyPublicTextNormalizer.Normalize(
+                        string.IsNullOrWhiteSpace(shop.Company) ? shop.Name : shop.Company) ?? shop.Name,
+                    shop.LogoUrl,
+                    PrimaryColor = BrandColor.NormalizeHex(shop.PrimaryColorHex),
+                    SecondaryColor = BrandColor.NormalizeHex(shop.SecondaryColorHex),
+                    shop.ProductCount,
+                    City = LegacyPublicTextNormalizer.Normalize(
+                        string.IsNullOrWhiteSpace(shop.City) ? shop.ProductCity : shop.City)
+                }).OrderBy(shop => shop.Name).ThenBy(shop => shop.Id).ToList();
 
                 return Results.Ok(result);
             }
