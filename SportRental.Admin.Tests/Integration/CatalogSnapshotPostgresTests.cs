@@ -61,7 +61,10 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
             return Assert.IsAssignableFrom<ProductDto>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
         }
 
+        var started = DateTime.UtcNow;
         var first = await ReadAsync();
+        first.StockCheckedAtUtc.Should().NotBeNull().And.BeOnOrAfter(started).And.BeOnOrBefore(DateTime.UtcNow);
+        first.StockCheckedAtUtc!.Value.Kind.Should().Be(DateTimeKind.Utc);
         observer.FirstIsolation.Should().Be(IsolationLevel.RepeatableRead);
         first.AvailableQuantity.Should().Be(0);
         first.FullyBooked.Should().BeTrue();

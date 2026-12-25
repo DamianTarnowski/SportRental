@@ -91,6 +91,9 @@ namespace SportRental.Shared.Models
         public string? AvailabilityMessage { get; set; }
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         public bool FullyBooked { get; set; }
+        /// <summary>UTC instant at which the detail quote counted active holds.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public DateTime? StockCheckedAtUtc { get; set; }
         public decimal? PeriodPrice { get; set; }
 
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
