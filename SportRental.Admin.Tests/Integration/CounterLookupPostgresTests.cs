@@ -113,6 +113,20 @@ public sealed class CounterLookupPostgresTests(PostgresFixture pg)
         snapshot.Current!.Keys.Should().ContainSingle().Which.Should().Be(one.Id);
         snapshot.Current![one.Id].Should().Be(1);
         snapshot.Inventory.Free(one.Id, 4).Should().Be(3);
+        var booking = new Rental
+        {
+            Id = Guid.NewGuid(), TenantId = _shop, CustomerId = _customer, Status = RentalStatus.Confirmed,
+            StartDateUtc = period.StartUtc, EndDateUtc = period.EndUtc,
+            Items = [new RentalItem { Id = Guid.NewGuid(), ProductId = one.Id, Quantity = 1 }]
+        };
+        db.Rentals.Add(booking);
+        await db.SaveChangesAsync();
+        var otherBooking = await CounterLookup.AvailabilityAsync(db, _shop, [one.Id], period, null, false, now, default);
+        otherBooking.Inventory.Free(one.Id, 4).Should().Be(2);
+        otherBooking.Current![one.Id].Should().Be(0);
+        var editing = await CounterLookup.AvailabilityAsync(db, _shop, [one.Id], period, booking.Id, false, now, default);
+        editing.Inventory.Free(one.Id, 4).Should().Be(3);
+        editing.Current![one.Id].Should().Be(1);
         var issued = await CounterLookup.AvailabilityAsync(db, _shop, [one.Id], period, null, true, now, default);
         issued.Current.Should().BeNull();
     }

@@ -27,9 +27,12 @@ public sealed class RentalsAvailabilitySourceTests
         var source = LoadRentalsSource();
 
         source.Should().Contain("var excludedRental = editModel.Id == Guid.Empty ? (Guid?)null : editModel.Id;");
-        source.Should().Contain("InventoryAvailability.ForTenantAsync(");
-        source.Should().Contain("excludeRentalId: excludedRental");
-        source.Should().Contain("period.StartUtc, period.EndUtc");
+        source.Should().Contain("CounterLookup.AvailabilityAsync(");
+        source.Should().Contain("period, excludedRental, HasCustody");
+        var lookup = LoadAdminSource("Services", "Rentals", "CounterLookup.cs");
+        lookup.Should().Contain("InventoryAvailability.ForTenantAsync(");
+        lookup.Should().Contain("period.StartUtc, period.EndUtc, now, ct, excludeRentalId: excludedRental");
+        lookup.Should().Contain("CurrentInventory.Query(db, shop, now, excludeRentalId: excludedRental, productIds: productIds)");
         var inventory = LoadAdminSource("Services", "Guards", "InventoryAvailability.cs");
         inventory.Should().Contain("if (excludeRentalId.HasValue)");
         inventory.Should().Contain("blockingRentals = blockingRentals.Where(rental => rental.Id != excludeRentalId.Value);");
@@ -42,7 +45,11 @@ public sealed class RentalsAvailabilitySourceTests
     {
         var source = LoadRentalsSource();
 
-        source.Split("var available = GetAvail(product.Id);").Should().HaveCountGreaterThanOrEqualTo(3);
+        var picker = LoadAdminSource("Components", "Pages", "Admin", "Rentals.Picker.cs");
+        picker.Split("GetAvail(product.Id)").Should().HaveCountGreaterThanOrEqualTo(3);
+        picker.Should().Contain("TryAddProduct(product, typed.Quantity, GetAvail(product.Id))");
+        picker.Should().Contain("TryAddProduct(product, 1, GetAvail(product.Id), merge: true)");
+        source.Should().Contain("if (qty > available)");
         source.Should().Contain("qty = available;");
         source.Should().Contain("nie ma wolnych sztuk w wybranym terminie");
     }
