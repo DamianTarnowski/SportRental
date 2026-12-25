@@ -49,9 +49,9 @@ public sealed class CheckoutFinalizationService
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(stripeSessionId))
-            return Failure("Missing Stripe session id.");
+            return Failure("Brakuje identyfikatora płatności.");
         if (string.IsNullOrWhiteSpace(_stripe.SecretKey))
-            return Failure("Stripe is not configured.");
+            return Failure("Nie można teraz sprawdzić płatności. Skontaktuj się z obsługą.");
 
         Stripe.StripeConfiguration.ApiKey = _stripe.SecretKey;
 
@@ -61,13 +61,13 @@ public sealed class CheckoutFinalizationService
                 .GetAsync(stripeSessionId, cancellationToken: ct);
             if (!string.Equals(stripeSession.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase))
                 return Failure(
-                    $"Płatność nie została jeszcze potwierdzona. Status: {stripeSession.PaymentStatus}",
+                    "Czekamy na potwierdzenie płatności. Sprawdź jej status za chwilę.",
                     retryable: true);
 
             if (!stripeSession.Metadata.TryGetValue("checkout_session_id", out var checkoutSessionIdText) ||
                 !Guid.TryParse(checkoutSessionIdText, out var checkoutSessionId))
             {
-                return Failure("Missing checkout_session_id in metadata.");
+                return Failure("Nie udało się powiązać płatności z zamówieniem. Skontaktuj się z obsługą.");
             }
 
             var persisted = await PersistRentalsAsync(

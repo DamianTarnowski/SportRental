@@ -3421,18 +3421,53 @@ html.dark .checkout-promo-feedback,
 }
 
 .success-icon {
-    width: 120px;
-    height: 120px;
-    background: #C83645;
+    width: 4.5rem;
+    height: 4.5rem;
     border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0 auto 2rem;
-    font-size: 3.5rem;
-    color: white;
-    animation: success-bounce 0.8s ease, pulse-glow 2s ease-in-out infinite;
-    box-shadow: 0 10px 40px rgba(200, 54, 69, 0.3);
+    display: grid;
+    place-items: center;
+    margin: 0 auto 1.25rem;
+    background: #d1fae5;
+    color: #065f46;
+    animation: success-bounce 0.4s ease;
+}
+
+.success-card,
+.success-rental-group > header > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.success-rental-group .rental-status {
+    align-self: flex-start;
+    letter-spacing: normal;
+    text-transform: none;
+    padding: .3rem .6rem;
+    font-size: .82rem;
+}
+
+.success-order-number {
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 1.25rem;
+}
+
+.success-card a.checkout-submit-btn,
+.success-card a.checkout-submit-btn:hover {
+    color: #fff;
+    text-decoration: none;
+}
+
+.success-card .product-details-back-btn {
+    white-space: normal;
+    text-decoration: none;
+    max-width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .success-icon,
+    .success-card {
+        animation: none;
+    }
 }
 
 @keyframes success-bounce {
@@ -3503,7 +3538,7 @@ html.dark .checkout-promo-feedback,
     padding: 0.9rem 1rem;
     border-radius: 14px;
     background: #f8fafc;
-    color: #64748b;
+    color: #475569;
     font-size: 0.78rem;
 }
 
@@ -3555,7 +3590,7 @@ html.dark .checkout-promo-feedback,
 .success-rental-group header p,
 .success-contract-pending {
     margin: 0.2rem 0 0;
-    color: #64748b;
+    color: #475569;
     font-size: 0.78rem;
 }
 
