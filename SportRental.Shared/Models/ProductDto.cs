@@ -102,7 +102,7 @@ namespace SportRental.Shared.Models
         public string GetImageUrl(int width = 800)
         {
             if (string.IsNullOrWhiteSpace(ImageUrl))
-                return string.Empty;
+                return FullImageUrl?.Trim() ?? string.Empty;
 
             var imageUrl = ImageUrl.Trim();
             var declaredWidths = GetDeclaredVariantWidths();
@@ -123,7 +123,7 @@ namespace SportRental.Shared.Models
         public string GetOriginalImageUrl()
         {
             if (string.IsNullOrWhiteSpace(ImageUrl))
-                return string.Empty;
+                return FullImageUrl?.Trim() ?? string.Empty;
 
             var imageUrl = ImageUrl.Trim();
             return HasOriginalImage == true &&

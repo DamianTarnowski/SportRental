@@ -47,6 +47,8 @@
             {
                 <a class="sr-category-card" href="@($"products?category={category.Filter}")">
                     <img src="@($"/images/outdoors/{category.Art}.webp")" loading="lazy"
+                         srcset="@($"/images/outdoors/{category.Art}-384.webp 384w, /images/outdoors/{category.Art}.webp 768w")"
+                         sizes="(max-width: 720px) 44vw, 300px"
                          width="768" height="512" alt="" />
                     <span>@category.Name <Icon Name="chevron-right" Size="19" /></span>
                 </a>

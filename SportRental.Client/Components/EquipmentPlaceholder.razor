@@ -1,0 +1,23 @@
+@if (CatalogCategory.Illustration(Product.Category) is { } artwork)
+{
+    var small = CatalogCategory.Illustration(Product.Category, thumbnail: true);
+    <div class="@Class equipment-art" role="img" aria-label="@($"Ilustracja kategorii {Product.Category}. Brak zdjęcia produktu.")">
+        <img src="@(Detailed ? artwork : small)" srcset="@($"{small} 384w, {artwork} 768w")"
+             sizes="@(Detailed ? "(max-width: 700px) 100vw, 600px" : "(max-width: 640px) 145px, 320px")"
+             width="768" height="512" alt="" loading="@(Detailed ? "eager" : "lazy")" />
+        <span class="art-caption">Ilustracja</span>
+    </div>
+}
+else
+{
+    <div class="@Class equipment-empty">
+        <MudIcon Icon="@SportEquipmentIcons.ForCategoryOrName(Product.Category, Product.Name)" Size="Size.Large" aria-hidden="true" />
+        <span>Brak zdjęcia</span>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ProductDto Product { get; set; } = default!;
+    [Parameter, EditorRequired] public string Class { get; set; } = "";
+    [Parameter] public bool Detailed { get; set; }
+}

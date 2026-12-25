@@ -213,11 +213,11 @@
                 {
                     var imageUrl = product.GetImageUrl(400);
 
-                    <article class="product-mobile-card">
+                    <article class="product-mobile-card" @key="product.Id">
                         <div class="product-mobile-card-image">
                             @if (!string.IsNullOrEmpty(imageUrl))
                             {
-                                <img src="@imageUrl"
+                                <img src="@imageUrl" srcset="@product.GetImageSrcSet()" sizes="145px"
                                      data-fallback-src="@product.ImageUrl"
                                      alt="@product.Name"
                                      loading="lazy"
@@ -225,10 +225,7 @@
                             }
                             else
                             {
-                                <div class="product-mobile-card-placeholder" aria-hidden="true">
-                                    <Icon Name="catalog" Size="30" />
-                                    <span>Zdjęcie wkrótce</span>
-                                </div>
+                                <EquipmentPlaceholder Product="@product" Class="product-mobile-card-placeholder" />
                             }
                             @if (product.IsAvailable && product.AvailableQuantity > 0)
                             {
@@ -558,12 +555,13 @@ else
             {
                 var imageUrl = product.GetImageUrl(400);
 
-                <article class="product-card">
+                <article class="product-card" @key="product.Id">
                     <!-- Image section -->
                     <div class="product-card-image">
                         @if (!string.IsNullOrEmpty(imageUrl))
                         {
-                            <img src="@imageUrl"
+                            <img src="@imageUrl" srcset="@product.GetImageSrcSet()"
+                                 sizes="(max-width: 960px) 45vw, 320px"
                                  data-fallback-src="@product.ImageUrl"
                                  alt="@product.Name"
                                  loading="lazy"
@@ -571,10 +569,7 @@ else
                         }
                         else
                         {
-                            <div class="product-card-placeholder">
-                                <Icon Name="catalog" Size="34" />
-                                <span>Zdjęcie wkrótce</span>
-                            </div>
+                            <EquipmentPlaceholder Product="@product" Class="product-card-placeholder" />
                         }
 
                         <!-- Badges -->

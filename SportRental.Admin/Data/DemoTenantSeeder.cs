@@ -258,19 +258,6 @@ public class DemoTenantSeeder
 
     private static Product[] BuildProducts(Guid tenantId, DateTime now)
     {
-        static string ResolveCategoryImageUrl(string category) =>
-            category.Trim().ToLowerInvariant() switch
-            {
-                "rowery" => "/images/outdoors/bikes.webp",
-                "kajaki" => "/images/demo/kajaki.svg",
-                "sup" => "/images/outdoors/sup.webp",
-                "narty" => "/images/outdoors/skis.webp",
-                "snowboard" => "/images/outdoors/snowboard.webp",
-                "buty" => "/images/demo/buty.svg",
-                "kaski" => "/images/demo/kaski.svg",
-                _ => "/images/demo/akcesoria.svg"
-            };
-
         var templates = new (string Name, string Sku, string Cat, decimal Price, int Qty, string Producer, string Model, string Desc, string PhotoId)[]
         {
             // ===== ROWERY (12) =====
@@ -354,7 +341,7 @@ public class DemoTenantSeeder
             Producer = t.Producer,
             Model = t.Model,
             Description = t.Desc,
-            ImageUrl = ResolveCategoryImageUrl(t.Cat),
+            ImageUrl = SportRental.Shared.Models.CatalogCategory.Illustration(t.Cat),
             Available = true,
             IsActive = true,
             CreatedAtUtc = now.AddDays(-dates.Next(7, 180)).AddMinutes(-index)

@@ -20,4 +20,22 @@ public static class CatalogCategory
         "kask" => "kaski",
         _ => null
     };
+
+    // Only the category selects artwork. Never construct an asset path from a shop's text.
+    public static string? Illustration(string? category, bool thumbnail = false)
+    {
+        var key = FilterName(category)?.ToLowerInvariant() switch
+        {
+            "rower" => "bikes",
+            "narty" => "skis",
+            "snowboard" => "snowboard",
+            "sup" or "deski sup" or "deska sup" => "sup",
+            "kajak" => "kayak",
+            "buty" or "buty narciarskie" => "boots",
+            "kask" => "helmets",
+            "akcesoria" or "plecaki" or "trekking" => "gear",
+            _ => null
+        };
+        return key is null ? null : $"/images/outdoors/{key}{(thumbnail ? "-384" : "")}.webp";
+    }
 }
