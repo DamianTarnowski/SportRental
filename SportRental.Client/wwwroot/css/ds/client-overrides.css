@@ -884,12 +884,10 @@ body.mud-theme-dark {
 }
 
 /* Odznaki kategorii wewnątrz pozycji koszyka i checkoutu w Dark Mode */
-[data-theme="dark"] .cart-item .px-3,
 [data-theme="dark"] .checkout-item .inline-block,
 [data-theme="dark"] .product-details-category,
 [data-theme="dark"] .product-mobile-category,
 [data-theme="dark"] .product-mobile-card-category,
-.mud-theme-dark .cart-item .px-3,
 .mud-theme-dark .checkout-item .inline-block,
 .mud-theme-dark .product-details-category,
 .mud-theme-dark .product-mobile-category,
@@ -1165,20 +1163,6 @@ body.mud-theme-dark {
     color: #FFD1D4 !important;
 }
 
-/* Poprawki układu siatki Koszyka na desktopie (pełna kolumna 2fr + 1fr, zero ucinania akcji i zawijania "zł") */
-@media (min-width: 1024px) {
-    .cart-desktop-layout {
-        display: grid !important;
-        grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr) !important;
-        gap: 1.75rem !important;
-        align-items: start !important;
-    }
-    .cart-desktop-items,
-    .cart-desktop-layout > .lg\:col-span-2 {
-        grid-column: auto !important;
-        min-width: 0 !important;
-    }
-}
 .cart-tenant-terms-desktop {
     flex-direction: column !important;
     align-items: stretch !important;

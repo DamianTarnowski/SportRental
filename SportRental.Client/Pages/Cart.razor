@@ -218,7 +218,7 @@ else if (_isMobile)
 else
 {
 <div class="cart-container">
-    <div class="max-w-6xl mx-auto">
+    <div class="cart-workspace max-w-6xl mx-auto">
         <!-- Header -->
         <div class="cart-header">
             <h1>Twój koszyk</h1>
@@ -247,9 +247,9 @@ else
                 </div>
             }
 
-            <div class="cart-desktop-layout grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="cart-desktop-layout">
                 <!-- Cart Items -->
-                <div class="cart-desktop-items lg:col-span-2 space-y-4">
+                <div class="cart-desktop-items space-y-4">
                     @foreach (var tenantGroup in TenantGroups)
                     {
                         <section class="cart-tenant-group">
@@ -325,7 +325,7 @@ else
 
                                 @if (item.HoldId is not null && item.HoldExpiresAtUtc > DateTime.UtcNow)
                                 {
-                                    <div class="mt-2 px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-sm inline-flex items-center gap-1">
+                                    <div class="cart-hold-until">
                                         Rezerwacja do @FormatPolishTime(item.HoldExpiresAtUtc, "HH:mm:ss")
                                     </div>
                                 }
@@ -358,7 +358,7 @@ else
                 </div>
 
                 <!-- Summary -->
-                <div class="lg:col-span-1">
+                <div class="cart-desktop-summary">
                     <div class="cart-summary" aria-live="polite">
                         <h2>Podsumowanie</h2>
                         

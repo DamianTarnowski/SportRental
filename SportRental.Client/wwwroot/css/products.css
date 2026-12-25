@@ -998,9 +998,12 @@
     color: #8f2429 !important;
 }
 
-@media (max-width: 359px) {
+@media (max-width: 379px) {
     .product-mobile-card {
-        grid-template-columns: 104px minmax(0, 1fr);
+        grid-template-columns: 96px minmax(0, 1fr);
+        grid-template-areas:
+            "image info"
+            "actions actions";
     }
 
     .product-mobile-card-info,
