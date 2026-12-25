@@ -653,6 +653,11 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.Property(i => i.NetAmount).HasPrecision(18, 2);
             entity.Property(i => i.VatAmount).HasPrecision(18, 2);
             entity.Property(i => i.GrossAmount).HasPrecision(18, 2);
+            entity.Property(i => i.RentalSnapshot)
+                .HasConversion(
+                    snapshot => System.Text.Json.JsonSerializer.Serialize(snapshot, System.Text.Json.JsonSerializerOptions.Default),
+                    json => System.Text.Json.JsonSerializer.Deserialize<InvoiceRentalSnapshot>(json, System.Text.Json.JsonSerializerOptions.Default))
+                .HasColumnType("jsonb");
             entity.Property(i => i.PdfUrl).HasMaxLength(512);
             entity.Property(i => i.BuyerFullName).HasMaxLength(200);
             entity.Property(i => i.BuyerCompanyName).HasMaxLength(256);
