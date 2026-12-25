@@ -662,6 +662,71 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
         StartDateUtc = DateTime.UtcNow.AddDays(1), EndDateUtc = DateTime.UtcNow.AddDays(2)
     };
 
+    [Fact]
+    public async Task PrivateOrder_KeepsSavedBusinessDetailsEvenWhenThePaymentDoesNotOpen()
+    {
+        var item = SetUpCart();
+        var profile = RegisterCustomer();
+        _api.Setup(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>())).ReturnsAsync(Quote(item, 100m));
+        _api.Setup(s => s.UpdateCustomerAsync(profile.Id, It.IsAny<CreateCustomerRequest>())).ReturnsAsync(profile);
+        _api.Setup(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()))
+            .ReturnsAsync((CheckoutStartResult)new ReservationRefused("Sesja jest już zamknięta."));
+
+        var page = RenderReadyToPay();
+        page.Find("[data-testid=checkout-b2b-toggle]").Change(false);
+        await page.Find(".checkout-submit-btn").ClickAsync();
+
+        _api.Verify(s => s.UpdateCustomerAsync(profile.Id, It.Is<CreateCustomerRequest>(r =>
+            r.KeepInvoiceDetails && r.ExpectedProfile == CustomerProfileSnapshot.From(profile))), Times.Once);
+        _api.Verify(s => s.CreateCheckoutSessionAsync(It.Is<CreateCheckoutSessionRequest>(r =>
+            r.CustomerId == profile.Id && r.Billing != null && r.Billing.Company == null)), Times.Once);
+        _api.Verify(s => s.CreateGuestSessionAsync(It.IsAny<GuestSessionPayload>()), Times.Never);
+        page.FindAll("[data-testid=checkout-company-nip]").Should().BeEmpty();
+
+        page.Find("[data-testid=checkout-b2b-toggle]").Change(true);
+        page.Find("[data-testid=checkout-company-name]").Change("  Inna firma  ");
+        page.Find("[data-testid=checkout-company-nip]").Change("PL 526 104 08 28");
+        await page.Find(".checkout-submit-btn").ClickAsync();
+        _api.Verify(s => s.CreateCheckoutSessionAsync(It.Is<CreateCheckoutSessionRequest>(r =>
+            r.Billing != null && r.Billing.Company != null && r.Billing.Company.Name == "Inna firma"
+                && r.Billing.Company.Nip == "5261040828")), Times.Once);
+        page.Find("[data-testid=checkout-company-name]").GetAttribute("value")!.Trim().Should().Be("Inna firma");
+    }
+
+    [Fact]
+    public async Task ProfileChangedDuringCheckout_LeavesFieldsEditableAndDoesNotStartPayment()
+    {
+        var item = SetUpCart();
+        var profile = RegisterCustomer();
+        _api.Setup(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>())).ReturnsAsync(Quote(item, 100m));
+        _api.Setup(s => s.UpdateCustomerAsync(profile.Id, It.IsAny<CreateCustomerRequest>()))
+            .ThrowsAsync(new HttpRequestException("Conflict", null, System.Net.HttpStatusCode.Conflict));
+        var page = RenderReadyToPay();
+
+        await page.Find(".checkout-submit-btn").ClickAsync();
+
+        page.Find(".checkout-fields").HasAttribute("disabled").Should().BeFalse();
+        _api.Verify(s => s.UpdateCustomerAsync(profile.Id, It.IsAny<CreateCustomerRequest>()), Times.Once);
+        _api.Verify(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()), Times.Never);
+        _api.Verify(s => s.CreateGuestSessionAsync(It.IsAny<GuestSessionPayload>()), Times.Never);
+    }
+
+    private CustomerDto RegisterCustomer()
+    {
+        var saved = new CustomerDto
+        {
+            Id = Guid.NewGuid(), FullName = "Jan Testowy", Email = "test@example.test",
+            PhoneNumber = "+48600700800", CompanyName = "Domyślna firma", Nip = "5252248481"
+        };
+        var user = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim("customer-id", saved.Id.ToString()), new Claim(ClaimTypes.Email, saved.Email)], "customer"));
+        var provider = new Mock<AuthenticationStateProvider>();
+        provider.Setup(p => p.GetAuthenticationStateAsync()).ReturnsAsync(new AuthenticationState(user));
+        Services.AddSingleton(provider.Object);
+        _api.Setup(s => s.GetCustomerAsync(saved.Id)).ReturnsAsync(saved);
+        return saved;
+    }
+
     private CartItem SetUpCart()
     {
         var start = PolishRentalTime.TodayLocal.AddDays(4).AddHours(9);

@@ -1117,6 +1117,16 @@
 /* ============================================
    CHECKOUT PAGE
    ============================================ */
+.billing-scope {
+    margin: .4rem 0 0;
+    color: #485574;
+    font-size: .85rem;
+    line-height: 1.45;
+}
+.billing-scope a { color: #a12032; text-decoration: underline; }
+[data-theme="dark"] .billing-scope { color: #cbd6f0; }
+[data-theme="dark"] .billing-scope a { color: #ffabb2; }
+
 .checkout-container {
     min-height: calc(100vh - 100px);
     background: linear-gradient(180deg, #f0f4f8 0%, #ffffff 100%);

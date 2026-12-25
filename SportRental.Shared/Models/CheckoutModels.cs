@@ -15,7 +15,12 @@ public record CreateCheckoutSessionRequest(
     IReadOnlyList<CheckoutRentalGroupRequest>? RentalGroups = null,
     string? DiscountCode = null,
     string? VoucherCode = null,
-    CheckoutPrice? ExpectedPrice = null);
+    CheckoutPrice? ExpectedPrice = null,
+    CheckoutBilling? Billing = null);
+
+/// <summary>Missing billing uses legacy profile defaults. An explicit choice applies only to this order.</summary>
+public sealed record CheckoutBilling(CheckoutCompany? Company);
+public sealed record CheckoutCompany(string Name, string Nip);
 
 public record CheckoutItem(Guid ProductId, int Quantity, Guid? HoldId = null);
 

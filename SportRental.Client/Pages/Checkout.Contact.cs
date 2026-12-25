@@ -1,8 +1,8 @@
-using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using SportRental.Shared.Components;
+using SportRental.Shared.Models;
 using SportRental.Shared.Services;
 
 namespace SportRental.Client.Pages;
@@ -17,13 +17,20 @@ public partial class Checkout
     private InputText? _nipInput;
     private bool _focusFirstError;
 
-    [AttributeUsage(AttributeTargets.Property)]
-    private sealed class CheckoutPhoneAttribute() : ValidationAttribute("Sprawdź numer telefonu i kierunkowy kraju.")
-    {
-        public override bool IsValid(object? value) =>
-            value is null || value is string number &&
-            (string.IsNullOrWhiteSpace(number) || PhoneValidationService.Validate(number).IsValid);
-    }
+    private CustomerProfileSnapshot? _expectedProfile;
+
+    private Task<CustomerDto?> SaveOrderContactAsync(Guid id, string email, CustomerProfileSnapshot? expected) =>
+        Api.UpdateCustomerAsync(id, new CreateCustomerRequest
+        {
+            FullName = _customer.FullName.Trim(),
+            Email = email,
+            PhoneNumber = _customer.PhoneNumber,
+            Address = _customer.Address,
+            DocumentNumber = _customer.DocumentNumber,
+            Notes = _customer.Notes,
+            ExpectedProfile = expected,
+            KeepInvoiceDetails = true
+        });
 
     // The form is temporarily disabled during submit. Focus after rendering the
     // errors and re-enabling the controls, including when the layout changed.

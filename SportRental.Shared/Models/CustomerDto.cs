@@ -35,8 +35,23 @@ namespace SportRental.Shared.Models
         public string? Notes { get; set; }
     }
     
+    // Only the editable profile fields shown to this customer. Administrative
+    // notes, staff tags and review preferences are independent of this edit.
+    public sealed record CustomerProfileSnapshot(
+        string FullName, string Email, string PhoneNumber, string? Address,
+        string? DocumentNumber, string? CompanyName, string? Nip)
+    {
+        public static CustomerProfileSnapshot From(CustomerDto dto) => new(
+            dto.FullName, dto.Email, dto.PhoneNumber, dto.Address, dto.DocumentNumber, dto.CompanyName, dto.Nip);
+        public const string ConflictCode = "customer.profile_changed";
+        public const string ConflictMessage = "Dane w profilu zmieniły się w innym oknie. Wczytaj aktualny profil przed zapisem.";
+    }
+
     public class CreateCustomerRequest
     {
+        public CustomerProfileSnapshot? ExpectedProfile { get; set; }
+        public bool KeepInvoiceDetails { get; set; }
+
         [Required(ErrorMessage = "Imię i nazwisko jest wymagane.")]
         [StringLength(100, ErrorMessage = "Imię i nazwisko może mieć maksymalnie {1} znaków.")]
         public string FullName { get; set; } = string.Empty;
