@@ -23,8 +23,8 @@ public interface ICartService
         DateTime endDate,
         RentalTypeDto rentalType,
         int? hoursRented);
-    Task ClearCartAsync();
-    Task CompleteCheckoutAsync(Guid cartReference);
+    Task<CartUpdateResult> ClearCartAsync();
+    Task<CartUpdateResult> CompleteCheckoutAsync(Guid cartReference);
     Task<CartAvailability> CheckAvailabilityAsync();
     Task<bool> ValidateAvailabilityAsync();
     Task<string> GetHoldSessionIdAsync();
@@ -32,7 +32,7 @@ public interface ICartService
     // Holds lifecycle
     Task<bool> EnsureHoldsAsync();
     Task RefreshHoldsIfNeededAsync(TimeSpan? beforeExpiry = null);
-    Task UpdateHoldExpirationsAsync(IReadOnlyCollection<Guid> holdIds, DateTime expiresAtUtc, Guid? cartReference = null);
-    Task ReleaseHoldAsync(Guid productId);
-    Task ReleaseAllHoldsAsync();
+    Task<CartUpdateResult> UpdateHoldExpirationsAsync(IReadOnlyCollection<Guid> holdIds, DateTime expiresAtUtc, Guid? cartReference = null);
+    Task<CartUpdateResult> ReleaseHoldAsync(Guid productId);
+    Task<CartUpdateResult> ReleaseAllHoldsAsync();
 }

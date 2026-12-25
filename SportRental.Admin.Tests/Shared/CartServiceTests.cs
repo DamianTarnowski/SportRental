@@ -763,6 +763,187 @@ public class CartServiceTests
         api.Verify(a => a.RebookHoldsAsync(It.IsAny<RebookHoldsRequest>()), Times.Never);
     }
 
+    [Fact]
+    public async Task CorruptCart_DoesNotBlockBookingOrReplaceStorageUntilAnIntentionalEdit()
+    {
+        foreach (var corrupt in new[] { "{", "null", """{"Items":null}""", """{"Items":[null]}""" })
+        {
+            var storage = CreateJsRuntimeMock();
+            storage.Storage["sport-rental-cart"] = corrupt;
+            var api = new Mock<IApiService>();
+            await using var service = await CreateServiceAsync(storage, api.Object);
+            service.GetCart().Items.Should().BeEmpty();
+            storage.Storage["sport-rental-cart"].Should().Be(corrupt);
+            var product = CreateProduct(Guid.NewGuid(), "Rower");
+
+            Assert.True(await service.AddToCartAsync(product) is CartUpdated);
+            await using var next = await CreateServiceAsync(storage, api.Object);
+            next.GetCart().Items.Should().ContainSingle().Which.ProductId.Should().Be(product.Id);
+            storage.ActiveTickets.Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public async Task DisabledOrFullStorage_KeepsTheLocalCartAndReportsTheFailureWithoutReloadingOldData()
+    {
+        foreach (var deniedAtConnect in new[] { true, false })
+        {
+            var storage = CreateJsRuntimeMock();
+            storage.StorageDenied = deniedAtConnect;
+            storage.WriteDenied = !deniedAtConnect;
+            var api = new Mock<IApiService>();
+            await using var service = await CreateServiceAsync(storage, api.Object);
+            await service.EnsureLoadedAsync();
+
+            Assert.True(await service.AddToCartAsync(CreateProduct(Guid.NewGuid(), "Kajak")) is CartNotPersisted);
+            storage.Storage["sport-rental-cart"] = """{"Items":[]}""";
+            await service.CartStorageChanged();
+            await service.EnsureLoadedAsync();
+            Assert.True(await service.AddToCartAsync(CreateProduct(Guid.NewGuid(), "Rower")) is CartNotPersisted);
+            service.GetCart().Items.Select(i => i.ProductName).Should().Equal("Kajak", "Rower");
+            storage.Connections.Should().Be(1);
+            storage.Disconnections.Should().Be(deniedAtConnect ? 0 : 1);
+            storage.ActiveTickets.Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public async Task ClosingTheCircuitDuringConnect_UnsubscribesTheLateObserverWithoutLoadingTheOldCart()
+    {
+        var storage = CreateJsRuntimeMock();
+        storage.PendingConnect = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        storage.Disconnected = true;
+        storage.Storage["sport-rental-cart"] = """{"Items":[{"ProductId":"d3840458-d274-4b9b-a5e4-6983b3bd6a23","ProductName":"Rower"}]}""";
+        var api = new Mock<IApiService>();
+        var service = new CartService(storage, api.Object);
+        var loading = service.EnsureLoadedAsync();
+        loading.IsCompleted.Should().BeFalse();
+        await service.DisposeAsync();
+        storage.PendingConnect.SetResult();
+        await loading;
+        await service.DisposeAsync();
+
+        storage.Disconnections.Should().Be(1);
+        service.GetCart().Items.Should().BeEmpty();
+        api.Verify(a => a.GetCartProductsAsync(It.IsAny<Guid[]>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task BusyAndDisconnectedBrowser_ReportsFailedChangesAndNeverLeaksTheWriteTicket()
+    {
+        var storage = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        await using var service = await CreateServiceAsync(storage, api.Object);
+        foreach (var disconnected in new[] { false, true })
+        {
+            storage.LockBusy = !disconnected;
+            storage.Disconnected = disconnected;
+            Assert.True(await service.AddToCartAsync(CreateProduct(Guid.NewGuid(), "Rower")) is ReservationRefused);
+            Assert.True(await service.ClearCartAsync() is ReservationRefused);
+            Assert.True(await service.UpdateHoldExpirationsAsync([Guid.NewGuid()], DateTime.UtcNow, Guid.NewGuid()) is ReservationRefused);
+            Assert.True(await service.CompleteCheckoutAsync(Guid.NewGuid()) is ReservationRefused);
+            Assert.True(await service.ReleaseAllHoldsAsync() is ReservationRefused);
+            await service.CartStorageChanged();
+            storage.ActiveTickets.Should().BeEmpty();
+            service.GetCart().Items.Should().BeEmpty();
+        }
+        api.Verify(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()), Times.Never);
+        storage.SetItemCallCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task InterveningWrite_ReleasesOnlyTheUnpublishedHoldAndAdoptsTheOtherTabsCart()
+    {
+        var storage = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        var newId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        var pickup = PolishRentalTime.TodayLocal.AddDays(6).AddHours(10);
+        var expires = DateTime.UtcNow.AddMinutes(10);
+        api.Setup(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()))
+            .ReturnsAsync(new CreateHoldResponse { Id = newId, ExpiresAtUtc = expires });
+        api.Setup(a => a.DeleteHoldAsync(newId, It.IsAny<string?>())).ReturnsAsync(true);
+        var otherCart = new Cart();
+        otherCart.AddItem(CreateProduct(Guid.NewGuid(), "Kask"));
+        otherCart.Items[0].HoldId = otherId;
+        otherCart.Items[0].HoldExpiresAtUtc = expires;
+        await using var service = await CreateServiceAsync(storage, api.Object);
+        storage.BeforeCommit = () => storage.Storage["sport-rental-cart"] = System.Text.Json.JsonSerializer.Serialize(otherCart);
+
+        var result = await service.AddToCartAsync(CreateProduct(Guid.NewGuid(), "Rower"), 1, pickup, pickup.AddHours(3));
+
+        Assert.True(result is ReservationRefused);
+        service.GetCart().Items.Should().ContainSingle().Which.HoldId.Should().Be(otherId);
+        api.Verify(a => a.DeleteHoldAsync(newId, It.IsAny<string?>()), Times.Once);
+        api.Verify(a => a.DeleteHoldAsync(otherId, It.IsAny<string?>()), Times.Never);
+        storage.Storage["sport-rental-cart"].Should().NotContain(newId.ToString());
+        storage.ActiveTickets.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ConflictAfterRebooking_DropsConsumedHoldWithoutOverwritingAnotherShopsBooking()
+    {
+        var storage = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        var oldId = Guid.NewGuid();
+        var replacement = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        var reference = Guid.NewGuid();
+        var pickup = PolishRentalTime.TodayLocal.AddDays(4).AddHours(10);
+        api.Setup(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()))
+            .ReturnsAsync(new CreateHoldResponse { Id = oldId, ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10) });
+        SetupRebooking(api, replacement);
+        api.Setup(a => a.DeleteHoldAsync(replacement, It.IsAny<string?>())).ReturnsAsync(true);
+        await using var service = await CreateServiceAsync(storage, api.Object);
+        var bike = CreateProduct(Guid.NewGuid(), "Rower");
+        await service.AddToCartAsync(bike, 1, pickup, pickup.AddHours(3));
+        await service.UpdateHoldExpirationsAsync([oldId], DateTime.UtcNow.AddMinutes(25), reference);
+        storage.BeforeCommit = () =>
+        {
+            var other = System.Text.Json.JsonSerializer.Deserialize<Cart>(storage.Storage["sport-rental-cart"]!)!;
+            other.AddItem(CreateProduct(Guid.NewGuid(), "Kask"));
+            other.Items[1].HoldId = otherId;
+            other.Items[1].HoldExpiresAtUtc = DateTime.UtcNow.AddMinutes(9);
+            storage.Storage["sport-rental-cart"] = System.Text.Json.JsonSerializer.Serialize(other);
+        };
+
+        Assert.True(await service.AdjustQuantityAsync(bike.Id, 1) is ReservationRefused);
+        await using var reopened = await CreateServiceAsync(storage, api.Object);
+        var cart = reopened.GetCart();
+        cart.Items.Should().HaveCount(2);
+        cart.Items[0].HoldId.Should().BeNull();
+        cart.Items[0].PendingCheckout.Should().BeNull();
+        cart.Items[0].Quantity.Should().Be(1);
+        cart.Items[1].HoldId.Should().Be(otherId);
+        api.Verify(a => a.DeleteHoldAsync(It.IsAny<Guid>(), It.IsAny<string?>()), Times.Once);
+        api.Verify(a => a.DeleteHoldAsync(replacement, It.IsAny<string?>()), Times.Once);
+        storage.ActiveTickets.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ReleasingAHold_ClearsThePaymentMarkerAndKeepsTheUnreservedLineAfterAnOldReceipt()
+    {
+        var storage = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        var hold = Guid.NewGuid();
+        var reference = Guid.NewGuid();
+        var product = CreateProduct(Guid.NewGuid(), "Kajak");
+        var pickup = PolishRentalTime.TodayLocal.AddDays(1).AddHours(11);
+        api.Setup(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()))
+            .ReturnsAsync(new CreateHoldResponse { Id = hold, ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10) });
+        api.Setup(a => a.DeleteHoldAsync(hold, It.IsAny<string?>())).ReturnsAsync(true);
+        await using var service = await CreateServiceAsync(storage, api.Object);
+        await service.AddToCartAsync(product, 1, pickup, pickup.AddHours(4));
+        await service.UpdateHoldExpirationsAsync([hold], DateTime.UtcNow.AddMinutes(25), reference);
+        Assert.True(await service.ReleaseHoldAsync(product.Id) is CartUpdated);
+        await service.CompleteCheckoutAsync(reference);
+        await using var reopened = await CreateServiceAsync(storage, api.Object);
+        var item = reopened.GetCart().Items.Should().ContainSingle().Subject;
+        item.HoldId.Should().BeNull();
+        item.PendingCheckout.Should().BeNull();
+        item.ProductId.Should().Be(product.Id);
+    }
+
     private static void SetupRebooking(Mock<IApiService> api, Guid? replacement = null) =>
         api.Setup(a => a.RebookHoldsAsync(It.IsAny<RebookHoldsRequest>()))
             .ReturnsAsync((RebookHoldsRequest request) =>
@@ -808,8 +989,58 @@ public class CartServiceTests
             => HandleStorageCall<TValue>(identifier, args);
 #pragma warning restore BL0016
 
+        public bool StorageDenied { get; set; }
+        public bool WriteDenied { get; set; }
+        public bool Disconnected { get; set; }
+        public bool LockBusy { get; set; }
+        public int Connections { get; private set; }
+        public int Disconnections { get; private set; }
+        public TaskCompletionSource? PendingConnect { get; set; }
+        public Action? BeforeCommit { get; set; }
+        public Dictionary<string, string?> ActiveTickets { get; } = [];
+
+        private async ValueTask<T> SnapshotAsync<T>()
+        {
+            if (PendingConnect is { } pending)
+                await pending.Task;
+            var raw = Storage.GetValueOrDefault("sport-rental-cart");
+            return System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(new { Raw = raw }))!;
+        }
+
         private ValueTask<TValue> HandleStorageCall<TValue>(string identifier, object?[]? args)
         {
+            switch (identifier)
+            {
+                case "srCart.connect":
+                    Connections++;
+                    return StorageDenied ? default : SnapshotAsync<TValue>();
+                case "srCart.disconnect":
+                    Disconnections++;
+                    if (Disconnected) throw new JSDisconnectedException("Tab closed.");
+                    return default;
+                case "srCart.begin":
+                    ActiveTickets.Add((string)args![1]!, Storage.GetValueOrDefault("sport-rental-cart"));
+                    if (Disconnected) throw new JSDisconnectedException("Tab closed.");
+                    return LockBusy ? default : SnapshotAsync<TValue>();
+                case "srCart.release":
+                    ActiveTickets.Remove((string)args![0]!);
+                    if (Disconnected) throw new JSDisconnectedException("Tab closed.");
+                    return default;
+                case "srCart.commit":
+                    if (WriteDenied) throw new JSException("Quota exceeded.");
+                    var callback = BeforeCommit;
+                    BeforeCommit = null;
+                    callback?.Invoke();
+                    if (!ActiveTickets.TryGetValue((string)args![0]!, out var previous) ||
+                        previous != Storage.GetValueOrDefault("sport-rental-cart"))
+                        return new ValueTask<TValue>((TValue)(object)false);
+                    Storage["sport-rental-cart"] = args[1]?.ToString();
+                    SetItemCallCount++;
+                    return new ValueTask<TValue>((TValue)(object)true);
+            }
+
+            if (Disconnected) throw new JSDisconnectedException("Tab closed.");
+            if (StorageDenied) throw new JSException("Disabled.");
             if (string.Equals(identifier, "localStorage.getItem", StringComparison.Ordinal) &&
                 args is { Length: >= 1 } &&
                 args[0] is string getKey)

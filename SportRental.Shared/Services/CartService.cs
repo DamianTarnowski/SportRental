@@ -280,28 +280,21 @@ public partial class CartService : ICartService
         return new CartUpdated();
     }
 
-    public async Task CompleteCheckoutAsync(Guid cartReference)
+    public async Task<CartUpdateResult> CompleteCheckoutAsync(Guid cartReference)
     {
         if (cartReference == Guid.Empty)
-            return;
+            return new CartUpdated();
 
         await using var change = await BeginChangeAsync();
-        if (!change.Ready) return;
+        if (!change.Ready) return StorageBusy;
         // Finalization has already consumed the paid holds. No DELETE is
         // needed, and a return in another tab must not discard newer items.
-        if (_cart.Items.RemoveAll(i => i.PendingCheckout == cartReference) != 0)
-            await PublishAsync();
+        return _cart.Items.RemoveAll(i => i.HoldId.HasValue && i.PendingCheckout == cartReference) != 0
+            ? await PublishAsync()
+            : new CartUpdated();
     }
 
-    public async Task ClearCartAsync()
-    {
-        await using var change = await BeginChangeAsync();
-        if (!change.Ready) return;
-        foreach (var item in _cart.Items.ToArray())
-            if (await TryReleaseAsync(item))
-                _cart.RemoveItem(item.ProductId);
-        await PublishAsync();
-    }
+    public Task<CartUpdateResult> ClearCartAsync() => ReleaseAsync(remove: true);
 
     public async Task<bool> ValidateAvailabilityAsync() => await CheckAvailabilityAsync() is CartReady;
 
@@ -435,15 +428,15 @@ public partial class CartService : ICartService
             await PublishAsync();
     }
 
-    public async Task UpdateHoldExpirationsAsync(
+    public async Task<CartUpdateResult> UpdateHoldExpirationsAsync(
         IReadOnlyCollection<Guid> holdIds,
         DateTime expiresAtUtc,
         Guid? cartReference = null)
     {
         await using var change = await BeginChangeAsync();
-        if (!change.Ready) return;
+        if (!change.Ready) return StorageBusy;
         if (holdIds.Count == 0)
-            return;
+            return new CartUpdated();
 
         var ids = holdIds.ToHashSet();
         var changed = false;
@@ -458,19 +451,32 @@ public partial class CartService : ICartService
             changed = true;
         }
 
-        if (!changed)
-            return;
-
-        await PublishAsync();
+        return changed ? await PublishAsync() : new CartUpdated();
     }
 
-    public async Task ReleaseHoldAsync(Guid productId)
+    public Task<CartUpdateResult> ReleaseHoldAsync(Guid productId) => ReleaseAsync(productId);
+
+    public Task<CartUpdateResult> ReleaseAllHoldsAsync() => ReleaseAsync();
+
+    private async Task<CartUpdateResult> ReleaseAsync(Guid? productId = null, bool remove = false)
     {
         await using var change = await BeginChangeAsync();
-        if (!change.Ready) return;
-        var item = _cart.Items.FirstOrDefault(i => i.ProductId == productId);
-        if (item?.HoldId is not null && await TryReleaseAsync(item))
-            await PublishAsync();
+        if (!change.Ready) return StorageBusy;
+        LastHoldError = null;
+        var changed = false;
+        foreach (var item in _cart.Items.ToArray())
+        {
+            if (productId.HasValue && item.ProductId != productId || !remove && !item.HoldId.HasValue)
+                continue;
+            if (!await TryReleaseAsync(item))
+                continue;
+            if (remove)
+                _cart.RemoveItem(item.ProductId);
+            changed = true;
+        }
+
+        CartUpdateResult outcome = LastHoldError is { } problem ? new ReservationRefused(problem) : new CartUpdated();
+        return changed ? await PublishAsync(outcome) : outcome;
     }
 
     private async Task<bool> TryReleaseAsync(CartItem item)
@@ -490,18 +496,6 @@ public partial class CartService : ICartService
 
     private async Task<bool> DeleteHoldWithSessionAsync(Guid holdId) =>
         await _apiService.DeleteHoldAsync(holdId, await GetHoldSessionIdAsync());
-
-    public async Task ReleaseAllHoldsAsync()
-    {
-        await using var change = await BeginChangeAsync();
-        if (!change.Ready) return;
-        var changed = false;
-        foreach (var item in _cart.Items)
-            if (item.HoldId is not null && await TryReleaseAsync(item))
-                changed = true;
-        if (changed)
-            await PublishAsync();
-    }
 
     private async Task<bool> HydrateTenantMetadataAsync(Cart loaded)
     {

@@ -8,6 +8,7 @@ public partial class CartService : IAsyncDisposable
 {
     private readonly SemaphoreSlim _changes = new(1, 1);
     private readonly string _observer = Guid.NewGuid().ToString("N");
+    private readonly HashSet<Guid> _previousHolds = [];
     private DotNetObjectReference<CartService>? _callback;
     private bool _watching;
     private bool _disposed;
@@ -15,6 +16,8 @@ public partial class CartService : IAsyncDisposable
     private string? _ticket;
     private static readonly ReservationRefused StorageBusy =
         new("Koszyk jest aktualizowany w innym oknie. Sprawdź jego zawartość i spróbuj ponownie.");
+    private static readonly CartNotPersisted WindowOnly =
+        new("Zmiana jest widoczna tylko w tym oknie. Przeglądarka nie zapisała koszyka.");
 
     private sealed record StoredCart(string? Raw);
 
@@ -23,6 +26,9 @@ public partial class CartService : IAsyncDisposable
         public bool Ready => Owner is not null;
         public ValueTask DisposeAsync() => Owner?.EndChangeAsync() ?? ValueTask.CompletedTask;
     }
+
+    private static bool InteropUnavailable(Exception ex) =>
+        ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException;
 
     // Serialize the renderer and the renewal timer locally, then serialize
     // cooperating browser tabs. Never make a stock request from a stale cart.
@@ -33,7 +39,7 @@ public partial class CartService : IAsyncDisposable
         var entered = false;
         try
         {
-            if (_disposed)
+            if (_disposed || !_storageLoaded)
                 return default;
             if (_watching)
             {
@@ -42,13 +48,17 @@ public partial class CartService : IAsyncDisposable
                 if (current is null)
                     return default;
                 await ReceiveAsync(current.Raw);
+                _previousHolds.Clear();
+                foreach (var item in _cart.Items)
+                    if (item.HoldId is Guid id)
+                        _previousHolds.Add(id);
             }
             if (_disposed)
                 return default;
             entered = true;
             return new ChangeLease(this);
         }
-        catch (Exception ex) when (ex is JSException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (InteropUnavailable(ex))
         {
             return default;
         }
@@ -62,7 +72,7 @@ public partial class CartService : IAsyncDisposable
         }
     }
 
-    private async ValueTask EndChangeAsync()
+    private async ValueTask ReleaseTicketAsync()
     {
         var ticket = _ticket;
         _ticket = null;
@@ -71,9 +81,17 @@ public partial class CartService : IAsyncDisposable
             if (ticket is not null)
                 await _jsRuntime.InvokeVoidAsync("srCart.release", ticket);
         }
-        catch (Exception ex) when (ex is JSException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception ex) when (InteropUnavailable(ex))
         {
             // The browser also releases a lease on navigation or timeout.
+        }
+    }
+
+    private async ValueTask EndChangeAsync()
+    {
+        try
+        {
+            await ReleaseTicketAsync();
         }
         finally
         {
@@ -83,33 +101,78 @@ public partial class CartService : IAsyncDisposable
 
     private async Task<CartUpdateResult> PublishAsync(CartUpdateResult? result = null)
     {
-        var json = JsonSerializer.Serialize(_cart);
-        try
+        if (_watching)
         {
-            if (_watching)
+            var json = JsonSerializer.Serialize(_cart);
+            try
             {
                 if (!await _jsRuntime.InvokeAsync<bool>("srCart.commit", _ticket, json))
-                {
-                    LastHoldError = StorageBusy.Message;
-                    var saved = await _jsRuntime.InvokeAsync<string?>("localStorage.getItem", CART_KEY);
-                    await ReceiveAsync(saved, force: true);
-                    return StorageBusy;
-                }
+                    return await RecoverAfterConflictAsync();
+                _lastStored = json;
             }
-            else
+            catch (Exception ex) when (InteropUnavailable(ex))
             {
-                await _jsRuntime.InvokeVoidAsync("localStorage.setItem", CART_KEY, json);
+                // Storage may become read-only after loading. Do not silently
+                // overwrite the unsaved cart on the next storage notification.
+                await DisconnectAsync();
             }
-            _lastStored = json;
-        }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException or OperationCanceledException)
-        {
-            // In private browsing with storage disabled the current cart is still usable.
-            CartChanged?.Invoke(this, EventArgs.Empty);
-            return new CartNotPersisted("Koszyk jest dostępny tylko w tym oknie. Nie udało się zapisać zmiany w przeglądarce.");
         }
         CartChanged?.Invoke(this, EventArgs.Empty);
-        return result ?? new CartUpdated();
+        return _watching ? result ?? new CartUpdated() : WindowOnly;
+    }
+
+    // Only a definitive false means that storage rejected our write.
+    // A disconnected renderer could have persisted it before losing the reply.
+    private async Task<CartUpdateResult> RecoverAfterConflictAsync()
+    {
+        var held = _cart.Items.Select(i => i.HoldId).OfType<Guid>().ToHashSet();
+        await ReleaseTicketAsync();
+        _ticket = Guid.NewGuid().ToString("N");
+        LastHoldError = StorageBusy.Message;
+        try
+        {
+            var lease = await _jsRuntime.InvokeAsync<StoredCart?>("srCart.begin", _observer, _ticket);
+            var raw = lease is null
+                ? await _jsRuntime.InvokeAsync<string?>("localStorage.getItem", CART_KEY)
+                : lease.Raw;
+            var saved = ReadCart(raw);
+
+            // Never undo another tab's work. Only release holds obtained by
+            // this failed edit and absent from the latest browser snapshot.
+            foreach (var id in held)
+                if (!_previousHolds.Contains(id) && !saved.Items.Any(item => item.HoldId == id))
+                    await DeleteHoldWithSessionAsync(id);
+
+            // Removing a line or rebooking consumes the old id on the server.
+            // Keep the other cart's lines but don't restore a dead reservation.
+            var repaired = false;
+            foreach (var item in saved.Items)
+            {
+                if (item.HoldId is not Guid old || held.Contains(old) || !_previousHolds.Contains(old))
+                    continue;
+                item.HoldId = null;
+                item.HoldExpiresAtUtc = null;
+                repaired = true;
+            }
+            if (repaired && lease is not null)
+            {
+                var json = JsonSerializer.Serialize(saved);
+                if (await _jsRuntime.InvokeAsync<bool>("srCart.commit", _ticket, json))
+                    raw = json;
+                else
+                {
+                    raw = await _jsRuntime.InvokeAsync<string?>("localStorage.getItem", CART_KEY);
+                    saved = ReadCart(raw);
+                }
+            }
+            await AdoptAsync(saved, raw);
+        }
+        catch (Exception ex) when (InteropUnavailable(ex))
+        {
+            // No second stock operation or speculative deletion on disconnection.
+            _lastStored = null;
+        }
+        return StorageBusy;
     }
 
     private async Task LoadCartFromStorageAsync()
@@ -120,13 +183,18 @@ public partial class CartService : IAsyncDisposable
             if (_disposed)
                 return;
             _callback ??= DotNetObjectReference.Create(this);
-            _watching = await _jsRuntime.InvokeAsync<bool>("srCart.connect", _observer, CART_KEY, _callback);
-            var json = await _jsRuntime.InvokeAsync<string?>("localStorage.getItem", CART_KEY);
+            var current = await _jsRuntime.InvokeAsync<StoredCart?>("srCart.connect", _observer, CART_KEY, _callback);
+            _watching = current is not null;
+            if (_disposed)
+            {
+                await DisconnectAsync();
+                return;
+            }
             _storageLoaded = true;
-            if (_cart.Items.Count == 0)
-                await ReceiveAsync(json);
+            if (current is not null && _cart.Items.Count == 0)
+                await ReceiveAsync(current.Raw);
         }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (InteropUnavailable(ex))
         {
             // SSR prerendering has no browser yet. EnsureLoadedAsync retries interactively.
         }
@@ -145,7 +213,7 @@ public partial class CartService : IAsyncDisposable
             if (!_disposed && _watching)
                 await ReceiveAsync(await _jsRuntime.InvokeAsync<string?>("localStorage.getItem", CART_KEY));
         }
-        catch (Exception ex) when (ex is JSException or OperationCanceledException or ObjectDisposedException or JsonException)
+        catch (Exception ex) when (InteropUnavailable(ex))
         {
             // The next operation reads storage again after acquiring the lock.
         }
@@ -155,16 +223,35 @@ public partial class CartService : IAsyncDisposable
         }
     }
 
-    private async Task ReceiveAsync(string? json, bool force = false)
+    private static Cart ReadCart(string? json)
     {
-        if (!force && string.Equals(json, _lastStored, StringComparison.Ordinal))
-            return;
+        if (!string.IsNullOrEmpty(json))
+        {
+            try
+            {
+                var cart = JsonSerializer.Deserialize<Cart>(json);
+                if (cart?.Items is not null &&
+                    cart.Items.All(i => i is not null && i.ProductId != Guid.Empty && i.Quantity > 0) &&
+                    cart.Items.Select(i => i.ProductId).Distinct().Count() == cart.Items.Count)
+                    return cart;
+            }
+            catch (JsonException)
+            {
+                // Old or truncated data must not prevent a new booking.
+                // Only an explicit edit will replace the unreadable value.
+            }
+        }
+        return new Cart();
+    }
 
-        var next = string.IsNullOrEmpty(json) ? new Cart() : JsonSerializer.Deserialize<Cart>(json);
-        if (next?.Items is null || next.Items.Any(i => i is null))
-            throw new JsonException("Invalid stored cart.");
+    private Task ReceiveAsync(string? json) =>
+        string.Equals(json, _lastStored, StringComparison.Ordinal)
+            ? Task.CompletedTask
+            : AdoptAsync(ReadCart(json), json);
 
-        if (next.Items.Count > 0)
+    private async Task AdoptAsync(Cart next, string? json)
+    {
+        if (next.Items.Count > 0 && !_disposed)
             await HydrateTenantMetadataAsync(next);
         if (_disposed)
             return;
@@ -173,24 +260,34 @@ public partial class CartService : IAsyncDisposable
         CartChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    private async ValueTask DisconnectAsync()
+    {
+        if (!_watching)
+            return;
+        _watching = false;
+        try
+        {
+            await _jsRuntime.InvokeVoidAsync("srCart.disconnect", _observer);
+        }
+        catch (Exception ex) when (InteropUnavailable(ex))
+        {
+            // Closing the tab also destroys its JavaScript context.
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_disposed)
             return;
         _disposed = true;
+        CartChanged = null;
         try
         {
-            if (_watching)
-                await _jsRuntime.InvokeVoidAsync("srCart.disconnect", _observer);
-        }
-        catch (Exception ex) when (ex is JSException or OperationCanceledException or InvalidOperationException)
-        {
-            // Closing the tab also destroys its JavaScript context.
+            await DisconnectAsync();
         }
         finally
         {
             _callback?.Dispose();
-            CartChanged = null;
         }
     }
 }
