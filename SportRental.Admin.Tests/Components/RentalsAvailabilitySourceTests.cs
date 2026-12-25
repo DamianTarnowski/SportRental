@@ -9,10 +9,16 @@ public sealed class RentalsAvailabilitySourceTests
     {
         var source = LoadRentalsSource();
 
-        source.Should().Contain(".GroupBy(item => item.ProductId)");
-        source.Should().Contain("Quantity = group.Sum(item => item.Quantity)");
-        source.Should().Contain("item.Quantity,");
         source.Should().Contain("editModel.StartDateUtc");
+        source.Should().Contain("CounterRentalSnapshot.Capture(editModel, editItems)");
+        source.Should().Contain("CounterRentalWriter.SaveAsync(DbFactory, tenantId, draft, _originalRental)");
+        var writer = LoadAdminSource("Services", "Rentals", "CounterRentalWriter.cs");
+        writer.Should().Contain("draft.Lines.GroupBy(item => item.ProductId)");
+        writer.Should().Contain("Quantity = group.Sum(item => (long)item.Quantity)");
+        writer.Should().Contain("foreach (var item in requested)");
+        writer.Should().Contain("item.Quantity > free");
+        writer.Should().Contain("Quantity = item.Quantity,");
+        writer.Should().Contain("header.StartDateUtc, header.EndDateUtc");
     }
 
     [Fact]
