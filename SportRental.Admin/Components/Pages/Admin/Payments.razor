@@ -312,7 +312,15 @@
     .rs-pay-kpi-overdue .rs-pay-kpi-value { color: #DC2626; }
     .rs-pay-kpi-paid .rs-pay-kpi-value { color: #047857; }
     .rs-pay-kpi-month .rs-pay-kpi-value { color: #1B2350; }
-    .rs-pay-link { color: #C83645; text-decoration: none; font-weight: 600; }
+    .rs-pay-link {
+        display: inline-block;
+        color: #C83645;
+        text-decoration: none;
+        font: 600 .87rem/1.5 var(--font-mono);
+        inline-size: 9.5ch;
+        text-align: left;
+        white-space: nowrap;
+    }
     .rs-pay-link:hover { text-decoration: underline; }
 
     .rs-payments-filters {

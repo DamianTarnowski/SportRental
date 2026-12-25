@@ -99,7 +99,7 @@
                 </HeaderContent>
                 <RowTemplate Context="row">
                     <MudTd DataLabel="Numer" Style="font-weight: 600;">
-                        <a href="@($"/admin/rentals?focus={row.RentalId}")" title="Otwórz wynajem">UM/@row.CreatedAtLocal.Year/@row.SequenceShort</a>
+                        <a href="@($"/admin/rentals?focus={row.RentalId}")" title="Otwórz wynajem" style="font: 600 .87rem/1.5 var(--font-mono);">UM/@row.CreatedAtLocal.Year/@row.SequenceShort</a>
                     </MudTd>
                     <MudTd DataLabel="Klient">@row.CustomerName</MudTd>
                     <MudTd DataLabel="Data utworzenia">@row.CreatedAtLocal.ToString("dd.MM.yyyy")</MudTd>
