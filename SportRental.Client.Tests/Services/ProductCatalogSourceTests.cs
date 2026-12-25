@@ -48,8 +48,8 @@ public sealed class ProductCatalogSourceTests
         var products = File.ReadAllText(Path.Combine(clientRoot, "Pages", "Products.razor"));
         var css = File.ReadAllText(Path.Combine(clientRoot, "wwwroot", "css", "products.css"));
 
-        products.Should().Contain("<article class=\"product-card\">");
-        products.Should().Contain("<article class=\"product-mobile-card\">");
+        products.Should().Contain("<article class=\"product-card\" @key=\"product.Id\">");
+        products.Should().Contain("<article class=\"product-mobile-card\" @key=\"product.Id\">");
         products.Should().NotContain("<div class=\"product-card\"\n                     role=");
         products.Should().NotContain("<div class=\"product-mobile-card\"\n                         role=");
         products.Should().Contain("class=\"product-mobile-details-btn\"");
