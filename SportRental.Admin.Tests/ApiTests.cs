@@ -276,6 +276,46 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task GetProducts_LookupKeepsCapacityForOwnHoldsAndOmitsImagesAndNonPublicItems()
+    {
+        var client = await CreateClientAsync(authenticated: false);
+        var hiddenShop = await SeedTenantAsync("Demo", isDemo: true);
+        var otherShop = await SeedTenantAsync("Drugi punkt");
+        var id = await SeedQuoteProductAsync(TestTenantId, 120m, hourlyPrice: 40m, availableQuantity: 1);
+        var other = await SeedQuoteProductAsync(otherShop, 150m);
+        var inactive = await SeedQuoteProductAsync(TestTenantId, 100m, isActive: false);
+        var demo = await SeedQuoteProductAsync(hiddenShop, 100m);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var product = await db.Products.IgnoreQueryFilters().SingleAsync(p => p.Id == id);
+        product.ImageUrl = "/images/outdoors/ski.webp";
+        product.Description = "Opis do strony szczegółów";
+        db.ReservationHolds.Add(new ReservationHold
+        {
+            Id = Guid.NewGuid(), TenantId = TestTenantId, ProductId = id,
+            Quantity = 1, StartDateUtc = DateTime.UtcNow.AddDays(1), EndDateUtc = DateTime.UtcNow.AddDays(2),
+            ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10)
+        });
+        await db.SaveChangesAsync();
+
+        var path = $"/api/products/lookup?ids={id:N},{other:D},{inactive:N},{id:N},{demo:N},{Guid.NewGuid():N}";
+        var rows = await client.GetFromJsonAsync<JsonElement[]>(path);
+        Assert.NotNull(rows);
+        Assert.Equal(2, rows.Length);
+        var listed = Assert.Single(rows, row => ReadGuid(row, "id") == id);
+        Assert.Equal(1, ReadProperty(listed, "availableQuantity").GetInt32());
+        Assert.True(ReadProperty(listed, "hasHourlyRate").GetBoolean());
+        Assert.DoesNotContain("image", listed.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("description", listed.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        var api = new SportRental.Shared.Services.ApiService(client);
+        api.SetTenantId(TestTenantId);
+        Assert.Equal(id, Assert.Single(await api.GetCartProductsAsync([id, other])).Id);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/products/lookup?ids=oops")).StatusCode);
+        var overflow = string.Join(',', Enumerable.Repeat(id.ToString("N"), CheckoutLimits.Products + 1));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/products/lookup?ids={overflow}")).StatusCode);
+    }
+
+    [Fact]
     public async Task GetProducts_AlternativesAreLocalFreeAndPricedBeforeTakingFour()
     {
         using var client = await CreateClientAsync(authenticated: false);

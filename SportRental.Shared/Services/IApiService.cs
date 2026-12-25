@@ -26,6 +26,7 @@ public interface IApiService
     Task<ProductsPagedResponse> GetProductsPagedAsync(ProductFilterRequest filter);
     Task<ProductCatalogFacetsDto> GetProductCatalogFacetsAsync();
     Task<ProductDto?> GetProductAsync(Guid id);
+    Task<CartProduct[]> GetCartProductsAsync(Guid[] productIds);
     Task<ProductDto?> GetProductForPeriodAsync(Guid id, RentalPeriod period, RentalTypeDto tariff, CancellationToken ct = default);
 
     // Klienci

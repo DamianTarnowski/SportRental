@@ -23,6 +23,7 @@ public interface ICartService
         RentalTypeDto rentalType,
         int? hoursRented);
     Task ClearCartAsync();
+    Task<CartAvailability> CheckAvailabilityAsync();
     Task<bool> ValidateAvailabilityAsync();
     Task<string> GetHoldSessionIdAsync();
 

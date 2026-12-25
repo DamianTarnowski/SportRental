@@ -103,8 +103,8 @@ namespace SportRental.Admin.Api
 
             if (groups.Count == 0)
                 throw new InvalidOperationException("Koszyk jest pusty.");
-            if (groups.Count > 10)
-                throw new InvalidOperationException("Jedno zamówienie może obejmować maksymalnie 10 wypożyczalni.");
+            if (groups.Count > SharedModels.CheckoutLimits.Shops)
+                throw new InvalidOperationException(SharedModels.CheckoutLimits.TooManyShops);
             if (groups.Any(group => group.TenantId == Guid.Empty))
                 throw new InvalidOperationException("Każda rezerwacja musi wskazywać wypożyczalnię.");
             if (groups.GroupBy(group => group.TenantId).Any(group => group.Count() > 1))
@@ -117,8 +117,8 @@ namespace SportRental.Admin.Api
                 throw new InvalidOperationException("Data rozpoczęcia musi być co najmniej 2 minuty w przyszłości.");
 
             var allItems = groups.SelectMany(group => group.Items).ToList();
-            if (allItems.Count > 50)
-                throw new InvalidOperationException("Jedno zamówienie może zawierać maksymalnie 50 produktów.");
+            if (allItems.Count > SharedModels.CheckoutLimits.Products)
+                throw new InvalidOperationException(SharedModels.CheckoutLimits.TooManyProducts);
             if (allItems.Any(item => item.Quantity <= 0) ||
                 allItems.GroupBy(item => item.ProductId).Any(group => group.Count() > 1))
             {

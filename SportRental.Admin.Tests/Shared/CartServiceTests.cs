@@ -525,21 +525,10 @@ public class CartServiceTests
         var api = new Mock<IApiService>();
         var productId = Guid.NewGuid();
 
-        api.SetupSequence(a => a.GetProductAsync(productId))
-            .ReturnsAsync(new ProductDto
-            {
-                Id = productId,
-                Name = "Kayak",
-                IsAvailable = true,
-                AvailableQuantity = 5
-            })
-            .ReturnsAsync(new ProductDto
-            {
-                Id = productId,
-                Name = "Kayak",
-                IsAvailable = false,
-                AvailableQuantity = 0
-            });
+        var listed = new CartProduct(productId, Guid.NewGuid(), true, 5, false, "Port", null, null);
+        api.SetupSequence(a => a.GetCartProductsAsync(It.Is<Guid[]>(ids => ids.Length == 1 && ids[0] == productId)))
+            .ReturnsAsync([listed])
+            .ReturnsAsync([listed with { IsAvailable = false, AvailableQuantity = 0 }]);
 
         var service = await CreateServiceAsync(js.Object, api.Object);
         var product = new ProductDto
@@ -569,7 +558,7 @@ public class CartServiceTests
         // Arrange
         var js = CreateJsRuntimeMock();
         var api = new Mock<IApiService>();
-        api.Setup(a => a.GetProductAsync(It.IsAny<Guid>()))
+        api.Setup(a => a.GetCartProductsAsync(It.IsAny<Guid[]>()))
             .ThrowsAsync(new HttpRequestException("boom"));
 
         var service = await CreateServiceAsync(js.Object, api.Object);
@@ -590,6 +579,71 @@ public class CartServiceTests
         // Assert
         available.Should().BeFalse();
         service.LastUnavailableProductIds.Should().Contain(product.Id);
+    }
+
+    [Fact]
+    public async Task LegacyCart_UsesOneMetadataRequestAndChecksAllStockWithoutDownloadingProductDetails()
+    {
+        var storage = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        var shop = Guid.NewGuid();
+        var products = Enumerable.Range(0, CheckoutLimits.Products).Select(index => new CartItem
+        {
+            ProductId = Guid.NewGuid(), ProductName = $"Narty {index}", Quantity = index == 1 ? 2 : 1,
+            RentalType = index == 2 ? RentalTypeDto.Hourly : RentalTypeDto.Daily,
+            HoursRented = index == 2 ? 3 : null, DailyPrice = 80m
+        }).ToList();
+        storage.Storage["sport-rental-cart"] = System.Text.Json.JsonSerializer.Serialize(new Cart { Items = products });
+
+        CartProduct[] listed = [.. products.Select(p => new CartProduct(
+            p.ProductId, shop, true, 3, true, "Przystań", "Portowa 1", "Gdynia"))];
+        var revised = listed[1..];
+        revised[0] = revised[0] with { AvailableQuantity = 1 };
+        revised[1] = revised[1] with { HasHourlyRate = false };
+        revised[2] = revised[2] with { TenantId = Guid.NewGuid() };
+        api.SetupSequence(a => a.GetCartProductsAsync(It.IsAny<Guid[]>()))
+            .ReturnsAsync(listed).ReturnsAsync(revised).ThrowsAsync(new HttpRequestException());
+
+        var service = await CreateServiceAsync(storage, api.Object);
+        service.GetCart().Items.Should().HaveCount(CheckoutLimits.Products)
+            .And.OnlyContain(i => i.TenantId == shop && i.TenantName == "Przystań" && i.PickupCity == "Gdynia");
+        api.Verify(a => a.GetCartProductsAsync(It.Is<Guid[]>(ids => ids.Length == CheckoutLimits.Products)), Times.Once);
+
+        var result = await service.CheckAvailabilityAsync();
+        Assert.True(result is UnavailableProducts);
+        service.LastUnavailableProductIds.Should().BeEquivalentTo(products.Take(4).Select(p => p.ProductId));
+        api.Verify(a => a.GetCartProductsAsync(It.IsAny<Guid[]>()), Times.Exactly(2));
+        api.Verify(a => a.GetProductAsync(It.IsAny<Guid>()), Times.Never);
+
+        var disconnected = await service.CheckAvailabilityAsync();
+        Assert.True(disconnected is ReservationRefused);
+        service.GetCart().Items.Should().HaveCount(CheckoutLimits.Products);
+    }
+
+    [Fact]
+    public async Task OrderLimits_RefuseExcessProductsOrShopsBeforePlacingAnyNewHolds()
+    {
+        var api = new Mock<IApiService>();
+        var shop = Guid.NewGuid();
+        var full = await CreateServiceAsync(CreateJsRuntimeMock(), api.Object);
+        var cart = full.GetCart();
+        for (var index = 0; index < CheckoutLimits.Products; index++)
+            cart.AddItem(CreateProduct(shop, $"Rower {index}"));
+        var excess = await full.AddToCartAsync(CreateProduct(shop, "Kajak"));
+        Assert.True(excess is ReservationRefused);
+        excess.Problem.Should().Be(CheckoutLimits.TooManyProducts);
+        cart.Items.Should().HaveCount(CheckoutLimits.Products);
+
+        var many = await CreateServiceAsync(CreateJsRuntimeMock(), api.Object);
+        for (var index = 0; index < CheckoutLimits.Shops; index++)
+            many.GetCart().AddItem(CreateProduct(Guid.NewGuid(), $"Narty {index}"));
+        var start = PolishRentalTime.TodayLocal.AddDays(8).AddHours(9);
+        var extra = await many.AddToCartAsync(CreateProduct(Guid.NewGuid(), "Kask"), 1, start, start.AddHours(4));
+        Assert.True(extra is ReservationRefused);
+        extra.Problem.Should().Be(CheckoutLimits.TooManyShops);
+        many.GetCart().Items.Should().HaveCount(CheckoutLimits.Shops);
+        api.Verify(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()), Times.Never);
+        api.Verify(a => a.RebookHoldsAsync(It.IsAny<RebookHoldsRequest>()), Times.Never);
     }
 
     private static void SetupRebooking(Mock<IApiService> api, Guid? replacement = null) =>

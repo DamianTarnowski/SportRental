@@ -85,6 +85,23 @@ public class ApiService : IApiService
                ?? new ProductCatalogFacetsDto();
     }
 
+    public async Task<CartProduct[]> GetCartProductsAsync(Guid[] productIds)
+    {
+        if (productIds.Length == 0)
+            return [];
+
+        List<CartProduct> products = [];
+        // Legacy local carts can exceed the current order limit.
+        foreach (var part in productIds.Distinct().Chunk(CheckoutLimits.Products))
+        {
+            var ids = string.Join(',', part.Select(id => id.ToString("N")));
+            var batch = await _httpClient.GetFromJsonAsync<CartProduct[]>(
+                $"{_baseUrl}/api/products/lookup?ids={ids}", _jsonOptions);
+            products.AddRange(batch ?? throw new JsonException("Missing cart product data."));
+        }
+        return [.. products];
+    }
+
     public Task<ProductDto?> GetProductAsync(Guid id) =>
         ReadProductAsync($"{_baseUrl}/api/products/{id}", CancellationToken.None);
 

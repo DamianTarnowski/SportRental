@@ -104,6 +104,12 @@ public class CartService : ICartService
             return new ReservationRefused("Zwrot musi nastąpić po odbiorze sprzętu.");
 
         var existing = _cart.Items.FirstOrDefault(i => i.ProductId == product.Id);
+        if (existing is null && _cart.Items.Count >= CheckoutLimits.Products)
+            return new ReservationRefused(CheckoutLimits.TooManyProducts);
+        if (product.TenantId != Guid.Empty && !_cart.Items.Any(i => i.TenantId == product.TenantId) &&
+            _cart.Items.Select(i => i.TenantId).Where(id => id != Guid.Empty).Distinct().Count() >= CheckoutLimits.Shops)
+            return new ReservationRefused(CheckoutLimits.TooManyShops);
+
         var template = product.TenantId == Guid.Empty
             ? existing
             : _cart.Items.FirstOrDefault(i => i.TenantId == product.TenantId) ?? existing;
@@ -305,42 +311,45 @@ public class CartService : ICartService
         await PublishAsync();
     }
 
-    public async Task<bool> ValidateAvailabilityAsync()
+    public async Task<bool> ValidateAvailabilityAsync() => await CheckAvailabilityAsync() is CartReady;
+
+    public async Task<CartAvailability> CheckAvailabilityAsync()
     {
         using var change = await BeginChangeAsync();
-        _lastUnavailableProducts = Array.Empty<Guid>();
-
+        _lastUnavailableProducts = [];
         if (_cart.Items.Count == 0)
-        {
-            return true;
-        }
+            return new CartReady();
 
         try
         {
-            var requestedIds = _cart.Items.Select(i => i.ProductId).Distinct().ToList();
-            var products = await Task.WhenAll(requestedIds.Select(_apiService.GetProductAsync));
-            var lookup = products.Where(p => p is not null).ToDictionary(p => p!.Id, p => p!);
-
-            var unavailable = new HashSet<Guid>();
-            foreach (var cartItem in _cart.Items)
-            {
-                if (!lookup.TryGetValue(cartItem.ProductId, out var product) ||
-                    !product.IsAvailable ||
-                    product.AvailableQuantity < cartItem.Quantity)
-                {
-                    unavailable.Add(cartItem.ProductId);
-                }
-            }
-
-            _lastUnavailableProducts = unavailable.ToList();
-            return unavailable.Count == 0;
+            var lookup = await ReadProductsAsync(_cart.Items);
+            var missing = _cart.Items.Where(item =>
+                    !lookup.TryGetValue(item.ProductId, out var product) ||
+                    !product.IsAvailable || product.AvailableQuantity < item.Quantity ||
+                    (item.TenantId != Guid.Empty && product.TenantId != item.TenantId) ||
+                    (item.RentalType == RentalTypeDto.Hourly && !product.HasHourlyRate))
+                .Select(i => i.ProductId).Distinct().ToArray();
+            _lastUnavailableProducts = missing;
+            return missing.Length == 0 ? new CartReady() : new UnavailableProducts(missing);
         }
-        catch
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException or IOException)
         {
-            // Unable to verify availability – block checkout and require retry
-            _lastUnavailableProducts = _cart.Items.Select(i => i.ProductId).ToList();
-            return false;
+            _lastUnavailableProducts = _cart.Items.Select(i => i.ProductId).ToArray();
+            return new ReservationRefused("Nie udało się potwierdzić dostępności produktów. Spróbuj ponownie.");
         }
+    }
+
+    private async Task<Dictionary<Guid, CartProduct>> ReadProductsAsync(IEnumerable<CartItem> items)
+    {
+        var ids = items.Select(item => item.ProductId).ToHashSet();
+        var products = await _apiService.GetCartProductsAsync([.. ids]);
+        Dictionary<Guid, CartProduct> lookup = [];
+        foreach (var product in products)
+        {
+            if (product is null || !ids.Contains(product.Id) || !lookup.TryAdd(product.Id, product))
+                throw new JsonException("Invalid product lookup response.");
+        }
+        return lookup;
     }
 
     public async Task<bool> EnsureHoldsAsync()
@@ -539,20 +548,22 @@ public class CartService : ICartService
         if (itemsToHydrate.Count == 0)
             return false;
 
+        Dictionary<Guid, CartProduct> products;
+        try
+        {
+            products = await ReadProductsAsync(itemsToHydrate);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException or IOException)
+        {
+            // A temporary failure must not discard the cart restored from the browser.
+            return false;
+        }
+
         var changed = false;
         foreach (var item in itemsToHydrate)
         {
-            ProductDto? product;
-            try
-            {
-                product = await _apiService.GetProductAsync(item.ProductId);
-            }
-            catch
-            {
-                continue;
-            }
-
-            if (product is null || product.TenantId == Guid.Empty)
+            if (!products.TryGetValue(item.ProductId, out var product) || product.TenantId == Guid.Empty ||
+                (item.TenantId != Guid.Empty && item.TenantId != product.TenantId))
                 continue;
 
             item.TenantId = product.TenantId;

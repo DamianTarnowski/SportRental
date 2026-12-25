@@ -38,6 +38,7 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.Refr
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GetProducts_BadOrIncompletePeriod_IsRefusedForListAndDetails
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GetProducts_DatedPriceAndQuantityAgreeWithProductAndSeasonalQuote
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GetProducts_AlternativesAreLocalFreeAndPricedBeforeTakingFour
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GetProducts_LookupKeepsCapacityForOwnHoldsAndOmitsImagesAndNonPublicItems
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GetProducts_TimedSearch_CombinesStockOpeningHoursAndExceptionsBeforePaging
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Rentals_Post_RejectsHourlyChargeForOneHourWhenBookingSpansTwoDatesAnd25Hours
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.InventoryAvailabilityPostgresTests.PeakUsage_MatchesMinuteByMinuteCountsAcrossProductsAndTenants
@@ -659,6 +660,8 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Components.CustomerTrustBadg
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.PublicAuthInputValidatorTests.ValidateRegister_AcceptsNormalizedValidInput
 SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_WithAllProperties_ShouldMaintainValues
 SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.ValidateAvailabilityAsync_ReturnsFalseWhenStockInsufficient
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.LegacyCart_UsesOneMetadataRequestAndChecksAllStockWithoutDownloadingProductDetails
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.OrderLimits_RefuseExcessProductsOrShopsBeforePlacingAnyNewHolds
 SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_Role_ShouldAcceptAllValidRoles(role: Kierownik)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_RequiredFields_ShouldNotBeNull
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidEmailFormat_ShouldThrowArgumentException(invalidEmail: "invalid-email")

@@ -52,6 +52,37 @@ public static partial class Endpoints
                 });
     }
 
+    internal static async Task<IResult> GetCartProductsAsync(
+        HttpRequest request, IDbContextFactory<ApplicationDbContext> factory, string? ids, CancellationToken ct)
+    {
+        var values = ids?.Split(',', CheckoutLimits.Products + 1, StringSplitOptions.TrimEntries);
+        if (values is not { Length: > 0 and <= CheckoutLimits.Products })
+            return Results.BadRequest(new { error = $"Podaj od 1 do {CheckoutLimits.Products} identyfikatorów produktów." });
+
+        var selected = new Guid[values.Length];
+        for (var index = 0; index < values.Length; index++)
+        {
+            if (!Guid.TryParse(values[index], out var productId) || productId == Guid.Empty)
+                return Results.BadRequest(new { error = "Nieprawidłowy identyfikator produktu." });
+            selected[index] = productId;
+        }
+
+        await using var db = await factory.CreateDbContextAsync(ct);
+        db.EnableSystemCrossTenantAccess();
+        // This read checks whether a listing is still valid. Its physical capacity
+        // must not be reduced by the customer's own cart holds a second time.
+        var products = await PublicListings(db, ResolvePublicCatalogTenantId(request))
+            .Where(p => selected.Contains(p.Id))
+            .Select(p => new CartProduct(p.Id, p.TenantId, p.IsAvailable, p.AvailableQuantity, p.HourlyPrice > 0m,
+                p.TenantName, p.PickupAddress, p.City)).ToListAsync(ct);
+        return Results.Ok(products.Select(p => p with
+        {
+            TenantName = LegacyPublicTextNormalizer.Normalize(p.TenantName),
+            PickupAddress = LegacyPublicTextNormalizer.Normalize(p.PickupAddress),
+            City = LegacyPublicTextNormalizer.Normalize(p.City)
+        }).ToArray());
+    }
+
     private static Listing Present(Listing row, HttpRequest request, CatalogAvailability? preview, int? hours = null)
     {
         row.TenantName = LegacyPublicTextNormalizer.Normalize(row.TenantName);
