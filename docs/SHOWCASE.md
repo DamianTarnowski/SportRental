@@ -4,6 +4,19 @@
 
 Poniższe ekrany pokazują przykładowe wypożyczalnie i dane testowe. Nowe zrzuty pochodzą z działającej aplikacji otwartej w Chromium i WebKit. Ilustracje strony głównej i dyscyplin przygotowano z pomocą narzędzia imagegen.
 
+## Rezerwacja na telefonie
+
+<details>
+<summary>Obejrzyj drogę od wyszukania nart do podsumowania wyceny (23 sekundy)</summary>
+
+<img src="screenshots/32-rezerwacja.webp" width="330" alt="Klient wpisuje Narty, wybiera jutro od 9 do 12, porównuje 120 i 115 zł, dodaje ostatnią parę i sprawdza kaucję 34,50 zł." />
+
+Nagranie z profilu `katalog` pokazuje prawdziwy przebieg w przeglądarce przy szerokości 414 px. Kółko wskazuje dotknięcia ekranu. Skrócono oczekiwanie na odpowiedzi i lekko przyspieszono odtwarzanie. Podsumowanie przykładowe kończy próbę bez pobierania danych klienta i płatności.
+
+</details>
+
+[Otwórz nagranie w pełnym rozmiarze](screenshots/32-rezerwacja.webp) · [Powtórz kroki samodzielnie](QUICKSTART.md#pierwsza-wycena)
+
 ## Od wyszukania sprzętu do wyboru terminu
 
 Strona [`/home`](../SportRental.Client/Pages/Home.razor) działa także przed uruchomieniem interaktywnych komponentów. Wyszukiwarka kieruje do katalogu, a skróty otwierają odpowiednią kategorię.
