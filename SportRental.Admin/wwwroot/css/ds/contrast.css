@@ -107,6 +107,9 @@
     :root body .overview .event-kind.return, :root body .overview .review-item strong.return {
         color: #693300;
     }
+    :root body .overview .event-kind.late, :root body .overview .review-item strong.late {
+        color: #83162e;
+    }
     :root body .auth-page { --auth-text-muted: #c0cfe4; }
     :root body :is(.rs-static-cta,.sr-home-intro button[type="submit"],.sr-header-login,
         .period-submit,.products-reset-btn,.filter-chip.active,.filter-chip-mobile.active,
