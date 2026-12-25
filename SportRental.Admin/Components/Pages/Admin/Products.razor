@@ -69,7 +69,7 @@
         </MudPaper>
         
         @* Wyszukiwarka mobilna *@
-        <MudTextField @bind-Value="search"
+        <MudTextField T="string" Value="@search" ValueChanged="ChangeSearchAsync"
                       Placeholder="Szukaj..." 
                       aria-label="Wyszukaj produkt"
                       Immediate="true" 
@@ -86,14 +86,14 @@
                      Color="@(cbAvailable ? Color.Success : Color.Default)" 
                      Variant="@(cbAvailable ? Variant.Filled : Variant.Outlined)"
                      Size="Size.Small"
-                     OnClick="() => cbAvailable = !cbAvailable">
+                     OnClick="@(async () => { cbAvailable = !cbAvailable; await FiltersChangedAsync(); })">
                 Dostępne
             </MudChip>
             <MudChip T="string" 
                      Color="@(cbRented ? Color.Warning : Color.Default)" 
                      Variant="@(cbRented ? Variant.Filled : Variant.Outlined)"
                      Size="Size.Small"
-                     OnClick="() => cbRented = !cbRented">
+                     OnClick="@(async () => { cbRented = !cbRented; await FiltersChangedAsync(); })">
                 Wypożyczone
             </MudChip>
             <MudIconButton Icon="@Icons.Material.Filled.Refresh" 
@@ -103,17 +103,45 @@
                            OnClick="ReloadProductsAsync" />
         </div>
 
-        @if (!filtered.Any())
+        @if (IsAvailableTab)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-3" data-testid="products-free-filter">
+                <div class="d-flex align-center justify-space-between gap-2 flex-wrap">
+                    <span>Sprzęt z wolnymi sztukami w tej chwili</span>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ClearHighlight">Pokaż cały katalog</MudButton>
+                </div>
+            </MudAlert>
+        }
+        @if (_catalogRequest is not null)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Wczytuję produkty" />
+        }
+        else if (_catalogError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true">
+                @_catalogError
+                <MudButton OnClick="ReloadProductsAsync">Spróbuj ponownie</MudButton>
+            </MudAlert>
+        }
+        else if (products.Count == 0)
         {
             <MudAlert Severity="Severity.Info" Dense="true">Brak produktów</MudAlert>
         }
         else
         {
+            <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-3">
+                <span role="status" data-testid="partner-products-count">Liczba produktów: @_catalog.Total</span>
+                @if (_catalog.Pages > 1)
+                {
+                    <MudPagination Count="@_catalog.Pages" Selected="@_catalog.Page" SelectedChanged="ChangePageAsync"
+                                   Color="Color.Primary" Size="Size.Small" BoundaryCount="1" MiddleCount="1" />
+                }
+            </div>
             @* Lista produktów mobilna *@
             <MudStack Spacing="1">
-                @foreach (var product in filtered)
+                @foreach (var product in products)
                 {
-                    <MudCard Elevation="0" Outlined="true" Style="@($"border-radius: 10px;{(IsCurrentlyRented(product.Id) ? " border-left: 3px solid #D97706;" : "")}")">
+                    <MudCard @key="product.Id" data-product-id="@product.Id" Elevation="0" Outlined="true" Style="@($"border-radius: 10px;{(IsCurrentlyRented(product.Id) ? " border-left: 3px solid #D97706;" : "")}")">
                         <MudCardContent Class="pa-2">
                             <div class="d-flex align-center gap-2">
                                 @if (!string.IsNullOrEmpty(product.ImageUrl))
@@ -137,8 +165,8 @@
                                             @product.DailyPrice.PlnInt()
                                         </MudText>
                                         <MudText Typo="Typo.caption">•</MudText>
-                                        <MudText Typo="Typo.caption" Color="@(product.AvailableQuantity > 0 ? Color.Success : Color.Error)">
-                                            @(Math.Max(0, product.AvailableQuantity - product.HowManyRented))/@product.AvailableQuantity wolne
+                                        <MudText Typo="Typo.caption" Color="@(Free(product) > 0 ? Color.Success : Color.Error)">
+                                            @Free(product)/@product.AvailableQuantity wolne
                                         </MudText>
                                     </div>
                                 </div>
@@ -244,7 +272,7 @@ else
                 <MudGrid Class="mud-align-center" Spacing="3">
                     <MudItem xs="12" md="3">
                         <MudTextField 
-                            @bind-Value="search"
+                            T="string" Value="@search" ValueChanged="ChangeSearchAsync"
                             Placeholder="Wyszukaj produkt..." 
                             aria-label="Wyszukaj produkt"
                             Immediate="true" 
@@ -284,11 +312,11 @@ else
                     <MudItem xs="12" md="5">
                         <MudStack Row="true" Spacing="2" Class="mud-align-center mud-space-between flex-wrap">
                             <MudStack Row="true" Spacing="3" Class="mud-align-center" Wrap="Wrap.Wrap">
-                                <MudSwitch @bind-Value="cbAvailable" 
+                                <MudSwitch @bind-Value="cbAvailable" @bind-Value:after="FiltersChangedAsync"
                                            Label="Dostępne" 
                                            Color="Color.Success"
                                            ThumbIcon="@Icons.Material.Filled.CheckCircle" />
-                                <MudSwitch @bind-Value="cbRented" 
+                                <MudSwitch @bind-Value="cbRented" @bind-Value:after="FiltersChangedAsync"
                                            Label="Wypożyczone" 
                                            Color="Color.Warning"
                                            ThumbIcon="@Icons.Material.Filled.Schedule" />
@@ -317,7 +345,27 @@ else
             </MudCardContent>
         </MudCard>
 
-        @if (!filtered.Any())
+        @if (IsAvailableTab)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-3" data-testid="products-free-filter">
+                <div class="d-flex align-center justify-space-between gap-2 flex-wrap">
+                    <span>Sprzęt z wolnymi sztukami w tej chwili</span>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ClearHighlight">Pokaż cały katalog</MudButton>
+                </div>
+            </MudAlert>
+        }
+        @if (_catalogRequest is not null)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Wczytuję produkty" />
+        }
+        else if (_catalogError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true">
+                @_catalogError
+                <MudButton OnClick="ReloadProductsAsync">Spróbuj ponownie</MudButton>
+            </MudAlert>
+        }
+        else if (products.Count == 0)
         {
             <MudCard Elevation="0" Outlined="true" Class="text-center pa-8" Style="border-radius: 12px;">
                 <MudCardContent>
@@ -329,14 +377,22 @@ else
         }
         else
         {
+            <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-3">
+                <span role="status" data-testid="partner-products-count">Liczba produktów: @_catalog.Total</span>
+                @if (_catalog.Pages > 1)
+                {
+                    <MudPagination Count="@_catalog.Pages" Selected="@_catalog.Page" SelectedChanged="ChangePageAsync"
+                                   Color="Color.Primary" Size="Size.Small" BoundaryCount="1" MiddleCount="1" />
+                }
+            </div>
             @if (gridView)
             {
                 <MudGrid Spacing="3">
-                    @foreach (var product in filtered)
+                    @foreach (var product in products)
                     {
                         var isHighlighted = HighlightProductId.HasValue && product.Id == HighlightProductId.Value;
                         <MudItem xs="12" sm="6" md="4" lg="3">
-                            <MudCard Elevation="0" Outlined="true" Class="product-card h-100 d-flex flex-column" Style="@($"border-radius: 12px;{(isHighlighted ? " border: 2px solid #C83645; box-shadow: 0 0 0 3px rgba(200,54,69,0.16);" : IsCurrentlyRented(product.Id) ? " border: 2px solid #D97706;" : "")}")">
+                            <MudCard @key="product.Id" data-product-id="@product.Id" Elevation="0" Outlined="true" Class="product-card h-100 d-flex flex-column" Style="@($"border-radius: 12px;{(isHighlighted ? " border: 2px solid #C83645; box-shadow: 0 0 0 3px rgba(200,54,69,0.16);" : IsCurrentlyRented(product.Id) ? " border: 2px solid #D97706;" : "")}")">
                                 @if (!string.IsNullOrEmpty(product.ImageUrl))
                                 {
                                     <MudCardMedia Image="@product.ImageUrl" Height="200" Style="border-radius: 12px 12px 0 0;" />
@@ -355,12 +411,12 @@ else
                                             <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Text">@product.Sku</MudChip>
                                         </div>
                                         
-                                        @if (IsCurrentlyRented(product.Id))
+                                        @if (IsCurrentlyRented(product.Id) || Reserved(product.Id) > 0)
                                         {
                                             <MudAlert Severity="Severity.Warning" Dense="true" NoIcon="true" Class="pa-2">
                                                 <MudText Typo="Typo.caption">
                                                     <MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Small" Class="mr-1" />
-                                                    Obecnie wypożyczony
+                                                    @(IsCurrentlyRented(product.Id) ? "Sprzęt wydany" : "Sprzęt zarezerwowany")
                                                 </MudText>
                                             </MudAlert>
                                         }
@@ -378,9 +434,9 @@ else
                                                 }
                                             </MudStack>
                                             <MudChip T="string" Size="Size.Small" 
-                                                     Color="@(product.AvailableQuantity > 0 ? Color.Success : Color.Error)"
+                                                     Color="@(Free(product) > 0 ? Color.Success : Color.Error)"
                                                      Variant="Variant.Filled">
-                                                @(Math.Max(0, product.AvailableQuantity - product.HowManyRented))/@product.AvailableQuantity wolne
+                                                @Free(product)/@product.AvailableQuantity wolne
                                             </MudChip>
                                         </MudStack>
                                         
@@ -495,10 +551,10 @@ else
                 }
 
                 <MudStack Spacing="2">
-                    @foreach (var product in filtered)
+                    @foreach (var product in products)
                     {
                         var isSelected = _selectedIds.Contains(product.Id);
-                        <MudCard Elevation="0" Outlined="true" Style="@($"border-radius: 16px;{(IsCurrentlyRented(product.Id) ? " border-left: 4px solid #DD8413;" : "")}{(isSelected ? " background: var(--surface-brand-tint, #FEF2F2);" : "")}")">
+                        <MudCard @key="product.Id" data-product-id="@product.Id" Elevation="0" Outlined="true" Style="@($"border-radius: 16px;{(IsCurrentlyRented(product.Id) ? " border-left: 4px solid #DD8413;" : "")}{(isSelected ? " background: var(--surface-brand-tint, #FEF2F2);" : "")}")">
                             <MudCardContent Class="pa-4">
                                 <MudGrid Class="mud-align-center" Spacing="3">
                                     <MudItem xs="12" md="8">
@@ -525,7 +581,7 @@ else
                                                     <MudChip T="string" Size="Size.Small" Color="Color.Default">@product.Sku</MudChip>
                                                     <MudChip T="string" Size="Size.Small" Color="Color.Info" Icon="@Icons.Material.Filled.Category">@(product.Category ?? "Brak")</MudChip>
                                                     <MudChip T="string" Size="Size.Small" Color="Color.Success">@product.DailyPrice.Pln()/dzień</MudChip>
-                                                    <MudChip T="string" Size="Size.Small" Color="@(product.AvailableQuantity > 0 ? Color.Success : Color.Error)">@(Math.Max(0, product.AvailableQuantity - product.HowManyRented))/@product.AvailableQuantity wolne</MudChip>
+                                                    <MudChip T="string" Size="Size.Small" Color="@(Free(product) > 0 ? Color.Success : Color.Error)">@Free(product)/@product.AvailableQuantity wolne</MudChip>
                                                 </MudStack>
                                             </MudStack>
                                         </MudStack>
@@ -956,9 +1012,6 @@ else
     }
 
     // ==================== DATA ====================
-    private List<Product> products = new();
-    private IEnumerable<Product> filtered => FilteredProducts();
-    private HashSet<Guid> currentlyRentedProductIds = new();
     private HashSet<Guid> _selectedIds = new();
 
     private string? search;
@@ -971,138 +1024,6 @@ else
     private Product model = new();
     private string? _currentProductBarcodePreview;
     private string? _currentProductBarcodeData;
-
-    private IReadOnlyList<string> AvailableCategories => products
-        .Select(p => p.Category?.Trim())
-        .Where(c => !string.IsNullOrWhiteSpace(c))
-        .Select(c => c!)
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .OrderBy(c => c, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pl-PL"), ignoreCase: true))
-        .ToList();
-
-    private void OnSelectedCategoriesChanged(IEnumerable<string>? values)
-    {
-        _selectedCategories = values?.Where(v => !string.IsNullOrWhiteSpace(v)).ToList() ?? [];
-    }
-
-    private IEnumerable<Product> FilteredProducts()
-    {
-        var query = products.AsEnumerable();
-
-        if (IsServiceTab && !HighlightProductId.HasValue)
-        {
-            query = query.Where(p => !p.IsActive);
-        }
-
-        var selectedCats = _selectedCategories.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (selectedCats.Count > 0)
-        {
-            query = query.Where(p => !string.IsNullOrWhiteSpace(p.Category) && selectedCats.Contains(p.Category.Trim()));
-        }
-        
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            query = query.Where(p => 
-                (p.Name?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (p.Sku?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (p.Category?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false));
-        }
-        
-        if (!cbAvailable && !cbRented)
-            return Enumerable.Empty<Product>();
-        
-        if (cbAvailable && !cbRented)
-            query = query.Where(p => !IsCurrentlyRented(p.Id));
-        else if (!cbAvailable && cbRented)
-            query = query.Where(p => IsCurrentlyRented(p.Id));
-        
-        if (HighlightProductId.HasValue)
-            return query.OrderByDescending(p => p.Id == HighlightProductId.Value);
-
-        return query;
-    }
-
-    [PersistentState(AllowUpdates = false)]
-    public AdminProductsInitialSnapshot? InitialState { get; set; }
-
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadProductsInternalAsync(allowPersistedState: true);
-    }
-
-    private Task ReloadProductsAsync() => LoadProductsInternalAsync(allowPersistedState: false);
-
-    private async Task LoadProductsInternalAsync(bool allowPersistedState)
-    {
-        var tenantId = await GetTenantIdAsync();
-        if (tenantId == Guid.Empty)
-        {
-            products = new List<Product>();
-            currentlyRentedProductIds = new HashSet<Guid>();
-            return;
-        }
-
-        if (allowPersistedState &&
-            InitialState is { } snapshot &&
-            snapshot.TenantId == tenantId)
-        {
-            InitialState = null;
-            products = snapshot.Products ?? new List<Product>();
-            currentlyRentedProductIds = snapshot.CurrentlyRentedProductIds is not null
-                ? new HashSet<Guid>(snapshot.CurrentlyRentedProductIds)
-                : new HashSet<Guid>();
-            return;
-        }
-
-        var productsTask = FetchProductsAsync(tenantId);
-        var rentedIdsTask = FetchCurrentlyRentedProductIdsAsync(tenantId);
-        await Task.WhenAll(productsTask, rentedIdsTask);
-
-        products = productsTask.Result;
-        currentlyRentedProductIds = rentedIdsTask.Result;
-
-        // .NET 11 prerender -> InteractiveServer: zapisz lekki snapshot dla typowych katalogów (<= 100 produktów),
-        // unikając nadmiernego rozrostu HTML przy bardzo dużych flotach.
-        if (allowPersistedState && products.Count <= 100)
-        {
-            InitialState = new AdminProductsInitialSnapshot
-            {
-                TenantId = tenantId,
-                Products = products,
-                CurrentlyRentedProductIds = currentlyRentedProductIds.ToList()
-            };
-        }
-    }
-
-    private async Task<List<Product>> FetchProductsAsync(Guid tenantId)
-    {
-        await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-        return await db.Products.AsNoTracking().OrderByDescending(p => p.CreatedAtUtc).Take(500).ToListAsync();
-    }
-
-    private async Task<HashSet<Guid>> FetchCurrentlyRentedProductIdsAsync(Guid tenantId)
-    {
-        await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-        var now = DateTime.UtcNow;
-        return await db.RentalItems.AsNoTracking()
-            .Where(ri => db.Rentals.Any(r => r.Id == ri.RentalId
-                && r.StartDateUtc <= now
-                && r.EndDateUtc >= now
-                && r.Status != RentalStatus.Cancelled
-                && r.Status != RentalStatus.Completed))
-            .Select(ri => ri.ProductId)
-            .Distinct()
-            .ToHashSetAsync();
-    }
-
-    public sealed class AdminProductsInitialSnapshot
-    {
-        public Guid TenantId { get; set; }
-        public List<Product> Products { get; set; } = new();
-        public List<Guid> CurrentlyRentedProductIds { get; set; } = new();
-    }
-
-    private bool IsCurrentlyRented(Guid productId) => currentlyRentedProductIds.Contains(productId);
 
     private void CreateNew()
     {
@@ -1271,18 +1192,7 @@ else
                     _croppedBase64Image = null;
                 }
             }
-            // Przeładuj produkty tylko dla aktualnego tenanta
-            var tenantId = CurrentTenantId();
-            if (tenantId == Guid.Empty)
-            {
-                products = new List<Product>();
-            }
-            else
-            {
-                await using var DbReload = await DbFactory.CreateDbContextAsync();
-                DbReload.RequireTenant(tenantId);
-                products = await DbReload.Products.AsNoTracking().OrderByDescending(p => p.CreatedAtUtc).Take(500).ToListAsync();
-            }
+            await LoadPageAsync(1, refreshCategories: true);
             dialogOpen = false;
             Snackbar.Add("Produkt zapisany!", Severity.Success);
         }
@@ -1366,7 +1276,8 @@ else
                     }
                     Db.Products.Remove(existing);
                     await Db.SaveChangesAsync();
-                    products.RemoveAll(x => x.Id == p.Id);
+                    _selectedIds.Remove(p.Id);
+                    await ReloadProductsAsync();
                     Snackbar.Add($"Produkt '{p.Name}' usunięty", Severity.Success);
                     await InvokeAsync(StateHasChanged);
                 }
@@ -1393,9 +1304,7 @@ else
                 .SetProperty(x => x.IsActive, newState)
                 .SetProperty(x => x.UpdatedAtUtc, DateTime.UtcNow));
 
-        p.IsActive = newState;
-        var localProduct = products.FirstOrDefault(x => x.Id == p.Id);
-        if (localProduct != null) localProduct.IsActive = newState;
+        await ReloadProductsAsync();
 
         Snackbar.Add($"Produkt '{p.Name}' {(newState ? "aktywowany" : "dezaktywowany")}", Severity.Success);
     }
@@ -1574,7 +1483,7 @@ else
 
                 Snackbar.Add($"Usunięto {deleted} produktów" + (skipped > 0 ? $", pominięto {skipped} (są w wynajmach)" : ""), Severity.Success);
                 _selectedIds.Clear();
-                products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
+                await ReloadProductsAsync();
                 await InvokeAsync(StateHasChanged);
             },
             confirmText: "Usuń",
@@ -1599,7 +1508,7 @@ else
         await db.SaveChangesAsync();
         Snackbar.Add($"{(active ? "Aktywowano" : "Dezaktywowano")} {toUpdate.Count} produktów.", Severity.Success);
         _selectedIds.Clear();
-        products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
+        await ReloadProductsAsync();
     }
 
     private async Task OpenBulkPriceDialog()
@@ -1610,9 +1519,7 @@ else
             { x => x.OnCompletedAsync, async () =>
                 {
                     _selectedIds.Clear();
-                    await using var db = await DbFactory.CreateDbContextAsync();
-                    db.RequireTenant(CurrentTenantId());
-                    products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
+                    await ReloadProductsAsync();
                     await InvokeAsync(StateHasChanged);
                 }
             }

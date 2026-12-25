@@ -12,6 +12,7 @@ internal closed record class RentalView(string? Label)
     internal sealed record All() : RentalView(Label: null);
     internal sealed record Single(Guid Id) : RentalView($"Wynajem #{Id.ToString("N")[..8].ToUpperInvariant()}");
     internal sealed record Unpaid() : RentalView("Nieopłacone wynajmy");
+    internal sealed record ActiveNow() : RentalView("Aktywne wynajmy");
     internal sealed record NoContract() : RentalView("Wynajmy bez umowy");
     internal sealed record Late() : RentalView("Spóźnione zwroty");
     internal sealed record Pickups() : RentalView("Dzisiejsze wydania");
@@ -22,6 +23,7 @@ internal closed record class RentalView(string? Label)
         : view switch
         {
             "unpaid" => new Unpaid(),
+            "active" => new ActiveNow(),
             "no-contract" => new NoContract(),
             "late" => new Late(),
             "pickups" => new Pickups(),
@@ -97,6 +99,8 @@ internal sealed record RentalListQuery(RentalView View)
             RentalView.All => query,
             RentalView.Single single => query.Where(r => r.Id == single.Id),
             RentalView.Unpaid => open,
+            RentalView.ActiveNow => query.Where(r => r.Status == RentalStatus.Active && r.ReturnedAtUtc == null
+                && r.StartDateUtc <= nowUtc && r.EndDateUtc > nowUtc),
             RentalView.NoContract => open.Where(r => r.ContractUrl == null || r.ContractUrl == ""),
             RentalView.Late => query.Where(r => r.Status == RentalStatus.Active && r.EndDateUtc < nowUtc && r.ReturnedAtUtc == null),
             RentalView.Pickups => onCalendar.Where(r => r.StartDateUtc >= startUtc && r.StartDateUtc < tomorrowUtc && r.IssuedAtUtc == null),

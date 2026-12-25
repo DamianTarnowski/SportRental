@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Time;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
@@ -58,9 +59,8 @@ public class DashboardMetricsService
         var monthStartUtc = PolishTimeZone.ToUtc(monthStartLocal);
         var nextMonthStartUtc = PolishTimeZone.ToUtc(monthStartLocal.AddMonths(1));
 
-        var availableProducts = await db.Products
-            .AsNoTracking()
-            .CountAsync(p => p.IsActive && p.AvailableQuantity > 0 && !p.IsDeleted, ct);
+        var availableProducts = await CurrentInventory.Query(db, tenantId, nowUtc)
+            .CountAsync(row => row.Free > 0, ct);
 
         var agg = await db.Rentals
             .AsNoTracking()
@@ -78,8 +78,9 @@ public class DashboardMetricsService
 
                 ActiveRentals = g.Count(r =>
                     r.Status == RentalStatus.Active
+                    && r.ReturnedAtUtc == null
                     && r.StartDateUtc <= nowUtc
-                    && r.EndDateUtc >= nowUtc),
+                    && r.EndDateUtc > nowUtc),
 
                 TodayRevenue = g
                     .Where(r => r.StartDateUtc >= todayStartUtc

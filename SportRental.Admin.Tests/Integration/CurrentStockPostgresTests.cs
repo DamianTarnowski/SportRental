@@ -1,0 +1,126 @@
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Dashboard;
+using SportRental.Admin.Services.Search;
+using SportRental.Admin.Tests.Integration.Infrastructure;
+using SportRental.Infrastructure.Data;
+using SportRental.Infrastructure.Domain;
+
+namespace SportRental.Admin.Tests.Integration;
+
+[Collection("postgres")]
+[Trait("Category", "KombajnIntegration")]
+public sealed class CurrentStockPostgresTests(PostgresFixture pg)
+{
+    [Fact]
+    public async Task CurrentStock_CountsIssuedUnitsOnceAndKeepsLateEquipmentOutUntilReturned()
+    {
+        await pg.ResetDataAsync();
+        var now = DateTime.UtcNow;
+        var tenant = Guid.NewGuid();
+        var customer = Guid.NewGuid();
+        var bike = Equipment(tenant, "BIKE", now);
+        bike.AvailableQuantity = 5;
+        bike.HowManyRented = 2;
+        var kayak = Equipment(tenant, "KAYAK", now);
+        var board = Equipment(tenant, "SUP", now);
+        var down = Equipment(tenant, "SERVICE", now);
+        down.IsActive = false;
+        var foreign = Equipment(Guid.NewGuid(), "BIKE", now);
+
+        await using (var seed = pg.CreateDbContext())
+        {
+            seed.EnableSystemCrossTenantAccess();
+            seed.Tenants.AddRange(new Tenant { Id = tenant, Name = "Sklep" }, new Tenant { Id = foreign.TenantId, Name = "Drugi sklep" });
+            seed.Customers.Add(new Customer { Id = customer, TenantId = tenant, FullName = "Klient testowy" });
+            seed.Products.AddRange(bike, kayak, board, down, foreign);
+            Rental Booking(Product product, int qty, bool issued, DateTime end) => new()
+            {
+                Id = Guid.NewGuid(), TenantId = tenant, CustomerId = customer,
+                StartDateUtc = now.AddDays(-2), EndDateUtc = end,
+                Status = issued ? RentalStatus.Active : RentalStatus.Pending,
+                IssuedAtUtc = issued ? now.AddDays(-2) : null,
+                Items = [new RentalItem { Id = Guid.NewGuid(), ProductId = product.Id, Quantity = qty }]
+            };
+            seed.Rentals.AddRange(
+                Booking(bike, 2, true, now.AddMinutes(-45)),
+                Booking(bike, 1, false, now.AddHours(1)),
+                Booking(kayak, 1, true, now.AddMinutes(-10)),
+                Booking(board, 1, false, now));
+            ReservationHold Hold(Product product, DateTime start, DateTime expires) => new()
+            {
+                Id = Guid.NewGuid(), TenantId = tenant, ProductId = product.Id, Quantity = 1,
+                StartDateUtc = start, EndDateUtc = now.AddHours(2), ExpiresAtUtc = expires
+            };
+            seed.ReservationHolds.AddRange(
+                Hold(bike, now.AddMinutes(-1), now.AddMinutes(10)),
+                Hold(bike, now.AddMinutes(-1), now),
+                Hold(board, now.AddHours(1), now.AddMinutes(10)));
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = pg.CreateDbContext();
+        db.RequireTenant(tenant);
+        var available = await new PartnerProductQuery { AvailableOnly = true }.ReadAsync(db, tenant, 1, now);
+        available.Products.Select(p => p.Id).Should().BeEquivalentTo([bike.Id, board.Id]);
+        available.Stock[bike.Id].Should().Be(new PartnerProductStock(1, 2, 2));
+        available.Stock[board.Id].Should().Be(new PartnerProductStock(1, 0, 0));
+        var onHire = await new PartnerProductQuery { ShowAvailable = false }.ReadAsync(db, tenant, 1, now);
+        onHire.Products.Select(p => p.Id).Should().BeEquivalentTo([bike.Id, kayak.Id]);
+        onHire.Stock[kayak.Id].Free.Should().Be(0);
+        var service = await new PartnerProductQuery { ServiceOnly = true }.ReadAsync(db, tenant, 1, now);
+        service.Products.Should().ContainSingle().Which.Id.Should().Be(down.Id);
+        service.Stock[down.Id].Free.Should().Be(0);
+
+        var metrics = await new DashboardMetricsService(new Factory(pg)).GetAsync(tenant);
+        metrics.AvailableProducts.Should().Be(available.Total);
+        metrics.OverdueReturns.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task PartnerSearch_FindsTheOldestProductAcrossTheWholeCatalogAndPaginatesAfterFiltering()
+    {
+        await pg.ResetDataAsync();
+        var tenant = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        var oldest = Equipment(tenant, "OLD%_SKI", now.AddYears(-1));
+        oldest.Category = " Narty ";
+        await using (var seed = pg.CreateDbContext())
+        {
+            seed.EnableSystemCrossTenantAccess();
+            seed.Tenants.Add(new Tenant { Id = tenant, Name = "Wypożyczalnia" });
+            seed.Products.Add(oldest);
+            seed.Products.AddRange(Enumerable.Range(1, 502).Select(i => Equipment(tenant, $"SKU{i}", now)));
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = pg.CreateDbContext();
+        db.RequireTenant(tenant);
+        var query = new PartnerProductQuery();
+        var first = await query.ReadAsync(db, tenant, 1, now);
+        first.Total.Should().Be(503);
+        first.Products.Should().HaveCount(PartnerProductPage.Size).And.NotContain(p => p.Id == oldest.Id);
+        first.Categories.Should().BeEquivalentTo(["Narty", "Rowery"]);
+        var matching = await (query with { Search = "%_", Categories = ["narty"] }).ReadAsync(db, tenant, 100, now);
+        matching.Page.Should().Be(1);
+        matching.Total.Should().Be(1);
+        matching.Products.Single().Id.Should().Be(oldest.Id);
+        var highlighted = await (query with { Highlight = oldest.Id }).ReadAsync(db, tenant, 1, now);
+        highlighted.Products[0].Id.Should().Be(oldest.Id);
+        var last = await query.ReadAsync(db, tenant, first.Pages, now);
+        last.Products[^1].Id.Should().Be(oldest.Id);
+    }
+
+    private static Product Equipment(Guid tenant, string sku, DateTime createdUtc) => new()
+    {
+        Id = Guid.NewGuid(), TenantId = tenant, Name = $"Sprzęt {sku}", Sku = sku, DailyPrice = 80m,
+        Category = "Rowery", AvailableQuantity = 1, CreatedAtUtc = createdUtc
+    };
+
+    private sealed class Factory(PostgresFixture fixture) : IDbContextFactory<ApplicationDbContext>
+    {
+        public ApplicationDbContext CreateDbContext() => fixture.CreateDbContext();
+        public Task<ApplicationDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(CreateDbContext());
+    }
+}
