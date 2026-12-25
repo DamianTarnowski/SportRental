@@ -12,6 +12,8 @@ public class CartItem
     public string? PickupAddress { get; set; }
     public string? PickupCity { get; set; }
     public string? ProductImageUrl { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProductCategory { get; set; }
     public decimal DailyPrice { get; set; }
     public decimal? HourlyPrice { get; set; }
     public int Quantity { get; set; } = 1;
@@ -54,14 +56,14 @@ public class Cart
     
     public void AddItem(ProductDto product, int quantity = 1, DateTime? startDate = null, DateTime? endDate = null)
     {
+        var image = product.GetImageUrl(240);
         var existingItem = Items.FirstOrDefault(i => i.ProductId == product.Id);
         if (existingItem != null)
         {
             existingItem.Quantity += quantity;
-            if (existingItem.ProductImageUrl is null && !string.IsNullOrWhiteSpace(product.FullImageUrl ?? product.ImageUrl))
-            {
-                existingItem.ProductImageUrl = product.FullImageUrl ?? product.ImageUrl;
-            }
+            if (image.Length != 0)
+                existingItem.ProductImageUrl = image;
+            existingItem.ProductCategory = product.Category ?? existingItem.ProductCategory;
             existingItem.TenantId = product.TenantId;
             existingItem.TenantName = product.TenantName ?? existingItem.TenantName;
             existingItem.PickupAddress = product.PickupAddress ?? existingItem.PickupAddress;
@@ -82,7 +84,8 @@ public class Cart
                 TenantName = product.TenantName ?? "Wypożyczalnia",
                 PickupAddress = product.PickupAddress,
                 PickupCity = product.City,
-                ProductImageUrl = product.FullImageUrl ?? product.ImageUrl,
+                ProductImageUrl = image.Length == 0 ? null : image,
+                ProductCategory = product.Category,
                 DailyPrice = product.DailyPrice,
                 HourlyPrice = product.HourlyPrice,
                 Quantity = quantity,
