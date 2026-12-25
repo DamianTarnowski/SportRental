@@ -158,14 +158,15 @@ window.leafletMap = {
             this.locationChanged(mapId, pos.lat, pos.lng);
         });
 
-        if (notifyBlazor) this.locationChanged(mapId, lat, lon);
+        this.locationChanged(mapId, lat, lon, notifyBlazor);
     },
 
-    locationChanged: function (mapId, lat, lon) {
+    locationChanged: function (mapId, lat, lon, notifyBlazor = true) {
         delete this.pendingLocations[mapId];
         try {
             localStorage.setItem('userLocation', JSON.stringify({ lat, lon, timestamp: Date.now() }));
         } catch { /* The map also works with storage disabled. */ }
+        if (!notifyBlazor) return;
         this.dotNetRefs[mapId]?.invokeMethodAsync('OnUserLocationChanged', lat, lon)
             .catch(() => { /* The page closed during the update. */ });
     },

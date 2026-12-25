@@ -30,6 +30,12 @@
     }
 
     window.srAssets = {
+        restoreStyles() {
+            // Enhanced navigation can reconcile the head independently of
+            // a still-mounted map. Keep an in-flight link and its listeners.
+            for (const { element } of cache.values())
+                if (element.tagName === 'LINK' && !element.isConnected) document.head.appendChild(element);
+        },
         leaflet: () => Promise.all([resource(urls.leaflet), resource(urls.leafletCss, true)]),
         cropper: () => Promise.all([resource(urls.croppie), resource(urls.croppieCss, true)]),
         scanner: () => resource(urls.barcode)
