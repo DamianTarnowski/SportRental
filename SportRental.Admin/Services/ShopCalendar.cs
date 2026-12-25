@@ -33,6 +33,38 @@ internal sealed class ShopCalendar(
         return new ShopCalendar(schedules, exceptions);
     }
 
+    private static (TimeOnly Open, TimeOnly Close)? RegularHours(
+        BusinessHoursSchedule? schedule, DayOfWeek weekday)
+    {
+        if (schedule is null || schedule.Days.Count == 0)
+            return (new TimeOnly(8, 0), new TimeOnly(20, 0));
+        var day = schedule.Days.FirstOrDefault(d => d.DayOfWeek == weekday);
+        return day is { IsClosed: false, OpenFrom: { } open, OpenTo: { } close } && open < close
+            ? (open, close) : null;
+    }
+
+    /// <summary>Compress only adjacent days with identical pickup and return hours.</summary>
+    internal static string DescribeWeek(BusinessHoursSchedule? schedule)
+    {
+        string[] labels = ["Pn", "Wt", "Śr", "Cz", "Pt", "Sb", "Nd"];
+        var week = Enumerable.Range(1, 7).Select(day => RegularHours(schedule, (DayOfWeek)(day % 7))).ToArray();
+        List<string> ranges = [];
+        for (var start = 0; start < week.Length;)
+        {
+            var end = start;
+            while (end + 1 < week.Length && week[end + 1] == week[start])
+                end++;
+
+            var days = start == end ? labels[start] :
+                start == 0 && end == 6 ? "Codziennie" : $"{labels[start]}–{labels[end]}";
+            var hours = week[start] is { } time
+                ? $"{time.Open:HH\\:mm}–{time.Close:HH\\:mm}" : "zamknięte";
+            ranges.Add($"{days} {hours}");
+            start = end + 1;
+        }
+        return string.Join(" · ", ranges);
+    }
+
     public bool IsOpen(Guid tenantId, DateTime utc)
     {
         var local = PolishRentalTime.FromUtc(utc);
@@ -46,11 +78,8 @@ internal sealed class ShopCalendar(
             return true;
         }
 
-        if (!schedules.TryGetValue(tenantId, out var schedule) || schedule.Days.Count == 0)
-            return time >= new TimeOnly(8, 0) && time < new TimeOnly(20, 0);
-
-        var day = schedule.Days.FirstOrDefault(d => d.DayOfWeek == local.DayOfWeek);
-        return day is { IsClosed: false, OpenFrom: { } from, OpenTo: { } to } && time >= from && time < to;
+        var hours = RegularHours(schedules.GetValueOrDefault(tenantId), local.DayOfWeek);
+        return hours is { } period && time >= period.Open && time < period.Close;
     }
 
     public string? ClosedReason(Guid tenantId, DateTime pickupUtc, DateTime returnUtc)
