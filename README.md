@@ -2,7 +2,7 @@
 
 **Rezerwacje sprzętu sportowego dla klientów i panel pracy wypożyczalni.** Klient sprawdza termin, porównuje punkty odbioru i płaci depozyt. Pracownik w tym samym systemie widzi rezerwację, wydaje sprzęt i rozlicza zwrot.
 
-[Uruchom lokalnie](docs/QUICKSTART.md) · [Zobacz aplikację](docs/SHOWCASE.md) · [Poznaj architekturę](doc/ARCHITECTURE.md) · [Przejrzyj testy](doc/TESTING_GUIDE.md)
+[Uruchom lokalnie](docs/QUICKSTART.md) · [Obejrzyj 23 s na telefonie](docs/screenshots/32-rezerwacja.webp) · [Galeria](docs/SHOWCASE.md) · [Poznaj architekturę](doc/ARCHITECTURE.md) · [Przejrzyj testy](doc/TESTING_GUIDE.md)
 
 [![RentSpot. Wyszukiwarka i wybór sprzętu na lato i zimę](docs/screenshots/01-hero-marketplace-light.png)](docs/SHOWCASE.md)
 
