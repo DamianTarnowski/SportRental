@@ -1,104 +1,102 @@
 @page "/checkout/success"
 @rendermode @(new InteractiveAutoRenderMode(prerender: false))
 @using SportRental.Client.Helpers
-@using SportRental.Shared.Models
 @using SportRental.Shared.Services
-@using SportRental.Client.Services
-@inject NavigationManager NavigationManager
 @inject IApiService ApiService
-@inject ICustomerSessionService CustomerSession
 @inject ICartService CartService
-@inject ISnackbar Snackbar
 
-<PageTitle>Płatność zakończona sukcesem — RentSpot</PageTitle>
+<PageTitle>@Title — RentSpot</PageTitle>
 <ClientMudProviders />
 
 <div class="success-container">
-    @if (_isLoading)
-    {
-        <div class="success-card">
-            <div class="w-20 h-20 border-4 border-green-200 border-t-green-500 rounded-full animate-spin mx-auto mb-6"></div>
-            <h2 class="text-2xl font-bold text-gray-800">Ładowanie szczegółów rezerwacji...</h2>
-        </div>
-    }
-    else if (!_isConfirmed)
-    {
-        <div class="success-card">
-            <h1 class="success-title">Nie udało się potwierdzić rezerwacji</h1>
-            <p class="success-subtitle">
-                @(_loadError ?? "Brakuje identyfikatora płatności. Nie potwierdzamy rezerwacji bez weryfikacji Stripe.")
-            </p>
+    <section class="success-card" aria-labelledby="receipt-heading" aria-live="polite">
+        @if (_confirmation is Checking)
+        {
+            <MudProgressCircular Indeterminate="true" Color="Color.Primary" Size="Size.Large" aria-label="Sprawdzanie płatności" />
+        }
+        else if (_confirmation is Receipt)
+        {
+            <div class="success-icon" aria-hidden="true"><Icon Name="check" Size="40" /></div>
+        }
+        <h1 class="success-title" id="receipt-heading">@Title</h1>
+        @if (_confirmation is Unconfirmed failure)
+        {
+            <p class="success-subtitle">@failure.Explanation</p>
             <div class="success-actions">
-                @if (_canRetry)
+                @if (failure.CanRetry)
                 {
-                    <button type="button"
-                            class="checkout-submit-btn"
-                            style="color:#fff;"
-                            disabled="@_isRetrying"
-                            @onclick="RetryConfirmationAsync">
-                        @(_isRetrying ? "Ponawiam potwierdzenie..." : "Ponów potwierdzenie płatności")
+                    <button type="button" class="checkout-submit-btn" @onclick="ConfirmReservationAsync">
+                        Sprawdź ponownie status płatności
                     </button>
                 }
-                <a href="contact" class="product-details-back-btn" style="text-decoration:none;">Kontakt</a>
+                <a href="my-rentals" class="product-details-back-btn">Moje wynajmy</a>
+                <a href="contact" class="product-details-back-btn">Kontakt</a>
             </div>
-        </div>
-    }
-    else
-    {
-        <div class="success-card">
-            <div class="success-icon"><Icon Name="check" Size="40" /></div>
-            <h1 class="success-title">Płatność zakończona sukcesem!</h1>
+        }
+        else if (_confirmation is Refunded)
+        {
+            <p class="success-subtitle">Nie udało się utworzyć rezerwacji. Pobrana kwota została zwrócona.</p>
+            <div class="success-actions">
+                <a href="cart" class="checkout-submit-btn">Sprawdź koszyk</a>
+                <a href="contact" class="product-details-back-btn">Kontakt</a>
+            </div>
+        }
+        else if (_confirmation is Receipt receipt)
+        {
             <p class="success-subtitle">
-                @if (_rentals.Count > 1)
+                @if (receipt.Rentals.Count > 1)
                 {
-                    <span>Jedna płatność została potwierdzona. Utworzyliśmy @PolishCount(_rentals.Count, "rezerwację", "osobne rezerwacje", "osobnych rezerwacji") w różnych wypożyczalniach.</span>
+                    <span>Jedna płatność obejmuje wszystkie punkty odbioru. Każdy punkt ma własną rezerwację.</span>
                 }
                 else
                 {
-                    <span>Twoja rezerwacja została potwierdzona.</span>
+                    <span>Płatność została potwierdzona. Zamówienie jest zapisane.</span>
                 }
             </p>
 
-            @if (!string.IsNullOrWhiteSpace(_orderNumber))
+            @if (!string.IsNullOrWhiteSpace(receipt.Number))
             {
-                <div class="inline-block px-4 py-2 bg-blue-50 text-blue-700 rounded-full text-sm mb-6">
-                    Numer zamówienia: <strong>@_orderNumber</strong>
-                </div>
+                <p class="success-order-number">Numer zamówienia <strong>@receipt.Number</strong></p>
             }
 
-            @if (_rentals.Count > 0)
+            @if (receipt.CartNeedsAttention)
+            {
+                <p class="success-subtitle" role="alert" data-testid="receipt-cart-warning">
+                    Pozycje z tego zamówienia mogą być nadal widoczne w koszyku. Nie opłacaj ich ponownie.
+                </p>
+            }
+
+            @if (receipt.Rentals.Count > 0)
             {
                 <div class="success-order-summary">
                     <div>
                         <span>Łączna wartość wynajmów</span>
-                        <strong>@_rentals.Sum(rental => rental.TotalAmount).Pln()</strong>
+                        <strong>@receipt.Rentals.Sum(rental => rental.TotalAmount).Pln()</strong>
                     </div>
                     <div>
-                        <span>Depozyt opłacony online</span>
-                        <strong>@_rentals.Sum(rental => rental.DepositAmount).Pln()</strong>
+                        <span>Depozyt początkowy</span>
+                        <strong>@receipt.Rentals.Sum(rental => rental.DepositAmount).Pln()</strong>
                     </div>
                 </div>
 
                 <div class="success-rental-groups">
-                    @foreach (var rental in _rentals)
+                    @foreach (var rental in receipt.Rentals)
                     {
-                        <article class="success-rental-group">
+                        <article class="success-rental-group" @key="rental.Id">
                             <header>
                                 <div>
-                                    <span class="success-rental-sequence">Rezerwacja @(rental.OrderSequence ?? (_rentals.IndexOf(rental) + 1)) z @_rentals.Count</span>
+                                    <span class="success-rental-sequence">Rezerwacja @(rental.OrderSequence ?? (receipt.Rentals.IndexOf(rental) + 1)) z @receipt.Rentals.Count</span>
                                     <h2>@TenantName(rental)</h2>
                                     <p>@PickupLocation(rental)</p>
                                 </div>
-                                <span class="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-medium">
-                                    Potwierdzona
+                                <span class="rental-status @RentalPresentation.StatusCssClass(rental.Status)">
+                                    @RentalPresentation.StatusText(rental.Status)
                                 </span>
                             </header>
-
                             <div class="success-rental-period">
-                                <span>Od <strong>@FormatDate(rental.StartDateUtc)</strong></span>
-                                <span>Do <strong>@FormatDate(rental.EndDateUtc)</strong></span>
+                                <span>Odbiór <strong>@FormatDate(rental.StartDateUtc)</strong></span>
+                                <span>Zwrot <strong>@FormatDate(rental.EndDateUtc)</strong></span>
                             </div>
-
                             <div class="success-rental-products">
                                 @foreach (var item in rental.Items)
                                 {
@@ -108,214 +106,50 @@
                                     </div>
                                 }
                             </div>
-
                             <div class="success-rental-amounts">
-                                <span>Wynajem: <strong>@rental.TotalAmount.Pln()</strong></span>
-                                <span>Depozyt: <strong>@rental.DepositAmount.Pln()</strong></span>
-                                <span>Do zapłaty w punkcie: <strong>@RentalPresentation.OutstandingAmount(rental).Pln()</strong></span>
+                                <span>Wynajem <strong>@rental.TotalAmount.Pln()</strong></span>
+                                @if (RentalPresentation.DepositSettlementText(rental) is { } settlement)
+                                {
+                                    <span>@settlement</span>
+                                }
+                                else if (RentalPresentation.IsDepositCollected(rental))
+                                {
+                                    <span>Pobrany depozyt <strong>@rental.DepositAmount.Pln()</strong></span>
+                                }
+                                @if (RentalPresentation.StatusCssClass(rental.Status) != "cancelled")
+                                {
+                                    <span>Pozostało do zapłaty <strong>@RentalPresentation.OutstandingAmount(rental).Pln()</strong></span>
+                                }
                             </div>
-
                             @if (!string.IsNullOrEmpty(rental.PublicContractUrl))
                             {
                                 <a href="@rental.PublicContractUrl" target="_blank" rel="noopener" class="success-contract-link">
-                                    Otwórz umowę tej wypożyczalni
+                                    Otwórz umowę z @TenantName(rental)
                                 </a>
                             }
                             else
                             {
-                                <p class="success-contract-pending">Umowa jest generowana i pojawi się w historii wynajmów.</p>
+                                <p class="success-contract-pending">Dostępne dokumenty znajdziesz w sekcji „Moje wynajmy”.</p>
                             }
                         </article>
                     }
                 </div>
             }
-            else if (_loadError != null)
+            else
             {
-                <div class="p-4 bg-yellow-50 border border-yellow-200 rounded-xl text-yellow-800 mb-6">
-                    Nie udało się pobrać szczegółów rezerwacji, ale płatność została przyjęta pomyślnie.
-                </div>
+                <p class="success-subtitle">Nie udało się wczytać wszystkich szczegółów zamówienia.</p>
             }
-
-            <p class="text-gray-500 text-sm mb-8">
-                Rezerwacja jest zapisana. Powiadomienie i umowa pojawią się po zakończeniu ich generowania.
-            </p>
 
             <div class="success-actions">
-                <a href="my-rentals" class="checkout-submit-btn" style="text-decoration: none; background: #C83645; color: #fff;">
-                    Moje wypożyczenia
-                </a>
-                <a href="home" class="product-details-back-btn" style="text-decoration: none;">
-                    Strona główna
-                </a>
+                @if (receipt.Rentals.Count == 0 || receipt.CartNeedsAttention)
+                {
+                    <button type="button" disabled="@_refreshing" class="product-details-back-btn" @onclick="RefreshReceiptAsync">
+                        @(_refreshing ? "Odświeżamy dane…" : "Odśwież dane zamówienia")
+                    </button>
+                }
+                <a href="my-rentals" class="checkout-submit-btn">Moje wynajmy</a>
+                <a href="home" class="product-details-back-btn">Strona główna</a>
             </div>
-        </div>
-    }
+        }
+    </section>
 </div>
-
-@code {
-    [Parameter]
-    [SupplyParameterFromQuery(Name = "session_id")]
-    public string? SessionId { get; set; }
-
-    private bool _isLoading = true;
-    private List<MyRentalDto> _rentals = new();
-    private string? _orderNumber;
-    private Guid? _marketplaceOrderId;
-    private string? _loadError;
-    private bool _isConfirmed;
-    private bool _isRetrying;
-    private bool _canRetry;
-
-    protected override Task OnInitializedAsync() => ConfirmReservationAsync();
-
-    private Task RetryConfirmationAsync() => ConfirmReservationAsync(isManualRetry: true);
-
-    private async Task ConfirmReservationAsync(bool isManualRetry = false)
-    {
-        _isLoading = true;
-        _isRetrying = isManualRetry;
-        _loadError = null;
-        _canRetry = false;
-
-        try
-        {
-            if (string.IsNullOrWhiteSpace(SessionId))
-            {
-                _loadError = "Brakuje identyfikatora sesji Stripe.";
-                return;
-            }
-
-            var finalization = await CheckoutFinalizationRetrier.FinalizeAsync(
-                _ => FinalizeSessionAsync(SessionId));
-            if (finalization is null || !finalization.Success)
-            {
-                _loadError = finalization?.Message
-                    ?? "Serwer nie potwierdził jeszcze płatności i utworzenia rezerwacji.";
-                _canRetry = finalization is null || finalization.Retryable;
-                return;
-            }
-
-            _isConfirmed = true;
-            _orderNumber = finalization.MarketplaceOrderNumber;
-            _marketplaceOrderId = finalization.MarketplaceOrderId;
-            if (finalization.CartReference is { } reference)
-                await CartService.CompleteCheckoutAsync(reference);
-
-            // Pobierz customerId z sesji
-            var customer = await CustomerSession.GetCustomerAsync();
-            var customerId = customer?.Id;
-
-            // Pobierz wypożyczenia dla tego klienta
-            var rentals = await ApiService.GetMyRentalsAsync(customerId: customerId);
-            
-            if (rentals != null && rentals.Any())
-            {
-                var expectedIds = finalization.RentalIds?.Count > 0
-                    ? finalization.RentalIds
-                    : finalization.RentalId.HasValue
-                        ? new[] { finalization.RentalId.Value }
-                        : Array.Empty<Guid>();
-                _rentals = rentals
-                    .Where(rental => expectedIds.Contains(rental.Id))
-                    .OrderBy(rental => rental.OrderSequence ?? int.MaxValue)
-                    .ToList();
-
-                if (_rentals.Count == 0 && _marketplaceOrderId.HasValue)
-                {
-                    _rentals = rentals
-                        .Where(rental => rental.MarketplaceOrderId == _marketplaceOrderId)
-                        .OrderBy(rental => rental.OrderSequence ?? int.MaxValue)
-                        .ToList();
-                }
-
-                // Zgodność ze starszą finalizacją, która zwracała tylko jeden RentalId.
-                if (_rentals.Count == 0 &&
-                    expectedIds.Count == 0 &&
-                    !_marketplaceOrderId.HasValue)
-                {
-                    var fallback = rentals.OrderByDescending(rental => rental.PaidAtUtc ?? rental.StartDateUtc)
-                        .FirstOrDefault();
-                    if (fallback is not null)
-                        _rentals.Add(fallback);
-                }
-
-                _orderNumber ??= _rentals.Select(rental => rental.MarketplaceOrderNumber)
-                    .FirstOrDefault(number => !string.IsNullOrWhiteSpace(number));
-            }
-        }
-        catch (Exception ex)
-        {
-            _loadError = "Nie udało się potwierdzić rezerwacji. Spróbuj ponownie za chwilę.";
-            _canRetry = true;
-            Snackbar.Add("Płatność została przyjęta, ale szczegóły rezerwacji nie są jeszcze dostępne. Odśwież stronę za chwilę.", Severity.Warning);
-            Console.Error.WriteLine($"Checkout details load failed: {ex.GetType().Name}");
-        }
-        finally
-        {
-            _isLoading = false;
-            _isRetrying = false;
-        }
-    }
-
-    private async Task<FinalizeSessionResponse?> FinalizeSessionAsync(string sessionId)
-    {
-        try
-        {
-            var response = await ApiService.FinalizeCheckoutSessionAsync(sessionId);
-            if (response != null && response.Success)
-            {
-                Console.WriteLine($"[CheckoutSuccess] Session finalized: {response.Message}, RentalId: {response.RentalId}");
-            }
-            else if (response != null)
-            {
-                Console.WriteLine($"[CheckoutSuccess] Session not finalized: {response.Message}");
-            }
-            return response;
-        }
-        catch (Exception ex)
-        {
-            // Nie pokazuj błędu - może webhook już zadziałał
-            Console.WriteLine($"[CheckoutSuccess] Finalize error (may be OK if webhook worked): {ex.Message}");
-            return null;
-        }
-    }
-
-    private static string TenantName(MyRentalDto rental) =>
-        string.IsNullOrWhiteSpace(rental.TenantName) ? "Wypożyczalnia" : rental.TenantName;
-
-    private static string PickupLocation(MyRentalDto rental)
-    {
-        var address = rental.PickupAddress?.Trim();
-        var city = rental.PickupCity?.Trim();
-        if (string.IsNullOrWhiteSpace(address))
-        {
-            return string.IsNullOrWhiteSpace(city)
-                ? "Adres odbioru znajdziesz w potwierdzeniu wypożyczalni."
-                : $"Odbiór: {city}";
-        }
-        if (string.IsNullOrWhiteSpace(city) ||
-            address.Contains(city, StringComparison.CurrentCultureIgnoreCase))
-        {
-            return $"Odbiór: {address}";
-        }
-
-        return $"Odbiór: {address}, {city}";
-    }
-
-    private static string PolishCount(int count, string singular, string paucal, string plural)
-    {
-        var absolute = Math.Abs(count);
-        var lastTwoDigits = absolute % 100;
-        var noun = absolute == 1
-            ? singular
-            : lastTwoDigits is >= 12 and <= 14
-                ? plural
-                : absolute % 10 is >= 2 and <= 4
-                    ? paucal
-                    : plural;
-        return $"{count} {noun}";
-    }
-
-    private static string FormatDate(DateTime value) =>
-        SportRental.Shared.Time.PolishRentalTime.FromUtc(value).ToString("dd.MM.yyyy, HH:mm");
-}

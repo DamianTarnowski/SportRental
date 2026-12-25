@@ -464,6 +464,150 @@ public sealed class CheckoutPresentationTests : AsyncBunitContext
             page.Find(".checkout-form-card").TextContent.Should().NotContain("Sprawdź numer telefonu i kierunkowy kraju."));
     }
 
+    [Fact]
+    public async Task Checkout_StorageFailurePreservesTheExistingPaymentLinkWithoutReopeningTheForm()
+    {
+        var item = SetUpCart();
+        var reference = Guid.NewGuid();
+        var expires = DateTime.UtcNow.AddMinutes(40);
+        const string link = "https://checkout.example.test/order";
+        _api.Setup(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>())).ReturnsAsync(Quote(item, 100m));
+        _api.Setup(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()))
+            .ReturnsAsync((CheckoutStartResult)new CheckoutSessionResponse("test", link, expires, expires, reference));
+        _cart.Setup(c => c.UpdateHoldExpirationsAsync(It.Is<IReadOnlyCollection<Guid>>(ids =>
+                ids.Count == 1 && ids.Contains(item.HoldId!.Value)), expires, reference))
+            .ReturnsAsync((CartUpdateResult)new CartNotPersisted("Przeglądarka nie zapisała koszyka."));
+
+        var page = RenderReadyToPay();
+        await page.Find(".checkout-submit-btn").ClickAsync();
+
+        page.Find("[data-testid=checkout-storage-warning] a").GetAttribute("href").Should().Be(link);
+        page.FindAll(".checkout-overlay, .checkout-fields, button.checkout-submit-btn").Should().BeEmpty();
+        _cart.Verify(c => c.UpdateHoldExpirationsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), expires, reference), Times.Once);
+        _api.Verify(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Receipt_IncompleteOrderNeverShowsPartialTotalsAndRefreshDoesNotCallFinalizationAgain()
+    {
+        var reference = Guid.NewGuid();
+        var skis = ReceiptRental("Narty", 1, 150m);
+        var bike = ReceiptRental("Rower", 2, 100m);
+        var other = ReceiptRental("Inne zamówienie", 1, 999m);
+        _api.Setup(s => s.FinalizeCheckoutSessionAsync("completed"))
+            .ReturnsAsync(new FinalizeSessionResponse(true, "", skis.Id, [skis.Id, bike.Id],
+                MarketplaceOrderNumber: "RS-12345", CartReference: reference));
+        _api.SetupSequence(s => s.GetMyRentalsAsync(null, null, null, null))
+            .ReturnsAsync([other, bike]).ReturnsAsync([other, bike, skis]);
+        _cart.SetupSequence(c => c.CompleteCheckoutAsync(reference))
+            .ReturnsAsync((CartUpdateResult)new ReservationRefused("Koszyk chwilowo zajęty."))
+            .ReturnsAsync((CartUpdateResult)new CartUpdated());
+
+        var page = ReceiptPage("completed");
+        page.WaitForElement("[data-testid=receipt-cart-warning]");
+        page.Find("h1").TextContent.Should().Be("Potwierdzenie rezerwacji");
+        page.Find(".success-order-number").TextContent.Should().Contain("RS-12345");
+        page.FindAll(".success-rental-group, .success-order-summary").Should().BeEmpty();
+        await page.Find(".success-actions button").ClickAsync();
+
+        page.FindAll(".success-rental-group h2").Select(h => h.TextContent).Should().Equal("Narty", "Rower");
+        page.Find(".success-order-summary").TextContent.Should().Contain("250,00 zł").And.Contain("75,00 zł");
+        page.Find(".success-rental-amounts").TextContent.Should().Contain("150,00 zł").And.Contain("45,00 zł");
+        page.FindAll("[data-testid=receipt-cart-warning], .success-actions button").Should().BeEmpty();
+        page.Markup.Should().NotContain("Inne zamówienie");
+        _api.Verify(s => s.FinalizeCheckoutSessionAsync("completed"), Times.Once);
+        _api.Verify(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()), Times.Never);
+        _cart.Verify(c => c.CompleteCheckoutAsync(reference), Times.Exactly(2));
+        _cart.Verify(c => c.ClearCartAsync(), Times.Never);
+    }
+
+    [Fact]
+    public void Receipt_WithoutIdentifiersNeverPicksTheNewestRentalOrEmptiesTheCart()
+    {
+        _api.Setup(s => s.FinalizeCheckoutSessionAsync("legacy"))
+            .ReturnsAsync(new FinalizeSessionResponse(true, "", null));
+        _api.Setup(s => s.GetMyRentalsAsync(null, null, null, null))
+            .ReturnsAsync([ReceiptRental("Obce zamówienie", 1, 230m)]);
+
+        var page = ReceiptPage("legacy");
+        page.WaitForElement(".success-actions");
+        page.Find("h1").TextContent.Should().Be("Potwierdzenie rezerwacji");
+        page.FindAll(".success-rental-group, .success-order-summary").Should().BeEmpty();
+        page.Markup.Should().NotContain("Obce zamówienie");
+        _api.Verify(s => s.GetMyRentalsAsync(null, null, null, null), Times.Never);
+        _cart.Verify(c => c.CompleteCheckoutAsync(It.IsAny<Guid>()), Times.Never);
+        _cart.Verify(c => c.ClearCartAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task Receipt_ConfirmedOrderSurvivesHistoryOutageAndRefreshRestoresTheWholeMarketplaceOrder()
+    {
+        var order = Guid.NewGuid();
+        var first = ReceiptRental("Punkt południe", 1, 90m);
+        var second = ReceiptRental("Punkt północ", 2, 80m);
+        first.MarketplaceOrderId = second.MarketplaceOrderId = order;
+        second.Status = "Cancelled";
+        _api.Setup(s => s.FinalizeCheckoutSessionAsync("order"))
+            .ReturnsAsync(new FinalizeSessionResponse(true, "", first.Id, MarketplaceOrderId: order));
+        _api.SetupSequence(s => s.GetMyRentalsAsync(null, null, null, null))
+            .ThrowsAsync(new HttpRequestException("Temporary failure"))
+            .ReturnsAsync([second, ReceiptRental("Kolejne zakupy", 1, 900m), first]);
+
+        var page = ReceiptPage("order");
+        page.WaitForElement(".success-actions button");
+        page.Find("h1").TextContent.Should().Be("Potwierdzenie rezerwacji");
+        await page.Find(".success-actions button").ClickAsync();
+        page.FindAll(".success-rental-group h2").Select(h => h.TextContent).Should().Equal(first.TenantName, second.TenantName);
+        page.Find(".rental-status.cancelled").TextContent.Trim().Should().Be("Anulowane");
+        page.FindAll(".success-rental-amounts")[1].TextContent.Should().NotContain("Pozostało do zapłaty");
+        _api.Verify(s => s.FinalizeCheckoutSessionAsync("order"), Times.Once);
+    }
+
+    [Fact]
+    public async Task Receipt_ChangingSessionDiscardsLateConfirmationAndNeverRetriesARefund()
+    {
+        var pending = new TaskCompletionSource<FinalizeSessionResponse?>();
+        _api.Setup(s => s.FinalizeCheckoutSessionAsync("old")).Returns(pending.Task);
+        _api.Setup(s => s.FinalizeCheckoutSessionAsync("refunded"))
+            .ReturnsAsync(new FinalizeSessionResponse(false, "", null, Refunded: true, Retryable: true));
+
+        var page = ReceiptPage("old");
+        page.Find("h1").TextContent.Should().Be("Sprawdzamy płatność");
+        var navigation = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        await page.InvokeAsync(() => navigation.NavigateTo("checkout/success?session_id=refunded"));
+        page.WaitForAssertion(() => page.Find("h1").TextContent.Should().Be("Płatność zwrócona"));
+        await page.InvokeAsync(() => pending.SetResult(new FinalizeSessionResponse(true, "", Guid.NewGuid(), CartReference: Guid.NewGuid())));
+        page.Find("h1").TextContent.Should().Be("Płatność zwrócona");
+        page.FindAll("button, .success-icon").Should().BeEmpty();
+        _api.Verify(s => s.FinalizeCheckoutSessionAsync("refunded"), Times.Once);
+        _cart.Verify(c => c.CompleteCheckoutAsync(It.IsAny<Guid>()), Times.Never);
+        _api.Verify(s => s.GetMyRentalsAsync(null, null, null, null), Times.Never);
+    }
+
+    [Fact]
+    public void Receipt_NoSessionNeverSuggestsSuccessfulPaymentOrCallsTheProvider()
+    {
+        var page = ReceiptPage("");
+        page.Find("h1").TextContent.Should().Be("Brak potwierdzenia rezerwacji");
+        page.FindAll("button, .success-icon, .success-order-summary").Should().BeEmpty();
+        _api.Verify(a => a.FinalizeCheckoutSessionAsync(It.IsAny<string>()), Times.Never);
+        _cart.Verify(c => c.CompleteCheckoutAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    private IRenderedComponent<CheckoutSuccess> ReceiptPage(string session)
+    {
+        var navigation = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        navigation.NavigateTo("checkout/success?session_id=" + session);
+        return Render<CheckoutSuccess>();
+    }
+
+    private static MyRentalDto ReceiptRental(string shop, int order, decimal amount) => new()
+    {
+        Id = Guid.NewGuid(), TenantName = shop, OrderSequence = order, OrderRentalCount = 2,
+        TotalAmount = amount, DepositAmount = amount * .3m, PaymentStatus = "DepositPaid", Status = "Confirmed",
+        StartDateUtc = DateTime.UtcNow.AddDays(1), EndDateUtc = DateTime.UtcNow.AddDays(2)
+    };
+
     private CartItem SetUpCart()
     {
         var start = PolishRentalTime.TodayLocal.AddDays(4).AddHours(9);

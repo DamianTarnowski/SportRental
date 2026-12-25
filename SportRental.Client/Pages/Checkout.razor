@@ -22,7 +22,7 @@
 <ClientMudProviders />
 
 @* Payment loading overlay - shared *@
-@if (_isPaymentInProgress)
+@if (_isPaymentInProgress && _pendingPaymentUrl is null)
 {
     <div class="checkout-overlay">
         <div class="checkout-overlay-content">
@@ -36,7 +36,20 @@
 @* ============================================
    MOBILE UI - Step-by-step checkout
    ============================================ *@
-@if (_isMobile)
+@if (_pendingPaymentUrl is { } url)
+{
+    <div class="success-container">
+        <section class="success-card" role="alert" data-testid="checkout-storage-warning">
+            <h1 class="success-title">Płatność jest gotowa</h1>
+            <p class="success-subtitle">
+                Nie udało się zapisać zmiany w koszyku. Po zapłacie sprzęt może nadal być w nim widoczny.
+                Sprawdź potwierdzenie w sekcji „Moje wynajmy”, zanim ponownie zamówisz ten sam sprzęt.
+            </p>
+            <a class="checkout-submit-btn" href="@url" data-enhance-nav="false">Przejdź do płatności w Stripe</a>
+        </section>
+    </div>
+}
+else if (_isMobile)
 {
     <div class="checkout-mobile">
         <!-- Mobile Header -->
@@ -859,6 +872,7 @@ else
     private bool _canLookupOwnProfile;
     private CartRefreshLoop? _refreshLoop;
     private bool _isPaymentInProgress;
+    private string? _pendingPaymentUrl;
     private bool _acceptPlatformLegal;
     private readonly Dictionary<Guid, string> _acceptedRentalTermHashes = new();
     private readonly Dictionary<Guid, string> _discountInputs = new();
@@ -1421,10 +1435,17 @@ else
                     .Where(item => item.HoldId.HasValue)
                     .Select(item => item.HoldId!.Value)
                     .ToArray();
-                await CartService.UpdateHoldExpirationsAsync(
+                var saved = await CartService.UpdateHoldExpirationsAsync(
                     checkoutHoldIds,
                     session.HoldExpiresAtUtc ?? session.ExpiresAt,
                     session.CartReference);
+                if (saved is not CartUpdated)
+                {
+                    // This session already owns the holds. Preserve its link
+                    // instead of inviting the customer to start a second one.
+                    _pendingPaymentUrl = session.Url;
+                    return;
+                }
                 
                 Snackbar.Add("Przekierowanie do Stripe...", Severity.Info);
             }
