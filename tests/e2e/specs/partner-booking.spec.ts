@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, act, settle } from '../kombajn-fixture.mjs';
-import { signInAsDemo, waitForBlazorReady } from '../helpers/demo';
+import { setDarkMode, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 import { queryOracleJson, queryOracleScalar } from '../helpers/kombajn-oracle';
 
 async function enter(page: Page, field: Locator, text: string) {
@@ -169,5 +169,70 @@ test.describe('Panel wypożyczalni', () => {
     await expect(cards).toHaveCount(1);
     await expect(cards).toHaveAttribute('data-rental-id', pending[1].Id);
     await expect(page.getByTestId('rentals-context')).toContainText('#' + pending[1].Id.slice(0, 8).toUpperCase());
+  });
+
+  test('plan dnia ma osobne odnośniki, mieści się na 320 px i działa w ciemnym motywie', async ({ page }) => {
+    test.setTimeout(90_000);
+    await signInAsDemo(page);
+    const events = page.getByTestId('dashboard-event');
+    await expect(events).toHaveCount(4);
+    await expect(page.locator('.overview .week li')).toHaveCount(7);
+    await act(page, () => page.getByRole('button', { name: 'Odśwież pulpit' }).click());
+    await expect(events).toHaveCount(4);
+
+    await page.setViewportSize({ width: 320, height: 800 });
+    await setDarkMode(page, true);
+    await settle(page);
+    const layout = await page.locator('.overview').evaluate(root => {
+      const blocks = [...root.querySelectorAll('[data-testid="dashboard-event"]')].map(e => e.getBoundingClientRect());
+      return {
+        separate: blocks.every((rect, i) => i === 0 || rect.top >= blocks[i - 1].bottom),
+        extraWidth: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        clipped: [root, ...root.querySelectorAll('.panel, .actions, .rs-kpi-card, .week, .agenda')]
+          .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className),
+      };
+    });
+    expect(layout).toEqual({ separate: true, extraWidth: 0, clipped: [] });
+    const dark = await new AxeBuilder({ page }).include('.overview')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(dark.violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
+
+    const first = events.first();
+    await expect(first).toHaveAttribute('href', /^\/admin\/rentals\?highlight=[a-f0-9-]{36}$/);
+    const id = (await first.getAttribute('href'))!.split('highlight=')[1];
+    await first.click();
+    await waitForBlazorReady(page);
+    await expect(page.locator('[data-rental-id]')).toHaveCount(1);
+    await expect(page.locator('[data-rental-id]')).toHaveAttribute('data-rental-id', id);
+  });
+
+  test('pulpit i magazyn pokazują te same wolne produkty z uwzględnieniem częściowych wydań', async ({ page }) => {
+    await signInAsDemo(page);
+    const tenantId = await demoId(page);
+    const available = page.getByRole('link', { name: /Wolne produkty/ });
+    const count = Number(await available.locator('.rs-kpi-value').innerText());
+    expect(count).toBeGreaterThan(24);
+    await available.click();
+    await waitForBlazorReady(page);
+    await expect(page.getByTestId('products-free-filter')).toBeVisible();
+    await expect(page.getByTestId('partner-products-count')).toHaveText('Liczba produktów: ' + count);
+    await expect(page.locator('[data-product-id]')).toHaveCount(24);
+
+    const search = page.getByLabel('Wyszukaj produkt');
+    await act(page, () => search.fill('bike-mtb-001'));
+    const cards = page.locator('[data-product-id]');
+    await expect(cards).toHaveCount(1);
+    const stored = await queryOracleJson<{ Id: string; AvailableQuantity: number; HowManyRented: number }>(
+      `SELECT "Id", "AvailableQuantity", "HowManyRented" FROM "Products"
+       WHERE "TenantId" = '${tenantId}' AND "Sku" = 'BIKE-MTB-001'`,
+    );
+    expect(stored).toEqual([{ Id: expect.any(String), AvailableQuantity: 4, HowManyRented: 1 }]);
+    await expect(cards).toHaveAttribute('data-product-id', stored[0].Id);
+    await expect(cards).toContainText('3/4 wolne');
+    await act(page, () => search.fill(''));
+    await expect(cards).toHaveCount(24);
+    await page.getByRole('button', { name: 'Pokaż cały katalog' }).click();
+    await expect(page.getByTestId('products-free-filter')).toBeHidden();
+    await expect(page).toHaveURL(/\/admin\/products$/);
   });
 });
