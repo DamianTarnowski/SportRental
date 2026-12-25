@@ -151,9 +151,10 @@ internal static class PaymentCalculator
         if (isHourly && products.Any(p => !p.HourlyPrice.HasValue || p.HourlyPrice <= 0))
             throw new InvalidOperationException("Co najmniej jeden produkt nie jest dostępny w wynajmie godzinowym.");
 
+        var productById = products.ToDictionary(p => p.Id);
         foreach (var item in req.Items)
         {
-            var product = products.Single(p => p.Id == item.ProductId);
+            var product = productById[item.ProductId];
             if (item.Quantity > product.AvailableQuantity)
                 throw new InvalidOperationException("Wybrana ilość przekracza stan magazynowy.");
         }
@@ -163,17 +164,17 @@ internal static class PaymentCalculator
         // spans the autumn DST change (09:00 -> 09:00 is 25 elapsed UTC hours, but
         // still one rental day in Europe/Warsaw).
         var startLocal = PolishTimeZone.FromUtc(req.StartDateUtc);
-        var endLocal = PolishTimeZone.FromUtc(req.EndDateUtc);
-        var rentalDays = Math.Max(1, (int)Math.Ceiling((endLocal - startLocal).TotalDays));
+        var rentalDays = PolishRentalTime.CalculateBillableDays(req.StartDateUtc, req.EndDateUtc);
         var firstRentalDay = DateOnly.FromDateTime(startLocal);
         var rules = isHourly
             ? new List<PriceRule>()
             : await LoadApplicableRulesAsync(db, productIds, firstRentalDay, rentalDays, ct);
+        var rulesByProduct = rules.ToLookup(r => (r.TenantId, r.ProductId));
 
         var computedItems = new List<(Guid TenantId, ComputedRentalItem Item)>();
         foreach (var requestItem in req.Items)
         {
-            var product = products.Single(p => p.Id == requestItem.ProductId);
+            var product = productById[requestItem.ProductId];
             decimal subtotal;
             decimal effectivePricePerDay = product.DailyPrice;
             if (isHourly)
@@ -182,18 +183,9 @@ internal static class PaymentCalculator
             }
             else
             {
-                var productRules = rules.Where(r => r.ProductId == product.Id).ToList();
-                effectivePricePerDay = Services.PriceCalculator.CalculateEffectiveDailyPrice(
-                    product.DailyPrice,
-                    firstRentalDay,
-                    rentalDays,
-                    productRules);
-                subtotal = Services.PriceCalculator.CalculateDailySubtotal(
-                    product.DailyPrice,
-                    requestItem.Quantity,
-                    firstRentalDay,
-                    rentalDays,
-                    productRules);
+                (effectivePricePerDay, subtotal) = Services.PriceCalculator.QuoteDaily(
+                    product.DailyPrice, requestItem.Quantity, firstRentalDay, rentalDays,
+                    rulesByProduct[(product.TenantId, product.Id)]);
             }
 
             computedItems.Add((product.TenantId, new ComputedRentalItem(

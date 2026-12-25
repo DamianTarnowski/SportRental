@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Time;
+using SportRental.Admin.Services.Guards;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using Ziarno.Polish;
@@ -82,22 +83,24 @@ public sealed class ReadToolService
             return JsonSerializer.Serialize(new { error = "skuOrName required" });
 
         var query = skuOrName.Trim().ToLowerInvariant();
-        var products = await db.Products
-            .Where(p => p.Sku.ToLower() == query
-                     || p.Sku.ToLower().Contains(query)
-                     || p.Name.ToLower().Contains(query))
-            .OrderBy(p => p.Sku == query ? 0 : (p.Sku.ToLower().StartsWith(query) ? 1 : 2))
+        var products = await CurrentInventory.Query(db, tenantId, DateTime.UtcNow)
+            .Where(s => s.Product.Sku.ToLower().Contains(query) || s.Product.Name.ToLower().Contains(query))
+            .OrderBy(s => s.Product.Sku.ToLower() == query ? 0 : (s.Product.Sku.ToLower().StartsWith(query) ? 1 : 2))
+            .ThenBy(s => s.Product.Id)
             .Take(5)
-            .Select(p => new
+            .Select(s => new
             {
-                id = p.Id,
-                sku = p.Sku,
-                name = p.Name,
-                available = p.Available && p.IsActive,
-                availableQuantity = p.AvailableQuantity,
-                dailyPrice = p.DailyPrice,
-                hourlyPrice = p.HourlyPrice,
-                category = p.Category
+                id = s.Product.Id,
+                sku = s.Product.Sku,
+                name = s.Product.Name,
+                available = s.Free > 0,
+                availableQuantity = s.Free,
+                totalQuantity = s.Product.AvailableQuantity,
+                issuedQuantity = s.Issued,
+                reservedQuantity = s.Reserved,
+                dailyPrice = s.Product.DailyPrice,
+                hourlyPrice = s.Product.HourlyPrice,
+                category = s.Product.Category
             })
             .ToListAsync(ct);
 
@@ -110,16 +113,15 @@ public sealed class ReadToolService
             .AsNoTracking()
             .Where(r => productIds.Contains(r.ProductId) && r.IsActive && r.ToDate >= todayDate)
             .OrderByDescending(r => r.Priority)
+            .ThenByDescending(r => r.CreatedAtUtc)
+            .ThenBy(r => r.Id)
             .ToListAsync(ct);
 
         var enriched = new List<object>(products.Count);
         foreach (var p in products)
         {
             var todayRule = activeRules
-                .Where(r => r.ProductId == p.id && r.FromDate <= todayDate && r.ToDate >= todayDate)
-                .OrderByDescending(r => r.Priority)
-                .ThenByDescending(r => r.CreatedAtUtc)
-                .FirstOrDefault();
+                .FirstOrDefault(r => r.ProductId == p.id && r.FromDate <= todayDate && r.ToDate >= todayDate);
             var effectiveToday = PriceCalculator.ResolveDailyPrice(p.dailyPrice, todayRule);
             var rulesForProduct = activeRules
                 .Where(r => r.ProductId == p.id)
@@ -141,6 +143,9 @@ public sealed class ReadToolService
                 p.name,
                 p.available,
                 p.availableQuantity,
+                p.totalQuantity,
+                p.issuedQuantity,
+                p.reservedQuantity,
                 p.dailyPrice,
                 effectiveDailyPriceToday = effectiveToday,
                 p.hourlyPrice,

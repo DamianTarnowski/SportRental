@@ -1,5 +1,8 @@
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using SportRental.Admin.Services.Chat;
 using SportRental.Admin.Services.Dashboard;
 using SportRental.Admin.Services.Rentals;
 using SportRental.Admin.Services.Time;
@@ -77,6 +80,13 @@ public sealed class CurrentStockPostgresTests(PostgresFixture pg)
         var metrics = await new DashboardMetricsService(new Factory(pg)).GetAsync(tenant);
         metrics.AvailableProducts.Should().Be(available.Total);
         metrics.OverdueReturns.Should().Be(2);
+        var tools = new ReadToolService(new Factory(pg), NullLogger<ReadToolService>.Instance);
+        using var status = JsonDocument.Parse(await tools.GetProductStatusAsync(tenant, "bike"));
+        var answer = status.RootElement.GetProperty("products")[0];
+        answer.GetProperty("availableQuantity").GetInt32().Should().Be(1);
+        answer.GetProperty("totalQuantity").GetInt32().Should().Be(5);
+        answer.GetProperty("issuedQuantity").GetInt32().Should().Be(2);
+        answer.GetProperty("reservedQuantity").GetInt32().Should().Be(2);
     }
 
     [Fact]

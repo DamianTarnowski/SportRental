@@ -219,6 +219,7 @@ namespace SportRental.Admin.Api
                                             && r.ToDate >= firstRentalDay)
                                 .ToListAsync(innerCt);
 
+                        var rulesByProduct = txPriceRules.ToLookup(r => r.ProductId);
                         var items = new List<RentalItem>();
                         decimal subtotalBeforeDiscount = 0;
                         var inventory = await InventoryAvailability.ForTenantAsync(
@@ -240,13 +241,11 @@ namespace SportRental.Admin.Api
                                 return ((conflict, null, null, 0m, 0m), false);
                             }
 
-                            var productRules = txPriceRules.Where(r => r.ProductId == product.Id).ToList();
-                            var effectivePricePerDay = isHourly
-                                ? product.DailyPrice
-                                : Services.PriceCalculator.CalculateEffectiveDailyPrice(product.DailyPrice, firstRentalDay, days, productRules);
-                            var subtotal = isHourly
-                                ? Math.Round(product.HourlyPrice!.Value * it.Quantity * req.HoursRented!.Value, 2, MidpointRounding.AwayFromZero)
-                                : Services.PriceCalculator.CalculateDailySubtotal(product.DailyPrice, it.Quantity, firstRentalDay, days, productRules);
+                            var (effectivePricePerDay, subtotal) = isHourly
+                                ? (product.DailyPrice, Math.Round(product.HourlyPrice!.Value * it.Quantity * req.HoursRented!.Value,
+                                    2, MidpointRounding.AwayFromZero))
+                                : Services.PriceCalculator.QuoteDaily(
+                                    product.DailyPrice, it.Quantity, firstRentalDay, days, rulesByProduct[product.Id]);
                             items.Add(new RentalItem
                             {
                                 Id = Guid.NewGuid(),
