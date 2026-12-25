@@ -1,4 +1,7 @@
 @page "/admin/contracts"
+@implements IDisposable
+@using SportRental.Admin.Services.Search
+@inject ILogger<Contracts> Logger
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
 @using SportRental.Infrastructure.Domain
@@ -15,7 +18,7 @@
 <PageTitle>Umowy — RentSpot</PageTitle>
 <ZiarnoPageContext Screen="admin.contracts"
                    Title="Rejestr umów najmu PDF"
-                   Summary="@($"Wygenerowane umowy najmu wypożyczalni: {FilteredRows.Count} dokumentów w wybranym okresie.")"
+                   Summary="@($"Wygenerowane umowy najmu wypożyczalni: {_page.Total} dokumentów w wybranym okresie.")"
                    EntityType="contract" />
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-3">
@@ -33,13 +36,15 @@
 
     <MudPaper Elevation="0" Outlined="true" Class="pa-3 mb-3" Style="border-radius: 14px;">
         <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mud-align-center">
-            <MudDatePicker @bind-Date="_dateFrom" Label="Data od" DateFormat="dd.MM.yyyy"
+            <MudDatePicker @bind-Date="_dateFrom" @bind-Date:after="DatesChangedAsync" Clearable="true" Label="Data od" DateFormat="dd.MM.yyyy"
                            Variant="Variant.Outlined" Margin="Margin.Dense"
                            Style="max-width: 180px;" />
-            <MudDatePicker @bind-Date="_dateTo" Label="Data do" DateFormat="dd.MM.yyyy"
+            <MudDatePicker @bind-Date="_dateTo" @bind-Date:after="DatesChangedAsync" Clearable="true" Label="Data do" DateFormat="dd.MM.yyyy"
                            Variant="Variant.Outlined" Margin="Margin.Dense"
                            Style="max-width: 180px;" />
-            <MudTextField @bind-Value="_search" Label="Klient / # umowy"
+            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="ShowHistoryAsync"
+                       Disabled="@(!_dateFrom.HasValue && !_dateTo.HasValue)">Cała historia</MudButton>
+            <MudTextField T="string" Value="@_search" ValueChanged="SearchChangedAsync" Label="Klient / # umowy"
                           Placeholder="Klient / # umowy"
                           Immediate="true"
                           Clearable="true"
@@ -48,25 +53,40 @@
                           Style="max-width: 280px;" />
             <MudSpacer />
             <MudText Typo="Typo.body2" Color="Color.Default">
-                <strong>@FilteredRows.Count</strong> umów
+                Liczba umów: <strong data-testid="contracts-total">@_page.Total</strong>
             </MudText>
         </MudStack>
     </MudPaper>
 
     <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 16px;">
-        @if (_loading)
+        @if (_request is not null)
         {
             <MudProgressLinear Indeterminate="true" aria-label="Ładowanie..." />
         }
-        else if (FilteredRows.Count == 0)
+        else if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true">
+                @_error
+                @if (_dateFrom is null || _dateTo is null || _dateFrom <= _dateTo)
+                {
+                    <MudButton OnClick="DatesChangedAsync">Spróbuj ponownie</MudButton>
+                }
+            </MudAlert>
+        }
+        else if (_rows.Count == 0)
         {
             <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
-                Brak wygenerowanych umów w wybranym zakresie. Utwórz wynajem i kliknij „Wygeneruj umowę".
+                Brak umów pasujących do filtrów. Sprawdź okres lub wyszukaj w całej historii.
             </MudAlert>
         }
         else
         {
-            <MudTable Items="FilteredRows" Hover="true" Dense="true" Elevation="0">
+            @if (_page.Pages > 1)
+            {
+                <MudPagination Count="@_page.Pages" Selected="@_page.Number" SelectedChanged="PageChangedAsync"
+                               Color="Color.Primary" Size="Size.Small" BoundaryCount="1" MiddleCount="1" Class="mb-3" />
+            }
+            <MudTable Items="_rows" Hover="true" Dense="true" Elevation="0">
                 <HeaderContent>
                     <MudTh>Numer</MudTh>
                     <MudTh>Klient</MudTh>
@@ -77,7 +97,9 @@
                     <MudTh Style="text-align: right;">Akcje</MudTh>
                 </HeaderContent>
                 <RowTemplate Context="row">
-                    <MudTd DataLabel="Numer" Style="font-weight: 600;">UM/@row.CreatedAtLocal.Year/@row.SequenceShort</MudTd>
+                    <MudTd DataLabel="Numer" Style="font-weight: 600;">
+                        <a href="@($"/admin/rentals?focus={row.RentalId}")" title="Otwórz wynajem">UM/@row.CreatedAtLocal.Year/@row.SequenceShort</a>
+                    </MudTd>
                     <MudTd DataLabel="Klient">@row.CustomerName</MudTd>
                     <MudTd DataLabel="Data utworzenia">@row.CreatedAtLocal.ToString("dd.MM.yyyy")</MudTd>
                     <MudTd DataLabel="Wynajem" Style="white-space: nowrap;">
@@ -113,48 +135,103 @@
 </MudContainer>
 
 @code {
-    private bool _loading = true;
-    private string _search = string.Empty;
+    [PersistentState(AllowUpdates = false)] public ContractPage? InitialState { get; set; }
+    private ContractPage _page = new(Guid.Empty, "RentSpot", [], 1, 0);
+    private CancellationTokenSource? _request;
+    private string? _error;
+    private string? _search;
     private DateTime? _dateFrom = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(DateTime.UtcNow).Date.AddMonths(-3);
     private DateTime? _dateTo = SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(DateTime.UtcNow).Date;
     private List<ContractRow> _rows = new();
-    private string _companyName = "RentSpot";
 
     private record ContractRow(
-        Guid RentalId, string ContractUrl, string CustomerName, string? CustomerEmail,
+        Guid RentalId, string CustomerName, string? CustomerEmail,
         DateTime CreatedAtLocal, DateTime StartLocal, DateTime EndLocal,
         decimal Amount, RentalStatus Status, string SequenceShort,
         string StatusText, Color StatusColor);
 
-    protected override async Task OnInitializedAsync() => await Load();
+    protected override Task OnInitializedAsync() => ReadAsync(1, initialize: true);
+    private Task PageChangedAsync(int number) => ReadAsync(number);
+    private Task DatesChangedAsync() => ReadAsync(1);
 
-    private async Task Load()
+    private Task ShowHistoryAsync()
     {
-        _loading = true;
-        var tenantId = TenantProvider.GetCurrentTenantId();
-        if (tenantId is null || tenantId.Value == Guid.Empty)
+        _dateFrom = _dateTo = null;
+        return ReadAsync(1);
+    }
+
+    private Task SearchChangedAsync(string? value)
+    {
+        _search = value;
+        return ReadAsync(1, debounce: !string.IsNullOrWhiteSpace(value));
+    }
+
+    private async Task ReadAsync(int page, bool initialize = false, bool debounce = false)
+    {
+        using var request = new CancellationTokenSource();
+        var previous = _request;
+        _request = request;
+        previous?.Cancel();
+        _error = null;
+        try
         {
-            _rows = new();
-            _loading = false;
-            return;
+            if (_dateFrom > _dateTo)
+            {
+                _error = "Data końcowa nie może być wcześniejsza niż początkowa.";
+                _page = _page with { Total = 0, Rows = [], Number = 1 };
+                _rows = [];
+                return;
+            }
+
+            if (TenantProvider.GetCurrentTenantId() is not Guid tenantId || tenantId == Guid.Empty)
+            {
+                _page = new(Guid.Empty, "RentSpot", [], 1, 0);
+                _rows = [];
+                return;
+            }
+
+            if (initialize && InitialState is { } snapshot && snapshot.TenantId == tenantId)
+            {
+                InitialState = null;
+                ApplyPage(snapshot);
+                return;
+            }
+
+            if (debounce)
+                await Task.Delay(TimeSpan.FromMilliseconds(225), request.Token);
+
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId, request.Token);
+            var results = await ContractRegister.ReadAsync(db, tenantId, _dateFrom, _dateTo,
+                _search, page, _page.TenantId == tenantId ? _page.CompanyName : null, request.Token);
+            if (!ReferenceEquals(request, _request) || request.IsCancellationRequested)
+                return;
+
+            ApplyPage(results);
+            if (initialize && !RendererInfo.IsInteractive)
+                InitialState = results;
         }
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.RequireTenant(tenantId.Value);
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (!request.IsCancellationRequested)
+            {
+                Logger.LogWarning(ex, "Unable to load contracts");
+                _error = "Nie udało się odczytać rejestru umów.";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_request, request))
+                _request = null;
+        }
+    }
 
-        _companyName = await db.CompanyInfos.AsNoTracking()
-            .Where(c => c.TenantId == tenantId.Value)
-            .Select(c => c.Name)
-            .FirstOrDefaultAsync() ?? "RentSpot";
+    public void Dispose() => _request?.Cancel();
 
-        var rentals = await db.Rentals
-            .Include(r => r.Customer)
-            .AsNoTracking()
-            .Where(r => r.ContractUrl != null && r.ContractUrl != "")
-            .OrderByDescending(r => r.CreatedAtUtc)
-            .Take(500)
-            .ToListAsync();
-
-        _rows = rentals.Select(r =>
+    private void ApplyPage(ContractPage result)
+    {
+        _page = result;
+        _rows = result.Rows.Select(r =>
         {
             var (txt, col) = r.Status switch
             {
@@ -166,40 +243,18 @@
                 _                      => ("Szkic", Color.Default)
             };
             return new ContractRow(
-                RentalId: r.Id,
-                ContractUrl: r.ContractUrl!,
-                CustomerName: r.Customer?.FullName ?? "—",
-                CustomerEmail: r.Customer?.Email,
+                RentalId: r.RentalId,
+                CustomerName: r.CustomerName,
+                CustomerEmail: r.CustomerEmail,
                 CreatedAtLocal: SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(r.CreatedAtUtc),
                 StartLocal: SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(r.StartDateUtc),
                 EndLocal: SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(r.EndDateUtc),
-                Amount: r.TotalAmount,
+                Amount: r.Amount,
                 Status: r.Status,
-                SequenceShort: r.Id.ToString()[..6].ToUpper(),
+                SequenceShort: r.RentalId.ToString()[..6].ToUpperInvariant(),
                 StatusText: txt, StatusColor: col);
         }).ToList();
 
-        _loading = false;
-    }
-
-    private List<ContractRow> FilteredRows
-    {
-        get
-        {
-            IEnumerable<ContractRow> q = _rows;
-            if (_dateFrom.HasValue)
-                q = q.Where(r => r.CreatedAtLocal.Date >= _dateFrom.Value.Date);
-            if (_dateTo.HasValue)
-                q = q.Where(r => r.CreatedAtLocal.Date <= _dateTo.Value.Date);
-            if (!string.IsNullOrWhiteSpace(_search))
-            {
-                var s = _search.Trim();
-                q = q.Where(r => r.CustomerName.Contains(s, StringComparison.OrdinalIgnoreCase)
-                              || r.SequenceShort.Contains(s, StringComparison.OrdinalIgnoreCase)
-                              || $"UM/{r.CreatedAtLocal.Year}/{r.SequenceShort}".Contains(s, StringComparison.OrdinalIgnoreCase));
-            }
-            return q.ToList();
-        }
     }
 
     private async Task OpenPdf(ContractRow row) => await OpenInNewTabAsync($"/api/contracts/{row.RentalId}");
@@ -229,7 +284,7 @@
         {
             var contractLink = $"{Nav.BaseUri.TrimEnd('/')}{ContractLinks.CreatePath(row.RentalId)}";
             var subject = $"Umowa wynajmu UM/{row.CreatedAtLocal.Year}/{row.SequenceShort}";
-            var encodedCompanyName = System.Net.WebUtility.HtmlEncode(_companyName);
+            var encodedCompanyName = System.Net.WebUtility.HtmlEncode(_page.CompanyName);
             var html = $@"
                 <p>Dzień dobry, {System.Net.WebUtility.HtmlEncode(row.CustomerName)},</p>
                 <p>Pod poniższym linkiem przekazujemy umowę wynajmu sprzętu:</p>
