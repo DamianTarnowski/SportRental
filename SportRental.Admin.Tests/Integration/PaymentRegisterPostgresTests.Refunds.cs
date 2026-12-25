@@ -6,6 +6,7 @@ using SportRental.Infrastructure.Data;
 using SportRental.Admin.Payments;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Rentals;
+using SportRental.Admin.Services.Search;
 using SportRental.Infrastructure.Domain;
 using SportRental.Shared.Models;
 
