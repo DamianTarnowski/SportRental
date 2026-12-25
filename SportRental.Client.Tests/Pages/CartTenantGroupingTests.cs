@@ -46,6 +46,8 @@ public sealed class CartTenantGroupingTests : AsyncBunitContext
             ]
         };
 
+        cart.Items[0].ProductCategory = "Narty";
+        cart.Items[0].ProductImageUrl = "/photos/skis.webp";
         cart.Items[2].Quantity = 3;
 
         var cartService = new Mock<ICartService>();
@@ -85,6 +87,11 @@ public sealed class CartTenantGroupingTests : AsyncBunitContext
             groups.Should().OnlyContain(group => group.QuerySelectorAll("input[type=datetime-local]").Length == 2);
             var bike = groups.Single(group => group.TextContent.Contains("Bike Point", StringComparison.Ordinal));
             bike.QuerySelector(".cart-item-price")!.TextContent.Should().Be("15,00 zł/godz.");
+            bike.QuerySelector(".cart-product-link")!.GetAttribute("href").Should().EndWith("&tariff=hourly");
+            component.Find(".cart-continue-btn").GetAttribute("href").Should().Be("products");
+            component.Find("img.cart-item-image").GetAttribute("src").Should().Be("/photos/skis.webp");
+            component.FindAll(".cart-art").Should().BeEmpty();
+            component.FindAll(".cart-item-placeholder").Should().HaveCount(2);
             bike.QuerySelector(".cart-line-duration")!.TextContent.Should().Be("3 szt. · 4 godz.");
             bike.QuerySelector(".cart-item-total")!.TextContent.Should().Be("180,00 zł");
             bike.TextContent.Should().NotContain("70,00 zł");
@@ -103,6 +110,8 @@ public sealed class CartTenantGroupingTests : AsyncBunitContext
             component.FindAll(".cart-mobile-tenant-group")
                 .Should().OnlyContain(group => group.QuerySelectorAll("input[type=datetime-local]").Length == 2);
             component.Markup.Should().Contain("2 punkty odbioru");
+            component.Find(".cart-mobile-continue").GetAttribute("href").Should().Be("products");
+            component.Find("img.cart-mobile-item-image").GetAttribute("src").Should().Be("/photos/skis.webp");
             component.Markup.Should().Contain("Alpine Rent");
             component.Markup.Should().Contain("Bike Point");
             component.Markup.Should().Contain("Typ wynajmu");
@@ -159,6 +168,55 @@ public sealed class CartTenantGroupingTests : AsyncBunitContext
         api.Verify(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>()), Times.Exactly(3));
         service.Verify(s => s.RefreshHoldsIfNeededAsync(It.IsAny<TimeSpan?>()), Times.Once);
         service.Verify(s => s.EnsureHoldsAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task Cart_OpensInTheDetectedLayoutAndKeepsOfferDatesWhileLoadingFromStorage()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddMudServices();
+        var start = PolishRentalTime.TodayLocal.AddDays(7).AddHours(9);
+        var end = start.AddHours(8);
+        var gear = new ProductDto
+        {
+            Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), Name = "Narty 165", Category = "Narty", DailyPrice = 80m
+        };
+        var cart = new Cart();
+        var storage = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = new Mock<ICartService>();
+        service.Setup(s => s.GetCart()).Returns(cart);
+        service.Setup(s => s.EnsureLoadedAsync()).Returns(storage.Task);
+        var api = new Mock<IApiService>();
+        api.Setup(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>()))
+            .ReturnsAsync(new PaymentQuoteResponse
+            {
+                TotalAmount = 80m, DepositAmount = 24m, RentalCount = 1,
+                Items = [new() { ProductId = gear.Id, UnitPrice = 80m, Subtotal = 80m }]
+            });
+        Services.AddSingleton(service.Object);
+        Services.AddSingleton(api.Object);
+        var page = Render<CartPage>();
+        await page.InvokeAsync(() => page.Instance.OnScreenResize(true));
+        page.WaitForElement(".cart-opening [role=status]");
+        page.FindAll(".cart-container, .cart-mobile-empty, .cart-empty").Should().BeEmpty();
+
+        cart.AddItem(gear, 1, start, end);
+        storage.SetResult();
+        var period = $"pickup={Uri.EscapeDataString(RentalPeriod.Format(start))}&returnAt={Uri.EscapeDataString(RentalPeriod.Format(end))}";
+        var product = $"products/{gear.Id:D}?tenantId={gear.TenantId:D}&{period}";
+        page.WaitForAssertion(() =>
+        {
+            page.Find(".cart-mobile-item .cart-product-link").GetAttribute("href").Should().Be(product);
+            page.Find(".cart-mobile-continue").GetAttribute("href").Should().Be($"products?{period}");
+            page.Find(".cart-art img").GetAttribute("src").Should().Be("/images/outdoors/skis-384.webp");
+            page.Find(".cart-art").GetAttribute("aria-label").Should().Contain("Brak zdjęcia produktu");
+            page.Find(".cart-mobile-summary").TextContent.Should().Contain("24,00 zł");
+        });
+        await page.InvokeAsync(() => page.Instance.OnScreenResize(false));
+        page.WaitForElement(".cart-item .cart-product-link").GetAttribute("href").Should().Be(product);
+        page.Find(".cart-continue-btn").GetAttribute("href").Should().Be($"products?{period}");
+        page.Find(".cart-art span").TextContent.Should().Be("Ilustracja");
+        api.Verify(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>()), Times.Once);
     }
 
     private static CartItem CreateItem(

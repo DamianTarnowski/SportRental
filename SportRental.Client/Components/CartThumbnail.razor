@@ -1,0 +1,22 @@
+@if (!string.IsNullOrWhiteSpace(Item.ProductImageUrl))
+{
+    <img src="@Item.ProductImageUrl" alt="@Item.ProductName" class="@(Prefix)-image" loading="lazy" onerror="srImg(this)" />
+}
+else if (CatalogCategory.Illustration(Item.ProductCategory, thumbnail: true) is { } artwork)
+{
+    <div class="@(Prefix)-image cart-art" role="img"
+         aria-label="@($"Ilustracja kategorii {Item.ProductCategory}. Brak zdjęcia produktu.")">
+        <img src="@artwork" alt="" loading="lazy" width="384" height="256" />
+        <span>Ilustracja</span>
+    </div>
+}
+else
+{
+    <div class="@(Prefix)-placeholder" aria-hidden="true"><Icon Name="catalog" Size="@(Mobile ? 24 : 32)" /></div>
+}
+
+@code {
+    [Parameter, EditorRequired] public CartItem Item { get; set; } = default!;
+    [Parameter] public bool Mobile { get; set; }
+    private string Prefix => Mobile ? "cart-mobile-item" : "cart-item";
+}

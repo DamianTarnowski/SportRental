@@ -503,6 +503,21 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
            FROM "ReservationHolds" h JOIN "Products" p ON p."Id" = h."ProductId" WHERE p."Sku" = '${productSku}'`,
         );
         const before = await holdState();
+        await test.step('Powrót z koszyka do ostatnich trzech sztuk zachowuje godziny i rezerwację', async () => {
+          await phone.locator('.cart-product-link').filter({ hasText: productName }).click();
+          await phone.waitForURL(/\/products\/[0-9a-f-]{36}/i);
+          await waitForCustomerPageReady(phone);
+          expect(new URL(phone.url()).searchParams.get('tariff')).toBe('hourly');
+          await expect(phone.getByTestId('product-hours')).toHaveValue('3');
+          await expect(phone.getByTestId('product-reserved')).toContainText('W Twoim koszyku · 3 szt.');
+          await expect(phone.locator('.booking-warning')).toHaveCount(0);
+          await expect(phone.locator('.product-mobile-add')).toBeDisabled();
+          await phone.locator('.product-mobile-cart-cta').click();
+          await phone.waitForURL(/\/cart$/);
+          await waitForCustomerPageReady(phone);
+          await expect(phone.locator('.cart-mobile-total')).toContainText('360,00 zł');
+          expect(await holdState()).toBe(before);
+        });
         expect(before.split(',').map(s => s.split(':')[1]).sort()).toEqual(['1', '3']);
         expectRefusal('hold.rebook.insufficient_stock');
         await more.click();

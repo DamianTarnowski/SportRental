@@ -12,10 +12,15 @@
 <PageTitle>Koszyk — RentSpot</PageTitle>
 <ClientMudProviders />
 
-@* ============================================
-   MOBILE UI - Compact cart view
-   ============================================ *@
-@if (_isMobile)
+@if (!_ready)
+{
+    <section class="cart-opening" aria-labelledby="cart-opening-title">
+        <h1 id="cart-opening-title">Twój koszyk</h1>
+        <p role="status">Wczytuję sprzęt i sprawdzam rezerwacje…</p>
+        <a href="products">Wróć do katalogu</a>
+    </section>
+}
+else if (_isMobile)
 {
     <div class="cart-mobile">
         <!-- Mobile Header -->
@@ -26,18 +31,11 @@
                 {
                     <span class="cart-mobile-count">@_cart.TotalItems</span>
                 }
-                <a href="products" class="cart-mobile-continue">Wróć do katalogu</a>
+                <a href="@ContinuePath" class="cart-mobile-continue">Wróć do katalogu</a>
             </div>
         </div>
 
-        @if (IsStaticPrerender() && _cart.Items.Count == 0)
-        {
-            <div class="cart-mobile-empty">
-                <div class="w-10 h-10 border-4 rounded-full animate-spin mx-auto mb-3" style="border-color: rgba(200,54,69,0.2); border-top-color: #C83645;"></div>
-                <p>Ładowanie koszyka...</p>
-            </div>
-        }
-        else if (_cart.Items.Count == 0)
+        @if (_cart.Items.Count == 0)
         {
             <div class="cart-mobile-empty">
                 <span class="empty-icon"><Icon Name="cart" Size="44" /></span>
@@ -129,16 +127,9 @@
                     {
                     <div class="cart-mobile-item">
                         <div class="cart-mobile-item-header">
-                            @if (!string.IsNullOrEmpty(item.ProductImageUrl))
-                            {
-                                <img src="@item.ProductImageUrl" alt="@item.ProductName" class="cart-mobile-item-image" onerror="srImg(this)" />
-                            }
-                            else
-                            {
-                                <div class="cart-mobile-item-placeholder"><Icon Name="catalog" Size="24" /></div>
-                            }
+                            <CartThumbnail Item="item" Mobile="true" />
                             <div class="cart-mobile-item-info">
-                                <h2>@item.ProductName</h2>
+                                <h2><a class="cart-product-link" href="@ProductPath(item)">@item.ProductName</a></h2>
                                 <span class="cart-mobile-item-price">@UnitRate(item)</span>
                                 <span class="cart-mobile-duration">@Duration(item)</span>
                             </div>
@@ -211,14 +202,7 @@ else
             <p>Sprawdź wybrane produkty przed wypożyczeniem</p>
         </div>
 
-        @if (IsStaticPrerender() && _cart.Items.Count == 0)
-        {
-            <div class="cart-empty">
-                <div class="w-12 h-12 border-4 rounded-full animate-spin mx-auto mb-4" style="border-color: rgba(200,54,69,0.2); border-top-color: #C83645;"></div>
-                <p>Ładowanie koszyka...</p>
-            </div>
-        }
-        else if (_cart.Items.Count == 0)
+        @if (_cart.Items.Count == 0)
         {
             <!-- Empty Cart -->
             <div class="cart-empty">
@@ -308,19 +292,11 @@ else
                         @foreach (var item in tenantGroup.Items)
                         {
                         <div class="cart-item">
-                            <!-- Image -->
-                            @if (!string.IsNullOrEmpty(item.ProductImageUrl))
-                            {
-                                <img src="@item.ProductImageUrl" alt="@item.ProductName" class="cart-item-image" onerror="srImg(this)" />
-                            }
-                            else
-                            {
-                                <div class="cart-item-placeholder"><Icon Name="catalog" Size="24" /></div>
-                            }
+                            <CartThumbnail Item="item" />
 
                             <!-- Details -->
                             <div class="cart-item-details">
-                                <h3>@item.ProductName</h3>
+                                <h3><a class="cart-product-link" href="@ProductPath(item)">@item.ProductName</a></h3>
                                 <p class="cart-item-price">@UnitRate(item)</p>
                                 <p class="cart-line-duration">@item.Quantity szt. · @Duration(item)</p>
 
@@ -398,9 +374,7 @@ else
                             Przejdź do podsumowania
                         </button>
                         
-                        <button class="cart-continue-btn" @onclick="@(() => Navigation.NavigateTo("products"))">
-                            Kontynuuj zakupy
-                        </button>
+                        <a class="cart-continue-btn" href="@ContinuePath">Wróć do katalogu</a>
                     </div>
                 </div>
             </div>
@@ -418,7 +392,8 @@ else
     private Dictionary<Guid, PaymentQuoteItemBreakdown> _quotedItems = [];
     private string? _quoteError;
     private int _quoteVersion;
-    private bool _isMobile = false;
+    private bool _ready;
+    private bool _isMobile;
     private DateTime EarliestStartLocal => PolishRentalTime.EarliestStartLocal();
     private MobileViewport<Cart>? _viewport;
 
@@ -456,27 +431,33 @@ else
         return $"legacy:{item.TenantName?.Trim().ToUpperInvariant()}";
     }
 
-    protected override void OnInitialized()
+    // The catalog compares daily prices. Do not silently pick one shop's dates
+    // when the cart contains several windows or substitute a different tariff.
+    private string ContinuePath => _cart.Items.FirstOrDefault() is { } first &&
+        _cart.Items.All(i => i.RentalType == RentalTypeDto.Daily &&
+                             i.StartDate == first.StartDate && i.EndDate == first.EndDate) &&
+        RentalPeriod.ForBooking(first.StartDate, first.EndDate, DateTime.UtcNow) is RentalPeriod period
+            ? new ProductFilterRequest { Period = period }.ToCatalogPath() : "products";
+
+    private static string ProductPath(CartItem item)
     {
-        _cart = CartService.GetCart();
+        var request = new ProductFilterRequest
+        {
+            TenantId = item.TenantId == Guid.Empty ? null : item.TenantId,
+            Period = RentalPeriod.FromLocal(item.StartDate, item.EndDate) is RentalPeriod period ? period : null
+        };
+        var path = request.ToCatalogPath(item.ProductId);
+        return request.Period is not null && item.RentalType == RentalTypeDto.Hourly
+            ? path + "&tariff=hourly" : path;
     }
 
-    private bool IsStaticPrerender()
-    {
-        try
-        {
-            return !RendererInfo.IsInteractive;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-    
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
+            _viewport = new MobileViewport<Cart>(JS, this);
+            await _viewport.StartAsync();
+            if (_disposed) return;
             await CartService.EnsureLoadedAsync();
             if (_disposed) return;
             await CartService.RefreshHoldsIfNeededAsync();
@@ -484,9 +465,8 @@ else
             _cart = CartService.GetCart();
             CartService.CartChanged += OnCartChanged;
             _refreshLoop = new CartRefreshLoop(() => CartService.RefreshHoldsIfNeededAsync());
-            _viewport = new MobileViewport<Cart>(JS, this);
-            await _viewport.StartAsync();
-            if (_disposed) return;
+            _ready = true;
+            StateHasChanged();
             await RefreshQuoteAsync();
             if (!_disposed) StateHasChanged();
         }
@@ -498,7 +478,7 @@ else
         if (!_disposed && _isMobile != isMobile)
         {
             _isMobile = isMobile;
-            InvokeAsync(StateHasChanged);
+            if (_ready) InvokeAsync(StateHasChanged);
         }
     }
 
