@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Payments;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Formatting;
 
 namespace SportRental.Admin.Services.Rentals;
 
@@ -21,6 +22,7 @@ internal static class RentalRefunds
 {
     internal const string InProgress = "Trwa rozliczanie zwrotu. Sprawdź jego stan przed kolejną zmianą wynajmu.";
     internal const string Pending = "Czekamy na potwierdzenie zwrotu. Ponów tę samą czynność po 90 sekundach, aby sprawdzić wynik.";
+    internal const string Reconcile = "Nie znamy wyniku zwrotu. Możemy już tylko sprawdzić jego stan. Wypożyczalnia powinna uzgodnić płatność z operatorem.";
     private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(90);
     private sealed record Reserved(PendingRentalRefund Claim, bool First);
     private union Reservation(Reserved, RefundBlocked);
@@ -35,8 +37,14 @@ internal static class RentalRefunds
         var action = pending.Key == CancellationKey(rental.Id) ? "anulowanie rezerwacji"
             : pending.Key == ReturnKey(rental.Id) ? "przyjęcie zwrotu sprzętu"
             : "zwrot w płatnościach";
-        return $"Zwrot {pending.Amount:0.00} zł czeka na potwierdzenie. Ponów tę samą czynność ({action}).";
+        var summary = $"Zwrot {pending.Amount.Pln()} · {action}.";
+        if (NeedsReconciliation(pending))
+            return $"{summary} {Reconcile} Numer sprawy {pending.OperationId:N}.";
+        return $"{summary} Czekamy na potwierdzenie operatora.";
     }
+
+    private static bool NeedsReconciliation(PendingRentalRefund pending) =>
+        pending.ProviderReference is null && DateTime.UtcNow - pending.StartedAtUtc >= StripePaymentGateway.ReplayLimit;
 
     internal static bool MayCommit(Rental rental, Guid? attemptId) => rental.PendingRefund?.AttemptId == attemptId;
 
@@ -64,14 +72,14 @@ internal static class RentalRefunds
                         pending.Equipment != equipment)
                         return (new RefundBlocked(Notice(rental)!), false);
                     if (now - pending.AttemptedAtUtc < RetryAfter)
-                        return (new RefundBlocked(Pending), false);
+                        return (new RefundBlocked(NeedsReconciliation(pending) ? Reconcile : Pending), false);
                 }
                 else if (beforePickup && rental.StartDateUtc <= now)
                 {
                     return (new RefundBlocked("Minęła godzina odbioru. Skontaktuj się z wypożyczalnią."), false);
                 }
 
-                var claim = new PendingRentalRefund(Guid.NewGuid(), key, amount, before.PaymentIntentId,
+                var claim = new PendingRentalRefund(Guid.NewGuid(), pending?.OperationId ?? Guid.NewGuid(), key, amount, before.PaymentIntentId,
                     pending?.StartedAtUtc ?? now, now, pending?.ProviderReference, equipment);
                 rental.PendingRefund = claim;
                 await db.SaveChangesAsync(token);
@@ -138,8 +146,9 @@ internal static class RentalRefunds
         return reply switch
         {
             RefundAnswer.Approved => new RefundApproved(claim.AttemptId),
-            RefundAnswer.Waiting => new RefundBlocked(Pending, RentalOperationErrorKind.PaymentGatewayFailure),
-            RefundAnswer.Rejected => new RefundBlocked("Operator nie potwierdził zwrotu. Rozliczenie nie zostało zmienione.",
+            RefundAnswer.Waiting waiting => new RefundBlocked(waiting.Reference is null && NeedsReconciliation(claim)
+                ? Reconcile : Pending, RentalOperationErrorKind.PaymentGatewayFailure),
+            RefundAnswer.Rejected rejected => new RefundBlocked(rejected.Reason,
                 RentalOperationErrorKind.PaymentGatewayFailure)
         };
     }

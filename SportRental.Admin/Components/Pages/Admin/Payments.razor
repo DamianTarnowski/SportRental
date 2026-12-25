@@ -644,7 +644,7 @@
 
     private Task ResumeRefund(PaymentRow row, Guid attempt) => DialogService.ShowConfirmDialogAsync(
         title: "Dokończenie zwrotu",
-        message: $"{row.PendingNote} Sprawdzimy wcześniejsze zlecenie. W razie potrzeby ponowimy je na tych samych warunkach.",
+        message: $"{row.PendingNote} Sprawdzimy zlecenie i po potwierdzeniu rozliczymy je na pierwotnych warunkach.",
         onConfirmAsync: async () =>
         {
             try

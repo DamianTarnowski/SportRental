@@ -26,7 +26,7 @@ namespace SportRental.Infrastructure.Migrations
                     IF EXISTS (SELECT 1 FROM "Rentals" WHERE "PendingRefund" IS NOT NULL) THEN
                         RAISE EXCEPTION 'Reconcile pending rental refunds before removing their references.';
                     END IF;
-                END
+                END;
                 $rollback$;
                 """);
             migrationBuilder.DropColumn(

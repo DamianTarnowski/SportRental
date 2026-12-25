@@ -8,7 +8,7 @@ internal closed record class RefundAnswer
 {
     internal sealed record Approved(string? Reference) : RefundAnswer;
     internal sealed record Waiting(string? Reference) : RefundAnswer;
-    internal sealed record Rejected : RefundAnswer;
+    internal sealed record Rejected(string Reason = "Operator odrzucił zwrot. Rozliczenie nie zostało zmienione.") : RefundAnswer;
 }
 
 internal interface ITrackedRentalRefunds
@@ -18,6 +18,7 @@ internal interface ITrackedRentalRefunds
 
 public sealed partial class StripePaymentGateway
 {
+    private const string NotSent = "Nie udało się potwierdzić danych płatności. Nie wysłano zlecenia zwrotu.";
     private const string OperationField = "rentspot_refund";
     // Stripe v1 may remove an idempotency key after 24 hours. Never send a
     // new POST near that boundary, even if a customer reopens an old booking.
@@ -26,10 +27,30 @@ public sealed partial class StripePaymentGateway
     async Task<RefundAnswer> ITrackedRentalRefunds.SendOrCheckAsync(
         Guid tenant, PendingRentalRefund claim, bool firstAttempt, CancellationToken ct)
     {
+        if (firstAttempt && string.IsNullOrWhiteSpace(_options.SecretKey))
+            return new RefundAnswer.Rejected(NotSent);
+
         var (intents, refunds) = GetServices();
-        var intent = await intents.GetAsync(claim.PaymentId, cancellationToken: ct);
-        if (!VerifyTenantOwnership(intent, tenant) || intent.Status != "succeeded")
-            return firstAttempt ? new RefundAnswer.Rejected() : new RefundAnswer.Waiting(claim.ProviderReference);
+        return await SendOrCheckAsync(intents, refunds, tenant, claim, firstAttempt, ct);
+    }
+
+    internal static async Task<RefundAnswer> SendOrCheckAsync(
+        PaymentIntentService intents, RefundService refunds, Guid tenant,
+        PendingRentalRefund claim, bool firstAttempt, CancellationToken ct)
+    {
+        PaymentIntent intent;
+        try
+        {
+            intent = await intents.GetAsync(claim.PaymentId, cancellationToken: ct);
+        }
+        catch (Exception ex) when (firstAttempt && ex is StripeException or HttpRequestException or OperationCanceledException)
+        {
+            // No POST has been attempted. A failed preflight need not block the booking.
+            return new RefundAnswer.Rejected(NotSent);
+        }
+
+        if (intent.Id != claim.PaymentId || !VerifyTenantOwnership(intent, tenant))
+            return firstAttempt ? new RefundAnswer.Rejected(NotSent) : new RefundAnswer.Waiting(claim.ProviderReference);
 
         // A known refund may still be pending. Fetch its current status instead
         // of replaying the response cached for the original POST.
@@ -39,33 +60,46 @@ public sealed partial class StripePaymentGateway
             return InspectRefund(current, claim);
         }
 
+        var operation = claim.ProviderKey();
         if (!firstAttempt)
         {
-            var recent = await refunds.ListAsync(new RefundListOptions
+            var query = new RefundListOptions { PaymentIntent = intent.Id, Limit = 100 };
+            while (true)
             {
-                PaymentIntent = intent.Id,
-                Limit = 100
-            }, cancellationToken: ct);
-            var prior = recent.Data.FirstOrDefault(r => r.Metadata?.GetValueOrDefault(OperationField) == claim.Key);
-            if (prior is not null)
-                return InspectRefund(prior, claim);
+                var page = await refunds.ListAsync(query, cancellationToken: ct);
+                var prior = page.Data.FirstOrDefault(r => r.Metadata?.GetValueOrDefault(OperationField) == operation);
+                if (prior is not null)
+                    return InspectRefund(prior, claim);
+                if (!page.HasMore)
+                    break;
+                var cursor = page.Data.LastOrDefault()?.Id;
+                if (string.IsNullOrWhiteSpace(cursor) || cursor == query.StartingAfter)
+                    return new RefundAnswer.Waiting(null);
+                query.StartingAfter = cursor;
+            }
         }
 
+        // A missing record after the idempotency window is not proof of failure.
+        // Leave the ticket for reconciliation and allow read-only checks.
         if (DateTime.UtcNow - claim.StartedAtUtc >= ReplayLimit)
             return new RefundAnswer.Waiting(null);
 
+        if (intent.Status != "succeeded" || !string.Equals(intent.Currency, "pln", StringComparison.OrdinalIgnoreCase))
+            return firstAttempt ? new RefundAnswer.Rejected(NotSent) : new RefundAnswer.Waiting(null);
+
         var options = StripeCheckoutOptionsBuilder.BuildRefundCreateOptions(intent, claim.Amount, "requested_by_customer");
-        options.Metadata = new Dictionary<string, string> { [OperationField] = claim.Key };
+        options.Metadata = new Dictionary<string, string> { [OperationField] = operation };
         try
         {
-            var sent = await refunds.CreateAsync(options,
-                new RequestOptions { IdempotencyKey = claim.Key }, ct);
+            var sent = await refunds.CreateAsync(options, new RequestOptions { IdempotencyKey = operation }, ct);
             return InspectRefund(sent, claim);
         }
-        catch (StripeException ex) when (firstAttempt && ex.HttpStatusCode == HttpStatusCode.BadRequest &&
-            ex.StripeError?.Type == "invalid_request_error")
+        catch (StripeException ex) when (
+            ex.HttpStatusCode == HttpStatusCode.BadRequest && ex.StripeError?.Type == "invalid_request_error" ||
+            ex.HttpStatusCode == HttpStatusCode.PaymentRequired && ex.StripeError?.Type == "card_error")
         {
-            // A rejected initial request has no earlier ambiguous attempt.
+            // A definite refusal of this same POST also ends a retry. Conflicts,
+            // idempotency mismatches, timeouts and 5xx keep the existing ticket.
             return new RefundAnswer.Rejected();
         }
     }
@@ -75,7 +109,7 @@ public sealed partial class StripePaymentGateway
         if (string.IsNullOrWhiteSpace(refund.Id) ||
             claim.ProviderReference is { } reference && reference != refund.Id ||
             refund.PaymentIntentId != claim.PaymentId ||
-            refund.Metadata?.GetValueOrDefault(OperationField) != claim.Key ||
+            refund.Metadata?.GetValueOrDefault(OperationField) != claim.ProviderKey() ||
             refund.Amount != decimal.Round(claim.Amount * 100m, 0, MidpointRounding.AwayFromZero) ||
             !string.Equals(refund.Currency, "pln", StringComparison.OrdinalIgnoreCase))
             return new RefundAnswer.Waiting(claim.ProviderReference);
