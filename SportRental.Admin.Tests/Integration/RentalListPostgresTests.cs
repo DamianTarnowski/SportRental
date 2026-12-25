@@ -236,6 +236,126 @@ public sealed class RentalListPostgresTests(PostgresFixture pg)
         receipt.Rows.Should().ContainSingle().Which.RentalId.Should().Be(historical.Id);
     }
 
+    [Fact]
+    public async Task History_ShowsRecentCustodyOfAnOldBookingAndAppliesEveryFilterBeforePaging()
+    {
+        await pg.ResetDataAsync();
+        var shop = Guid.NewGuid();
+        var customer = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var outsideCustomer = Guid.NewGuid();
+        var now = PolishTimeZone.ToUtc(new DateTime(2026, 3, 30, 0, 15, 0));
+        var since = PolishTimeZone.ToUtc(new DateTime(2026, 3, 1));
+        var helmet = new Product { Id = Guid.NewGuid(), TenantId = shop, Sku = "KASK-10", Name = "Kask ochronny" };
+        var oldest = Booking(shop, customer, now.AddMonths(-5));
+        oldest.Status = RentalStatus.Completed;
+        oldest.IssuedAtUtc = oldest.StartDateUtc = since.AddDays(-3);
+        oldest.ReturnedAtUtc = oldest.EndDateUtc = since;
+        oldest.Items.Add(new RentalItem
+        {
+            Id = Guid.NewGuid(), ProductId = helmet.Id, Quantity = 2,
+            PricePerDay = 50m, Subtotal = 100m
+        });
+        var missed = Booking(shop, customer, now.AddMonths(-6));
+        missed.Status = RentalStatus.Completed;
+        missed.ReturnedAtUtc = missed.EndDateUtc = since.AddTicks(-10);
+        var otherShop = Booking(other, outsideCustomer, now.AddDays(-1));
+        otherShop.Status = RentalStatus.Active;
+        otherShop.IssuedAtUtc = now.AddMinutes(-10);
+        var recent = Enumerable.Range(0, 52).Select(index =>
+        {
+            var rental = Booking(shop, customer, now.AddMonths(-4));
+            rental.Status = RentalStatus.Completed;
+            rental.IssuedAtUtc = rental.StartDateUtc = now.AddDays(-6);
+            rental.ReturnedAtUtc = rental.EndDateUtc = now.AddMinutes(-index);
+            return rental;
+        }).ToList();
+        await using (var seed = pg.CreateDbContext().EnableSystemCrossTenantAccess())
+        {
+            AddShop(seed, shop, customer);
+            AddShop(seed, other, outsideCustomer);
+            seed.Products.Add(helmet);
+            seed.Rentals.AddRange(oldest, missed, otherShop);
+            seed.Rentals.AddRange(recent);
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = pg.CreateDbContext();
+        var history = new EquipmentQuery(new EquipmentQueue.History(), null, null, null);
+        var page = await history.ReadAsync(db, shop, 1, now);
+        page.Total.Should().Be(53);
+        page.Rows.Should().HaveCount(EquipmentPage.Size);
+        page.Rows.First().Id.Should().Be(recent[0].Id);
+        page.Pages.Should().Be(3);
+        var last = await history.ReadAsync(db, shop, 99, now);
+        last.Number.Should().Be(3);
+        last.Rows.Last().Id.Should().Be(oldest.Id);
+        var bySku = await (history with { Search = "KASK-10" }).ReadAsync(db, shop, 3, now);
+        bySku.Rows.Should().ContainSingle().Which.Id.Should().Be(oldest.Id);
+        bySku.Number.Should().Be(1);
+        var filtered = await (history with { ProductId = helmet.Id, RentalId = oldest.Id }).ReadAsync(db, shop, 1, now);
+        filtered.Rows.Single().Items.Single().Product!.Name.Should().Be(helmet.Name);
+        filtered.ProductName.Should().Be(helmet.Name);
+        var noMatch = await (history with { ProductId = helmet.Id, RentalId = recent[0].Id }).ReadAsync(db, shop, 1, now);
+        noMatch.Total.Should().Be(0);
+        (await (history with { RentalId = otherShop.Id }).ReadAsync(db, shop, 1, now)).Rows.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task EquipmentQueue_PrioritizesReadyPickupsAndSortsReturnsByDeadline()
+    {
+        await pg.ResetDataAsync();
+        var shop = Guid.NewGuid();
+        var client = Guid.NewGuid();
+        var group = Enumerable.Range(0, EquipmentPage.Size + 7).Select(i =>
+        {
+            var rental = Booking(shop, client, Now.AddDays(-3));
+            rental.ContractUrl = i == 0 ? null : "contract.pdf";
+            rental.StartDateUtc = Now.AddMinutes(i);
+            rental.Status = RentalStatus.Confirmed;
+            rental.PaidAmount = i == 1 ? 50m : 100m;
+            rental.PaymentStatus = "Paid";
+            return rental;
+        }).ToList();
+        group[2].PaidAmount = 0m;
+        group[2].PaymentStatus = "succeeded";
+        group[3].PaidAmount = 0m;
+        group[3].PaymentStatus = "DepositPaid";
+        group[3].DepositAmount = 30m;
+        group[3].DepositPaidAtUtc = Now.AddDays(-1);
+        var returnedToday = Booking(shop, client, Now.AddDays(-3));
+        returnedToday.Status = RentalStatus.Completed;
+        returnedToday.IssuedAtUtc = Now.AddDays(-1);
+        returnedToday.ReturnedAtUtc = Now;
+        var active = Enumerable.Range(0, 23).Select(i =>
+        {
+            var rental = Booking(shop, client, Now.AddDays(-3));
+            rental.Status = RentalStatus.Active;
+            rental.IssuedAtUtc = rental.StartDateUtc = Now.AddDays(-1);
+            rental.EndDateUtc = Now.AddMinutes(i - 8);
+            return rental;
+        }).ToList();
+        await SeedAsync(shop, client, [.. group, .. active, returnedToday]);
+
+        await using var db = pg.CreateDbContext();
+        var query = new EquipmentQuery(new EquipmentQueue.Issues(), null, null, null);
+        var first = await query.ReadAsync(db, shop, 1, Now);
+        first.ReadyToIssue.Should().Be(group.Count(RentalGuards.CanIssue));
+        first.Total.Should().Be(group.Count);
+        first.Rows.Should().HaveCount(EquipmentPage.Size).And.OnlyContain(r => RentalGuards.CanIssue(r));
+        first.Rows.First().Id.Should().Be(group[2].Id);
+        var rest = await query.ReadAsync(db, shop, 2, Now);
+        rest.Rows.TakeLast(3).Select(r => r.Id).Should().Equal(group[0].Id, group[1].Id, group[3].Id);
+        var returns = await (query with { Queue = new EquipmentQueue.Returns() }).ReadAsync(db, shop, 1, Now);
+        returns.ToReturn.Should().Be(23);
+        returns.Rows.Select(r => r.Id).Should().Equal(active.Take(EquipmentPage.Size).Select(r => r.Id));
+        var deepLink = await (query with { Queue = new EquipmentQueue.Returns(), RentalId = active[^1].Id })
+            .ReadAsync(db, shop, 1, Now);
+        deepLink.ReadyToIssue.Should().Be(0);
+        deepLink.ToReturn.Should().Be(1);
+        deepLink.Rows.Single().Id.Should().Be(active[^1].Id);
+    }
+
     private async Task SeedAsync(Guid shop, Guid client, IEnumerable<Rental> bookings)
     {
         await using var seed = pg.CreateDbContext();
