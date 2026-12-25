@@ -47,7 +47,7 @@ public class CustomerSessionService : ICustomerSessionService
             await _jsRuntime.InvokeVoidAsync("sessionStorage.setItem", SessionStorageKey, json);
             await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", SessionStorageKey);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or JSException)
+        catch (Exception ex) when (ex is InvalidOperationException or JSException or JSDisconnectedException or OperationCanceledException)
         {
         }
         SessionChanged?.Invoke(this, EventArgs.Empty);
@@ -62,7 +62,7 @@ public class CustomerSessionService : ICustomerSessionService
             await _jsRuntime.InvokeVoidAsync("sessionStorage.removeItem", SessionStorageKey);
             await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", SessionStorageKey);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or JSException)
+        catch (Exception ex) when (ex is InvalidOperationException or JSException or JSDisconnectedException or OperationCanceledException)
         {
         }
         SessionChanged?.Invoke(this, EventArgs.Empty);

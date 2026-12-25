@@ -1,27 +1,24 @@
 window.rentSpotHomeLayout = (() => {
-    let scrollHandler = null;
-    let componentRef = null;
+    let current;
 
-    function detachScroll() {
-        if (scrollHandler) {
-            window.removeEventListener('scroll', scrollHandler);
-        }
-        scrollHandler = null;
-        componentRef = null;
+    function detachScroll(id) {
+        if (current?.id !== id) return;
+        window.removeEventListener('scroll', current.handler);
+        current = undefined;
     }
 
-    function attachScroll(dotNetRef) {
-        detachScroll();
-        componentRef = dotNetRef;
+    function attachScroll(id, component) {
+        if (current) detachScroll(current.id);
         let lastScrolled;
-        scrollHandler = () => {
+        const handler = () => {
             const scrolled = window.scrollY > 50;
             if (lastScrolled === scrolled) return;
             lastScrolled = scrolled;
-            componentRef?.invokeMethodAsync('SetScrolled', scrolled);
+            component.invokeMethodAsync('SetScrolled', scrolled).catch(() => detachScroll(id));
         };
-        window.addEventListener('scroll', scrollHandler, { passive: true });
-        scrollHandler();
+        current = { id, handler };
+        window.addEventListener('scroll', handler, { passive: true });
+        handler();
     }
 
     return { attachScroll, detachScroll };

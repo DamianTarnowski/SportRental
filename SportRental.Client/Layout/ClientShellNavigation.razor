@@ -1,26 +1,22 @@
 @rendermode InteractiveAuto
-@using Microsoft.Extensions.DependencyInjection
+@inherits MarketplaceNavigation
+@using System.Security.Claims
 @using SportRental.Shared.Models
 @using SportRental.Shared.Services
 @using SportRental.Client.Services
-@using Microsoft.AspNetCore.Components.Authorization
-@inject NavigationManager Navigation
-@inject ICartService CartService
-@inject AuthenticationStateProvider AuthStateProvider
-@inject AuthService AuthService
 @inject IConfiguration Configuration
-@inject IServiceProvider Services
-@implements IDisposable
+@inject ICustomerSessionService Session
+@inject IApiService Api
 
 <!-- =============================================
      HEADER - Premium Dark Glassmorphism
      ============================================= -->
-<header class="sr-header" data-sr-nav-interactive="@(IsInteractiveSafe() ? "true" : "false")">
+<header class="sr-header" data-sr-nav-interactive="@(RendererInfo.IsInteractive ? "true" : "false")">
     <div class="sr-header-content">
         <!-- Mobile Menu Button -->
         <button type="button" class="sr-menu-btn" @onclick="ToggleDrawer"
                 aria-label="Otwórz menu"
-                aria-expanded="@(_drawerOpen ? "true" : "false")"
+                aria-expanded="@(DrawerOpen ? "true" : "false")"
                 aria-controls="client-mobile-drawer">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width: 24px; height: 24px;">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
@@ -56,8 +52,8 @@
                     class="sr-header-btn sr-theme-toggle"
                     @onclick="ToggleThemeAsync"
                     aria-label="Przełącz motyw"
-                    title="@(_isDarkMode ? "Przełącz na motyw jasny" : "Przełącz na motyw ciemny")">
-                @if (_isDarkMode)
+                    title="@(Dark ? "Przełącz na motyw jasny" : "Przełącz na motyw ciemny")">
+                @if (Dark)
                 {
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                         <path d="M12 2.25a.75.75 0 0 1 .75.75v2.25a.75.75 0 0 1-1.5 0V3a.75.75 0 0 1 .75-.75ZM7.5 12a4.5 4.5 0 1 1 9 0 4.5 4.5 0 0 1-9 0ZM18.894 6.166a.75.75 0 0 0-1.06-1.06l-1.591 1.59a.75.75 0 1 0 1.06 1.061l1.591-1.59ZM21.75 12a.75.75 0 0 1-.75.75h-2.25a.75.75 0 0 1 0-1.5H21a.75.75 0 0 1 .75.75ZM17.834 18.894a.75.75 0 0 0 1.06-1.06l-1.59-1.591a.75.75 0 1 0-1.061 1.06l1.59 1.591ZM12 18a.75.75 0 0 1 .75.75V21a.75.75 0 0 1-1.5 0v-2.25A.75.75 0 0 1 12 18ZM7.758 17.303a.75.75 0 0 0-1.061-1.06l-1.591 1.59a.75.75 0 0 0 1.06 1.061l1.591-1.59ZM6 12a.75.75 0 0 1-.75.75H3a.75.75 0 0 1 0-1.5h2.25A.75.75 0 0 1 6 12ZM6.697 7.757a.75.75 0 0 0 1.06-1.06l-1.59-1.591a.75.75 0 0 0-1.061 1.06l1.59 1.591Z" />
@@ -77,32 +73,32 @@
                     <path d="M2.25 3a.75.75 0 0 0 0 1.5h1.386c.2 0 .374.133.428.326l2.201 7.705A2.25 2.25 0 0 0 8.45 13.5H17.25a2.25 2.25 0 0 0 2.154-1.59l1.563-5.26A.75.75 0 0 0 20.25 5.25H6.654l-.36-1.26A1.875 1.875 0 0 0 3.636 3H2.25Z" />
                     <path d="M9 21a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm9 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
                 </svg>
-                @if (_cart.TotalItems > 0)
+                @if (CartCount > 0)
                 {
-                    <span class="sr-header-btn-badge">@_cart.TotalItems</span>
+                    <span class="sr-header-btn-badge">@CartCount</span>
                 }
             </a>
 
             <!-- Account Button -->
-            @if (_isAuthenticated)
+            @if (IsAuthenticated)
             {
                 <div class="sr-user-menu">
                     <button type="button"
                             class="sr-header-user"
                             aria-label="@($"Menu konta {_userEmail ?? "użytkownika"}")"
                             aria-haspopup="menu"
-                            aria-expanded="@(_userMenuOpen ? "true" : "false")"
+                            aria-expanded="@(UserMenuOpen ? "true" : "false")"
                             @onclick="ToggleUserMenu"
                             @onclick:stopPropagation="true">
                         <div class="sr-user-avatar" aria-hidden="true">
-                            @(_userEmail?.Substring(0, 1).ToUpper() ?? "U")
+                            @(_userEmail is { Length: > 0 } ? _userEmail[..1].ToUpperInvariant() : "U")
                         </div>
                         <span class="sr-user-name">@_userEmail</span>
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 16px; height: 16px;" aria-hidden="true">
                             <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
                         </svg>
                     </button>
-                    @if (_userMenuOpen)
+                    @if (UserMenuOpen)
                     {
                         <div class="sr-user-backdrop" @onclick="CloseUserMenu" aria-hidden="true"></div>
                         <div class="sr-user-dropdown" role="menu">
@@ -158,7 +154,7 @@
     <div class="sr-sidebar-content">
         <div class="sr-sidebar-section">
             <div class="sr-sidebar-title">Menu</div>
-            <NavMenu AriaLabel="Nawigacja boczna" />
+            @Sidebar("Nawigacja boczna")
         </div>
     </div>
 </aside>
@@ -166,7 +162,7 @@
 <!-- =============================================
      MOBILE DRAWER
      ============================================= -->
-@if (_drawerOpen)
+@if (DrawerOpen)
 {
     <div class="sr-drawer-overlay open" @onclick="ToggleDrawer"></div>
     <aside id="client-mobile-drawer" class="sr-drawer open" aria-label="Menu mobilne">
@@ -183,165 +179,81 @@
         </div>
         <div class="sr-sidebar-content">
             <div class="sr-sidebar-section">
-                <NavMenu AriaLabel="Nawigacja mobilna" OnNavigate="ToggleDrawer" />
+                @Sidebar("Nawigacja mobilna")
             </div>
         </div>
     </aside>
 }
 
 @code {
-    [CascadingParameter]
-    private Task<AuthenticationState>? AuthStateTask { get; set; }
-
-    private bool _drawerOpen;
-    private bool _userMenuOpen;
-    private bool _isAuthenticated;
-    private bool _isOwnerOrAdmin;
-    private bool _isDarkMode;
+    private Guid? _customerId;
     private string? _userEmail;
-    private Cart _cart = new();
-    private ClientThemeService? _theme;
+    private string? _customerName;
+    private bool _isOwnerOrAdmin;
+    private int _profileVersion;
+    private string OwnerPanelUrl => $"{ApiBaseUrlResolver.Resolve(Navigation.BaseUri, Configuration["Api:BaseUrl"])}/dashboard";
 
-    private string ApiBaseUrl =>
-        ApiBaseUrlResolver.Resolve(Navigation.BaseUri, Configuration["Api:BaseUrl"]);
+    private RenderFragment Sidebar(string label) => @<NavMenu AriaLabel="@label"
+        OnNavigate="CloseDrawer" CartCount="@CartCount" SignedIn="@IsAuthenticated"
+        CustomerName="@_customerName" Email="@_userEmail" OwnerPanelUrl="@(_isOwnerOrAdmin ? OwnerPanelUrl : null)"
+        LoggingOut="@LoggingOut" OnLogout="LogoutAsync" />;
 
-    private string OwnerPanelUrl => $"{ApiBaseUrl}/dashboard";
+    protected override void OnInitialized() => Session.SessionChanged += OnSessionChanged;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnUserChangedAsync(ClaimsPrincipal user)
     {
-        _theme = Services.GetService<ClientThemeService>() ?? new ClientThemeService();
-        _isDarkMode = _theme.IsDarkMode;
-        _theme.OnChanged += OnThemeChanged;
-        Navigation.LocationChanged += OnLocationChanged;
-
-        _cart = CartService.GetCart();
-        CartService.CartChanged += OnCartChanged;
-        await UpdateAuthState();
-        AuthStateProvider.AuthenticationStateChanged += OnAuthStateChanged;
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            await CartService.EnsureLoadedAsync();
-            _cart = CartService.GetCart();
-
-            var js = Services.GetService<IJSRuntime>();
-            if (js is not null && _theme is not null && IsInteractiveSafe())
-            {
-                await _theme.InitializeAsync(js);
-                _isDarkMode = _theme.IsDarkMode;
-            }
-
-            StateHasChanged();
-        }
-    }
-
-    private async Task ToggleThemeAsync()
-    {
-        if (_theme is null)
-        {
+        var version = ++_profileVersion;
+        _customerName = null;
+        _customerId = Guid.TryParse(user.FindFirst("customer-id")?.Value, out var id) ? id : null;
+        _userEmail = user.FindFirst(ClaimTypes.Email)?.Value ?? user.FindFirst("email")?.Value ?? user.Identity?.Name;
+        _isOwnerOrAdmin = IsAuthenticated && (user.IsInRole("Owner") || user.IsInRole("SuperAdmin"));
+        if (!IsAuthenticated || !RendererInfo.IsInteractive)
             return;
-        }
 
-        var js = Services.GetService<IJSRuntime>();
-        if (js is not null)
-        {
-            await _theme.ToggleAsync(js);
-            _isDarkMode = _theme.IsDarkMode;
-        }
-    }
-
-    private void OnThemeChanged()
-    {
-        if (_theme is null)
-        {
-            return;
-        }
-
-        _isDarkMode = _theme.IsDarkMode;
-        InvokeAsync(StateHasChanged);
-    }
-
-    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
-    {
-        if (_userMenuOpen || _drawerOpen)
-        {
-            _userMenuOpen = false;
-            _drawerOpen = false;
-            InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private async void OnAuthStateChanged(Task<AuthenticationState> task)
-    {
-        var authState = await task;
-        ApplyAuthState(authState);
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task UpdateAuthState()
-    {
-        AuthenticationState authState;
-        if (AuthStateTask != null)
-        {
-            authState = await AuthStateTask;
-        }
-        else
-        {
-#pragma warning disable BL0013
-            authState = await AuthStateProvider.GetAuthenticationStateAsync();
-#pragma warning restore BL0013
-        }
-        ApplyAuthState(authState);
-    }
-
-    private void ApplyAuthState(AuthenticationState authState)
-    {
-        _isAuthenticated = authState.User.Identity?.IsAuthenticated ?? false;
-        _isOwnerOrAdmin = _isAuthenticated &&
-            (authState.User.IsInRole("Owner") || authState.User.IsInRole("SuperAdmin"));
-        _userEmail = authState.User.Identity?.Name;
-    }
-
-    private void OnCartChanged(object? sender, EventArgs e)
-    {
-        _cart = CartService.GetCart();
-        InvokeAsync(StateHasChanged);
-    }
-
-    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
-    private void ToggleUserMenu() => _userMenuOpen = !_userMenuOpen;
-    private void CloseUserMenu() => _userMenuOpen = false;
-
-    private bool IsInteractiveSafe()
-    {
         try
         {
-            return RendererInfo.IsInteractive;
+            var profile = await Session.GetCustomerAsync();
+            if (Disposed || version != _profileVersion)
+                return;
+            if (MatchesAccount(profile))
+            {
+                _customerName = profile!.FullName;
+                return;
+            }
+
+            profile = _customerId is { } customerId ? await Api.GetCustomerAsync(customerId) : null;
+            if (Disposed || version != _profileVersion)
+                return;
+            if (profile is null && !string.IsNullOrWhiteSpace(_userEmail))
+                profile = await Api.FindCustomerByEmailAsync(_userEmail);
+            if (Disposed || version != _profileVersion || !MatchesAccount(profile))
+                return;
+            _customerName = profile!.FullName;
+            await Session.SetCustomerAsync(profile);
         }
-        catch
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or IOException)
         {
-            return false;
+            // Profile details are optional. The account menu still has the signed-in email.
         }
     }
 
-    private async Task LogoutAsync()
-    {
-        _userMenuOpen = false;
-        await AuthService.LogoutAsync();
-        Navigation.NavigateTo("home", forceLoad: true);
-    }
+    private bool MatchesAccount(CustomerDto? profile) => profile is not null &&
+        (_customerId is { } id ? profile.Id == id :
+            !string.IsNullOrWhiteSpace(_userEmail) && string.Equals(profile.Email, _userEmail, StringComparison.OrdinalIgnoreCase));
 
-    public void Dispose()
+    // SessionChanged is emitted by SetCustomerAsync. This observer is strictly
+    // read-only, including when a second profile update arrives during loading.
+    private void OnSessionChanged(object? sender, EventArgs e) => Refresh(async () =>
     {
-        if (_theme is not null)
-        {
-            _theme.OnChanged -= OnThemeChanged;
-        }
-        Navigation.LocationChanged -= OnLocationChanged;
-        CartService.CartChanged -= OnCartChanged;
-        AuthStateProvider.AuthenticationStateChanged -= OnAuthStateChanged;
+        var version = ++_profileVersion;
+        var profile = IsAuthenticated ? await Session.GetCustomerAsync() : null;
+        if (!Disposed && version == _profileVersion)
+            _customerName = MatchesAccount(profile) ? profile!.FullName : null;
+    });
+
+    protected override ValueTask DetachAsync()
+    {
+        Session.SessionChanged -= OnSessionChanged;
+        return ValueTask.CompletedTask;
     }
 }

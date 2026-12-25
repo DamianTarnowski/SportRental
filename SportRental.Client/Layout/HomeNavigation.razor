@@ -1,23 +1,12 @@
 @rendermode InteractiveAuto
-@using Microsoft.Extensions.DependencyInjection
-@using SportRental.Shared.Models
-@using SportRental.Shared.Services
-@using SportRental.Client.Services
-@using Microsoft.AspNetCore.Components.Authorization
-@inject NavigationManager Navigation
-@inject ICartService CartService
-@inject AuthenticationStateProvider AuthStateProvider
-@inject AuthService AuthService
-@inject IJSRuntime JS
-@inject IServiceProvider Services
-@implements IAsyncDisposable
+@inherits MarketplaceNavigation
 
 @{
-    var scrolledLight = _scrolled && !_isDarkMode;
+    var scrolledLight = _scrolled && !Dark;
 }
 
 <!-- Floating Header (transparent/navy on hero, solid glass when scrolled) -->
-<header data-sr-nav-interactive="@(IsInteractiveSafe() ? "true" : "false")"
+<header data-sr-nav-interactive="@(RendererInfo.IsInteractive ? "true" : "false")"
         class="sr-home-header @(_scrolled ? "sr-home-header--scrolled" : "") fixed inset-x-0 top-0 z-50 transition-all duration-300 @(scrolledLight ? "bg-white/95 backdrop-blur-lg shadow-sm" : "")"
         style="@(scrolledLight ? "background:rgba(255,255,255,0.96);backdrop-filter:blur(12px);box-shadow:0 1px 14px rgba(24,31,69,.09)" : (_scrolled ? "background:rgba(15,21,48,0.96);backdrop-filter:blur(12px);box-shadow:0 2px 16px rgba(0,0,0,.4)" : "background:#1B2350"))">
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-20 flex items-center gap-3">
@@ -25,7 +14,7 @@
         <button type="button" class="lg:hidden inline-flex items-center justify-center rounded-md p-2 @(scrolledLight ? "text-gray-700 hover:bg-gray-100" : "text-white hover:bg-white/10")"
                 @onclick="ToggleDrawer"
                 aria-label="Otwórz menu"
-                aria-expanded="@(_drawerOpen ? "true" : "false")"
+                aria-expanded="@(DrawerOpen ? "true" : "false")"
                 aria-controls="home-mobile-drawer">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="h-6 w-6">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 5.25h16.5M3.75 12h16.5m-16.5 6.75h16.5" />
@@ -59,9 +48,9 @@
             <button type="button"
                     @onclick="ToggleThemeAsync"
                     aria-label="Przełącz motyw"
-                    title="@(_isDarkMode ? "Przełącz na motyw jasny" : "Przełącz na motyw ciemny")"
+                    title="@(Dark ? "Przełącz na motyw jasny" : "Przełącz na motyw ciemny")"
                     class="sr-home-theme-toggle relative inline-flex items-center justify-center rounded-full p-2.5 transition-colors @(scrolledLight ? "text-gray-700 hover:bg-gray-100" : "text-white hover:bg-white/10")">
-                @if (_isDarkMode)
+                @if (Dark)
                 {
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5" aria-hidden="true">
                         <path d="M12 2.25a.75.75 0 0 1 .75.75v2.25a.75.75 0 0 1-1.5 0V3a.75.75 0 0 1 .75-.75ZM7.5 12a4.5 4.5 0 1 1 9 0 4.5 4.5 0 0 1-9 0ZM18.894 6.166a.75.75 0 0 0-1.06-1.06l-1.591 1.59a.75.75 0 1 0 1.06 1.061l1.591-1.59ZM21.75 12a.75.75 0 0 1-.75.75h-2.25a.75.75 0 0 1 0-1.5H21a.75.75 0 0 1 .75.75ZM17.834 18.894a.75.75 0 0 0 1.06-1.06l-1.59-1.591a.75.75 0 1 0-1.061 1.06l1.59 1.591ZM12 18a.75.75 0 0 1 .75.75V21a.75.75 0 0 1-1.5 0v-2.25A.75.75 0 0 1 12 18ZM7.758 17.303a.75.75 0 0 0-1.061-1.06l-1.591 1.59a.75.75 0 0 0 1.06 1.061l1.591-1.59ZM6 12a.75.75 0 0 1-.75.75H3a.75.75 0 0 1 0-1.5h2.25A.75.75 0 0 1 6 12ZM6.697 7.757a.75.75 0 0 0 1.06-1.06l-1.59-1.591a.75.75 0 0 0-1.061 1.06l1.59 1.591Z" />
@@ -80,14 +69,14 @@
                     <path d="M2.25 3a.75.75 0 0 0 0 1.5h1.386c.2 0 .374.133.428.326l2.201 7.705A2.25 2.25 0 0 0 8.45 13.5H17.25a2.25 2.25 0 0 0 2.154-1.59l1.563-5.26A.75.75 0 0 0 20.25 5.25H6.654l-.36-1.26A1.875 1.875 0 0 0 3.636 3H2.25Z" />
                     <path d="M9 21a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm9 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
                 </svg>
-                @if (_cart.TotalItems > 0)
+                @if (CartCount > 0)
                 {
                     <span class="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center rounded-full bg-red-600 w-5 h-5 text-[10px] font-bold text-white" style="background:#C83645">
-                        @_cart.TotalItems
+                        @CartCount
                     </span>
                 }
             </a>
-            @if (_isAuthenticated)
+            @if (IsAuthenticated)
             {
                 <div class="flex items-center gap-2">
                     <a href="my-rentals" class="hidden sm:inline-flex px-4 py-2 rounded-full text-sm font-medium transition-colors @(scrolledLight ? "text-gray-700 hover:bg-gray-100" : "text-white/90 hover:bg-white/10")">
@@ -114,82 +103,82 @@
 </header>
 
 <!-- Mobile drawer -->
-@if (_drawerOpen)
+@if (DrawerOpen)
 {
     <div class="fixed inset-0 z-[60] lg:hidden">
         <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" @onclick="ToggleDrawer"></div>
-        <div id="home-mobile-drawer" class="sr-home-drawer absolute inset-y-0 left-0 w-80 max-w-[85vw] shadow-2xl @(_isDarkMode ? "bg-[#141B3D] text-slate-100" : "bg-white text-gray-900")">
+        <div id="home-mobile-drawer" class="sr-home-drawer absolute inset-y-0 left-0 w-80 max-w-[85vw] shadow-2xl @(Dark ? "bg-[#141B3D] text-slate-100" : "bg-white text-gray-900")">
             <div class="p-6">
                 <div class="flex items-center justify-between mb-8">
-                    <span class="text-xl font-bold flex items-center gap-2 @(_isDarkMode ? "text-white" : "text-gray-900")">
+                    <span class="text-xl font-bold flex items-center gap-2 @(Dark ? "text-white" : "text-gray-900")">
                         <svg viewBox="0 0 100 100" width="22" height="22" aria-hidden="true">
                             <circle cx="50" cy="50" r="48" fill="#C83645" />
                             <text x="50" y="72" font-family="Inter, system-ui, sans-serif" font-size="64" font-weight="900" text-anchor="middle" fill="#FFFFFF">R</text>
                         </svg>
                         RentSpot<span style="color:#C83645">.</span>
                     </span>
-                    <button type="button" @onclick="ToggleDrawer" class="p-2 rounded-full @(_isDarkMode ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")" aria-label="Zamknij menu">
+                    <button type="button" @onclick="ToggleDrawer" class="p-2 rounded-full @(Dark ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")" aria-label="Zamknij menu">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                         </svg>
                     </button>
                 </div>
                 <nav class="space-y-2" aria-label="Nawigacja mobilna">
-                    <a href="home" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(_isDarkMode ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
+                    <a href="home" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(Dark ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
                         </svg>
                         Strona główna
                     </a>
-                    <a href="products" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(_isDarkMode ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
+                    <a href="products" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(Dark ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z" />
                         </svg>
                         Katalog produktów
                     </a>
-                    <a href="map" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(_isDarkMode ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
+                    <a href="map" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(Dark ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
                         <Icon Name="map" Size="20" />
                         Mapa wypożyczalni
                     </a>
-                    <a href="select-tenant" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(_isDarkMode ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
+                    <a href="select-tenant" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(Dark ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
                         <Icon Name="store" Size="20" />
                         Wypożyczalnie
                     </a>
-                    <a href="cart" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(_isDarkMode ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
+                    <a href="cart" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(Dark ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 0 0-16.536-1.84M7.5 14.25 5.106 5.272M6 20.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm12.75 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
                         </svg>
                         Koszyk
-                        @if (_cart.TotalItems > 0)
+                        @if (CartCount > 0)
                         {
-                            <span class="ml-auto bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded-full" style="background:#C83645">@_cart.TotalItems</span>
+                            <span class="ml-auto bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded-full" style="background:#C83645">@CartCount</span>
                         }
                     </a>
-                    <a href="contact" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(_isDarkMode ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
+                    <a href="contact" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(Dark ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" />
                         </svg>
                         Kontakt
                     </a>
-                    <hr class="my-4 @(_isDarkMode ? "border-white/10" : "border-gray-200")" />
-                    @if (_isAuthenticated)
+                    <hr class="my-4 @(Dark ? "border-white/10" : "border-gray-200")" />
+                    @if (IsAuthenticated)
                     {
-                        <a href="my-rentals" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(_isDarkMode ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
+                        <a href="my-rentals" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(Dark ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
                             <Icon Name="catalog" Size="18" />
                             Moje wypożyczenia
                         </a>
-                        <a href="profile" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(_isDarkMode ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
+                        <a href="profile" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(Dark ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
                             <Icon Name="profile" Size="18" />
                             Mój profil
                         </a>
-                        <button type="button" @onclick="LogoutFromDrawerAsync" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-left text-white font-medium" style="background:#8F2429">
+                        <button type="button" @onclick="LogoutAsync" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-left text-white font-medium" style="background:#8F2429">
                             <Icon Name="logout" Size="18" />
                             Wyloguj
                         </button>
                     }
                     else
                     {
-                        <a href="login" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(_isDarkMode ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
+                        <a href="login" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(Dark ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
                             <Icon Name="login" Size="18" />
                             Zaloguj się
                         </a>
@@ -205,168 +194,48 @@
 }
 
 @code {
-    [CascadingParameter]
-    private Task<AuthenticationState>? AuthStateTask { get; set; }
-
-    private bool _drawerOpen;
+    private readonly string _observer = Guid.NewGuid().ToString("N");
     private bool _scrolled;
-    private bool _isAuthenticated;
-    private bool _isDarkMode;
-    private Cart _cart = new();
     private DotNetObjectReference<HomeNavigation>? _dotNetRef;
-    private ClientThemeService? _theme;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnReadyAsync()
     {
-        _theme = Services.GetService<ClientThemeService>() ?? new ClientThemeService();
-        _isDarkMode = _theme.IsDarkMode;
-        _theme.OnChanged += OnThemeChanged;
-        Navigation.LocationChanged += OnLocationChanged;
-
-        _cart = CartService.GetCart();
-        CartService.CartChanged += OnCartChanged;
-        await UpdateAuthState();
-        AuthStateProvider.AuthenticationStateChanged += OnAuthStateChanged;
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
+        _dotNetRef = DotNetObjectReference.Create(this);
+        try
         {
-            await CartService.EnsureLoadedAsync();
-            _cart = CartService.GetCart();
-            if (_theme is not null && IsInteractiveSafe())
-            {
-                await _theme.InitializeAsync(JS);
-                _isDarkMode = _theme.IsDarkMode;
-            }
-            _dotNetRef = DotNetObjectReference.Create(this);
-            try
-            {
-                await JS.InvokeVoidAsync("rentSpotHomeLayout.attachScroll", _dotNetRef);
-            }
-            catch
-            {
-                // Ignoruj rozłączenie obwodu / brak interopu podczas nawigacji.
-            }
-            StateHasChanged();
+            await JS.InvokeVoidAsync("rentSpotHomeLayout.attachScroll", _observer, _dotNetRef);
         }
-    }
-
-    private async Task ToggleThemeAsync()
-    {
-        if (_theme is null)
+        catch (Exception ex) when (ex is JSDisconnectedException or InvalidOperationException or JSException or OperationCanceledException)
         {
-            return;
-        }
-
-        await _theme.ToggleAsync(JS);
-        _isDarkMode = _theme.IsDarkMode;
-    }
-
-    private void OnThemeChanged()
-    {
-        if (_theme is null)
-        {
-            return;
-        }
-
-        _isDarkMode = _theme.IsDarkMode;
-        InvokeAsync(StateHasChanged);
-    }
-
-    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
-    {
-        if (_drawerOpen)
-        {
-            _drawerOpen = false;
-            InvokeAsync(StateHasChanged);
+            // The page can close as soon as the first interactive render appears.
         }
     }
 
     [JSInvokable]
     public void SetScrolled(bool scrolled)
     {
-        if (_scrolled != scrolled)
+        if (!Disposed && _scrolled != scrolled)
         {
             _scrolled = scrolled;
-            InvokeAsync(StateHasChanged);
+            StateHasChanged();
         }
     }
 
-    private async void OnAuthStateChanged(Task<AuthenticationState> task)
+    protected override async ValueTask DetachAsync()
     {
-        var authState = await task;
-        _isAuthenticated = authState.User.Identity?.IsAuthenticated ?? false;
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task UpdateAuthState()
-    {
-        AuthenticationState authState;
-        if (AuthStateTask != null)
-        {
-            authState = await AuthStateTask;
-        }
-        else
-        {
-#pragma warning disable BL0013
-            authState = await AuthStateProvider.GetAuthenticationStateAsync();
-#pragma warning restore BL0013
-        }
-        _isAuthenticated = authState.User.Identity?.IsAuthenticated ?? false;
-    }
-
-    private void OnCartChanged(object? sender, EventArgs e)
-    {
-        _cart = CartService.GetCart();
-        InvokeAsync(StateHasChanged);
-    }
-
-    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
-    private void CloseDrawer() => _drawerOpen = false;
-
-    private bool IsInteractiveSafe()
-    {
+        if (_dotNetRef is null)
+            return;
         try
         {
-            return RendererInfo.IsInteractive;
+            await JS.InvokeVoidAsync("rentSpotHomeLayout.detachScroll", _observer);
         }
-        catch
+        catch (Exception ex) when (ex is JSDisconnectedException or InvalidOperationException or JSException or OperationCanceledException)
         {
-            return false;
+            // Closing the tab also removes the scroll handler.
         }
-    }
-
-    private async Task LogoutAsync()
-    {
-        await AuthService.LogoutAsync();
-        Navigation.NavigateTo("home", forceLoad: true);
-    }
-
-    private async Task LogoutFromDrawerAsync()
-    {
-        CloseDrawer();
-        await LogoutAsync();
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_theme is not null)
+        finally
         {
-            _theme.OnChanged -= OnThemeChanged;
+            _dotNetRef.Dispose();
         }
-        Navigation.LocationChanged -= OnLocationChanged;
-        CartService.CartChanged -= OnCartChanged;
-        AuthStateProvider.AuthenticationStateChanged -= OnAuthStateChanged;
-        try
-        {
-            await JS.InvokeVoidAsync("rentSpotHomeLayout.detachScroll");
-        }
-        catch
-        {
-            // Ignoruj błędy przy zamykaniu obwodu.
-        }
-        _dotNetRef?.Dispose();
     }
 }
