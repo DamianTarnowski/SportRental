@@ -68,7 +68,7 @@
             </MudAlert>
 
             <MudGrid Spacing="2">
-                <MudItem xs="6">
+                <MudItem xs="12" sm="6">
                     <MudNumericField T="decimal"
                                      Value="@_depositRefund"
                                      ValueChanged="OnDepositRefundChanged"
@@ -80,7 +80,7 @@
                                      Max="@CollectedDepositAmount"
                                      Margin="Margin.Dense" />
                 </MudItem>
-                <MudItem xs="6">
+                <MudItem xs="12" sm="6">
                     <MudNumericField T="decimal"
                                      Value="@_damageCharge"
                                      ValueChanged="OnDamageChargeChanged"
@@ -92,6 +92,20 @@
                                      Margin="Margin.Dense" />
                 </MudItem>
             </MudGrid>
+
+            @if (_damageCharge > 0m)
+            {
+                var covered = Math.Min(_damageCharge, Math.Max(0m, CollectedDepositAmount - _depositRefund));
+                var due = _damageCharge - covered;
+                <div role="status" data-testid="damage-summary" class="pa-2">
+                    <MudText Typo="Typo.body2">Z depozytu na szkodę <strong>@covered.Pln()</strong></MudText>
+                    @if (due > 0m)
+                    {
+                        <MudText Typo="Typo.body2">Dopłata za szkodę <strong>@due.Pln()</strong></MudText>
+                        <MudText Typo="Typo.caption">Po przyjęciu sprzętu zapisz dopłatę w sekcji Płatności.</MudText>
+                    }
+                </div>
+            }
 
             <MudText Typo="Typo.caption" Style="font-weight: 600;">Stan sprzętu:</MudText>
             <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">

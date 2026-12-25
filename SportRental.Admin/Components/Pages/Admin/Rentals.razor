@@ -186,20 +186,32 @@
                                         Status="@GetStatusText(rental.Status)" Focused="focused"
                                         Equipment="@GetItemsSummary(rental, 2)">
                         <Primary>
-                            @if (!IsPaid(rental) && rental.Status is not (RentalStatus.Cancelled or RentalStatus.Completed))
+                            @if (rental.PendingRefund is not null)
+                            {
+                                <MudButton Color="Color.Primary" Variant="Variant.Filled"
+                                           Href="@($"/admin/payments?focus={rental.Id:D}")"
+                                           Class="rs-rental-action-primary">Dokończ zwrot</MudButton>
+                            }
+                            else if (rental.Status == RentalStatus.Completed && RentalCredit.DamageDue(rental) > 0m)
+                            {
+                                <MudButton Color="Color.Primary" Variant="Variant.Filled"
+                                           Href="@($"/admin/payments?focus={rental.Id:D}")"
+                                           Class="rs-rental-action-primary">Rozlicz szkodę</MudButton>
+                            }
+                            else if (!IsPaid(rental) && rental.Status is not (RentalStatus.Cancelled or RentalStatus.Completed))
                             {
                                 <MudButton StartIcon="@Icons.Material.Filled.Paid" OnClick="() => MarkAsPaid(rental)"
                                            Color="Color.Success" Variant="Variant.Filled" Class="rs-rental-action-primary">
                                     Oznacz jako opłacone
                                 </MudButton>
                             }
-                            @if (rental.Status == RentalStatus.Confirmed && !rental.IssuedAtUtc.HasValue && IsPaid(rental))
+                            @if (rental.PendingRefund is null && rental.Status == RentalStatus.Confirmed && !rental.IssuedAtUtc.HasValue && IsPaid(rental))
                             {
                                 <MudButton StartIcon="@Icons.Material.Filled.Output" Color="Color.Info" Variant="Variant.Filled"
                                            Href="@($"/admin/equipment-handling?rentalId={rental.Id}&action=issue")"
                                            Class="rs-rental-action-primary">Wydaj sprzęt</MudButton>
                             }
-                            else if (rental.Status == RentalStatus.Active && rental.IssuedAtUtc.HasValue && !rental.ReturnedAtUtc.HasValue)
+                            else if (rental.PendingRefund is null && rental.Status == RentalStatus.Active && rental.IssuedAtUtc.HasValue && !rental.ReturnedAtUtc.HasValue)
                             {
                                 <MudButton StartIcon="@Icons.Material.Filled.Input" Color="Color.Primary" Variant="Variant.Filled"
                                            Href="@($"/admin/equipment-handling?rentalId={rental.Id}&action=return")"

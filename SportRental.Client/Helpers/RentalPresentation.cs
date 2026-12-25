@@ -51,9 +51,13 @@ internal static class RentalPresentation
         var rentalFeeOutstanding = Math.Max(0m, rental.TotalAmount - PaidAmount(rental));
         var damageOutstanding = Math.Max(
             0m,
-            Math.Max(0m, rental.DamageCharge ?? 0m) - RetainedDeposit(rental));
+            Math.Max(0m, rental.DamageCharge ?? 0m) - DamageCoveredByDeposit(rental)
+            - Math.Max(0m, rental.DamagePaidAmount ?? 0m));
         return rentalFeeOutstanding + damageOutstanding;
     }
+
+    public static decimal DamageCoveredByDeposit(MyRentalDto rental) =>
+        Math.Clamp(rental.DepositAppliedToDamage ?? RetainedDeposit(rental), 0m, Math.Max(0m, rental.DamageCharge ?? 0m));
 
     private static decimal RetainedDeposit(MyRentalDto rental)
     {
@@ -63,6 +67,8 @@ internal static class RentalPresentation
         var status = rental.PaymentStatus?.Trim() ?? string.Empty;
         var wasCollected = rental.DepositPaidAtUtc.HasValue ||
                            string.Equals(status, "DepositPaid", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(status, "DepositRetained", StringComparison.OrdinalIgnoreCase) ||
+                           rental.DepositAppliedToDamage > 0m ||
                            rental.ReturnDepositRefund.Value > 0m;
         return wasCollected
             ? Math.Max(0m, rental.DepositAmount - Math.Max(0m, rental.ReturnDepositRefund.Value))
@@ -123,6 +129,8 @@ internal static class RentalPresentation
     public static string PaymentStatusText(MyRentalDto rental)
     {
         var status = rental.PaymentStatus?.Trim() ?? string.Empty;
+        if (rental.DamageCharge > 0m && PaidAmount(rental) >= rental.TotalAmount && OutstandingAmount(rental) > 0m)
+            return "Pozostała dopłata za uszkodzenia";
         if (status is "Succeeded" or "succeeded" or "Paid" or "paid" or "VoucherPaid" or "voucherpaid" &&
             PaidAmount(rental) is > 0m and var paid && paid < rental.TotalAmount)
             return "Opłacono część wynajmu";
@@ -189,9 +197,9 @@ internal static class RentalPresentation
     {
         var status = rental.PaymentStatus?.Trim() ?? string.Empty;
         var refunded = rental.ReturnDepositRefund;
-        if (!refunded.HasValue &&
-            (string.Equals(status, "DepositRefunded", StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(status, "Refunded", StringComparison.OrdinalIgnoreCase)))
+        if (rental.DepositAmount <= 0m)
+            return null;
+        if (!refunded.HasValue && string.Equals(status, "DepositRefunded", StringComparison.OrdinalIgnoreCase))
         {
             refunded = rental.DepositAmount;
         }
@@ -204,8 +212,8 @@ internal static class RentalPresentation
                 return $"Depozyt: zwrócono {Money(returned)}, zatrzymano {Money(retained)}";
             if (returned > 0m)
                 return $"Depozyt zwrócony: {Money(returned)}";
-            if (rental.DepositAmount > 0m)
-                return $"Depozyt zatrzymany: {Money(rental.DepositAmount)}";
+            if (RetainedDeposit(rental) is > 0m and var withheld)
+                return $"Depozyt zatrzymany: {Money(withheld)}";
         }
 
         return string.Equals(status, "DepositRetained", StringComparison.OrdinalIgnoreCase)

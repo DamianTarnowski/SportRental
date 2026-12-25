@@ -6,11 +6,15 @@
         <MudStack Spacing="3">
             <MudText Typo="Typo.h6" Style="font-weight: 600;">
                 <MudIcon Icon="@Icons.Material.Filled.Paid" Class="mr-2" Color="Color.Success" />
-                Oznacz płatność jako opłaconą
+                @(Damage is null ? "Oznacz płatność jako opłaconą" : "Dopłata za uszkodzenia")
             </MudText>
 
+            @if (Damage is { } damage)
+            {
+                <MudText Typo="Typo.body2">Szkoda @damage.Charge.Pln() · z kaucji @damage.CoveredByDeposit.Pln()</MudText>
+            }
             <MudText Typo="Typo.body2" Color="Color.Default">
-                Kwota: <strong>@Rental.TotalAmount.Pln()</strong> · Wynajem #@Rental.Id.ToString()[..8].ToUpperInvariant()
+                Kwota: <strong>@((Damage?.Due ?? Rental.TotalAmount).Pln())</strong> · Wynajem #@((Damage?.RentalId ?? Rental.Id).ToString()[..8].ToUpperInvariant())
             </MudText>
 
             <MudRadioGroup T="string" @bind-Value="_method">
@@ -38,8 +42,14 @@
             </MudRadioGroup>
 
             <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
-                Po zatwierdzeniu wynajem przechodzi do kroku „Wydanie sprzętu".
-                Operacja jest logowana w audicie.
+                @if (Damage is null)
+                {
+                    <span>Potwierdź wpłatę za wynajem po otrzymaniu pieniędzy. Zapis znajdziesz w historii operacji.</span>
+                }
+                else
+                {
+                    <span>Potwierdź po otrzymaniu dopłaty. Trafi do osobnego rozliczenia szkody. Cena wynajmu i faktura pozostaną bez zmian.</span>
+                }
             </MudAlert>
         </MudStack>
     </DialogContent>
@@ -59,6 +69,7 @@
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
 
     [Parameter] public Rental Rental { get; set; } = default!;
+    [Parameter] public SportRental.Admin.Services.Rentals.DamageBalance? Damage { get; set; }
 
     [Parameter] public Func<string, Task>? OnConfirmAsync { get; set; }
 

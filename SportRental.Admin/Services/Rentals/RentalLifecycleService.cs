@@ -175,7 +175,11 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
         }
 
         var requestedRefund = command.DepositRefund ?? 0m;
-        if (requestedRefund < 0m || requestedRefund > preflightCollectedDeposit)
+        if (command.DamageCharge is { } damage &&
+            (damage < 0m || damage > 9_999_999_999_999_999.99m || damage != decimal.Round(damage, 2)))
+            return RentalOperationResult.Fail(RentalOperationErrorKind.ValidationError,
+                "Podaj nieujemną kwotę szkody z dokładnością do grosza.", preflightRental.Status);
+        if (requestedRefund < 0m || requestedRefund > preflightCollectedDeposit || requestedRefund != decimal.Round(requestedRefund, 2))
         {
             return RentalOperationResult.Fail(
                 RentalOperationErrorKind.ValidationError,
@@ -290,6 +294,9 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
                 }
 
                 rental.DamageCharge = command.DamageCharge > 0m ? command.DamageCharge : null;
+                rental.DepositAppliedToDamage = rental.DamageCharge is decimal charge
+                    ? Math.Min(charge, Math.Max(0m, collectedDeposit - requestedRefund))
+                    : null;
                 rental.Status = RentalStatus.Completed;
 
                 var conditionText = FormatConditionLabel(command.EquipmentCondition);
@@ -872,7 +879,7 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
                     .AsNoTracking()
                     .FirstOrDefaultAsync(r => r.Id == command.RentalId && r.TenantId == command.TenantId, ct);
 
-                if (precheckRental is not null && precheckRental.PendingRefund is null
+                if (precheckRental is not null && precheckRental.PendingRefund is null && precheckRental.DamagePayment is null
                     && !(precheckRental.Status == RentalStatus.Active && !precheckRental.ReturnedAtUtc.HasValue)
                     && !(precheckRental.MarketplaceOrderId.HasValue && RentalGuards.IsRentalPaid(precheckRental))
                     && !await precheckDb.Invoices.AnyAsync(i => i.RentalId == command.RentalId, ct)
@@ -918,6 +925,8 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
 
                 if (tracked.PendingRefund is not null)
                     return (new RefundBlocked(RentalRefunds.InProgress).For(tracked), false);
+                if (tracked.DamagePayment is not null)
+                    return (new RefundBlocked("Wynajem ma zapisaną wpłatę za szkodę. Zachowaj historię rozliczenia.").For(tracked), false);
                 if (tracked.Status == RentalStatus.Active && !tracked.ReturnedAtUtc.HasValue)
                 {
                     return (RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, "Nie można usunąć aktywnego wynajmu z wydanym sprzętem.", tracked.Status), false);

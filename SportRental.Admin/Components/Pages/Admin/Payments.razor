@@ -111,6 +111,18 @@
                 <MudChip T="string" Variant="@(_filter is PaymentSelection.Cancelled ? Variant.Filled : Variant.Outlined)"
                          Color="Color.Default"
                          OnClick="@(() => SetFilter(new PaymentSelection.Cancelled()))">Anulowane · @_register.Counts.Cancelled</MudChip>
+                @if (_register.Counts.Refunds > 0 || _filter is PaymentSelection.Refunds)
+                {
+                    <MudChip T="string" Variant="@(_filter is PaymentSelection.Refunds ? Variant.Filled : Variant.Outlined)"
+                             Color="Color.Info" data-testid="filter-refunds"
+                             OnClick="@(() => SetFilter(new PaymentSelection.Refunds()))">Zwroty w toku · @_register.Counts.Refunds</MudChip>
+                }
+                @if (_register.Counts.Damages > 0 || _filter is PaymentSelection.Damages)
+                {
+                    <MudChip T="string" Variant="@(_filter is PaymentSelection.Damages ? Variant.Filled : Variant.Outlined)"
+                             Color="Color.Warning" data-testid="filter-damages"
+                             OnClick="@(() => SetFilter(new PaymentSelection.Damages()))">Dopłaty za szkody · @_register.Counts.Damages</MudChip>
+                }
             </div>
             <MudButton Variant="Variant.Outlined"
                        Color="Color.Primary"
@@ -200,6 +212,18 @@
                                 Depozyt pobrany: @row.DepositAmount.Pln()
                             </MudText>
                         }
+                        @if (row.Damage is { } damage)
+                        {
+                            <MudText Typo="Typo.caption" data-testid="damage-amount">
+                                Szkoda @damage.Charge.Pln() · z kaucji @damage.CoveredByDeposit.Pln()
+                            </MudText>
+                            @if (damage.Receipt is { } receipt)
+                            {
+                                <MudText Typo="Typo.caption" data-testid="damage-receipt">
+                                    Dopłacono @receipt.Amount.Pln() · @FormatMethod(receipt.Method) · @PolishTimeZone.FromUtc(receipt.PaidAtUtc).ToString("dd.MM.yyyy HH:mm")
+                                </MudText>
+                            }
+                        }
                     </MudTd>
                     <MudTd DataLabel="Termin">@row.DueDate.ToString("dd.MM.yyyy")</MudTd>
                     <MudTd DataLabel="Status">
@@ -208,7 +232,7 @@
                         </MudChip>
                         @if (row.PendingNote is { } notice)
                         {
-                            <MudText Typo="Typo.caption" data-testid="pending-refund">@notice</MudText>
+                            <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere;" data-testid="pending-refund">@notice</MudText>
                         }
                         @if (row.InvoiceId.HasValue && row.KsefStatus != KsefSubmissionStatus.NotSent)
                         {
@@ -234,6 +258,19 @@
                                                title="Wyślij przypomnienie SMS" aria-label="Wyślij przypomnienie SMS"
                                                OnClick="() => SendPaymentReminder(row)" Size="Size.Small" />
                             </MudTooltip>
+                        }
+                        @if (row.PendingAttempt is null && row.Status == RentalStatus.Completed && row.Damage is { } balance)
+                        {
+                            @if (balance.Receipt is { } recorded)
+                            {
+                                <MudButton Color="Color.Primary" Size="Size.Small" OnClick="() => ReverseDamagePayment(balance, recorded)"
+                                           data-testid="reverse-damage">Cofnij dopłatę</MudButton>
+                            }
+                            else if (balance.Due > 0m)
+                            {
+                                <MudButton Color="Color.Primary" Size="Size.Small" OnClick="() => CollectDamagePayment(balance)"
+                                           data-testid="collect-damage">Rozlicz szkodę</MudButton>
+                            }
                         }
                         @if (row.PendingAttempt is Guid attempt)
                         {
@@ -403,7 +440,7 @@
         RentalStatus Status, bool IsFullyPaid, bool HasPayment, bool HasDeposit, bool IsOverdue, string? Method,
         string StatusText, Color StatusColor, Guid? InvoiceId, string? InvoiceNumber,
         KsefSubmissionStatus KsefStatus, string? KsefNumber, bool HasKsefUpo, string? KsefLastError, decimal? Contribution,
-        RefundQuote Refund, Guid? PendingAttempt, string? PendingNote)
+        RefundQuote Refund, Guid? PendingAttempt, string? PendingNote, DamageBalance? Damage)
     {
         public FeeToCollect Fee => Refund.Fee;
         public decimal FeeDue => Fee.Due;
