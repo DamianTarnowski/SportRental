@@ -1,6 +1,6 @@
 import { devices } from '@playwright/test';
 import { test, expect, act, settle } from '../kombajn-fixture.mjs';
-import { e2eShotPath, signInAsDemo, waitForBlazorReady } from '../helpers/demo';
+import { e2eShotPath, signInAsDemo, waitForBlazorReady, waitForCustomerPageReady } from '../helpers/demo';
 
 // Emulacja iPhone 14 na silniku projektu (bez wymuszania WebKit przy browsers = ["chromium"])
 const { defaultBrowserType: _ignoredBrowserType, ...iPhone14Viewport } = devices['iPhone 14'];
@@ -44,6 +44,7 @@ test.describe('Mobile viewport — iPhone 14', () => {
 
       await page.screenshot({
         path: e2eShotPath(`mobile-${key}.png`),
+        animations: 'disabled',
         fullPage: false,
       });
     });
@@ -150,19 +151,17 @@ test.describe('Mobile viewport — iPhone 14', () => {
 
       const resp = await page.goto(path, { waitUntil: 'domcontentloaded' });
       expect(resp?.ok(), `Oczekiwano 2xx dla ${path}`).toBeTruthy();
-      await page.locator('header, main, body').first().waitFor({ state: 'visible', timeout: 15_000 });
-      const hasClientHydrationMarker =
-        (await page.locator('[data-sr-interactive], [data-sr-nav-interactive]').count()) > 0;
-      if (hasClientHydrationMarker) {
-        await page
-          .locator('[data-sr-interactive="true"], [data-sr-nav-interactive="true"]')
-          .first()
-          .waitFor({ state: 'attached', timeout: 12_000 })
-          .catch(() => {});
-      }
-      if ((await page.locator('[data-kombajn-ready]').count()) > 0) {
-        await settle(page).catch(() => {});
-      }
+      await waitForCustomerPageReady(page);
+      await page.waitForLoadState('load');
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        const visible = [...document.images].filter(image => {
+          const box = image.getBoundingClientRect();
+          return image.currentSrc && box.width && box.height && box.top < innerHeight && box.bottom > 0;
+        });
+        await Promise.all(visible.map(image => image.decode()));
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      });
 
       const viewportWidth = viewport?.width ?? 390;
       const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -175,6 +174,7 @@ test.describe('Mobile viewport — iPhone 14', () => {
 
       await page.screenshot({
         path: e2eShotPath(`mobile-${key}.png`),
+        animations: 'disabled',
         fullPage: false,
       });
     });
