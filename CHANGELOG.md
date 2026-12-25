@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Zmiany oczekujące na wydanie
 
+- [Profil `katalog`](docs/QUICKSTART.md#pierwsza-wycena) pozwala po sklonowaniu repozytorium porównać oferty, zablokować ostatnią sztukę i sprawdzić koszyk bez konta właściciela ani konfiguracji płatności.
 - Szczegóły dnia pokazują również sprzęt wypożyczony wcześniej. Wydania, zwroty, umowy i należności korzystają ze wspólnego odczytu. Link do płatności prowadzi do rozliczenia konkretnego wynajmu.
 - Po przyjęciu sprzętu pracownik może zapisać [dopłatę za szkodę](docs/sportrental-instrukcja-wypozyczalnia.md#szkoda-większa-niż-kaucja) i cofnąć pomyłkę. Migracja `RecordDamageSettlements` zachowuje rozliczenie niezależnie od ceny wynajmu.
 - W profilu można zapisać domyślną firmę i zamówić sprzęt prywatnie. [Dane nabywcy dla zamówienia](doc/API_DOCUMENTATION.md#dane-do-faktury-dla-jednego-zamówienia) pozostają niezależne od późniejszych poprawek. Przy równoczesnej edycji profilu aplikacja chroni nowsze dane przed nadpisaniem.

@@ -10,7 +10,7 @@ Uruchamiasz jeden projekt, `SportRental.Admin`. Ten sam proces udostępnia panel
 
 ## Pobieranie i kompilacja
 
-Domyślnie Git pobiera do pracy gałąź główną. Jeśli na GitHubie oglądasz inną gałąź, po wejściu do katalogu wybierz ją poleceniem `git switch nazwa-gałęzi` przed przywróceniem pakietów. Wersja SDK, schemat bazy i lista testów zależą od wybranej wersji kodu.
+Git domyślnie otwiera gałąź główną. Jeśli na GitHubie oglądasz inną gałąź, po wejściu do katalogu wybierz ją poleceniem `git switch nazwa-gałęzi` przed przywróceniem pakietów. Wersja SDK, schemat bazy i lista testów zależą od wybranej wersji kodu.
 
 ```bash
 git clone https://github.com/DamianTarnowski/SportRental.git
@@ -28,11 +28,7 @@ Aplikacja przy starcie wykonuje migracje. Wybierz wyłącznie bazę przeznaczon�
 
 ```powershell
 $env:ConnectionStrings__DefaultConnection = Read-Host "Połączenie z bazą deweloperską" -MaskInput
-$env:Storage__Provider = "AppData"
-$env:Email__Smtp__Enabled = "false"
-$env:Sms__Provider = "Console"
-$env:BackgroundServices__Enabled = "false"
-dotnet run --project SportRental.Admin -c Release --no-build --launch-profile http
+dotnet run --project SportRental.Admin -c Release --no-build --launch-profile katalog
 ```
 
 ### Bash
@@ -41,23 +37,36 @@ dotnet run --project SportRental.Admin -c Release --no-build --launch-profile ht
 read -r -s -p 'Połączenie z bazą deweloperską: ' ConnectionStrings__DefaultConnection
 printf '\n'
 export ConnectionStrings__DefaultConnection
-export Storage__Provider=AppData
-export Email__Smtp__Enabled=false
-export Sms__Provider=Console
-export BackgroundServices__Enabled=false
-dotnet run --project SportRental.Admin -c Release --no-build --launch-profile http
+dotnet run --project SportRental.Admin -c Release --no-build --launch-profile katalog
 ```
 
-Profil `http` uruchamia środowisko `Development` na porcie 5001. Pliki trafiają do magazynu lokalnego, a powiadomienia zewnętrzne i zadania cykliczne są wyłączone. Aby po próbie usunąć zmienne z sesji, zamknij terminal. Ustawienia można też przechowywać w .NET User Secrets dla projektu `SportRental.Admin`.
+Profil [`katalog`](../SportRental.Admin/Properties/launchSettings.json) włącza środowisko `Development` na porcie 5001, magazyn lokalny i wysyłkę SMS na konsolę. Wyłącza SMTP i zadania cykliczne. Zamknij terminal po próbie, aby zakończyć sesję ze zmienną połączenia.
+
+## Pierwsza wycena
+
+<img src="screenshots/29-mobile-sample.png" alt="Wycena nart na trzy godziny, kaucja 34,50 zł i cena 115 zł przy odbiorze" width="246" align="right" />
+
+1. Otwórz [katalog](http://localhost:5001/products). Powinno być widać osiem ofert w Zakopanem i Gdyni. Wybierz **Jutro**, a następnie **Narty zjazdowe Sport 165**.
+2. Wybierz taryfę godzinową i trzy godziny. Koszt to 120 zł. Przejdź na zaproponowaną taryfę dzienną za 115 zł. Godziny odbioru i zwrotu pozostają takie same.
+3. Dodaj narty do koszyka. Otwórz katalog w osobnym profilu przeglądarki. Na ten sam termin zabraknie wolnej pary. Zmień datę, aby sprawdzić dostępność w kolejnym dniu.
+4. W pierwszej karcie przejdź do podsumowania. Zobaczysz 115 zł przy odbiorze i 34,50 zł zwrotnej kaucji. Wróć do koszyka i usuń narty, aby od razu zwolnić blokadę.
+
+[Przykładowe punkty](../SportRental.Admin/Data/SampleCatalog.cs) powstają wyłącznie w trybie deweloperskim, po jawnym włączeniu profilu i na bazie bez własnych produktów ani wynajmów. Wcześniejsza wizyta w panelu demo nie przeszkadza w ich utworzeniu. Ponowny start nie powiela danych. Profil `katalog` pomija lokalny plik `test-data.json`.
+
+Oferty pozostają w tej bazie po restarcie. Dla sprzętu przykładowego serwer obsługuje wycenę i czasowe blokady, a rozpoczęcie płatności odrzuca. Jeśli dodasz sprzęt z własnego punktu, przed płatnością usuń z koszyka pozycje przykładowe.
+
+<br clear="right" />
 
 ## Panel przykładowej wypożyczalni
 
 1. Sprawdź [stan hosta](http://localhost:5001/health).
 2. Otwórz [demo](http://localhost:5001/Account/Demo). Aplikacja założy odrębną wypożyczalnię z przykładowymi danymi.
 3. Na pulpicie sprawdź wydania i zwroty, potem przejdź do **Wynajmów**. Zmień datę i porównaj liczbę wolnych sztuk.
-4. W osobnym oknie otwórz [katalog klienta](http://localhost:5001/products). Produkty demonstracyjne są ukryte. Pusty katalog po pierwszym uruchomieniu jest prawidłowy.
+4. W osobnym oknie otwórz [katalog klienta](http://localhost:5001/products). Produkty prywatnego panelu demonstracyjnego są ukryte.
 
 ## Pierwsza oferta
+
+Do pracy z własnymi danymi uruchom host z profilem `http` na bazie deweloperskiej. W czystej kopii i na pustej bazie profil `http` nie tworzy przykładowych ofert. W swoim środowisku sprawdź ustawienia magazynu, wysyłki i zadań w tle.
 
 1. W osobnym profilu przeglądarki otwórz [rejestrację wypożyczalni](http://localhost:5001/Account/RegisterOwner). Użyj fikcyjnych danych i domeny `.test`.
 2. W **Ustawieniach firmy** wpisz adres, miasto i województwo. W **Produktach** wybierz **Nowy produkt**. Ustaw nazwę, SKU, cenę dzienną, liczbę sztuk i widoczność. Jako adres obrazu możesz podać `/images/outdoors/skis.webp`.
