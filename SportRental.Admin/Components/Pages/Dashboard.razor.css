@@ -174,12 +174,14 @@ button.refresh:disabled { cursor: progress; }
 .ruler span {
     position: absolute;
     top: 6px;
+    white-space: nowrap;
+    width: max-content;
     transform: translateX(-50%);
     font-size: .75rem;
     color: var(--muted);
 }
 .ruler i { position: absolute; top: -1px; transform: translate(-50%,-50%); }
-.ruler .now { height: 14px; width: 2px; background: var(--text-display); }
+.ruler .now { height: 14px; width: 2px; background: var(--ink); }
 .agenda { max-height: 244px; overflow-y: auto; }
 .agenda a {
     display: grid;

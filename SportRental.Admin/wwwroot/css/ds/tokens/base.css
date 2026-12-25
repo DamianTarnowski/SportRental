@@ -4,7 +4,7 @@
 
 body {
   margin: 0;
-  font: var(--text-body);
+  font: var(--type-body);
   color: var(--text-body);
   background: var(--surface-app);
   -webkit-font-smoothing: antialiased;

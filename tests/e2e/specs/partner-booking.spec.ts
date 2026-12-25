@@ -177,6 +177,7 @@ test.describe('Panel wypożyczalni', () => {
     const events = page.getByTestId('dashboard-event');
     await expect(events).toHaveCount(4);
     await expect(page.locator('.overview .week li')).toHaveCount(7);
+    await expect(page.locator('.overview .ruler')).toHaveCSS('border-top-width', '2px');
     await act(page, () => page.getByRole('button', { name: 'Odśwież pulpit' }).click());
     await expect(events).toHaveCount(4);
 
@@ -186,13 +187,14 @@ test.describe('Panel wypożyczalni', () => {
     const layout = await page.locator('.overview').evaluate(root => {
       const blocks = [...root.querySelectorAll('[data-testid="dashboard-event"]')].map(e => e.getBoundingClientRect());
       return {
+        hourLabelsFit: [...root.querySelectorAll('.ruler span')].every(e => e.clientHeight < 24),
         separate: blocks.every((rect, i) => i === 0 || rect.top >= blocks[i - 1].bottom),
         extraWidth: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         clipped: [root, ...root.querySelectorAll('.panel, .actions, .rs-kpi-card, .week, .agenda')]
           .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className),
       };
     });
-    expect(layout).toEqual({ separate: true, extraWidth: 0, clipped: [] });
+    expect(layout).toEqual({ hourLabelsFit: true, separate: true, extraWidth: 0, clipped: [] });
     const dark = await new AxeBuilder({ page }).include('.overview')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
     expect(dark.violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
