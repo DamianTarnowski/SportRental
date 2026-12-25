@@ -90,6 +90,16 @@ public partial class ProductDetails
         _cartChangedWhileBusy && !_disposed && !isLoading && !_adding && product is not null
             ? ApplyCartTermsAsync(_loadVersion) : Task.CompletedTask;
 
+    private Task PreviewCartTermsAsync()
+    {
+        // Unlike a form event, a timer or another tab does not render for us
+        // while the query is pending. Disable the old controls immediately.
+        var request = DatesChangedAsync();
+        if (!request.IsCompleted && !_disposed)
+            StateHasChanged();
+        return request;
+    }
+
     private async Task ApplyCartTermsAsync(int version, bool justLoaded = false)
     {
         await CartService.EnsureLoadedAsync();
@@ -113,7 +123,7 @@ public partial class ProductDetails
         if (_cartTemplate is not { } template)
         {
             if (previous.HasValue || !justLoaded || changedWhileBusy)
-                await DatesChangedAsync();
+                await PreviewCartTermsAsync();
             return;
         }
 
@@ -129,6 +139,6 @@ public partial class ProductDetails
         endDate = template.EndDate;
         selectedRentalType = (int)template.RentalType;
         selectedHours = template.HoursRented ?? 1;
-        await DatesChangedAsync();
+        await PreviewCartTermsAsync();
     }
 }

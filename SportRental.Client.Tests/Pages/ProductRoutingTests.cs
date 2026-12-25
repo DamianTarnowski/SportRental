@@ -22,13 +22,14 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     private readonly Mock<ILocalStorageService> _localStorage = new();
     private readonly Mock<ISnackbar> _snackbar = new();
     private readonly TenantListHandler _tenantListHandler = new();
+    private readonly BookingClock _clock = new();
     private readonly SportRental.Shared.Models.Cart _cart = new();
 
     public ProductRoutingTests()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddMudServices();
-        Services.AddSingleton(TimeProvider.System);
+        Services.AddSingleton<TimeProvider>(_clock);
         _snackbar.SetupGet(s => s.Configuration).Returns(new SnackbarConfiguration());
         Services.AddSingleton(_snackbar.Object);
         Services.AddSingleton(_apiService.Object);
@@ -763,14 +764,16 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         page.Find(".product-details-add-btn").HasAttribute("disabled").Should().BeTrue();
     }
 
-    private sealed class BookingClock(DateTime now) : TimeProvider
+    private sealed class BookingClock : TimeProvider
     {
-        private DateTimeOffset _now = now;
-        public override DateTimeOffset GetUtcNow() => _now;
+        private DateTimeOffset? _now;
+        public override DateTimeOffset GetUtcNow() => _now ?? DateTimeOffset.UtcNow;
+        public void SetUtcNow(DateTime now) => _now = now;
         public Alarm? Pending { get; private set; }
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
+            if (!_now.HasValue) return base.CreateTimer(callback, state, dueTime, period);
             period.Should().Be(Timeout.InfiniteTimeSpan);
             return Pending = new Alarm(dueTime, () =>
             {
@@ -824,8 +827,8 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     public async Task ProductExpiry_RechecksFreeUnitsOnceWithoutRenewingOrAddingAnotherItem()
     {
         var now = PolishRentalTime.ToUtc(PolishRentalTime.TodayLocal.AddHours(13).AddMinutes(13));
-        var clock = new BookingClock(now);
-        Services.AddSingleton<TimeProvider>(clock);
+        var clock = _clock;
+        clock.SetUtcNow(now);
         var item = SetUpReservedProduct(now);
         _apiService.Setup(s => s.GetProductForPeriodAsync(
                 item.ProductId, It.IsAny<RentalPeriod>(), RentalTypeDto.Daily, It.IsAny<CancellationToken>()))
@@ -864,8 +867,8 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     public async Task ProductInAnotherTab_RefreshesOnQuantityChangeAndCancelsTimerOnRemoval()
     {
         var now = DateTime.UtcNow;
-        var clock = new BookingClock(now);
-        Services.AddSingleton<TimeProvider>(clock);
+        var clock = _clock;
+        clock.SetUtcNow(now);
         var item = SetUpReservedProduct(now);
         _apiService.Setup(s => s.GetProductForPeriodAsync(
                 item.ProductId, It.IsAny<RentalPeriod>(), RentalTypeDto.Daily, It.IsAny<CancellationToken>()))
