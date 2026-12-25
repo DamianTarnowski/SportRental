@@ -55,6 +55,21 @@ public static class RentalGuards
         (rental.DepositPaidAtUtc.HasValue ||
          string.Equals(rental.PaymentStatus?.Trim(), "DepositPaid", StringComparison.OrdinalIgnoreCase));
 
+    internal static string? CancellationBlock(
+        Rental rental, decimal voucherRedeemed, bool byStaff, DateTime nowUtc)
+    {
+        if (!byStaff && (rental.Status is not (RentalStatus.Pending or RentalStatus.Confirmed) ||
+            rental.StartDateUtc <= nowUtc || rental.IssuedAtUtc.HasValue || rental.ReturnedAtUtc.HasValue))
+            return "Wypożyczenia nie można już anulować online.";
+        if (rental.Status == RentalStatus.Completed || rental.ReturnedAtUtc.HasValue)
+            return "Zakończonego wypożyczenia nie można anulować.";
+        if (GetPaidAmount(rental) > Math.Max(0m, voucherRedeemed))
+            return "Opłaconego wynajmu nie można anulować automatycznie. Skontaktuj się z wypożyczalnią w sprawie rozliczenia.";
+        if (IsDepositCollected(rental) && string.IsNullOrWhiteSpace(rental.PaymentIntentId))
+            return "Wpłaconego wynajmu nie można anulować automatycznie. Skontaktuj się z wypożyczalnią w sprawie zwrotu.";
+        return null;
+    }
+
     /// <summary>
     /// Wylicza kwotę faktycznie pobraną w zadanym oknie UTC [fromUtc, toUtc), rozbijając zaliczkę
     /// (<paramref name="depositPaidAtUtc"/>) od dopłaty końcowej (<paramref name="paidAtUtc"/>)

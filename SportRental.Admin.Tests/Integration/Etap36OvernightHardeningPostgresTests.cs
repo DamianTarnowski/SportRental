@@ -387,6 +387,15 @@ public sealed class Etap36OvernightHardeningPostgresTests(PostgresFixture pg)
         myRental.VoucherAmount.Should().Be(100m);
         myRental.AppliedVoucherCode.Should().Be("VCH-ETAP36-100");
         myRental.Items.Single().TotalPrice.Should().Be(520m);
+
+        var detail = await customerClient.GetFromJsonAsync<List<MyRentalDto>>($"/api/my-rentals?ids={rentalId:N}");
+        detail.Should().ContainSingle().Which.AppliedVoucherCode.Should().Be(myRental.AppliedVoucherCode);
+        var page = await customerClient.GetFromJsonAsync<RentalHistoryPage>($"/api/my-rentals/history?q={rentalId:D}");
+        page!.Items.Should().ContainSingle().Which.Id.Should().Be(rentalId);
+        page.Counts.All.Should().Be(1);
+        page.Items[0].AmountDue.Should().Be(368m);
+        page.Items[0].CreditedAmount.Should().Be(100m);
+        page.Items[0].AppliedDiscountCode.Should().Be("LATO10");
     }
 
     [Fact]

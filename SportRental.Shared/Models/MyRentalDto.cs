@@ -22,6 +22,9 @@ namespace SportRental.Shared.Models
         public decimal TotalAmount { get; set; }
         public decimal DepositAmount { get; set; }
         public decimal PaidAmount { get; set; }
+        // Server-calculated values are optional for older clients and stored responses.
+        public decimal? CreditedAmount { get; set; }
+        public decimal? AmountDue { get; set; }
         public decimal DiscountAmount { get; set; }
         public string? AppliedDiscountCode { get; set; }
         public decimal VoucherAmount { get; set; }
