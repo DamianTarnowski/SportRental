@@ -12,7 +12,7 @@
 | --- | --- |
 | **Klient** · `/home` | Wyszukać sprzęt, porównać oferty w wybranym mieście i sprawdzić godziny odbioru. |
 | **Katalog** · `/products` | Wybrać daty, zobaczyć liczbę wolnych sztuk i cenę z uwzględnieniem sezonu. Link zachowuje filtry, termin i stronę wyników. |
-| **Oferta** · [Przykład z nartami](docs/SHOWCASE.md#szczegóły-oferty) | Sprawdzić tańszą taryfę i porównać wolny sprzęt na te same godziny. |
+| **Oferta** · [Przykład z nartami](docs/SHOWCASE.md#szczegóły-oferty) | Porównać taryfy i wolny sprzęt na te same godziny. Gdy zabraknie wybranego modelu, sprawdzić [kolejny termin](docs/SHOWCASE.md#następny-wolny-termin). |
 | **Koszyk** · `/cart` | Ustawić osobny termin dla każdej wypożyczalni i widzieć zmiany w innych kartach przeglądarki. |
 | **Zamówienie** · `/checkout` | Sprawdzić depozyt, rabat i kwotę przy odbiorze. Zmiana ceny zatrzymuje przejście do płatności i pokazuje aktualne wyliczenie. |
 | **Panel partnera** · `/Account/Demo` | Otworzyć przykładową wypożyczalnię, utworzyć wynajem i przejść przez wydanie, zwrot oraz rozliczenie. |
@@ -30,7 +30,7 @@ Wypożyczalnia ma trzy pary takich samych nart. Dwie są zajęte od 9:00 do 12:0
 
 [Obliczanie dostępności](SportRental.Admin/Services/Guards/InventoryAvailability.cs) uwzględnia największą liczbę sztuk zajętych jednocześnie przez wynajmy i aktywne blokady. [Kalendarz punktu](SportRental.Admin/Services/ShopCalendar.cs) osobno sprawdza odbiór i zwrot, w tym wyjątki od zwykłych godzin pracy.
 
-- Przeglądanie oferty pozostawia stan magazynu bez zmian. Dopiero dodanie sprzętu do koszyka zakłada czasową blokadę.
+- Przeglądanie oferty pozostawia stan magazynu bez zmian. Dopiero dodanie sprzętu do koszyka zakłada czasową blokadę. Gdy klient zarezerwuje ostatnią sztukę, widzi ją w koszyku, a pozostali mogą sprawdzić [te same godziny w ciągu kolejnych 14 dni](SportRental.Admin/Services/NextRentalWindow.cs).
 - Przy zmianie terminu lub liczby sztuk serwer sprawdza całą zmienianą grupę. Gdy zabraknie choć jednej pozycji, poprzednie blokady pozostają ważne.
 - Przed rozpoczęciem płatności aplikacja przypisuje blokady do zamówienia w krótkiej transakcji PostgreSQL. Po jej zakończeniu kontaktuje się ze Stripe.
 
@@ -53,7 +53,7 @@ Przy rozliczeniu pracownik wybiera, czy zwraca kaucję, czy opłatę za wynajem.
 Przygotuj [SDK wskazane w global.json](global.json) oraz pustą, osobną bazę PostgreSQL 16 lub 17. Do kompilacji wystarczą pliki z repozytorium i dostęp do NuGet. Host podczas uruchomienia wykona migracje na wskazanej bazie.
 
 ```bash
-git clone https://github.com/DamianTarnowski/SportRental.git
+git clone --branch codex/terminy-i-dostepnosc https://github.com/DamianTarnowski/SportRental.git
 cd SportRental
 dotnet restore SportRentalHybrid.sln --locked-mode
 dotnet build SportRentalHybrid.sln -c Release --no-restore -warnaserror

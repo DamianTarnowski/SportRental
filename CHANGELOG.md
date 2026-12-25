@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Zmiany oczekujące na wydanie
 
+- Gdy zabraknie sprzętu, klient może [sprawdzić najbliższy termin](docs/SHOWCASE.md#następny-wolny-termin) w tych samych godzinach w ciągu kolejnych 14 dni. Wycena uwzględnia kalendarz i stawki na nowy dzień.
+- Katalog odświeża stan po szybkim dodaniu sprzętu, zmianie w drugiej karcie i wygaśnięciu blokady. Na telefonie widać oferty i ceny już w pierwszym widoku HTML.
+- Zmiana taryfy w koszyku zachowuje godziny odbioru i zwrotu. Przy niepełnej godzinie klient widzi czas wynajmu oraz liczbę godzin do zapłaty. Gdy termin jest dłuższy niż 24 godziny, dotychczasowa rezerwacja pozostaje bez zmian.
 - Właściciel widzi aktywny tryb zapisu asystenta i limity z dokładnością do czterech miejsc po przecinku. [Ekran ustawień](docs/sportrental-instrukcja-wypozyczalnia.md#asystent) pozwala cofnąć ostatni zapis i rozpoznaje zmiany w innym oknie.
 - Lista wynajmów pobiera kontakty i nazwy sprzętu dla widocznej strony. W formularzu można wyszukać klienta po telefonie, a produkty po nazwie, kategorii i kodzie magazynowym.
 - [Nowa faktura zachowuje nazwy sprzętu i okres wynajmu](doc/adr/0004-immutable-vat-snapshots-and-ksef-fa3-xsd.md) po późniejszej edycji. Migracja `FreezeInvoiceRental` pozostawia starsze dokumenty bez zmian. Wiersze FA(3) uwzględniają zaokrąglenia przy wysokich rabatach.

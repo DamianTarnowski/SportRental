@@ -82,6 +82,14 @@ Po kliknięciu przycisku klient ponownie pobiera ceny przed zapisem danych zamaw
 - Przed aktualizacją produkcji należy wykonać kopię bazy. [Migracja](../../SportRental.Infrastructure/Migrations/20261224231032_BindCheckoutAndHoldRebooking.cs) wiąże aktywne blokady z oczekującymi płatnościami zapisanymi w poprzednim formacie. Historyczne wynajmy pozostają bez zmian.
 - Przebieg testowy rozdziela sprawdzenie logiki bazy od transakcji u zewnętrznego operatora.
 
+## Gdy wybrany model jest zajęty
+
+[Wyszukiwanie kolejnego terminu](../../SportRental.Admin/Services/NextRentalWindow.cs) działa w tej samej transakcji odczytu co wycena. Bierzemy pod uwagę do 14 kolejnych dni. Dla każdej propozycji zachowujemy godziny lokalne i liczbę dni. W taryfie godzinowej pomijamy terminy, w których zmiana czasu skraca lub wydłuża wynajem. Odbiór i zwrot muszą mieścić się w grafiku z uwzględnieniem wyjątków.
+
+Serwer odczytuje [przedziały zajętości](../../SportRental.Admin/Services/Guards/InventoryAvailability.cs) dla wszystkich propozycji jednym zapytaniem. Na początku każdego przedziału wlicza sprzęt wydany wcześniej. Następnie aktualizuje maksimum przy każdym kolejnym wydaniu lub początku blokady. Zwrot w chwili odbioru zwalnia sztukę przed policzeniem nowego wydania. Dopiero dla pierwszego wolnego terminu liczymy cenę.
+
+Kiedy klient ma już w koszyku sprzęt z tego punktu, edytuje czas całego zestawu w koszyku. W pozostałych przypadkach przejście do [proponowanego terminu](../../docs/SHOWCASE.md#następny-wolny-termin) ponawia wycenę bez zapisu. Widoki katalogu i produktu korzystają z [zegara opartego na czasie serwera](../../SportRental.Client/Services/StockClock.cs). Odświeżają stan przy wygaśnięciu blokady i po zmianach koszyka w innej karcie.
+
 ## Zerwanie połączenia i powtórzenie płatności
 
 Zapis chwili rozpoczęcia próby w bazie powstrzymuje równoległe tworzenie sesji. Po uzyskaniu odpowiedzi host ma osobny, ograniczony czas na [utrwalenie stanu operatora](../../SportRental.Admin/Payments/CheckoutProviderState.cs), także gdy klient zamknął kartę. Adres płatności jest zwracany tylko dla otwartej sesji z aktualnym terminem ważności.
