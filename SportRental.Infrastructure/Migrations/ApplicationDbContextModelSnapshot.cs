@@ -2175,6 +2175,9 @@ namespace SportRental.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("PendingRefund")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("RegulationsHash")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
