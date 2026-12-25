@@ -4,6 +4,7 @@
 
 @using SportRental.Infrastructure.Data
 @using SportRental.Infrastructure.Domain
+@using SportRental.Admin.Services.Rentals
 @using Microsoft.EntityFrameworkCore
 
 @using SportRental.Infrastructure.Tenancy
@@ -42,7 +43,7 @@
 
         @if (HasContextFilter)
         {
-            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2" NoIcon="false">
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2" NoIcon="false" data-testid="handling-context-filter">
                 <div class="d-flex align-center justify-space-between gap-2 flex-wrap">
                     <span>Filtr aktywny: <strong>@ActiveFilterLabel</strong></span>
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="ClearContextFilter">
@@ -52,10 +53,15 @@
             </MudAlert>
         }
 
-        @* Taby mobilne *@
-        <MudTabs @bind-ActivePanelIndex="_activeTabIndex" MinimumTabWidth="80px" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-2" Style="border-radius: 12px;" Class="rs-handling-tabs rs-handling-tabs-mobile">
+        @QueueSearch
+        <MudTabs ActivePanelIndex="@_queue.Index" ActivePanelIndexChanged="SwitchQueueAsync" MinimumTabWidth="80px" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-2" Style="border-radius: 12px;" Class="rs-handling-tabs rs-handling-tabs-mobile">
             <MudTabPanel Text="Wydanie" Icon="@Icons.Material.Filled.Output" BadgeData="@_toIssueCount" BadgeColor="Color.Warning">
-                @if (_toIssueRentals == null)
+                @Pager
+                @if (_loadError is not null)
+                {
+                    <span role="status">Lista jest chwilowo niedostępna.</span>
+                }
+                else if (_toIssueRentals == null)
                 {
                     <MudProgressCircular Indeterminate="true" Size="Size.Small" aria-label="Ładowanie..." />
                 }
@@ -69,7 +75,7 @@
                         @foreach (var rental in _toIssueRentals)
                         {
                             var mobileBlockReason = SportRental.Admin.Services.Guards.RentalGuards.GetIssueBlockReason(rental);
-                            <MudCard Elevation="0" Outlined="true" Style="border-radius: 10px; border-left: 3px solid #D97706;">
+                            <MudCard @key="rental.Id" data-handling-id="@rental.Id" Elevation="0" Outlined="true" Style="border-radius: 10px; border-left: 3px solid #D97706;">
                                 <MudCardContent Class="pa-2">
                                     <div class="d-flex align-center gap-2">
                                         <MudAvatar Color="Color.Warning" Size="Size.Medium" aria-hidden="true">
@@ -110,7 +116,12 @@
             </MudTabPanel>
             
             <MudTabPanel Text="Zwrot" Icon="@Icons.Material.Filled.Input" BadgeData="@_toReturnCount" BadgeColor="Color.Error">
-                @if (_toReturnRentals == null)
+                @Pager
+                @if (_loadError is not null)
+                {
+                    <span role="status">Lista jest chwilowo niedostępna.</span>
+                }
+                else if (_toReturnRentals == null)
                 {
                     <MudProgressCircular Indeterminate="true" Size="Size.Small" aria-label="Ładowanie..." />
                 }
@@ -123,8 +134,8 @@
                     <MudStack Spacing="1">
                         @foreach (var rental in _toReturnRentals)
                         {
-                            var isOverdue = rental.EndDateUtc < DateTime.UtcNow;
-                            <MudCard Elevation="0" Outlined="true" Style="@($"border-radius: 10px; border-left: 3px solid {(isOverdue ? "#DC2626" : "#059669")};")">
+                            var isOverdue = rental.EndDateUtc < MeasuredAtUtc;
+                            <MudCard @key="rental.Id" data-handling-id="@rental.Id" Elevation="0" Outlined="true" Style="@($"border-radius: 10px; border-left: 3px solid {(isOverdue ? "#DC2626" : "#059669")};")">
                                 <MudCardContent Class="pa-2">
                                     <div class="d-flex align-center gap-2">
                                         <MudAvatar Color="@(isOverdue ? Color.Error : Color.Success)" Size="Size.Medium" aria-hidden="true">
@@ -163,7 +174,12 @@
             </MudTabPanel>
             
             <MudTabPanel Text="Historia" Icon="@Icons.Material.Filled.History">
-                @if (_historyRentals == null)
+                @Pager
+                @if (_loadError is not null)
+                {
+                    <span role="status">Lista jest chwilowo niedostępna.</span>
+                }
+                else if (_historyRentals == null)
                 {
                     <MudProgressCircular Indeterminate="true" Size="Size.Small" aria-label="Ładowanie..." />
                 }
@@ -173,34 +189,38 @@
                 }
                 else
                 {
-                    <MudStack Spacing="1">
-                        @foreach (var rental in _historyRentals.Take(20))
+                    <div class="handling-history-mobile" data-testid="handling-history">
+                        <p>Wydania i zwroty z ostatnich 30 dni</p>
+                        @foreach (var rental in _historyRentals)
                         {
-                            <MudCard Elevation="0" Outlined="true" Style="border-radius: 8px;">
-                                <MudCardContent Class="pa-2">
-                                    <div class="d-flex align-center gap-2">
-                                        <MudAvatar Color="@GetStatusColor(rental.Status)" Size="Size.Small" aria-hidden="true">
-                                            <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />
-                                        </MudAvatar>
-                                        <div class="flex-1">
-                                            <MudText Typo="Typo.body2">@(rental.Customer?.FullName ?? "—")</MudText>
-                                            <div class="d-flex align-center gap-1">
-                                                <MudText Typo="Typo.caption">
-                                                    @(rental.ReturnedAtUtc?.ToPolishTime().ToString("dd.MM") ?? rental.IssuedAtUtc?.ToPolishTime().ToString("dd.MM") ?? "—")
-                                                </MudText>
-                                                <MudChip T="string" Color="@GetStatusColor(rental.Status)" Size="Size.Small">
-                                                    @GetStatusText(rental.Status)
-                                                </MudChip>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </MudCardContent>
-                            </MudCard>
+                            <details @key="rental.Id" data-history-id="@rental.Id">
+                                <summary>
+                                    <strong>@(rental.Customer?.FullName ?? "Klient")</strong>
+                                    <span>@GetStatusText(rental.Status) · @GetSourceText(rental.Source)</span>
+                                    @if (rental.IssuedAtUtc is { } issued)
+                                    {
+                                        <span>Wydano @issued.ToPolishTime().ToString("dd.MM.yyyy HH:mm")</span>
+                                    }
+                                    @if (rental.ReturnedAtUtc is { } returned)
+                                    {
+                                        <span>Zwrócono @returned.ToPolishTime().ToString("dd.MM.yyyy HH:mm")</span>
+                                    }
+                                    @if (rental.ReturnDepositRefund.HasValue)
+                                    {
+                                        <span>Zwrócony depozyt @rental.ReturnDepositRefund.Pln()</span>
+                                    }
+                                </summary>
+                                @HistoryDetails(rental)
+                            </details>
                         }
-                    </MudStack>
+                    </div>
                 }
             </MudTabPanel>
         </MudTabs>
+        @if (_page?.Pages > 1)
+        {
+            @Pager
+        }
     </MudContainer>
 }
 else
@@ -229,14 +249,20 @@ else
             </MudAlert>
         }
 
-        <MudTabs @bind-ActivePanelIndex="_activeTabIndex" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-6" Style="border-radius: 12px;" Class="rs-handling-tabs">
+        @QueueSearch
+        <MudTabs ActivePanelIndex="@_queue.Index" ActivePanelIndexChanged="SwitchQueueAsync" Elevation="0" Outlined="true" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-6" Style="border-radius: 12px;" Class="rs-handling-tabs">
             <MudTabPanel Text="Do wydania" Icon="@Icons.Material.Filled.Output" BadgeData="@_toIssueCount" BadgeColor="Color.Warning">
+                @Pager
                 <MudText Typo="Typo.h6" Class="mb-4">
                     <MudIcon Icon="@Icons.Material.Filled.Output" Class="mr-2" />
                     Wypożyczenia oczekujące na wydanie sprzętu
                 </MudText>
                 
-                @if (_toIssueRentals == null)
+                @if (_loadError is not null)
+                {
+                    <span role="status">Lista jest chwilowo niedostępna.</span>
+                }
+                else if (_toIssueRentals == null)
                 {
                     <MudProgressCircular Indeterminate="true" aria-label="Ładowanie..." />
                 }
@@ -254,7 +280,7 @@ else
                         {
                             var prio = GetIssuePriority(rental);
                             var borderColor = prio.Color == Color.Error ? "#C8362B" : prio.Color == Color.Warning ? "#DD8413" : "#1F9D61";
-                            <MudCard Elevation="0" Outlined="true" Style="@($"border-radius: 12px; border-left: 4px solid {borderColor};")">
+                            <MudCard @key="rental.Id" data-handling-id="@rental.Id" Elevation="0" Outlined="true" Style="@($"border-radius: 12px; border-left: 4px solid {borderColor};")">
                                 <MudCardContent>
                                     <MudGrid Spacing="2" Class="mud-align-center">
                                         <MudItem xs="12" md="6">
@@ -345,12 +371,17 @@ else
             </MudTabPanel>
             
             <MudTabPanel Text="Do zwrotu" Icon="@Icons.Material.Filled.Input" BadgeData="@_toReturnCount" BadgeColor="Color.Error">
+                @Pager
                 <MudText Typo="Typo.h6" Class="mb-4">
                     <MudIcon Icon="@Icons.Material.Filled.Input" Class="mr-2" />
                     Wypożyczenia oczekujące na zwrot sprzętu
                 </MudText>
                 
-                @if (_toReturnRentals == null)
+                @if (_loadError is not null)
+                {
+                    <span role="status">Lista jest chwilowo niedostępna.</span>
+                }
+                else if (_toReturnRentals == null)
                 {
                     <MudProgressCircular Indeterminate="true" aria-label="Ładowanie..." />
                 }
@@ -368,7 +399,7 @@ else
                         {
                             var prio = GetReturnPriority(rental);
                             var borderColor = prio.Color == Color.Error ? "#C8362B" : prio.Color == Color.Warning ? "#DD8413" : "#1F9D61";
-                            <MudCard Elevation="0" Outlined="true" Style="@($"border-radius: 12px; border-left: 4px solid {borderColor};")">
+                            <MudCard @key="rental.Id" data-handling-id="@rental.Id" Elevation="0" Outlined="true" Style="@($"border-radius: 12px; border-left: 4px solid {borderColor};")">
                                 <MudCardContent>
                                     <MudGrid Spacing="2" Class="mud-align-center">
                                         <MudItem xs="12" md="5">
@@ -393,7 +424,7 @@ else
                                                              Color="@prio.Color"
                                                              Variant="Variant.Outlined"
                                                              Size="Size.Small">
-                                                        @SportRental.Shared.Formatting.TimeRemaining.Format(rental.EndDateUtc)
+                                                        @SportRental.Shared.Formatting.TimeRemaining.Format(rental.EndDateUtc, MeasuredAtUtc)
                                                     </MudChip>
                                                     <MudChip T="string" Icon="@GetSourceIcon(rental.Source)"
                                                              Color="@GetSourceColor(rental.Source)"
@@ -447,12 +478,17 @@ else
             </MudTabPanel>
             
             <MudTabPanel Text="Historia" Icon="@Icons.Material.Filled.History">
+                @Pager
                 <MudText Typo="Typo.h6" Class="mb-4">
                     <MudIcon Icon="@Icons.Material.Filled.History" Class="mr-2" />
                     Historia wydań i zwrotów (ostatnie 30 dni)
                 </MudText>
                 
-                @if (_historyRentals == null)
+                @if (_loadError is not null)
+                {
+                    <span role="status">Lista jest chwilowo niedostępna.</span>
+                }
+                else if (_historyRentals == null)
                 {
                     <MudProgressCircular Indeterminate="true" aria-label="Ładowanie..." />
                 }
@@ -465,7 +501,7 @@ else
                 else
                 {
                     @* NXRE QA #15+#16: tabela z expand-row pokazującym listę pozycji *@
-                    <MudTable Items="@_historyRentals" Hover="true" Striped="false" Dense="true" Elevation="0" Outlined="true" Style="border-radius: 12px;">
+                    <MudTable Items="@_historyRentals" data-testid="handling-history" Hover="true" Striped="false" Dense="true" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <HeaderContent>
                             <MudTh Style="width: 24px;"></MudTh>
                             <MudTh>Klient</MudTh>
@@ -480,11 +516,13 @@ else
                             <MudTd>
                                 <MudIconButton Icon="@(_expandedRows.Contains(context.Id) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                                                Size="Size.Small"
-                                               title="Rozwiń pozycje"
-                                               aria-label="Rozwiń pozycje"
+                                               title="Pokaż lub ukryj pozycje wynajmu"
+                                               aria-expanded="@(_expandedRows.Contains(context.Id) ? "true" : "false")"
+                                               aria-label="@(_expandedRows.Contains(context.Id) ? "Zwiń pozycje" : "Rozwiń pozycje")"
                                                OnClick="@(() => ToggleHistoryRow(context.Id))" />
                             </MudTd>
-                            <MudTd>@(context.Customer?.FullName ?? "-")</MudTd>
+                            <MudTd><a class="equipment-reference" data-history-id="@context.Id"
+                                      href="@($"/admin/rentals?focus={context.Id}")">@(context.Customer?.FullName ?? "Klient")</a></MudTd>
                             <MudTd>
                                 <MudChip T="string" Icon="@GetSourceIcon(context.Source)"
                                          Color="@GetSourceColor(context.Source)"
@@ -492,11 +530,11 @@ else
                                     @GetSourceText(context.Source)
                                 </MudChip>
                             </MudTd>
-                            <MudTd>@(context.IssuedAtUtc?.ToPolishTime().ToString("dd.MM HH:mm") ?? "-")</MudTd>
+                            <MudTd>@(context.IssuedAtUtc?.ToPolishTime().ToString("dd.MM.yyyy HH:mm") ?? "-")</MudTd>
                             <MudTd>
                                 @if (context.ReturnedAtUtc.HasValue)
                                 {
-                                    <span>@context.ReturnedAtUtc.Value.ToPolishTime().ToString("dd.MM HH:mm")</span>
+                                    <span>@context.ReturnedAtUtc.Value.ToPolishTime().ToString("dd.MM.yyyy HH:mm")</span>
                                 }
                                 else if (context.Status == RentalStatus.Completed)
                                 {
@@ -508,7 +546,7 @@ else
                                 }
                             </MudTd>
                             <MudTd>
-                                <MudText Typo="Typo.body2">@(context.Items?.Sum(i => i.Quantity) ?? 0) szt.</MudText>
+                                <MudText Typo="Typo.body2">@(context.Items?.Sum(i => (long)i.Quantity) ?? 0) szt.</MudText>
                             </MudTd>
                             <MudTd>
                                 <MudChip T="string" Color="@GetStatusColor(context.Status)" Size="Size.Small">
@@ -522,26 +560,7 @@ else
                             {
                                 <MudTr>
                                     <td colspan="8" style="background: rgba(0,0,0,0.02); padding: 0.75rem 1.5rem;">
-                                        <MudText Typo="Typo.caption" Style="font-weight: 600;">Pozycje:</MudText>
-                                        <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-1">
-                                            @if (context.Items != null)
-                                            {
-                                                @foreach (var item in context.Items)
-                                                {
-                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
-                                                        @(item.Product?.Name ?? "?") ×@item.Quantity
-                                                    </MudChip>
-                                                }
-                                            }
-                                        </MudStack>
-                                        @if (!string.IsNullOrWhiteSpace(context.IssueNotes))
-                                        {
-                                            <MudText Typo="Typo.caption" Class="mt-2 d-block"><strong>Uwagi przy wydaniu:</strong> @context.IssueNotes</MudText>
-                                        }
-                                        @if (!string.IsNullOrWhiteSpace(context.ReturnNotes))
-                                        {
-                                            <MudText Typo="Typo.caption" Class="d-block"><strong>Uwagi przy zwrocie:</strong> @context.ReturnNotes</MudText>
-                                        }
+                                        @HistoryDetails(context)
                                     </td>
                                 </MudTr>
                             }
@@ -550,6 +569,10 @@ else
                 }
             </MudTabPanel>
         </MudTabs>
+        @if (_page?.Pages > 1)
+        {
+            @Pager
+        }
     </MudContainer>
 }
 
@@ -572,152 +595,69 @@ else
     [Parameter] [SupplyParameterFromQuery(Name = "rentalId")] public Guid? RentalId { get; set; }
     [Parameter] [SupplyParameterFromQuery(Name = "action")] public string? Action { get; set; }
 
-    private int _activeTabIndex;
-    private string? _filteredProductName;
-    private string? _lastActionParam;
-    private Guid? _lastProductParam;
-    private Guid? _lastRentalParam;
-
-    private bool HasContextFilter => ProductId.HasValue || RentalId.HasValue;
-
-    private string ActiveFilterLabel =>
-        !string.IsNullOrWhiteSpace(_filteredProductName)
-            ? _filteredProductName!
-            : RentalId.HasValue
-                ? $"Wynajem #{RentalId.Value.ToString("N")[..8].ToUpperInvariant()}"
-                : ProductId.HasValue
-                    ? $"Produkt #{ProductId.Value.ToString("N")[..8].ToUpperInvariant()}"
-                    : string.Empty;
-
-    private void ClearContextFilter()
-    {
-        Navigation.NavigateTo("/admin/equipment-handling", replace: true);
-    }
-
-    // ==================== DATA ====================
-    private List<Rental>? _toIssueRentals;
-    private List<Rental>? _toReturnRentals;
-    private List<Rental>? _historyRentals;
-    private HashSet<Guid> _expandedRows = new();
-
-    private void ToggleHistoryRow(Guid id)
-    {
-        if (!_expandedRows.Add(id)) _expandedRows.Remove(id);
-    }
-    private int _toIssueCount;
-    private int _toReturnCount;
-    private Guid _tenantId;
-
-    protected override async Task OnParametersSetAsync()
-    {
-        if (!string.Equals(_lastActionParam, Action, StringComparison.OrdinalIgnoreCase))
+    private RenderFragment QueueSearch => @<div class="equipment-search">
+        <MudTextField T="string" Value="@_search" ValueChanged="ChangeSearchAsync"
+                      Placeholder="Klient, numer wynajmu lub sprzęt" aria-label="Szukaj w wydaniach i zwrotach"
+                      Immediate="true" Clearable="true" Margin="Margin.Dense" Variant="Variant.Outlined"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
+        @if (!_isMobile)
         {
-            _lastActionParam = Action;
-            if (string.Equals(Action, "return", StringComparison.OrdinalIgnoreCase))
-                _activeTabIndex = 1;
-            else if (string.Equals(Action, "issue", StringComparison.OrdinalIgnoreCase))
-                _activeTabIndex = 0;
+            <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
+                           aria-label="Odśwież listę sprzętu" OnClick="LoadData" />
         }
-
-        if (_lastProductParam != ProductId || _lastRentalParam != RentalId || _toIssueRentals is null)
+        @if (_loadError is not null)
         {
-            _lastProductParam = ProductId;
-            _lastRentalParam = RentalId;
-            await LoadData();
+            <MudAlert Severity="Severity.Error" Dense="true" Class="equipment-load-error">
+                @_loadError
+                <MudButton Color="Color.Primary" OnClick="LoadData">Spróbuj ponownie</MudButton>
+            </MudAlert>
         }
-    }
+    </div>;
 
-    private async Task LoadData()
-    {
-        await using var db = await DbFactory.CreateDbContextAsync();
-        
-        _tenantId = TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
-        if (_tenantId == Guid.Empty)
+    private RenderFragment Pager => @<text>
+        @if (_page is { } result && result.Queue == _queue && !_load.IsBusy)
         {
-#pragma warning disable BL0013
-            var authState = AuthStateTask is not null
-                ? await AuthStateTask
-                : await AuthStateProvider.GetAuthenticationStateAsync();
-#pragma warning restore BL0013
-            var claim = authState.User.FindFirst("tenant-id");
-            if (claim != null && Guid.TryParse(claim.Value, out var claimTenantId) && claimTenantId != Guid.Empty)
+            <div class="equipment-pager" role="status" data-testid="handling-page">
+                <span>
+                    @if (result.Total > 0)
+                    {
+                        <span>@((result.Number - 1) * EquipmentPage.Size + 1)–@((result.Number - 1) * EquipmentPage.Size + result.Rows.Count) z @result.Total</span>
+                    }
+                    else
+                    {
+                        <span>Brak wyników</span>
+                    }
+                    @if (result.Queue is EquipmentQueue.Issues)
+                    {
+                        <span> · gotowe do wydania @result.ReadyToIssue</span>
+                    }
+                </span>
+                @if (result.Pages > 1)
+                {
+                    <MudPagination Count="@result.Pages" Selected="@result.Number" SelectedChanged="ChangePageAsync"
+                                   Size="Size.Small" Color="Color.Primary" BoundaryCount="1" MiddleCount="1" />
+                }
+            </div>
+        }
+    </text>;
+
+    private RenderFragment<Rental> HistoryDetails => rental => @<div class="history-details">
+        <div class="history-equipment">
+            @foreach (var item in rental.Items)
             {
-                _tenantId = claimTenantId;
+                <span>@(item.Product?.Name ?? "Sprzęt") × @item.Quantity</span>
             }
-            else
-            {
-                var user = await UserManager.GetUserAsync(authState.User);
-                _tenantId = user?.TenantId ?? Guid.Empty;
-            }
-        }
-        if (_tenantId == Guid.Empty)
+        </div>
+        @if (!string.IsNullOrWhiteSpace(rental.IssueNotes))
         {
-            _toIssueRentals = new();
-            _toReturnRentals = new();
-            _historyRentals = new();
-            _toIssueCount = 0;
-            _toReturnCount = 0;
-            return;
+            <p><strong>Uwagi przy wydaniu</strong> @rental.IssueNotes</p>
         }
-        db.RequireTenant(_tenantId);
-        
-        var now = DateTime.UtcNow;
-        
-        _filteredProductName = ProductId.HasValue
-            ? await db.Products.AsNoTracking().Where(p => p.Id == ProductId.Value).Select(p => p.Name).FirstOrDefaultAsync()
-            : null;
-
-        var candidateToIssueQuery = db.Rentals
-            .AsNoTracking()
-            .Include(r => r.Customer)
-            .Include(r => r.Items).ThenInclude(i => i.Product)
-            .Where(r => r.TenantId == _tenantId)
-            .Where(r => r.Status == RentalStatus.Confirmed || r.Status == RentalStatus.Pending)
-            .Where(r => r.IssuedAtUtc == null);
-
-        if (RentalId.HasValue)
-            candidateToIssueQuery = candidateToIssueQuery.Where(r => r.Id == RentalId.Value);
-        if (ProductId.HasValue)
-            candidateToIssueQuery = candidateToIssueQuery.Where(r => r.Items.Any(i => i.ProductId == ProductId.Value));
-
-        var candidateToIssue = await candidateToIssueQuery.ToListAsync();
-        _toIssueRentals = candidateToIssue
-            .OrderByDescending(SportRental.Admin.Services.Guards.RentalGuards.CanIssue)
-            .ThenBy(r => r.StartDateUtc)
-            .ToList();
-        _toIssueCount = _toIssueRentals.Count(SportRental.Admin.Services.Guards.RentalGuards.CanIssue);
-        
-        var toReturnQuery = db.Rentals
-            .AsNoTracking()
-            .Include(r => r.Customer)
-            .Include(r => r.Items).ThenInclude(i => i.Product)
-            .Where(r => r.TenantId == _tenantId)
-            .Where(r => r.Status == RentalStatus.Active)
-            .Where(r => r.IssuedAtUtc != null)
-            .Where(r => r.ReturnedAtUtc == null);
-
-        if (RentalId.HasValue)
-            toReturnQuery = toReturnQuery.Where(r => r.Id == RentalId.Value);
-        if (ProductId.HasValue)
-            toReturnQuery = toReturnQuery.Where(r => r.Items.Any(i => i.ProductId == ProductId.Value));
-
-        _toReturnRentals = await toReturnQuery
-            .OrderBy(r => r.EndDateUtc)
-            .ToListAsync();
-        _toReturnCount = _toReturnRentals.Count;
-        
-        var thirtyDaysAgo = now.AddDays(-30);
-        _historyRentals = await db.Rentals
-            .AsNoTracking()
-            .Include(r => r.Customer)
-            .Include(r => r.Items).ThenInclude(i => i.Product)  // NXRE QA #16: items dla detail view
-            .Where(r => r.TenantId == _tenantId)
-            .Where(r => r.ReturnedAtUtc != null || r.IssuedAtUtc != null)
-            .Where(r => r.CreatedAtUtc >= thirtyDaysAgo)
-            .OrderByDescending(r => r.ReturnedAtUtc ?? r.IssuedAtUtc)
-            .Take(50)
-            .ToListAsync();
-    }
+        @if (!string.IsNullOrWhiteSpace(rental.ReturnNotes))
+        {
+            <p><strong>Uwagi przy zwrocie</strong> @rental.ReturnNotes</p>
+        }
+        <a href="@($"/admin/rentals?focus={rental.Id}")">Otwórz wynajem #@ShortId(rental.Id)</a>
+    </div>;
 
     private async Task IssueEquipment(Rental rental)
     {
@@ -726,7 +666,12 @@ else
             { x => x.Rental, rental },
             { x => x.OnCompletedAsync, async () =>
                 {
-                    await LoadData();
+                    if (_disposed) return;
+                    if (RentalId == rental.Id)
+                        await SwitchQueueAsync(1);
+                    else
+                        await LoadData();
+                    if (_disposed) return;
                     Snackbar.Add("Sprzęt został wydany", Severity.Success);
                     await InvokeAsync(StateHasChanged);
                 }
@@ -744,7 +689,12 @@ else
             { x => x.Rental, rental },
             { x => x.OnCompletedAsync, async () =>
                 {
-                    await LoadData();
+                    if (_disposed) return;
+                    if (RentalId == rental.Id)
+                        await SwitchQueueAsync(2);
+                    else
+                        await LoadData();
+                    if (_disposed) return;
                     Snackbar.Add("Zwrot został przyjęty", Severity.Success);
                     await InvokeAsync(StateHasChanged);
                 }
@@ -789,7 +739,7 @@ else
     // Priorytet zwrotu na podstawie godzin do EndDateUtc (Maciej: zielony/pomarańczowy/czerwony).
     private (string Label, Color Color) GetReturnPriority(Rental r)
     {
-        var hoursLeft = (r.EndDateUtc - DateTime.UtcNow).TotalHours;
+        var hoursLeft = (r.EndDateUtc - MeasuredAtUtc).TotalHours;
         if (hoursLeft < 0) return ("Po terminie", Color.Error);
         if (hoursLeft < 3) return ("Pilne", Color.Warning);
         return ("Na czas", Color.Success);
@@ -798,7 +748,7 @@ else
     // Priorytet wydania — analogicznie po StartDateUtc.
     private (string Label, Color Color) GetIssuePriority(Rental r)
     {
-        var hoursToStart = (r.StartDateUtc - DateTime.UtcNow).TotalHours;
+        var hoursToStart = (r.StartDateUtc - MeasuredAtUtc).TotalHours;
         if (hoursToStart < 0) return ("Spóźnione", Color.Error);
         if (hoursToStart < 3) return ("Pilne", Color.Warning);
         return ("W terminie", Color.Success);

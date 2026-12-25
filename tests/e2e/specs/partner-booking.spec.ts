@@ -175,6 +175,48 @@ test.describe('Panel wypożyczalni', () => {
     await expect(page.getByRole('button', { name: 'Zakończone', exact: true })).toHaveAttribute('aria-pressed', 'false');
   });
 
+  test('historia wydań i zwrotów zachowuje filtr i otwiera tę samą rezerwację na telefonie', async ({ page }) => {
+    await signInAsDemo(page);
+    const tenantId = await demoId(page);
+    const active = await queryOracleJson<{ Id: string }>(
+      `SELECT "Id" FROM "Rentals" WHERE "TenantId" = '${tenantId}' AND "IssuedAtUtc" IS NOT NULL
+       AND "ReturnedAtUtc" IS NULL ORDER BY "EndDateUtc", "Id"`,
+    );
+    expect(active).toHaveLength(4);
+    const id = active[0].Id;
+    await page.goto('/admin/equipment-handling?action=return', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    const equipment = page.locator('[data-handling-id]');
+    await expect(equipment).toHaveCount(4);
+    await expect(equipment.first()).toHaveAttribute('data-handling-id', id);
+
+    const search = page.getByLabel('Szukaj w wydaniach i zwrotach');
+    await act(page, () => search.fill('#' + id.slice(0, 8)));
+    await expect(equipment).toHaveCount(1);
+    await expect(equipment).toHaveAttribute('data-handling-id', id);
+    await act(page, () => page.getByRole('tab', { name: /Historia/ }).click());
+    await expect(page).toHaveURL(/[?&]action=history/);
+    const rows = page.locator('[data-history-id]');
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveAttribute('data-history-id', id);
+    await act(page, () => page.getByRole('button', { name: 'Rozwiń pozycje' }).click());
+    await expect(page.locator('.history-equipment')).toBeVisible();
+
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(`/admin/equipment-handling?action=history&rentalId=${id}`, { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    await expect(page.getByTestId('handling-context-filter')).toContainText('#' + id.slice(0, 8).toUpperCase());
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveAttribute('data-history-id', id);
+    await rows.locator('summary').press('Enter');
+    await expect(rows.locator('.history-equipment')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await rows.getByRole('link', { name: 'Otwórz wynajem', exact: false }).click();
+    await waitForBlazorReady(page);
+    await expect(page.locator('[data-rental-id]')).toHaveAttribute('data-rental-id', id);
+    await expect(page.getByRole('list', { name: 'Etapy wynajmu' })).toBeVisible();
+  });
+
   test('alerty na pulpicie i numer w płatnościach prowadzą do właściwych wynajmów', async ({ page }) => {
     await signInAsDemo(page);
     const tenantId = await demoId(page);
