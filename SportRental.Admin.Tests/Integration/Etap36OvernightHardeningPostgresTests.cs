@@ -335,6 +335,8 @@ public sealed class Etap36OvernightHardeningPostgresTests(PostgresFixture pg)
         var quote = await quoteResp.Content.ReadFromJsonAsync<PaymentQuoteResponse>();
         quote.Should().NotBeNull();
         quote!.SubtotalBeforeDiscounts.Should().Be(520m);
+        quote.Items.Should().ContainSingle().Which.UnitPrice.Should().Be(173.33m);
+        quote.Items.Single().Subtotal.Should().Be(520m);
         quote.DiscountAmount.Should().Be(52m);
         quote.TotalAmount.Should().Be(468m);
         quote.VoucherAmount.Should().Be(100m);

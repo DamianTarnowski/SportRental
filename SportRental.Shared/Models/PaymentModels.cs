@@ -72,6 +72,8 @@ public class PaymentQuoteItemBreakdown
 {
     public Guid ProductId { get; set; }
     public decimal Subtotal { get; set; }
+    /// <summary>Hourly price or average daily price before order-level discounts.</summary>
+    public decimal? UnitPrice { get; set; }
 }
 
 public class TenantQuoteBreakdown

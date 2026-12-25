@@ -28,6 +28,7 @@ SportRental.Client.Tests › SportRental.Client.Tests.Pages.MapLocationTests.Cat
 SportRental.Client.Tests › SportRental.Client.Tests.PolishRentalTimeTests.ToUtc_TreatsDatetimeLocalFieldsAsWarsawTime_RegardlessOfKind(kind: Utc)
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.RentalDetails_ShowsCancellationOnlyWhenDtoAllowsIt
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.CartTenantGroupingTests.Cart_GroupsItemsByTenantAndExplainsSeparatePickupsOnDesktopAndMobile
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.CartTenantGroupingTests.Cart_RefusesAnIncompleteQuoteAndCanRetryWithoutReplacingTheReservation
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.SelectTenant_PersistsAndNavigatesWithStableTenantId
 SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.GetImageUrl_MapsRequestsToGeneratedVariantWidths(requestedWidth: 600, expectedStem: "w800")
 SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiAuthenticationStateProviderTests.GetAuthenticationState_AuthenticatedResponse_AddsTenantAndCustomerClaims

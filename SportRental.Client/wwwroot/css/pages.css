@@ -311,7 +311,33 @@
     font-size: 1rem;
     color: #C83645;
     font-weight: 600;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.25rem;
+}
+
+.cart-line-duration, .cart-mobile-duration {
+    display: block;
+    font-size: .86rem;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+.cart-mobile-duration { font-size: .78rem; }
+.cart-quote-error {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem .6rem;
+    align-items: center;
+    margin-bottom: .75rem;
+    color: var(--text-body);
+    font-size: .86rem;
+}
+.cart-quote-error button {
+    border: 0;
+    background: transparent;
+    color: var(--text-link);
+    font-weight: 650;
+    padding: .3rem 0;
+    text-decoration: underline;
+    text-underline-offset: .15em;
 }
 
 .cart-item-dates {

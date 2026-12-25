@@ -329,6 +329,9 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
         timeout: 10_000,
       });
       await expect(custPage.locator('.cart-hold-missing')).toHaveCount(0);
+      await expect(custPage.locator('.cart-item-price')).toHaveText('150,00 zł/dzień');
+      await expect(custPage.locator('.cart-line-duration')).toHaveText('1 szt. · 1 dzień');
+      await expect(custPage.locator('.cart-summary-total')).toContainText('Wartość wynajmu');
       expect(await holdsForThisProduct()).toBe('1');
       const remaining = await custPage.request.get(`/api/products${currentResults.search}`);
       expect(remaining.ok()).toBeTruthy();
@@ -358,6 +361,8 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
           if (reload) await phone.reload({ waitUntil: 'domcontentloaded' });
           await waitForCustomerPageReady(phone);
           await expect(phone.locator('.cart-mobile-hours')).toHaveValue('3');
+          await expect(phone.locator('.cart-mobile-item-price')).toHaveText('40,00 zł/godz.');
+          await expect(phone.locator('.cart-mobile-duration')).toHaveText('3 godz.');
           await expect(phone.locator('.cart-mobile-total')).toContainText('120,00 zł');
           await expect(phone.locator('.cart-hold-missing')).toHaveCount(0);
           await expect(phone.locator('.cart-mobile-deposit-row')).toContainText('36,00 zł');
