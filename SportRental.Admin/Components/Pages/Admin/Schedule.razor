@@ -195,20 +195,23 @@ else
                 <MudButton Variant="Variant.Text" OnClick="SetToday">Dzisiaj</MudButton>
                 <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" title="Następny okres" aria-label="Następny okres" OnClick="@(() => ShiftRange(1))" />
                 <MudSpacer />
-                <MudDatePicker Date="@range.Start"
-                               DateChanged="OnStartDateChanged"
-                               Label="Data od"
-                               DateFormat="dd.MM.yyyy"
-                               Variant="Variant.Outlined"
-                               Margin="Margin.Dense"
-                               Style="max-width: 165px;" />
-                <MudDatePicker Date="@range.End"
-                               DateChanged="OnEndDateChanged"
-                               Label="Data do"
-                               DateFormat="dd.MM.yyyy"
-                               Variant="Variant.Outlined"
-                               Margin="Margin.Dense"
-                               Style="max-width: 165px;" />
+                @if (_view != ViewMode.Planner)
+                {
+                    <MudDatePicker Date="@range.Start"
+                                   DateChanged="OnStartDateChanged"
+                                   Label="Data od"
+                                   DateFormat="dd.MM.yyyy"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Style="max-width: 165px;" />
+                    <MudDatePicker Date="@range.End"
+                                   DateChanged="OnEndDateChanged"
+                                   Label="Data do"
+                                   DateFormat="dd.MM.yyyy"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Style="max-width: 165px;" />
+                }
                 <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Primary" title="Odśwież" aria-label="Odśwież" OnClick="Reload" />
             </MudStack>
         </MudPaper>
@@ -678,6 +681,7 @@ else
 
     private async Task OnPlannerDayChanged(DateTime newDay)
     {
+        if (_view != ViewMode.Planner) return;
         _plannerDay = newDay;
         if (!range.Start.HasValue || !range.End.HasValue || newDay.Date < range.Start.Value.Date || newDay.Date > range.End.Value.Date)
         {
@@ -688,8 +692,8 @@ else
 
     private async Task OnPlannerDateRangeChanged(MudBlazor.DateRange newRange)
     {
-        if (!newRange.Start.HasValue || !newRange.End.HasValue) return;
-        if (range.Start != newRange.Start || range.End != newRange.End)
+        if (_view != ViewMode.Planner || !newRange.Start.HasValue || !newRange.End.HasValue) return;
+        if (range.Start?.Date != newRange.Start.Value.Date || range.End?.Date != newRange.End.Value.Date)
         {
             range = newRange;
             await Load();
@@ -899,14 +903,14 @@ else
 
     private async Task OnStartDateChanged(DateTime? newStart)
     {
-        if (!newStart.HasValue) return;
+        if (!newStart.HasValue || range.Start?.Date == newStart.Value.Date || (_view == ViewMode.Planner && !_isMobile)) return;
         SetRangeBoundary(newStart.Value.Date, start: true);
         await Load();
     }
 
     private async Task OnEndDateChanged(DateTime? newEnd)
     {
-        if (!newEnd.HasValue) return;
+        if (!newEnd.HasValue || range.End?.Date == newEnd.Value.Date || (_view == ViewMode.Planner && !_isMobile)) return;
         SetRangeBoundary(newEnd.Value.Date, start: false);
         await Load();
     }
@@ -915,12 +919,15 @@ else
     {
         // A month grid always renders every date in its month. A partial query
         // would silently turn the remaining days into empty cells.
-        _plannerDay = date;
+        // The planner owns its visible dates. Feeding a padded interval back
+        // into its anchor can move the planner one month on each render.
+        if (_view == ViewMode.Planner && _isMobile)
+            _view = ViewMode.Week;
         range = _view switch
         {
             ViewMode.Day => new MudBlazor.DateRange(date, date),
             ViewMode.Month => MonthRange(date),
-            ViewMode.Planner => MonthRange(date, planner: true),
+            ViewMode.Planner => range,
             ViewMode.Week when start => new MudBlazor.DateRange(date,
                 range.End is { } end && end >= date ? end.Date : OffsetDay(date, 6)),
             _ => new MudBlazor.DateRange(

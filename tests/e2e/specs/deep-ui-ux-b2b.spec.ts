@@ -37,6 +37,13 @@ test.describe.serial('Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3)', ()
     const plannerSurface = page.getByTestId('schedule-planner-surface');
     await expect(plannerSurface).toBeVisible({ timeout: 15_000 });
     await expect(plannerSurface.locator('.rs-cal-event').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByLabel('Data od', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Data do', { exact: true })).toHaveCount(0);
+    await act(page, () => page.getByRole('button', { name: 'Tydzień', exact: true }).first().click());
+    await expect(plannerSurface).toHaveCount(0);
+    await expect(page.getByLabel('Data od', { exact: true })).toBeVisible();
+    await act(page, () => plannerBtn.click());
+    await expect(plannerSurface.locator('.rs-cal-event').first()).toBeVisible();
 
     const plannerAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -49,6 +56,7 @@ test.describe.serial('Deep UI/UX, MudBlazor 9.14 ecosystem & B2B KSeF FA(3)', ()
     await page.screenshot({
       path: e2eShotPath('deep-ui-ux/mud9-schedule-planner.png'),
       fullPage: true,
+      mask: [page.getByLabel('Adres kanału iCal (.ics)')],
     });
 
     // 2. Produkty (/admin/products) — wielokrotny filtr kategorii MudComboBox oraz deep-link ?tab=service
