@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Zmiany oczekujące na wydanie
 
+- [Nowa faktura zachowuje nazwy sprzętu i okres wynajmu](doc/adr/0004-immutable-vat-snapshots-and-ksef-fa3-xsd.md) po późniejszej edycji. Migracja `FreezeInvoiceRental` pozostawia starsze dokumenty bez zmian. Wiersze FA(3) uwzględniają zaokrąglenia przy wysokich rabatach.
 - [Profil `katalog`](docs/QUICKSTART.md#pierwsza-wycena) pozwala po sklonowaniu repozytorium porównać oferty, zablokować ostatnią sztukę i sprawdzić koszyk bez konta właściciela ani konfiguracji płatności.
 - Szczegóły dnia pokazują również sprzęt wypożyczony wcześniej. Wydania, zwroty, umowy i należności korzystają ze wspólnego odczytu. Link do płatności prowadzi do rozliczenia konkretnego wynajmu.
 - Po przyjęciu sprzętu pracownik może zapisać [dopłatę za szkodę](docs/sportrental-instrukcja-wypozyczalnia.md#szkoda-większa-niż-kaucja) i cofnąć pomyłkę. Migracja `RecordDamageSettlements` zachowuje rozliczenie niezależnie od ceny wynajmu.
