@@ -79,7 +79,8 @@ public sealed record RentalPeriod
     {
         var elapsed = EndUtc - StartUtc;
         if (elapsed.Minutes == 0) return $"{Hours} godz.";
-        var whole = elapsed.Hours == 0 ? "" : $"{elapsed.Hours} godz. ";
+        var hours = (int)elapsed.TotalHours;
+        var whole = hours == 0 ? "" : $"{hours} godz. ";
         return $"{whole}{elapsed.Minutes} min · opłata za {Hours} godz.";
     }
 
