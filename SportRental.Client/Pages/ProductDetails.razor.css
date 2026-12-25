@@ -78,6 +78,37 @@
     color: inherit;
     text-underline-offset: .15rem;
 }
+.booking-saving {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .15rem .65rem;
+    margin-top: .75rem;
+    padding: .65rem .85rem;
+    background: var(--status-success-bg);
+    color: var(--status-success-fg);
+    border-radius: .65rem;
+    font-size: .9rem;
+    line-height: 1.4;
+}
+
+.booking-saving button {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    text-align: start;
+    font-weight: 650;
+    padding: .5rem 0;
+    text-decoration: underline;
+    text-underline-offset: .17em;
+    cursor: pointer;
+}
+
+@media (prefers-contrast: more) {
+    .booking-saving { background: var(--surface-card); color: var(--text-display); border: 1px solid; }
+}
+
 .booking-warning { margin: 0; color: #93212d; font-weight: 550; }
 .booking-status {
     color: #1b2350;

@@ -406,6 +406,50 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task GetProducts_ComparesTheSameHoursWithTheSeasonalDailyRateWithoutMakingAHold()
+    {
+        using var client = await CreateClientAsync(authenticated: false);
+        var id = await SeedQuoteProductAsync(TestTenantId, 115m, 40m);
+        var pickup = PolishRentalTime.TodayLocal.AddDays(9).AddHours(9);
+        var day = DateOnly.FromDateTime(pickup);
+        async Task<ProductDto> Read(DateTime start, TimeSpan duration, bool hourly = false)
+        {
+            var path = $"/api/products/{id}?pickup={RentalPeriod.Format(start)}&returnAt={RentalPeriod.Format(start + duration)}";
+            if (hourly) path += "&hourly=true";
+            return Assert.IsType<ProductDto>(await client.GetFromJsonAsync<ProductDto>(path));
+        }
+
+        var three = TimeSpan.FromHours(3);
+        var hourlyFirst = await Read(pickup, three, hourly: true);
+        Assert.Equal(120m, hourlyFirst.PeriodPrice);
+        Assert.Equal(new LowerRentalRate(RentalTypeDto.Daily, 115m, 5m), hourlyFirst.CheaperRate);
+        Assert.Null((await Read(pickup, three)).CheaperRate);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var rate = new PriceRule
+        {
+            Id = Guid.NewGuid(), ProductId = id, TenantId = TestTenantId, IsActive = true, Name = "Weekend",
+            FromDate = day, ToDate = day, Type = PriceRuleType.FixedReplace, Value = 150.25m
+        };
+        db.PriceRules.Add(rate);
+        await db.SaveChangesAsync();
+
+        var daily = await Read(pickup, three);
+        Assert.Equal(150.25m, daily.PeriodPrice);
+        Assert.Equal(new LowerRentalRate(RentalTypeDto.Hourly, 120m, 30.25m), daily.CheaperRate);
+        Assert.Null((await Read(pickup, three, hourly: true)).CheaperRate);
+        Assert.Null((await Read(pickup, TimeSpan.FromMinutes(125))).CheaperRate);
+        Assert.Null((await Read(pickup, TimeSpan.FromHours(26))).CheaperRate);
+
+        rate.Value = 120m;
+        await db.SaveChangesAsync();
+        Assert.Null((await Read(pickup, three)).CheaperRate);
+        Assert.Null((await Read(pickup, three, hourly: true)).CheaperRate);
+        Assert.Empty(await db.ReservationHolds.IgnoreQueryFilters().ToListAsync());
+    }
+
+    [Fact]
     public async Task GetProducts_BadOrIncompletePeriod_IsRefusedForListAndDetails()
     {
         var client = await CreateClientAsync(authenticated: false);

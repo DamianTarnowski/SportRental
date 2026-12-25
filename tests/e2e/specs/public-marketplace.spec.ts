@@ -364,7 +364,26 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
         await expect(mobileCard).toContainText('Wolne sztuki: 3');
         await mobileCard.locator('.product-mobile-details-btn').click();
         await waitForCustomerPageReady(phone);
+        // Compare both tariffs without shifting the pickup or return. Following
+        // a price suggestion must not create another hold.
+        const saving = phone.getByTestId('product-saving');
         await phone.getByTestId('product-tariff').selectOption('1');
+        await expect(phone.getByTestId('product-hours')).toHaveValue('8');
+        await expect(saving).toContainText('o 170,00 zł taniej');
+        await saving.getByRole('button', { name: /taryfę dzienną za 150,00 zł/ }).click();
+        await expect(phone.getByTestId('product-tariff')).toHaveValue('0');
+        await expect(phone.getByTestId('product-return')).toHaveValue(dropoff);
+        await phone.getByTestId('product-return').fill(pickup.replace('T09:00', 'T12:00'));
+        await phone.getByTestId('product-return').press('Tab');
+        await expect(saving).toContainText('o 30,00 zł taniej');
+        await saving.getByRole('button', { name: /taryfę godzinową za 120,00 zł/ }).click();
+        await expect(phone.getByTestId('product-hours')).toHaveValue('3');
+        await expect(phone.getByTestId('product-pickup')).toHaveValue(pickup);
+        await expect(saving).toHaveCount(0);
+        expect(await holdsForThisProduct()).toBe('1');
+        await phone.getByTestId('product-hours').fill('4');
+        await phone.getByTestId('product-hours').press('Tab');
+        await expect(phone.getByTestId('product-period-price')).toContainText('160,00 zł');
         await phone.getByTestId('product-hours').fill('3');
         await phone.getByTestId('product-hours').press('Tab');
         await expect(phone.getByTestId('product-period-price')).toContainText('120,00 zł');

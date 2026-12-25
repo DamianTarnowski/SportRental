@@ -66,6 +66,9 @@ namespace SportRental.Shared.Models
         }
     }
 
+    /// <summary>A lower price for one unit at precisely the same pickup and return times.</summary>
+    public sealed record LowerRentalRate(RentalTypeDto Tariff, decimal Amount, decimal Saving);
+
     public class ProductDto
     {
         public Guid Id { get; set; }
@@ -87,6 +90,9 @@ namespace SportRental.Shared.Models
         public int AvailableQuantity { get; set; }
         public string? AvailabilityMessage { get; set; }
         public decimal? PeriodPrice { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public LowerRentalRate? CheaperRate { get; set; }
 
         /// <summary>Up to four alternative offers for the selected period and tariff. Never nested.</summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
