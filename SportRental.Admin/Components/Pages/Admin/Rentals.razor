@@ -196,7 +196,7 @@
         @if (_loadingList)
         {
             <div role="status" class="py-4">
-                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" />
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" aria-label="Wczytuję wynajmy" />
                 Wczytuję wynajmy…
             </div>
         }
@@ -1248,6 +1248,12 @@
                        Disabled="@_saving" OnClick="CancelRentalDialog">
                 Anuluj
             </MudButton>
+            @if (editItems.Count > 0 && !MissingHourlyRate && SelectedPeriod is RentalPeriod)
+            {
+                <div class="rs-editor-total" role="status" data-testid="rental-form-total">
+                    Wartość wynajmu <strong>@effectiveTotal.Pln()</strong>
+                </div>
+            }
             <MudButton Variant="Variant.Filled"
                        Color="Color.Primary"
                        StartIcon="@Icons.Material.Filled.Save"
@@ -1365,8 +1371,19 @@
     .rs-rental-footer > .d-flex {
         width: 100%;
         justify-content: space-between;
+        align-items: center;
         flex-wrap: wrap;
         gap: 8px;
+    }
+    .rs-editor-total {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        font-size: .9rem;
+        font-variant-numeric: tabular-nums;
+    }
+    .rs-editor-total strong {
+        font-size: 1.15rem;
     }
     @@media (max-width: 599px) {
         .mud-dialog:has(.rs-rental-content) {
@@ -1440,6 +1457,12 @@
         }
         .rs-rental-footer > .d-flex {
             padding: 8px 10px !important;
+        }
+        .rs-editor-total {
+            flex-basis: 100%;
+            order: -1;
+            justify-content: space-between;
+            flex-wrap: wrap;
         }
         .rs-rental-footer .mud-button-root {
             padding: 8px 12px !important;

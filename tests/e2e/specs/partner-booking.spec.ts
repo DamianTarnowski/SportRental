@@ -32,10 +32,10 @@ async function demoId(page: Page) {
 
 function readBikeRental(tenantId: string) {
   return queryOracleJson<{
-    Id: string; HoursRented: number; Quantity: number; PricePerHour: number;
+    Id: string; LineId: string; Source: number; HoursRented: number; Quantity: number; PricePerHour: number;
     PricePerDay: number; Subtotal: number; TotalAmount: number; Seconds: number;
   }>(`
-    SELECT r."Id", r."HoursRented", i."Quantity", i."PricePerHour", i."PricePerDay",
+    SELECT r."Id", i."Id" AS "LineId", r."Source", r."HoursRented", i."Quantity", i."PricePerHour", i."PricePerDay",
            i."Subtotal", r."TotalAmount", EXTRACT(EPOCH FROM r."EndDateUtc" - r."StartDateUtc") AS "Seconds"
     FROM "Rentals" r JOIN "RentalItems" i ON i."RentalId" = r."Id"
     JOIN "Products" p ON p."Id" = i."ProductId" AND p."TenantId" = r."TenantId"
@@ -86,6 +86,8 @@ test.describe('Panel wypożyczalni', () => {
       await page.setViewportSize({ width, height: 900 });
       await settle(page);
       await expect(dialog.getByLabel('Cena indywidualna')).toBeVisible();
+      await expect(dialog.getByTestId('rental-form-total')).toContainText('95,00 zł');
+      await expect(dialog.getByTestId('rental-form-total')).toBeInViewport({ ratio: 1 });
       const clipped = await dialog.locator(
         '.mud-dialog-content, .mud-dialog-actions, .mud-table-container, .mud-grid, .rs-rate-summary',
       ).evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1)
@@ -102,7 +104,7 @@ test.describe('Panel wypożyczalni', () => {
 
     const saved = await readBikeRental(tenantId);
     expect(saved).toEqual([{
-      Id: expect.any(String), HoursRented: 3, Seconds: 10800, Quantity: 2,
+      Id: expect.any(String), LineId: expect.any(String), Source: 1, HoursRented: 3, Seconds: 10800, Quantity: 2,
       PricePerHour: 17, PricePerDay: 80, Subtotal: 102, TotalAmount: 95,
     }]);
 
