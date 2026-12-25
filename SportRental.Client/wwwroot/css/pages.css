@@ -964,126 +964,6 @@
     cursor: pointer;
 }
 
-/* ============================================
-   PROFILE PAGE
-   ============================================ */
-.profile-container {
-    min-height: calc(100vh - 100px);
-    background: linear-gradient(180deg, #f0f4f8 0%, #ffffff 100%);
-    padding: 2rem 1rem;
-}
-
-.profile-header {
-    background: #C83645;
-    border-radius: 24px;
-    padding: 2.5rem;
-    margin-bottom: 2rem;
-    color: white;
-    position: relative;
-    overflow: hidden;
-    animation: fadeInUp 0.6s ease-out;
-}
-
-.profile-header::before {
-    content: '';
-    position: absolute;
-    bottom: -50%;
-    left: -50%;
-    width: 200%;
-    height: 200%;
-    background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 60%);
-    animation: float 7s ease-in-out infinite;
-}
-
-.profile-header h1 {
-    font-family: var(--font-sans);
-    font-size: 2rem;
-    font-weight: 700;
-    margin-bottom: 0.5rem;
-    position: relative;
-    text-shadow: 0 2px 10px rgba(0,0,0,0.15);
-}
-
-.profile-header p {
-    opacity: 0.9;
-    position: relative;
-}
-
-.profile-card {
-    background: white;
-    border-radius: 24px;
-    padding: 2rem;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.08);
-}
-
-.profile-form-group {
-    margin-bottom: 1.5rem;
-}
-
-.profile-form-group label {
-    display: block;
-    font-weight: 600;
-    color: #333;
-    margin-bottom: 0.5rem;
-    font-size: 0.95rem;
-}
-
-.profile-form-group input,
-.profile-form-group textarea {
-    width: 100%;
-    padding: 0.875rem 1rem;
-    border: 2px solid #e5e7eb;
-    border-radius: 12px;
-    font-size: 1rem;
-    transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.profile-form-group input:focus,
-.profile-form-group textarea:focus {
-    outline: none;
-    border-color: #C83645;
-    box-shadow: 0 0 0 3px rgba(200, 54, 69, 0.1);
-}
-
-.profile-save-btn {
-    padding: 1rem 2rem;
-    background: #C83645;
-    color: white;
-    border: none;
-    border-radius: 14px;
-    font-size: 1rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.profile-save-btn:hover:not(:disabled) {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(200, 54, 69, 0.4);
-}
-
-.profile-save-btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-}
-
-.profile-logout-btn {
-    padding: 0.75rem 1.5rem;
-    background: transparent;
-    color: #b91c1c;
-    border: 2px solid #b91c1c;
-    border-radius: 12px;
-    font-size: 0.95rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s;
-}
-
-.profile-logout-btn:hover {
-    background: #b91c1c;
-    color: white;
-}
-
 .cart-mobile-deposit-row {
     padding-top: .5rem;
     border-top: 1px solid var(--line);
@@ -3084,8 +2964,7 @@ html.dark .checkout-promo-feedback,
 
 /* ==== RentSpot DS v2: unify inner-page hero banners to flat navy (coral = actions only) ==== */
 .cart-header, .cart-mobile-header,
-.checkout-header, .checkout-mobile-header,
-.profile-header {
+.checkout-header, .checkout-mobile-header {
     background: var(--navy-900, #1B2350) !important;
     animation: none !important;
 }
@@ -3135,7 +3014,6 @@ html.dark .checkout-promo-feedback,
     padding: 0 1rem 1rem;
 }
 .cart-header::before, .cart-mobile-header::before,
-.checkout-header::before, .checkout-mobile-header::before,
-.profile-header::before { display: none !important; }
+.checkout-header::before, .checkout-mobile-header::before { display: none !important; }
 /* keep entrance content visible even if the fade-in animation is interrupted on load */
 .cart-empty, .cart-summary, .cart-item { animation-fill-mode: both; }

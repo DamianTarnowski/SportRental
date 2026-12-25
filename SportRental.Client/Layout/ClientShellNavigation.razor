@@ -221,6 +221,12 @@
                 return;
             }
 
+            // The profile page reads fresh data itself and publishes it to
+            // the session. Avoid racing that read with a second lookup here.
+            if (Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/')
+                .Equals("profile", StringComparison.OrdinalIgnoreCase))
+                return;
+
             profile = _customerId is { } customerId ? await Api.GetCustomerAsync(customerId) : null;
             if (Disposed || version != _profileVersion)
                 return;
