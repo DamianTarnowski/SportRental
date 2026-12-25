@@ -975,6 +975,13 @@ public class CartServiceTests
         return service;
     }
 
+    private static async ValueTask<T> SnapshotAsync<T>(string? raw, Task? pending)
+    {
+        if (pending is not null)
+            await pending;
+        return System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(new { Raw = raw }))!;
+    }
+
     private sealed class InMemoryLocalStorageJsRuntime : IJSRuntime
     {
         public IJSRuntime Object => this;
@@ -999,21 +1006,13 @@ public class CartServiceTests
         public Action? BeforeCommit { get; set; }
         public Dictionary<string, string?> ActiveTickets { get; } = [];
 
-        private async ValueTask<T> SnapshotAsync<T>()
-        {
-            if (PendingConnect is { } pending)
-                await pending.Task;
-            var raw = Storage.GetValueOrDefault("sport-rental-cart");
-            return System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(new { Raw = raw }))!;
-        }
-
         private ValueTask<TValue> HandleStorageCall<TValue>(string identifier, object?[]? args)
         {
             switch (identifier)
             {
                 case "srCart.connect":
                     Connections++;
-                    return StorageDenied ? default : SnapshotAsync<TValue>();
+                    return StorageDenied ? default : SnapshotAsync<TValue>(Storage.GetValueOrDefault("sport-rental-cart"), PendingConnect?.Task);
                 case "srCart.disconnect":
                     Disconnections++;
                     if (Disconnected) throw new JSDisconnectedException("Tab closed.");
@@ -1021,7 +1020,7 @@ public class CartServiceTests
                 case "srCart.begin":
                     ActiveTickets.Add((string)args![1]!, Storage.GetValueOrDefault("sport-rental-cart"));
                     if (Disconnected) throw new JSDisconnectedException("Tab closed.");
-                    return LockBusy ? default : SnapshotAsync<TValue>();
+                    return LockBusy ? default : SnapshotAsync<TValue>(Storage.GetValueOrDefault("sport-rental-cart"), PendingConnect?.Task);
                 case "srCart.release":
                     ActiveTickets.Remove((string)args![0]!);
                     if (Disconnected) throw new JSDisconnectedException("Tab closed.");
