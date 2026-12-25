@@ -337,6 +337,9 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
           expect(await preview.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
           await link.click();
           await expect(preview.locator('h1')).toContainText(productName);
+          await expect(preview.locator('h1')).toBeInViewport({ ratio: 1 });
+          await expect(preview.locator('.product-details-price')).toBeInViewport({ ratio: 1 });
+          expect(await preview.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
           expect(new URL(preview.url()).searchParams.get('pickup')).toBe(pickup);
           expect(new URL(preview.url()).searchParams.get('returnAt')).toBe(dropoff);
         } finally {
