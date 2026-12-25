@@ -13,7 +13,7 @@ window.leafletMap = {
     // stored company data (name/address/phone) into an XSS sink.
     createShopPopup: function (loc) {
         const popup = document.createElement('div');
-        popup.style.cssText = 'min-width: 220px; font-family: system-ui, -apple-system, sans-serif;';
+        popup.className = 'shop-popup';
 
         const title = document.createElement('div');
         title.style.cssText = 'font-size: 15px; font-weight: 700; color: #1B2350; margin-bottom: 8px;';
@@ -55,24 +55,11 @@ window.leafletMap = {
             popup.appendChild(offer);
         }
 
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.style.cssText = [
-            'margin-top: 10px',
-            'padding: 8px 16px',
-            'width: 100%',
-            'background: #C83645',
-            'color: #ffffff',
-            'border: none',
-            'border-radius: 6px',
-            'cursor: pointer',
-            'font-weight: 600',
-            'font-size: 13px',
-            'transition: background 0.15s'
-        ].join(';');
-        button.textContent = 'Zobacz produkty →';
-        button.addEventListener('click', () => this.goToProducts(loc.tenantId));
-        popup.appendChild(button);
+        const link = document.createElement('a');
+        link.className = 'shop-popup-link';
+        link.textContent = 'Zobacz ofertę';
+        link.href = this.offerLink(loc);
+        popup.appendChild(link);
 
         return popup;
     },
@@ -93,15 +80,16 @@ window.leafletMap = {
         const map = L.map(container).setView([centerLat, centerLon], zoom);
         const tileUrl = window.__rsOfflineTiles
             ? 'images/map-tile-offline.svg'
-            : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+            : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
         L.tileLayer(tileUrl, {
-            attribution: '&copy; OpenStreetMap',
+            attribution: window.__rsOfflineTiles ? null
+                : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             maxZoom: 19
         }).addTo(map);
 
         this.maps[mapId] = map;
-        this.shopMarkerGroups[mapId] = L.layerGroup().addTo(map);
+        this.shopMarkerGroups[mapId] = L.featureGroup().addTo(map);
         this.dotNetRefs[mapId] = dotNetRef;
 
         // Allow user to click on map to set their location
@@ -203,24 +191,13 @@ window.leafletMap = {
     },
 
     // Add rental shop markers
-    addShopMarkers: function (mapId, locations) {
-        console.log('Adding shop markers:', locations?.length || 0);
-        
+    addShopMarkers: function (mapId, locations, owner) {
+        if (owner && this.owners[mapId] !== owner) return;
         const map = this.maps[mapId];
         const group = this.shopMarkerGroups[mapId];
-        
-        if (!map || !group) {
-            console.log('Map or group not found');
-            return;
-        }
-
-        // Clear existing shop markers
+        if (!map || !group) return;
         group.clearLayers();
-
-        if (!locations || locations.length === 0) {
-            console.log('No locations to add');
-            return;
-        }
+        if (!locations?.length) return;
 
         locations.forEach((loc) => {
             if (loc.lat && loc.lon && loc.lat !== 0 && loc.lon !== 0) {
@@ -249,7 +226,10 @@ window.leafletMap = {
                     alt: shopLabel,
                     tenantId: String(loc.tenantId || '').toLowerCase()
                 })
-                    .bindPopup(this.createShopPopup(loc));
+                    .bindPopup(this.createShopPopup(loc), {
+                        minWidth: 120, maxWidth: Math.max(120, Math.min(256, map.getSize().x - 76)),
+                        maxHeight: Math.max(110, map.getSize().y - 138), autoPanPadding: [14, 14]
+                    });
 
                 marker.on('add', () => {
                     const el = marker.getElement();
@@ -262,14 +242,11 @@ window.leafletMap = {
             }
         });
 
-        console.log('Added', group.getLayers().length, 'markers');
-
-        // Fit bounds to show all markers if we have them
-        if (group.getLayers().length > 0) {
-            const bounds = group.getBounds();
-            if (bounds.isValid()) {
-                map.fitBounds(bounds, { padding: [60, 60], maxZoom: 11 });
-            }
+        const bounds = group.getBounds();
+        const user = this.userMarkers[mapId];
+        if (user) bounds.extend(user.getLatLng());
+        if (bounds.isValid()) {
+            map.fitBounds(bounds, { padding: [40, 48], maxZoom: 11, animate: false });
         }
     },
 
@@ -295,7 +272,7 @@ window.leafletMap = {
             }).addTo(map);
 
             // Fit to circle bounds
-            map.fitBounds(this.circles[mapId].getBounds(), { padding: [30, 30] });
+            map.fitBounds(this.circles[mapId].getBounds(), { padding: [30, 30], animate: false });
         }
     },
 
@@ -318,28 +295,30 @@ window.leafletMap = {
     // Center the selected shop and expose its details immediately. The list action
     // previously moved the map only, leaving users without confirmation which marker
     // had been selected.
-    focusShopMarker: function (mapId, tenantId, lat, lon, zoom) {
+    focusShopMarker: function (mapId, tenantId, lat, lon, zoom, owner) {
+        if (owner && this.owners[mapId] !== owner) return;
         const map = this.maps[mapId];
         if (!map) return;
+        const wanted = String(tenantId).toLowerCase();
+        const marker = this.shopMarkerGroups[mapId]?.getLayers().find(layer =>
+            layer.options.tenantId === wanted);
+        if (!marker) return;
 
-        map.setView([lat, lon], zoom || map.getZoom());
-        const wantedTenantId = String(tenantId || '').toLowerCase();
-        const group = this.shopMarkerGroups[mapId];
-        const marker = group?.getLayers().find(layer =>
-            String(layer.options?.tenantId || '').toLowerCase() === wantedTenantId);
-
-        if (marker) {
-            window.setTimeout(() => marker.openPopup(), 0);
+        const canvas = map.getContainer();
+        const rect = canvas.getBoundingClientRect();
+        const header = document.querySelector('.sr-header')?.getBoundingClientRect();
+        if (rect.top < (header?.bottom ?? 0) || rect.bottom > window.innerHeight) {
+            canvas.scrollIntoView({ block: 'center', behavior: 'instant' });
         }
+        map.stop().setView([lat, lon], zoom || map.getZoom(), { animate: false });
+        marker.openPopup();
+        marker.getPopup()?.getElement()?.querySelector('.shop-popup-link')?.focus({ preventScroll: true });
     },
 
-    // Navigate to products page with tenant filter
-    goToProducts: function (tenantId) {
+    offerLink: function (loc) {
         const url = new URL('products', document.baseURI);
-        if (tenantId) {
-            url.searchParams.set('tenantId', tenantId);
-        }
-        window.location.assign(url.toString());
+        if (loc.tenantId) url.searchParams.set('tenantId', loc.tenantId);
+        return url.href;
     },
 
     // Get user location from localStorage
