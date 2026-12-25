@@ -1,0 +1,17 @@
+<div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-3">
+    <span role="status" data-testid="@TestId">@Label @Total</span>
+    @if (Pages > 1)
+    {
+        <MudPagination Count="@Pages" Selected="@Page" SelectedChanged="@PageChanged"
+                       Color="Color.Primary" Size="Size.Small" BoundaryCount="1" MiddleCount="1" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string TestId { get; set; } = "";
+    [Parameter, EditorRequired] public int Total { get; set; }
+    [Parameter, EditorRequired] public int Page { get; set; }
+    [Parameter, EditorRequired] public int Pages { get; set; }
+    [Parameter, EditorRequired] public EventCallback<int> PageChanged { get; set; }
+}
