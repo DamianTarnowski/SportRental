@@ -101,7 +101,8 @@
                 <div class="rental-filters">
                     <div class="rental-search">
                         <MudTextField T="string" Value="@searchTerm" ValueChanged="SearchChangedAsync"
-                                      Placeholder="Klient, umowa, sprzęt lub kod" aria-label="Wyszukaj wynajem"
+                                      Placeholder="@(_isMobile ? "Szukaj wynajmu" : "Klient, umowa, sprzęt lub kod")"
+                                      aria-label="Wyszukaj wynajem"
                                       Immediate="true" Clearable="true" Margin="Margin.Dense"
                                       Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                                       Variant="Variant.Outlined" />
@@ -230,7 +231,8 @@
                             @if (CanEdit(rental))
                             {
                                 <MudButton StartIcon="@Icons.Material.Filled.Edit" OnClick="() => Edit(rental)"
-                                           Color="Color.Primary" Size="Size.Small">Edytuj</MudButton>
+                                           Color="Color.Primary" Size="Size.Small" Class="edit-entry" aria-label="Edytuj"
+                                           title="Edytuj wynajem"><span class="edit-caption">Edytuj</span></MudButton>
                             }
                         </Tools>
                         <PendingConfirmation>

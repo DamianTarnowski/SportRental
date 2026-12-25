@@ -37,7 +37,7 @@
                 </div>
             </div>
 
-            <div class="order-times">
+            <div class="order-times" aria-label="Termin" role="group">
                 <div class="boundary">
                     <span>Odbiór</span>
                     <time datetime="@pickup.ToString("yyyy-MM-ddTHH:mm")">@DisplayTime(pickup)</time>
@@ -77,8 +77,9 @@
                 <div class="secondary-tools">
                     @Tools
                     <button class="details-toggle" type="button" aria-controls="@panelId"
+                            aria-label="@(_expanded ? "Zwiń szczegóły" : "Szczegóły")"
                             aria-expanded="@(_expanded ? "true" : "false")" @onclick="ToggleDetails">
-                        @(_expanded ? "Zwiń" : "Szczegóły")
+                        <span>@(_expanded ? "Zwiń" : "Szczegóły")</span>
                         <MudIcon Icon="@(_expanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
                     </button>
                 </div>

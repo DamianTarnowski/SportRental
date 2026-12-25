@@ -182,28 +182,51 @@
 @container rentals (max-width: 35rem) {
     .order-grid {
         grid-template-columns: minmax(0, 1fr) auto;
-        padding: .8rem;
-        gap: .6rem;
+        padding: .68rem;
+        gap: .35rem .6rem;
     }
-    .order-heading h2, .order-summary strong { font-size: 1rem; }
-    .order-meta, .order-duration, .boundary span, .order-state, .settled, .due { font-size: .78rem; }
-    .order-state { padding: .14rem .36rem; }
     .order-client { display: contents; }
     .order-heading { align-self: start; flex-direction: column; align-items: flex-start; }
-    .order-meta { grid-row: 2; grid-column: 1 / -1; margin-top: -.35rem; }
-    .order-equipment { grid-row: 3; grid-column: 1 / -1; font-size: .855rem; }
-    .order-summary { grid-area: 1 / 2; align-items: flex-end; max-width: 8.5rem; text-align: end; gap: .13rem; }
-    .order-times { grid-row: 4; grid-column: 1 / -1; row-gap: .12rem; }
-    .boundary { font-size: .86rem; }
-    .register-tools { justify-content: space-between; gap: .35rem; }
-    .register-tools ::deep .rs-rental-action-primary { flex: 1 1 auto; padding-inline: .5rem; }
-    .secondary-tools { flex: 1; justify-content: space-between; gap: .2rem; }
-    .secondary-tools ::deep .mud-button-root, .details-toggle { min-height: 2.45rem; }
+    .order-heading h2, .order-summary strong { font-size: 1rem; }
+    .order-meta, .order-duration, .boundary span, .order-state, .settled, .due { font-size: .78rem; }
+    .order-state { padding: .12rem .34rem; }
+    .order-summary { grid-area: 1 / 2; align-items: flex-end; max-width: 8.5rem; text-align: end; gap: .06rem; }
+    .order-meta, .order-equipment, .order-times { grid-column: 1 / -1; }
+    .register-item:not(:has(.details-toggle[aria-expanded="true"])) .order-meta { display: none; }
+    .order-equipment { font-size: .86rem; }
+    .order-equipment ::deep svg { font-size: 1rem; }
+    .order-times { row-gap: .15rem; align-items: baseline; }
+    .boundary { font-size: .84rem; }
+    .boundary time { display: inline-block; margin-inline-start: .2rem; }
+    .order-duration:not(:has(.time-left)) { display: none; }
+
+    .register-tools { justify-content: flex-end; gap: .35rem; padding-top: .45rem; }
+    .register-tools ::deep .rs-rental-action-primary {
+        flex: 1 1 7.5rem;
+        padding-inline: .5rem;
+        min-width: 7rem;
+        min-height: 2.5rem;
+        font-size: .84rem;
+        line-height: 1.3;
+        overflow-wrap: normal;
+    }
+    .register-tools ::deep .rs-rental-action-primary .mud-button-icon-start { display: none; }
+    .secondary-tools { flex: 0 0 auto; gap: .35rem; flex-wrap: nowrap; }
+    .secondary-tools ::deep .mud-button-root, .details-toggle { min-height: 2.5rem; white-space: nowrap; }
+    .secondary-tools ::deep .edit-entry { width: 2.5rem; min-width: 2.5rem; padding: 0; }
+    .secondary-tools ::deep .edit-entry .mud-button-icon-start { margin: 0; }
+    .secondary-tools ::deep .edit-caption { display: none; }
     .order-details, .order-extras { padding: .75rem; }
     .order-record { justify-content: start; }
     .order-record > span + span { border-inline-start: none; padding-inline-start: 0; }
     .document-tools { gap: .25rem; }
     .document-tools ::deep .remove-record { margin-inline-start: 0; }
+}
+
+@container rentals (max-width: 21rem) {
+    .register-tools:has(.rs-rental-action-primary) .details-toggle span { display: none; }
+    .register-tools:has(.rs-rental-action-primary) .details-toggle { min-width: 2.5rem; }
+    .boundary time { display: block; margin-inline-start: 0; }
 }
 
 @media (prefers-contrast: more) {

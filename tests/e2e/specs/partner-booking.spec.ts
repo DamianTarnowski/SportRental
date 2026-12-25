@@ -155,6 +155,10 @@ test.describe('Panel wypożyczalni', () => {
       await page.setViewportSize({ width, height: 970 });
       await settle(page);
       await expect(stages).toBeVisible();
+      const toolHeights = await current.locator('.secondary-tools button')
+        .evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().height));
+      expect(toolHeights.length).toBeGreaterThanOrEqual(2);
+      expect(Math.max(...toolHeights)).toBeLessThanOrEqual(48);
       await expect(current.getByRole('button', { name: 'Wyślij SMS' })).toBeVisible();
       const clipped = await current.locator('.order-grid, .order-details, .document-tools, .rs-stage-bar, .register-tools')
         .evaluateAll(nodes => nodes.filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.className));
