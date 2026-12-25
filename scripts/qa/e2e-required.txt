@@ -49,6 +49,7 @@ chromium › demo-signin.spec.ts › demo signin flow › user-display: "Demo Ow
 chromium › demo-signin.spec.ts › demo signin flow › nav-links-present: kluczowe linki nawigacyjne istnieją
 chromium › demo-signin.spec.ts › demo signin flow › kpi-tiles-render: 4 oryginalne + 4 payment KPI tiles
 chromium › full-lifecycle.spec.ts › full-lifecycle — full rental E2E od utworzenia do zwrotu › full-rental-lifecycle-create-pay-issue-return-complete
+chromium › partner-booking.spec.ts › Panel wypożyczalni › wynajem godzinowy z pulpitu zachowuje stawkę i cenę uzgodnioną z klientem
 chromium › kombajn-dogfooding.spec.ts › Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy i WASM R15 › mail-sink-and-demo-isolation: rejestracja klienta trafia do mail = "sink", a wypożyczalnia Demo tłumi wysyłkę (0 wiadomości)
 chromium › kombajn-dogfooding.spec.ts › Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy i WASM R15 › sql-oracle-read-only: wyrocznia _ro weryfikuje stan w public i ziarno_usage oraz odrzuca próby zapisu SQL
 chromium › kombajn-dogfooding.spec.ts › Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy i WASM R15 › expected-refusal-invoice-cancelled: expectRefusal weryfikuje oczekiwaną odmowę biznesową wystawienia faktury dla anulowanego wynajmu
