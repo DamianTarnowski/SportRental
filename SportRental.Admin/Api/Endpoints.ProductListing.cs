@@ -109,14 +109,11 @@ public static partial class Endpoints
         if (row.IsAvailable)
         {
             row.PeriodPrice = hours is int count
-                ? HourlyTotal(row.HourlyPrice!.Value, count)
+                ? PriceCalculator.HourlySubtotal(row.HourlyPrice!.Value, count)
                 : preview.Price(row.TenantId, row.Id, row.DailyPrice);
         }
         return row;
     }
-
-    private static decimal HourlyTotal(decimal rate, int hours) =>
-        Math.Round(rate * hours, 2, MidpointRounding.AwayFromZero);
 
     private static async Task PresentDetailsAsync(ApplicationDbContext db, HttpRequest request,
         Listing product, IQueryable<Listing>? candidates, RentalPeriod period, bool hourly, CancellationToken ct)
@@ -124,6 +121,7 @@ public static partial class Endpoints
         // The ordered query is never embedded in the stock/hold joins. Bound the
         // working set and widen it only if the early choices are unavailable.
         const int limit = 4;
+        var canSuggestAnotherDay = candidates is not null && product.IsAvailable && product.Quantity > 0;
         var compareRates = period.FitsHourSelector() && product.HourlyPrice is > 0m;
         var count = 24;
         var offset = 0;
@@ -158,7 +156,7 @@ public static partial class Endpoints
                     if (hourly)
                         await preview.LoadRatesAsync(db, [product.Id], ct);
                     var other = hourly ? preview.Price(product.TenantId, product.Id, product.DailyPrice)
-                        : HourlyTotal(product.HourlyPrice!.Value, period.Hours);
+                        : PriceCalculator.HourlySubtotal(product.HourlyPrice!.Value, period.Hours);
                     if (other > 0m && other < quoted)
                         product.CheaperRate = new LowerRentalRate(
                             hourly ? RentalTypeDto.Daily : RentalTypeDto.Hourly, other, quoted - other);
@@ -178,6 +176,9 @@ public static partial class Endpoints
 
         if (candidates is not null)
             product.Alternatives = related;
+        if (canSuggestAnotherDay && !product.IsAvailable)
+            product.NextAvailable = await NextRentalWindow.FindAsync(
+                db, product, product.Quantity, period, hourly, asOfUtc, ct);
     }
 
     // Same-shop equipment can be collected together. For a different shop,

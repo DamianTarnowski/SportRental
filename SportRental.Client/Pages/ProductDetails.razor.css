@@ -85,6 +85,30 @@
     color: inherit;
     text-underline-offset: .15rem;
 }
+.booking-next {
+    display: grid;
+    justify-items: start;
+    gap: .35rem;
+    margin-top: .8rem;
+    padding: .8rem 1rem .5rem;
+    border-radius: .75rem;
+    background: var(--status-success-bg);
+    color: var(--status-success-fg);
+    font-size: .94rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.booking-next strong { font-size: 1.02rem; }
+.booking-next a {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    min-height: 44px;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+    font-weight: 650;
+}
 .booking-saving {
     display: flex;
     flex-wrap: wrap;

@@ -70,6 +70,9 @@ namespace SportRental.Shared.Models
     /// <summary>A lower price for one unit at precisely the same pickup and return times.</summary>
     public sealed record LowerRentalRate(RentalTypeDto Tariff, decimal Amount, decimal Saving);
 
+    /// <summary>A later pickup and return for one unit at the selected tariff. No hold is created.</summary>
+    public sealed record NextRentalOffer(DateTime StartUtc, DateTime EndUtc, int AvailableQuantity, decimal Amount);
+
     public class ProductDto
     {
         public Guid Id { get; set; }
@@ -99,6 +102,9 @@ namespace SportRental.Shared.Models
 
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public LowerRentalRate? CheaperRate { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public NextRentalOffer? NextAvailable { get; set; }
 
         /// <summary>Up to four alternative offers for the selected period and tariff. Never nested.</summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

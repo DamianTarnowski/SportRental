@@ -104,7 +104,7 @@ Jeden host .NET 11 udostępnia publiczne strony, panel dla wielu wypożyczalni, 
 
 ## Jak zweryfikować wynik
 
-[Bramka Kombajnu](kombajn.toml) wymaga **1 281 przypadków**. Katalog obejmuje [`939` testów serwera i PostgreSQL](scripts/qa/admin-required.txt), [`219` testy klienta](scripts/qa/client-required.txt) i [`123` przypadków Playwright](scripts/qa/e2e-required.txt). Próba kończy się niepowodzeniem między innymi po pominięciu wymaganego testu, ponowieniu przypadku lub nieobsłużonym błędzie aplikacji.
+[Bramka Kombajnu](kombajn.toml) wymaga **1 284 przypadków**. Katalog obejmuje [`941` testów serwera i PostgreSQL](scripts/qa/admin-required.txt), [`220` testy klienta](scripts/qa/client-required.txt) i [`123` przypadków Playwright](scripts/qa/e2e-required.txt). Próba kończy się niepowodzeniem między innymi po pominięciu wymaganego testu, ponowieniu przypadku lub nieobsłużonym błędzie aplikacji.
 
 1. [Pełny cykl wynajmu](tests/e2e/specs/full-lifecycle.spec.ts) śledzi tę samą rezerwację od utworzenia przez płatność i wydanie do zwrotu. Odczyty PostgreSQL potwierdzają zmianę liczby wydanych sztuk.
 2. [Próby pracy przy ladzie](tests/e2e/specs/partner-booking.spec.ts) sprawdzają cenę uzgodnioną z klientem, rozliczenie szkody i cofnięcie dopłaty. [Test profilu](tests/e2e/specs/customer-profile.spec.ts) odtwarza edycję z dwóch kart.

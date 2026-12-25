@@ -1164,6 +1164,47 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     }
 
     [Fact]
+    public async Task NextWindow_CarriesTheOriginalSearchAndHourlyTariffWithoutCreatingAHold()
+    {
+        var pickup = PolishRentalTime.TodayLocal.AddDays(10).AddHours(9);
+        var end = pickup.AddHours(3);
+        var next = pickup.AddDays(2);
+        var id = Guid.NewGuid();
+        var offer = new ProductDto
+        {
+            Id = id, TenantId = Guid.NewGuid(), Category = "Narty", Name = "Narty", HourlyPrice = 18.25m,
+            DailyPrice = 100m, IsAvailable = false, AvailableQuantity = 0, FullyBooked = true,
+            AvailabilityMessage = "Brak wolnych sztuk.",
+            NextAvailable = new(PolishRentalTime.ToUtc(next), PolishRentalTime.ToUtc(next.AddHours(3)), 2, 54.75m)
+        };
+        Services.GetRequiredService<NavigationManager>().NavigateTo(
+            $"products/{id}?category=Narty&pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(end)}&tariff=hourly");
+        _apiService.Setup(s => s.GetProductForPeriodAsync(id, It.IsAny<RentalPeriod>(),
+            RentalTypeDto.Hourly, It.IsAny<CancellationToken>())).ReturnsAsync(offer);
+        var page = Render<ProductDetails>(p => p.Add(c => c.Id, id));
+        foreach (var mobile in new[] { false, true })
+        {
+            await page.InvokeAsync(() => page.Instance.OnScreenResize(mobile));
+            var suggestion = page.WaitForElement("[data-testid=product-next-window]");
+            suggestion.TextContent.Should().Contain("54,75 zł").And.Contain("Wolne sztuki: 2");
+            var url = Uri.UnescapeDataString(suggestion.QuerySelector("a")!.GetAttribute("href")!);
+            url.Should().Be($"products/{id:D}?category=Narty&pickup={RentalPeriod.Format(next)}&returnAt={RentalPeriod.Format(next.AddHours(3))}&tariff=hourly");
+            page.Find("[data-testid=product-pickup]").GetAttribute("value").Should().Be(RentalPeriod.Format(pickup));
+        }
+        _cartService.Verify(s => s.AddHourlyToCartAsync(It.IsAny<ProductDto>(), It.IsAny<RentalPeriod>(), It.IsAny<int>()), Times.Never);
+        _cart.Items.Should().BeEmpty();
+
+        _cart.Items.Add(new CartItem
+        {
+            ProductId = id, TenantId = offer.TenantId, ProductName = offer.Name, StartDate = pickup, EndDate = end,
+            RentalType = RentalTypeDto.Hourly, HoursRented = 3, HoldId = Guid.NewGuid(), HoldExpiresAtUtc = DateTime.UtcNow.AddMinutes(10)
+        });
+        await page.InvokeAsync(() => _cartService.Raise(s => s.CartChanged += null, EventArgs.Empty));
+        page.WaitForElement("[data-testid=product-reserved]");
+        page.FindAll("[data-testid=product-next-window]").Should().BeEmpty();
+    }
+
+    [Fact]
     public void Details_UnavailableWindowShowsReasonAndRecoversAfterDateChange()
     {
         var id = Guid.NewGuid();

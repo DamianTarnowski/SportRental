@@ -10,17 +10,23 @@ internal sealed class ShopCalendar(
     Dictionary<Guid, BusinessHoursSchedule> schedules,
     Dictionary<(Guid TenantId, DateOnly Date), BusinessHoursException> exceptions)
 {
-    public static async Task<ShopCalendar> LoadAsync(
+    public static Task<ShopCalendar> LoadAsync(
         ApplicationDbContext db, Guid[] tenantIds, DateTime pickupUtc, DateTime returnUtc, CancellationToken ct)
     {
         var pickup = DateOnly.FromDateTime(PolishRentalTime.FromUtc(pickupUtc));
         var dropoff = DateOnly.FromDateTime(PolishRentalTime.FromUtc(returnUtc));
+        return LoadDatesAsync(db, tenantIds, [pickup, dropoff], ct);
+    }
+
+    internal static async Task<ShopCalendar> LoadDatesAsync(
+        ApplicationDbContext db, Guid[] tenantIds, DateOnly[] dates, CancellationToken ct)
+    {
         var schedules = await db.BusinessHoursSchedules.AsNoTracking()
             .Where(s => tenantIds.Contains(s.TenantId))
             .Include(s => s.Days)
             .ToDictionaryAsync(s => s.TenantId, ct);
         var exceptions = await db.BusinessHoursExceptions.AsNoTracking()
-            .Where(e => tenantIds.Contains(e.TenantId) && (e.Date == pickup || e.Date == dropoff))
+            .Where(e => tenantIds.Contains(e.TenantId) && dates.Contains(e.Date))
             .ToDictionaryAsync(e => (e.TenantId, e.Date), ct);
         return new ShopCalendar(schedules, exceptions);
     }
