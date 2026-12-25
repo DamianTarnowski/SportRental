@@ -99,6 +99,14 @@ test.describe('Katalog i terminy', () => {
     await page.locator('.products-mobile-filter-btn').click();
     await expect(order.locator('option:checked')).toHaveText('Najtaniej za dzień');
     await expect(order.locator('option[value="period-asc"]')).toHaveCount(0);
+
+    if (await page.locator('html').getAttribute('data-theme') !== 'dark')
+      await page.locator('.sr-theme-toggle').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(filters.getByRole('button', { name: 'Resetuj filtry' })).toBeVisible();
+    const audit = await new AxeBuilder({ page }).include('#mobile-product-filters')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(audit.violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
   });
 
   test('błędny termin na telefonie o szerokości 320 px można poprawić bez utraty filtrów', async ({ page }) => {
