@@ -139,11 +139,6 @@
     gap: 0.5rem;
     margin-bottom: 1.25rem;
 }
-.rentals-filter-bar-mobile {
-    padding: 0.75rem 1rem 0.25rem;
-    overflow-x: auto;
-    flex-wrap: nowrap;
-}
 .rentals-filter-chip {
     padding: 0.5rem 0.95rem;
     border-radius: 999px;
@@ -164,38 +159,6 @@
     background: #1B2350;
     border-color: #1B2350;
     color: #FFFFFF;
-}
-
-.rental-pickup-pass {
-    border-radius: 16px !important;
-    border-color: #CBD5E1 !important;
-    background: #F8FAFC;
-}
-.rental-pickup-code-box {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.65rem;
-    padding: 0.55rem 1rem;
-    border-radius: 12px;
-    background: #FFFFFF;
-    border: 1px solid #CBD5E1;
-}
-.rental-pickup-code {
-    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 1.2rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    color: #1B2350;
-}
-.rental-pickup-order {
-    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.85rem;
-    font-weight: 600;
-    padding: 0.2rem 0.55rem;
-    border-radius: 8px;
-    background: #FEF2F2;
-    color: #9E2730;
 }
 
 /* ============================================
@@ -266,8 +229,6 @@ body.mud-theme-dark {
 [data-theme="dark"] .checkout-mobile,
 [data-theme="dark"] .success-container,
 [data-theme="dark"] .cancel-container,
-[data-theme="dark"] .rentals-container,
-[data-theme="dark"] .rentals-mobile,
 [data-theme="dark"] .profile-container,
 [data-theme="dark"] .select-tenant-page,
 [data-theme="dark"] .contact-page,
@@ -283,8 +244,6 @@ body.mud-theme-dark {
 .mud-theme-dark .checkout-mobile,
 .mud-theme-dark .success-container,
 .mud-theme-dark .cancel-container,
-.mud-theme-dark .rentals-container,
-.mud-theme-dark .rentals-mobile,
 .mud-theme-dark .profile-container,
 .mud-theme-dark .select-tenant-page,
 .mud-theme-dark .contact-page,
@@ -320,12 +279,6 @@ body.mud-theme-dark {
 [data-theme="dark"] .checkout-mobile-summary,
 [data-theme="dark"] .success-card,
 [data-theme="dark"] .cancel-card,
-[data-theme="dark"] .rentals-empty,
-[data-theme="dark"] .rental-order-group,
-[data-theme="dark"] .rental-card,
-[data-theme="dark"] .rental-mobile-card,
-[data-theme="dark"] .rentals-mobile-empty,
-[data-theme="dark"] .rental-pickup-pass,
 [data-theme="dark"] .profile-card,
 [data-theme="dark"] .select-tenant-card,
 [data-theme="dark"] .select-tenant-state-card,
@@ -356,12 +309,6 @@ body.mud-theme-dark {
 .mud-theme-dark .checkout-mobile-summary,
 .mud-theme-dark .success-card,
 .mud-theme-dark .cancel-card,
-.mud-theme-dark .rentals-empty,
-.mud-theme-dark .rental-order-group,
-.mud-theme-dark .rental-card,
-.mud-theme-dark .rental-mobile-card,
-.mud-theme-dark .rentals-mobile-empty,
-.mud-theme-dark .rental-pickup-pass,
 .mud-theme-dark .profile-card,
 .mud-theme-dark .select-tenant-card,
 .mud-theme-dark .select-tenant-state-card,
@@ -394,12 +341,6 @@ body.mud-theme-dark {
 [data-theme="dark"] .checkout-promo-details,
 [data-theme="dark"] .success-details,
 [data-theme="dark"] .success-rental-group,
-[data-theme="dark"] .rental-order-header,
-[data-theme="dark"] .rental-date-group,
-[data-theme="dark"] .rental-products,
-[data-theme="dark"] .rental-mobile-dates,
-[data-theme="dark"] .rental-mobile-products,
-[data-theme="dark"] .rental-pickup-code-box,
 [data-theme="dark"] .contact-empty-hint,
 .mud-theme-dark .product-card-image,
 .mud-theme-dark .product-card-placeholder,
@@ -423,12 +364,6 @@ body.mud-theme-dark {
 .mud-theme-dark .checkout-promo-details,
 .mud-theme-dark .success-details,
 .mud-theme-dark .success-rental-group,
-.mud-theme-dark .rental-order-header,
-.mud-theme-dark .rental-date-group,
-.mud-theme-dark .rental-products,
-.mud-theme-dark .rental-mobile-dates,
-.mud-theme-dark .rental-mobile-products,
-.mud-theme-dark .rental-pickup-code-box,
 .mud-theme-dark .contact-empty-hint {
     background: #141B3D !important;
     border-color: rgba(255, 255, 255, 0.12) !important;
@@ -461,15 +396,13 @@ body.mud-theme-dark {
 [data-theme="dark"] .related-product-name,
 [data-theme="dark"] .select-tenant-title,
 [data-theme="dark"] .contact-card-title,
-[data-theme="dark"] .rental-pickup-code,
 .mud-theme-dark .product-card-title,
 .mud-theme-dark .product-card-tenant-name,
 .mud-theme-dark .product-mobile-card-name,
 .mud-theme-dark .products-empty-title,
 .mud-theme-dark .related-product-name,
 .mud-theme-dark .select-tenant-title,
-.mud-theme-dark .contact-card-title,
-.mud-theme-dark .rental-pickup-code {
+.mud-theme-dark .contact-card-title {
     color: #FFFFFF !important;
 }
 [data-theme="dark"] .product-card-title-link:hover,
@@ -552,9 +485,7 @@ body.mud-theme-dark {
     border: 1px solid rgba(255, 255, 255, 0.20);
 }
 [data-theme="dark"] .product-price-estimate,
-[data-theme="dark"] .rental-pickup-order,
-.mud-theme-dark .product-price-estimate,
-.mud-theme-dark .rental-pickup-order {
+.mud-theme-dark .product-price-estimate {
     background: rgba(200, 54, 69, 0.18) !important;
     border-color: rgba(250, 129, 134, 0.35) !important;
     color: #FFD1D4 !important;
@@ -632,8 +563,6 @@ body.mud-theme-dark {
 [data-theme="dark"] .checkout-summary h2,
 [data-theme="dark"] .success-card h1,
 [data-theme="dark"] .cancel-card h1,
-[data-theme="dark"] .rental-date-value,
-[data-theme="dark"] .rental-total,
 [data-theme="dark"] .profile-card h2,
 .mud-theme-dark .cart-empty h2,
 .mud-theme-dark .cart-tenant-header h2,
@@ -644,8 +573,6 @@ body.mud-theme-dark {
 .mud-theme-dark .checkout-summary h2,
 .mud-theme-dark .success-card h1,
 .mud-theme-dark .cancel-card h1,
-.mud-theme-dark .rental-date-value,
-.mud-theme-dark .rental-total,
 .mud-theme-dark .profile-card h2 {
     color: #FFFFFF !important;
 }
@@ -658,8 +585,6 @@ body.mud-theme-dark {
 [data-theme="dark"] .checkout-label,
 [data-theme="dark"] .checkout-legal-ack,
 [data-theme="dark"] .checkout-tenant-legal-ack,
-[data-theme="dark"] .rental-date-label,
-[data-theme="dark"] .rental-product-item,
 .mud-theme-dark .cart-empty p,
 .mud-theme-dark .cart-tenant-header p,
 .mud-theme-dark .cart-tenant-terms-copy,
@@ -668,9 +593,7 @@ body.mud-theme-dark {
 .mud-theme-dark .cart-item-dates,
 .mud-theme-dark .checkout-label,
 .mud-theme-dark .checkout-legal-ack,
-.mud-theme-dark .checkout-tenant-legal-ack,
-.mud-theme-dark .rental-date-label,
-.mud-theme-dark .rental-product-item {
+.mud-theme-dark .checkout-tenant-legal-ack {
     color: #CBD5E1 !important;
 }
 [data-theme="dark"] .checkout-legal-ack a,
@@ -890,9 +813,6 @@ body.mud-theme-dark {
 [data-theme="dark"] .checkout-mobile-section header strong,
 [data-theme="dark"] .checkout-mobile .item-name,
 [data-theme="dark"] .checkout-mobile .item-price,
-[data-theme="dark"] .rental-mobile-card strong,
-[data-theme="dark"] .rental-mobile-card .date-value,
-[data-theme="dark"] .rental-mobile-card .amount-value,
 [data-theme="dark"] .profile-card label,
 .mud-theme-dark .product-details-title,
 .mud-theme-dark .product-mobile-title,
@@ -909,9 +829,6 @@ body.mud-theme-dark {
 .mud-theme-dark .checkout-mobile-section header strong,
 .mud-theme-dark .checkout-mobile .item-name,
 .mud-theme-dark .checkout-mobile .item-price,
-.mud-theme-dark .rental-mobile-card strong,
-.mud-theme-dark .rental-mobile-card .date-value,
-.mud-theme-dark .rental-mobile-card .amount-value,
 .mud-theme-dark .profile-card label {
     color: #FFFFFF !important;
 }
@@ -932,10 +849,6 @@ body.mud-theme-dark {
 [data-theme="dark"] .checkout-tenant-items-header p,
 [data-theme="dark"] .checkout-mobile-group-period,
 [data-theme="dark"] .checkout-mobile .item-qty,
-[data-theme="dark"] .rental-mobile-card .date-label,
-[data-theme="dark"] .rental-mobile-card .amount-deposit,
-[data-theme="dark"] .rental-mobile-product,
-[data-theme="dark"] .rental-mobile-more,
 .mud-theme-dark .product-tenant-city,
 .mud-theme-dark .product-mobile-card-price .price-period,
 .mud-theme-dark .product-mobile-prices .price-period,
@@ -951,11 +864,7 @@ body.mud-theme-dark {
 .mud-theme-dark .checkout-item-details span,
 .mud-theme-dark .checkout-tenant-items-header p,
 .mud-theme-dark .checkout-mobile-group-period,
-.mud-theme-dark .checkout-mobile .item-qty,
-.mud-theme-dark .rental-mobile-card .date-label,
-.mud-theme-dark .rental-mobile-card .amount-deposit,
-.mud-theme-dark .rental-mobile-product,
-.mud-theme-dark .rental-mobile-more {
+.mud-theme-dark .checkout-mobile .item-qty {
     color: #CBD5E1 !important;
 }
 
@@ -1460,14 +1369,10 @@ body.mud-theme-dark {
 [data-theme="dark"] .products-mobile-empty p,
 [data-theme="dark"] .products-mobile-loading,
 [data-theme="dark"] .products-mobile-loading span,
-[data-theme="dark"] .rentals-mobile-loading,
-[data-theme="dark"] .rentals-mobile-loading span,
 .mud-theme-dark .products-empty-text,
 .mud-theme-dark .products-mobile-empty p,
 .mud-theme-dark .products-mobile-loading,
-.mud-theme-dark .products-mobile-loading span,
-.mud-theme-dark .rentals-mobile-loading,
-.mud-theme-dark .rentals-mobile-loading span {
+.mud-theme-dark .products-mobile-loading span {
     color: #CBD5E1 !important;
 }
 
@@ -1542,19 +1447,15 @@ body.mud-theme-dark {
 [data-theme="dark"] .cart-mobile-empty h3,
 [data-theme="dark"] .checkout-mobile-empty h2,
 [data-theme="dark"] .checkout-mobile-empty h3,
-[data-theme="dark"] .rentals-mobile-empty h3,
 .mud-theme-dark .cart-mobile-empty h2,
 .mud-theme-dark .cart-mobile-empty h3,
 .mud-theme-dark .checkout-mobile-empty h2,
-.mud-theme-dark .checkout-mobile-empty h3,
-.mud-theme-dark .rentals-mobile-empty h3 {
+.mud-theme-dark .checkout-mobile-empty h3 {
     color: #FFFFFF !important;
 }
 [data-theme="dark"] .cart-mobile-empty p,
 [data-theme="dark"] .checkout-mobile-empty p,
-[data-theme="dark"] .rentals-mobile-empty p,
 .mud-theme-dark .cart-mobile-empty p,
-.mud-theme-dark .checkout-mobile-empty p,
-.mud-theme-dark .rentals-mobile-empty p {
+.mud-theme-dark .checkout-mobile-empty p {
     color: #CBD5E1 !important;
 }

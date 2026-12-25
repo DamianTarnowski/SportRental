@@ -479,6 +479,12 @@
     min-height: calc(100vh - 72px);
 }
 
+@media (max-width: 767px) {
+    .sr-main-content:has(> .booking-history, > .rental-page) {
+        padding: .75rem;
+    }
+}
+
 /* Pasek powrotu do panelu właściciela — widoczny tylko dla Owner/SuperAdmin
    przeglądających aplikację klienta (tryb podglądu). */
 .sr-owner-banner {

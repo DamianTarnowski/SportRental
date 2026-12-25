@@ -191,6 +191,9 @@ internal sealed class CustomerRentalHistory(
                         RentalItemId = i.Id,
                         ProductId = i.ProductId,
                         ProductName = i.Product != null && i.Product.TenantId == row.Booking.TenantId ? i.Product.Name : "",
+                        CanBookAgain = row.Shop != null && !row.Shop.IsDemo && i.Product != null &&
+                            i.Product.TenantId == row.Booking.TenantId && i.Product.IsActive && !i.Product.Disabled &&
+                            !i.Product.IsDeleted && i.Product.Available && i.Product.AvailableQuantity > 0,
                         Quantity = i.Quantity,
                         DailyPrice = i.PricePerDay,
                         HourlyPrice = i.PricePerHour,

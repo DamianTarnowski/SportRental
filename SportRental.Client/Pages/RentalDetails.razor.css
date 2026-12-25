@@ -1,0 +1,248 @@
+.rental-page {
+    --pass-ink: #1b2350;
+    --pass-subtle: #485675;
+    --pass-stroke: #d3dbea;
+    --pass-panel: #fff;
+    --pass-light: #f0f3fb;
+    --pass-accent: #aa2738;
+    --pass-primary: #bc3040;
+    --pass-positive: #05634a;
+    max-width: 68rem;
+    margin-inline: auto;
+    padding-bottom: 3rem;
+    color: var(--pass-ink);
+    font-family: var(--font-sans);
+    font-size: .96rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+    container-type: inline-size;
+}
+[data-theme="dark"] .rental-page,
+.mud-theme-dark .rental-page {
+    --pass-ink: #f6f7ff;
+    --pass-subtle: #c3cee9;
+    --pass-stroke: #465378;
+    --pass-panel: #1b2449;
+    --pass-light: #141c3c;
+    --pass-positive: #87e5c4;
+    --pass-accent: #ffabb2;
+}
+.rental-page :is(h1,h2,p,dt,dd,dl,ol,ul) { margin: 0; color: inherit; }
+.rental-page :is(ul,ol) { padding: 0; list-style: none; }
+.rental-page a {
+    color: var(--pass-accent);
+    text-underline-offset: .2em;
+    text-decoration: underline;
+}
+.rental-page :is(a,button):focus-visible {
+    outline: 3px solid var(--pass-accent);
+    outline-offset: 3px;
+}
+.rental-page a.booking-back {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: 44px;
+    color: var(--pass-ink);
+    font-weight: 600;
+    margin-bottom: .5rem;
+    text-decoration: none;
+}
+.rental-page a.booking-back:hover { text-decoration: underline; }
+.booking-pass, .detail-block {
+    margin-bottom: 1rem;
+    border-radius: 1.1rem;
+    border: 1px solid var(--pass-stroke);
+    box-shadow: 0 3px 12px #17214108;
+    background: var(--pass-panel);
+    min-width: 0;
+}
+.booking-pass {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(15rem, 32%);
+    background: #1b2350;
+    color: #fff;
+    overflow: hidden;
+}
+.pass-summary, .pass-number { padding: clamp(1.15rem, 2.5vw, 2rem); }
+.pass-heading {
+    display: flex;
+    gap: .55rem 1rem;
+    flex-wrap: wrap;
+    align-items: center;
+    color: #e5e9f8;
+    font-size: .9rem;
+}
+.pass-heading .rental-status {
+    padding: .3rem .85rem;
+    letter-spacing: normal;
+    text-transform: none;
+    color: #1b2350;
+    background: #fff;
+    font-weight: 650;
+}
+.pass-heading .rental-status.active, .pass-heading .rental-status.reserved { background: #cef7e7; color: #07543f; }
+.pass-heading .rental-status.cancelled { background: #ffe3e5; color: #871b2a; }
+.booking-pass h1 {
+    font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+    font-weight: 700;
+    line-height: 1.16;
+    margin-block: .9rem .3rem;
+    color: #fff;
+}
+.booking-pass .pass-address { color: #e9ebfb; }
+.booking-pass .schedule {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid #536086;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .6rem;
+}
+.schedule dt { font-size: .85rem; color: #d5def7; }
+.schedule dd { font-size: 1.1rem; font-weight: 650; color: #fff; }
+.booking-pass .pass-number {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    background: var(--pass-light);
+    color: var(--pass-ink);
+    border-inline-start: 2px dashed #8290ae;
+    font-weight: 600;
+    font-size: .9rem;
+    line-height: 1.45;
+}
+.pass-number strong {
+    margin: .35rem 0;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: clamp(1.45rem, 2.2vw, 1.95rem);
+    line-height: 1.2;
+    letter-spacing: .045em;
+}
+.pass-number small, .order-number { color: var(--pass-subtle); font-weight: 450; font-size: .84rem; }
+.order-number {
+    margin-top: .9rem;
+    border-top: 1px solid var(--pass-stroke);
+    padding-top: .75rem;
+    letter-spacing: .03em;
+}
+.booking-columns {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    gap: 0 1rem;
+}
+.detail-block {
+    padding: clamp(1rem, 2.2vw, 1.5rem);
+    display: flex;
+    flex-direction: column;
+}
+.detail-block h1, .detail-block h2 {
+    display: flex;
+    gap: .4rem;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 1.2rem;
+    font-weight: 680;
+    line-height: 1.3;
+    margin-bottom: 1rem;
+}
+.detail-block .note, .method, .contacts, .products li span, .quantity {
+    color: var(--pass-subtle);
+    font-size: .9rem;
+    font-weight: 400;
+}
+.detail-block .note, .detail-block .method { margin-top: .5rem; }
+.detail-block .method { color: var(--pass-subtle); font-size: .86rem; }
+.payments .payment-state { color: var(--pass-positive); font-weight: 600; margin-bottom: .3rem; }
+.products li, .amounts div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+}
+.products li { margin-bottom: .9rem; }
+.products li strong, .amounts dd { font-weight: 620; }
+.products li > div { flex: 1 1 65%; }
+.products li > div > * { display: block; }
+.products li span { margin-top: .15rem; }
+.products .repeat { display: inline-flex; min-height: 42px; align-items: center; }
+.amounts dd, .products li > strong { white-space: nowrap; }
+.amounts div { margin-block: .4rem; }
+.amounts .emphasis {
+    margin-top: .875rem;
+    padding-top: .75rem;
+    border-top: 1px solid var(--pass-stroke);
+    font-size: 1.035rem;
+    font-weight: 600;
+}
+.amounts .emphasis dd { font-weight: 720; font-size: 1.2rem; }
+.contacts { display: flex; flex-wrap: wrap; column-gap: 1.25rem; margin-block: .55rem; }
+.contacts a { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; }
+.detail-block .action {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: .75rem;
+    margin-top: .7rem;
+    border: 1px solid #8794b1;
+    padding: .6rem .9rem;
+    line-height: 1.35;
+    color: var(--pass-ink);
+    text-decoration: none;
+    min-height: 46px;
+    text-align: center;
+    font-size: .925rem;
+    font-weight: 650;
+    cursor: pointer;
+}
+.detail-block .action:hover { background: var(--pass-light); }
+.detail-block .primary { color: #fff; border-color: transparent; background: var(--pass-primary); }
+.detail-block .primary:hover { color: white; background: #98202e; }
+.detail-block .cancel { border-color: currentColor; color: var(--pass-accent); }
+.detail-block .cancel:disabled { opacity: .76; cursor: progress; }
+.schedule-info .action { margin-top: auto; }
+.documents { gap: .9rem; }
+.documents :is(.action, h2, .note) { margin: 0; }
+.progress-card ol { display: flex; gap: .75rem 1rem; }
+.progress-card li {
+    flex: 1;
+    line-height: 1.4;
+    color: var(--pass-subtle);
+    padding-top: .6rem;
+    border-top: 4px solid var(--pass-stroke);
+    font-size: .865rem;
+}
+.progress-card .reached { border-color: var(--pass-positive); color: var(--pass-ink); }
+.progress-card .cancelled { border-color: var(--pass-accent); color: var(--pass-accent); }
+.progress-card .note { margin-top: 1rem; }
+.rental-page .feedback {
+    color: var(--pass-accent);
+    background-color: var(--pass-light);
+    padding: 1rem;
+    border-left: .3rem solid currentColor;
+    border-radius: .5rem;
+    margin-bottom: 1rem;
+}
+@container (max-width: 45rem) {
+    .booking-pass, .booking-columns { grid-template-columns: minmax(0,1fr); }
+    .pass-summary { padding: 1rem; }
+    .booking-pass .pass-number { padding: .8rem 1rem; border-inline-start: none; border-top: 2px dashed #8290ae; }
+    .pass-number .order-number { border: none; margin-top: .3rem; padding: 0; }
+    .booking-pass h1 { margin-top: .6rem; }
+    .booking-pass .schedule { padding-top: .7rem; margin-top: .9rem; }
+    .schedule dd { font-size: 1.025rem; max-width: 8rem; }
+    .booking-pass, .detail-block { margin-bottom: .75rem; }
+    .progress-card ol { flex-direction: column; }
+    .progress-card li { border-top: none; border-inline-start: 4px solid var(--pass-stroke); padding: .3rem .7rem; }
+    .progress-card li.reached { border-color: var(--pass-positive); }
+    .progress-card li.cancelled { border-color: var(--pass-accent); }
+}
+@media (prefers-contrast: more) {
+    .rental-page { --pass-ink: #10152a; --pass-subtle: #293554; --pass-primary: #952130; }
+    [data-theme="dark"] .rental-page, .mud-theme-dark .rental-page { --pass-ink: #fff; --pass-subtle: #edf2ff; }
+}

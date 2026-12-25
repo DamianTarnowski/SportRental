@@ -5,10 +5,12 @@
     --history-accent: #ae2939;
     --history-surface: #fff;
     --history-tint: #f5f7fb;
+    --history-header: #e8edf8;
     --history-action: #bc3040;
     max-width: 68rem;
     margin-inline: auto;
-    padding: clamp(1.25rem, 3vw, 2.5rem) clamp(.75rem, 2vw, 1.5rem) 3rem;
+    padding-block: .25rem 3rem;
+    font-family: var(--font-sans);
     color: var(--history-text);
     overflow-wrap: anywhere;
     line-height: 1.5;
@@ -22,6 +24,7 @@
     --history-accent: #ffabb2;
     --history-surface: #1b2449;
     --history-tint: #141c3c;
+    --history-header: #242f58;
 }
 .booking-history :is(h1,h2,p,dl,dt,dd,ul) { margin: 0; }
 .booking-history :is(a,button,input):focus-visible {
@@ -123,7 +126,7 @@
 }
 .rental-order-header {
     font-size: .92rem;
-    background: #e8edf8;
+    background: var(--history-header);
     color: var(--history-text);
     border-bottom: 1px solid var(--history-border);
     border-radius: 1rem 1rem 0 0;
@@ -141,6 +144,7 @@
     font-variant-numeric: tabular-nums;
 }
 .rental-order-header + .booking { border-start-start-radius: 0; border-start-end-radius: 0; }
+.rental-order-header ~ .booking { border-top-left-radius: 0; border-top-right-radius: 0; }
 .booking + .booking { border-top: 1px solid var(--history-border); }
 .booking-main, .booking-balance { padding: clamp(.85rem, 2vw, 1.35rem); min-width: 0; }
 .booking-label { font-size: .82rem; color: var(--history-muted); }
@@ -205,12 +209,40 @@
     .booking-history .rentals-filter-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
     .booking-history .rentals-filter-chip { padding: .45rem .25rem; font-size: .82rem; }
 }
-@container (max-width: 24rem) {
-    .history-query input { flex-basis: 100%; }
-    .history-query .history-action { flex-grow: 1; }
+@container (max-width: 33rem) {
+    .history-heading { padding: .75rem 1rem; border-radius: 1rem; gap: .3rem; }
+    .history-heading h1 { font-size: 1.35rem; }
+    .history-heading p { display: none; }
+    .history-heading .browse { min-height: 44px; padding: 0 .65rem; }
+    .history-search { margin-block: .75rem .5rem; }
+    .history-search label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+        overflow: hidden;
+    }
+    .history-query { display: grid; grid-template-columns: minmax(0, 1fr) max-content; }
+    .history-query .history-action { padding-inline: .875rem; height: 46px; }
+    .clear-search { grid-column: 1/-1; justify-self: start; padding-inline: .2rem; }
+    .history-info { gap: .2rem .45rem; font-size: .825rem; }
+    .booking-history .rentals-filter-bar { margin-bottom: .65rem; }
+    .booking-history .booking-group { margin-top: .55rem; }
+    .rental-order-header { gap: .4rem; padding: .7rem .8rem; }
+    .order-amounts { font-size: .83rem; }
+    .booking-label { gap: .35rem; font-size: .75rem; }
+    .booking-id { font-size: .8rem; }
+    .booking-label .rental-status { padding: .25rem .52rem; font-size: .78rem; }
+    .booking h2 { font-size: 1.15rem; margin-top: .55rem; }
+    .booking .booking-dates { margin-top: .65rem; }
     .history-pagination .history-action { padding-inline: .55rem; font-size: .84rem; }
     .booking-items li { flex-wrap: wrap; }
     .booking-dates dd { max-width: 7rem; }
+}
+@container (max-width: 20rem) {
+    .history-query input { padding-inline: .55rem; }
+    .history-query .history-action { padding-inline: .65rem; }
+    .booking-label .booking-id { margin-inline-start: 0; }
 }
 @media (prefers-contrast: more) {
     .booking-history { --history-text: #10152a; --history-muted: #2e3855; --history-action: #98202e; }
