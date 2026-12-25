@@ -5,6 +5,7 @@
 @attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
 @using Microsoft.AspNetCore.SignalR.Client
 @using SportRental.Admin.Components.Dialogs
+@using SportRental.Admin.Components.Shared
 @using SportRental.Admin.Services.Guards
 @using SportRental.Admin.Services.Rentals
 @using SportRental.Admin.Services.Customers
@@ -43,13 +44,13 @@
     }
     else
     {
-        <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
+        <MudPaper Class="rs-page-banner pa-4 mb-3" Elevation="0">
             <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
                 <MudStack Row="true" Class="mud-align-center" Spacing="3">
                     <MudIcon Icon="@Icons.Material.Filled.Assignment" Size="Size.Large" />
                     <div>
                         <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Wynajmy</MudText>
-                        <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Zarządzaj wypożyczeniami sprzętu sportowego</MudText>
+                        <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Wydania, zwroty i rozliczenia</MudText>
                     </div>
                 </MudStack>
                 <MudButton Variant="Variant.Filled" 
@@ -96,103 +97,44 @@
 
         @if (_view is not RentalView.Single)
         {
-            @if (_isMobile)
-            {
-                @* Wyszukiwarka mobilna *@
-                <MudTextField T="string" Value="@searchTerm" ValueChanged="SearchChangedAsync"
-                              Placeholder="Klient, umowa, sprzęt lub kod"
-                              aria-label="Wyszukaj wynajem"
-                              Immediate="true"
-                              Adornment="Adornment.Start"
-                              AdornmentIcon="@Icons.Material.Filled.Search"
-                              Clearable="true"
-                              Variant="Variant.Outlined"
-                              Margin="Margin.Dense"
-                              Class="mb-2" />
-
-                @* Filtry mobilne *@
-                <div class="d-flex gap-1 mb-2 flex-wrap">
-                    <MudChip T="string"
-                             Color="@(cbStarted ? Color.Success : Color.Default)"
-                             Variant="@(cbStarted ? Variant.Filled : Variant.Outlined)"
-                             Size="Size.Small"
-                             OnClick="@(async () => { cbStarted = !cbStarted; await FilterChangedAsync(); })">
-                        Aktywne
-                    </MudChip>
-                    <MudChip T="string"
-                             Color="@(cbEnded ? Color.Warning : Color.Default)"
-                             Variant="@(cbEnded ? Variant.Filled : Variant.Outlined)"
-                             Size="Size.Small"
-                             OnClick="@(async () => { cbEnded = !cbEnded; await FilterChangedAsync(); })">
-                        Zakończone
-                    </MudChip>
-                    <MudChip T="string"
-                             Color="@(cbIncoming ? Color.Info : Color.Default)"
-                             Variant="@(cbIncoming ? Variant.Filled : Variant.Outlined)"
-                             Size="Size.Small"
-                             OnClick="@(async () => { cbIncoming = !cbIncoming; await FilterChangedAsync(); })">
-                        Nadchodzące
-                    </MudChip>
-                    <MudChip T="string"
-                             Color="@(cbActionNeeded ? Color.Error : Color.Default)"
-                             Variant="@(cbActionNeeded ? Variant.Filled : Variant.Outlined)"
-                             Size="Size.Small"
-                             Icon="@Icons.Material.Filled.PriorityHigh"
-                             OnClick="@(async () => { cbActionNeeded = !cbActionNeeded; await FilterChangedAsync(); })">
-                        Wymaga działania
-                    </MudChip>
+            <div class="rental-filter-area">
+                <div class="rental-filters">
+                    <div class="rental-search">
+                        <MudTextField T="string" Value="@searchTerm" ValueChanged="SearchChangedAsync"
+                                      Placeholder="Klient, umowa, sprzęt lub kod" aria-label="Wyszukaj wynajem"
+                                      Immediate="true" Clearable="true" Margin="Margin.Dense"
+                                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                                      Variant="Variant.Outlined" />
+                    </div>
+                    <div class="rental-switches" role="group" aria-label="Filtry wynajmów">
+                        <button type="button" aria-pressed="@(cbIncoming ? "true" : "false")"
+                                @onclick="@(async () => { cbIncoming = !cbIncoming; await FilterChangedAsync(); })">
+                            <MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Small" />Nadchodzące
+                        </button>
+                        <button type="button" aria-pressed="@(cbStarted ? "true" : "false")"
+                                @onclick="@(async () => { cbStarted = !cbStarted; await FilterChangedAsync(); })">
+                            <MudIcon Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" />Aktywne
+                        </button>
+                        <button type="button" aria-pressed="@(cbEnded ? "true" : "false")"
+                                @onclick="@(async () => { cbEnded = !cbEnded; await FilterChangedAsync(); })">
+                            <MudIcon Icon="@Icons.Material.Filled.CheckCircleOutline" Size="Size.Small" />Zakończone
+                        </button>
+                        <button type="button" class="action-filter" aria-pressed="@(cbActionNeeded ? "true" : "false")"
+                                @onclick="@(async () => { cbActionNeeded = !cbActionNeeded; await FilterChangedAsync(); })">
+                            <MudIcon Icon="@Icons.Material.Filled.PriorityHigh" Size="Size.Small" />Wymaga działania
+                        </button>
+                    </div>
+                    <div class="refresh-list">
+                        <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Primary"
+                                       OnClick="RefreshRentals" title="Odśwież listę wynajmów"
+                                       aria-label="Odśwież listę wynajmów" />
+                    </div>
                 </div>
-            }
-            else
-            {
-                <MudCard Elevation="0" Outlined="true" Class="mb-4" Style="border-radius: 16px;">
-                    <MudCardContent Class="pa-4">
-                        <MudGrid Class="mud-align-end" Spacing="3">
-                            <MudItem xs="12" md="4">
-                                <MudTextField
-                                    T="string" Value="@searchTerm" ValueChanged="SearchChangedAsync"
-                                    Clearable="true"
-                                    Placeholder="Klient, umowa, sprzęt lub kod"
-                                    aria-label="Wyszukaj wynajem"
-                                    Immediate="true"
-                                    Adornment="Adornment.Start"
-                                    AdornmentIcon="@Icons.Material.Filled.Search"
-                                    Variant="Variant.Outlined"
-                                    Class="rounded-lg" />
-                            </MudItem>
-                            <MudItem xs="12" md="6">
-                                <MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap" Class="mud-align-center">
-                                    <MudSwitch @bind-Value="cbStarted" @bind-Value:after="FilterChangedAsync"
-                                               Label="Rozpoczęte"
-                                               Color="Color.Success"
-                                               ThumbIcon="@Icons.Material.Filled.PlayArrow" />
-                                    <MudSwitch @bind-Value="cbEnded" @bind-Value:after="FilterChangedAsync"
-                                               Label="Zakończone"
-                                               Color="Color.Warning"
-                                               ThumbIcon="@Icons.Material.Filled.CheckCircle" />
-                                    <MudSwitch @bind-Value="cbIncoming" @bind-Value:after="FilterChangedAsync"
-                                               Label="Nadchodzące"
-                                               Color="Color.Info"
-                                               ThumbIcon="@Icons.Material.Filled.Schedule" />
-                                    <MudSwitch @bind-Value="cbActionNeeded" @bind-Value:after="FilterChangedAsync"
-                                               Label="Wymaga działania" Color="Color.Error"
-                                               ThumbIcon="@Icons.Material.Filled.PriorityHigh" />
-                                </MudStack>
-                            </MudItem>
-                            <MudItem xs="12" md="2">
-                                <MudTooltip Text="Odśwież listę wynajmów">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Refresh"
-                                                   Color="Color.Primary"
-                                                   OnClick="RefreshRentals"
-                                                   title="Odśwież listę wynajmów"
-                                                   aria-label="Odśwież listę wynajmów"
-                                                   Size="Size.Large" />
-                                </MudTooltip>
-                            </MudItem>
-                        </MudGrid>
-                    </MudCardContent>
-                </MudCard>
-            }
+                @if (!cbIncoming && !cbStarted && !cbEnded)
+                {
+                    <p class="all-statuses" role="status">Wszystkie statusy, także szkice i anulowane.</p>
+                }
+            </div>
         }
 
         @if (_loadingList)
@@ -234,494 +176,112 @@
                                    Color="Color.Primary" Size="Size.Small" BoundaryCount="1" MiddleCount="1" />
                 }
             </div>
-            @if (_isMobile)
-            {
-                @* Lista wynajmów mobilna *@
-                <MudStack Spacing="1">
-                    @foreach (var rental in rentals)
-                    {
-                        <MudCard @key="rental.Id" data-rental-id="@rental.Id" Elevation="0" Outlined="true" Class="rental-card rs-rental-card" Style="@($"border-radius: 10px; border-left: 3px solid {GetStatusColorHex(rental.Status)};")">
-                            <MudCardContent Class="pa-2">
-                                <div class="d-flex align-center gap-2">
-                                    <MudAvatar Color="@GetStatusColor(rental.Status)" Size="Size.Medium"
-                                               aria-label="@($"Status: {GetStatusText(rental.Status)}")">
-                                        <MudIcon Icon="@GetStatusIcon(rental.Status)" Size="Size.Small" />
-                                    </MudAvatar>
-                                    <div class="flex-1 overflow-hidden">
-                                        <MudText Typo="Typo.body2" Style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                            @(customersDict.GetValueOrDefault(rental.CustomerId)?.FullName ?? "—")
-                                        </MudText>
-                                        @{
-                                            var rentalCustomer = customersDict.GetValueOrDefault(rental.CustomerId);
-                                        }
-                                        @if (rentalCustomer is not null)
-                                        {
-                                            <SportRental.Admin.Components.Shared.CustomerTrustBadge Customer="rentalCustomer" ShowMetrics="false" />
-                                        }
-                                        <div class="d-flex align-center gap-1 flex-wrap">
-                                            <MudText Typo="Typo.caption" Color="Color.Success" Style="font-weight: 600;">
-                                                @rental.TotalAmount.PlnInt()
-                                            </MudText>
-                                            <MudText Typo="Typo.caption">•</MudText>
-                                            <MudText Typo="Typo.caption">
-                                                @rental.StartDateUtc.ToPolishTime().ToString("dd.MM") - @rental.EndDateUtc.ToPolishTime().ToString("dd.MM")
-                                            </MudText>
-                                        </div>
-                                    </div>
-                                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true"
-                                             AriaLabel="@($"Akcje wynajmu: {customersDict.GetValueOrDefault(rental.CustomerId)?.FullName ?? "klient"}")">
-                                        <MudMenuItem Icon="@Icons.Material.Filled.Edit" Disabled="@(!CanEdit(rental))" OnClick="() => Edit(rental)">Edytuj</MudMenuItem>
-                                        @if (!IsPaid(rental) && rental.Status != RentalStatus.Cancelled && rental.Status != RentalStatus.Completed)
-                                        {
-                                            <MudMenuItem Icon="@Icons.Material.Filled.Paid" OnClick="() => MarkAsPaid(rental)">Oznacz jako opłacone</MudMenuItem>
-                                        }
-                                        @if (!string.IsNullOrWhiteSpace(rental.ContractUrl))
-                                        {
-                                            <MudMenuItem Icon="@Icons.Material.Filled.Description" Href="@($"/api/contracts/{rental.Id}")" Target="_blank">Umowa</MudMenuItem>
-                                        }
-                                        <MudMenuItem Icon="@Icons.Material.Filled.ReceiptLong" OnClick="() => IssueInvoice(rental)">Wystaw fakturę VAT</MudMenuItem>
-                                        <MudMenuItem Icon="@Icons.Material.Filled.CloudUpload" OnClick="() => SendInvoiceToKsef(rental)">Wyślij fakturę do KSeF 2.0</MudMenuItem>
-                                        <MudMenuItem Icon="@Icons.Material.Filled.Code" OnClick="() => ExportKsefXml(rental)">Eksport KSeF FA(3) XML</MudMenuItem>
-                                        <MudMenuItem Icon="@Icons.Material.Filled.Email" OnClick="() => SendContractByEmail(rental)">Email</MudMenuItem>
-                                        <MudMenuItem Icon="@Icons.Material.Filled.Sms" OnClick="() => OpenCustomSmsDialog(rental)">SMS</MudMenuItem>
-                                        @if (CanSendReturnReminder(rental))
-                                        {
-                                            <MudMenuItem Icon="@Icons.Material.Filled.NotificationsActive"
-                                                         OnClick="() => SendReminderSms(rental)">
-                                                @(rental.ReminderSmsSentAtUtc.HasValue
-                                                    ? $"Wyślij przypomnienie ponownie ({SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(rental.ReminderSmsSentAtUtc.Value):dd.MM HH:mm})"
-                                                    : "Przypomnienie o zwrocie")
-                                            </MudMenuItem>
-                                        }
-                                        @if (rental.Status == RentalStatus.Active || rental.Status == RentalStatus.Confirmed)
-                                        {
-                                            <MudMenuItem Icon="@Icons.Material.Filled.CheckCircle" OnClick="() => CompleteRental(rental)">Zakończ</MudMenuItem>
-                                        }
-                                        <MudMenuItem Icon="@Icons.Material.Filled.Delete" OnClick="() => Delete(rental)">Usuń</MudMenuItem>
-                                    </MudMenu>
-                                </div>
-                                @if (rental.Items?.Any() == true)
-                                {
-                                    <MudText Typo="Typo.caption" Color="Color.Default" Class="mt-1" Style="opacity: 0.8;">
-                                        @GetItemsSummary(rental, 2)
-                                    </MudText>
-                                }
-                                <div class="d-flex align-center gap-1 flex-wrap mt-1">
-                                    @if (rental.MarketplaceOrder is not null)
-                                    {
-                                        <MudChip T="string" Icon="@Icons.Material.Filled.Storefront"
-                                                 Color="Color.Secondary" Size="Size.Small" Variant="Variant.Outlined">
-                                            @rental.MarketplaceOrder.OrderNumber · część @(rental.OrderSequence ?? 1)
-                                        </MudChip>
-                                    }
-                                    @if (rental.IsSmsConfirmationSent)
-                                    {
-                                        <MudChip T="string" Icon="@Icons.Material.Filled.Sms"
-                                                 Color="@(rental.IsSmsConfirmed ? Color.Success : Color.Warning)"
-                                                 Size="Size.Small">
-                                            @(rental.IsSmsConfirmed ? "SMS ✓" : "SMS...")
-                                        </MudChip>
-                                        @if (!rental.IsSmsConfirmed)
-                                        {
-                                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                                                       StartIcon="@Icons.Material.Filled.CheckCircle"
-                                                       OnClick="@(() => ConfirmRentalByAdmin(rental))"
-                                                       Style="text-transform:none; min-width:auto; padding:2px 8px; font-size:0.75rem;">
-                                                Potwierdź
-                                            </MudButton>
-                                        }
-                                    }
-                                    @if (rental.ReminderSmsSentAtUtc.HasValue)
-                                    {
-                                        <MudChip T="string" Icon="@Icons.Material.Filled.NotificationsActive"
-                                                 Color="Color.Info" Size="Size.Small">
-                                            Przyp. @SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(rental.ReminderSmsSentAtUtc.Value).ToString("dd.MM HH:mm")
-                                        </MudChip>
-                                    }
-                                    @if (IsOverdue(rental))
-                                    {
-                                        <MudChip T="string" Color="Color.Error" Size="Size.Small">
-                                            Po terminie (@OverdueDuration(rental))
-                                        </MudChip>
-                                    }
-                                </div>
-                            </MudCardContent>
-                        </MudCard>
-                    }
-                </MudStack>
-            }
-            else
-            {
-                <MudStack Spacing="3">
-                    @foreach (var rental in rentals)
-                    {
-                        <MudCard @key="rental.Id" data-rental-id="@rental.Id" Elevation="0" Outlined="true" Class="@GetRentalCardClass(rental)" Style="@GetRentalCardStyle(rental)">
-                            <MudCardContent Class="pa-5">
-                                <MudGrid Spacing="3" Class="mud-align-center">
-                                    <MudItem xs="12" md="8">
-                                        <MudStack Spacing="2">
-                                            <div Class="d-flex align-center mb-2">
-                                                <MudAvatar Color="@GetStatusColor(rental.Status)" Size="Size.Large" Class="mr-3"
-                                                           aria-label="@($"Status: {GetStatusText(rental.Status)}")">
-                                                    <MudIcon Icon="@GetStatusIcon(rental.Status)" />
-                                                </MudAvatar>
-                                                <div>
-                                                    @{
-                                                        var rentalDeskCustomer = customersDict.GetValueOrDefault(rental.CustomerId);
-                                                        var customerSubline = !string.IsNullOrWhiteSpace(rentalDeskCustomer?.CompanyName)
-                                                            ? $"{rentalDeskCustomer.CompanyName}{(string.IsNullOrWhiteSpace(rentalDeskCustomer.Nip) ? "" : $" · NIP {rentalDeskCustomer.Nip}")}"
-                                                            : (rentalDeskCustomer?.PhoneNumber ?? rentalDeskCustomer?.Email ?? $"Umowa #{rental.Id.ToString("N")[..8].ToUpperInvariant()}");
-                                                    }
-                                                    <MudText Typo="Typo.h6" HtmlTag="h2" Style="font-weight: 600;">
-                                                        @GetRentalTitle(rental)
-                                                    </MudText>
-                                                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-1">
-                                                        #@rental.Id.ToString("N")[..8].ToUpperInvariant() · @customerSubline
-                                                    </MudText>
-                                                    @if (rentalDeskCustomer is not null)
-                                                    {
-                                                        <SportRental.Admin.Components.Shared.CustomerTrustBadge Customer="rentalDeskCustomer" ShowMetrics="true" />
-                                                    }
-                                                </div>
-                                            </div>
-
-                                            <MudGrid Spacing="2">
-                                                <MudItem xs="12" sm="6">
-                                                    <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="border-radius: 8px;">
-                                                        <MudStack Row="true" Class="mud-align-center" Spacing="2">
-                                                            <MudIcon Icon="@Icons.Material.Filled.PlayArrow" Color="Color.Primary" />
-                                                            <div>
-                                                                <MudText Typo="Typo.caption" Color="Color.Secondary">Początek</MudText>
-                                                                <MudText Typo="Typo.body2" Style="font-weight: 600;">
-                                                                    @rental.StartDateUtc.ToPolishTime().ToString("dd.MM HH:mm")
-                                                                </MudText>
-                                                            </div>
-                                                        </MudStack>
-                                                    </MudPaper>
-                                                </MudItem>
-                                                <MudItem xs="12" sm="6">
-                                                    <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="border-radius: 8px;">
-                                                        <MudStack Row="true" Class="mud-align-center" Spacing="2">
-                                                            <MudIcon Icon="@Icons.Material.Filled.Stop" Color="Color.Warning" />
-                                                            <div>
-                                                                <MudText Typo="Typo.caption" Color="Color.Secondary">Koniec</MudText>
-                                                                <MudText Typo="Typo.body2" Style="font-weight: 600;">
-                                                                    @rental.EndDateUtc.ToPolishTime().ToString("dd.MM HH:mm")
-                                                                </MudText>
-                                                            </div>
-                                                        </MudStack>
-                                                    </MudPaper>
-                                                </MudItem>
-                                            </MudGrid>
-
-                                            @if (rental.Items?.Any() == true)
-                                            {
-                                                <MudPaper Class="pa-2 mt-1" Elevation="0" Outlined="true" Style="border-radius: 8px;">
-                                                    <MudStack Row="true" Class="mud-align-center" Spacing="1">
-                                                        <MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" Color="Color.Default" />
-                                                        <MudText Typo="Typo.caption" Style="font-weight: 600;">Sprzęt:</MudText>
-                                                    </MudStack>
-                                                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-1">
-                                                        @foreach (var item in rental.Items)
-                                                        {
-                                                            var productName = productsDict.GetValueOrDefault(item.ProductId)?.Name ?? "Nieznany";
-                                                            var label = item.Quantity > 1 ? $"{productName} ×{item.Quantity}" : productName;
-                                                            <MudChip T="string" Icon="@Icons.Material.Filled.SportsSoccer"
-                                                                     Size="Size.Small"
-                                                                     Variant="Variant.Text"
-                                                                     Color="Color.Primary"
-                                                                     Class="rs-product-chip">
-                                                                @label
-                                                            </MudChip>
-                                                        }
-                                                    </MudStack>
-                                                </MudPaper>
-                                            }
-
-                                            @* Pasek postępu 5-etapowy (Maciej): Rezerwacja → Umowa → Płatność → Wydanie → Zwrot *@
-                                            <div class="my-2">
-                                                <SportRental.Admin.Components.Shared.RentalStageBar Rental="rental" />
-                                            </div>
-
-                                            <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
-                                                @if (rental.MarketplaceOrder is not null)
-                                                {
-                                                    <MudChip T="string" Icon="@Icons.Material.Filled.Storefront"
-                                                             Color="Color.Secondary"
-                                                             Variant="Variant.Outlined"
-                                                             Size="Size.Small">
-                                                        Marketplace: @rental.MarketplaceOrder.OrderNumber · część @(rental.OrderSequence ?? 1)
-                                                    </MudChip>
-                                                }
-                                                <MudChip T="string" Icon="@Icons.Material.Filled.AttachMoney"
-                                                         Color="@PaymentColor(rental)"
-                                                         Variant="Variant.Filled"
-                                                         Size="Size.Small">
-                                                    @PaymentSummary(rental)
-                                                </MudChip>
-                                                @if (rental.Status == RentalStatus.Active && !rental.ReturnedAtUtc.HasValue)
-                                                {
-                                                    <MudChip T="string" Icon="@Icons.Material.Filled.Schedule"
-                                                             Color="@(rental.EndDateUtc < _list.MeasuredAtUtc ? Color.Error : Color.Warning)"
-                                                             Variant="Variant.Outlined"
-                                                             Size="Size.Small">
-                                                        @SportRental.Shared.Formatting.TimeRemaining.Format(rental.EndDateUtc)
-                                                    </MudChip>
-                                                }
-                                                <MudChip T="string" Icon="@GetStatusIcon(rental.Status)"
-                                                         Color="@GetStatusColor(rental.Status)"
-                                                         Variant="Variant.Text"
-                                                         Size="Size.Small"
-                                                         Class="rs-status-chip">
-                                                    @GetRentalStatusText(rental)
-                                                </MudChip>
-                                                <MudChip T="string" Icon="@Icons.Material.Filled.Email"
-                                                         Color="@(rental.IsEmailSent ? Color.Success : Color.Default)"
-                                                         Variant="Variant.Text"
-                                                         Size="Size.Small"
-                                                         Class="rs-status-chip">
-                                                    Email: @(rental.IsEmailSent ? "✓" : "—")
-                                                </MudChip>
-                                                @if (rental.IsSmsConfirmationSent)
-                                                {
-                                                    <MudChip T="string" Icon="@Icons.Material.Filled.Sms"
-                                                             Color="@(rental.IsSmsConfirmed ? Color.Success : Color.Warning)"
-                                                             Variant="Variant.Filled"
-                                                             Size="Size.Small">
-                                                        SMS: @(rental.IsSmsConfirmed ? "Potwierdzony" : "Oczekuje")
-                                                    </MudChip>
-                                                    @if (!rental.IsSmsConfirmed)
-                                                    {
-                                                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                                                                   StartIcon="@Icons.Material.Filled.CheckCircle"
-                                                                   OnClick="@(() => ConfirmRentalByAdmin(rental))"
-                                                                   Style="text-transform:none;">
-                                                            Potwierdź ręcznie
-                                                        </MudButton>
-                                                    }
-                                                }
-                                                <MudChip T="string" Icon="@GetSourceIcon(rental.Source)"
-                                                         Color="@GetSourceColor(rental.Source)"
-                                                         Variant="Variant.Text"
-                                                         Size="Size.Small">
-                                                    @GetSourceText(rental.Source)
-                                                </MudChip>
-                                                @if (rental.IssuedAtUtc.HasValue || rental.ReturnedAtUtc.HasValue)
-                                                {
-                                                    <MudChip T="string" Icon="@GetEquipmentStatusIcon(rental)"
-                                                             Color="@GetEquipmentStatusColor(rental)"
-                                                             Variant="Variant.Filled"
-                                                             Size="Size.Small">
-                                                        @GetEquipmentStatusText(rental)
-                                                    </MudChip>
-                                                }
-                                                @if (rental.IsSmsConfirmed)
-                                                {
-                                                    <MudChip T="string" Icon="@Icons.Material.Filled.CheckCircle"
-                                                             Color="Color.Success"
-                                                             Variant="Variant.Filled"
-                                                             Size="Size.Small">
-                                                        Potwierdzony przez klienta
-                                                    </MudChip>
-                                                }
-                                                @if (rental.IsReminderSmsSent)
-                                                {
-                                                    <MudChip T="string" Icon="@Icons.Material.Filled.NotificationsActive"
-                                                             Color="Color.Info"
-                                                             Variant="Variant.Filled"
-                                                             Size="Size.Small">
-                                                        @(rental.ReminderSmsSentAtUtc.HasValue
-                                                            ? $"Przypomnienie SMS: {rental.ReminderSmsSentAtUtc.Value.ToPolishTime():dd.MM HH:mm}"
-                                                            : "Przypomnienie SMS ✓")
-                                                    </MudChip>
-                                                }
-                                                @if (IsOverdue(rental))
-                                                {
-                                                    <MudChip T="string" Icon="@Icons.Material.Filled.Warning"
-                                                             Color="Color.Error"
-                                                             Variant="Variant.Filled"
-                                                             Size="Size.Small">
-                                                        Po terminie (@OverdueDuration(rental))
-                                                    </MudChip>
-                                                }
-                                            </MudStack>
-
-                                            @if (!string.IsNullOrEmpty(rental.Notes))
-                                            {
-                                                <MudAlert Severity="Severity.Info" Dense="true" NoIcon="true" Class="mt-2">
-                                                    <MudText Typo="Typo.caption">
-                                                        <MudIcon Icon="@Icons.Material.Filled.StickyNote2" Size="Size.Small" Class="mr-1" />
-                                                        @rental.Notes
-                                                    </MudText>
-                                                </MudAlert>
-                                            }
-                                        </MudStack>
-                                    </MudItem>
-
-                                    <MudItem xs="12" md="4">
-                                        <div class="rs-rental-actions">
-                                            @* NXRE 2: ręczna akcja oznaczenia płatności (gotówka/karta/przelew/BLIK).
-                                               Domyślny CTA dla wynajmów niezapłaconych — odblokowuje "Wydanie sprzętu". *@
-                                            @if (!IsPaid(rental) && rental.Status != RentalStatus.Cancelled && rental.Status != RentalStatus.Completed)
-                                            {
-                                                <MudButton StartIcon="@Icons.Material.Filled.Paid"
-                                                           OnClick="() => MarkAsPaid(rental)"
-                                                           Color="Color.Success"
-                                                           Variant="Variant.Filled"
-                                                           Size="Size.Large"
-                                                           FullWidth="true"
-                                                           Class="rs-rental-action-primary">
-                                                    Oznacz jako opłacone
-                                                </MudButton>
-                                            }
-                                            @* Główna akcja zależna od rzeczywistego etapu wydania/zwrotu *@
-                                            @if (rental.Status == RentalStatus.Confirmed && !rental.IssuedAtUtc.HasValue && IsPaid(rental))
-                                            {
-                                                <MudButton StartIcon="@Icons.Material.Filled.Output"
-                                                           Href="@($"/admin/equipment-handling?rentalId={rental.Id}&action=issue")"
-                                                           Color="Color.Info"
-                                                           Variant="Variant.Filled"
-                                                           Size="Size.Large"
-                                                           FullWidth="true"
-                                                           Class="rs-rental-action-primary">
-                                                    Wydaj sprzęt
-                                                </MudButton>
-                                            }
-                                            else if (rental.Status == RentalStatus.Active && rental.IssuedAtUtc.HasValue && !rental.ReturnedAtUtc.HasValue)
-                                            {
-                                                <MudButton StartIcon="@Icons.Material.Filled.Input"
-                                                           Href="@($"/admin/equipment-handling?rentalId={rental.Id}&action=return")"
-                                                           Color="Color.Primary"
-                                                           Variant="Variant.Filled"
-                                                           Size="Size.Large"
-                                                           FullWidth="true"
-                                                           Class="rs-rental-action-primary">
-                                                    Przyjmij zwrot
-                                                </MudButton>
-                                            }
-                                            else if (rental.IssuedAtUtc.HasValue && rental.ReturnedAtUtc.HasValue && rental.Status != RentalStatus.Completed && rental.Status != RentalStatus.Cancelled)
-                                            {
-                                                <MudButton StartIcon="@Icons.Material.Filled.CheckCircle"
-                                                           OnClick="() => CompleteRental(rental)"
-                                                           Color="Color.Success"
-                                                           Variant="Variant.Filled"
-                                                           Size="Size.Large"
-                                                           FullWidth="true"
-                                                           Class="rs-rental-action-primary">
-                                                    Zakończ wynajem
-                                                </MudButton>
-                                            }
-
-                                            @* Edytuj / Usuń — wyraźne filled outlined *@
-                                            <div class="rs-rental-actions-row">
-                                                <MudButton StartIcon="@Icons.Material.Filled.Edit"
-                                                           Disabled="@(!CanEdit(rental))" OnClick="() => Edit(rental)"
-                                                           Variant="Variant.Outlined"
-                                                           Color="Color.Primary"
-                                                           Size="Size.Medium"
-                                                           Class="flex-1">
-                                                    Edytuj
-                                                </MudButton>
-                                                <MudButton StartIcon="@Icons.Material.Filled.Delete"
-                                                           OnClick="() => Delete(rental)"
-                                                           Variant="Variant.Outlined"
-                                                           Color="Color.Error"
-                                                           Size="Size.Medium">
-                                                    Usuń
-                                                </MudButton>
-                                            </div>
-
-                                            @* Dokumenty / Komunikacja — icon-buttons z tooltipami, większe touch target *@
-                                            <div class="rs-rental-actions-icons">
-                                                @if (!string.IsNullOrWhiteSpace(rental.ContractUrl))
-                                                {
-                                                    <MudTooltip Text="Otwórz umowę PDF">
-                                                        <MudIconButton Icon="@Icons.Material.Filled.Description"
-                                                                       Color="Color.Primary"
-                                                                       Variant="Variant.Outlined"
-                                                                       Href="@($"/api/contracts/{rental.Id}")"
-                                                                       Target="_blank"
-                                                                       aria-label="Otwórz umowę PDF"
-                                                                       Size="Size.Medium" />
-                                                    </MudTooltip>
-                                                }
-                                                <MudTooltip Text="Wygeneruj umowę">
-                                                    <MudIconButton Icon="@Icons.Material.Filled.FileDownload"
-                                                                   Color="Color.Default"
-                                                                   Variant="Variant.Outlined"
-                                                                   OnClick="() => GenerateContract(rental)"
-                                                                   aria-label="Wygeneruj umowę"
-                                                                   Size="Size.Medium" />
-                                                </MudTooltip>
-                                                <MudTooltip Text="Wystaw fakturę VAT">
-                                                    <MudIconButton Icon="@Icons.Material.Filled.ReceiptLong"
-                                                                   Color="Color.Default"
-                                                                   Variant="Variant.Outlined"
-                                                                   OnClick="() => IssueInvoice(rental)"
-                                                                   aria-label="Wystaw fakturę VAT"
-                                                                   Size="Size.Medium" />
-                                                </MudTooltip>
-                                                <MudTooltip Text="Wyślij fakturę do KSeF 2.0">
-                                                    <MudIconButton Icon="@Icons.Material.Filled.CloudUpload"
-                                                                   Color="Color.Info"
-                                                                   Variant="Variant.Outlined"
-                                                                   OnClick="() => SendInvoiceToKsef(rental)"
-                                                                   aria-label="Wyślij fakturę do KSeF 2.0"
-                                                                   Size="Size.Medium" />
-                                                </MudTooltip>
-                                                <MudTooltip Text="Eksport KSeF FA(3) XML">
-                                                    <MudIconButton Icon="@Icons.Material.Filled.Code"
-                                                                   Color="Color.Secondary"
-                                                                   Variant="Variant.Outlined"
-                                                                   OnClick="() => ExportKsefXml(rental)"
-                                                                   aria-label="Eksport KSeF FA(3) XML"
-                                                                   Size="Size.Medium" />
-                                                </MudTooltip>
-                                                <MudTooltip Text="Wyślij email z umową">
-                                                    <MudIconButton Icon="@Icons.Material.Filled.Email"
-                                                                   Color="Color.Default"
-                                                                   Variant="Variant.Outlined"
-                                                                   OnClick="() => SendContractByEmail(rental)"
-                                                                   aria-label="Wyślij email z umową"
-                                                                   Size="Size.Medium" />
-                                                </MudTooltip>
-                                                <MudTooltip Text="Wyślij SMS">
-                                                    <MudIconButton Icon="@Icons.Material.Filled.Sms"
-                                                                   Color="Color.Info"
-                                                                   Variant="Variant.Outlined"
-                                                                   OnClick="() => OpenCustomSmsDialog(rental)"
-                                                                   aria-label="Wyślij SMS"
-                                                                   Size="Size.Medium" />
-                                                </MudTooltip>
-                                                @* NXRE 6: przypomnienie o zwrocie TYLKO gdy sprzęt wydany i jeszcze nie zwrócony.
-                                                   Wcześniej pokazywało się dla Confirmed (przed wydaniem) — błąd logiki. *@
-                                                @if (CanSendReturnReminder(rental))
-                                                {
-                                                    <SportRental.Admin.Components.Shared.RentalReminderAction
-                                                        WasSent="@rental.ReminderSmsSentAtUtc.HasValue"
-                                                        Tooltip="@ReturnReminderTooltip(rental)"
-                                                        OnClick="@(_ => SendReminderSms(rental))" />
-                                                }
-                                            </div>
-                                            @if (IsOverdue(rental) && CanEdit(rental))
-                                            {
-                                                <MudButton StartIcon="@Icons.Material.Filled.Update"
-                                                           OnClick="() => ExtendRental(rental)"
-                                                           Color="Color.Error"
-                                                           Variant="Variant.Filled"
-                                                           FullWidth="true"
-                                                           Size="Size.Medium">
-                                                    Przedłuż wynajem
-                                                </MudButton>
-                                            }
-                                        </div>
-                                    </MudItem>
-                                </MudGrid>
-                            </MudCardContent>
-                        </MudCard>
-                    }
-                </MudStack>
-            }
+            <div class="rental-register">
+                @foreach (var rental in rentals)
+                {
+                    var focused = _view is RentalView.Single;
+                    <RentalRegisterItem @key="(rental.Id, focused)" Rental="rental" MeasuredAtUtc="_list.MeasuredAtUtc"
+                                        Customer="@customersDict.GetValueOrDefault(rental.CustomerId)"
+                                        Status="@GetStatusText(rental.Status)" Focused="focused"
+                                        Equipment="@GetItemsSummary(rental, 2)">
+                        <Primary>
+                            @if (!IsPaid(rental) && rental.Status is not (RentalStatus.Cancelled or RentalStatus.Completed))
+                            {
+                                <MudButton StartIcon="@Icons.Material.Filled.Paid" OnClick="() => MarkAsPaid(rental)"
+                                           Color="Color.Success" Variant="Variant.Filled" Class="rs-rental-action-primary">
+                                    Oznacz jako opłacone
+                                </MudButton>
+                            }
+                            @if (rental.Status == RentalStatus.Confirmed && !rental.IssuedAtUtc.HasValue && IsPaid(rental))
+                            {
+                                <MudButton StartIcon="@Icons.Material.Filled.Output" Color="Color.Info" Variant="Variant.Filled"
+                                           Href="@($"/admin/equipment-handling?rentalId={rental.Id}&action=issue")"
+                                           Class="rs-rental-action-primary">Wydaj sprzęt</MudButton>
+                            }
+                            else if (rental.Status == RentalStatus.Active && rental.IssuedAtUtc.HasValue && !rental.ReturnedAtUtc.HasValue)
+                            {
+                                <MudButton StartIcon="@Icons.Material.Filled.Input" Color="Color.Primary" Variant="Variant.Filled"
+                                           Href="@($"/admin/equipment-handling?rentalId={rental.Id}&action=return")"
+                                           Class="rs-rental-action-primary">Przyjmij zwrot</MudButton>
+                            }
+                            else if (rental.IssuedAtUtc.HasValue && rental.ReturnedAtUtc.HasValue &&
+                                     rental.Status is not (RentalStatus.Completed or RentalStatus.Cancelled))
+                            {
+                                <MudButton StartIcon="@Icons.Material.Filled.CheckCircle" OnClick="() => CompleteRental(rental)"
+                                           Color="Color.Success" Variant="Variant.Filled" Class="rs-rental-action-primary">
+                                    Zakończ wynajem
+                                </MudButton>
+                            }
+                            @if (IsOverdue(rental) && CanEdit(rental))
+                            {
+                                <MudButton StartIcon="@Icons.Material.Filled.Update" OnClick="() => ExtendRental(rental)"
+                                           Color="Color.Error" Variant="Variant.Outlined" Class="rs-rental-action-primary">
+                                    Przedłuż wynajem
+                                </MudButton>
+                            }
+                        </Primary>
+                        <Tools>
+                            @if (CanSendReturnReminder(rental))
+                            {
+                                <RentalReminderAction WasSent="@rental.ReminderSmsSentAtUtc.HasValue"
+                                                      Tooltip="@ReturnReminderTooltip(rental)"
+                                                      OnClick="@(_ => SendReminderSms(rental))" />
+                            }
+                            @if (CanEdit(rental))
+                            {
+                                <MudButton StartIcon="@Icons.Material.Filled.Edit" OnClick="() => Edit(rental)"
+                                           Color="Color.Primary" Size="Size.Small">Edytuj</MudButton>
+                            }
+                        </Tools>
+                        <PendingConfirmation>
+                            <MudButton Color="Color.Primary" Size="Size.Small"
+                                       OnClick="@(() => ConfirmRentalByAdmin(rental))">Potwierdź ręcznie</MudButton>
+                        </PendingConfirmation>
+                        <Details>
+                            <span>@PaymentSummary(rental)</span>
+                            <span>@GetSourceText(rental.Source)</span>
+                            @if (rental.IssuedAtUtc.HasValue || rental.ReturnedAtUtc.HasValue)
+                            {
+                                <span>@GetEquipmentStatusText(rental)</span>
+                            }
+                            <span>@(rental.IsEmailSent ? "E-mail wysłany" : "E-mail niewysłany")</span>
+                            @if (rental.IsSmsConfirmed)
+                            {
+                                <span>Potwierdzono SMS-em</span>
+                            }
+                            @if (rental.IsReminderSmsSent)
+                            {
+                                <span>@(rental.ReminderSmsSentAtUtc is { } sent
+                                    ? $"Przypomnienie SMS z {sent.ToPolishTime():dd.MM HH:mm}" : "Wysłano przypomnienie SMS")</span>
+                            }
+                        </Details>
+                        <EquipmentList>@GetItemsSummary(rental, int.MaxValue)</EquipmentList>
+                        <Documents>
+                            @if (!string.IsNullOrWhiteSpace(rental.ContractUrl))
+                            {
+                                <MudButton StartIcon="@Icons.Material.Filled.Description" Color="Color.Primary" Size="Size.Small"
+                                           Href="@($"/api/contracts/{rental.Id}")" Target="_blank">Otwórz umowę PDF</MudButton>
+                            }
+                            <MudButton StartIcon="@Icons.Material.Filled.FileDownload" Size="Size.Small"
+                                       OnClick="() => GenerateContract(rental)">Wygeneruj umowę</MudButton>
+                            <MudButton StartIcon="@Icons.Material.Filled.ReceiptLong" Size="Size.Small"
+                                       OnClick="() => IssueInvoice(rental)">Wystaw fakturę VAT</MudButton>
+                            <MudButton StartIcon="@Icons.Material.Filled.CloudUpload" Size="Size.Small"
+                                       OnClick="() => SendInvoiceToKsef(rental)">Wyślij fakturę do KSeF</MudButton>
+                            <MudButton StartIcon="@Icons.Material.Filled.Code" Size="Size.Small"
+                                       OnClick="() => ExportKsefXml(rental)">Eksport KSeF FA(3) XML</MudButton>
+                            <MudButton StartIcon="@Icons.Material.Filled.Email" Size="Size.Small"
+                                       OnClick="() => SendContractByEmail(rental)">Wyślij umowę e-mailem</MudButton>
+                            <MudButton StartIcon="@Icons.Material.Filled.Sms" Size="Size.Small"
+                                       OnClick="() => OpenCustomSmsDialog(rental)">Wyślij SMS</MudButton>
+                            <MudButton StartIcon="@Icons.Material.Filled.Delete" Class="remove-record"
+                                       Color="Color.Error" Size="Size.Small" OnClick="() => Delete(rental)">
+                                Usuń wynajem
+                            </MudButton>
+                        </Documents>
+                    </RentalRegisterItem>
+                }
+            </div>
             @if (_list.Pages > 1)
             {
                 <div class="d-flex justify-center mt-4">
@@ -1481,55 +1041,6 @@
         }
     }
 
-    /* Rental actions panel — większe touch targets, jasna hierarchia (Maciej feedback) */
-    .rs-rental-actions {
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-    }
-    .rs-rental-action-primary {
-        font-weight: 600 !important;
-        padding-top: 0.65rem !important;
-        padding-bottom: 0.65rem !important;
-    }
-    .rs-rental-actions-row {
-        display: flex;
-        gap: 0.5rem;
-    }
-    .rs-rental-actions-row .mud-button {
-        font-weight: 600;
-    }
-    .rs-rental-actions-icons {
-        display: flex;
-        gap: 0.35rem;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        padding: 0.45rem 0.55rem;
-        background: var(--surface-soft, #FAFBFD);
-        border: 1px solid var(--line, #E2E8F0);
-        border-radius: 12px;
-    }
-    .rs-rental-actions-icons .mud-button-root {
-        background: #FFFFFF !important;
-        width: 38px;
-        height: 38px;
-        border-radius: 9px !important;
-    }
-    .rs-rental-actions-icons .mud-button-root:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 2px 8px rgba(24,31,69,0.12);
-    }
-    .rs-rental-actions-icons .mud-icon-root { font-size: 1.25rem !important; }
-    [data-theme="dark"] .rs-rental-actions-icons,
-    .mud-theme-dark .rs-rental-actions-icons {
-        background: rgba(255,255,255,0.04);
-        border-color: rgba(255,255,255,0.1);
-    }
-    [data-theme="dark"] .rs-rental-actions-icons .mud-button-root,
-    .mud-theme-dark .rs-rental-actions-icons .mud-button-root {
-        background: rgba(255,255,255,0.06) !important;
-    }
-
     /* Panel wyboru sprzętu ma własną powierzchnię. W dark mode nie może zachować
        jasnego, pastelowego tła, bo MudBlazor przełącza wtedy tekst na jasny. */
     .rs-rental-equipment-picker {
@@ -1593,22 +1104,6 @@
         opacity: 0.85;
     }
 
-    .rs-product-chip {
-        color: #8F1F27 !important;
-        background: #FFF2F3 !important;
-    }
-    [data-theme="dark"] .rs-product-chip,
-    .mud-theme-dark .rs-product-chip {
-        color: #FFE4E6 !important;
-        background: rgba(224, 72, 80, 0.2) !important;
-    }
-    .rs-status-chip.mud-chip-color-success:not(.mud-chip-filled) {
-        color: #126B43 !important;
-    }
-    [data-theme="dark"] .rs-status-chip.mud-chip-color-success:not(.mud-chip-filled),
-    .mud-theme-dark .rs-status-chip.mud-chip-color-success:not(.mud-chip-filled) {
-        color: #6EE7B7 !important;
-    }
 </style>
 
 @code {
@@ -2486,21 +1981,6 @@
         return $"{shown} +{names.Count - maxItems} więcej";
     }
 
-    private string GetRentalCardClass(Rental rental)
-    {
-        var baseClass = "rental-card rs-rental-card";
-        if (IsOverdue(rental))
-            return $"{baseClass} overdue-rental";
-        return baseClass;
-    }
-
-    private string GetRentalCardStyle(Rental rental)
-    {
-        var borderColor = IsOverdue(rental) ? "#DC2626" : GetStatusColorHex(rental.Status);
-        var bgColor = IsOverdue(rental) ? "background: rgba(220, 38, 38, 0.06);" : "";
-        return $"border-radius: 16px; transition: all 0.2s ease; border-left: 4px solid {borderColor}; {bgColor}";
-    }
-
     private bool IsOverdue(Rental rental)
     {
         return (rental.Status == RentalStatus.Active || rental.Status == RentalStatus.Confirmed)
@@ -2509,54 +1989,12 @@
                && rental.EndDateUtc < _list.MeasuredAtUtc;
     }
 
-    private string OverdueDuration(Rental rental)
-    {
-        var elapsed = _list.MeasuredAtUtc - rental.EndDateUtc;
-        if (elapsed.TotalHours < 1)
-            return $"{Math.Max(1, (int)elapsed.TotalMinutes)} min";
-        if (elapsed.TotalDays < 1)
-            return $"{(int)elapsed.TotalHours} godz.";
-        return elapsed.Days == 1 ? "1 dzień" : $"{elapsed.Days} dni";
-    }
-
-    private string GetSourceIcon(RentalSource source) => source switch
-    {
-        RentalSource.Online => Icons.Material.Filled.Language,
-        RentalSource.InStore => Icons.Material.Filled.Store,
-        _ => Icons.Material.Filled.Help
-    };
-
-    private Color GetSourceColor(RentalSource source) => source switch
-    {
-        RentalSource.Online => Color.Info,
-        RentalSource.InStore => Color.Secondary,
-        _ => Color.Default
-    };
-
     private string GetSourceText(RentalSource source) => source switch
     {
         RentalSource.Online => "Online",
         RentalSource.InStore => "W sklepie",
         _ => "Nieznane"
     };
-
-    private string GetEquipmentStatusIcon(Rental rental)
-    {
-        if (rental.ReturnedAtUtc.HasValue)
-            return Icons.Material.Filled.AssignmentTurnedIn;
-        if (rental.IssuedAtUtc.HasValue)
-            return Icons.Material.Filled.Output;
-        return Icons.Material.Filled.Pending;
-    }
-
-    private Color GetEquipmentStatusColor(Rental rental)
-    {
-        if (rental.ReturnedAtUtc.HasValue)
-            return Color.Success;
-        if (rental.IssuedAtUtc.HasValue)
-            return Color.Warning;
-        return Color.Default;
-    }
 
     private string GetEquipmentStatusText(Rental rental)
     {
@@ -2569,17 +2007,6 @@
             ? "Oczekuje na wydanie"
             : "Do wydania po opłaceniu";
     }
-
-    private Color GetStatusColor(RentalStatus status) => status switch
-    {
-        RentalStatus.Draft => Color.Default,
-        RentalStatus.Pending => Color.Warning,
-        RentalStatus.Confirmed => Color.Info,
-        RentalStatus.Active => Color.Success,
-        RentalStatus.Completed => Color.Primary,
-        RentalStatus.Cancelled => Color.Error,
-        _ => Color.Default
-    };
 
     private string GetStatusText(RentalStatus status) => status switch
     {
@@ -2603,28 +2030,6 @@
         return GetStatusText(rental.Status);
     }
 
-    private string GetStatusColorHex(RentalStatus status) => status switch
-    {
-        RentalStatus.Draft => "#9e9e9e",
-        RentalStatus.Pending => "#ff9800",
-        RentalStatus.Confirmed => "#2196f3",
-        RentalStatus.Active => "#4caf50",
-        RentalStatus.Completed => "#9c27b0",
-        RentalStatus.Cancelled => "#f44336",
-        _ => "#9e9e9e"
-    };
-
-    private string GetStatusIcon(RentalStatus status) => status switch
-    {
-        RentalStatus.Draft => Icons.Material.Filled.Edit,
-        RentalStatus.Pending => Icons.Material.Filled.Schedule,
-        RentalStatus.Confirmed => Icons.Material.Filled.CheckCircle,
-        RentalStatus.Active => Icons.Material.Filled.PlayCircle,
-        RentalStatus.Completed => Icons.Material.Filled.Task,
-        RentalStatus.Cancelled => Icons.Material.Filled.Cancel,
-        _ => Icons.Material.Filled.Help
-    };
-
     // NXRE 2 — czy wynajem opłacony (delegacja do centralnego guarda).
     private static bool IsPaid(Rental rental) =>
         SportRental.Admin.Services.Guards.RentalGuards.IsRentalPaid(rental);
@@ -2641,15 +2046,6 @@
                 ? $"{rental.TotalAmount.Pln()} do zapłaty · depozyt {rental.DepositAmount.Pln()} pobrany"
                 : $"{rental.TotalAmount.Pln()} (do zapłaty)";
     }
-
-    private static Color PaymentColor(Rental rental) =>
-        SportRental.Admin.Services.Guards.RentalGuards.IsRentalPaid(rental)
-            ? Color.Success
-            : SportRental.Admin.Services.Guards.RentalGuards.HasAnyPayment(rental)
-                ? Color.Warning
-                : SportRental.Admin.Services.Guards.RentalGuards.IsDepositCollected(rental)
-                    ? Color.Info
-                    : Color.Error;
 
     // NXRE 6 — reminder o zwrocie tylko po faktycznym wydaniu (IssuedAtUtc + nie zwrócony + aktywny).
     // Feedback #5: usunięto warunek !IsReminderSmsSent — ikona ma być ZAWSZE widoczna (zmienia stan

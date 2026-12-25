@@ -156,7 +156,7 @@ public sealed class RentalListPostgresTests(PostgresFixture pg)
 
         (await FromDashboard("late")).Should().Equal(late.Id);
         (await FromDashboard("pickups")).Should().Equal(pickup.Id);
-        (await FromDashboard("returns")).Should().BeEquivalentTo([late.Id, due.Id]);
+        (await FromDashboard("returns")).Should().Equal(late.Id, due.Id);
         var archived = await new RentalListQuery(RentalView.Parse(cancelled.Id.ToString(), null)).ReadAsync(db, 1, Now);
         archived.Rows.Should().ContainSingle().Which.Id.Should().Be(cancelled.Id);
     }

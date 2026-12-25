@@ -68,7 +68,14 @@ internal sealed record RentalListQuery(RentalView View)
         if (count == 0)
             return new RentalListPage([], 1, 0, nowUtc);
 
-        var rows = await query.OrderByDescending(r => r.CreatedAtUtc).ThenBy(r => r.Id)
+        var ordered = View switch
+        {
+            RentalView.Pickups => query.OrderBy(r => r.StartDateUtc),
+            RentalView.Returns or RentalView.Late or RentalView.ActiveNow => query.OrderBy(r => r.EndDateUtc),
+            RentalView.All or RentalView.Single or RentalView.Unpaid or RentalView.NoContract =>
+                query.OrderByDescending(r => r.CreatedAtUtc)
+        };
+        var rows = await ordered.ThenBy(r => r.Id)
             .Skip((page - 1) * RentalListPage.Size).Take(RentalListPage.Size)
             .Include(r => r.Items)
             .Include(r => r.MarketplaceOrder)

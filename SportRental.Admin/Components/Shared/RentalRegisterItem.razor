@@ -1,0 +1,157 @@
+@using SportRental.Admin.Services.Guards
+
+@{
+    var pickup = Rental.StartDateUtc.ToPolishTime();
+    var dropoff = Rental.EndDateUtc.ToPolishTime();
+    var contact = !string.IsNullOrWhiteSpace(Customer?.PhoneNumber) ? Customer.PhoneNumber : Customer?.Email;
+    var totalDue = RentalGuards.GetOutstandingAmount(Rental);
+    var settlement = totalDue <= 0m ? "Opłacono" :
+        totalDue < Rental.TotalAmount ? $"Zostało {totalDue.Pln()}" : "Do zapłaty";
+    var active = Rental.Status == RentalStatus.Active && Rental.ReturnedAtUtc is null;
+    var overdue = active && Rental.EndDateUtc < MeasuredAtUtc;
+    var panelId = $"rental-info-{Rental.Id:N}";
+    var titleId = $"rental-title-{Rental.Id:N}";
+}
+<MudCard data-rental-id="@Rental.Id" Class="@($"rental-card rs-rental-card {(overdue ? "overdue-rental" : "")}")"
+         Elevation="0" Outlined="true" Style="border-radius: 14px;">
+    <article aria-labelledby="@titleId" class="register-item" data-status="@(overdue ? "Overdue" : Rental.Status.ToString())">
+        <div class="order-grid">
+            <div class="order-client">
+                <div class="order-heading">
+                    <h2 id="@titleId">@(Customer?.FullName ?? "Nieznany klient")</h2>
+                    @if (Customer is not null)
+                    {
+                        <CustomerTrustBadge Customer="Customer" ShowMetrics="false" />
+                    }
+                </div>
+                <div class="order-meta">
+                    <a href="@($"/admin/rentals?focus={Rental.Id}")" title="Otwórz wynajem">#@Rental.Id.ToString("N")[..8].ToUpperInvariant()</a>
+                    @if (!string.IsNullOrWhiteSpace(contact))
+                    {
+                        <span>@contact</span>
+                    }
+                </div>
+                <div class="order-equipment">
+                    <MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" aria-hidden="true" />
+                    <span>@Equipment</span>
+                </div>
+            </div>
+
+            <div class="order-times">
+                <div class="boundary">
+                    <span>Odbiór</span>
+                    <time datetime="@pickup.ToString("yyyy-MM-ddTHH:mm")">@DisplayTime(pickup)</time>
+                </div>
+                <div class="boundary">
+                    <span>Zwrot</span>
+                    <time datetime="@dropoff.ToString("yyyy-MM-ddTHH:mm")">@DisplayTime(dropoff)</time>
+                </div>
+                <div class="order-duration">
+                    @if (Rental.RentalType == RentalType.Hourly && Rental.HoursRented is int hours)
+                    {
+                        <span>@hours godz.</span>
+                    }
+                    else
+                    {
+                        var days = PolishRentalTime.CalculateBillableDays(Rental.StartDateUtc, Rental.EndDateUtc);
+                        <span>@days @(days == 1 ? "dzień" : "dni")</span>
+                    }
+                    @if (active)
+                    {
+                        <span class="time-left">@TimeRemaining.Format(Rental.EndDateUtc, MeasuredAtUtc)</span>
+                    }
+                </div>
+            </div>
+
+            <div class="order-summary">
+                <span class="order-state">@(overdue ? "Po terminie" : Status)</span>
+                <strong>@Rental.TotalAmount.Pln()</strong>
+                @if (Rental.Status != RentalStatus.Cancelled)
+                {
+                    <span class="rs-status-chip @(totalDue <= 0 ? "settled" : "due")">@settlement</span>
+                }
+            </div>
+
+            <div class="register-tools">
+                @Primary
+                <div class="secondary-tools">
+                    @Tools
+                    <button class="details-toggle" type="button" aria-controls="@panelId"
+                            aria-expanded="@(_expanded ? "true" : "false")" @onclick="ToggleDetails">
+                        @(_expanded ? "Zwiń" : "Szczegóły")
+                        <MudIcon Icon="@(_expanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        @if (Rental.MarketplaceOrder is not null || !string.IsNullOrWhiteSpace(Rental.Notes) ||
+             Rental.IsSmsConfirmationSent && !Rental.IsSmsConfirmed)
+        {
+            <div class="order-extras">
+                @if (Rental.MarketplaceOrder is { } order)
+                {
+                    <span>@order.OrderNumber · część @(Rental.OrderSequence ?? 1)</span>
+                }
+                @if (Rental.IsSmsConfirmationSent && !Rental.IsSmsConfirmed)
+                {
+                    <span>Oczekuje na potwierdzenie SMS</span>
+                    @PendingConfirmation
+                }
+                @if (!string.IsNullOrWhiteSpace(Rental.Notes))
+                {
+                    <span><strong>Uwagi</strong> @Rental.Notes</span>
+                }
+            </div>
+        }
+
+        <div id="@panelId" class="order-details" hidden="@(!_expanded)">
+            @if (_expanded)
+            {
+                <RentalStageBar Rental="Rental" />
+                <div class="order-record">
+                    @if (!string.IsNullOrWhiteSpace(Customer?.CompanyName))
+                    {
+                        <span>@Customer.CompanyName @(!string.IsNullOrWhiteSpace(Customer.Nip) ? $"· NIP {Customer.Nip}" : "")</span>
+                    }
+                    @if (Customer is not null)
+                    {
+                        <CustomerTrustBadge Customer="Customer" ShowMetrics="true" />
+                    }
+                    @Details
+                </div>
+                @if (Rental.Items is { Count: > 2 })
+                {
+                    <div class="all-items">@EquipmentList</div>
+                }
+                <div class="document-tools">@Documents</div>
+            }
+        </div>
+    </article>
+</MudCard>
+
+@code {
+    [Parameter, EditorRequired] public Rental Rental { get; set; } = default!;
+    [Parameter] public Customer? Customer { get; set; }
+    [Parameter, EditorRequired] public DateTime MeasuredAtUtc { get; set; }
+    [Parameter, EditorRequired] public string Status { get; set; } = "";
+    [Parameter, EditorRequired] public string Equipment { get; set; } = "";
+    [Parameter] public bool Focused { get; set; }
+    [Parameter] public RenderFragment? Primary { get; set; }
+    [Parameter] public RenderFragment? Tools { get; set; }
+    [Parameter] public RenderFragment? PendingConfirmation { get; set; }
+    [Parameter] public RenderFragment? Details { get; set; }
+    [Parameter] public RenderFragment? EquipmentList { get; set; }
+    [Parameter] public RenderFragment? Documents { get; set; }
+
+    private bool _expanded;
+
+    protected override void OnInitialized() => _expanded = Focused;
+
+    private void ToggleDetails() => _expanded = !_expanded;
+
+    private string DisplayTime(DateTime local) =>
+        local.Year == MeasuredAtUtc.ToPolishTime().Year
+            ? local.ToString("dd.MM HH:mm")
+            : local.ToString("dd.MM.yyyy HH:mm");
+}
