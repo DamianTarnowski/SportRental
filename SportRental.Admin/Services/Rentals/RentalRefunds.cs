@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Payments;
 using SportRental.Infrastructure.Data;
@@ -66,6 +67,8 @@ internal static class RentalRefunds
 
                 var now = DateTime.UtcNow;
                 var pending = rental.PendingRefund;
+                if (pending?.AttemptId != before.PendingRefund?.AttemptId)
+                    return (new RefundBlocked(pending is null ? RefundQuote.Changed : InProgress), false);
                 if (pending is not null)
                 {
                     if (pending.Key != key || pending.Amount != amount || pending.PaymentId != before.PaymentIntentId ||
@@ -128,19 +131,27 @@ internal static class RentalRefunds
         if (reply is RefundAnswer.Rejected || reference != claim.ProviderReference)
         {
             using var saveTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            var stored = await PostgresSerializationRetry.ExecuteConditionalAsync(
-                factory, async (db, postgres, token) =>
-                {
-                    var current = await LockAsync(db, postgres, before.Id, before.TenantId, token);
-                    if (current?.PendingRefund?.AttemptId != claim.AttemptId)
-                        return (false, false);
-                    current.PendingRefund = reply is RefundAnswer.Rejected
-                        ? null : claim with { ProviderReference = reference };
-                    await db.SaveChangesAsync(token);
-                    return (true, true);
-                }, before.TenantId, cancellationToken: saveTimeout.Token);
-            if (!stored)
-                return new RefundBlocked(InProgress);
+            try
+            {
+                var stored = await PostgresSerializationRetry.ExecuteConditionalAsync(
+                    factory, async (db, postgres, token) =>
+                    {
+                        var current = await LockAsync(db, postgres, before.Id, before.TenantId, token);
+                        if (current?.PendingRefund?.AttemptId != claim.AttemptId)
+                            return (false, false);
+                        current.PendingRefund = reply is RefundAnswer.Rejected
+                            ? null : claim with { ProviderReference = reference };
+                        await db.SaveChangesAsync(token);
+                        return (true, true);
+                    }, before.TenantId, cancellationToken: saveTimeout.Token);
+                if (!stored)
+                    return new RefundBlocked(InProgress);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or TimeoutException or DbException or DbUpdateException)
+            {
+                logger.LogWarning(ex, "Unable to persist the refund response for rental {RentalId}", before.Id);
+                return new RefundBlocked(NeedsReconciliation(claim) ? Reconcile : Pending, RentalOperationErrorKind.PaymentGatewayFailure);
+            }
         }
 
         return reply switch
@@ -160,7 +171,6 @@ internal static class RentalRefunds
         current.EndDateUtc == before.EndDateUtc && current.PaymentIntentId == before.PaymentIntentId &&
         current.DepositPaidAtUtc == before.DepositPaidAtUtc && current.DepositAmount == before.DepositAmount &&
         current.ReturnDepositRefund == before.ReturnDepositRefund && current.PaymentMethod == before.PaymentMethod &&
-        current.PendingRefund?.AttemptId == before.PendingRefund?.AttemptId &&
         FeeToCollect.Capture(current) == FeeToCollect.Capture(before);
 
     private static Task<Rental?> LockAsync(
