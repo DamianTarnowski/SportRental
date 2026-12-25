@@ -45,6 +45,11 @@ namespace SportRental.Infrastructure.Migrations
                 precision: 18,
                 scale: 2,
                 nullable: true);
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_Rentals_DamageReceipt",
+                table: "Rentals",
+                sql: "(\"DamagePayment_Id\" IS NULL AND \"DamagePayment_Amount\" IS NULL AND\n \"DamagePayment_Method\" IS NULL AND \"DamagePayment_PaidAtUtc\" IS NULL)\nOR\n(\"DamagePayment_Id\" IS NOT NULL AND \"DamagePayment_Amount\" IS NOT NULL AND \"DamagePayment_Amount\" > 0 AND\n \"DamagePayment_Method\" IS NOT NULL AND \"DamagePayment_PaidAtUtc\" IS NOT NULL)");
         }
 
         /// <inheritdoc />
@@ -60,6 +65,10 @@ namespace SportRental.Infrastructure.Migrations
                 END;
                 $rollback$;
                 """);
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_Rentals_DamageReceipt",
+                table: "Rentals");
+
             migrationBuilder.DropColumn(
                 name: "DamagePayment_Amount",
                 table: "Rentals");
