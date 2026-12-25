@@ -91,7 +91,8 @@ public partial class CartService : IAsyncDisposable
                 if (!await _jsRuntime.InvokeAsync<bool>("srCart.commit", _ticket, json))
                 {
                     LastHoldError = StorageBusy.Message;
-                    await ReceiveAsync(await ReadStorageAsync(), force: true);
+                    var saved = await _jsRuntime.InvokeAsync<string?>("localStorage.getItem", CART_KEY);
+                    await ReceiveAsync(saved, force: true);
                     return StorageBusy;
                 }
             }
@@ -111,9 +112,6 @@ public partial class CartService : IAsyncDisposable
         return result ?? new CartUpdated();
     }
 
-    private ValueTask<string?> ReadStorageAsync() =>
-        _jsRuntime.InvokeAsync<string?>("localStorage.getItem", CART_KEY);
-
     private async Task LoadCartFromStorageAsync()
     {
         await _changes.WaitAsync();
@@ -123,7 +121,7 @@ public partial class CartService : IAsyncDisposable
                 return;
             _callback ??= DotNetObjectReference.Create(this);
             _watching = await _jsRuntime.InvokeAsync<bool>("srCart.connect", _observer, CART_KEY, _callback);
-            var json = await ReadStorageAsync();
+            var json = await _jsRuntime.InvokeAsync<string?>("localStorage.getItem", CART_KEY);
             _storageLoaded = true;
             if (_cart.Items.Count == 0)
                 await ReceiveAsync(json);
@@ -145,7 +143,7 @@ public partial class CartService : IAsyncDisposable
         try
         {
             if (!_disposed && _watching)
-                await ReceiveAsync(await ReadStorageAsync());
+                await ReceiveAsync(await _jsRuntime.InvokeAsync<string?>("localStorage.getItem", CART_KEY));
         }
         catch (Exception ex) when (ex is JSException or OperationCanceledException or ObjectDisposedException or JsonException)
         {
