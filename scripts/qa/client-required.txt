@@ -59,6 +59,9 @@ SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.R
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.DailyRental_KeepsPickupAndReturnClockTimesAndNeverChargesACancelledBooking
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.EarlyHandover_HidesThePickupPassAndShowsTheActualIssueTimeOnly
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.ExpiredSession_ShowsLoginAndGuestRecoveryInsteadOfANetworkRetry
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.CompletedBooking_LinksOnlyToPublishedEquipmentWithoutCopyingHistoricalDates
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.ConfirmationDialogOpenedForAnotherPage_NeverCancelsTheNewlyViewedBooking
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.RefusedCancellation_RefreshesTheBookingAndDisplaysTheReason
 SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_AcceptsOnlyFullSixDigitHexAndCanonicalizesIt(input: "#000000", expected: "#000000")
 SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.NormalizeRelativeReturnUrl_AllowsOnlyLocalClientRoutes(input: "products?search=narty", expected: "products?search=narty")
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.ProductDetails_ShowsPickupAddressAndResilientImagesOnBothLayouts

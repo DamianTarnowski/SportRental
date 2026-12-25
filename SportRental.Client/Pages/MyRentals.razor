@@ -16,7 +16,7 @@
             <h1>Moje wynajmy</h1>
             <p>Terminy, punkty odbioru i rozliczenia</p>
         </div>
-        <a class="browse" href="products">Znajdź sprzęt</a>
+        <a class="browse" href="products"><Icon Name="catalog" Size="17" /> Katalog</a>
     </header>
 
     @if (!SignInRequired && (_data is { Counts.All: > 0 } || _filter.Search.Length > 0 || _filter.Status != "all"))
@@ -26,7 +26,7 @@
             <label for="rental-query">Szukaj w rezerwacjach</label>
             <div class="history-query">
                 <input id="rental-query" type="search" maxlength="@RentalHistoryRequest.SearchLimit"
-                       placeholder="Numer, sprzęt lub miasto" @bind="_text" @bind:event="oninput" />
+                       placeholder="Kod, sprzęt lub miasto" @bind="_text" @bind:event="oninput" />
                 <button class="history-action primary" type="submit">Szukaj</button>
                 @if (_filter.Search.Length > 0)
                 {
@@ -94,7 +94,10 @@
                 {
                     <span>Od najnowszego terminu</span>
                 }
-                <span>Strona @data.Page z @data.Pages</span>
+                @if (data.Pages > 1)
+                {
+                    <span>Strona @data.Page z @data.Pages</span>
+                }
             </p>
             @foreach (var order in _orders)
             {

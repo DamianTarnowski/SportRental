@@ -3,8 +3,6 @@
 @inherits RentalHistoryPageBase
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using SportRental.Client.Helpers
-@using SportRental.Shared.Models
-@using SportRental.Shared.Services
 @inject IApiService Api
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
@@ -12,13 +10,17 @@
 <PageTitle>Szczegóły wypożyczenia — RentSpot</PageTitle>
 <ClientMudProviders />
 
-<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8" Style="overflow-x: hidden;">
+<div class="rental-page">
+    <a class="booking-back" href="@BackUrl">
+        <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" aria-hidden="true" />
+        Powrót do listy
+    </a>
     @if (Loading)
     {
-        <MudPaper Elevation="2" Class="pa-8 text-center">
-            <MudProgressCircular Indeterminate="true" Size="Size.Large" Class="mb-4" aria-label="Ładowanie..." />
-            <MudText Typo="Typo.h6">Ładowanie szczegółów wypożyczenia...</MudText>
-        </MudPaper>
+        <div class="detail-block message" role="status">
+            <MudProgressCircular Indeterminate="true" Color="Color.Primary" aria-label="Wczytywanie danych" />
+            <p>Wczytujemy rezerwację…</p>
+        </div>
     }
     else if (SignInRequired)
     {
@@ -26,627 +28,238 @@
     }
     else if (Failed)
     {
-        <MudPaper Elevation="2" Class="pa-8 text-center" role="alert">
-            <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Large" Color="Color.Error" Class="mb-4" />
-            <MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-2">Nie udało się pobrać wypożyczenia</MudText>
-            <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">Sprawdź połączenie z internetem i spróbuj ponownie.</MudText>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadRentalAsync">
-                Spróbuj ponownie
-            </MudButton>
-        </MudPaper>
+        <section class="detail-block message" role="alert">
+            <h1>Nie udało się pobrać wypożyczenia</h1>
+            <p>Sprawdź połączenie z internetem i spróbuj ponownie.</p>
+            <button type="button" class="action primary" @onclick="LoadRentalAsync">Spróbuj ponownie</button>
+        </section>
     }
-    else if (_rental == null)
+    else if (_rental is not { } rental)
     {
-        <MudPaper Elevation="2" Class="pa-8 text-center">
-            <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Large" Color="Color.Error" Class="mb-4" />
-            <MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-2">Nie znaleziono wypożyczenia</MudText>
-            <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">
-                Sprawdź numer rezerwacji lub wróć do listy.
-            </MudText>
-            <MudButton Variant="Variant.Filled" 
-                       Color="Color.Primary" 
-                       Href="@BackUrl"
-                       StartIcon="@Icons.Material.Filled.ArrowBack">
-                Powrót do listy wypożyczeń
-            </MudButton>
-        </MudPaper>
+        <section class="detail-block message">
+            <h1>Nie znaleziono wypożyczenia</h1>
+            <p>Sprawdź numer rezerwacji lub wróć do listy.</p>
+            <a class="action primary" href="@BackUrl">Moje wynajmy</a>
+        </section>
     }
     else
     {
-        <MudPaper Elevation="2" Class="pa-4 pa-sm-6 mb-4">
-            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-4">
-                <MudStack Spacing="1" Style="min-width: 0; max-width: 100%;">
-                    <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-size: clamp(1.35rem, 4vw, 2.125rem);">
-                        <MudIcon Icon="@Icons.Material.Filled.Receipt" Class="mr-2" />
-                        Szczegóły wypożyczenia
-                    </MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Secondary" Style="overflow-wrap: anywhere;">
-                        Numer rezerwacji #@Id.ToString("N")[..8].ToUpperInvariant()
-                    </MudText>
-                    <MudText Typo="Typo.h6">@TenantName(_rental)</MudText>
-                </MudStack>
-                <MudChip T="string" Color="@GetStatusColor(_rental.Status)" Size="Size.Medium" Variant="Variant.Filled">
-                    @RentalPresentation.StatusText(_rental.Status)
-                </MudChip>
-            </MudStack>
-
-            <MudButton Variant="Variant.Text"
-                       Color="Color.Primary"
-                       Href="@BackUrl"
-                       StartIcon="@Icons.Material.Filled.ArrowBack">
-                Powrót do listy
-            </MudButton>
-        </MudPaper>
+        var cancelled = RentalPresentation.IsCancelled(rental);
+        var status = RentalPresentation.StatusCssClass(rental.Status);
+        var showPickup = rental.IssuedAtUtc is null && rental.ReturnedAtUtc is null && status is "pending" or "reserved";
+        var location = RentalPresentation.PickupLocation(rental);
+        var total = rental.Items.Sum(i => i.TotalPrice);
+        var daily = rental.RentalType == RentalTypeDto.Daily;
+        var due = RentalPresentation.OutstandingAmount(rental);
 
         @if (_actionError is not null)
         {
-            <MudAlert Severity="Severity.Warning" Class="mb-4" role="alert">@_actionError</MudAlert>
+            <p class="feedback" role="alert">@_actionError</p>
         }
-        @if (_rental.IssuedAtUtc is null && _rental.ReturnedAtUtc is null &&
-             RentalPresentation.StatusCssClass(_rental.Status) is "pending" or "reserved")
+        <header class="booking-pass">
+            <div class="pass-summary">
+                <div class="pass-heading">
+                    <span class="rental-status @status">@RentalPresentation.StatusText(rental.Status)</span>
+                    <span>@RentalPresentation.RentalTypeText(rental) · @RentalPresentation.DurationText(rental)</span>
+                </div>
+                <h1>@TenantName(rental)</h1>
+                @if (location.Length > 0)
+                {
+                    <p class="pass-address">@location</p>
+                }
+                <dl class="schedule">
+                    <div><dt>Odbiór</dt><dd>@Moment(rental.StartDateUtc)</dd></div>
+                    <div><dt>Zwrot</dt><dd>@Moment(rental.EndDateUtc)</dd></div>
+                </dl>
+            </div>
+            <div class="pass-number @(showPickup ? "rental-pickup-pass" : "")">
+                <span>@(showPickup ? "Karta odbioru rezerwacji" : "Numer rezerwacji")</span>
+                <strong>#@rental.Id.ToString("N")[..8].ToUpperInvariant()</strong>
+                @if (showPickup)
+                {
+                    <small>Podaj kod przy odbiorze sprzętu</small>
+                }
+                @if (!string.IsNullOrWhiteSpace(rental.MarketplaceOrderNumber))
+                {
+                    <span class="order-number">@rental.MarketplaceOrderNumber</span>
+                }
+            </div>
+        </header>
+
+        @if (!cancelled && rental.IsOverdue)
         {
-            <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4 rental-pickup-pass">
-                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="2">
-                    <div>
-                        <MudText Typo="Typo.overline" Color="Color.Primary" Style="font-weight: 700; letter-spacing: 0.08em;">
-                            Karta odbioru rezerwacji
-                        </MudText>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">
-                            Podaj ten kod obsłudze punktu @TenantName(_rental).
-                        </MudText>
-                    </div>
-                    <div class="rental-pickup-code-box">
-                        <span class="rental-pickup-code">#@Id.ToString("N")[..8].ToUpperInvariant()</span>
-                        @if (!string.IsNullOrWhiteSpace(_rental.MarketplaceOrderNumber))
+            <p class="feedback" role="alert">Termin zwrotu minął. Skontaktuj się z wypożyczalnią @TenantName(rental).</p>
+        }
+
+        <div class="booking-columns">
+            <section class="detail-block products">
+                <h2>Wypożyczony sprzęt <span class="quantity">@rental.Items.Sum(i => i.Quantity) szt.</span></h2>
+                @if (rental.Items.Count == 0)
+                {
+                    <p>Brak pozycji w tym wypożyczeniu.</p>
+                }
+                else
+                {
+                    <ul>
+                        @foreach (var item in rental.Items)
                         {
-                            <span class="rental-pickup-order">@_rental.MarketplaceOrderNumber</span>
+                            <li>
+                                <div>
+                                    <strong>@item.ProductName × @item.Quantity</strong>
+                                    <span>
+                                        @(daily ? "Cena za dzień" : "Cena za godzinę")
+                                        @(daily ? item.DailyPrice.Pln() : item.HourlyPrice?.Pln() ?? "Brak stawki")
+                                    </span>
+                                    @if (item.CanBookAgain && (status == "completed" || cancelled))
+                                    {
+                                        <a class="repeat" href="@($"products/{item.ProductId:D}?tenantId={rental.TenantId:D}")">Sprawdź nowy termin</a>
+                                    }
+                                </div>
+                                <strong>@item.TotalPrice.Pln()</strong>
+                            </li>
                         }
-                    </div>
-                </MudStack>
-            </MudPaper>
-        }
+                    </ul>
+                }
 
-        @if (!RentalPresentation.IsCancelled(_rental) && _rental.IsOverdue)
-        {
-            <MudAlert Severity="Severity.Error" Class="mb-4">
-                Termin zwrotu minął. Skontaktuj się jak najszybciej z wypożyczalnią @TenantName(_rental).
-            </MudAlert>
-        }
-
-        @if (CanReview(_rental))
-        {
-            <MudPaper Elevation="0" Class="pa-5 mb-4 review-cta-banner" Style="background: #1B2350; color: white; border-radius: 16px;">
-                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
-                    <MudStack Spacing="1" Style="flex: 1; min-width: 240px;">
-                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-                            <MudIcon Icon="@Icons.Material.Filled.Star" Style="color: #FBBF24; font-size: 2rem;" />
-                            <MudText Typo="Typo.h5" Style="color: white; font-weight: 700;">
-                                Podziel się opinią
-                            </MudText>
-                        </MudStack>
-                        <MudText Typo="Typo.body1" Style="color: rgba(255,255,255,0.92);">
-                            Oceń jakość sprzętu, cenę i obsługę. Twoja opinia pomaga innym klientom wybrać dobrze.
-                        </MudText>
-                    </MudStack>
-                    <MudButton Variant="Variant.Filled"
-                               Color="Color.Primary"
-                               Size="Size.Large"
-                               StartIcon="@Icons.Material.Filled.RateReview"
-                               OnClick="OpenReviewDialog"
-                               Style="font-weight: 600; min-width: 200px;">
-                        Wystaw opinię
-                    </MudButton>
-                </MudStack>
-            </MudPaper>
-        }
-
-        <MudGrid Spacing="3">
-            <!-- Pickup and tenant contact -->
-            <MudItem xs="12" md="6">
-                <MudPaper Elevation="2" Class="pa-4 h-100">
-                    <MudText Typo="Typo.h6" Class="mb-3">
-                        <MudIcon Icon="@Icons.Material.Filled.Storefront" Class="mr-2" />
-                        Wypożyczalnia i odbiór
-                    </MudText>
-                    <MudStack Spacing="2">
-                        <div>
-                            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Wypożyczalnia</MudText>
-                            <MudText Typo="Typo.body1">@TenantName(_rental)</MudText>
+                <dl class="amounts">
+                    @if (rental.DiscountAmount > 0m)
+                    {
+                        <div><dt>Suma pozycji:</dt><dd>@total.Pln()</dd></div>
+                        <div data-testid="rental-details-discount">
+                            <dt>Rabat @rental.AppliedDiscountCode</dt>
+                            <dd>−@rental.DiscountAmount.Pln()</dd>
                         </div>
-                        @if (!string.IsNullOrWhiteSpace(RentalPresentation.PickupLocation(_rental)))
-                        {
-                            <div>
-                                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Punkt odbioru</MudText>
-                                <MudText Typo="Typo.body1">@RentalPresentation.PickupLocation(_rental)</MudText>
-                            </div>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(_rental.OpeningHours))
-                        {
-                            <div>
-                                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Godziny otwarcia</MudText>
-                                <MudText Typo="Typo.body1">@_rental.OpeningHours</MudText>
-                            </div>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(_rental.TenantPhoneNumber))
-                        {
-                            <MudLink Href="@($"tel:{_rental.TenantPhoneNumber}")">@_rental.TenantPhoneNumber</MudLink>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(_rental.TenantEmail))
-                        {
-                            <MudLink Href="@($"mailto:{_rental.TenantEmail}")">@_rental.TenantEmail</MudLink>
-                        }
-                    </MudStack>
-                </MudPaper>
-            </MudItem>
+                        <div class="emphasis"><dt>Suma po rabacie:</dt><dd>@rental.TotalAmount.Pln()</dd></div>
+                    }
+                    else
+                    {
+                        <div class="emphasis"><dt>@(total == rental.TotalAmount ? "Wartość wynajmu" : "Uzgodniona kwota")</dt><dd>@rental.TotalAmount.Pln()</dd></div>
+                    }
+                </dl>
+                @if (CanReview(rental))
+                {
+                    <button class="action primary" type="button" @onclick="OpenReviewDialog">Wystaw opinię</button>
+                }
+                else if (rental.HasReview)
+                {
+                    <p class="note">Dziękujemy za opinię.</p>
+                }
+            </section>
 
-            <!-- Rental Period -->
-            <MudItem xs="12" md="6">
-                <MudPaper Elevation="2" Class="pa-4 h-100">
-                    <MudText Typo="Typo.h6" Class="mb-3">
-                        <MudIcon Icon="@Icons.Material.Filled.CalendarMonth" Class="mr-2" />
-                        Okres wynajmu
-                    </MudText>
-                    <MudStack Spacing="2">
-                        <div>
-                            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Data rozpoczęcia</MudText>
-                            <MudText Typo="Typo.body1">
-                                @PolishRentalTime.FromUtc(_rental.StartDateUtc).ToString("dddd, dd MMMM yyyy, HH:mm", System.Globalization.CultureInfo.GetCultureInfo("pl-PL"))
-                            </MudText>
+            <section class="detail-block payments">
+                <h2>Rozliczenie</h2>
+                <p class="payment-state">@RentalPresentation.PaymentStatusText(rental)</p>
+                <dl class="amounts">
+                    @if (rental.VoucherAmount > 0m)
+                    {
+                        <div data-testid="rental-details-voucher">
+                            <dt>Pokryte voucherem @rental.AppliedVoucherCode</dt>
+                            <dd>@rental.VoucherAmount.Pln()</dd>
                         </div>
-                        <div>
-                            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Data zakończenia</MudText>
-                            <MudText Typo="Typo.body1">
-                                @PolishRentalTime.FromUtc(_rental.EndDateUtc).ToString("dddd, dd MMMM yyyy, HH:mm", System.Globalization.CultureInfo.GetCultureInfo("pl-PL"))
-                            </MudText>
-                        </div>
-                        <div>
-                            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Rodzaj i czas wynajmu</MudText>
-                            <MudText Typo="Typo.body1">@RentalPresentation.RentalTypeText(_rental) · @RentalPresentation.DurationText(_rental)</MudText>
-                        </div>
-                    </MudStack>
-                </MudPaper>
-            </MudItem>
+                    }
+                    <div><dt>Opłacono za wynajem</dt><dd>@RentalPresentation.PaidAmount(rental).Pln()</dd></div>
+                    @if (RentalPresentation.IsDepositCollected(rental))
+                    {
+                        <div><dt>Depozyt pobrany</dt><dd>@rental.DepositAmount.Pln()</dd></div>
+                    }
+                    @if (rental.DamageCharge is { } charge && charge > 0m)
+                    {
+                        <div><dt>Opłata za uszkodzenia</dt><dd>@charge.Pln()</dd></div>
+                    }
+                    @if (!cancelled)
+                    {
+                        <div class="emphasis"><dt>Pozostało do zapłaty</dt><dd>@due.Pln()</dd></div>
+                    }
+                </dl>
+                @if (RentalPresentation.DepositSettlementText(rental) is { } settlement)
+                {
+                    <p class="note">@settlement</p>
+                }
+                else if (RentalPresentation.IsDepositCollected(rental))
+                {
+                    <p class="note">Depozyt jest zwrotny i nie pomniejsza ceny wynajmu.</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(rental.PaymentMethod))
+                {
+                    <p class="method">
+                        @RentalPresentation.PaymentMethodText(rental.PaymentMethod)
+                        @if (rental.PaidAtUtc is { } paid)
+                        {
+                            <span> · @Moment(paid)</span>
+                        }
+                    </p>
+                }
+            </section>
 
-            <!-- Payment Info -->
-            <MudItem xs="12" md="6">
-                <MudPaper Elevation="2" Class="pa-4 h-100">
-                    <MudText Typo="Typo.h6" Class="mb-3">
-                        <MudIcon Icon="@Icons.Material.Filled.Payment" Class="mr-2" />
-                        Informacje o płatności
-                    </MudText>
-                    <MudStack Spacing="2">
-                        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
-                            <MudText Typo="Typo.subtitle2">Status płatności:</MudText>
-                            <MudChip T="string" Size="Size.Small" Color="@(RentalPresentation.IsPaymentConfirmed(_rental) ? Color.Success : Color.Warning)">
-                                @RentalPresentation.PaymentStatusText(_rental)
-                            </MudChip>
-                        </MudStack>
-                        @if (_rental.DiscountAmount > 0m)
-                        {
-                            <MudStack Row="true" Justify="Justify.SpaceBetween" data-testid="rental-details-discount">
-                                <MudText Typo="Typo.subtitle2">Rabat@(string.IsNullOrWhiteSpace(_rental.AppliedDiscountCode) ? "" : $" ({_rental.AppliedDiscountCode})"):</MudText>
-                                <MudText Typo="Typo.body1" Color="Color.Success">−@RentalPresentation.Money(_rental.DiscountAmount)</MudText>
-                            </MudStack>
-                        }
-                        <MudStack Row="true" Justify="Justify.SpaceBetween">
-                            <MudText Typo="Typo.subtitle2">Wartość wynajmu:</MudText>
-                            <MudText Typo="Typo.body1">@RentalPresentation.Money(_rental.TotalAmount)</MudText>
-                        </MudStack>
-                        @if (_rental.VoucherAmount > 0m)
-                        {
-                            <MudStack Row="true" Justify="Justify.SpaceBetween" data-testid="rental-details-voucher">
-                                <MudText Typo="Typo.subtitle2">Pokryte voucherem@(string.IsNullOrWhiteSpace(_rental.AppliedVoucherCode) ? "" : $" ({_rental.AppliedVoucherCode})"):</MudText>
-                                <MudText Typo="Typo.body1" Color="Color.Success">@RentalPresentation.Money(_rental.VoucherAmount)</MudText>
-                            </MudStack>
-                        }
-                        <MudStack Row="true" Justify="Justify.SpaceBetween">
-                            <MudText Typo="Typo.subtitle2">Opłacono za wynajem:</MudText>
-                            <MudText Typo="Typo.body1" Color="Color.Success">@RentalPresentation.Money(RentalPresentation.PaidAmount(_rental))</MudText>
-                        </MudStack>
-                        @if (RentalPresentation.IsDepositCollected(_rental))
-                        {
-                            <MudStack Row="true" Justify="Justify.SpaceBetween">
-                                <MudText Typo="Typo.subtitle2">Depozyt pobrany:</MudText>
-                                <MudText Typo="Typo.body1" Color="Color.Info">@RentalPresentation.Money(_rental.DepositAmount)</MudText>
-                            </MudStack>
-                        }
-                        @if (RentalPresentation.DepositSettlementText(_rental) is { } depositSettlement)
-                        {
-                            <MudText Typo="Typo.body2" Color="Color.Info">@depositSettlement</MudText>
-                        }
-                        @if (!RentalPresentation.IsCancelled(_rental))
-                        {
-                            <MudStack Row="true" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap">
-                                <MudText Typo="Typo.subtitle2">Pozostało do zapłaty</MudText>
-                                <MudText Typo="Typo.h6" Color="Color.Primary">@RentalPresentation.Money(RentalPresentation.OutstandingAmount(_rental))</MudText>
-                            </MudStack>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(_rental.PaymentMethod))
-                        {
-                            <MudText Typo="Typo.body2">Metoda: @RentalPresentation.PaymentMethodText(_rental.PaymentMethod)</MudText>
-                        }
-                        @if (_rental.PaidAtUtc.HasValue)
-                        {
-                            <MudText Typo="Typo.body2">Potwierdzono: @PolishRentalTime.FromUtc(_rental.PaidAtUtc.Value).ToString("dd.MM.yyyy HH:mm")</MudText>
-                        }
-                        @if ((_rental.DamageCharge ?? 0m) > 0m)
-                        {
-                            <MudAlert Severity="Severity.Warning" Dense="true">Opłata za uszkodzenia: @RentalPresentation.Money(_rental.DamageCharge!.Value)</MudAlert>
-                        }
-                        @if (_rental.ReturnDepositRefund.HasValue)
-                        {
-                            <MudText Typo="Typo.body2">Zwrócony depozyt: @RentalPresentation.Money(_rental.ReturnDepositRefund.Value)</MudText>
-                        }
-                        <MudDivider />
-                    </MudStack>
-                </MudPaper>
-            </MudItem>
+            <section class="detail-block schedule-info">
+                <h2>Punkt odbioru i zwrotu</h2>
+                <p>@TenantName(rental)</p>
+                @if (location.Length > 0)
+                {
+                    <p>@location</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(rental.OpeningHours))
+                {
+                    <p class="note">@rental.OpeningHours</p>
+                }
+                <div class="contacts">
+                    @if (!string.IsNullOrWhiteSpace(rental.TenantPhoneNumber))
+                    {
+                        <a href="@($"tel:{rental.TenantPhoneNumber}")"><Icon Name="phone" Size="18" /> @rental.TenantPhoneNumber</a>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(rental.TenantEmail))
+                    {
+                        <a href="@($"mailto:{rental.TenantEmail}")"><Icon Name="mail" Size="18" /> @rental.TenantEmail</a>
+                    }
+                </div>
+                <a class="action" href="@($"contact?tenantId={rental.TenantId:D}&rentalId={rental.Id:D}")">Skontaktuj się z wypożyczalnią</a>
+            </section>
 
-            <!-- Contract & Actions -->
-            <MudItem xs="12" md="6">
-                <MudPaper Elevation="2" Class="pa-4 h-100">
-                    <MudText Typo="Typo.h6" Class="mb-3">
-                        <MudIcon Icon="@Icons.Material.Filled.Description" Class="mr-2" />
-                        Dokumenty i akcje
-                    </MudText>
-                    <MudStack Spacing="2">
-                        @if (!string.IsNullOrEmpty(_rental.PublicContractUrl))
-                        {
-                            <MudButton Variant="Variant.Filled" 
-                                       Color="Color.Primary" 
-                                       Href="@_rental.PublicContractUrl"
-                                       Target="_blank"
-                                       StartIcon="@Icons.Material.Filled.Download"
-                                       FullWidth="true">
-                                Otwórz umowę PDF
-                            </MudButton>
-                        }
-                        else
-                        {
-                            <MudAlert Severity="Severity.Info" Dense="true">
-                                Umowa nie jest jeszcze dostępna
-                            </MudAlert>
-                        }
+            <section class="detail-block documents">
+                <h2>Dokumenty i termin</h2>
+                @if (!string.IsNullOrEmpty(rental.PublicContractUrl))
+                {
+                    <a class="action primary" href="@rental.PublicContractUrl" target="_blank" rel="noopener">Otwórz umowę PDF</a>
+                }
+                else
+                {
+                    <p class="note">Umowa nie jest jeszcze dostępna.</p>
+                }
+                <RentalCalendarButton Rental="rental" @key="rental.Id" />
+                @if (rental.CanCancel)
+                {
+                    <button class="action cancel" type="button" disabled="@_cancelling.HasValue" @onclick="CancelRentalAsync">
+                        @(_cancelling == rental.Id ? "Anulowanie…" : "Anuluj wypożyczenie")
+                    </button>
+                }
+            </section>
+        </div>
 
-                        <RentalCalendarButton Rental="_rental" @key="_rental.Id" />
-
-                        @if (_rental.CanCancel)
-                        {
-                            <MudButton Variant="Variant.Outlined"
-                                       Color="Color.Error"
-                                       StartIcon="@Icons.Material.Filled.Cancel"
-                                       FullWidth="true"
-                                       OnClick="CancelRentalAsync"
-                                       Disabled="@_cancelling.HasValue">
-                                @(_cancelling == _rental.Id ? "Anulowanie…" : "Anuluj wypożyczenie")
-                            </MudButton>
-                        }
-
-                        @if (_rental.HasReview)
-                        {
-                            <MudAlert Severity="Severity.Success" Dense="true" Icon="@Icons.Material.Filled.CheckCircle">
-                                Dziękujemy za opinię!
-                            </MudAlert>
-                        }
-
-                        <MudButton Variant="Variant.Text"
-                                   Color="Color.Secondary" 
-                                   Href="@($"contact?tenantId={_rental.TenantId:D}&rentalId={_rental.Id:D}")"
-                                   StartIcon="@Icons.Material.Filled.ContactSupport"
-                                   FullWidth="true">
-                            Skontaktuj się z wypożyczalnią
-                        </MudButton>
-                    </MudStack>
-                </MudPaper>
-            </MudItem>
-
-            <!-- Rented Items -->
-            <MudItem xs="12">
-                <MudPaper Elevation="2" Class="pa-4">
-                    <MudText Typo="Typo.h6" Class="mb-3">
-                        <MudIcon Icon="@Icons.Material.Filled.Inventory" Class="mr-2" />
-                        Wypożyczone produkty (@_rental.Items.Count)
-                    </MudText>
-
-                    <MudTable Items="@_rental.Items" Hover="true" Breakpoint="Breakpoint.Sm" Elevation="0">
-                        <HeaderContent>
-                            <MudTh>Produkt</MudTh>
-                            <MudTh>Ilość</MudTh>
-                            <MudTh>@(_rental.RentalType == RentalTypeDto.Hourly ? "Cena za godzinę" : "Cena za dzień")</MudTh>
-                            <MudTh class="text-right">Razem</MudTh>
-                        </HeaderContent>
-                        <RowTemplate>
-                            <MudTd DataLabel="Produkt">
-                                <MudStack Spacing="1">
-                                    <MudText Typo="Typo.body1" Class="fw-bold">@context.ProductName</MudText>
-                                </MudStack>
-                            </MudTd>
-                            <MudTd DataLabel="Ilość">
-                                <MudChip T="string" Size="Size.Small" Color="Color.Info">
-                                    @context.Quantity szt.
-                                </MudChip>
-                            </MudTd>
-                            <MudTd DataLabel="Cena jednostkowa">
-                                @if (_rental.RentalType == RentalTypeDto.Hourly)
-                                {
-                                    <span>@(context.HourlyPrice.HasValue ? RentalPresentation.Money(context.HourlyPrice.Value) : "Brak ceny godzinowej")</span>
-                                }
-                                else
-                                {
-                                    <span>@RentalPresentation.Money(context.DailyPrice)</span>
-                                }
-                            </MudTd>
-                            <MudTd DataLabel="Razem" class="text-right">
-                                <MudText Typo="Typo.body1" Class="fw-bold" Color="Color.Primary">
-                                    @RentalPresentation.Money(context.TotalPrice)
-                                </MudText>
-                            </MudTd>
-                        </RowTemplate>
-                        <NoRecordsContent>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">Brak pozycji w tym wypożyczeniu.</MudText>
-                        </NoRecordsContent>
-                        <FooterContent>
-                            <MudTh colspan="3" class="text-right">
-                                @if (_rental.DiscountAmount > 0m)
-                                {
-                                    <MudText Typo="Typo.body2" Color="Color.Secondary">Suma pozycji:</MudText>
-                                    <MudText Typo="Typo.body2" Color="Color.Success">Rabat@(string.IsNullOrWhiteSpace(_rental.AppliedDiscountCode) ? "" : $" ({_rental.AppliedDiscountCode})"):</MudText>
-                                    <MudText Typo="Typo.h6">Suma po rabacie:</MudText>
-                                }
-                                else
-                                {
-                                    <MudText Typo="Typo.h6">Suma:</MudText>
-                                }
-                            </MudTh>
-                            <MudTh class="text-right">
-                                @if (_rental.DiscountAmount > 0m)
-                                {
-                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@RentalPresentation.Money(_rental.Items.Sum(i => i.TotalPrice))</MudText>
-                                    <MudText Typo="Typo.body2" Color="Color.Success">−@RentalPresentation.Money(_rental.DiscountAmount)</MudText>
-                                    <MudText Typo="Typo.h6" Color="Color.Primary">@RentalPresentation.Money(_rental.TotalAmount)</MudText>
-                                }
-                                else
-                                {
-                                    <MudText Typo="Typo.h6" Color="Color.Primary">
-                                        @RentalPresentation.Money(_rental.TotalAmount)
-                                    </MudText>
-                                }
-                            </MudTh>
-                        </FooterContent>
-                    </MudTable>
-                </MudPaper>
-            </MudItem>
-
-            <!-- Status Timeline -->
-            <MudItem xs="12">
-                <MudPaper Elevation="2" Class="pa-4">
-                    <MudText Typo="Typo.h6" Class="mb-3">
-                        <MudIcon Icon="@Icons.Material.Filled.Timeline" Class="mr-2" />
-                        Status wypożyczenia
-                    </MudText>
-                    
-                    <MudTimeline TimelineOrientation="TimelineOrientation.Vertical" TimelinePosition="TimelinePosition.Start">
-                        <MudTimelineItem Color="@GetTimelineColor("Pending")" Size="Size.Small">
-                            <MudText Typo="Typo.subtitle2" Class="fw-bold">Oczekujące</MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">Rezerwacja została utworzona</MudText>
-                        </MudTimelineItem>
-
-                        @if (IsCancelled(_rental.Status))
-                        {
-                            <MudTimelineItem Color="Color.Error" Size="Size.Small">
-                                <MudText Typo="Typo.subtitle2" Class="fw-bold" Color="Color.Error">Anulowane</MudText>
-                                <MudText Typo="Typo.body2" Color="Color.Secondary">Rezerwacja została anulowana przed zakończeniem wynajmu</MudText>
-                            </MudTimelineItem>
-                        }
-                        else
-                        {
-                            <MudTimelineItem Color="@GetTimelineColor("Confirmed")" Size="Size.Small">
-                                <MudText Typo="Typo.subtitle2" Class="fw-bold">Potwierdzone</MudText>
-                                <MudText Typo="Typo.body2" Color="Color.Secondary">@(GetStatusIndex(_rental.Status) >= 2 ? "Rezerwacja została potwierdzona" : "Oczekiwanie na potwierdzenie rezerwacji")</MudText>
-                            </MudTimelineItem>
-                            
-                            <MudTimelineItem Color="@GetTimelineColor("Active")" Size="Size.Small">
-                                <MudText Typo="Typo.subtitle2" Class="fw-bold">Aktywne</MudText>
-                                <MudText Typo="Typo.body2" Color="Color.Secondary">
-                                    @(_rental.IssuedAtUtc is { } issued ? $"Wydano {PolishRentalTime.FromUtc(issued):dd.MM.yyyy, HH:mm}"
-                                        : GetStatusIndex(_rental.Status) >= 3 ? "Sprzęt został wydany" : "Planowany odbiór sprzętu")
-                                </MudText>
-                            </MudTimelineItem>
-                            
-                            <MudTimelineItem Color="@GetTimelineColor("Completed")" Size="Size.Small">
-                                <MudText Typo="Typo.subtitle2" Class="fw-bold">Zakończone</MudText>
-                                <MudText Typo="Typo.body2" Color="Color.Secondary">
-                                    @(_rental.ReturnedAtUtc is { } returned ? $"Zwrócono {PolishRentalTime.FromUtc(returned):dd.MM.yyyy, HH:mm}"
-                                        : GetStatusIndex(_rental.Status) >= 4 ? "Sprzęt został zwrócony" : "Planowany zwrot sprzętu")
-                                </MudText>
-                            </MudTimelineItem>
-                        }
-                    </MudTimeline>
-
-                    <MudAlert Severity="@GetStatusSeverity(_rental.Status)" Class="mt-4">
-                        <MudText Typo="Typo.body1">
-                            <strong>Aktualny status:</strong> @GetStatusDescription(_rental.Status)
-                        </MudText>
-                    </MudAlert>
-                </MudPaper>
-            </MudItem>
-        </MudGrid>
+        <section class="detail-block progress-card">
+            <h2>Status wypożyczenia</h2>
+            <ol>
+                <li class="reached">Rezerwacja została utworzona</li>
+                @if (cancelled)
+                {
+                    <li class="cancelled">Rezerwacja została anulowana przed zakończeniem wynajmu</li>
+                }
+                else
+                {
+                    var current = GetStatusIndex(rental.Status);
+                    <li class="@(current >= 2 ? "reached" : "")">
+                        @(current >= 2 ? "Rezerwacja została potwierdzona" : "Oczekiwanie na potwierdzenie")
+                    </li>
+                    <li class="@(current >= 3 || rental.IssuedAtUtc.HasValue ? "reached" : "")">
+                        @(rental.IssuedAtUtc is { } issued ? $"Wydano {Moment(issued)}"
+                            : current >= 3 ? "Sprzęt został wydany" : "Planowany odbiór sprzętu")
+                    </li>
+                    <li class="@(current >= 4 || rental.ReturnedAtUtc.HasValue ? "reached" : "")">
+                        @(rental.ReturnedAtUtc is { } returned ? $"Zwrócono {Moment(returned)}"
+                            : current >= 4 ? "Sprzęt został zwrócony" : "Planowany zwrot sprzętu")
+                    </li>
+                }
+            </ol>
+            <p class="note">@GetStatusDescription(rental.Status)</p>
+        </section>
     }
-</MudContainer>
-
-@code {
-    [Parameter]
-    public Guid Id { get; set; }
-
-    private MyRentalDto? _rental;
-    private Guid? _cancelling;
-    private string? _actionError;
-    private string BackUrl => HistoryUrl(ReadFilters());
-
-    protected override Task LoadRouteAsync()
-    {
-        _actionError = null;
-        return LoadRentalAsync();
-    }
-
-    private Task LoadRentalAsync()
-    {
-        var requested = Id;
-        _rental = null;
-        return ReadAsync(
-            ct => Api.GetRentalSelectionAsync([requested], ct: ct),
-            items => _rental = items.FirstOrDefault(r => r.Id == requested));
-    }
-
-    private Task CancelRentalAsync()
-    {
-        if (Disposed || _rental is not { CanCancel: true } target || _cancelling.HasValue)
-            return Task.CompletedTask;
-        var pickup = PolishRentalTime.FromUtc(target.StartDateUtc);
-        return DialogService.ShowConfirmDialogAsync(
-            title: "Anulowanie wypożyczenia",
-            message: $"Czy anulować rezerwację w punkcie {TenantName(target)} z odbiorem {pickup:dd.MM.yyyy, HH:mm}?",
-            onConfirmAsync: () => ConfirmCancellationAsync(target),
-            confirmText: "Anuluj rezerwację",
-            cancelText: "Zachowaj rezerwację",
-            confirmColor: Color.Error);
-    }
-
-    private async Task ConfirmCancellationAsync(MyRentalDto target)
-    {
-        // The confirmation may outlive this route. Never read a new Id from
-        // the page and cancel a different booking than the one in the dialog.
-        if (Disposed || _cancelling.HasValue || Id != target.Id ||
-            !ReferenceEquals(_rental, target) || !target.CanCancel)
-            return;
-
-        _cancelling = target.Id;
-        _actionError = null;
-        await InvokeAsync(StateHasChanged);
-        try
-        {
-            var result = await Api.RequestCancellationAsync(target.Id);
-            if (Disposed || Id != target.Id)
-                return;
-            switch (result)
-            {
-                case BookingCancelled:
-                    Snackbar.Add("Wypożyczenie zostało anulowane.", Severity.Success);
-                    break;
-                case ReservationRefused refusal:
-                    _actionError = refusal.Message;
-                    break;
-                case CancellationUnconfirmed:
-                case null:
-                    _actionError = "Nie otrzymaliśmy potwierdzenia anulowania. Sprawdź aktualny status przed kolejną próbą.";
-                    break;
-            }
-            await LoadRentalAsync();
-        }
-        finally
-        {
-            _cancelling = null;
-            if (!Disposed)
-                await InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private static bool CanReview(MyRentalDto rental) => RentalPresentation.CanReview(rental);
-
-    private async Task OpenReviewDialog()
-    {
-        if (_rental == null) return;
-
-        var parameters = new DialogParameters
-        {
-            [nameof(ReviewDialog.RentalId)] = _rental.Id,
-            [nameof(ReviewDialog.Items)] = _rental.Items,
-            [nameof(ReviewDialog.OnSubmittedAsync)] = (Func<Task>)(async () =>
-            {
-                if (Disposed) return;
-                await LoadRentalAsync();
-                if (!Disposed) await InvokeAsync(StateHasChanged);
-            })
-        };
-        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
-        await DialogService.ShowAsync<ReviewDialog>("Oceń wypożyczenie", parameters, options);
-    }
-
-    private Color GetStatusColor(string status)
-    {
-        return status.ToLowerInvariant() switch
-        {
-            "pending" or "confirmed" or "reserved" => Color.Primary,
-            "active" or "onrent" => Color.Success,
-            "completed" or "returned" => Color.Info,
-            "cancelled" or "canceled" => Color.Error,
-            "overdue" => Color.Warning,
-            _ => Color.Default
-        };
-    }
-
-    private static bool IsCancelled(string? status) =>
-        string.Equals(status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(status, "Canceled", StringComparison.OrdinalIgnoreCase);
-
-    private Color GetTimelineColor(string targetStatus)
-    {
-        if (_rental == null) return Color.Default;
-        if (IsCancelled(_rental.Status))
-            return Color.Default;
-        
-        var currentIndex = GetStatusIndex(_rental.Status);
-        var targetIndex = GetStatusIndex(targetStatus);
-        
-        return targetIndex <= currentIndex ? Color.Success : Color.Default;
-    }
-
-    private int GetStatusIndex(string status)
-    {
-        return status.ToLowerInvariant() switch
-        {
-            "draft" => 0,
-            "pending" or "reserved" => 1,
-            "confirmed" => 2,
-            "active" or "onrent" => 3,
-            "completed" or "returned" => 4,
-            _ => 0
-        };
-    }
-
-    private Severity GetStatusSeverity(string status)
-    {
-        return status.ToLowerInvariant() switch
-        {
-            "pending" or "confirmed" or "reserved" => Severity.Info,
-            "active" or "onrent" => Severity.Success,
-            "completed" or "returned" => Severity.Success,
-            "cancelled" or "canceled" => Severity.Error,
-            "overdue" => Severity.Warning,
-            _ => Severity.Normal
-        };
-    }
-
-    private string GetStatusDescription(string status)
-    {
-        return status.ToLowerInvariant() switch
-        {
-            "draft" => "Wypożyczenie jest przygotowywane.",
-            "pending" => "Wypożyczenie oczekuje na potwierdzenie.",
-            "confirmed" => "Wypożyczenie jest potwierdzone. Odbierz sprzęt w wyznaczonym terminie.",
-            "active" => "Wypożyczenie jest aktywne. Sprzęt został wydany i jest w użyciu.",
-            "completed" => "Sprzęt został zwrócony, a wypożyczenie zakończone.",
-            "cancelled" or "canceled" => "Wypożyczenie zostało anulowane.",
-            // Obsługa wyłącznie historycznych wartości przechowywanych jako tekst.
-            "reserved" => "Wypożyczenie zostało zarezerwowane.",
-            "onrent" => "Sprzęt jest obecnie wypożyczony.",
-            "returned" => "Sprzęt został zwrócony. Wypożyczenie zostało zakończone.",
-            "overdue" => "Termin zwrotu sprzętu minął. Prosimy o kontakt.",
-            _ => "Status nieznany"
-        };
-    }
-
-    private static string TenantName(MyRentalDto rental) =>
-        string.IsNullOrWhiteSpace(rental.TenantName) ? "Wypożyczalnia" : rental.TenantName;
-}
-
+</div>

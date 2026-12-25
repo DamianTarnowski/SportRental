@@ -58,6 +58,7 @@ namespace SportRental.Shared.Models
         public Guid RentalItemId { get; set; }
         public Guid ProductId { get; set; }
         public string ProductName { get; set; } = string.Empty;
+        public bool CanBookAgain { get; set; }
         public int Quantity { get; set; }
         public decimal DailyPrice { get; set; }
         public decimal? HourlyPrice { get; set; }

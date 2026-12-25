@@ -409,6 +409,75 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
         page.Markup.Should().NotContain("Spróbuj ponownie").And.NotContain("Nie masz jeszcze");
     }
 
+    [Fact]
+    public void CompletedBooking_LinksOnlyToPublishedEquipmentWithoutCopyingHistoricalDates()
+    {
+        var rental = CreateHourlyRental();
+        rental.Status = "Completed";
+        rental.Items[0].CanBookAgain = true;
+        rental.Items.Add(new MyRentalItemDto
+        {
+            ProductId = Guid.NewGuid(), ProductName = "Archiwalny kask", Quantity = 1, CanBookAgain = false
+        });
+        HistoryResponses.Arrange(_api, rental);
+
+        var page = Render<RentalDetails>(p => p.Add(c => c.Id, rental.Id));
+        page.WaitForElement("a.repeat");
+        page.FindAll("a.repeat").Should().ContainSingle().Which.GetAttribute("href").Should()
+            .Be($"products/{rental.Items[0].ProductId:D}?tenantId={rental.TenantId:D}");
+        page.Markup.Should().Contain("Archiwalny kask").And.NotContain("Karta odbioru rezerwacji");
+        _api.Verify(a => a.CreateHoldAsync(It.IsAny<CreateHoldRequest>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ConfirmationDialogOpenedForAnotherPage_NeverCancelsTheNewlyViewedBooking()
+    {
+        var first = CreateHourlyRental();
+        var second = CreateHourlyRental();
+        first.CanCancel = second.CanCancel = true;
+        second.TenantName = "Drugi punkt";
+        HistoryResponses.Arrange(_api, first, second);
+        var dialogs = Render<MudBlazor.MudDialogProvider>();
+        var page = Render<RentalDetails>(p => p.Add(c => c.Id, first.Id));
+        await page.WaitForElement("button.cancel").ClickAsync();
+        var confirm = dialogs.WaitForElement("[data-testid=confirm-dialog-accept]");
+        dialogs.Markup.Should().Contain(first.TenantName);
+        page.Render(p => p.Add(c => c.Id, second.Id));
+        page.WaitForAssertion(() => page.Markup.Should().Contain(second.TenantName));
+
+        await confirm.ClickAsync();
+        _api.Verify(a => a.RequestCancellationAsync(It.IsAny<Guid>()), Times.Never);
+        _api.Verify(a => a.CancelRentalAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RefusedCancellation_RefreshesTheBookingAndDisplaysTheReason()
+    {
+        var rental = CreateHourlyRental();
+        rental.CanCancel = true;
+        HistoryResponses.Arrange(_api, rental);
+        _api.Setup(a => a.RequestCancellationAsync(rental.Id))
+            .ReturnsAsync(() =>
+            {
+                rental.Status = "Active";
+                rental.IssuedAtUtc = rental.StartDateUtc;
+                rental.CanCancel = false;
+                return (BookingCancellation)new ReservationRefused("Punkt wydał już ten sprzęt.");
+            });
+        var dialogs = Render<MudBlazor.MudDialogProvider>();
+        var page = Render<RentalDetails>(p => p.Add(c => c.Id, rental.Id));
+        await page.WaitForElement("button.cancel").ClickAsync();
+        await dialogs.WaitForElement("[data-testid=confirm-dialog-accept]").ClickAsync();
+
+        page.WaitForAssertion(() =>
+        {
+            page.Find("[role=alert]").TextContent.Should().Contain("Punkt wydał już ten sprzęt.");
+            page.FindAll("button.cancel, .rental-pickup-pass").Should().BeEmpty();
+            page.Markup.Should().Contain("Wydano");
+        });
+        _api.Verify(a => a.RequestCancellationAsync(rental.Id), Times.Once);
+    }
+
     private static MyRentalDto CreateHourlyRental() => new()
     {
         Id = Guid.NewGuid(),

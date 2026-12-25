@@ -96,6 +96,7 @@ public sealed class CustomerRentalHistoryPostgresTests(PostgresFixture pg)
             view.Title.Should().Be("Narty 100%_Pro");
             view.PickupCity.Should().Be("Zakopane");
             view.Items.Single().Quantity.Should().Be(2);
+            view.Items.Single().CanBookAgain.Should().BeTrue();
             view.Quantity.Should().Be(2);
         }
     }
