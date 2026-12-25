@@ -110,6 +110,8 @@ namespace SportRental.Infrastructure.Domain
         public string? ReturnNotes { get; set; }
         public decimal? ReturnDepositRefund { get; set; }  // Ile z depozytu zwrócono
         public decimal? DamageCharge { get; set; }         // Opłata za uszkodzenia
+        public decimal? DepositAppliedToDamage { get; set; }
+        public DamageReceipt? DamagePayment { get; set; }
 
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
