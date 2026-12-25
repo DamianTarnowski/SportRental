@@ -158,6 +158,17 @@ test.describe('Panel wypożyczalni', () => {
     await expect(bike.getByLabel('Liczba sztuk')).toHaveValue('1');
     await expect(dialog.getByRole('button', { name: 'Utwórz wynajem' })).toBeEnabled();
 
+    // Two physical keyboard scanners can send the next code before the
+    // previous stock lookup returns. Both entries must survive.
+    await act(page, async () => {
+      await sku.fill('SKI-AM-001');
+      await sku.press('Enter');
+      await sku.fill('HELM-SKI-001');
+      await sku.press('Enter');
+    });
+    await expect(dialog.getByRole('row').filter({ hasText: 'Narty all-mountain Atomic Vantage 90' })).toHaveCount(1);
+    await expect(dialog.getByLabel('Liczba sztuk')).toHaveCount(3);
+    await expect(sku).toHaveValue('');
     await act(page, () => dialog.getByRole('button', { name: 'Anuluj', exact: true }).click());
     await expect(dialog).toBeHidden();
     await act(page, () => page.getByRole('button', { name: 'Nowy wynajem', exact: true }).first().click());

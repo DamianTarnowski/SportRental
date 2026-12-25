@@ -72,7 +72,7 @@ public sealed class CounterLookupPostgresTests(PostgresFixture pg)
         (await CounterLookup.CustomersAsync(db, null, default)).Should().HaveCount(CounterLookup.Limit);
         foreach (var term in new[] { "100%_", "lAsT", "Zestaw" })
             (await CounterLookup.ProductsAsync(db, term, default)).Should().ContainSingle().Which.Id.Should().Be(last.Id);
-        foreach (var term in new[] { "TESTOWA", "Firma %_", "612345", "konto@" })
+        foreach (var term in new[] { "TESTOWA", "Firma %_", "612345", "+48 612-345-678", "konto@" })
             (await CounterLookup.CustomersAsync(db, term, default)).Should().ContainSingle().Which.Id.Should().Be(_customer);
 
         (await CounterLookup.ByCodeAsync(db, null, " last ", default))!.Id.Should().Be(last.Id);

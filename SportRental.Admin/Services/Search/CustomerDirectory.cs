@@ -22,9 +22,14 @@ internal sealed record CustomerDirectory(string? Search, Guid? Highlight)
         if (Highlight is { } id)
             query = query.Where(c => c.Id == id);
 
-        if (!string.IsNullOrWhiteSpace(Search))
+        return Match(query, Search).OrderByDescending(c => c.CreatedAtUtc).ThenBy(c => c.Id);
+    }
+
+    internal static IQueryable<Customer> Match(IQueryable<Customer> query, string? search)
+    {
+        if (!string.IsNullOrWhiteSpace(search))
         {
-            var text = Search.Trim();
+            var text = search.Trim();
             var pattern = $"%{SearchService.EscapeLikePattern(text)}%";
             var digits = text.All(c => char.IsAsciiDigit(c) || c is '+' or '(' or ')' or '-' or ' ')
                 ? string.Concat(text.Where(char.IsAsciiDigit)) : "";
@@ -39,7 +44,7 @@ internal sealed record CustomerDirectory(string? Search, Guid? Highlight)
                     || (digits != "" && c.Nip.Replace("-", "").Replace(" ", "").Contains(digits)))));
         }
 
-        return query.OrderByDescending(c => c.CreatedAtUtc).ThenBy(c => c.Id);
+        return query;
     }
 
     internal async Task<CustomerPage> ReadAsync(

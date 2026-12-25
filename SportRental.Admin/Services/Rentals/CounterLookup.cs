@@ -45,15 +45,7 @@ internal static class CounterLookup
 
     internal static Task<List<Customer>> CustomersAsync(ApplicationDbContext db, string? text, CancellationToken ct)
     {
-        var query = db.Customers.AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(text))
-        {
-            var pattern = $"%{SearchService.EscapeLikePattern(text.Trim())}%";
-            query = query.Where(c => EF.Functions.ILike(c.FullName, pattern, "\\") ||
-                c.Email != null && EF.Functions.ILike(c.Email, pattern, "\\") ||
-                c.PhoneNumber != null && EF.Functions.ILike(c.PhoneNumber, pattern, "\\") ||
-                c.CompanyName != null && EF.Functions.ILike(c.CompanyName, pattern, "\\"));
-        }
+        var query = CustomerDirectory.Match(db.Customers.AsNoTracking(), text);
         return Cards(query.OrderBy(c => c.FullName).ThenBy(c => c.Id).Take(Limit)).ToListAsync(ct);
     }
 
