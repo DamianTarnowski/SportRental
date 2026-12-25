@@ -5,41 +5,8 @@ window.leafletMap = {
     circles: {},
     shopMarkerGroups: {},
     dotNetRefs: {},
-    leafletLoadPromise: null,
-
-    // Leaflet is needed only on /map. Loading it here avoids a third-party
-    // request and extra CSS/JS on every catalog, cart and account visit.
-    ensureLeaflet: function () {
-        if (window.L) {
-            return Promise.resolve();
-        }
-        if (this.leafletLoadPromise) {
-            return this.leafletLoadPromise;
-        }
-
-        this.leafletLoadPromise = new Promise((resolve, reject) => {
-            if (!document.querySelector('link[data-rentspot-leaflet]')) {
-                const stylesheet = document.createElement('link');
-                stylesheet.rel = 'stylesheet';
-                stylesheet.href = 'lib/leaflet/leaflet.css';
-                stylesheet.dataset.rentspotLeaflet = 'true';
-                document.head.appendChild(stylesheet);
-            }
-
-            const script = document.createElement('script');
-            script.src = 'lib/leaflet/leaflet.js';
-            script.dataset.rentspotLeaflet = 'true';
-            script.onload = () => resolve();
-            script.onerror = () => {
-                this.leafletLoadPromise = null;
-                script.remove();
-                reject(new Error('Nie udało się załadować biblioteki mapy.'));
-            };
-            document.head.appendChild(script);
-        });
-
-        return this.leafletLoadPromise;
-    },
+    owners: {},
+    pendingLocations: {},
 
     // Build popup content from DOM nodes so tenant-controlled fields are always
     // rendered as text. Passing an HTML template to Leaflet here would turn
@@ -111,15 +78,19 @@ window.leafletMap = {
     },
 
     // Initialize map
-    initMap: async function (mapId, centerLat, centerLon, zoom, dotNetRef) {
-        await this.ensureLeaflet();
-        console.log('Initializing map:', mapId);
+    initMap: async function (mapId, centerLat, centerLon, zoom, dotNetRef, owner) {
+        const container = document.getElementById(mapId);
+        if (!container) return false;
+        this.owners[mapId] = owner;
+        await window.srAssets.leaflet();
+        if (this.owners[mapId] !== owner || !container.isConnected) return false;
         
         if (this.maps[mapId]) {
             this.destroyMap(mapId);
+            this.owners[mapId] = owner;
         }
 
-        const map = L.map(mapId).setView([centerLat, centerLon], zoom);
+        const map = L.map(container).setView([centerLat, centerLon], zoom);
         const tileUrl = window.__rsOfflineTiles
             ? 'images/map-tile-offline.svg'
             : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -146,6 +117,7 @@ window.leafletMap = {
         const map = this.maps[mapId];
         if (!map) return;
 
+        delete this.pendingLocations[mapId];
         // Remove existing user marker
         if (this.userMarkers[mapId]) {
             map.removeLayer(this.userMarkers[mapId]);
@@ -183,31 +155,33 @@ window.leafletMap = {
         // Handle drag
         this.userMarkers[mapId].on('dragend', (e) => {
             const pos = e.target.getLatLng();
-            // Save to localStorage
-            localStorage.setItem('userLocation', JSON.stringify({ lat: pos.lat, lon: pos.lng, timestamp: Date.now() }));
-            if (this.dotNetRefs[mapId]) {
-                this.dotNetRefs[mapId].invokeMethodAsync('OnUserLocationChanged', pos.lat, pos.lng);
-            }
+            this.locationChanged(mapId, pos.lat, pos.lng);
         });
 
-        // Save to localStorage for use on other pages
-        localStorage.setItem('userLocation', JSON.stringify({ lat, lon, timestamp: Date.now() }));
+        if (notifyBlazor) this.locationChanged(mapId, lat, lon);
+    },
 
-        // Notify Blazor
-        if (notifyBlazor && this.dotNetRefs[mapId]) {
-            this.dotNetRefs[mapId].invokeMethodAsync('OnUserLocationChanged', lat, lon);
-        }
+    locationChanged: function (mapId, lat, lon) {
+        delete this.pendingLocations[mapId];
+        try {
+            localStorage.setItem('userLocation', JSON.stringify({ lat, lon, timestamp: Date.now() }));
+        } catch { /* The map also works with storage disabled. */ }
+        this.dotNetRefs[mapId]?.invokeMethodAsync('OnUserLocationChanged', lat, lon)
+            .catch(() => { /* The page closed during the update. */ });
     },
 
     // Try to get browser geolocation
     requestGeolocation: function (mapId) {
         if (!navigator.geolocation) {
-            console.log('Geolocation not supported');
+            this.dotNetRefs[mapId]?.invokeMethodAsync('OnGeolocationError', 'Przeglądarka nie obsługuje lokalizacji').catch(() => {});
             return;
         }
 
+        const pending = Symbol();
+        this.pendingLocations[mapId] = pending;
         navigator.geolocation.getCurrentPosition(
             (position) => {
+                if (this.pendingLocations[mapId] !== pending) return;
                 const lat = position.coords.latitude;
                 const lon = position.coords.longitude;
                 this.setUserLocation(mapId, lat, lon, true);
@@ -219,10 +193,9 @@ window.leafletMap = {
                 }
             },
             (error) => {
-                console.log('Geolocation error:', error.message);
-                if (this.dotNetRefs[mapId]) {
-                    this.dotNetRefs[mapId].invokeMethodAsync('OnGeolocationError', error.message);
-                }
+                if (this.pendingLocations[mapId] !== pending) return;
+                delete this.pendingLocations[mapId];
+                this.dotNetRefs[mapId]?.invokeMethodAsync('OnGeolocationError', error.message).catch(() => {});
             },
             { enableHighAccuracy: true, timeout: 10000 }
         );
@@ -386,8 +359,16 @@ window.leafletMap = {
     },
 
     // Clear user location from localStorage
-    clearUserLocation: function () {
-        localStorage.removeItem('userLocation');
+    clearUserLocation: function (mapId) {
+        delete this.pendingLocations[mapId];
+        this.clearRadiusCircle(mapId);
+        if (this.userMarkers[mapId]) {
+            this.maps[mapId]?.removeLayer(this.userMarkers[mapId]);
+            delete this.userMarkers[mapId];
+        }
+        try {
+            localStorage.removeItem('userLocation');
+        } catch { /* The visible position was cleared even if storage is unavailable. */ }
     },
 
     // Calculate distance between two points (Haversine formula)
@@ -403,7 +384,10 @@ window.leafletMap = {
     },
 
     // Destroy map
-    destroyMap: function (mapId) {
+    destroyMap: function (mapId, owner) {
+        if (owner && this.owners[mapId] !== owner) return;
+        delete this.owners[mapId];
+        delete this.pendingLocations[mapId];
         if (this.circles[mapId]) {
             this.maps[mapId]?.removeLayer(this.circles[mapId]);
             delete this.circles[mapId];

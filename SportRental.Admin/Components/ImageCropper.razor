@@ -1,3 +1,4 @@
+@implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject ISnackbar Snackbar
 
@@ -6,12 +7,16 @@
     {
         <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
             <MudStack Spacing="2" AlignItems="AlignItems.Center">
+                @if (_reading)
+                {
+                    <MudProgressLinear Indeterminate="true" aria-label="Wczytywanie zdjęcia" />
+                }
                 <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Large" Color="Color.Primary" />
                 <MudText Typo="Typo.h6">Wybierz zdjęcie</MudText>
                 <MudText Typo="Typo.body2" Class="mud-text-secondary">
                     Maksymalny rozmiar: @MaxSizeMB MB | Formaty: JPEG, PNG, WebP
                 </MudText>
-                <InputFile id="imageInput" OnChange="OnFileSelected" accept="image/jpeg,image/jpg,image/png,image/webp" style="display: none;" />
+                <InputFile id="imageInput" OnChange="OnFileSelected" disabled="@_reading" accept="image/jpeg,image/jpg,image/png,image/webp" style="display: none;" />
                 <MudButton HtmlTag="label"
                            for="imageInput"
                            Variant="Variant.Filled"
@@ -43,18 +48,22 @@
                     </MudAlert>
                 }
 
-                <div id="cropperContainer" style="width: 100%; max-width: 400px; margin: 0 auto; min-height: 300px; overflow: visible;">
+                @if (!_ready)
+                {
+                    <p role="status">Przygotowujemy podgląd zdjęcia…</p>
+                }
+                <div id="@_containerId" style="width: 100%; max-width: 400px; margin: 0 auto; min-height: 300px; overflow: visible;">
                 </div>
 
                 <MudStack Row="true" Justify="Justify.Center" Spacing="1">
                     <MudIconButton Icon="@Icons.Material.Filled.RotateLeft"
                                    Color="Color.Primary"
-                                   OnClick="() => RotateImage(-90)"
+                                   OnClick="() => RotateImage(-90)" Disabled="@(!_ready || _isProcessing)"
                                    title="Obróć w lewo"
                                    aria-label="Obróć w lewo" />
                     <MudIconButton Icon="@Icons.Material.Filled.RotateRight"
                                    Color="Color.Primary"
-                                   OnClick="() => RotateImage(90)"
+                                   OnClick="() => RotateImage(90)" Disabled="@(!_ready || _isProcessing)"
                                    title="Obróć w prawo"
                                    aria-label="Obróć w prawo" />
                 </MudStack>
@@ -66,7 +75,7 @@
                 <MudStack Row="true" Justify="Justify.Center" Spacing="2">
                     <MudButton Variant="Variant.Outlined"
                                Color="Color.Default"
-                               OnClick="SkipCrop"
+                               OnClick="SkipCrop" Disabled="@_isProcessing"
                                StartIcon="@Icons.Material.Filled.FastForward">
                         Pomiń obcinanie
                     </MudButton>
@@ -83,7 +92,7 @@
                     {
                         <MudButton Variant="Variant.Filled"
                                    Color="Color.Primary"
-                                   OnClick="CropAndUpload"
+                                   OnClick="CropAndUpload" Disabled="@(!_ready)"
                                    StartIcon="@Icons.Material.Filled.Check">
                             Przytnij i zapisz
                         </MudButton>
@@ -104,6 +113,12 @@
     [Parameter]
     public EventCallback<string> OnBase64ImageReady { get; set; }
 
+    private readonly string _containerId = $"cropper-{Guid.NewGuid():N}";
+    private bool _reading;
+    private bool _initialize;
+    private bool _ready;
+    private bool _disposed;
+    private int _version;
     private bool _imageSelected;
     private bool _isProcessing;
     private string? _selectedFileName;
@@ -113,6 +128,7 @@
 
     private async Task OnFileSelected(InputFileChangeEventArgs e)
     {
+        if (_reading || _disposed) return;
         var file = e.File;
         if (file == null) return;
 
@@ -132,29 +148,52 @@
 
         try
         {
+            _reading = true;
+            // Keep the input mounted until the browser has finished sending the file.
+            await using var stream = file.OpenReadStream(maxBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            if (_disposed) return;
             _originalFile = file;
             _selectedFileName = file.Name;
             _selectedFileSize = FormatFileSize(file.Size);
-            _imageSelected = true;
-
-            using var stream = file.OpenReadStream(maxBytes);
-            using var ms = new MemoryStream();
-            await stream.CopyToAsync(ms);
-            var bytes = ms.ToArray();
-            _imageDataUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(bytes)}";
-
-            StateHasChanged();
-
-            await Task.Delay(100);
-            await JS.InvokeVoidAsync("imageCropper.init", _imageDataUrl, "cropperContainer");
-
-            Snackbar.Add("Zdjęcie załadowane! Teraz możesz je przyciąć i obrócić.", Severity.Success);
+            _imageDataUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(ms.GetBuffer(), 0, (int)ms.Length)}";
+            _imageSelected = _initialize = true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or JSDisconnectedException or InvalidOperationException or JSException or OperationCanceledException)
         {
-            Snackbar.Add($"Błąd podczas ładowania zdjęcia: {ex.Message}", Severity.Error);
+            if (!_disposed)
+                Snackbar.Add("Nie udało się odczytać tego pliku. Wybierz inne zdjęcie.", Severity.Error);
+        }
+        finally
+        {
+            _reading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_initialize || _disposed) return;
+        _initialize = false;
+        var version = ++_version;
+        try
+        {
+            var ready = await JS.InvokeAsync<bool>("imageCropper.init", _imageDataUrl, _containerId);
+            if (_disposed || version != _version) return;
+            _ready = ready;
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or InvalidOperationException or JSException or OperationCanceledException)
+        {
+            if (_disposed || version != _version) return;
+            _ready = false;
+        }
+
+        if (!_ready)
+        {
+            Snackbar.Add("Nie udało się otworzyć edytora. Wybierz zdjęcie ponownie.", Severity.Error);
             await CleanUp();
         }
+        if (!_disposed) StateHasChanged();
     }
 
     private async Task RotateImage(int degrees)
@@ -219,9 +258,11 @@
 
     private async Task CleanUp()
     {
+        _version++;
+        _ready = _initialize = false;
         try
         {
-            await JS.InvokeVoidAsync("imageCropper.destroy");
+            await JS.InvokeVoidAsync("imageCropper.destroy", _containerId);
         }
         catch { /* Ignore errors during cleanup */ }
 
@@ -231,6 +272,13 @@
         _selectedFileSize = null;
         _imageDataUrl = null;
         _isProcessing = false;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_imageSelected)
+            await CleanUp();
     }
 
     private static string FormatFileSize(long bytes)

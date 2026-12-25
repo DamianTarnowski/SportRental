@@ -43,8 +43,6 @@
     <link rel="stylesheet" href="@Assets["css/ds/client-overrides.css"]" />
     <link rel="stylesheet" href="@Assets["css/ds/client-tailwind-brand.css"]" />
     <link rel="stylesheet" href="@Assets["css/ds/contrast.css"]" />
-    <link rel="stylesheet" href="@Assets["lib/croppie/croppie.min.css"]" />
-    <link rel="stylesheet" href="@Assets["lib/leaflet/leaflet.css"]" />
     <ImportMap />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="alternate icon" type="image/png" href="favicon.png" />
@@ -112,8 +110,6 @@
         })();
     </script>
     <script src="/js/browser-fetch.js"></script>
-    <script src="@Assets["js/cart-sync.js"]"></script>
-    <script src="@Assets["js/barcode-scanner.js"]"></script>
     <HeadOutlet @rendermode="HeadRenderMode" />
 </head>
 
@@ -121,6 +117,13 @@
     <div id="app">
         <Routes />
     </div>
+    <script src="@Assets["js/cart-sync.js"]"></script>
+    <script src="@Assets["js/feature-assets.js"]"
+            data-leaflet="@Assets["lib/leaflet/leaflet.js"]"
+            data-leaflet-css="@Assets["lib/leaflet/leaflet.css"]"
+            data-croppie="@Assets["lib/croppie/croppie.min.js"]"
+            data-croppie-css="@Assets["lib/croppie/croppie.min.css"]"
+            data-barcode="@Assets["js/html5-qrcode.min.js"]"></script>
     <script src="_framework/blazor.web.js"></script>
     <script>
         if (window.Blazor && typeof window.Blazor.addEventListener === 'function') {
@@ -140,22 +143,29 @@
             };
             if (typeof MutationObserver === 'function' && document.body) {
                 patchPickerDots(document.body);
-                new MutationObserver(function () { patchPickerDots(document.body); })
+                new MutationObserver(function (mutations) {
+                    for (const mutation of mutations) {
+                        for (const node of mutation.addedNodes) {
+                            if (node.nodeType !== Node.ELEMENT_NODE) continue;
+                            if (node.matches('.mud-picker-color-dot[aria-label]:not([role])'))
+                                node.setAttribute('role', 'button');
+                            patchPickerDots(node);
+                        }
+                    }
+                })
                     .observe(document.body, { childList: true, subtree: true });
             }
         })();
     </script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="_content/CodeBeam.MudBlazor.Extensions/MudExtensions.min.js"></script>
-    <script src="@Assets["lib/croppie/croppie.min.js"]"></script>
+    <script src="@Assets["js/barcode-scanner.js"]"></script>
     <script src="@Assets["js/image-cropper.js"]"></script>
-    <script src="@Assets["lib/leaflet/leaflet.js"]"></script>
     <script src="@Assets["js/leaflet-interop.js"]"></script>
     <script src="@Assets["js/leaflet-map.js"]"></script>
     <script src="@Assets["js/mobile-detection.js"]"></script>
     <script src="@Assets["js/home-layout.js"]"></script>
     <script src="@Assets["js/fileUpload.js"]"></script>
-    <script src="@Assets["js/html5-qrcode.min.js"]"></script>
     <script src="@Assets["js/qr-scanner.js"]"></script>
     <script src="@Assets["js/realtime-voice.js"]"></script>
 </body>

@@ -6,11 +6,11 @@ Kod aplikacji, testy i dane przykładowe są rozdzielone od usług zewnętrznych
 
 | Zestaw | Wymagane przypadki | Co sprawdza |
 | --- | ---: | --- |
-| [Klient](../scripts/qa/client-required.txt) | 194 | bUnit, strony SSR i interaktywne, formularze, obsługa terminów oraz kontrakty HTTP. |
+| [Klient](../scripts/qa/client-required.txt) | 195 | bUnit, strony SSR i interaktywne, formularze, obsługa terminów oraz kontrakty HTTP. |
 | [Serwer](../scripts/qa/admin-required.txt) | 894 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
-| [Przeglądarka](../scripts/qa/e2e-required.txt) | 116 | Playwright w Chromium, zakup, panel partnera, dane w bazie, testowy odbiornik poczty i dostępność z axe-core. |
+| [Przeglądarka](../scripts/qa/e2e-required.txt) | 117 | Playwright w Chromium, zakup, panel partnera, dane w bazie, testowy odbiornik poczty i dostępność z axe-core. |
 
-Łącznie bramka wymaga **1204 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
+Łącznie bramka wymaga **1206 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
 
 ## Szybki test z czystej kopii
 
@@ -100,7 +100,7 @@ npx playwright test specs/catalog-dates.spec.ts --project chromium
 
 ### Dodatkowe testy w trzech silnikach
 
-Na osobnej instancji testowej projekty `desktop-*` sprawdzają te same scenariusze katalogu i pięć operacji panelu partnera w Chromium, Firefoksie i WebKit. Pełny przebieg daje 21 wyników poza bramką podstawową.
+Na osobnej instancji testowej projekty `desktop-*` sprawdzają te same scenariusze katalogu i pięć operacji panelu partnera w Chromium, Firefoksie i WebKit. Pełny przebieg daje 24 wyniki poza bramką podstawową. Obejmuje też uruchomienie mapy z katalogu i kontrolę pobierania bibliotek na żądanie.
 
 ```bash
 npx playwright install chromium firefox webkit

@@ -58,4 +58,33 @@ test.describe('Katalog i terminy', () => {
     await expect(page.locator('.period-error')).toHaveCount(0);
     await expect(page).toHaveURL(/\/products\?category=Narty$/);
   });
+
+  test('katalog ładuje mapę dopiero po jej otwarciu, bez edytora zdjęć i skanera', async ({ page }) => {
+    const vendors: string[] = [];
+    page.on('request', request => {
+      const file = new URL(request.url()).pathname;
+      if (file.startsWith('/lib/leaflet/') || file.startsWith('/lib/croppie/') || file.includes('/js/html5-qrcode.')) {
+        vendors.push(file);
+      }
+    });
+    await page.goto('/products', { waitUntil: 'load' });
+    await waitForCustomerPageReady(page);
+    await expect(page.locator('.products-hero')).toBeVisible();
+    expect(vendors).toEqual([]);
+
+    await page.locator('.sr-header-nav a[href="map"]').click();
+    await waitForCustomerPageReady(page);
+    const canvas = page.locator('#rental-map.leaflet-container');
+    await expect(canvas.locator('.leaflet-control-zoom-in')).toBeVisible();
+    await expect(canvas.locator('.leaflet-tile-loaded').first()).toBeVisible();
+    expect(vendors.filter(file => file.endsWith('.js'))).toHaveLength(1);
+    expect(vendors.filter(file => file.endsWith('.css'))).toHaveLength(1);
+    expect(vendors.every(file => file.startsWith('/lib/leaflet/'))).toBeTruthy();
+
+    await canvas.click({ position: { x: 120, y: 120 } });
+    await expect(page.locator('.user-location-marker')).toBeVisible();
+    await expect(page.getByText('Lokalizacja ustawiona!', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Wyczyść', exact: true }).click();
+    await expect(page.locator('.user-location-marker')).toHaveCount(0);
+  });
 });

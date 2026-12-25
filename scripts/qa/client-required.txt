@@ -40,6 +40,7 @@ SportRental.Client.Tests › SportRental.Client.Tests.Models.ProductDtoTests.Fil
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.RentalDetails_UsesDtoRentalTypeContactAndCanCancelFlag
 SportRental.Client.Tests › SportRental.Client.Tests.Services.SafeClientNavigationTests.RelativeClientRoute_ResolvesInsideUnifiedBasePath
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MapLocationTests.SelectLocation_FocusesMarkerAndOpensItsPopup
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MapLocationTests.MapReadyBeforeLocations_ShowsMarkersOnceTheCatalogResponds
 SportRental.Client.Tests › SportRental.Client.Tests.Components.ProductDetailsDialogTests.Dialog_ShowsPickupFallbackAndKnownImageFallbackSource
 SportRental.Client.Tests › SportRental.Client.Tests.PolishRentalTimeTests.ToUtc_AmbiguousAutumnHour_UsesLaterStandardTimeOccurrence
 SportRental.Client.Tests › SportRental.Client.Tests.Branding.BrandColorTests.NormalizeHex_RejectsValuesThatCouldEscapeCssColorContext(input: "#12345678")

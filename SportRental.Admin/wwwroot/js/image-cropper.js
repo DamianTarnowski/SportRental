@@ -2,16 +2,21 @@
 // Provides image cropping, resizing, and preview functionality
 
 let croppieInstance = null;
+let cropperOwner = null;
 let originalFile = null;
 
 window.imageCropper = {
     // Initialize cropper with image
-    init: function (imageDataUrl, containerId) {
+    init: async function (imageDataUrl, containerId) {
         const container = document.getElementById(containerId);
         if (!container) {
             console.error('Container not found:', containerId);
             return false;
         }
+
+        cropperOwner = containerId;
+        await window.srAssets.cropper();
+        if (cropperOwner !== containerId || !container.isConnected) return false;
 
         // Clean up previous instance
         if (croppieInstance) {
@@ -41,22 +46,16 @@ window.imageCropper = {
             mouseWheelZoom: true
         });
 
-        // Ensure zoom slider is visible
-        setTimeout(function() {
-            const slider = container.querySelector('.cr-slider-wrap');
-            if (slider) {
-                slider.style.position = 'relative';
-                slider.style.zIndex = '10';
-                slider.style.marginBottom = '10px';
-            }
-        }, 100);
+        const current = croppieInstance;
+        await current.bind({ url: imageDataUrl, zoom: 0 });
+        if (current !== croppieInstance || !container.isConnected) return false;
 
-        // Bind image
-        croppieInstance.bind({
-            url: imageDataUrl,
-            zoom: 0
-        });
-
+        const slider = container.querySelector('.cr-slider-wrap');
+        if (slider) {
+            slider.style.position = 'relative';
+            slider.style.zIndex = '10';
+            slider.style.marginBottom = '10px';
+        }
         return true;
     },
 
@@ -90,7 +89,9 @@ window.imageCropper = {
     },
 
     // Destroy cropper
-    destroy: function () {
+    destroy: function (containerId) {
+        if (containerId && cropperOwner !== containerId) return;
+        cropperOwner = null;
         if (croppieInstance) {
             croppieInstance.destroy();
             croppieInstance = null;
