@@ -172,7 +172,6 @@ public sealed class CustomerUxAndAccessibilityTests : AsyncBunitContext
     [Fact]
     public void ClientShellNavigation_ThemeToggleButton_SwitchesClientThemeServiceAndPersistsStorageKey()
     {
-        SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddMudServices();
         Services.AddAuthorizationCore();
@@ -194,6 +193,7 @@ public sealed class CustomerUxAndAccessibilityTests : AsyncBunitContext
 
         var themeService = new ClientThemeService();
         Services.AddSingleton(themeService);
+        SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
 
         var cut = Render<ClientShellNavigation>();
         themeService.IsDarkMode.Should().BeFalse();

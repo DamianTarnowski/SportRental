@@ -22,7 +22,6 @@ public sealed class MarketplaceNavigationTests : AsyncBunitContext
 
     public MarketplaceNavigationTests()
     {
-        SetRendererInfo(new RendererInfo("Server", true));
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddMudServices();
         Services.AddAuthorizationCore();
@@ -34,6 +33,7 @@ public sealed class MarketplaceNavigationTests : AsyncBunitContext
         Services.AddSingleton<ClientThemeService>();
         Services.AddSingleton(new HttpClient { BaseAddress = new Uri("http://localhost/") });
         Services.AddSingleton<AuthService>();
+        SetRendererInfo(new RendererInfo("Server", true));
         _cart.Setup(c => c.GetCart()).Returns(new Cart());
     }
 
