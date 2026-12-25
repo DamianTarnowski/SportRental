@@ -32,6 +32,17 @@ public partial class AiChatSettings
     private bool HasEdits => _savedPolicy is { } saved && TenantAiPreferences.From(saved) != Draft;
     private bool CanSave => HasEdits && _newerPolicy is null && !_isSavingTenant && PolicyProblem is null;
 
+    private bool MonthlyLimitAppliesFirst
+    {
+        get
+        {
+            if (Draft is not { Error: null } draft)
+                return false;
+            var effective = SettingsService.Describe(_tenantId, draft);
+            return effective.EffectiveDailyBudgetUsd > effective.EffectiveMonthlyBudgetUsd;
+        }
+    }
+
     internal static bool TryLimit(string text, out decimal? amount)
     {
         amount = null;
@@ -61,6 +72,26 @@ public partial class AiChatSettings
     {
         _previousPolicy = null;
         UseSaved(latest);
+    }
+
+    private async Task RefreshPolicyAsync()
+    {
+        if (_isSavingTenant || _tenantId == Guid.Empty)
+            return;
+        _isSavingTenant = true;
+        try
+        {
+            ReadLatest(await SettingsService.GetTenantAiGovernanceAsync(_tenantId));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Unable to reload assistant settings for {TenantId}", _tenantId);
+            _saveError = "Nie udało się wczytać obecnych ustawień. Spróbuj ponownie.";
+        }
+        finally
+        {
+            _isSavingTenant = false;
+        }
     }
 
     private Task SaveTenantGovernanceAsync() => CanSave && Draft is { } draft

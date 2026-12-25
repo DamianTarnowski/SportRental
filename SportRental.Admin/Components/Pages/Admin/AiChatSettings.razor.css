@@ -83,6 +83,13 @@
     font: inherit;
 }
 .budget-fields input::placeholder { color: var(--text-secondary); opacity: 1; }
+.assistant-policy .inherited-limit {
+    color: var(--status-warning-fg);
+    background: var(--status-warning-bg);
+    padding: .7rem;
+    margin-top: .85rem;
+    border-radius: .6rem;
+}
 .policy-error {
     color: var(--status-danger-fg) !important;
     background: var(--status-danger-bg);
