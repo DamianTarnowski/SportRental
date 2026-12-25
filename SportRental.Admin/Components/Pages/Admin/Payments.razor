@@ -131,7 +131,7 @@
                 </HeaderContent>
                 <RowTemplate Context="row">
                     <MudTd DataLabel="Wynajem">
-                        <a href="/admin/rentals" class="rs-pay-link">#@row.RentalId.ToString()[..8].ToUpperInvariant()</a>
+                        <a href="@($"/admin/rentals?focus={row.RentalId}")" class="rs-pay-link">#@row.RentalId.ToString()[..8].ToUpperInvariant()</a>
                     </MudTd>
                     <MudTd DataLabel="Klient">@row.CustomerName</MudTd>
                     <MudTd DataLabel="Rozliczenie" Style="font-weight: 600;">
