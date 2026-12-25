@@ -28,6 +28,8 @@ internal sealed class CatalogAvailability
 
     public Guid[] ClosedTenants => [.. _closed.Keys];
     public Guid[] FullyBookedProducts => [.. _stock.FullyBooked];
+    public bool NoUnitsLeft(Guid tenant, Guid product) =>
+        !_closed.ContainsKey(tenant) && _stock.FullyBooked.Contains(product);
 
     public static async Task<CatalogAvailability> LoadAsync(
         ApplicationDbContext db, IQueryable<Guid> matchingIds, RentalPeriod period, CancellationToken ct)

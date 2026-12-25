@@ -71,6 +71,12 @@
 }
 .booking-price strong { font-size: 1.35rem; font-weight: 700; }
 .booking-quantity { color: #046343; font-size: .92rem; font-weight: 600; }
+.booking-panel .booking-held {
+    margin: 0;
+    color: var(--status-success-fg);
+    font-weight: 700;
+    line-height: 1.4;
+}
 .booking-note { margin: 0 0 1rem; line-height: 1.55; }
 .booking-note a, .booking-retry {
     text-decoration: underline;

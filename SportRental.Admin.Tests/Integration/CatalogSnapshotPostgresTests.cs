@@ -64,6 +64,7 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
         var first = await ReadAsync();
         observer.FirstIsolation.Should().Be(IsolationLevel.RepeatableRead);
         first.AvailableQuantity.Should().Be(0);
+        first.FullyBooked.Should().BeTrue();
         first.IsAvailable.Should().BeFalse();
         first.AvailabilityMessage.Should().NotBeNullOrWhiteSpace();
         first.DailyPrice.Should().Be(80m);
@@ -71,6 +72,7 @@ public sealed class CatalogSnapshotPostgresTests(PostgresFixture pg)
 
         var next = await ReadAsync();
         next.AvailableQuantity.Should().Be(2);
+        next.FullyBooked.Should().BeFalse();
         next.IsAvailable.Should().BeTrue();
         next.AvailabilityMessage.Should().BeNull();
         next.PeriodPrice.Should().Be(95m);

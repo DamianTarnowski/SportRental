@@ -448,6 +448,7 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
         await expect(phone.getByTestId('product-period-price')).toContainText('120,00 zł');
         await expect(phone.getByTestId('product-return')).toHaveValue(pickup.replace('T09:00', 'T12:00'));
         await phone.locator('button.product-mobile-add').click();
+        await expect(phone.getByTestId('product-reserved')).toContainText('W Twoim koszyku · 1 szt.');
         await phone.locator('a.product-mobile-cart-cta').click();
         await phone.waitForURL(/\/cart/);
         for (const reload of [false, true]) {

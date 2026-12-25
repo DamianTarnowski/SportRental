@@ -97,6 +97,8 @@ public static partial class Endpoints
             return row;
 
         row.AvailabilityMessage = preview.Reason(row.TenantId, row.Id, row.IsAvailable);
+        row.FullyBooked = row.IsAvailable && (!hours.HasValue || row.HourlyPrice is > 0m)
+            && preview.NoUnitsLeft(row.TenantId, row.Id);
         if (hours.HasValue && row.HourlyPrice is not > 0m)
             row.AvailabilityMessage = "Ten sprzęt można wypożyczyć tylko na dni.";
 
