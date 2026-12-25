@@ -151,22 +151,25 @@
                 <!-- Availability & Sort -->
                 <div class="mobile-filter-row mobile-filter-sort">
                     <MudSwitch T="bool" Value="@(_filters.Available == true)" ValueChanged="AvailabilityChanged" Color="Color.Success" Label="Dostępne" />
-                    <MudSelect T="string" Label="Sortuj" Class="catalog-sort" Value="@_filters.Sort" ValueChanged="SortChanged"
-                               Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense">
-                        <MudSelectItem Value="@("featured")">Polecane</MudSelectItem>
-                        @if (userLat.HasValue && userLon.HasValue)
-                        {
-                            <MudSelectItem Value="@("distance")">Najbliżej</MudSelectItem>
-                        }
-                        @if (_filters.Period is not null)
-                        {
-                            <MudSelectItem Value="@("period-asc")">Najtaniej za termin</MudSelectItem>
-                            <MudSelectItem Value="@("period-desc")">Najdrożej za termin</MudSelectItem>
-                        }
-                        <MudSelectItem Value="@("price-asc")">Najtaniej za dzień</MudSelectItem>
-                        <MudSelectItem Value="@("price-desc")">Najdrożej za dzień</MudSelectItem>
-                        <MudSelectItem Value="@("name")">Nazwa A-Z</MudSelectItem>
-                    </MudSelect>
+                    <label class="catalog-sort-label">
+                        <span>Sortuj</span>
+                        <select class="catalog-sort" value="@(_filters.Sort ?? "featured")"
+                                @onchange="e => SortChanged(e.Value?.ToString())">
+                            <option value="featured">Polecane</option>
+                            @if (userLat.HasValue && userLon.HasValue)
+                            {
+                                <option value="distance">Najbliżej</option>
+                            }
+                            @if (_filters.Period is not null)
+                            {
+                                <option value="period-asc">Najtaniej za termin</option>
+                                <option value="period-desc">Najdrożej za termin</option>
+                            }
+                            <option value="price-asc">Najtaniej za dzień</option>
+                            <option value="price-desc">Najdrożej za dzień</option>
+                            <option value="name">Nazwa A-Z</option>
+                        </select>
+                    </label>
                 </div>
 
                 <button type="button" class="catalog-results-button" disabled="@(isLoading || _refreshingStock)"
