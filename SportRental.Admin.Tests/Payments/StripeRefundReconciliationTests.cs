@@ -158,6 +158,25 @@ public sealed class StripeRefundReconciliationTests
         RefundQuote.Capture(rental, 35m).Target.Should().Be(new RefundTarget.RentalFee(65m, false));
     }
 
+    [Fact]
+    public async Task RecoveryAfterPreflightFailureReleasesAnIneligiblePaymentOnlyAfterCheckingItsHistory()
+    {
+        ListNoRefunds();
+        _intents.Setup(x => x.GetAsync(_claim.PaymentId, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaymentIntent
+            {
+                Id = _claim.PaymentId, Currency = "pln", Status = "canceled",
+                Metadata = new() { ["tenant_id"] = _shop.ToString() }
+            });
+        (await Process(_claim)).Should().BeOfType<RefundAnswer.Rejected>();
+        _refunds.Invocations.Should().ContainSingle().Which.Method.Name.Should().Be("ListAsync");
+
+        _refunds.Setup(r => r.ListAsync(It.IsAny<RefundListOptions>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StripeList<Refund> { HasMore = true, Data = [] });
+        (await Process(_claim)).Should().Be(new RefundAnswer.Waiting(null));
+        _refunds.Invocations.Should().OnlyContain(call => call.Method.Name == "ListAsync");
+    }
+
     private Refund Receipt(string status, string? operation = null) => new()
     {
         Id = "re_deposit", PaymentIntentId = _claim.PaymentId, Amount = 6000, Status = status, Currency = "pln",

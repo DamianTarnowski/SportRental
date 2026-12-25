@@ -79,6 +79,13 @@ public sealed partial class StripePaymentGateway
             }
         }
 
+        // A verified payment that could never have been used for this refund
+        // also ends recovery after a crash between preflight and ticket removal.
+        if (intent.Status is "canceled" or "requires_payment_method" or "requires_confirmation" or
+            "requires_action" or "processing" or "requires_capture" ||
+            !string.IsNullOrWhiteSpace(intent.Currency) && !string.Equals(intent.Currency, "pln", StringComparison.OrdinalIgnoreCase))
+            return new RefundAnswer.Rejected(NotSent);
+
         // A missing record after the idempotency window is not proof of failure.
         // Leave the ticket for reconciliation and allow read-only checks.
         if (DateTime.UtcNow - claim.StartedAtUtc >= ReplayLimit)

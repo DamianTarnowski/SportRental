@@ -1,6 +1,8 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using SportRental.Infrastructure.Data;
 using SportRental.Admin.Payments;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Rentals;
@@ -170,6 +172,49 @@ public sealed partial class PaymentRegisterPostgresTests
         current.PendingRefund.Should().BeNull();
         RentalGuards.GetOutstandingAmount(current).Should().Be(0m);
         RefundQuote.Capture(current, 0m).Target.Should().Be(new RefundTarget.RentalFee(100m, false));
+    }
+
+    [Fact]
+    public async Task LostDatabaseConnectionAfterReceivingAnAnswerPreservesRecoveryAndProtectsTheNextAttempt()
+    {
+        var bookings = new[] { WithDeposit(), WithDeposit(), WithDeposit() };
+        await SeedAsync(bookings);
+        RefundAnswer[] replies =
+        [
+            new RefundAnswer.Approved("re_approved"), new RefundAnswer.Waiting("re_pending"), new RefundAnswer.Rejected()
+        ];
+        await using var db = pg.CreateDbContext().RequireTenant(_shop);
+        for (var index = 0; index < bookings.Length; index++)
+        {
+            var booking = bookings[index];
+            var factory = new Mock<IDbContextFactory<ApplicationDbContext>>(MockBehavior.Strict);
+            var answered = false;
+            factory.Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+                .Returns(() => answered
+                    ? Task.FromException<ApplicationDbContext>(new TimeoutException("Connection unavailable."))
+                    : Task.FromResult(pg.CreateDbContext()));
+            var gateway = new TrackedGateway((_, _) =>
+            {
+                answered = true;
+                return replies[index];
+            });
+            var key = RentalRefunds.CancellationKey(booking.Id);
+            var result = await RentalRefunds.SendAsync(factory.Object, gateway, NullLogger.Instance, booking, 60m, key, default);
+            Assert.True(result is RefundBlocked { Kind: RentalOperationErrorKind.PaymentGatewayFailure, Message: RentalRefunds.Pending });
+            var current = await db.Rentals.AsNoTracking().SingleAsync(r => r.Id == booking.Id);
+            current.PendingRefund!.OperationId.Should().Be(gateway.Calls.Single().OperationId);
+            current.PendingRefund.ProviderReference.Should().BeNull();
+            current.Status.Should().Be(RentalStatus.Confirmed);
+
+            var competing = await RentalRefunds.SendAsync(new Factory(pg), gateway, NullLogger.Instance, booking, 60m, key, default);
+            Assert.True(competing is RefundBlocked { Message: RentalRefunds.InProgress });
+            gateway.Calls.Should().ContainSingle();
+        }
+
+        var pending = await PaymentRegister.ReadAsync(db, new PaymentSelection.Refunds(), null, null, 1, Now);
+        pending.Counts.Refunds.Should().Be(3);
+        pending.Total.Should().Be(3);
+        pending.Entries.Should().OnlyContain(entry => entry.Rental.PendingRefund != null);
     }
 
     private Rental WithDeposit()
