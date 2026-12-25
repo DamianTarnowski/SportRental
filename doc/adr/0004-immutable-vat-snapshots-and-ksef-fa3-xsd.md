@@ -1,23 +1,43 @@
-# ADR-0004: Gapless VAT Numbering, Frozen Art. 106e Buyer Snapshots & Official MF KSeF FA(3) 1-0E XSD Validation
+# ADR-0004. Wystawienie faktury i powtórny eksport FA(3)
 
-- **Status:** Accepted (2026)
-- **Context:** Polish rental businesses issue B2B and B2C VAT invoices subject to Art. 106e of the Polish VAT Act and the mandatory National e-Invoice System (**KSeF FA(3)**, `kodSystemowy="FA (3)"`, `wersjaSchemy="1-0E"`, namespace `http://crd.gov.pl/wzor/2025/06/25/13775/`).
+**Decyzja przyjęta w 2026 r.** · [Spis decyzji](README.md) · [API](../API_DOCUMENTATION.md)
 
-## Problem
+## Co powinno pozostać bez zmian
 
-1. Naive `MAX(Number) + 1` invoice numbering fails with `23505 unique_violation` or creates gaps under concurrent requests.
-2. Reading buyer company/NIP/address dynamically from the mutable `Customer` CRM row when rendering PDF/XML retroactively alters historical tax invoices whenever a customer updates their profile.
-3. Hand-crafted XML exports without XSD verification frequently fail ingestion in KSeF or external accounting software due to strict element ordering (`JST`, `GV`, `Adnotacje`, `FaWiersz`, `Platnosc`) or invalid 10-digit NIP checksums.
+Po wystawieniu faktury klient może zmienić dane firmy. Pracownik może także przedłużyć wynajem, zmienić nazwę sprzętu lub skorygować sposób rozliczenia. Ponowne pobranie dokumentu powinno pokazać pozycje, kwoty i daty zapisane w chwili wystawienia. Sam plik PDF może uzyskać później numer KSeF.
 
-## Decision
+## Numer i granica transakcji
 
-1. **Advisory-Locked Atomic Counter (`InvoiceService`):** Allocate `FV/{YYYY}/{NNNN}` inside a transaction guarded by `pg_advisory_xact_lock` plus atomic `INSERT INTO "InvoiceCounters" ... ON CONFLICT ("TenantId", "Year") DO UPDATE ... RETURNING`, paired with unique index `IX_Invoices_TenantId_RentalId` and refusal code `invoice.create.cancelled_rental` (`409 Conflict`).
-2. **Immutable Seller & Buyer Snapshots (`FreezeInvoiceBuyerSnapshot` + `AddKsefV2IntegrationAndSellerSnapshot`):** Persist both buyer fields (`BuyerFullName`, `BuyerCompanyName`, `BuyerNip`, `BuyerAddress`, `BuyerEmail`, `BuyerPhoneNumber`) and seller fields (`SellerName`, `SellerNip`, `SellerAddress`, `SellerPostalCode`, `SellerCity`, `SellerEmail`, `SellerPhoneNumber`) directly on `Invoice` at issuance time so later `CompanyInfo` or `Customer` edits never retroactively alter historical VAT invoices.
-3. **XSD-Verified KSeF FA(3) 1-0E Export (`KsefInvoiceExportService`):** Validate seller and buyer NIP checksums (`6-5-7-2-3-4-5-6-7 mod 11`), emit `<Podmiot2>` with `<NIP>` (B2B) or `<BrakID>1</BrakID>` (B2C) plus mandatory `FA(3)` `<JST>2</JST>` and `<GV>2</GV>` flags, reconcile line-item rounding to header totals, and validate generated XML against the 4 official Ministry of Finance `.xsd` schemas (`SportRental.Admin.Tests/Schemas/KSeF/`).
-4. **Direct KSeF 2.0 Transport & Private UPO Archive (`KsefV2ApiClient`, `KsefSubmissionService`, `KsefStatusPollingService`):** Support per-tenant `KsefConfig` (`Disabled` / `Test` / `Demo` / `Production`) with per-tenant DataProtection token encryption (`enc:v1:...`), RSA-OAEP-SHA256 token & AES-256-CBC key encryption, interactive online sessions (`FA (3)` `1-0E`), `GET /auth/rev2/{ref}` polling, background status polling + UPO self-healing under `IPostgresJobLock`, fail-closed `Tenant.IsDemo` guard (`403 ksef.demo.forbidden`), and private UPO XML archiving (`IFileStorage.SavePrivateAsync` / `ReadPrivateAsync`) served only via authenticated `GET /api/invoices/{id}/ksef-upo` while rendering `Numer KSeF:` directly on the invoice PDF.
+[InvoiceService](../../SportRental.Admin/Services/InvoiceService.cs) w transakcji PostgreSQL blokuje wiersz wynajmu przez `SELECT … FOR UPDATE`. Dzięki temu przy równoczesnej edycji czeka na wynik zapisu. Następnie odczytuje wynajem, sprzęt i dane stron, sprawdza status oraz szuka wystawionej już faktury. Blokada samego generatora numerów nie koordynowała edycji wynajmu z wystawieniem dokumentu.
 
-## Consequences & Trade-Offs
+Dla istniejącej faktury ponowne żądanie zwraca dotychczasowy dokument. Dla nowej atomowe `INSERT … ON CONFLICT … RETURNING` na `InvoiceCounters` przydziela numer `FV/RRRR/NNNN` w obrębie wypożyczalni i roku. Rok wystawienia i termin płatności wynikają z czasu w Polsce. Zapis licznika i faktury zatwierdzamy razem. Indeksy unikalne obejmują pary wypożyczalni z numerem i z wynajmem.
 
-- **Positive:** Zero duplicate invoice numbers under 10-way concurrency, immutable historical tax records (both seller and buyer), XSD-verified `FA(3) 1-0E` XML, and live-verified end-to-end KSeF 2.0 API submission with real MF `ksefNumber` and `UPO XML` retrieval.
-- **Trade-Off:** Initial KSeF 2.0 rollout covers interactive online sessions (`POST /sessions/online`) and KSeF token authentication; batch sessions (`POST /sessions/batch`) and offline-mode QR verification codes remain optional future extensions when transaction volume warrants them.
-- **Verification:** `Etap8ProductionReadinessPostgresTests.cs`, `Etap31DeepQaAndB2bInvoicesPostgresTests.cs`, `KsefV2Tests.cs`, `Etap37KsefV2Net11AndAccountingPostgresTests.cs`, `KsefLiveSandboxTests.cs` (verified live against `https://api-test.ksef.mf.gov.pl/v2`), and `PublicRepositoryHygieneAndDocsIntegrityTests.cs` (`KsefInvoiceExportService_GeneratesXmlValidAgainstOfficialMinistryOfFinanceFa3Xsd_AcrossB2bB2cAndExemptRates`).
+Przy braku licznika albo jego zaniżonej wartości liczy się najwyższy numer z cyfrową końcówką w danej serii. Jeśli w rejestrze znajdują się numery 0001, 0003 oraz anulowany 0008, kolejnym numerem będzie 0009. Oddzielne serie i inne formaty pozostają bez zmian.
+
+## Co zapisujemy
+
+| Dane | Zapis przy wystawieniu | Wykorzystanie |
+| --- | --- | --- |
+| Sprzedawca i nabywca | Pola `Seller*` i `Buyer*` na fakturze. Dla zamówienia z katalogu wybór nabywcy pochodzi z [danych zamówienia](../../SportRental.Admin/Payments/CheckoutBuyer.cs). | PDF i XML, dane nabywcy również w CSV. |
+| Okres usługi i pozycje | [InvoiceRentalSnapshot](../../SportRental.Infrastructure/Domain/InvoiceRentalSnapshot.cs) z datami, nazwami, liczbami sztuk i pierwotnymi sumami pozycji. | Opis usługi w PDF, data zakończenia i wiersze FA(3). |
+| Metoda i czas wpłaty | Wartości z chwili wystawienia wewnątrz tego samego zapisu. | Metoda w rejestrze CSV i data wpłaty w XML dla dokumentu oznaczonego jako opłacony. |
+| Kwoty dokumentu | Netto, VAT, brutto i oznaczenie stawki. | Sumy dokumentu oraz podział między pozycje po rabacie. |
+
+[Migracja FreezeInvoiceRental](../../SportRental.Infrastructure/Migrations/20261225085614_FreezeInvoiceRental.cs) dodaje opcjonalną kolumnę `Invoices.RentalSnapshot`. Wcześniejsze dokumenty nadal korzystają z danych powiązanego wynajmu w zakresie, którego dawniej nie zapisywano. Migracja pozostawia te pola puste. Nie da się na tej podstawie ustalić pierwotnej nazwy zmienionego produktu.
+
+## Zaokrąglenia
+
+Po dużym rabacie cztery pozycje o wartościach 300, 300, 300 i 1 zł mogą łącznie kosztować 1,01 zł. Niezależne zaokrąglenie trzech pierwszych do 34 gr każdej zużyłoby 1,02 zł. Dla ostatniej pozycji pozostałby ujemny grosz.
+
+[Eksport FA(3)](../../SportRental.Admin/Services/Invoices/KsefInvoiceExportService.cs) zaokrągla narastające udziały w kwocie brutto. Kwota wiersza jest różnicą kolejnych sum. Analogicznie dzielimy netto według przydzielonych kwot brutto i obliczamy VAT jako różnicę. Gdy zaokrąglona cena jednostkowa pomnożona przez liczbę sztuk nie odtwarza wartości wiersza, opis usługi zachowuje liczbę sztuk.
+
+## Przekazanie do KSeF
+
+Wysyłka do operatora odbywa się poza transakcją wystawienia. [KsefSubmissionService](../../SportRental.Admin/Services/Invoices/Ksef/KsefSubmissionService.cs) obsługuje sesję, sprawdzenie statusu, numer KSeF i prywatne archiwum UPO. Konfiguracja należy do wypożyczalni. Tryb demonstracyjny nie pozwala na rzeczywistą wysyłkę. Ścieżka `GET /api/invoices/{id}/ksef-upo` służy do pobrania potwierdzenia.
+
+## Dowody w kodzie
+
+- [Historia faktury i blokada wynajmu](../../SportRental.Admin.Tests/Integration/InvoiceHistoryPostgresTests.cs) obejmuje zmianę produktu, dat i danych stron, identyczność XML i CSV po edycji, treść opisu PDF, zmianę roku i równoczesne anulowanie.
+- [Rozbicie kwot na pozycje](../../SportRental.Admin.Tests/Services/Invoices/InvoiceAllocationTests.cs) sprawdza, czy suma wierszy zgadza się z dokumentem i czy rabat nie prowadzi do ujemnej wartości ostatniej pozycji.
+- [Równoczesne wystawienie dla jednego wynajmu](../../SportRental.Admin.Tests/Integration/Etap18ReviewHardeningPostgresTests.cs) oraz [numeracja dla różnych wynajmów](../../SportRental.Admin.Tests/Integration/Etap8ProductionReadinessPostgresTests.cs) działają na PostgreSQL.
+- [Walidacja FA(3)](../../SportRental.Admin.Tests/Security/PublicRepositoryHygieneAndDocsIntegrityTests.cs) używa czterech lokalnych [plików XSD](../../SportRental.Admin.Tests/Schemas/KSeF) w wersji `1-0E`. [Osobna próba w środowisku testowym KSeF](../../SportRental.Admin.Tests/Integration/KsefLiveSandboxTests.cs) wymaga konfiguracji usługi i pozostaje poza bramką deterministyczną.
