@@ -1,10 +1,12 @@
+using System.Diagnostics;
 using FluentAssertions;
+using Xunit.Abstractions;
 using SportRental.Admin.Services;
 using SportRental.Infrastructure.Domain;
 
 namespace SportRental.Admin.Tests.Services;
 
-public sealed class SeasonalQuoteTests
+public sealed class SeasonalQuoteTests(ITestOutputHelper output)
 {
     private static readonly DateOnly Start = new(2026, 12, 27);
     private static readonly DateTime Imported = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -79,6 +81,86 @@ public sealed class SeasonalQuoteTests
         reads.Should().Be(1);
         quote.EffectivePerDay.Should().Be(80m);
         quote.Subtotal.Should().Be(1200.05m);
+    }
+
+    [Fact]
+    public void Quote_MatchesCalendarPricingFromOneDayThroughAnEntireSeason()
+    {
+        const decimal price = 80m;
+        const int units = 3;
+        var profile = Environment.GetEnvironmentVariable("SR_PROFILE_PRICING") == "1";
+        foreach (var (days, count, runs) in new (int, int, int)[]
+                 { (1, 0, 35_000), (1, 3, 20_000), (7, 3, 4_500), (30, 8, 650), (365, 0, 130), (365, 24, 55) })
+        {
+            var rules = Enumerable.Range(1, count).Select(i =>
+            {
+                var offset = (i - 1) * Math.Max(1, days / (count + 1));
+                var rule = Rule(i, offset, offset + Math.Max(2, days / 10), 1m + .03m * i, i % 4);
+                rule.Type = PriceRuleType.Multiplier;
+                rule.CreatedAtUtc = Imported.AddMinutes(i);
+                rule.IsActive = true;
+                return rule;
+            }).ToArray();
+
+            (decimal, decimal) Calendar()
+            {
+                var sum = ReferenceSum(price, days, rules);
+                return (Math.Round(sum / days, 2, MidpointRounding.AwayFromZero), sum * units);
+            }
+            (decimal, decimal) Boundaries() => PriceCalculator.QuoteDaily(price, units, Start, days, rules);
+
+            Boundaries().Should().Be(Calendar(), $"{days} days and {count} rules");
+            if (profile)
+                ReportMedians(days, count, runs, Calendar, Boundaries);
+        }
+    }
+
+    // Timing is informational. The gate checks both amounts on every data set
+    // and never uses a shared machine's execution speed as a pass criterion.
+    private void ReportMedians(int days, int rules, int runs,
+        Func<(decimal Average, decimal Total)> calendar, Func<(decimal Average, decimal Total)> boundaries)
+    {
+        const int rounds = 7;
+        for (var i = 0; i < 30; i++)
+            boundaries().Should().Be(calendar());
+
+        (double Us, double Bytes) Measure(Func<(decimal Average, decimal Total)> calculate)
+        {
+            decimal checksum = 0m;
+            var bytes = GC.GetAllocatedBytesForCurrentThread();
+            var start = Stopwatch.GetTimestamp();
+            for (var i = 0; i < runs; i++)
+            {
+                var result = calculate();
+                checksum += result.Average + result.Total;
+            }
+
+            var elapsed = Stopwatch.GetElapsedTime(start);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            var expected = calendar();
+            checksum.Should().Be((expected.Average + expected.Total) * runs);
+            return (elapsed.TotalMicroseconds / runs, (double)allocated / runs);
+        }
+
+        var daily = new (double Us, double Bytes)[rounds];
+        var optimized = new (double Us, double Bytes)[rounds];
+        for (var i = 0; i < rounds; i++)
+        {
+            if (i % 2 == 0)
+                (daily[i], optimized[i]) = (Measure(calendar), Measure(boundaries));
+            else
+                (optimized[i], daily[i]) = (Measure(boundaries), Measure(calendar));
+        }
+
+        static double Median(IEnumerable<double> observations) => observations.Order().ElementAt(rounds / 2);
+        output.WriteLine("PRICING " + System.Text.Json.JsonSerializer.Serialize(new
+        {
+            days, rules, runs, rounds,
+            calendarUs = Median(daily.Select(x => x.Us)),
+            quotedUs = Median(optimized.Select(x => x.Us)),
+            calendarBytes = Median(daily.Select(x => x.Bytes)),
+            quotedBytes = Median(optimized.Select(x => x.Bytes))
+        }));
     }
 
     private static PriceRule Rule(int key, int from, int to, decimal amount, int priority) => new()
