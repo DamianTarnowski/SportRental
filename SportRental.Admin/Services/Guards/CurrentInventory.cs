@@ -20,7 +20,7 @@ internal static class CurrentInventory
     }
 
     internal static IQueryable<Row> Query(
-        ApplicationDbContext db, Guid tenantId, DateTime nowUtc, Guid? excludeRentalId = null)
+        ApplicationDbContext db, Guid tenantId, DateTime nowUtc, Guid? excludeRentalId = null, Guid[]? productIds = null)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(tenantId, Guid.Empty);
         var bookings = db.Rentals.AsNoTracking().WhereInventoryBlocking()
@@ -40,6 +40,13 @@ internal static class CurrentInventory
             .Where(h => h.TenantId == tenantId && h.Quantity > 0 && h.ExpiresAtUtc > nowUtc
                 && h.StartDateUtc <= nowUtc && h.EndDateUtc > nowUtc)
             .Select(h => new { h.ProductId, Issued = 0L, Reserved = (long)h.Quantity });
+        var products = db.Products.AsNoTracking().Where(p => p.TenantId == tenantId && !p.IsDeleted);
+        if (productIds is not null)
+        {
+            rented = rented.Where(i => productIds.Contains(i.ProductId));
+            held = held.Where(i => productIds.Contains(i.ProductId));
+            products = products.Where(p => productIds.Contains(p.Id));
+        }
         var occupied = rented.Concat(held).GroupBy(i => i.ProductId)
             .Select(g => new
             {
@@ -48,7 +55,7 @@ internal static class CurrentInventory
                 Reserved = g.Sum(i => i.Reserved)
             });
 
-        return db.Products.AsNoTracking().Where(p => p.TenantId == tenantId && !p.IsDeleted)
+        return products
             .LeftJoin(occupied, p => p.Id, i => i.ProductId, (product, counts) => new
             {
                 Product = product,

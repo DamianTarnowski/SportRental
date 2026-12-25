@@ -147,8 +147,7 @@ internal static class CounterRentalWriter
                     .ToDictionary(p => p.Id);
                 var now = DateTime.UtcNow;
                 var immediate = header.StartDateUtc <= now && now < header.EndDateUtc && rental.IssuedAtUtc is null
-                    ? await CurrentInventory.Query(db, tenantId, now, excludeRentalId: create ? null : target)
-                        .Where(s => ids.Contains(s.Product.Id))
+                    ? await CurrentInventory.Query(db, tenantId, now, excludeRentalId: create ? null : target, productIds: ids)
                         .Select(s => new { s.Product.Id, s.Free })
                         .ToDictionaryAsync(s => s.Id, s => s.Free, token)
                     : null;

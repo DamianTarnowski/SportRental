@@ -28,8 +28,7 @@ internal static class StockCustody
 
         // Exclude the order being fulfilled, but protect today's other reservations
         // and holds. An earlier handover also needs all the time before its start.
-        var current = await CurrentInventory.Query(db, rental.TenantId, nowUtc, excludeRentalId: rental.Id)
-            .Where(s => ids.Contains(s.Product.Id))
+        var current = await CurrentInventory.Query(db, rental.TenantId, nowUtc, excludeRentalId: rental.Id, productIds: ids)
             .Select(s => new { s.Product.Id, s.Free, s.Issued })
             .ToDictionaryAsync(s => s.Id, ct);
         var early = rental.StartDateUtc > nowUtc

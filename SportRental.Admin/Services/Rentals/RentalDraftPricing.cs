@@ -9,11 +9,14 @@ namespace SportRental.Admin.Services.Rentals;
 /// </summary>
 internal sealed class RentalDraftPricing(IEnumerable<PriceRule> rules)
 {
-    private readonly ILookup<Guid, PriceRule> _rules = rules.ToLookup(rule => rule.ProductId);
+    private readonly Dictionary<Guid, PriceRule[]> _rules =
+        rules.GroupBy(rule => rule.ProductId).ToDictionary(group => group.Key, group => group.ToArray());
     private readonly HashSet<Guid> _manualDailyRates = [];
     private readonly HashSet<Guid> _storedHourlyRates = [];
     private readonly Dictionary<Guid, (int Days, int Quantity, decimal Amount)> _originalDailyTotals = [];
     private readonly HashSet<Guid> _useCurrentHourlyPrice = [];
+
+    public void AddProduct(Guid productId, PriceRule[] productRules) => _rules.TryAdd(productId, productRules);
 
     public bool CanEditHourlyRate(RentalItem item, Product? product) =>
         product?.HourlyPrice is > 0m || _storedHourlyRates.Contains(item.Id);
@@ -112,5 +115,5 @@ internal sealed class RentalDraftPricing(IEnumerable<PriceRule> rules)
     }
 
     private decimal DailyUnitTotal(Product product, DateOnly firstDay, int days) =>
-        PriceCalculator.CalculateDailySubtotal(product.DailyPrice, 1, firstDay, days, _rules[product.Id]);
+        PriceCalculator.CalculateDailySubtotal(product.DailyPrice, 1, firstDay, days, _rules.GetValueOrDefault(product.Id) ?? []);
 }
