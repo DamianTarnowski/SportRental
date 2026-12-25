@@ -26,6 +26,7 @@
                 {
                     <span class="cart-mobile-count">@_cart.TotalItems</span>
                 }
+                <a href="products" class="cart-mobile-continue">Wróć do katalogu</a>
             </div>
         </div>
 
@@ -171,12 +172,7 @@
                 }
             </div>
 
-            <!-- Mobile Summary - Sticky Bottom -->
             <div class="cart-mobile-summary" aria-live="polite">
-                <div class="cart-mobile-summary-row">
-                    <span>@ProductCountLabel · @RentalShopCountLabel</span>
-                    <span></span>
-                </div>
                 <div class="cart-mobile-summary-row">
                     <span>@TotalLabel</span>
                     <span class="cart-mobile-summary-total">@CartTotal.Pln()</span>
@@ -198,7 +194,6 @@
                 <button class="cart-mobile-checkout" disabled="@_updating" @onclick="ProceedToCheckout">
                     Przejdź do podsumowania
                 </button>
-                <a href="products" class="cart-mobile-continue">Kontynuuj zakupy</a>
             </div>
         }
     </div>
@@ -212,7 +207,7 @@ else
     <div class="max-w-6xl mx-auto">
         <!-- Header -->
         <div class="cart-header">
-            <h1>Twój Koszyk</h1>
+            <h1>Twój koszyk</h1>
             <p>Sprawdź wybrane produkty przed wypożyczeniem</p>
         </div>
 

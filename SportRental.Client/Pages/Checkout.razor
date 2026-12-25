@@ -43,13 +43,14 @@
         <div class="checkout-mobile-header">
             <div class="checkout-mobile-title">
                 <h1>Zamówienie</h1>
+                <a href="cart" class="checkout-mobile-back">Wróć do koszyka</a>
             </div>
             <ol class="checkout-mobile-steps" aria-label="Postęp zamówienia">
-                <li class="step done" aria-label="Krok 1 z 3: koszyk zakończony">1</li>
+                <li class="step done" aria-label="Krok 1 z 3: koszyk zakończony">Koszyk</li>
                 <li class="step-line" aria-hidden="true"></li>
-                <li class="step active" aria-current="step" aria-label="Krok 2 z 3: dane i warunki">2</li>
+                <li class="step active" aria-current="step" aria-label="Krok 2 z 3: dane i warunki">Dane i warunki</li>
                 <li class="step-line" aria-hidden="true"></li>
-                <li class="step" aria-label="Krok 3 z 3: płatność">3</li>
+                <li class="step" aria-label="Krok 3 z 3: płatność">Płatność</li>
             </ol>
         </div>
 
@@ -69,9 +70,9 @@
                 <button class="checkout-mobile-section-header"
                         @onclick="() => _showMobileItems = !_showMobileItems"
                         aria-expanded="@(_showMobileItems ? "true" : "false")"
-                        aria-controls="checkout-mobile-items">
+                        aria-controls="@(_showMobileItems ? "checkout-mobile-items" : null)">
                     <span>Produkty (@_cart.TotalItems)</span>
-                    <span class="section-toggle">@(_showMobileItems ? "▲" : "▼")</span>
+                    <span class="section-toggle" aria-hidden="true">@(_showMobileItems ? "▲" : "▼")</span>
                 </button>
                 @if (_showMobileItems)
                 {
@@ -102,6 +103,19 @@
                         }
                     </div>
                 }
+                @if (_quote is not null)
+                {
+                    <dl class="checkout-mobile-totals" aria-label="Płatności" data-testid="checkout-due">
+                        <div>
+                            <dt>Depozyt teraz</dt>
+                            <dd>@_quote.DepositAmount.Pln()</dd>
+                        </div>
+                        <div>
+                            <dt>Przy odbiorze</dt>
+                            <dd>@_quote.AmountDueAtPickup.Pln()</dd>
+                        </div>
+                    </dl>
+                }
                 @if (_hasInvalidGroups)
                 {
                     <div class="checkout-mobile-warning">
@@ -112,7 +126,7 @@
 
             <!-- Customer Form -->
             <div class="checkout-mobile-section">
-                <div class="checkout-mobile-section-title">Twoje dane</div>
+                <h2 class="checkout-mobile-section-title">Twoje dane</h2>
                 <EditForm EditContext="_customerEditContext">
                     <fieldset class="checkout-fields" disabled="@OrderLocked">
                         <DataAnnotationsValidator />
@@ -322,8 +336,8 @@
                 </div>
             }
 
-            <!-- Payment Summary - Sticky Bottom -->
             <div class="checkout-mobile-summary">
+                <h2>Podsumowanie płatności</h2>
                 @if (_quoteError is not null)
                 {
                     @QuoteProblem
@@ -401,7 +415,7 @@ else
         <!-- Header -->
         <div class="checkout-header">
             <h1>Finalizacja zamówienia</h1>
-            <p>Ostatni krok - sprawdź szczegóły i dokonaj płatności</p>
+            <p>Sprawdź sprzęt i warunki wynajmu. Depozyt opłacisz w kolejnym kroku.</p>
             <div class="checkout-steps">
                 <div class="checkout-step">
                     <span class="checkout-step-number">1</span>

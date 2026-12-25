@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { test, expect, act, expectRefusal, settle } from '../kombajn-fixture.mjs';
 import { e2eShotPath, newTrackedContext, signInAsDemo, waitForBlazorReady, waitForCustomerPageReady } from '../helpers/demo';
 import { queryOracleScalar } from '../helpers/kombajn-oracle';
@@ -8,6 +9,20 @@ import { queryOracleScalar } from '../helpers/kombajn-oracle';
  * - publiczny marketplace klienta (/products, /reviews, /contact, /guest-access, /map z lokalnym Leaflet)
  * - granice bezpieczeństwa HTTP (izolacja /files/_private, podpisane linki /api/private-files, blokada /setup)
  */
+// A field can pass an accessibility scan and still sit behind a sticky payment panel.
+async function expectReachable(field: Locator) {
+  await expect(field).toBeVisible();
+  const receivesPointer = await field.evaluate(async element => {
+    element.scrollIntoView({ block: 'center', behavior: 'instant' });
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const rect = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return hit === element || element.contains(hit);
+  });
+  expect(receivesPointer, `Zasłonięte pole ${field}`).toBe(true);
+  await field.click({ trial: true });
+}
+
 test.describe('Public marketplace, SEO & security boundaries', () => {
   test.setTimeout(60_000);
 
@@ -393,6 +408,29 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
         await waitForCustomerPageReady(phone);
         await expect(phone.locator('.cart-mobile-total')).toContainText('360,00 zł');
         await expect(phone.locator('.cart-mobile-hours')).toHaveValue('3');
+        const phones = [{ width: 320, height: 568 }, { width: 667, height: 375 }];
+        for (const viewport of phones) {
+          await phone.setViewportSize(viewport);
+          await expectReachable(phone.locator('.cart-mobile-date input').first());
+          await expectReachable(phone.locator('.cart-mobile-hours'));
+          await expectReachable(phone.locator('.cart-mobile-quantity button').first());
+          await expectReachable(phone.locator('.cart-mobile-remove'));
+        }
+        await phone.locator('.cart-mobile-checkout').click();
+        await phone.waitForURL(/\/checkout$/);
+        await waitForCustomerPageReady(phone);
+        await expect(phone.getByTestId('checkout-due')).toContainText('108,00 zł');
+        await expect(phone.getByTestId('checkout-due')).toContainText('360,00 zł');
+        for (const viewport of phones) {
+          await phone.setViewportSize(viewport);
+          for (const selector of [
+            '#checkout-mobile-fullname', '#checkout-mobile-email', '#checkout-mobile-address',
+            '#checkout-mobile-notes', '.checkout-tenant-legal-ack input', '.checkout-legal-ack input',
+          ]) await expectReachable(phone.locator(selector));
+          await expect(phone.locator('.checkout-mobile-submit')).toBeDisabled();
+          expect(await phone.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+        }
+        expect(await holdState()).toBe(before);
       } finally {
         await mobile.close();
       }
