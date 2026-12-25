@@ -10,10 +10,10 @@ Uruchamiasz jeden projekt, `SportRental.Admin`. Ten sam proces udostępnia panel
 
 ## Pobieranie i kompilacja
 
-Git domyślnie otwiera gałąź główną. Jeśli na GitHubie oglądasz inną gałąź, po wejściu do katalogu wybierz ją poleceniem `git switch nazwa-gałęzi` przed przywróceniem pakietów. Wersja SDK, schemat bazy i lista testów zależą od wybranej wersji kodu.
+Polecenie poniżej wybiera gałąź z obsługą terminów i profilem `katalog`. Jeśli masz już lokalną kopię z GitHuba, w czystym katalogu roboczym wykonaj `git fetch origin` i `git switch codex/terminy-i-dostepnosc`, a następnie przejdź do sprawdzenia wersji SDK.
 
 ```bash
-git clone https://github.com/DamianTarnowski/SportRental.git
+git clone --branch codex/terminy-i-dostepnosc https://github.com/DamianTarnowski/SportRental.git
 cd SportRental
 dotnet --version
 dotnet restore SportRentalHybrid.sln --locked-mode
@@ -48,8 +48,9 @@ Profil [`katalog`](../SportRental.Admin/Properties/launchSettings.json) włącza
 
 1. Otwórz [katalog](http://localhost:5001/products). Powinno być widać osiem ofert w Zakopanem i Gdyni. Wybierz **Jutro**, a następnie **Narty zjazdowe Sport 165**.
 2. Wybierz taryfę godzinową i trzy godziny. Koszt to 120 zł. Przejdź na zaproponowaną taryfę dzienną za 115 zł. Godziny odbioru i zwrotu pozostają takie same.
-3. Dodaj narty do koszyka. Otwórz katalog w osobnym profilu przeglądarki. Na ten sam termin zabraknie wolnej pary. Zmień datę, aby sprawdzić dostępność w kolejnym dniu.
-4. W pierwszej karcie przejdź do podsumowania. Zobaczysz 115 zł przy odbiorze i 34,50 zł zwrotnej kaucji. Wróć do koszyka i usuń narty, aby od razu zwolnić blokadę.
+3. Dodaj narty do koszyka. W drugiej karcie tej samej przeglądarki otwórz [koszyk](http://localhost:5001/cart). W obu kartach zobaczysz tę samą rezerwację.
+4. W osobnym profilu przeglądarki otwórz ofertę na te same godziny. Ktoś już zajął ostatnią parę. Wybierz [Sprawdź ten termin](SHOWCASE.md#następny-wolny-termin) i zobacz cenę w kolejnym wolnym dniu.
+5. W pierwszej karcie przejdź do podsumowania. Zobaczysz 115 zł przy odbiorze i 34,50 zł zwrotnej kaucji. Wróć do koszyka i usuń narty, aby od razu zwolnić blokadę.
 
 [Przykładowe punkty](../SportRental.Admin/Data/SampleCatalog.cs) powstają wyłącznie w trybie deweloperskim, po jawnym włączeniu profilu i na bazie bez własnych produktów ani wynajmów. Wcześniejsza wizyta w panelu demo nie przeszkadza w ich utworzeniu. Ponowny start nie powiela danych. Profil `katalog` pomija lokalny plik `test-data.json`.
 

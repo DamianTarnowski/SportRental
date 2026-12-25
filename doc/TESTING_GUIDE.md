@@ -122,7 +122,7 @@ W pomiarze porównawczym z 25 grudnia 2026 r. obie strony ładowały po 302 352 
 
 ### Dodatkowe testy w trzech silnikach
 
-Na osobnej instancji testowej projekty `desktop-*` sprawdzają te same scenariusze katalogu i pięć operacji panelu partnera w Chromium, Firefoksie i WebKit. Pełny przebieg daje 24 wyniki poza bramką podstawową. Obejmuje też uruchomienie mapy z katalogu i kontrolę pobierania bibliotek na żądanie.
+Na osobnej instancji testowej projekty `desktop-*` sprawdzają te same scenariusze katalogu i pięć operacji panelu partnera w Chromium, Firefoksie i WebKit. Pełny przebieg daje 27 wyników poza bramką podstawową. Sprawdza też, czy przyciski koszyka i logowania pozostają widoczne od 320 do 1440 px, oraz czy biblioteki mapy są pobierane dopiero po jej otwarciu.
 
 ```bash
 npx playwright install chromium firefox webkit

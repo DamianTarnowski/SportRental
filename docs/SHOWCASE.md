@@ -24,6 +24,14 @@ Klient wybiera narty na trzy godziny, od 9:00 do 12:00. Stawka godzinowa daje **
 
 ![Narty na trzy godziny, porównanie taryf i trzy dostępne propozycje](screenshots/11-product-availability.png)
 
+### Następny wolny termin
+
+Jedyna para nart jest już w koszyku pierwszego klienta. Drugi chce jeździć w tych samych godzinach, od 9 do 12. Widzi, że następnego dnia może odebrać ten sam model za **120 zł w taryfie godzinowej**. Po wybraniu **Sprawdź ten termin** aplikacja ponownie sprawdza ofertę. Narty nadal może zarezerwować ktoś inny.
+
+![Narty zajęte 26 grudnia i propozycja na 27 grudnia w tych samych godzinach](screenshots/31-next-window.png)
+
+[Wypróbuj ten scenariusz w dwóch sesjach](QUICKSTART.md#pierwsza-wycena) · [Sprawdź, jak serwer wybiera datę](../SportRental.Admin/Services/NextRentalWindow.cs)
+
 ### Od produktu do płatności
 
 Na karcie nart widać też dostępny rower. Po przejściu do jego oferty klient zachowuje termin i taryfę godzinową. Trzy godziny po 34 zł dają **102 zł za wynajem**. Depozyt **30,60 zł** jest zwrotny. Koszyk pokazuje, ile klient płaci online, a ile przy odbiorze.
@@ -32,7 +40,7 @@ Na karcie nart widać też dostępny rower. Po przejściu do jego oferty klient 
 | :---: | :---: | :---: |
 | <img src="screenshots/20-mobile-cart.png" alt="Rower na trzy godziny i ważność blokady" width="270" /> | <img src="screenshots/21-mobile-checkout.png" alt="Kwota do zapłaty przy odbiorze i dane kontaktowe" width="270" /> | <img src="screenshots/22-mobile-summary.png" alt="Warunki wypożyczalni, miejsce na kod i kwota depozytu" width="270" /> |
 
-Produkty z tego samego punktu mają wspólne godziny i taryfę. Każdy punkt może mieć inny termin. Po powrocie z płatności koszyk zachowuje sprzęt dodany później w drugiej karcie.
+Produkty z tego samego punktu mają wspólne godziny i taryfę. Każdy punkt może mieć inny termin. Z koszyka można wrócić prosto na kartę sprzętu z wybranymi godzinami. Przy przełączeniu taryfy wynajem od 9 do 11:30 kończy się nadal o 11:30. Rozliczenie godzinowe obejmuje trzy rozpoczęte godziny. Po powrocie z płatności koszyk zachowuje sprzęt dodany później w drugiej karcie.
 
 ### Telefon i mapa
 
