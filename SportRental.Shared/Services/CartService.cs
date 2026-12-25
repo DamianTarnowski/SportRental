@@ -271,10 +271,15 @@ public partial class CartService : ICartService
             return response is ReservationRefused refusal
                 ? refusal : new ReservationRefused("Nie udało się potwierdzić zmiany rezerwacji.");
 
+        foreach (var line in request.Items)
+            if (line.PreviousHoldId is Guid previous)
+                _holds.Consumed.Add(previous);
         var holds = changed.Items.ToDictionary(i => i.ProductId);
         foreach (var draft in drafts)
         {
-            draft.HoldId = holds[draft.ProductId].HoldId;
+            var replacement = holds[draft.ProductId].HoldId;
+            _holds.Created.Add(replacement);
+            draft.HoldId = replacement;
             draft.HoldExpiresAtUtc = changed.ExpiresAtUtc;
         }
         return new CartUpdated();
@@ -289,6 +294,7 @@ public partial class CartService : ICartService
         if (!change.Ready) return StorageBusy;
         // Finalization has already consumed the paid holds. No DELETE is
         // needed, and a return in another tab must not discard newer items.
+        _holds.PaidOrder = cartReference;
         return _cart.Items.RemoveAll(i => i.HoldId.HasValue && i.PendingCheckout == cartReference) != 0
             ? await PublishAsync()
             : new CartUpdated();
@@ -371,10 +377,12 @@ public partial class CartService : ICartService
              (item.HourlyPrice is not > 0m || !RentalPeriod.MatchesHourlyCharge(period.StartUtc, period.EndUtc, item.HoursRented))))
         {
             LastHoldError ??= requested is RentalPeriodError error ? error.Message : "Sprawdź taryfę i liczbę godzin wypożyczenia.";
-            if (item.HoldId is Guid invalidHoldId)
-                await DeleteHoldWithSessionAsync(invalidHoldId);
-            item.HoldId = null;
-            item.HoldExpiresAtUtc = null;
+            if (item.HoldId is Guid invalidHoldId && await DeleteHoldWithSessionAsync(invalidHoldId))
+            {
+                _holds.Consumed.Add(invalidHoldId);
+                item.HoldId = null;
+                item.HoldExpiresAtUtc = null;
+            }
             return false;
         }
 
@@ -393,6 +401,8 @@ public partial class CartService : ICartService
         item.HoldExpiresAtUtc = response?.ExpiresAtUtc;
         if (response is null)
             LastHoldError ??= _apiService.LastHoldError;
+        else
+            _holds.Created.Add(response.Id);
         return response is not null;
     }
 
@@ -448,6 +458,7 @@ public partial class CartService : ICartService
             item.HoldExpiresAtUtc = expiresAtUtc;
             if (cartReference is { } id && id != Guid.Empty)
                 item.PendingCheckout = id;
+            _holds.Extensions[holdId] = (expiresAtUtc, item.PendingCheckout);
             changed = true;
         }
 
@@ -483,12 +494,15 @@ public partial class CartService : ICartService
     {
         if (item.HoldId is not Guid id)
             return true;
-        if (item.HoldExpiresAtUtc > DateTime.UtcNow && !await DeleteHoldWithSessionAsync(id))
+        // The browser's clock may be ahead, or another tab may have bound
+        // this hold to a payment since the last local expiry was read.
+        if (!await DeleteHoldWithSessionAsync(id))
         {
             LastHoldError = _apiService.LastHoldError ??
                 "Nie udało się zwolnić rezerwacji. Sprawdź stan płatności i spróbuj ponownie.";
             return false;
         }
+        _holds.Consumed.Add(id);
         item.HoldId = null;
         item.HoldExpiresAtUtc = null;
         return true;
