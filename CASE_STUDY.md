@@ -104,12 +104,12 @@ Jeden host .NET 11 udostępnia publiczne strony, panel dla wielu wypożyczalni, 
 
 ## Jak zweryfikować wynik
 
-[Bramka Kombajnu](kombajn.toml) wymaga **1 249 przypadków**. Katalog obejmuje [`923` testów serwera i PostgreSQL](scripts/qa/admin-required.txt), [`205` testy klienta](scripts/qa/client-required.txt) i [`121` przypadków Playwright](scripts/qa/e2e-required.txt). Próba kończy się niepowodzeniem między innymi po pominięciu wymaganego testu, ponowieniu przypadku lub nieobsłużonym błędzie aplikacji.
+[Bramka Kombajnu](kombajn.toml) wymaga **1 257 przypadków**. Katalog obejmuje [`931` testów serwera i PostgreSQL](scripts/qa/admin-required.txt), [`205` testy klienta](scripts/qa/client-required.txt) i [`121` przypadków Playwright](scripts/qa/e2e-required.txt). Próba kończy się niepowodzeniem między innymi po pominięciu wymaganego testu, ponowieniu przypadku lub nieobsłużonym błędzie aplikacji.
 
 1. [Pełny cykl wynajmu](tests/e2e/specs/full-lifecycle.spec.ts) śledzi tę samą rezerwację od utworzenia przez płatność i wydanie do zwrotu. Odczyty PostgreSQL potwierdzają zmianę liczby wydanych sztuk.
 2. [Próby pracy przy ladzie](tests/e2e/specs/partner-booking.spec.ts) sprawdzają cenę uzgodnioną z klientem, rozliczenie szkody i cofnięcie dopłaty. [Test profilu](tests/e2e/specs/customer-profile.spec.ts) odtwarza edycję z dwóch kart.
 3. [Widoki na szerokości 320 px](tests/e2e/specs/partner-navigation.spec.ts) oraz [scenariusze wysokiego kontrastu](tests/e2e/specs/enhanced-contrast.spec.ts) łączą kontrolę rozmieszczenia elementów z wybranymi regułami axe-core. Pełna ocena dostępności wymaga też prób z użytkownikami i technologiami asystującymi.
 
-[Przewodnik testowania](doc/TESTING_GUIDE.md) rozróżnia testy lokalne, dodatkowe silniki przeglądarek i próby usług zewnętrznych. Przy aktualizacji bazy sprawdzamy ścieżkę od poprzedniego schematu oraz utworzenie bazy od początku. Zestaw [53 migracji EF Core](SportRental.Infrastructure/Migrations) obejmuje powiązanie blokad z płatnościami, wznowienie zwrotu i dodatkową wpłatę za uszkodzenia.
+[Przewodnik testowania](doc/TESTING_GUIDE.md) rozróżnia testy lokalne, dodatkowe silniki przeglądarek i próby usług zewnętrznych. Przy aktualizacji bazy sprawdzamy ścieżkę od poprzedniego schematu oraz utworzenie bazy od początku. Zestaw [54 migracji EF Core](SportRental.Infrastructure/Migrations) obejmuje powiązanie blokad z płatnościami, wznowienie zwrotu, dopłatę za uszkodzenia oraz utrwalenie pozycji na fakturze.
 
 [Przejdź do galerii](docs/SHOWCASE.md) · [Uruchom aplikację](docs/QUICKSTART.md) · [Warunki licencji](LICENSE) · [Zastosowania komercyjne](COMMERCIAL_LICENSE.md)
