@@ -152,7 +152,7 @@ else if (_isMobile)
                             <div class="form-group-row">
                                 <div class="form-group flex-1">
                                     <label for="checkout-mobile-email">Email *</label>
-                                    <InputText @ref="_emailInput" id="checkout-mobile-email" autocomplete="email" @bind-Value="_customer.Email" type="email"
+                                    <InputText @ref="_emailInput" id="checkout-mobile-email" autocomplete="email" @bind-Value="_customer.Email" type="email" readonly="@(_canLookupOwnProfile && _expectedProfile is not null)"
                                                @onfocusout="HandleEmailBlur" placeholder="jan@example.com" />
                                     <ValidationMessage For="@(() => _customer.Email)" />
                                 </div>
@@ -369,6 +369,7 @@ else if (_isMobile)
                 else
                 {
                     @PriceNotice
+                    @ProfileNotice
                     <div class="checkout-mobile-summary-row highlight">
                         <span>Depozyt płatny teraz</span>
                         <span class="summary-amount">@_quote.DepositAmount.Pln()</span>
@@ -547,7 +548,7 @@ else
                                 <div class="flex gap-2">
                                     <div class="flex-1">
                                         <label for="checkout-email" class="block text-sm font-medium text-gray-700 mb-1">Email *</label>
-                                        <InputText @ref="_emailInput" id="checkout-email" autocomplete="email" @bind-Value="_customer.Email" type="email"
+                                        <InputText @ref="_emailInput" id="checkout-email" autocomplete="email" @bind-Value="_customer.Email" type="email" readonly="@(_canLookupOwnProfile && _expectedProfile is not null)"
                                                    @onfocusout="HandleEmailBlur"
                                                    class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
                                                    placeholder="jan@example.com" />
@@ -645,6 +646,7 @@ else
                         else
                         {
                             @PriceNotice
+                            @ProfileNotice
                             <div class="checkout-summary-row checkout-summary-total">
                                 <span>Depozyt płatny teraz</span>
                                 <span class="text-xl text-blue-600">@_quote.DepositAmount.Pln()</span>
@@ -843,6 +845,23 @@ else
         @if (_priceNotice is not null)
         {
             <p class="checkout-price-notice" data-testid="checkout-price-changed" role="alert">@_priceNotice</p>
+        }
+    </text>;
+
+    private RenderFragment ProfileNotice => @<text>
+        @if (_profileNeedsReload.HasValue)
+        {
+            <div class="checkout-quote-problem" role="alert" data-testid="checkout-profile-changed">
+                <p>Dane kontaktowe w profilu wymagają odświeżenia. Wczytanie profilu zastąpi kontakt w formularzu.
+                    Wybór faktury i uwagi do zamówienia pozostaną bez zmian.</p>
+                @if (_refreshFailed)
+                {
+                    <p>Nie udało się odświeżyć danych. Sprawdź połączenie lub <a href="profile">otwórz profil</a>.</p>
+                }
+                <button type="button" disabled="@(_isLookupInProgress || OrderLocked)" @onclick="RefreshOrderContactAsync">
+                    @(_isLookupInProgress ? "Wczytujemy dane…" : "Wczytaj aktualny profil")
+                </button>
+            </div>
         }
     </text>;
 
@@ -1100,10 +1119,9 @@ else
             await LookupCustomerAsync(showFeedback: false);
     }
 
-    private async Task LookupCustomerButtonAsync()
-    {
-        await LookupCustomerAsync(showFeedback: true);
-    }
+    private Task LookupCustomerButtonAsync() => _profileNeedsReload.HasValue
+        ? RefreshOrderContactAsync()
+        : LookupCustomerAsync(showFeedback: true);
 
     private async Task LookupCustomerAsync(bool showFeedback)
     {
@@ -1250,7 +1268,7 @@ else
                 }
                 catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
                 {
-                    Snackbar.Add(CustomerProfileSnapshot.ConflictMessage, Severity.Warning);
+                    RequestProfileRefresh(_existingCustomerId.Value);
                     return;
                 }
                 catch (Exception ex)
@@ -1278,22 +1296,15 @@ else
 
                     if (alreadyAuthenticated)
                     {
+                        // An authenticated customer appeared after the form opened,
+                        // or the original lookup did not complete. Show the fresh
+                        // values before asking the server to save edited fields.
                         var customerClaim = guestAuth.User.FindFirst("customer-id")?.Value;
-                        if (Guid.TryParse(customerClaim, out var authenticatedCustomerId))
-                        {
-                            var loaded = await Api.GetCustomerAsync(authenticatedCustomerId);
-                            if (loaded is not null)
-                            {
-                                customer = await SaveOrderContactAsync(authenticatedCustomerId, loaded.Email,
-                                    CustomerProfileSnapshot.From(loaded));
-                            }
-                        }
-
-                        if (customer is null)
-                        {
-                            Snackbar.Add("Nie udało się odczytać profilu zalogowanego klienta. Wyloguj się i spróbuj ponownie.", Severity.Error);
-                            return;
-                        }
+                        if (Guid.TryParse(customerClaim, out var authenticatedId) && authenticatedId != Guid.Empty)
+                            RequestProfileRefresh(authenticatedId);
+                        else
+                            Snackbar.Add("Nie udało się odczytać profilu. Otwórz swoje dane i spróbuj ponownie.", Severity.Error);
+                        return;
                     }
                     else
                     {
@@ -1332,11 +1343,6 @@ else
                             Notes = _customer.Notes
                         };
                     }
-                }
-                catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
-                {
-                    Snackbar.Add(CustomerProfileSnapshot.ConflictMessage, Severity.Warning);
-                    return;
                 }
                 catch (Exception ex)
                 {
@@ -1503,6 +1509,7 @@ else
     private void ApplyCustomerDtoToForm(CustomerDto dto, bool keepBilling = false)
     {
         _expectedProfile = CustomerProfileSnapshot.From(dto);
+        _profileNeedsReload = null;
         _existingCustomerId = dto.Id;
         _lastLookupEmail = dto.Email;
         _customer.FullName = dto.FullName ?? string.Empty;

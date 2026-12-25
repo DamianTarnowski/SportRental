@@ -664,6 +664,19 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         saved.CompanyName.Should().BeNull();
         saved.Nip.Should().BeNull();
         saved.Address.Should().Be(winner.Address);
+
+        // An older checkout updating only the contact must neither restore
+        // the old company nor reject a change solely to the saved tax details.
+        using var contactOnly = await client.PutAsJsonAsync(resource, new CreateCustomerRequest
+        {
+            FullName = winner.FullName, PhoneNumber = winner.PhoneNumber, Email = winner.Email,
+            Address = "Rynek 5", ExpectedProfile = CustomerProfileSnapshot.From(winner), KeepInvoiceDetails = true
+        });
+        contactOnly.StatusCode.Should().Be(HttpStatusCode.OK);
+        var after = (await client.GetFromJsonAsync<CustomerDto>(resource))!;
+        after.Address.Should().Be("Rynek 5");
+        after.CompanyName.Should().BeNull();
+        after.Nip.Should().BeNull();
     }
 
     [Fact]

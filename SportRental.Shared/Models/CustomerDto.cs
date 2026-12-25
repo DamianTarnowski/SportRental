@@ -43,6 +43,11 @@ namespace SportRental.Shared.Models
     {
         public static CustomerProfileSnapshot From(CustomerDto dto) => new(
             dto.FullName, dto.Email, dto.PhoneNumber, dto.Address, dto.DocumentNumber, dto.CompanyName, dto.Nip);
+
+        public bool Matches(CustomerProfileSnapshot current, bool keepInvoiceDetails) =>
+            keepInvoiceDetails
+                ? (this with { CompanyName = current.CompanyName, Nip = current.Nip }) == current
+                : this == current;
         public const string ConflictCode = "customer.profile_changed";
         public const string ConflictMessage = "Dane w profilu zmieniły się w innym oknie. Wczytaj aktualny profil przed zapisem.";
     }
