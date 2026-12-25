@@ -43,6 +43,19 @@ internal sealed class CatalogAvailability
         return await ReadAsync(db, products, tenants, period, DateTime.UtcNow, ct);
     }
 
+    /// <summary>Identifiers come from the public query in this repeatable-read transaction.</summary>
+    internal static Task<CatalogAvailability> ForSelectedAsync(
+        ApplicationDbContext db, Guid[] productIds, Guid[] tenants, RentalPeriod period, CancellationToken ct)
+    {
+        // A stock read uses the same keys in both arms of UNION ALL.
+        // Expose them as rows for the join instead of scanning the array
+        // once per hold and rental item.
+        var selection = db.Database.SqlQuery<Guid>($"SELECT unnest({productIds}) AS \"Value\"");
+        var products = db.Products.AsNoTracking()
+            .Where(p => p.Available && p.AvailableQuantity > 0 && selection.Contains(p.Id));
+        return ReadAsync(db, products, tenants, period, DateTime.UtcNow, ct);
+    }
+
     /// <summary>Rows were selected from the public catalog in the same database snapshot.</summary>
     public static Task<CatalogAvailability> ForBatchAsync(
         ApplicationDbContext db, IReadOnlyList<ProductDto> rows, RentalPeriod period, DateTime asOfUtc, CancellationToken ct)

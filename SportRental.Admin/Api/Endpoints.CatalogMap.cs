@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services;
 using SportRental.Infrastructure.Data;
@@ -9,6 +10,9 @@ namespace SportRental.Admin.Api;
 
 public static partial class Endpoints
 {
+    private static readonly StringComparer ShopNames =
+        StringComparer.Create(CultureInfo.GetCultureInfo("pl-PL"), ignoreCase: true);
+
     internal static async Task<IResult> GetCatalogMapResultAsync(
         HttpRequest request, IDbContextFactory<ApplicationDbContext> dbFactory, CatalogFilters filters,
         string? pickup = null, string? returnAt = null, CancellationToken ct = default)
@@ -66,7 +70,7 @@ public static partial class Endpoints
         return Results.Ok(new CatalogMapResponse
         {
             StockCheckedAtUtc = preview?.AsOfUtc ?? DateTime.UtcNow,
-            Shops = [.. shops.OrderBy(s => s.TenantName, StringComparer.CurrentCultureIgnoreCase).ThenBy(s => s.TenantId)]
+            Shops = [.. shops.OrderBy(s => s.TenantName, ShopNames).ThenBy(s => s.TenantId)]
         });
     }
 

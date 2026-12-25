@@ -7,10 +7,10 @@ Kod aplikacji, testy i dane przykładowe są rozdzielone od usług zewnętrznych
 | Zestaw | Wymagane przypadki | Co sprawdza |
 | --- | ---: | --- |
 | [Klient](../scripts/qa/client-required.txt) | 222 | bUnit, strony SSR i interaktywne, formularze, obsługa terminów oraz kontrakty HTTP. |
-| [Serwer](../scripts/qa/admin-required.txt) | 947 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
+| [Serwer](../scripts/qa/admin-required.txt) | 949 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
 | [Przeglądarka](../scripts/qa/e2e-required.txt) | 126 | Playwright w Chromium, zakup, panel partnera, dane w bazie, testowy odbiornik poczty i dostępność z axe-core. |
 
-Łącznie bramka wymaga **1295 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
+Łącznie bramka wymaga **1297 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
 
 ## Szybki test z czystej kopii
 
@@ -38,6 +38,22 @@ Testy **czyszczą dane** w bazie roboczej. Wartość `SR_TEST_DB` zachowaj poza 
 ```bash
 dotnet test SportRental.Admin.Tests -c Release --no-build --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"
 ```
+
+## Pomiar wyszukiwania w katalogu
+
+[Test katalogu](../SportRental.Admin.Tests/Integration/CatalogSearchProfileTests.cs) sprawdza listę i mapę względem niezależnie obliczonej liczby wyników, liczby dostępnych produktów i najniższej kwoty za termin. W zwykłym przebiegu korzysta z 300 produktów. Zmienna `SR_PROFILE_CATALOG=1` rozszerza próbę do 24 punktów po 500 produktów i uruchamia pomiar. Sam czas nie wpływa na wynik testu.
+
+Po kompilacji Release użyj ustawień PostgreSQL z poprzedniej sekcji. Test czyści bazę testową przed dodaniem fikcyjnego katalogu. Nigdy nie wskazuj bazy z rzeczywistymi danymi.
+
+```bash
+SR_PROFILE_CATALOG=1 dotnet test SportRental.Admin.Tests -c Release --no-build \
+  --filter FullyQualifiedName~CatalogSearchProfileTests \
+  --logger "console;verbosity=detailed"
+```
+
+Dla każdego zapytania wiersz `CATALOG` zawiera nazwę widoku, frazę, spodziewane wyniki, liczbę poleceń SQL zawierających porównanie tekstu oraz czasy z dziewięciu serii po dwóch rozgrzewkach. Pomiar zaczyna się przed wywołaniem metody API, kończy po zwróceniu `IResult`. Lista zwraca pierwsze 12 pozycji posortowanych według kosztu terminu. Mapa zwraca po jednym podsumowaniu na wypożyczalnię.
+
+W [zapisanym pomiarze](measurements/catalog-search.json) z 26 grudnia 2026 r. użyto .NET 11.0.1, konfiguracji Release i lokalnego PostgreSQL 17.12. Wersja odniesienia to `c99face` z dołączonym wyłącznie powyższym plikiem testu. Aby powtórzyć porównanie, zbuduj ją w osobnym katalogu z tym samym testem. Następnie wykonaj pomiar kolejno na wersji wcześniejszej, dwa razy na zmienionej i ponownie na wcześniejszej. Dla każdej frazy i widoku połącz obie serie z tej samej wersji i wyznacz medianę z 18 czasów. [Omówienie wyników](../CASE_STUDY.md#ile-razy-trzeba-przeczytać-opisy-produktów) obejmuje również wariant bez frazy.
 
 ## Pomiar kosztu wyceny sezonowej
 
