@@ -120,4 +120,52 @@ test.describe('Panel wypożyczalni', () => {
     await settle(page);
     expect(await readBikeRental(tenantId)).toEqual(saved);
   });
+
+  test('alerty na pulpicie i numer w płatnościach prowadzą do właściwych wynajmów', async ({ page }) => {
+    await signInAsDemo(page);
+    const tenantId = await demoId(page);
+    const pending = await queryOracleJson<{ Id: string }>(
+      `SELECT "Id" FROM "Rentals" WHERE "TenantId" = '${tenantId}' AND "Status" = 1 ORDER BY "Id"`,
+    );
+    expect(pending).toHaveLength(3);
+
+    const unpaid = page.getByRole('link', { name: /Brak płatności/ });
+    await expect(unpaid).toContainText('3');
+    await unpaid.click();
+    await waitForBlazorReady(page);
+    const cards = page.locator('[data-rental-id]');
+    await expect(page.getByTestId('rentals-context')).toContainText('Nieopłacone wynajmy');
+    await expect(cards).toHaveCount(3);
+    const ids = await cards.evaluateAll(nodes => nodes.map(n => n.getAttribute('data-rental-id')).sort());
+    expect(ids).toEqual(pending.map(r => r.Id));
+
+    const search = page.getByLabel('Wyszukaj wynajem');
+    await act(page, () => search.fill('#' + ids[0]!.slice(0, 8).toUpperCase()));
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toHaveAttribute('data-rental-id', ids[0]!);
+    await act(page, () => search.fill(''));
+    await expect(cards).toHaveCount(3);
+
+    await page.getByRole('link', { name: 'Pokaż wszystkie wynajmy' }).click();
+    await expect(page.getByTestId('rentals-context')).toBeHidden();
+    await expect(cards).toHaveCount(20);
+
+    await page.goto('/admin/payments', { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    const link = page.locator('a.rs-pay-link').first();
+    await expect(link).toHaveAttribute('href', /^\/admin\/rentals\?focus=[a-f0-9-]{36}$/);
+    const id = (await link.getAttribute('href'))!.split('focus=')[1];
+    await link.click();
+    await waitForBlazorReady(page);
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toHaveAttribute('data-rental-id', id);
+    await expect(page.getByTestId('rentals-context')).toContainText('#' + id.slice(0, 8).toUpperCase());
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/admin/rentals?highlight=' + pending[1].Id, { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toHaveAttribute('data-rental-id', pending[1].Id);
+    await expect(page.getByTestId('rentals-context')).toContainText('#' + pending[1].Id.slice(0, 8).toUpperCase());
+  });
 });
