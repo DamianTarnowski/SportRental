@@ -14,7 +14,8 @@ public record CreateCheckoutSessionRequest(
     string? AcknowledgedPrivacyVersion = null,
     IReadOnlyList<CheckoutRentalGroupRequest>? RentalGroups = null,
     string? DiscountCode = null,
-    string? VoucherCode = null);
+    string? VoucherCode = null,
+    CheckoutPrice? ExpectedPrice = null);
 
 public record CheckoutItem(Guid ProductId, int Quantity, Guid? HoldId = null);
 

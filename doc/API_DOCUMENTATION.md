@@ -135,6 +135,10 @@ Niepełny zakres, nieistniejąca godzina wiosennej zmiany czasu, odbiór za mnie
 - Brak sprzętu lub rozpoczęta płatność. HTTP 409 pozostawia wcześniejsze blokady bez zmian. Popraw termin lub sprawdź status płatności.
 - Brak odpowiedzi po wysłaniu żądania. Powtórz tę samą operację z tym samym `operationId`. Dopóki nowe blokady pozostają aktywne, serwer może zwrócić istniejący wynik bez wydłużenia ich ważności.
 
+`POST /api/payments/quote` zwraca przy każdej pozycji `unitPrice` (stawka godzinowa lub średnia dzienna) i `subtotal` przed rabatem. Do zapłaty przyjmij wyliczoną kwotę pozycji. Średnia dzienna jest zaokrąglana do groszy, więc jej mnożenie przez liczbę dni może wprowadzić różnicę.
+
+Przy `POST /api/checkout/create-session` prześlij w `expectedPrice` [kwoty z ostatnio pokazanej wyceny](../SportRental.Shared/Models/CheckoutPrice.cs). Pole `summary` obejmuje sumy zamówienia, `tenants` przypisuje te same pola do identyfikatorów wypożyczalni, a `items` przypisuje kwoty `subtotal` do identyfikatorów produktów. W kliencie .NET użyj `CheckoutPrice.From(quote)`. Brak tych danych lub rozbieżność zwraca HTTP 409 z kodem `checkout.quote_changed`. Pobierz i wyświetl nową wycenę, zachowaj wybrane kody i poczekaj na ponowne rozpoczęcie płatności przez klienta. Klienci we wcześniejszej wersji muszą odświeżyć aplikację.
+
 Przed kontaktem z operatorem [obsługa płatności](../SportRental.Admin/Payments/CheckoutReservations.cs) ponownie sprawdza blokady i atomowo przypisuje je do sesji. Zwykłe odświeżanie koszyka nie zmienia terminu ważności przejętego przez płatność. Szczegóły opisuje [ADR-0006](adr/0006-availability-and-checkout.md).
 
 ### 5. Google Calendar OAuth2, asystent AI (`Ziarno`) i SEO (`Endpoints.RentalsAndHolds.cs`, `ChatEndpoints.cs`, `RealtimeEndpoints.cs`, `Program.cs`)

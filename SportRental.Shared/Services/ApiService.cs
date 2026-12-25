@@ -179,13 +179,25 @@ public class ApiService : IApiService
             ?? new VoucherValidateResponse(false, 0m, "Nieprawidłowa odpowiedź serwera.");
     }
 
-    public async Task<CheckoutSessionResponse> CreateCheckoutSessionAsync(CreateCheckoutSessionRequest request)
+    public async Task<CheckoutStartResult> CreateCheckoutSessionAsync(CreateCheckoutSessionRequest request)
     {
-        var response = await _httpClient.PostAsJsonAsync($"{_baseUrl}/api/checkout/create-session", request);
+        using var response = await _httpClient.PostAsJsonAsync($"{_baseUrl}/api/checkout/create-session", request);
+        if (response.StatusCode == HttpStatusCode.Conflict)
+        {
+            var refusal = await response.Content.ReadFromJsonAsync<CheckoutConflict>();
+            if (refusal?.Code == CheckoutPriceChanged.Code)
+                return new CheckoutPriceChanged();
+
+            return new ReservationRefused(refusal?.Error is { Length: > 0 and <= 300 } reason
+                ? reason : "Rezerwacja się zmieniła. Sprawdź koszyk przed płatnością.");
+        }
+
         await EnsureApiSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<CheckoutSessionResponse>()
             ?? throw new InvalidOperationException("Failed to create checkout session");
     }
+
+    private sealed record CheckoutConflict(string? Code, string? Error);
 
     public async Task<FinalizeSessionResponse?> FinalizeCheckoutSessionAsync(string sessionId)
     {

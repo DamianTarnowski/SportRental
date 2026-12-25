@@ -620,6 +620,7 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_Daily
 SportRental.Admin.Tests › SportRental.Admin.Tests.Routing.ClientRouteRedirectsTests.BuildUnifiedClientLocation_MapsLegacyClientPrefixToUnifiedRoutesSafely(rest: "", query: "?tenantId=abc", expected: "/home?tenantId=abc")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.ResolveTermsContent_LegacyFullDocumentWithoutTermsSection_UsesStandardTerms
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Checkout_MarketplaceRejectsRegulationsHashDifferentFromQuotedVersion
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Checkout_RepricingTwoItemsWithTheSameTotalStopsBeforeClaimingHolds
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_DailyRental_UsesWarsawCalendarDateForSeasonalRule
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_WithZeroQuantity_ReturnsBadRequest
 SportRental.Admin.Tests › SportRental.Admin.Tests.Components.RentalReminderActionTests.AfterSending_RendersVisibleFilledBellOnAccessibleGreenSurface

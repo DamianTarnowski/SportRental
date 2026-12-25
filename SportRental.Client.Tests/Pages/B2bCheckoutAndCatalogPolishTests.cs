@@ -94,7 +94,7 @@ public sealed class B2bCheckoutAndCatalogPolishTests : AsyncBunitContext
             });
 
         api.Setup(s => s.CreateCheckoutSessionAsync(It.IsAny<CreateCheckoutSessionRequest>()))
-            .ReturnsAsync(new CheckoutSessionResponse("cs_test_123", "", DateTime.UtcNow.AddMinutes(30)));
+            .ReturnsAsync((CheckoutStartResult)new CheckoutSessionResponse("cs_test_123", "", DateTime.UtcNow.AddMinutes(30)));
 
         Services.AddSingleton(api.Object);
         Services.AddSingleton(cartSvc.Object);

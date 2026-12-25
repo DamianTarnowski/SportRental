@@ -158,6 +158,7 @@ namespace SportRental.Admin.Api
                 ClaimsPrincipal user,
                 ILoggerFactory loggerFactory,
                 SharedModels.CreateCheckoutSessionRequest request,
+                Kombajn.AspNetCore.KombajnErrorReporter errorReporter,
                 CancellationToken ct) =>
             {
                 if (!string.Equals(
@@ -310,6 +311,14 @@ namespace SportRental.Admin.Api
                                 tenantId = group.TenantId
                             });
                         }
+                    }
+
+                    if (!computation.ToCheckoutPrice().Matches(request.ExpectedPrice))
+                    {
+                        const string code = SharedModels.CheckoutPriceChanged.Code;
+                        const string message = SharedModels.CheckoutPriceChanged.Message;
+                        errorReporter.ReportRefusal(code, message);
+                        return Results.Conflict(new { code, error = message });
                     }
 
                     var customer = await db.Customers
