@@ -1,10 +1,12 @@
-import { test, expect, act } from '../kombajn-fixture.mjs';
+import { test, expect, act, sandboxedLaunchOptions } from '../kombajn-fixture.mjs';
 import { signInAsDemo, waitForBlazorReady } from '../helpers/demo';
 
 // The Chromium test process is isolated from hardware. No webcam, microphone
 // or network media service is used.
 test.use({
-  launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+  launchOptions: sandboxedLaunchOptions({
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  }, 'chromium'),
 });
 
 test.describe('Skaner kodów kreskowych', () => {
