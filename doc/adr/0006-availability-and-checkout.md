@@ -55,6 +55,12 @@ sequenceDiagram
 
 [Przygotowanie płatności](../../SportRental.Admin/Payments/CheckoutReservations.cs) ponownie odczytuje dokładnie te blokady, które przeszły walidację, i wiąże je z sesją. Jeśli wcześniej zatwierdzono zmianę koszyka, zestaw identyfikatorów jest już inny. Jeśli pierwsza była płatność, zmiana zajętych przez nią pozycji zostaje odrzucona. Wywołanie operatora odbywa się po zakończeniu transakcji. [Finalizacja](../../SportRental.Admin/Payments/CheckoutFinalizationService.cs) ponownie weryfikuje dostępność, co ma znaczenie przy opóźnionym potwierdzeniu.
 
+### Spójność podczas przeglądania
+
+Widoki katalogu z terminem wykonują powiązane odczyty w krótkiej transakcji `RepeatableRead`. Gdy punkt zwiększy stan po pobraniu produktu, licznik, cena i dostępność pozostaną zgodne do końca tego odczytu. Kolejne żądanie zobaczy nowy stan. [Test na PostgreSQL](../../SportRental.Admin.Tests/Integration/CatalogSnapshotPostgresTests.cs) wykonuje zapis z drugiego połączenia pomiędzy zapytaniami.
+
+[Propozycje na karcie produktu](../../SportRental.Admin/Api/Endpoints.ProductListing.cs) zachowują godziny i taryfę. Sprawdzamy pierwszą partię kandydatów i pobieramy następną, gdy brakuje wolnego sprzętu. Odpowiedź zawiera do czterech propozycji. Koszyk pobiera aktualny stan oferty jednym wywołaniem `/api/products/lookup` dla maksymalnie 50 pozycji. Blokady i końcową wycenę potwierdzamy osobno.
+
 ## Zmiana kwoty po wyświetleniu wyceny
 
 [Podsumowanie](../../SportRental.Client/Pages/Checkout.Quote.cs) przechowuje kody rabatowe i vouchery osobno dla każdego punktu. Błąd połączenia wstrzymuje płatność. Ponowna próba zachowuje wybór klienta, a usunięcie kodu dotyczy tylko wskazanej wypożyczalni.

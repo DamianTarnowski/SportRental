@@ -228,6 +228,10 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
                 Roles = user.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray()
             });
         }
+        else if (string.Equals(path, "/api/products/lookup", StringComparison.OrdinalIgnoreCase))
+        {
+            result = await Endpoints.GetCartProductsAsync(syntheticContext.Request, dbFactory, ReadString(query, "ids"), ct);
+        }
         else if (string.Equals(path, "/api/products/facets", StringComparison.OrdinalIgnoreCase))
         {
             result = await Endpoints.GetProductFacetsResultAsync(dbFactory, ct);

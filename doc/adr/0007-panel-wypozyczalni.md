@@ -19,6 +19,14 @@ Pracownik zapisujący formularz dostaje odmowę, jeśli od otwarcia zmieniły si
 - [Zapis wynajmu](../../SportRental.Admin/Services/Rentals/CounterRentalWriter.cs) · [Testy współbieżności](../../SportRental.Admin.Tests/Integration/CounterRentalWriterPostgresTests.cs)
 - [Stawki pozycji i indywidualna cena](../../SportRental.Admin/Services/Rentals/RentalDraftPricing.cs) · [Testy odtwarzania stawek](../../SportRental.Admin.Tests/Services/Rentals/RentalDraftPricingTests.cs)
 
+## Jak pracować z kolejką
+
+Na [liście wynajmów](../../SportRental.Admin/Components/Shared/RentalRegisterItem.razor) pracownik widzi klienta, sprzęt, termin, saldo i czynność wynikającą z etapu obsługi. Rozwinięcie szczegółów udostępnia przebieg, umowę i rozliczenia. Po przejściu z pulpitu do jednego wynajmu szczegóły otwierają się automatycznie.
+
+[Wydania i zwroty](../../SportRental.Admin/Services/Rentals/EquipmentQueue.cs) mają wspólną wyszukiwarkę. Na początku kolejki wydań są rezerwacje z umową i opłaconym najmem. Zwroty są uporządkowane według terminu. W historii decyduje ostatnie rzeczywiste wydanie lub przyjęcie zwrotu. Obejmuje ona dziś i poprzednie 29 dni kalendarzowych w Polsce. Przykładowo umowa sprzed pięciu miesięcy z dzisiejszym zwrotem trafi na dzisiejszą listę. Filtr najmu albo sprzętu działa w każdej z trzech zakładek.
+
+[Pełny scenariusz](../../tests/e2e/specs/full-lifecycle.spec.ts) śledzi ten sam identyfikator od utworzenia rezerwacji do rozliczenia zwrotu. Po zapisie, płatności, wydaniu i zwrocie test odczytuje stan z bazy i sprawdza liczbę wydanych sztuk.
+
 ## Jak czytać kwoty na pulpicie
 
 Plan dnia sumuje wartość wynajmów z odbiorem danego dnia. Wpływy zależą od dat pobrania pieniędzy. Przykładowo umowa za 100 zł, z zaliczką 30 zł wpłaconą wczoraj i dopłatą 70 zł dzisiaj, dodaje do dzisiejszych wpływów 70 zł. Wszystkie granice dni i miesięcy ustalamy w strefie `Europe/Warsaw`.

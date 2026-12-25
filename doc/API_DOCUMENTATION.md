@@ -37,6 +37,7 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | Metoda | Ścieżka | Uwierzytelnianie | Opis |
 |---|---|---|---|
 | `GET` | `/api/products` | Publiczny | Lista aktywnych produktów z wyliczoną dostępnością, stawkami dobowymi/godzinowymi, lokalizacją i wariantami zdjęć (z wyłączeniem tenantów `IsDemo`). |
+| `GET` | `/api/products/lookup` | Publiczny | Do 50 identyfikatorów w parametrze `ids` rozdzielonych przecinkiem. Zwraca stan oferty i dane odbioru bez opisów oraz zdjęć. W tym odczycie `availableQuantity` oznacza pojemność magazynu przed odjęciem blokad, także własnych blokad klienta. |
 | `GET` | `/api/products/facets` | Publiczny | Agregaty filtrów katalogowych (kategorie, miasta, województwa, zakresy cen). |
 | `GET` | `/api/products/{id:guid}` | Publiczny | Szczegóły pojedynczego produktu wraz ze specyfikacją i stanem magazynowym. |
 | `GET` | `/api/tenants` | Publiczny | Lista aktywnych wypożyczalni w marketplace. |

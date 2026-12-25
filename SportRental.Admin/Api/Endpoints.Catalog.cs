@@ -54,6 +54,13 @@ namespace SportRental.Admin.Api
                 GetProductsResultAsync(request, dbFactory, page, pageSize, search, category, city, voivodeship,
                     tenant, tenantId, minPrice, maxPrice, available, sort, userLat, userLon, pickup, returnAt, ct));
 
+            api.MapGet("/products/lookup", [AllowAnonymous] (
+                HttpRequest request,
+                IDbContextFactory<ApplicationDbContext> dbFactory,
+                string? ids,
+                CancellationToken ct) =>
+                GetCartProductsAsync(request, dbFactory, ids, ct));
+
             api.MapGet("/products/facets", [AllowAnonymous] (
                 IDbContextFactory<ApplicationDbContext> dbFactory,
                 CancellationToken ct) =>

@@ -48,8 +48,8 @@ internal static class PaymentCalculator
     {
         if (groups.Count == 0)
             throw new InvalidOperationException("Koszyk jest pusty.");
-        if (groups.Count > 10)
-            throw new InvalidOperationException("Jedno zamówienie może obejmować maksymalnie 10 wypożyczalni.");
+        if (groups.Count > CheckoutLimits.Shops)
+            throw new InvalidOperationException(CheckoutLimits.TooManyShops);
         if (groups.Any(group => group.TenantId == Guid.Empty))
             throw new InvalidOperationException("Każda grupa musi wskazywać wypożyczalnię.");
         if (groups.GroupBy(group => group.TenantId).Any(group => group.Count() > 1))
@@ -58,8 +58,8 @@ internal static class PaymentCalculator
         var allProductIds = groups.SelectMany(group => group.Items).Select(item => item.ProductId).ToList();
         if (allProductIds.Count == 0)
             throw new InvalidOperationException("Koszyk jest pusty.");
-        if (allProductIds.Count > 50)
-            throw new InvalidOperationException("Jedno zamówienie może zawierać maksymalnie 50 produktów.");
+        if (allProductIds.Count > CheckoutLimits.Products)
+            throw new InvalidOperationException(CheckoutLimits.TooManyProducts);
         if (allProductIds.Distinct().Count() != allProductIds.Count)
             throw new InvalidOperationException("Produkt może należeć tylko do jednej grupy rezerwacji.");
 

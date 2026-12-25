@@ -796,24 +796,23 @@ else
             return;
         }
 
-        var isAvailable = await CartService.ValidateAvailabilityAsync();
-        if (!isAvailable)
+        switch (await CartService.CheckAvailabilityAsync())
         {
-            var unavailableNames = _cart.Items
-                .Where(i => CartService.LastUnavailableProductIds.Contains(i.ProductId))
-                .Select(i => i.ProductName)
-                .Distinct()
-                .ToList();
-
-            var message = unavailableNames.Count > 0
-                ? $"Produkty niedostępne: {string.Join(", ", unavailableNames)}"
-                : "Nie udało się potwierdzić dostępności produktów. Spróbuj ponownie.";
-
-            Snackbar.Add(message, Severity.Error);
-            return;
+            case CartReady:
+                if (!_disposed) Navigation.NavigateTo("checkout");
+                return;
+            case UnavailableProducts items:
+                var names = _cart.Items.Where(i => items.ProductIds.Contains(i.ProductId))
+                    .Select(i => i.ProductName).Distinct();
+                Snackbar.Add($"Produkty niedostępne: {string.Join(", ", names)}", Severity.Error);
+                return;
+            case ReservationRefused refusal:
+                Snackbar.Add(refusal.Message, Severity.Error);
+                return;
+            case null:
+                Snackbar.Add("Nie udało się potwierdzić dostępności. Spróbuj ponownie.", Severity.Error);
+                return;
         }
-
-        Navigation.NavigateTo("checkout");
     }
 
     public async ValueTask DisposeAsync()
