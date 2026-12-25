@@ -13,6 +13,7 @@
 | **Klient** · `/home` | Wyszukać sprzęt, porównać oferty w wybranym mieście i sprawdzić godziny odbioru. |
 | **Katalog** · `/products` | Wybrać daty, zobaczyć liczbę wolnych sztuk i cenę z uwzględnieniem sezonu. Link zachowuje filtry, termin i stronę wyników. |
 | **Koszyk** · `/cart` | Ustawić osobny termin dla każdej wypożyczalni. Produkty z jednego punktu mają wspólne warunki. |
+| **Zamówienie** · `/checkout` | Sprawdzić depozyt, rabat i kwotę przy odbiorze. Zmiana ceny zatrzymuje przejście do płatności i pokazuje aktualne wyliczenie. |
 | **Panel partnera** · `/Account/Demo` | Otworzyć przykładową wypożyczalnię, utworzyć wynajem i przejść przez wydanie, zwrot oraz rozliczenie. |
 | **Powrót do zamówienia** · `/guest-access` | Odszukać rezerwację złożoną bez konta. |
 
@@ -38,7 +39,7 @@ W [wersji demonstracyjnej](docs/QUICKSTART.md) wybierz **Nowy wynajem**, znajdź
 
 Pracownik może zeskanować kod kreskowy Code 128, sprawdzić płatność, przygotować umowę PDF i odnotować zwrot. Panel obsługuje ceny sezonowe, kody rabatowe, vouchery, faktury VAT, eksport CSV i obsługę KSeF FA(3). Właściciel ustala tryb działania asystenta AI oraz limity kosztów.
 
-[Stan magazynu i zasady rozliczeń](doc/adr/0007-panel-wypozyczalni.md) · [Test całego cyklu wynajmu](tests/e2e/specs/full-lifecycle.spec.ts) · [Panel na telefonie](docs/SHOWCASE.md#obsługa-przy-ladzie)
+[Instrukcja dla pracownika](docs/sportrental-instrukcja-wypozyczalnia.md) · [Lista wynajmów](docs/SHOWCASE.md#lista-wynajmów) · [Stan magazynu i zasady rozliczeń](doc/adr/0007-panel-wypozyczalni.md) · [Test całego cyklu wynajmu](tests/e2e/specs/full-lifecycle.spec.ts) · [Panel na telefonie](docs/SHOWCASE.md#obsługa-przy-ladzie)
 
 ## Pierwsze uruchomienie
 

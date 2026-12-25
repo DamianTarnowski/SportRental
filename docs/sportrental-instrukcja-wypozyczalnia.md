@@ -1,59 +1,83 @@
-# Instrukcja obsługi panelu wypożyczalni — RentSpot (SportRental)
+# RentSpot w wypożyczalni
 
-Praktyczny przewodnik dla właścicieli i pracowników wypożyczalni sprzętu sportowego korzystających z platformy **RentSpot**.
+[Galeria ekranów](SHOWCASE.md) · [Uruchomienie lokalne](QUICKSTART.md) · [Strona projektu](../README.md)
 
----
+## Pierwsze otwarcie
 
-## 1. Rejestracja wypożyczalni lub uruchomienie piaskownicy Demo
+Wejdź na stronę główną i wybierz **Wypróbuj panel na przykładowych danych** (`/Account/Demo`). Dostaniesz własny zestaw sprzętu, klientów i rezerwacji. W demonstracji możesz ćwiczyć wydanie, zwrot i opłacenie wynajmu. Sprzęt demonstracyjny jest ukryty w publicznym katalogu, a system nie wysyła prawdziwych SMS-ów ani e-maili do klientów demo.
 
-1. **Nowa wypożyczalnia:** otwórz `/Account/RegisterOwner`, podaj nazwę firmy, e-mail właściciela oraz silne hasło (min. 12 znaków) — system automatycznie utworzy odizolowanego tenanta z domyślnym harmonogramem godzin pracy.
-2. **Jednoklikowa piaskownica Demo:** otwórz `/Account/Demo`, aby w kilka sekund uruchomić tymczasową wypożyczalnię demonstracyjną z gotowym katalogiem sprzętu, klientami i wynajmami (w trybie Demo realna wysyłka SMS i e-mail jest zablokowana).
+Własną wypożyczalnię założysz pod `/Account/RegisterOwner`. Przygotuj nazwę punktu, adres e-mail właściciela i hasło o długości co najmniej 12 znaków.
 
-![Panel główny właściciela wypożyczalni](screenshots/05-partner-dashboard-light.png)
+![Pulpit właściciela z planem dnia i alertami](screenshots/05-partner-dashboard-light.png)
 
----
+### Co sprawdzić na początku zmiany
 
-## 2. Konfiguracja danych firmy, brandingu i płatności (`/admin/company-settings`, `/admin/owner`)
+- W **Planie na dziś** wybierz godzinę i nazwisko. Otworzysz wskazany wynajem. Ten sam klient może mieć kilka rezerwacji, więc sprawdź też numer i sprzęt.
+- W części **Do sprawdzenia** przejdź do listy spóźnionych zwrotów, brakujących płatności albo umów.
+- **Przychód dziś · plan** sumuje wartość wynajmów z odbiorem danego dnia. **Opłacono dziś** obejmuje pieniądze otrzymane dzisiaj. Wybierz kwotę, żeby sprawdzić, które rezerwacje ją tworzą.
 
-- Uzupełnij **nazwę firmy, NIP, REGON, adres, współrzędne GPS** (widoczne na mapie `/map`) oraz **regulamin wypożyczalni** (dołączany do potwierdzeń i umów PDF).
-- Ustaw `AdminEmail` (odbiorca zapytań z formularza kontaktowego z nagłówkiem `Reply-To`) oraz publiczny `Email` recepcji.
-- Dobierz kolory marki w próbniku `<MudColorPicker>` z kontrolą kontrastu WCAG 2.1 AA i wgraj logotyp (automatycznie weryfikowany i skalowany przez `SkiaSharp`).
-- Opcjonalnie skonfiguruj identyfikator połączonego konta **Stripe Connect Express** (`acct_...`), aby depozyty online (`Karta`, `BLIK`, `Przelewy24`) rozliczały się bezpośrednio na rachunek wypożyczalni.
+## Przygotowanie oferty
 
----
+| Ekran | Co zrobić |
+| --- | --- |
+| Dane firmy · `/admin/company-settings` | Uzupełnij nazwę, adres odbioru, dane kontaktowe i regulamin. Sprawdź współrzędne punktu na mapie. W ustawieniach płatności można podać identyfikator połączonego konta Stripe Connect. |
+| Panel właściciela · `/admin/owner` | Sprawdź dane wypożyczalni, logo i kolory marki. |
+| Godziny pracy · `/admin/business-hours` | Ustaw tygodniowe godziny obsługi. Dodaj wyjątki na święta i dni z inną godziną zamknięcia. Sprawdź osobno możliwość odbioru i zwrotu. |
+| Produkty · `/admin/products` | Podaj nazwę, kod SKU, kategorię, liczbę sztuk i cenę za dzień. Dla sprzętu na godziny dodaj również stawkę godzinową. Wgraj zdjęcie. Możesz wydrukować etykiety Code 128 na arkuszu A4. |
+| Cennik · `/admin/pricing` | Przypisz do sprzętu sezon i cenę. Sprawdź w katalogu klienta wycenę obejmującą dzień przed zmianą ceny i dzień po zmianie. |
+| Kody i vouchery · `/admin/discount-codes`, `/admin/vouchers` | Ustal warunki rabatu lub przygotuj voucher. W zamówieniu z kilku punktów klient wpisuje kod przy właściwej wypożyczalni. |
 
-## 3. Katalog sprzętu, cenniki sezonowe i etykiety Code 128 (`/admin/products`, `/admin/pricing-rules`)
+## Wynajem przy ladzie
 
-- Dodawaj produkty ze stawką **dzienną** oraz opcjonalną stawką **godzinową** (`HourlyPrice`), stanem ilościowym (`AvailableQuantity`) i kadrowanymi zdjęciami (`w400` / `w800` / `w1280`).
-- Skorzystaj z **asystenta AI Ziarno** (`GPT-6.1 Sol`) do wygenerowania opisu, kategorii i sugerowanych cen na podstawie nazwy lub zdjęcia sprzętu.
-- Zdefiniuj reguły cen sezonowych (`PriceRules` — weekendy, ferie, szczyt sezonu letniego) oraz kody rabatowe (`/admin/discount-codes`) i karty podarunkowe (`/admin/vouchers`).
-- Wydrukuj arkusze etykiet z kodami kreskowymi **Code 128** (`Small`, `Medium`, `Large` A4 PDF z osadzonym fontem `Outfit`) do szybkiego wydawania i zwrotu sprzętu skanerem.
+1. Wybierz **Nowy wynajem** na pulpicie albo wejdź w **Wynajmy** (`/admin/rentals`). Na telefonie użyj przycisku dodawania.
+2. Wyszukaj klienta. Jeśli nie ma go na liście, dodaj go z poziomu formularza.
+3. Wybierz termin i taryfę. W trybie **Godzinowy** sprawdź godzinę zwrotu i liczbę rozliczanych godzin.
+4. Wybierz sprzęt po nazwie lub kodzie SKU. Możesz też zeskanować etykietę. Podaj liczbę sztuk i kliknij **Dodaj**.
+5. Sprawdź sumę. Jeśli ustalasz z klientem inną cenę za cały wynajem, wpisz ją w polu **Cena indywidualna**.
+6. Kliknij **Utwórz wynajem**. Jeśli podczas edycji inna osoba zmieniła rezerwację, odśwież dane i porównaj je z ustaleniami klienta.
 
----
+Przykład z ekranu poniżej obejmuje dwa rowery na trzy godziny. Stawka 17 zł za sztukę i godzinę daje 102 zł. Po wpisaniu ceny indywidualnej do rozliczenia pozostaje 95 zł.
 
-## 4. Kalendarz rezerwacji i kanał iCal (`/admin/schedule`)
+<img src="screenshots/15-mobile-hourly-rental.png" width="330" alt="Dwa rowery, trzy godziny i indywidualna cena 95 zł" />
 
-- Przeglądaj obłożenie sprzętu w kalendarzu **Heron.MudCalendar** (widok miesięczny, tygodniowy i dzienny w strefie `Europe/Warsaw`).
-- Skopiuj podpisany link subskrypcji **iCal (`.ics`, RFC 5545)** do Google Calendar, Apple Calendar lub Outlooka — w razie potrzeby możesz jednym kliknięciem zrotować klucz subskrypcji, natychmiast unieważniając poprzedni adres.
+## Przygotowanie sprzętu, wydanie i zwrot
 
-![Kalendarz obłożenia i subskrypcja iCal](screenshots/07-heron-calendar-ical-light.png)
+Na liście **Wynajmy** wyszukaj nazwisko, numer wynajmu, umowę lub kod sprzętu. Rozwiń **Szczegóły**, żeby zobaczyć etapy obsługi oraz narzędzia do umów, faktur i wiadomości. Na wąskim ekranie wybierz przycisk ze strzałką. Z klawiatury użyj klawisza Enter lub spacji.
 
----
+![Lista wynajmów z terminami, kwotami i akcją odpowiednią do etapu obsługi](screenshots/16-partner-rentals.png)
 
-## 5. Obsługa wynajmów, wydań, zwrotów i faktur KSeF FA(3) (`/admin/rentals`, `/admin/equipment`, `/admin/payments`)
+1. Przed wydaniem sprawdź umowę i płatność za wynajem. Jeśli umowy brakuje, w szczegółach wybierz **Wygeneruj umowę**. Po przyjęciu należności użyj **Oznacz jako opłacone**, wybierz metodę i zatwierdź płatność.
+2. Wybierz **Wydaj sprzęt** albo odnajdź wynajem w zakładce **Do wydania** na stronie `/admin/equipment-handling`. Możesz rozpocząć od skanera `/admin/barcode-scanner`. Sprawdź stan sprzętu, zaznacz potwierdzenie i wybierz **Wydaj**.
+3. Gdy klient oddaje sprzęt, otwórz **Do zwrotu**. Sprawdź pozycje i stan sprzętu. W formularzu **Przyjmij zwrot** wpisz ewentualną szkodę i sprawdź kwotę zwracanej kaucji przed potwierdzeniem.
+4. W **Historii** odszukaj wynajem po jego numerze i sprawdź zapisane godziny. Widok obejmuje bieżący dzień i poprzednie 29 dni według ostatniego wydania lub zwrotu. Trafi tu również dzisiejszy zwrot z umowy podpisanej kilka miesięcy temu.
 
-1. **Rezerwacja i potwierdzenie:** po złożeniu zamówienia online (lub utworzeniu wynajmu przy ladzie) klient otrzymuje e-mail z umową PDF oraz link potwierdzenia `/confirm/{token}` (SMS + e-mail).
-2. **Wydanie sprzętu:** zeskanuj kod kreskowy **Code 128** w `/admin/scanner` lub kliknij *Wydaj sprzęt* — system zaktualizuje stan `HowManyRented` i zapisze godzinę wydania.
-3. **Zwrot i rozliczenie kaucji:** przy zwrocie możesz odnotować ewentualną szkodę (`DamageCharge` automatycznie pomniejsza kwotę zwracanej kaucji) lub wykonać zwrot depozytu w Stripe jednym kliknięciem.
-4. **Faktury VAT B2B/B2C oraz KSeF FA(3):** wystaw fakturę PDF z zamrożonym snapshotem danych nabywcy (`NIP` dla firm lub `<BrakID>1</BrakID>` dla osób prywatnych) i pobierz ustrukturyzowany plik **XML KSeF FA(3)** lub miesięczny rejestr sprzedaży **CSV**.
+![Historia czynności z rozwiniętą listą sprzętu i numerem wynajmu](screenshots/17-equipment-history.png)
 
-![Rozliczenia, faktury VAT i eksport KSeF FA(3)](screenshots/08-invoices-ksef-fa3-light.png)
+### Gdy nie można wydać sprzętu
 
----
+| Sytuacja | Następny krok |
+| --- | --- |
+| Brakuje umowy lub płatności | Otwórz szczegóły tego wynajmu i uzupełnij brakujący etap. |
+| Inna osoba nadal ma sprzęt | Sprawdź spóźnione zwroty i uzgodnij z klientem inny termin lub egzemplarz. |
+| Klient przyszedł wcześniej | Sprawdź dostępność od chwili faktycznego wydania. Wcześniejszy odbiór może kolidować z trwającą rezerwacją. |
+| Klient wpłacił tylko depozyt online | W zamówieniu internetowym kaucja zwrotna jest oddzielna od ceny najmu. Sprawdź saldo i wykorzystane vouchery. |
 
-## 6. Asystent AI i kontrola budżetu (`/admin/ai-settings`)
+## Kalendarz
 
-- Boczny asystent czatu i głosu (`GPT-6.1 Sol` + `GPT-6 Luna` Realtime WebRTC) rozumie bieżący ekran (`<ZiarnoPageContext>`) i potrafi wyszukiwać klientów po polskiej odmianie nazwisk oraz numerach telefonów.
-- Wybierz tryb zapisu **`Suggest`** (każda zmiana wymaga Twojego zatwierdzenia w oknie podglądu) lub **`AutoExecute`** oraz ustaw dzienny i miesięczny limit kosztów w USD rozliczany w PostgreSQL.
+Na stronie `/admin/schedule` wybierz dzień, tydzień, miesiąc albo planer. W widoku miesiąca kliknij datę, aby otworzyć plan tego dnia. Godziny dotyczą czasu w Polsce.
 
-![Ustawienia asystenta AI i budżetów](screenshots/09-ai-assistant-budgets-light.png)
+Aby wyświetlić rezerwacje w Google Calendar, Apple Calendar lub Outlooku, wybierz **Kopiuj adres** i dodaj subskrypcję iCal w swoim kalendarzu. Po użyciu **Odwołaj i wygeneruj nowy klucz** dodaj nowy adres na urządzeniach, które mają nadal odbierać aktualizacje.
+
+![Kalendarz rezerwacji i ustawienia subskrypcji](screenshots/07-heron-calendar-ical-light.png)
+
+## Płatności i dokumenty
+
+W **Płatnościach** (`/admin/payments`) wyszukaj klienta, wynajem, fakturę lub numer KSeF. Numer wynajmu otwiera tę rezerwację. Sprawdź dane nabywcy przed wystawieniem faktury, w tym nazwę i NIP przy zakupie firmowym. Po wystawieniu możesz pobrać PDF lub XML FA(3). Przycisk **Eksport CSV faktur** służy do przygotowania rejestru dla księgowości. Obsługa wysyłki do KSeF wymaga konfiguracji wypożyczalni.
+
+![Płatności i faktury w panelu](screenshots/08-invoices-ksef-fa3-light.png)
+
+## Asystent
+
+Na stronie `/admin/ai-settings` właściciel wybiera sposób zapisywania zmian. W trybie **Suggest** asystent przedstawia propozycję do zatwierdzenia. W trybie **AutoExecute** wykonuje dozwolone zmiany automatycznie. Możesz ustawić dzienny i miesięczny limit kosztów w USD i sprawdzić wykorzystanie według modelu i zadania.
+
+![Ustawienia asystenta i limity kosztów](screenshots/09-ai-assistant-budgets-light.png)
