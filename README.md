@@ -59,13 +59,13 @@ dotnet restore SportRentalHybrid.sln --locked-mode
 dotnet build SportRentalHybrid.sln -c Release --no-restore -warnaserror
 ```
 
-Ustaw `ConnectionStrings__DefaultConnection` zgodnie z [instrukcją dla PowerShell i Bash](docs/QUICKSTART.md), następnie uruchom host.
+Ustaw `ConnectionStrings__DefaultConnection` zgodnie z [instrukcją dla PowerShell i Bash](docs/QUICKSTART.md). Aby wystartować z ośmioma produktami w dwóch fikcyjnych wypożyczalniach, wybierz profil `katalog`.
 
 ```bash
-dotnet run --project SportRental.Admin -c Release --no-build --launch-profile http
+dotnet run --project SportRental.Admin -c Release --no-build --launch-profile katalog
 ```
 
-Otwórz [panel demonstracyjny](http://localhost:5001/Account/Demo) albo [wyszukiwarkę klienta](http://localhost:5001/home). Oferta demonstracyjna jest celowo ukryta w publicznym katalogu. Aby zobaczyć własny produkt po stronie klienta, skorzystaj z [instrukcji publikacji oferty](docs/QUICKSTART.md#pierwsza-oferta).
+Otwórz [wyszukiwarkę](http://localhost:5001/home). Wybierz narty na trzy godziny, porównaj taryfy i przejdź do [podsumowania bez płatności](docs/QUICKSTART.md#pierwsza-wycena). [Panel demonstracyjny](http://localhost:5001/Account/Demo) zakłada osobną wypożyczalnię z gotowymi wynajmami. Jej sprzęt pozostaje prywatny. Aby samodzielnie dodać ofertę, wybierz profil `http` i skorzystaj z [instrukcji dla właściciela](docs/QUICKSTART.md#pierwsza-oferta).
 
 ## Jak działa RentSpot
 

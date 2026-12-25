@@ -172,6 +172,8 @@ W `POST /api/checkout/create-session` za wybór nabywcy odpowiada opcjonalne pol
 
 `POST /api/payments/quote` zwraca przy każdej pozycji `unitPrice` (stawka godzinowa lub średnia dzienna) i `subtotal` przed rabatem. Do zapłaty przyjmij wyliczoną kwotę pozycji. Średnia dzienna jest zaokrąglana do groszy, więc jej mnożenie przez liczbę dni może wprowadzić różnicę.
 
+Przy `isPreview: true` wyświetl podsumowanie bez formularza płatności. Poszczególne punkty przykładowe rozpoznasz po `tenants[].isPreview`. Dopóki w koszyku jest taki punkt, rozpoczęcie płatności zwraca HTTP 409 z kodem `checkout.preview_only`. [Profil katalog](../docs/QUICKSTART.md#pierwsza-wycena) pozwala odtworzyć ten scenariusz.
+
 Przy `POST /api/checkout/create-session` prześlij w `expectedPrice` [kwoty z ostatnio pokazanej wyceny](../SportRental.Shared/Models/CheckoutPrice.cs). Pole `summary` obejmuje sumy zamówienia, `tenants` przypisuje te same pola do identyfikatorów wypożyczalni, a `items` przypisuje kwoty `subtotal` do identyfikatorów produktów. W kliencie .NET użyj `CheckoutPrice.From(quote)`. Brak tych danych lub rozbieżność zwraca HTTP 409 z kodem `checkout.quote_changed`. Pobierz i wyświetl nową wycenę, zachowaj wybrane kody i poczekaj na ponowne rozpoczęcie płatności przez klienta. Klienci we wcześniejszej wersji muszą odświeżyć aplikację.
 
 Przed kontaktem z operatorem [obsługa płatności](../SportRental.Admin/Payments/CheckoutReservations.cs) ponownie sprawdza blokady i atomowo przypisuje je do sesji. Zwykłe odświeżanie koszyka nie zmienia terminu ważności przejętego przez płatność. Szczegóły opisuje [ADR-0006](adr/0006-availability-and-checkout.md).
