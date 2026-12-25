@@ -130,7 +130,7 @@
                       Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                       FullWidth="true" Class="mb-3" Style="max-width: 100%;" />
 
-        @if (_request is not null)
+        @if (_load.IsBusy)
         {
             <MudProgressLinear Indeterminate="true" aria-label="Ładowanie..." />
         }

@@ -1817,7 +1817,7 @@
     {
         _disposed = true;
         _initialViewport?.Dispose();
-        _listRequest?.Cancel();
+        _load.Dispose();
         _inventoryRequest++;
         _notificationSubscription?.Dispose();
         _notificationSubscription = null;

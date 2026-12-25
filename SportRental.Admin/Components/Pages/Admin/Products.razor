@@ -112,7 +112,7 @@
                 </div>
             </MudAlert>
         }
-        @if (_catalogRequest is not null)
+        @if (_load.IsBusy)
         {
             <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Wczytuję produkty" />
         }
@@ -129,14 +129,8 @@
         }
         else
         {
-            <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-3">
-                <span role="status" data-testid="partner-products-count">Liczba produktów: @_catalog.Total</span>
-                @if (_catalog.Pages > 1)
-                {
-                    <MudPagination Count="@_catalog.Pages" Selected="@_catalog.Page" SelectedChanged="ChangePageAsync"
-                                   Color="Color.Primary" Size="Size.Small" BoundaryCount="1" MiddleCount="1" />
-                }
-            </div>
+            <SportRental.Admin.Components.Shared.RegisterPager Label="Liczba produktów:" TestId="partner-products-count"
+                Total="@_catalog.Total" Page="@_catalog.Page" Pages="@_catalog.Pages" PageChanged="ChangePageAsync" />
             @* Lista produktów mobilna *@
             <MudStack Spacing="1">
                 @foreach (var product in products)
@@ -354,7 +348,7 @@ else
                 </div>
             </MudAlert>
         }
-        @if (_catalogRequest is not null)
+        @if (_load.IsBusy)
         {
             <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Wczytuję produkty" />
         }
@@ -377,14 +371,8 @@ else
         }
         else
         {
-            <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-3">
-                <span role="status" data-testid="partner-products-count">Liczba produktów: @_catalog.Total</span>
-                @if (_catalog.Pages > 1)
-                {
-                    <MudPagination Count="@_catalog.Pages" Selected="@_catalog.Page" SelectedChanged="ChangePageAsync"
-                                   Color="Color.Primary" Size="Size.Small" BoundaryCount="1" MiddleCount="1" />
-                }
-            </div>
+            <SportRental.Admin.Components.Shared.RegisterPager Label="Liczba produktów:" TestId="partner-products-count"
+                Total="@_catalog.Total" Page="@_catalog.Page" Pages="@_catalog.Pages" PageChanged="ChangePageAsync" />
             @if (gridView)
             {
                 <MudGrid Spacing="3">
