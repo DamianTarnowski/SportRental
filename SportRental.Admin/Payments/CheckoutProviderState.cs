@@ -56,7 +56,7 @@ internal static class CheckoutProviderState
                 if (provider.Status != "open" || provider.ExpiresAt <= now || string.IsNullOrWhiteSpace(provider.Url))
                     return (new ReservationRefused("Link do płatności nie jest aktywny. Sprawdź status zamówienia."), true);
 
-                return (new CheckoutSessionResponse(provider.Id, provider.Url, provider.ExpiresAt, session.ExpiresAtUtc), true);
+                return (new CheckoutSessionResponse(provider.Id, provider.Url, provider.ExpiresAt, session.ExpiresAtUtc, session.Id), true);
             }, cancellationToken: timeout.Token);
     }
 

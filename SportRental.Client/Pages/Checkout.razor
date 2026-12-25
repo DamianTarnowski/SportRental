@@ -1352,10 +1352,11 @@ else
                 var customerEmail = _customer?.Email ?? "";
                 
                 var holdSessionId = await CartService.GetHoldSessionIdAsync();
+                var requestedItems = _cart.Items.Select(i => new CheckoutItem(i.ProductId, i.Quantity, i.HoldId)).ToList();
                 var result = await Api.CreateCheckoutSessionAsync(new CreateCheckoutSessionRequest(
                     StartDateUtc: startUtc,
                     EndDateUtc: endUtc,
-                    Items: _cart.Items.Select(i => new CheckoutItem(i.ProductId, i.Quantity, i.HoldId)).ToList(),
+                    Items: requestedItems,
                     CustomerEmail: customerEmail,
                     CustomerId: customerId,
                     RentalType: first.RentalType,
@@ -1408,13 +1409,14 @@ else
                 // Backend przedłuża holdy na cały czas życia sesji Stripe. Zapisujemy
                 // ten sam termin lokalnie przed opuszczeniem WASM, aby powrót z anulowanej
                 // płatności nie uznał własnych holdów za wygasłe i nie tworzył kolizji.
-                var checkoutHoldIds = _cart.Items
+                var checkoutHoldIds = requestedItems
                     .Where(item => item.HoldId.HasValue)
                     .Select(item => item.HoldId!.Value)
                     .ToArray();
                 await CartService.UpdateHoldExpirationsAsync(
                     checkoutHoldIds,
-                    session.HoldExpiresAtUtc ?? session.ExpiresAt);
+                    session.HoldExpiresAtUtc ?? session.ExpiresAt,
+                    session.CartReference);
                 
                 Snackbar.Add("Przekierowanie do Stripe...", Severity.Info);
             }

@@ -39,7 +39,8 @@ public record CheckoutSessionResponse(
     string SessionId,
     string Url,
     DateTime ExpiresAt,
-    DateTime? HoldExpiresAtUtc = null);
+    DateTime? HoldExpiresAtUtc = null,
+    Guid? CartReference = null);
 
 public record FinalizeSessionResponse(
     bool Success,
@@ -49,4 +50,5 @@ public record FinalizeSessionResponse(
     bool Refunded = false,
     bool Retryable = false,
     Guid? MarketplaceOrderId = null,
-    string? MarketplaceOrderNumber = null);
+    string? MarketplaceOrderNumber = null,
+    Guid? CartReference = null);
