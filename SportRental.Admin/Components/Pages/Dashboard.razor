@@ -2,860 +2,240 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
 @using System.Globalization
+@using SportRental.Admin.Services.Dashboard
 
-<PageTitle>RentSpot — Panel</PageTitle>
+<PageTitle>Pulpit — RentSpot</PageTitle>
 <ZiarnoPageContext Screen="admin.dashboard"
-                   Title="@($"Pulpit operacyjny — {tenantName}")"
-                   Summary="Pulpit główny wypożyczalni: podsumowanie wydań i zwrotów na dziś, aktywne wynajmy, zaległości i przychody." />
+                   Title="@($"Pulpit wypożyczalni — {_data?.TenantName ?? "RentSpot"}")"
+                   Summary="Plan wydań i zwrotów, aktywne wynajmy, wolny sprzęt, płatności i zaległości."
+                   EntityType="tenant" />
 
-<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
-    <MudPaper Class="pa-4 mb-4 rs-page-banner rs-dash-hero" Elevation="0">
-        <MudStack Row="true" Class="mud-space-between mud-align-center flex-wrap" Spacing="3">
-            <div>
-                <MudText Typo="Typo.h5" HtmlTag="h1" Style="font-weight: 700; color: #FFFFFF; margin: 0;">@tenantName</MudText>
+<div class="overview">
+    <header class="rs-dash-hero">
+        <div class="identity">
+            <div class="eyebrow">
                 <AuthorizeView Roles="Employee">
-                    <Authorized>
-                        <MudText Typo="Typo.body2" Style="color: rgba(232, 235, 245, 0.78); margin-top: 4px;">
-                            Panel operacyjny wypożyczalni
-                        </MudText>
-                    </Authorized>
-                    <NotAuthorized>
-                        <MudText Typo="Typo.body2" Style="color: rgba(232, 235, 245, 0.78); margin-top: 4px;">
-                            Panel właściciela wypożyczalni
-                        </MudText>
-                    </NotAuthorized>
+                    <Authorized>Panel pracownika</Authorized>
+                    <NotAuthorized>Panel właściciela</NotAuthorized>
                 </AuthorizeView>
+                @if (_data is { } current)
+                {
+                    <span aria-hidden="true">/</span>
+                    <time datetime="@current.AsOfLocal.ToString("yyyy-MM-dd")">@current.AsOfLocal.ToString("dddd, d MMMM yyyy", Polish)</time>
+                }
             </div>
-            <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                <MudButton Href="/admin/rentals?new=true"
-                           Color="Color.Primary"
-                           Variant="Variant.Filled"
-                           StartIcon="@Icons.Material.Filled.Add"
-                           Size="Size.Medium">
-                    Nowy wynajem
-                </MudButton>
-                <MudButton Href="/admin/products"
-                           Variant="Variant.Outlined"
-                           StartIcon="@Icons.Material.Filled.Inventory2"
-                           Size="Size.Medium">
-                    Produkty
-                </MudButton>
-                <MudButton Href="/admin/customers"
-                           Variant="Variant.Outlined"
-                           StartIcon="@Icons.Material.Filled.Groups"
-                           Size="Size.Medium">
-                    Klienci
-                </MudButton>
-            </MudStack>
-        </MudStack>
-    </MudPaper>
-
-    @* 4 KPI flat cards *@
-    <MudGrid Class="mt-2" Spacing="3">
-        <MudItem xs="12" sm="6" md="3">
-            <a href="/admin/rentals?view=active" class="rs-kpi-card">
-                <div class="rs-kpi-icon rs-kpi-icon-active"><MudIcon Icon="@Icons.Material.Filled.PlayCircle" /></div>
-                <div class="rs-kpi-text">
-                    <div class="rs-kpi-value">@(metrics?.ActiveRentals ?? 0)</div>
-                    <div class="rs-kpi-label">Aktywne wynajmy</div>
-                </div>
-            </a>
-        </MudItem>
-        <MudItem xs="12" sm="6" md="3">
-            <a href="/admin/equipment-handling?action=return" class="rs-kpi-card">
-                <div class="rs-kpi-icon rs-kpi-icon-return"><MudIcon Icon="@Icons.Material.Filled.AssignmentReturn" /></div>
-                <div class="rs-kpi-text">
-                    <div class="rs-kpi-value">@(metrics?.PendingReturns ?? 0)</div>
-                    <div class="rs-kpi-label">Do zwrotu</div>
-                </div>
-            </a>
-        </MudItem>
-        <MudItem xs="12" sm="6" md="3">
-            <a href="/admin/products?tab=available" class="rs-kpi-card">
-                <div class="rs-kpi-icon rs-kpi-icon-stock"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></div>
-                <div class="rs-kpi-text">
-                    <div class="rs-kpi-value">@(metrics?.AvailableProducts ?? 0)</div>
-                    <div class="rs-kpi-label">Wolne produkty</div>
-                </div>
-            </a>
-        </MudItem>
-        <MudItem xs="12" sm="6" md="3">
-            <div class="rs-kpi-card">
-                <div class="rs-kpi-icon rs-kpi-icon-revenue"><MudIcon Icon="@Icons.Material.Filled.TrendingUp" /></div>
-                <div class="rs-kpi-text">
-                    <div class="rs-kpi-value">@((metrics?.TodayRevenue ?? 0m).Pln())</div>
-                    <div class="rs-kpi-label">Przychód dziś</div>
-                </div>
+            <h1>@(_data?.TenantName ?? "Pulpit wypożyczalni")</h1>
+            <div class="actions">
+                <a class="create" href="/admin/rentals?new=true"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" />Nowy wynajem</a>
+                <a href="/admin/products">Produkty</a>
+                <a href="/admin/customers">Klienci</a>
             </div>
-        </MudItem>
-    </MudGrid>
+        </div>
+        <button type="button" class="refresh" @onclick="RefreshAsync" disabled="@_refreshing" aria-label="Odśwież pulpit">
+            <MudIcon Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" />
+            @(_refreshing ? "Odświeżam…" : _data is null ? "Odśwież" : $"Stan na {_data.AsOfLocal:HH:mm}")
+        </button>
+    </header>
 
-    @* Kafelki płatności *@
-    <MudGrid Class="mt-3" Spacing="3">
-        <MudItem xs="12" sm="6" md="3">
-            <a href="/admin/payments" class="rs-kpi-card">
-                <div class="rs-kpi-icon rs-kpi-icon-pay-pending"><MudIcon Icon="@Icons.Material.Filled.HourglassEmpty" /></div>
-                <div class="rs-kpi-text">
-                    <div class="rs-kpi-value">@((metrics?.DueTodayAmount ?? 0m).Pln())</div>
-                    <div class="rs-kpi-label">Do zapłaty dziś</div>
-                </div>
-            </a>
-        </MudItem>
-        <MudItem xs="12" sm="6" md="3">
-            <a href="/admin/payments" class="rs-kpi-card">
-                <div class="rs-kpi-icon rs-kpi-icon-pay-overdue"><MudIcon Icon="@Icons.Material.Filled.Warning" /></div>
-                <div class="rs-kpi-text">
-                    <div class="rs-kpi-value">@((metrics?.OverdueAmount ?? 0m).Pln())</div>
-                    <div class="rs-kpi-label">Zaległe</div>
-                </div>
-            </a>
-        </MudItem>
-        <MudItem xs="12" sm="6" md="3">
-            <a href="/admin/payments" class="rs-kpi-card">
-                <div class="rs-kpi-icon rs-kpi-icon-pay-ok"><MudIcon Icon="@Icons.Material.Filled.Paid" /></div>
-                <div class="rs-kpi-text">
-                    <div class="rs-kpi-value">@((metrics?.PaidTodayAmount ?? 0m).Pln())</div>
-                    <div class="rs-kpi-label">Opłacone dziś</div>
-                </div>
-            </a>
-        </MudItem>
-        <MudItem xs="12" sm="6" md="3">
-            <a href="/admin/payments" class="rs-kpi-card">
-                <div class="rs-kpi-icon rs-kpi-icon-pay-month"><MudIcon Icon="@Icons.Material.Filled.CalendarMonth" /></div>
-                <div class="rs-kpi-text">
-                    <div class="rs-kpi-value">@((metrics?.MonthRevenue ?? 0m).Pln())</div>
-                    <div class="rs-kpi-label">Przychód miesiąca</div>
-                </div>
-            </a>
-        </MudItem>
-    </MudGrid>
-
-    @* Dzisiaj do zrobienia + Alerty *@
-    <MudGrid Class="mt-4" Spacing="3">
-        <MudItem xs="12" md="6">
-            <div class="rs-todo-card">
-                <div class="rs-section-head">
-                    <MudIcon Icon="@Icons.Material.Filled.Today" />
-                    <h2>Dzisiaj do zrobienia</h2>
-                </div>
-                <div class="rs-todo-list">
-                    <a href="/admin/rentals?view=pickups" class="rs-todo-item">
-                        <span class="rs-todo-count">@(metrics?.TodayPickups ?? 0)</span>
-                        <span class="rs-todo-label">wydań</span>
-                    </a>
-                    <a href="/admin/rentals?view=returns" class="rs-todo-item">
-                        <span class="rs-todo-count">@(metrics?.TodayReturns ?? 0)</span>
-                        <span class="rs-todo-label">zwrotów</span>
-                    </a>
-                    <a href="/admin/rentals?view=no-contract" class="rs-todo-item">
-                        <span class="rs-todo-count">@(metrics?.UnsignedContracts ?? 0)</span>
-                        <span class="rs-todo-label">umów do przygotowania</span>
-                    </a>
-                </div>
-            </div>
-        </MudItem>
-        <MudItem xs="12" md="6">
-            <div class="rs-alerts-card">
-                <div class="rs-section-head">
-                    <MudIcon Icon="@Icons.Material.Filled.NotificationsActive" />
-                    <h2>Alerty</h2>
-                </div>
-                <div class="rs-alerts-list">
-                    <a href="/admin/rentals?view=late" class="rs-alert-row @(metrics?.OverdueReturns > 0 ? "rs-alert-row-active rs-alert-red" : "")">
-                        <span class="rs-alert-dot rs-alert-dot-red"></span>
-                        <span class="rs-alert-label">Spóźnione zwroty</span>
-                        <span class="rs-alert-count">@(metrics?.OverdueReturns ?? 0)</span>
-                    </a>
-                    <a href="/admin/rentals?view=unpaid" class="rs-alert-row @(metrics?.UnpaidRentals > 0 ? "rs-alert-row-active rs-alert-orange" : "")">
-                        <span class="rs-alert-dot rs-alert-dot-orange"></span>
-                        <span class="rs-alert-label">Brak płatności</span>
-                        <span class="rs-alert-count">@(metrics?.UnpaidRentals ?? 0)</span>
-                    </a>
-                    <a href="/admin/rentals?view=no-contract" class="rs-alert-row @(metrics?.UnsignedContracts > 0 ? "rs-alert-row-active rs-alert-orange" : "")">
-                        <span class="rs-alert-dot rs-alert-dot-orange"></span>
-                        <span class="rs-alert-label">Brak umowy</span>
-                        <span class="rs-alert-count">@(metrics?.UnsignedContracts ?? 0)</span>
-                    </a>
-                </div>
-            </div>
-        </MudItem>
-    </MudGrid>
-
-    @* Oś dnia: timeline 06:00-22:00 (CultureInfo.InvariantCulture required for valid CSS percentages) *@
-    @if (timelineEvents.Count > 0)
+    @if (_error is not null)
     {
-        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mt-4 rs-timeline-card" Style="border-radius: 16px;">
-            <div class="rs-section-head">
-                <MudIcon Icon="@Icons.Material.Filled.Timeline" />
-                <h2>Oś dnia</h2>
-                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Default">@timelineEvents.Count zdarzeń</MudChip>
-            </div>
-            <div class="rs-timeline">
-                <div class="rs-timeline-hours">
-                    @for (int h = TimelineStartHour; h <= TimelineEndHour; h++)
-                    {
-                        var hourPct = (((h - TimelineStartHour) / (double)(TimelineEndHour - TimelineStartHour)) * 100.0)
-                            .ToString("0.##", CultureInfo.InvariantCulture);
-                        <span style="@($"left: {hourPct}%")">@(h.ToString("00")):00</span>
-                    }
+        <MudAlert Severity="Severity.Warning" Class="mt-3">@_error</MudAlert>
+    }
+    @if (_data is not { } state)
+    {
+        @if (_refreshing)
+        {
+            <MudProgressLinear Class="mt-3" Color="Color.Primary" Indeterminate="true" aria-label="Wczytuję pulpit" />
+        }
+    }
+    else
+    {
+        var metrics = state.Metrics;
+        var week = state.Activity.Week;
+        var peak = Math.Max(1, week.Max(d => d.Count));
+        <nav class="kpi-grid" aria-label="Stan wypożyczalni">
+            <a href="/admin/rentals?view=active" class="rs-kpi-card">
+                <span class="rs-kpi-icon active"><MudIcon Icon="@Icons.Material.Filled.PlayCircle" /></span>
+                <span class="rs-kpi-label">Aktywne wynajmy</span>
+                <strong class="rs-kpi-value">@metrics.ActiveRentals</strong>
+            </a>
+            <a href="/admin/equipment-handling?action=return" class="rs-kpi-card">
+                <span class="rs-kpi-icon due"><MudIcon Icon="@Icons.Material.Filled.AssignmentReturn" /></span>
+                <span class="rs-kpi-label">Do zwrotu</span>
+                <strong class="rs-kpi-value">@metrics.PendingReturns</strong>
+            </a>
+            <a href="/admin/products?tab=available" class="rs-kpi-card">
+                <span class="rs-kpi-icon equipment"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span>
+                <span class="rs-kpi-label">Wolne produkty</span>
+                <strong class="rs-kpi-value">@metrics.AvailableProducts</strong>
+            </a>
+            <a href="/admin/payments" class="rs-kpi-card" title="Wartość umów z odbiorem dzisiaj, również nieopłaconych">
+                <span class="rs-kpi-icon sales"><MudIcon Icon="@Icons.Material.Filled.TrendingUp" /></span>
+                <span class="rs-kpi-label">Przychód dziś · plan</span>
+                <strong class="rs-kpi-value">@metrics.TodayRevenue.Pln()</strong>
+            </a>
+        </nav>
+
+        <div class="workspace-grid">
+            <section class="panel schedule">
+                <div class="panel-head">
+                    <h2>Plan na dziś</h2>
+                    <a href="/admin/schedule">Kalendarz <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
                 </div>
-                <div class="rs-timeline-track">
-                    @{ var nowPct = NowPctOfDay(); }
-                    @if (nowPct is { } p)
-                    {
-                        <div class="rs-timeline-now" style="@($"left: {p.ToString("0.##", CultureInfo.InvariantCulture)}%")" title="Teraz"></div>
-                    }
-                    @foreach (var evt in timelineEvents.OrderBy(e => e.LocalTime))
-                    {
-                        var pct = EventPct(evt.LocalTime).ToString("0.##", CultureInfo.InvariantCulture);
-                        var color = evt.Type switch
+                <div class="schedule-totals">
+                    <a href="/admin/rentals?view=pickups"><span class="dot pickup"></span>Wydania <strong>@metrics.TodayPickups</strong></a>
+                    <a href="/admin/rentals?view=returns"><span class="dot return"></span>Zwroty <strong>@metrics.TodayReturns</strong></a>
+                </div>
+
+                @if (state.Timeline.Count == 0)
+                {
+                    <div class="quiet">
+                        <MudIcon Icon="@Icons.Material.Filled.EventAvailable" Size="Size.Large" />
+                        <strong>Brak wydań i zwrotów na dziś</strong>
+                        <a href="/admin/schedule">Sprawdź kolejne dni w kalendarzu</a>
+                    </div>
+                }
+                else
+                {
+                    @* The time ruler is decorative. The accessible agenda below keeps simultaneous events separate. *@
+                    <div class="ruler" aria-hidden="true">
+                        @for (var hour = 0; hour <= 24; hour += 4)
                         {
-                            SportRental.Admin.Services.Dashboard.TimelineEventType.Pickup => "rs-timeline-pin-green",
-                            SportRental.Admin.Services.Dashboard.TimelineEventType.Return => "rs-timeline-pin-orange",
-                            _ => "rs-timeline-pin-red"
-                        };
-                        <a class="rs-timeline-pin @color" style="@($"left: {pct}%")"
-                           href="@($"/admin/rentals?highlight={evt.RentalId}")"
-                           title="@($"{evt.LocalTime:HH:mm} {evt.CustomerName} — {evt.Summary}")">
-                            <span class="rs-timeline-pin-time">@evt.LocalTime.ToString("HH:mm")</span>
-                            <span class="rs-timeline-pin-label">@evt.CustomerName</span>
+                            var position = (hour * 100d / 24).ToString("0.##", CultureInfo.InvariantCulture);
+                            <span style="@($"left: {position}%")">@hour.ToString("00")</span>
+                        }
+                        <i class="now" style="@($"left: {TimePosition(state.AsOfLocal)}%")"></i>
+                        @foreach (var evt in state.Timeline.Where(e => e.LocalTime.Date == state.AsOfLocal.Date))
+                        {
+                            <i class="dot @EventStyle(evt, state.AsOfLocal)" style="@($"left: {TimePosition(evt.LocalTime)}%")"></i>
+                        }
+                    </div>
+                    <ol class="agenda" aria-label="Wydania, zwroty i zaległości">
+                        @foreach (var evt in state.Timeline)
+                        {
+                            var style = EventStyle(evt, state.AsOfLocal);
+                            <li @key="(evt.RentalId, evt.Type)">
+                                <a href="@($"/admin/rentals?highlight={evt.RentalId}")" data-testid="dashboard-event">
+                                    <time datetime="@evt.LocalTime.ToString("yyyy-MM-ddTHH:mm")">
+                                        @evt.LocalTime.ToString(evt.LocalTime.Date < state.AsOfLocal.Date ? "dd.MM" : "HH:mm")
+                                    </time>
+                                    <span class="dot @style"></span>
+                                    <span class="event-name">@evt.CustomerName</span>
+                                    <span class="event-kind @style">
+                                        @(style == "late" && evt.Type == TimelineEventType.Return ? $"Po terminie · {evt.Summary}" : evt.Summary)
+                                    </span>
+                                    <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" />
+                                </a>
+                            </li>
+                        }
+                    </ol>
+                }
+            </section>
+
+            <section class="panel attention">
+                <div class="panel-head">
+                    <h2>Do sprawdzenia</h2>
+                    <MudIcon Icon="@Icons.Material.Filled.NotificationsNone" Size="Size.Small" />
+                </div>
+                <a class="review-item" href="/admin/rentals?view=late">
+                    <span>Spóźnione zwroty</span>
+                    <strong class="@(metrics.OverdueReturns > 0 ? "late" : null)">@metrics.OverdueReturns</strong>
+                </a>
+                <a class="review-item" href="/admin/rentals?view=unpaid">
+                    <span>Brak płatności</span>
+                    <strong class="@(metrics.UnpaidRentals > 0 ? "return" : null)">@metrics.UnpaidRentals</strong>
+                </a>
+                <a class="review-item" href="/admin/rentals?view=no-contract">
+                    <span>Brak umowy</span>
+                    <strong class="@(metrics.UnsignedContracts > 0 ? "return" : null)">@metrics.UnsignedContracts</strong>
+                </a>
+            </section>
+
+            <section class="panel trend">
+                <div class="panel-head">
+                    <h2>Wynajmy w ostatnich 7 dniach</h2>
+                    <a href="/admin/reports">Raporty <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
+                </div>
+                <ol class="week" aria-label="Liczba wynajmów według daty odbioru">
+                    @foreach (var day in week)
+                    {
+                        var height = (100d * day.Count / peak).ToString("0.##", CultureInfo.InvariantCulture);
+                        <li class="@(day.LocalDate == state.AsOfLocal.Date ? "today" : null)">
+                            <span class="column" style="@($"--height: {height}%")"><strong>@day.Count</strong></span>
+                            <time datetime="@day.LocalDate.ToString("yyyy-MM-dd")">
+                                <span>@day.LocalDate.ToString("ddd", Polish)</span>
+                                @day.LocalDate.ToString("dd.MM")
+                            </time>
+                        </li>
+                    }
+                </ol>
+            </section>
+
+            <section class="panel payments">
+                <div class="panel-head">
+                    <h2>Rozliczenia</h2>
+                    <a href="/admin/payments">Płatności <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
+                </div>
+                <div class="rs-kpi-card">
+                    <span class="rs-kpi-icon rs-kpi-icon-pay-pending"><MudIcon Icon="@Icons.Material.Filled.HourglassEmpty" Size="Size.Small" /></span>
+                    <span class="rs-kpi-label">Do zapłaty dziś</span>
+                    <strong class="rs-kpi-value">@metrics.DueTodayAmount.Pln()</strong>
+                </div>
+                <div class="rs-kpi-card">
+                    <span class="rs-kpi-icon rs-kpi-icon-pay-overdue"><MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" /></span>
+                    <span class="rs-kpi-label">Zaległe</span>
+                    <strong class="rs-kpi-value">@metrics.OverdueAmount.Pln()</strong>
+                </div>
+                <div class="rs-kpi-card">
+                    <span class="rs-kpi-icon rs-kpi-icon-pay-ok"><MudIcon Icon="@Icons.Material.Filled.Paid" Size="Size.Small" /></span>
+                    <span class="rs-kpi-label">Opłacone dziś</span>
+                    <strong class="rs-kpi-value">@metrics.PaidTodayAmount.Pln()</strong>
+                </div>
+                <div class="rs-kpi-card">
+                    <span class="rs-kpi-icon rs-kpi-icon-pay-month"><MudIcon Icon="@Icons.Material.Filled.CalendarMonth" Size="Size.Small" /></span>
+                    <span class="rs-kpi-label">Przychód miesiąca</span>
+                    <strong class="rs-kpi-value">@metrics.MonthRevenue.Pln()</strong>
+                </div>
+            </section>
+        </div>
+
+        <div class="rosters">
+            @foreach (var upcoming in new[] { true, false })
+            {
+                var entries = upcoming ? state.Activity.UpcomingReturns : state.Activity.ActiveNow;
+                <section class="panel">
+                    <div class="panel-head">
+                        <h2>@(upcoming ? "Najbliższe zwroty" : "Aktywne wynajmy")</h2>
+                        <a href="@(upcoming ? "/admin/schedule" : "/admin/rentals?view=active")">@(upcoming ? "Kalendarz" : "Wynajmy") <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
+                    </div>
+                    @if (entries.Count == 0)
+                    {
+                        <p class="empty-list">@(upcoming ? "Brak zaplanowanych zwrotów w najbliższych 7 dniach." : "Nie ma teraz aktywnych wynajmów.")</p>
+                    }
+                    @foreach (var row in entries)
+                    {
+                        <a class="booking" @key="row.Id" href="@($"/admin/rentals?focus={row.Id}")">
+                            <span class="trust" role="img" aria-label="@TrustTitle(row.TrustLevel)" title="@TrustTitle(row.TrustLevel)">
+                                <MudIcon Icon="@TrustIcon(row.TrustLevel)" Size="Size.Small" />
+                            </span>
+                            <span class="who">
+                                <strong>@row.CustomerName</strong>
+                                <span>
+                                    @if (!upcoming)
+                                    {
+                                        <span>Od @row.StartDateUtc.ToPolishTime().ToString("dd.MM HH:mm") · </span>
+                                    }
+                                    Zwrot @row.EndDateUtc.ToPolishTime().ToString("dd.MM HH:mm")
+                                </span>
+                            </span>
+                            <span class="amount">
+                                <strong>@row.Amount.Pln()</strong>
+                                <span>@row.Units szt.</span>
+                            </span>
                         </a>
                     }
-                </div>
-                <div class="rs-timeline-legend">
-                    <span class="rs-legend-item"><span class="rs-legend-dot rs-timeline-pin-green"></span>Wydanie</span>
-                    <span class="rs-legend-item"><span class="rs-legend-dot rs-timeline-pin-orange"></span>Zwrot</span>
-                    <span class="rs-legend-item"><span class="rs-legend-dot rs-timeline-pin-red"></span>Spóźniony</span>
-                </div>
-            </div>
-        </MudPaper>
+                </section>
+            }
+        </div>
     }
-
-    @* Wykres ostatnie 7 dni *@
-    <MudCard Elevation="0" Outlined="true" Class="mt-4" Style="border-radius: 16px;">
-        <MudCardContent Class="pa-5">
-            <div Class="d-flex align-center mb-4">
-                <MudIcon Icon="@Icons.Material.Filled.TrendingUp" Color="Color.Primary" Size="Size.Large" Class="mr-3" />
-                <MudText Typo="Typo.h6" HtmlTag="h2" Style="font-weight: 600;">Wynajmy w ostatnich 7 dniach</MudText>
-            </div>
-            <MudChart T="double"
-                      ChartType="MudBlazor.ChartType.Line"
-                      ChartLabels="@weekLabels"
-                      ChartSeries="@weekData"
-                      Width="100%"
-                      Height="280px"
-                      ChartOptions="chartOptions" />
-        </MudCardContent>
-    </MudCard>
-
-    <MudGrid Class="mt-4 mb-6" Spacing="3">
-        <MudItem xs="12" lg="6">
-            <MudCard Elevation="0" Outlined="true" Style="border-radius: 16px;">
-                <MudCardContent Class="pa-5">
-                    <div Class="d-flex align-center mb-4">
-                        <MudIcon Icon="@Icons.Material.Filled.Schedule" Color="Color.Warning" Size="Size.Large" Class="mr-3" />
-                        <MudText Typo="Typo.h6" HtmlTag="h2" Style="font-weight: 600;">Najbliższe zwroty</MudText>
-                    </div>
-                    <MudTable Items="upcomingReturns" Dense="true" Hover="true" Elevation="0" Class="rounded-lg">
-                        <HeaderContent>
-                            <MudTh Style="font-weight: 600;">
-                                <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" Class="mr-2" />
-                                Klient
-                            </MudTh>
-                            <MudTh Style="font-weight: 600;">
-                                <MudIcon Icon="@Icons.Material.Filled.CalendarToday" Size="Size.Small" Class="mr-2" />
-                                Data
-                            </MudTh>
-                            <MudTh Style="font-weight: 600;">
-                                <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Small" Class="mr-2" />
-                                Pozycje
-                            </MudTh>
-                            <MudTh Style="font-weight: 600;">
-                                <MudIcon Icon="@Icons.Material.Filled.AttachMoney" Size="Size.Small" Class="mr-2" />
-                                Kwota
-                            </MudTh>
-                        </HeaderContent>
-                        <RowTemplate>
-                            <MudTd DataLabel="Klient">
-                                <MudChip T="string" Icon="@TrustIcon(context.CustomerTrustLevel)" IconColor="@TrustColor(context.CustomerTrustLevel)" Size="Size.Small" Color="Color.Default">
-                                    @context.CustomerName
-                                </MudChip>
-                            </MudTd>
-                            <MudTd DataLabel="Data">
-                                <MudChip T="string" Icon="@Icons.Material.Filled.CalendarToday" Size="Size.Small" Color="Color.Warning">
-                                    @context.EndDateLocal.ToString("dd.MM")
-                                </MudChip>
-                            </MudTd>
-                            <MudTd DataLabel="Pozycje">@context.ItemsSummary</MudTd>
-                            <MudTd DataLabel="Kwota">
-                                <MudText Typo="Typo.body2" Style="font-weight: 600; color: var(--mud-palette-success);">
-                                    @context.TotalAmount.Pln()
-                                </MudText>
-                            </MudTd>
-                        </RowTemplate>
-                    </MudTable>
-                </MudCardContent>
-            </MudCard>
-        </MudItem>
-
-        <MudItem xs="12" lg="6">
-            <MudCard Elevation="0" Outlined="true" Style="border-radius: 16px;">
-                <MudCardContent Class="pa-5">
-                    <div Class="d-flex align-center mb-4">
-                        <MudIcon Icon="@Icons.Material.Filled.PlayCircle" Color="Color.Success" Size="Size.Large" Class="mr-3" />
-                        <MudText Typo="Typo.h6" HtmlTag="h2" Style="font-weight: 600;">Aktywne wynajmy</MudText>
-                    </div>
-                    <MudTable Items="activeNow" Dense="true" Hover="true" Elevation="0" Class="rounded-lg">
-                        <HeaderContent>
-                            <MudTh Style="font-weight: 600;">
-                                <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" Class="mr-2" />
-                                Klient
-                            </MudTh>
-                            <MudTh Style="font-weight: 600;">
-                                <MudIcon Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" Class="mr-2" />
-                                Od
-                            </MudTh>
-                            <MudTh Style="font-weight: 600;">
-                                <MudIcon Icon="@Icons.Material.Filled.Stop" Size="Size.Small" Class="mr-2" />
-                                Do
-                            </MudTh>
-                            <MudTh Style="font-weight: 600;">
-                                <MudIcon Icon="@Icons.Material.Filled.AttachMoney" Size="Size.Small" Class="mr-2" />
-                                Kwota
-                            </MudTh>
-                        </HeaderContent>
-                        <RowTemplate>
-                            <MudTd DataLabel="Klient">
-                                <MudChip T="string" Icon="@TrustIcon(context.CustomerTrustLevel)" IconColor="@TrustColor(context.CustomerTrustLevel)" Size="Size.Small" Color="Color.Default">
-                                    @context.CustomerName
-                                </MudChip>
-                            </MudTd>
-                            <MudTd DataLabel="Od">@context.StartDateLocal.ToString("dd.MM")</MudTd>
-                            <MudTd DataLabel="Do">@context.EndDateLocal.ToString("dd.MM")</MudTd>
-                            <MudTd DataLabel="Kwota">
-                                <MudText Typo="Typo.body2" Style="font-weight: 600; color: var(--mud-palette-success);">
-                                    @context.TotalAmount.Pln()
-                                </MudText>
-                            </MudTd>
-                        </RowTemplate>
-                    </MudTable>
-                </MudCardContent>
-            </MudCard>
-        </MudItem>
-    </MudGrid>
-</MudContainer>
-
-<style>
-    .rs-kpi-card {
-        display: flex;
-        align-items: center;
-        gap: 0.875rem;
-        padding: 1.1rem 1.25rem;
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-radius: 16px;
-        color: #1B2350;
-        text-decoration: none;
-        transition: transform 180ms cubic-bezier(0.2,0.7,0.3,1), box-shadow 180ms, border-color 180ms;
-    }
-    a.rs-kpi-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 6px 16px -6px rgba(24,31,69,0.18);
-        border-color: #F96167;
-        color: #1B2350;
-        text-decoration: none;
-    }
-    .rs-kpi-icon {
-        width: 48px;
-        height: 48px;
-        border-radius: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex: 0 0 48px;
-    }
-    .rs-kpi-icon .mud-icon-root { font-size: 1.5rem !important; color: #FFFFFF !important; }
-    .rs-kpi-icon-active { background: #1F9D61; }
-    .rs-kpi-icon-return { background: #DD8413; }
-    .rs-kpi-icon-stock { background: #2E66C8; }
-    .rs-kpi-icon-revenue { background: #C83645; }
-    .rs-kpi-icon-pay-pending { background: #DD8413; }
-    .rs-kpi-icon-pay-overdue { background: #C62828; }
-    .rs-kpi-icon-pay-ok { background: #1F9D61; }
-    .rs-kpi-icon-pay-month { background: #1B2350; }
-    .rs-kpi-value { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
-    .rs-kpi-label { font-size: 0.85rem; color: #5B6B82; margin-top: 2px; }
-
-    .rs-section-head {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        margin-bottom: 0.85rem;
-    }
-    .rs-section-head h2,
-    .rs-section-head h3 {
-        font-size: 1rem;
-        font-weight: 600;
-        margin: 0;
-        color: #1B2350;
-    }
-    .rs-section-head .mud-icon-root { color: #E04850 !important; }
-
-    .rs-todo-card,
-    .rs-alerts-card {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-radius: 16px;
-        padding: 1.25rem;
-        height: 100%;
-    }
-    .rs-todo-list { display: flex; gap: 0.75rem; flex-wrap: wrap; }
-    .rs-todo-item {
-        flex: 1 1 0;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 0.15rem;
-        padding: 0.85rem 0.5rem;
-        background: #F8FAFC;
-        border: 1px solid #E2E8F0;
-        border-radius: 12px;
-        color: #1B2350;
-        text-decoration: none;
-        text-align: center;
-        transition: border-color 180ms, transform 180ms;
-    }
-    .rs-todo-item:hover {
-        transform: translateY(-1px);
-        border-color: #E04850;
-        text-decoration: none;
-        color: #1B2350;
-    }
-    .rs-todo-count { font-size: 1.4rem; font-weight: 700; color: #C83645; }
-    .rs-todo-label { font-size: 0.8rem; color: #5B6B82; }
-
-    .rs-alerts-list { display: flex; flex-direction: column; gap: 0.5rem; }
-    .rs-alert-row {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        padding: 0.6rem 0.85rem;
-        background: #FAFBFD;
-        border: 1px solid #EBEEF5;
-        border-radius: 10px;
-        color: #1B2350;
-        text-decoration: none;
-        transition: background 180ms, border-color 180ms;
-    }
-    .rs-alert-row:hover { background: #F0F2F8; text-decoration: none; color: #1B2350; }
-    .rs-alert-row-active.rs-alert-red {
-        background: rgba(200, 54, 43, 0.06);
-        border-color: rgba(200, 54, 43, 0.25);
-    }
-    .rs-alert-row-active.rs-alert-orange {
-        background: rgba(221, 132, 19, 0.06);
-        border-color: rgba(221, 132, 19, 0.25);
-    }
-    .rs-alert-dot {
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        flex: 0 0 10px;
-        background: #C3CAD9;
-    }
-    .rs-alert-row-active .rs-alert-dot-red { background: #C8362B; box-shadow: 0 0 0 4px rgba(200,54,43,0.15); }
-    .rs-alert-row-active .rs-alert-dot-orange { background: #DD8413; box-shadow: 0 0 0 4px rgba(221,132,19,0.15); }
-    .rs-alert-label { flex: 1; font-size: 0.9rem; font-weight: 500; }
-    .rs-alert-count {
-        font-size: 1rem;
-        font-weight: 700;
-        color: #1B2350;
-        padding: 0.1rem 0.5rem;
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-radius: 999px;
-        min-width: 28px;
-        text-align: center;
-    }
-    .rs-alert-row-active.rs-alert-red .rs-alert-count { color: #B91C1C; border-color: rgba(185,28,28,0.3); }
-    .rs-alert-row-active.rs-alert-orange .rs-alert-count { color: #B45309; border-color: rgba(180,83,9,0.3); }
-
-    .rs-timeline { position: relative; padding-top: 0.5rem; }
-    .rs-timeline-hours {
-        position: relative;
-        height: 18px;
-        font-size: 0.65rem;
-        color: #5B6B82;
-        font-family: 'IBM Plex Mono', monospace;
-    }
-    .rs-timeline-hours span {
-        position: absolute;
-        transform: translateX(-50%);
-    }
-    .rs-timeline-track {
-        position: relative;
-        height: 56px;
-        margin-top: 0.5rem;
-        background: linear-gradient(180deg, transparent 27px, #DDE2EC 27px, #DDE2EC 29px, transparent 29px);
-    }
-    .rs-timeline-now {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        width: 2px;
-        background: #E04850;
-        z-index: 1;
-        box-shadow: 0 0 8px rgba(224,72,80,0.4);
-    }
-    .rs-timeline-pin {
-        position: absolute;
-        top: 0;
-        transform: translateX(-50%);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        text-decoration: none;
-        z-index: 2;
-        cursor: pointer;
-    }
-    .rs-timeline-pin-time {
-        font-size: 0.65rem;
-        font-weight: 700;
-        color: #1B2350;
-        font-family: 'IBM Plex Mono', monospace;
-    }
-    .rs-timeline-pin-label {
-        font-size: 0.7rem;
-        color: #5B6B82;
-        white-space: nowrap;
-        max-width: 100px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-    .rs-timeline-pin::after {
-        content: '';
-        width: 12px;
-        height: 12px;
-        border-radius: 50%;
-        margin-top: 4px;
-        border: 2px solid #FFFFFF;
-        box-shadow: 0 1px 3px rgba(24,31,69,0.25);
-    }
-    .rs-timeline-pin.rs-timeline-pin-green::after { background: #1F9D61; }
-    .rs-timeline-pin.rs-timeline-pin-orange::after { background: #DD8413; }
-    .rs-timeline-pin.rs-timeline-pin-red::after { background: #C8362B; box-shadow: 0 0 0 4px rgba(200,54,43,0.15); }
-    .rs-timeline-legend {
-        display: flex;
-        gap: 1rem;
-        margin-top: 0.75rem;
-        font-size: 0.75rem;
-        color: #5B6B82;
-    }
-    .rs-legend-item { display: inline-flex; align-items: center; gap: 0.35rem; }
-    .rs-legend-dot {
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        display: inline-block;
-    }
-    .rs-legend-dot.rs-timeline-pin-green { background: #1F9D61; }
-    .rs-legend-dot.rs-timeline-pin-orange { background: #DD8413; }
-    .rs-legend-dot.rs-timeline-pin-red { background: #C8362B; }
-
-    [data-theme="dark"] .rs-todo-item,
-    .mud-theme-dark .rs-todo-item {
-        background: rgba(255,255,255,0.04);
-        border-color: rgba(255,255,255,0.1);
-        color: #E8EBF5;
-    }
-    [data-theme="dark"] .rs-todo-count,
-    .mud-theme-dark .rs-todo-count { color: #F96167; }
-    [data-theme="dark"] .rs-timeline-hours,
-    .mud-theme-dark .rs-timeline-hours,
-    [data-theme="dark"] .rs-timeline-pin-label,
-    .mud-theme-dark .rs-timeline-pin-label,
-    [data-theme="dark"] .rs-timeline-legend,
-    .mud-theme-dark .rs-timeline-legend { color: rgba(232,235,245,0.65); }
-    [data-theme="dark"] .rs-timeline-pin-time,
-    .mud-theme-dark .rs-timeline-pin-time { color: #E8EBF5; }
-    [data-theme="dark"] .rs-timeline-track,
-    .mud-theme-dark .rs-timeline-track {
-        background: linear-gradient(180deg, transparent 27px, rgba(255,255,255,0.12) 27px, rgba(255,255,255,0.12) 29px, transparent 29px);
-    }
-
-    [data-theme="dark"] .rs-kpi-card,
-    [data-theme="dark"] .rs-todo-card,
-    [data-theme="dark"] .rs-alerts-card,
-    .mud-theme-dark .rs-kpi-card,
-    .mud-theme-dark .rs-todo-card,
-    .mud-theme-dark .rs-alerts-card {
-        background: rgba(255,255,255,0.04);
-        border-color: rgba(255,255,255,0.1);
-        color: #E8EBF5;
-    }
-    [data-theme="dark"] .rs-section-head h2,
-    [data-theme="dark"] .rs-section-head h3,
-    .mud-theme-dark .rs-section-head h2,
-    .mud-theme-dark .rs-section-head h3,
-    [data-theme="dark"] a.rs-kpi-card,
-    .mud-theme-dark a.rs-kpi-card { color: #E8EBF5; }
-    [data-theme="dark"] .rs-kpi-label,
-    [data-theme="dark"] .rs-todo-label,
-    .mud-theme-dark .rs-kpi-label,
-    .mud-theme-dark .rs-todo-label { color: rgba(232,235,245,0.7); }
-    [data-theme="dark"] .rs-alert-row,
-    .mud-theme-dark .rs-alert-row {
-        background: rgba(255,255,255,0.03);
-        border-color: rgba(255,255,255,0.08);
-        color: #E8EBF5;
-    }
-    [data-theme="dark"] .rs-alert-count,
-    .mud-theme-dark .rs-alert-count {
-        background: rgba(255,255,255,0.08);
-        border-color: rgba(255,255,255,0.15);
-        color: #E8EBF5;
-    }
-    [data-theme="dark"] .rs-alert-row-active.rs-alert-red .rs-alert-count,
-    .mud-theme-dark .rs-alert-row-active.rs-alert-red .rs-alert-count { color: #FCA5A5; }
-    [data-theme="dark"] .rs-alert-row-active.rs-alert-orange .rs-alert-count,
-    .mud-theme-dark .rs-alert-row-active.rs-alert-orange .rs-alert-count { color: #FBBF24; }
-</style>
-
-@code {
-    [Inject] private IDbContextFactory<ApplicationDbContext> DbFactory { get; set; } = default!;
-    [Inject] private SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider { get; set; } = default!;
-    [Inject] private SportRental.Admin.Services.Dashboard.DashboardMetricsService MetricsService { get; set; } = default!;
-    [Inject] private SportRental.Admin.Services.Cache.IAppCache AppCache { get; set; } = default!;
-
-    private SportRental.Admin.Services.Dashboard.DashboardMetrics? metrics;
-    private List<SportRental.Admin.Services.Dashboard.TimelineEvent> timelineEvents = new();
-
-    private const int TimelineStartHour = 6;
-    private const int TimelineEndHour = 22;
-
-    private double EventPct(DateTime localTime)
-    {
-        var minutes = (localTime.TimeOfDay.TotalMinutes - TimelineStartHour * 60.0)
-            / ((TimelineEndHour - TimelineStartHour) * 60.0) * 100.0;
-        return Math.Clamp(minutes, 0, 100);
-    }
-
-    private double? NowPctOfDay()
-    {
-        var n = PolishTimeZone.Now;
-        if (n.Hour < TimelineStartHour || n.Hour > TimelineEndHour) return null;
-        return EventPct(n);
-    }
-
-    private List<UpcomingReturnVm> upcomingReturns = new();
-    private List<ActiveVm> activeNow = new();
-    private string tenantName = "RentSpot";
-    private string[] weekLabels = Array.Empty<string>();
-    private List<MudBlazor.ChartSeries<double>> weekData = new();
-    private LineChartOptions chartOptions = new()
-    {
-        LineStrokeWidth = 3,
-        ShowDataMarkers = true,
-        ShowToolTips = true,
-        ClampToZero = true,
-        YAxisRequireZeroPoint = true,
-        ChartPalette = new[] { "#C83645", "#2F3C7E" }
-    };
-
-    // .NET 11 deklaratywna persystencja stanu prerender -> InteractiveServer (zero podwójnych zapytań SQL przy hydracji)
-    [PersistentState(AllowUpdates = false)]
-    public DashboardInitialSnapshot? InitialState { get; set; }
-
-    protected override async Task OnInitializedAsync()
-    {
-        var tid = TenantProvider.GetCurrentTenantId();
-        if (!tid.HasValue || tid.Value == Guid.Empty)
-        {
-            return;
-        }
-
-        if (InitialState is { } snapshot && snapshot.TenantId == tid.Value)
-        {
-            InitialState = null;
-            ApplySnapshot(snapshot);
-            return;
-        }
-
-        var tenantNameTask = AppCache.GetTenantNameAsync(tid.Value);
-        var metricsTask = MetricsService.GetAsync(tid.Value);
-        var timelineTask = MetricsService.GetTodayTimelineAsync(tid.Value);
-        var listsTask = LoadDashboardListsAsync(tid.Value);
-
-        await Task.WhenAll(tenantNameTask, metricsTask, timelineTask, listsTask);
-
-        var resolvedTenantName = !string.IsNullOrWhiteSpace(tenantNameTask.Result) ? tenantNameTask.Result! : "RentSpot";
-        var lists = listsTask.Result;
-        InitialState = new DashboardInitialSnapshot(
-            TenantId: tid.Value,
-            TenantName: resolvedTenantName,
-            Metrics: metricsTask.Result,
-            TimelineEvents: timelineTask.Result,
-            UpcomingReturns: lists.UpcomingReturns,
-            ActiveNow: lists.ActiveNow,
-            WeekLabels: lists.WeekLabels,
-            WeekValues: lists.WeekValues);
-
-        ApplySnapshot(InitialState);
-    }
-
-    private void ApplySnapshot(DashboardInitialSnapshot state)
-    {
-        tenantName = state.TenantName;
-        metrics = state.Metrics;
-        timelineEvents = state.TimelineEvents;
-        upcomingReturns = state.UpcomingReturns;
-        activeNow = state.ActiveNow;
-        weekLabels = state.WeekLabels;
-        weekData = new List<MudBlazor.ChartSeries<double>>
-        {
-            new MudBlazor.ChartSeries<double> { Name = "Wynajmy", Data = state.WeekValues }
-        };
-    }
-
-    private async Task<(List<UpcomingReturnVm> UpcomingReturns, List<ActiveVm> ActiveNow, string[] WeekLabels, double[] WeekValues)> LoadDashboardListsAsync(Guid tenantId)
-    {
-        await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-
-        var localToday = PolishTimeZone.Today;
-        var todayStartUtc = PolishRentalTime.ToUtcLenient(localToday);
-        var next7Utc = PolishRentalTime.ToUtcLenient(localToday.AddDays(7));
-        var data = await db.Rentals.AsNoTracking()
-            .OrderBy(r => r.EndDateUtc)
-            .Where(r => r.Status != RentalStatus.Cancelled &&
-                        r.Status != RentalStatus.Draft &&
-                        r.EndDateUtc >= todayStartUtc &&
-                        r.EndDateUtc <= next7Utc)
-            .Select(r => new
-            {
-                r.Id,
-                r.CustomerId,
-                r.EndDateUtc,
-                r.TotalAmount
-            })
-            .ToListAsync();
-
-        var now = DateTime.UtcNow;
-        var actives = await db.Rentals.AsNoTracking()
-            .Where(r => r.StartDateUtc <= now && r.EndDateUtc >= now && r.Status != RentalStatus.Cancelled)
-            .Select(r => new { r.Id, r.CustomerId, r.StartDateUtc, r.EndDateUtc, r.TotalAmount })
-            .OrderBy(r => r.EndDateUtc)
-            .Take(20)
-            .ToListAsync();
-
-        var allCustomerIds = data.Select(d => d.CustomerId).Concat(actives.Select(a => a.CustomerId)).Distinct().ToList();
-        var customerMap = allCustomerIds.Count == 0
-            ? new Dictionary<Guid, (string FullName, CustomerTrustLevel TrustLevel)>()
-            : await db.Customers.AsNoTracking()
-                .Where(c => allCustomerIds.Contains(c.Id))
-                .ToDictionaryAsync(c => c.Id, c => (c.FullName, c.TrustLevel));
-
-        var dataRentalIds = data.Select(d => d.Id).ToList();
-        var itemsMap = dataRentalIds.Count == 0
-            ? new Dictionary<Guid, int>()
-            : await db.RentalItems.AsNoTracking()
-                .Where(ri => dataRentalIds.Contains(ri.RentalId))
-                .GroupBy(ri => ri.RentalId)
-                .ToDictionaryAsync(g => g.Key, g => g.Sum(x => x.Quantity));
-
-        var upcoming = data.Select(d =>
-        {
-            var hasCustomer = customerMap.TryGetValue(d.CustomerId, out var c);
-            return new UpcomingReturnVm
-            {
-                CustomerName = hasCustomer ? c.FullName : d.CustomerId.ToString(),
-                CustomerTrustLevel = hasCustomer ? c.TrustLevel : CustomerTrustLevel.Unverified,
-                EndDateLocal = d.EndDateUtc.ToPolishTime(),
-                ItemsSummary = $"{itemsMap.GetValueOrDefault(d.Id, 0)} szt.",
-                TotalAmount = d.TotalAmount
-            };
-        }).ToList();
-
-        var weekStartLocal = localToday.AddDays(-6);
-        var weekStartUtc = PolishRentalTime.ToUtcLenient(weekStartLocal);
-        var weekEndUtc = PolishRentalTime.ToUtcLenient(localToday.AddDays(1));
-        var recentStartDates = await db.Rentals.AsNoTracking()
-            .Where(r => r.Status != RentalStatus.Cancelled &&
-                        r.Status != RentalStatus.Draft &&
-                        r.StartDateUtc >= weekStartUtc &&
-                        r.StartDateUtc < weekEndUtc)
-            .Select(r => r.StartDateUtc)
-            .ToListAsync();
-        var countsByLocalDay = recentStartDates
-            .GroupBy(dt => dt.ToPolishTime().Date)
-            .ToDictionary(g => g.Key, g => g.Count());
-
-        var labels = new List<string>(7);
-        var values = new List<double>(7);
-        for (int i = 6; i >= 0; i--)
-        {
-            var localDay = localToday.AddDays(-i);
-            labels.Add(localDay.ToString("MM-dd"));
-            values.Add(countsByLocalDay.GetValueOrDefault(localDay, 0));
-        }
-
-        var activeList = actives.Select(a =>
-        {
-            var hasCustomer = customerMap.TryGetValue(a.CustomerId, out var c);
-            return new ActiveVm
-            {
-                CustomerName = hasCustomer ? c.FullName : a.CustomerId.ToString(),
-                CustomerTrustLevel = hasCustomer ? c.TrustLevel : CustomerTrustLevel.Unverified,
-                StartDateLocal = a.StartDateUtc.ToPolishTime(),
-                EndDateLocal = a.EndDateUtc.ToPolishTime(),
-                TotalAmount = a.TotalAmount
-            };
-        }).ToList();
-
-        return (upcoming, activeList, labels.ToArray(), values.ToArray());
-    }
-
-    public sealed record DashboardInitialSnapshot(
-        Guid TenantId,
-        string TenantName,
-        SportRental.Admin.Services.Dashboard.DashboardMetrics Metrics,
-        List<SportRental.Admin.Services.Dashboard.TimelineEvent> TimelineEvents,
-        List<UpcomingReturnVm> UpcomingReturns,
-        List<ActiveVm> ActiveNow,
-        string[] WeekLabels,
-        double[] WeekValues);
-
-    private static string TrustIcon(CustomerTrustLevel level) => level switch
-    {
-        CustomerTrustLevel.Good => Icons.Material.Filled.VerifiedUser,
-        CustomerTrustLevel.Watch => Icons.Material.Filled.ErrorOutline,
-        CustomerTrustLevel.Restricted => Icons.Material.Filled.Block,
-        _ => Icons.Material.Filled.CheckCircleOutline
-    };
-
-    private static Color TrustColor(CustomerTrustLevel level) => level switch
-    {
-        CustomerTrustLevel.Good => Color.Success,
-        CustomerTrustLevel.Watch => Color.Warning,
-        CustomerTrustLevel.Restricted => Color.Error,
-        _ => Color.Info
-    };
-
-    public sealed class UpcomingReturnVm
-    {
-        public string CustomerName { get; set; } = string.Empty;
-        public CustomerTrustLevel CustomerTrustLevel { get; set; } = CustomerTrustLevel.Unverified;
-        public DateTime EndDateLocal { get; set; }
-        public string ItemsSummary { get; set; } = string.Empty;
-        public decimal TotalAmount { get; set; }
-    }
-
-    public sealed class ActiveVm
-    {
-        public string CustomerName { get; set; } = string.Empty;
-        public CustomerTrustLevel CustomerTrustLevel { get; set; } = CustomerTrustLevel.Unverified;
-        public DateTime StartDateLocal { get; set; }
-        public DateTime EndDateLocal { get; set; }
-        public decimal TotalAmount { get; set; }
-    }
-}
+</div>
