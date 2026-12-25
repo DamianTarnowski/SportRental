@@ -1625,15 +1625,15 @@
     {
         _isMobile = breakpoint < Breakpoint.Md;
         _viewportReady = true;
-        StateHasChanged();
-        _initialViewport?.Dispose();
-        _initialViewport = null;
     }
 
     protected override void OnAfterRender(bool firstRender)
     {
         if (firstRender)
             _jsReady = true;
+        if (!_viewportReady) return;
+        _initialViewport?.Dispose();
+        _initialViewport = null;
     }
 
     // ==================== DATA ====================

@@ -237,6 +237,7 @@ public sealed class Etap17AdminViewsPostgresTests(PostgresFixture pg)
             c.Services.AddSingleton<IGoogleCalendarService>(gcalService);
             c.Services.AddSingleton<SportRental.Admin.Services.Calendar.IIcalCalendarFeedService>(
                 new SportRental.Admin.Services.Calendar.IcalCalendarFeedService(factory, dp, auditLogger));
+            c.SetRendererInfo(new RendererInfo("Server", true));
             return c;
         }
 
@@ -256,9 +257,11 @@ public sealed class Etap17AdminViewsPostgresTests(PostgresFixture pg)
             var mobileChips = scheduleCut.FindAll(".mud-chip-content")
                 .Select(c => c.TextContent.Trim())
                 .ToList();
-            mobileChips.Should().Contain("1 rezerwacji");
-            mobileChips.Should().Contain("3 dni");
-            mobileChips.Should().Contain("1 klientów");
+            mobileChips.Should().Contain("Rezerwacje: 1");
+            mobileChips.Should().Contain("Dni z rezerwacjami: 3");
+            mobileChips.Should().Contain("Klienci: 1");
+            scheduleCut.FindAll("a.rs-scheduled-rental").Should().HaveCount(3)
+                .And.OnlyContain(link => link.GetAttribute("href") == $"/admin/rentals?focus={activeRentalId}");
         }, TimeSpan.FromSeconds(5));
 
         // 1b. Schedule.razor (przełączenie na widok desktopowy Lg): weryfikuje 4 karty KPI i widok miesięczny + ShiftRange.
