@@ -109,6 +109,54 @@ public sealed class RentalDraftPricingTests
         item.Subtotal.Should().Be(322m);
     }
 
+    [Fact]
+    public void Restore_ChangedCatalogStillUsesTheExactOriginalSeasonalSumUntilManuallyRepriced()
+    {
+        var product = Bike();
+        var item = Line(product);
+        item.Quantity = 5;
+        item.PricePerDay = 106.67m;
+        item.Subtotal = 1600m;
+        var period = Period(Pickup.AddDays(3));
+        var pricing = new RentalDraftPricing([]);
+        var rental = Booking(period, 1600m);
+        pricing.Restore(rental, [item], new Dictionary<Guid, Product> { [product.Id] = product })
+            .Should().BeNull();
+
+        pricing.Recalculate(item, product, RentalType.Daily, period);
+        item.Subtotal.Should().Be(1600m);
+        item.Quantity = 2;
+        pricing.Recalculate(item, product, RentalType.Daily, period);
+        item.Subtotal.Should().Be(640m);
+        pricing.SetRate(item, RentalType.Daily, 100m);
+        pricing.Recalculate(item, product, RentalType.Daily, period);
+        item.Subtotal.Should().Be(600m);
+    }
+
+    [Fact]
+    public void Restore_LegacyHourlyLineUsesItsOriginalCostAndRemainsEditableAfterClearingTheRate()
+    {
+        var product = Bike();
+        product.HourlyPrice = null;
+        var item = Line(product);
+        item.Quantity = 1;
+        item.PricePerHour = null;
+        item.Subtotal = 30m;
+        var period = Period(Pickup.AddHours(2), true);
+        var rental = Booking(period, 30m);
+        rental.RentalType = RentalType.Hourly;
+        rental.HoursRented = 2;
+        var pricing = new RentalDraftPricing([]);
+        pricing.Restore(rental, [item], new Dictionary<Guid, Product> { [product.Id] = product });
+        item.PricePerHour.Should().Be(15m);
+
+        pricing.SetRate(item, RentalType.Hourly, 0m);
+        pricing.CanEditHourlyRate(item, product).Should().BeTrue();
+        pricing.SetRate(item, RentalType.Hourly, 12m);
+        pricing.Recalculate(item, product, RentalType.Hourly, period);
+        item.Subtotal.Should().Be(24m);
+    }
+
     private static Product Bike() => new() { Id = Guid.NewGuid(), DailyPrice = 80m, HourlyPrice = 20m };
 
     private static RentalItem Line(Product product) => new()

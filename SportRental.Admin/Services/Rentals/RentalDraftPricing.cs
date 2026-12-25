@@ -11,6 +11,12 @@ internal sealed class RentalDraftPricing(IEnumerable<PriceRule> rules)
 {
     private readonly ILookup<Guid, PriceRule> _rules = rules.ToLookup(rule => rule.ProductId);
     private readonly HashSet<Guid> _manualDailyRates = [];
+    private readonly HashSet<Guid> _storedHourlyRates = [];
+    private readonly Dictionary<Guid, (int Days, int Quantity, decimal Amount)> _originalDailyTotals = [];
+    private readonly HashSet<Guid> _useCurrentHourlyPrice = [];
+
+    public bool CanEditHourlyRate(RentalItem item, Product? product) =>
+        product?.HourlyPrice is > 0m || _storedHourlyRates.Contains(item.Id);
 
     public static decimal Rate(RentalItem item, RentalType type) =>
         type == RentalType.Hourly ? item.PricePerHour ?? 0m : item.PricePerDay;
@@ -23,10 +29,12 @@ internal sealed class RentalDraftPricing(IEnumerable<PriceRule> rules)
 
         if (type == RentalType.Hourly)
         {
+            _useCurrentHourlyPrice.Remove(item.Id);
             item.PricePerHour = rate;
             return;
         }
 
+        _originalDailyTotals.Remove(item.Id);
         item.PricePerDay = rate;
         _manualDailyRates.Add(item.Id);
     }
@@ -41,6 +49,9 @@ internal sealed class RentalDraftPricing(IEnumerable<PriceRule> rules)
         IReadOnlyDictionary<Guid, Product> products)
     {
         _manualDailyRates.Clear();
+        _storedHourlyRates.Clear();
+        _originalDailyTotals.Clear();
+        _useCurrentHourlyPrice.Clear();
         var firstDay = DateOnly.FromDateTime(PolishRentalTime.FromUtc(rental.StartDateUtc));
         var days = PolishRentalTime.CalculateBillableDays(rental.StartDateUtc, rental.EndDateUtc);
         foreach (var item in items)
@@ -48,14 +59,25 @@ internal sealed class RentalDraftPricing(IEnumerable<PriceRule> rules)
             var product = products.GetValueOrDefault(item.ProductId);
             if (rental.RentalType == RentalType.Hourly)
             {
+                var hours = rental.HoursRented is > 0
+                    ? rental.HoursRented.Value
+                    : (int)Math.Ceiling((rental.EndDateUtc - rental.StartDateUtc).TotalHours);
+                if (item.PricePerHour is null && hours > 0 && item.Quantity > 0 && item.Subtotal > 0m)
+                    item.PricePerHour = Math.Round(item.Subtotal / ((decimal)item.Quantity * hours), 2, MidpointRounding.AwayFromZero);
                 item.PricePerHour ??= product?.HourlyPrice;
+                if (item.PricePerHour is > 0m)
+                    _storedHourlyRates.Add(item.Id);
                 continue;
             }
 
-            // A daily booking may have a stale, unused hourly quote from an older catalog.
-            item.PricePerHour = product?.HourlyPrice;
+            // Refresh the unused hourly quote only if the operator switches to hourly.
+            _useCurrentHourlyPrice.Add(item.Id);
             if (product is null || item.Subtotal != DailyUnitTotal(product, firstDay, days) * item.Quantity)
+            {
                 _manualDailyRates.Add(item.Id);
+                if (item.Quantity > 0)
+                    _originalDailyTotals[item.Id] = (days, item.Quantity, item.Subtotal);
+            }
         }
 
         return items.Sum(item => item.Subtotal) == rental.TotalAmount ? null : rental.TotalAmount;
@@ -65,7 +87,8 @@ internal sealed class RentalDraftPricing(IEnumerable<PriceRule> rules)
     {
         if (type == RentalType.Hourly)
         {
-            item.PricePerHour ??= product?.HourlyPrice;
+            if (_useCurrentHourlyPrice.Remove(item.Id) || item.PricePerHour is null)
+                item.PricePerHour = product?.HourlyPrice;
             item.Subtotal = Math.Round(Rate(item, type) * item.Quantity * period.Hours,
                 2, MidpointRounding.AwayFromZero);
             return;
@@ -74,7 +97,11 @@ internal sealed class RentalDraftPricing(IEnumerable<PriceRule> rules)
         var days = period.Days;
         if (product is null || _manualDailyRates.Contains(item.Id))
         {
-            item.Subtotal = Math.Round(item.PricePerDay * item.Quantity * days, 2, MidpointRounding.AwayFromZero);
+            // The old tariff may no longer exist. Reuse its exact amount for the same
+            // duration rather than multiplying a rounded historical average.
+            item.Subtotal = _originalDailyTotals.TryGetValue(item.Id, out var saved) && days == saved.Days
+                ? Math.Round(saved.Amount * item.Quantity / saved.Quantity, 2, MidpointRounding.AwayFromZero)
+                : Math.Round(item.PricePerDay * item.Quantity * days, 2, MidpointRounding.AwayFromZero);
             return;
         }
 
