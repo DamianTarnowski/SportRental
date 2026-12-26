@@ -10,25 +10,29 @@ public interface IContractAccessLinkService
 }
 
 /// <summary>
-/// Tworzy nieprzewidywalny, integralny token do anonimowego odczytu umowy.
-/// Token jest związany z key ringiem aplikacji, więc przeżywa restart i rotację kluczy.
+/// Tworzy nieprzewidywalny, integralny i ograniczony czasowo token do odczytu umowy.
+/// Token jest związany z key ringiem aplikacji, więc przeżywa restart i rotację kluczy,
+/// a jednocześnie wygasa automatycznie po upływie ważności.
 /// </summary>
 public sealed class ContractAccessLinkService : IContractAccessLinkService
 {
-    private const string Purpose = "RentSpot.ContractAccess.v1";
-    private readonly IDataProtector _protector;
+    private const string Purpose = "RentSpot.ContractAccess.v2";
+    private static readonly TimeSpan DefaultLifetime = TimeSpan.FromDays(30);
+    private readonly ITimeLimitedDataProtector _protector;
 
     public ContractAccessLinkService(IDataProtectionProvider provider)
     {
-        _protector = provider.CreateProtector(Purpose);
+        _protector = provider.CreateProtector(Purpose).ToTimeLimitedDataProtector();
     }
 
-    public string CreatePath(Guid rentalId)
+    public string CreatePath(Guid rentalId) => CreatePath(rentalId, DefaultLifetime);
+
+    internal string CreatePath(Guid rentalId, TimeSpan lifetime)
     {
         if (rentalId == Guid.Empty)
             throw new ArgumentException("Rental id cannot be empty.", nameof(rentalId));
 
-        return $"/c/{_protector.Protect(rentalId.ToString("N"))}";
+        return $"/c/{_protector.Protect(rentalId.ToString("N"), lifetime)}";
     }
 
     public bool TryResolveRentalId(string token, out Guid rentalId)
@@ -39,7 +43,7 @@ public sealed class ContractAccessLinkService : IContractAccessLinkService
 
         try
         {
-            var value = _protector.Unprotect(token);
+            var value = _protector.Unprotect(token, out _);
             return Guid.TryParseExact(value, "N", out rentalId) && rentalId != Guid.Empty;
         }
         catch (CryptographicException)

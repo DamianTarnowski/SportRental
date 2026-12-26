@@ -42,4 +42,14 @@ public class ContractAccessLinkServiceTests
     {
         _service.TryResolveRentalId(token, out _).Should().BeFalse();
     }
+
+    [Fact]
+    public void TryResolveRentalId_RejectsExpiredToken()
+    {
+        var path = _service.CreatePath(Guid.NewGuid(), TimeSpan.FromSeconds(-1));
+        var token = path[3..];
+
+        _service.TryResolveRentalId(token, out var resolved).Should().BeFalse();
+        resolved.Should().Be(Guid.Empty);
+    }
 }

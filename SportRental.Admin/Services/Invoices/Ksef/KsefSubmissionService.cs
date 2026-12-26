@@ -227,8 +227,8 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
         {
             isDemo = await db.Tenants.AsNoTracking().IgnoreQueryFilters()
                 .Where(t => t.Id == tenantId)
-                .Select(t => t.IsDemo)
-                .FirstOrDefaultAsync(ct);
+                .Select(t => (bool?)t.IsDemo)
+                .FirstOrDefaultAsync(ct) ?? true;
             if (isDemo)
             {
                 throw new KsefBusinessRefusalException(
@@ -349,8 +349,8 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
         {
             var isDemo = await db.Tenants.AsNoTracking().IgnoreQueryFilters()
                 .Where(t => t.Id == tenantId)
-                .Select(t => t.IsDemo)
-                .FirstOrDefaultAsync(ct);
+                .Select(t => (bool?)t.IsDemo)
+                .FirstOrDefaultAsync(ct) ?? true;
             if (isDemo)
             {
                 throw new KsefBusinessRefusalException(
@@ -562,8 +562,8 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
         {
             var isDemo = await db.Tenants.AsNoTracking().IgnoreQueryFilters()
                 .Where(t => t.Id == tenantId)
-                .Select(t => t.IsDemo)
-                .FirstOrDefaultAsync(ct);
+                .Select(t => (bool?)t.IsDemo)
+                .FirstOrDefaultAsync(ct) ?? true;
             if (isDemo)
                 return null;
 
@@ -598,8 +598,8 @@ public sealed class KsefSubmissionService : IKsefSubmissionService
         {
             var isDemo = await db.Tenants.AsNoTracking().IgnoreQueryFilters()
                 .Where(t => t.Id == tenantId)
-                .Select(t => t.IsDemo)
-                .FirstOrDefaultAsync(ct);
+                .Select(t => (bool?)t.IsDemo)
+                .FirstOrDefaultAsync(ct) ?? true;
             if (isDemo)
             {
                 throw new KsefBusinessRefusalException(

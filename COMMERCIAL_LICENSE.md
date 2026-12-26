@@ -28,7 +28,7 @@ Commercial rights are structured by geography so our team can operate the core E
 - **True Date-Range Availability & Concurrency Engine** — PostgreSQL 17 `Serializable` interval-overlap checks (`InventoryAvailability`), per-shop opening hours & holiday calendars (`ShopCalendar`), next-available-window search (`NextRentalWindow`), atomic `ReservationHold` claims, and map + catalog date-range price comparisons.
 - **Payments, Deposits, Refunds & Accounting** — Stripe Checkout (`card`, `BLIK`, `Przelewy24`), Stripe Connect Express marketplace split payouts, separate deposit/rental refund recovery (`ReserveRentalRefund`), post-return damage settlement ledgers, QuestPDF contracts & immutable seller/buyer VAT invoices, plus full **KSeF 2.0 API (`v2.10.0`)** integration (`FA(3)` XML + private UPO archive) ready to adapt or disable per jurisdiction.
 - **Partner Operations & AI Governance** — Code 128 barcode counter workflows, `Heron.MudCalendar` + signed revocable iCal (`.ics`) feeds, GDPR-compliant cross-tenant customer trust scoring, and the `Ziarno` AI copilot with per-tenant PostgreSQL USD budgets and human-in-the-loop write confirmation (`Suggest` vs `AutoExecute`).
-- **Deterministic Quality Gate (`Kombajn`)** — **1,332 required automated cases** (client bUnit, server/API/PostgreSQL 17 concurrency, Playwright E2E, mobile 320 px reflow, and WCAG 2.1 AA axe-core audits) with zero retries.
+- **Deterministic Quality Gate (`Kombajn`)** — **1,333 required automated cases** (client bUnit, server/API/PostgreSQL 17 concurrency, Playwright E2E, mobile 320 px reflow, and WCAG 2.1 AA axe-core audits) with zero retries.
 
 ---
 

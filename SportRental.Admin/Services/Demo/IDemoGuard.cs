@@ -47,11 +47,18 @@ public class DemoGuard : IDemoGuard
                 .AsNoTracking()
                 .IgnoreQueryFilters()
                 .Where(t => t.Id == tenantId.Value)
-                .Select(t => t.IsDemo)
+                .Select(t => (bool?)t.IsDemo)
                 .FirstOrDefaultAsync(ct);
 
-            _cache[tenantId.Value] = isDemo;
-            return isDemo;
+            if (!isDemo.HasValue)
+            {
+                // Fail-closed dla usuniętego lub nieistniejącego tenanta (np. po cleanupie demo),
+                // bez zatruwania cache'u stałym wpisem.
+                return true;
+            }
+
+            _cache[tenantId.Value] = isDemo.Value;
+            return isDemo.Value;
         }
         catch (Exception ex)
         {

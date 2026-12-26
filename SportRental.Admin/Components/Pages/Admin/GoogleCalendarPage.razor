@@ -166,15 +166,15 @@
                     .IgnoreQueryFilters()
                     .AsNoTracking()
                     .Where(t => t.Id == tenantId.Value)
-                    .Select(t => t.IsDemo)
-                    .FirstOrDefaultAsync();
+                    .Select(t => (bool?)t.IsDemo)
+                    .FirstOrDefaultAsync() ?? true;
             }
             _config = await GCal.GetConfigAsync(tenantId.Value);
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Load gcal config failed");
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Snackbar.Add("Nie udało się wczytać konfiguracji Kalendarza Google. Spróbuj ponownie.", Severity.Error);
         }
         finally { _loading = false; }
     }
