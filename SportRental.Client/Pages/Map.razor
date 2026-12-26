@@ -1,537 +1,249 @@
 @page "/map"
 @rendermode InteractiveAuto
+@inherits CatalogPageBase
 @inject IApiService ApiService
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
-@inject ISnackbar Snackbar
 @implements IAsyncDisposable
 
 <PageTitle>Mapa wypożyczalni — RentSpot</PageTitle>
 <ClientMudProviders />
 
 <section class="map-page" aria-labelledby="map-page-title">
-<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-4">
-    @* Header *@
-    <MudPaper Elevation="0" Class="pa-4 mb-4" Style="background:#1B2350; border-radius:16px;">
-        <div class="d-flex flex-column flex-md-row justify-space-between align-start align-md-center gap-3">
-            <div>
-                <h1 id="map-page-title" class="map-page-title">Mapa wypożyczalni</h1>
-                <MudText Typo="Typo.body1" Style="color: rgba(255,255,255,0.85);" Class="mt-1">
-                    Kliknij na mapie aby ustawić swoją lokalizację, a następnie wybierz promień wyszukiwania
-                </MudText>
-            </div>
-            <div class="d-flex align-center">
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Primary"
-                           Class="map-primary-action"
-                           StartIcon="@Icons.Material.Filled.List"
-                           Href="products"
-                           Size="Size.Large">
-                    Lista produktów
-                </MudButton>
-            </div>
+    <header class="map-tools">
+        <div class="map-head">
+            <h1 id="map-page-title">Mapa wypożyczalni</h1>
+            <a class="map-catalog" aria-label="Katalog – lista produktów" href="@_filters.ToCatalogPath()" data-testid="map-catalog">
+                <Icon Name="catalog" Size="19" />
+                <span class="map-long">Lista produktów</span><span class="map-short">Katalog</span>
+            </a>
         </div>
-    </MudPaper>
+        <div class="map-query">
+            <form class="map-search" @onsubmit="SearchAsync" @onsubmit:preventDefault role="search">
+                <input type="search" aria-label="Szukaj sprzętu" autocomplete="off" placeholder="Jaki sprzęt Cię interesuje?"
+                       @bind="_search" @bind:event="oninput" disabled="@(_periodError is not null)" />
+                <button type="submit" aria-label="Szukaj na mapie" disabled="@(_periodError is not null)">
+                    <Icon Name="search" Size="20" />
+                </button>
+            </form>
+            <CatalogPeriodPicker Mobile="true" Value="_filters.Period" ValueChanged="ChangePeriodAsync"
+                                 Busy="Busy" Error="@_periodError" />
+            <label class="map-available">
+                <input type="checkbox" checked="@(_filters.Available == true)" @onchange="AvailabilityChangedAsync"
+                       disabled="@(_periodError is not null)" />
+                Tylko dostępne
+            </label>
+        </div>
+        @if (HasSelection && _periodError is null)
+        {
+            <div class="map-filters" role="group" aria-label="Aktywne filtry">
+                @if (_filters.Search is { } search) { <span>„@search”</span> }
+                @if (_filters.Category is { } category) { <span>@category</span> }
+                @if (_filters.Voivodeship is { } region) { <span>@region</span> }
+                @if (_filters.City is { } city) { <span>@city</span> }
+                @if (_filters.MinPrice is { } low) { <span>Od @low.PlnCompact() za dzień</span> }
+                @if (_filters.MaxPrice is { } high) { <span>Do @high.PlnCompact() za dzień</span> }
+                @if (_filters.TenantId is { } tenant)
+                {
+                    <button type="button" @onclick="() => ApplyAsync(_filters with { TenantId = null })">
+                        @(_catalog.Shops.FirstOrDefault(x => x.TenantId == tenant)?.TenantName ?? "Wybrany punkt")
+                        <span aria-hidden="true"> · </span>Pokaż inne punkty
+                    </button>
+                }
+                <button type="button" @onclick="ClearSelectionAsync">Wyczyść filtry</button>
+            </div>
+        }
+    </header>
 
-    <MudGrid Spacing="3">
-        @* Sidebar *@
-        <MudItem xs="12" md="4" lg="3">
-            <MudStack Spacing="3">
-                @* Location controls *@
-                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
-                    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Twoja lokalizacja</MudText>
-                    
-                    @if (userLat.HasValue && userLon.HasValue)
-                    {
-                        <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Dense="true" Class="mb-3">
-                            Lokalizacja ustawiona!
-                        </MudAlert>
-                        
-                        <MudStack Spacing="2">
-                            <MudSelect T="int" 
-                                       Label="Promień wyszukiwania" 
-                                       @bind-Value="selectedRadius" 
-                                       Variant="Variant.Outlined"
-                                       Adornment="Adornment.Start"
-                                       AdornmentIcon="@Icons.Material.Filled.RadioButtonChecked">
-                                <MudSelectItem Value="0">Pokaż wszystkie</MudSelectItem>
-                                <MudSelectItem Value="5">Do 5 km</MudSelectItem>
-                                <MudSelectItem Value="10">Do 10 km</MudSelectItem>
-                                <MudSelectItem Value="25">Do 25 km</MudSelectItem>
-                                <MudSelectItem Value="50">Do 50 km</MudSelectItem>
-                                <MudSelectItem Value="100">Do 100 km</MudSelectItem>
-                            </MudSelect>
-                            
-                            <MudButtonGroup OverrideStyles="false" Class="d-flex">
-                                <MudButton Variant="Variant.Outlined" 
-                                           Color="Color.Primary" 
-                                           Class="map-primary-outline"
-                                           StartIcon="@Icons.Material.Filled.MyLocation"
-                                           OnClick="CenterOnUser"
-                                           Style="flex: 1;">
-                                    Centruj
-                                </MudButton>
-                                <MudButton Variant="Variant.Outlined" 
-                                           Color="Color.Error" 
-                                           StartIcon="@Icons.Material.Filled.Clear"
-                                           OnClick="ClearUserLocation">
-                                    Wyczyść
-                                </MudButton>
-                            </MudButtonGroup>
-                        </MudStack>
-                    }
-                    else
-                    {
-                        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-3">
-                            <MudText Typo="Typo.body2">Kliknij na mapie lub użyj geolokalizacji</MudText>
-                        </MudAlert>
-                        
-                        <MudButton Variant="Variant.Filled" 
-                                   Color="Color.Primary" 
-                                   Class="map-primary-action"
-                                   FullWidth="true"
-                                   StartIcon="@Icons.Material.Filled.GpsFixed"
-                                   OnClick="RequestGeolocation">
-                            Użyj mojej lokalizacji
-                        </MudButton>
-                    }
-                </MudPaper>
+    <div class="map-workspace">
+        <section class="map-sheet" aria-label="Mapa punktów odbioru">
+            <div class="map-location">
+                @if (_position is not null)
+                {
+                    <div class="map-position">
+                        <span class="map-position-dot" aria-hidden="true"></span>
+                        <span role="status">Lokalizacja ustawiona!</span>
+                    </div>
+                    <label class="map-radius">
+                        <span>Promień na mapie</span>
+                        <select value="@_radius" @onchange="ChangeRadiusAsync">
+                            <option value="0">Bez limitu</option>
+                            @foreach (var km in Radii) { <option value="@km">Do @km km</option> }
+                        </select>
+                    </label>
+                    <div class="map-position-buttons">
+                        <button type="button" @onclick="CenterAsync" disabled="@(!_ready)">Centruj</button>
+                        <button type="button" @onclick="ClearPositionAsync">Wyczyść</button>
+                    </div>
+                }
+                else
+                {
+                    <button class="map-use-position" type="button" @onclick="LocateAsync" disabled="@(!_ready || _locating)"
+                            aria-label="@(_locating ? "Ustalanie lokalizacji" : "Użyj mojej lokalizacji")">
+                        <MudIcon Icon="@Icons.Material.Outlined.MyLocation" Size="Size.Small" />
+                        <span class="map-long">@(_locating ? "Ustalanie lokalizacji…" : "Użyj mojej lokalizacji")</span>
+                        <span class="map-short">@(_locating ? "Szukamy…" : "Moja lokalizacja")</span>
+                    </button>
+                    <span class="map-position-hint">Lub wskaż punkt na mapie</span>
+                }
+                <a class="map-skip" href="@(_filters.ToMapPath() + "#map-results")">
+                    <span class="map-long">Do listy</span><span class="map-short">Lista</span> (@_points.Count)
+                </a>
+                @if (_locationError is not null) { <p class="map-note" role="status">@_locationError</p> }
+            </div>
 
-                @* Rental shops list *@
-                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;">
-                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3">
-                        <MudText Typo="Typo.h6" HtmlTag="h2">Wypożyczalnie</MudText>
-                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="map-primary-chip">@filteredLocations.Count</MudChip>
-                    </MudStack>
-                    
-                    @if (isLoading)
-                    {
-                        <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Ładowanie..." />
-                        <MudText Typo="Typo.body2" Class="mt-2" Color="Color.Secondary">Ładowanie wypożyczalni...</MudText>
-                    }
-                    else if (!filteredLocations.Any())
-                    {
-                        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">
-                            @if (selectedRadius > 0)
-                            {
-                                <span>Brak wypożyczalni w promieniu @selectedRadius km</span>
-                            }
-                            else
-                            {
-                                <span>Brak dostępnych wypożyczalni</span>
-                            }
-                        </MudAlert>
-                    }
-                    else
-                    {
-                        <div style="max-height: 450px; overflow-y: auto;">
-                            @foreach (var loc in filteredLocations)
-                            {
-                                <MudCard Elevation="0" Outlined="true" Class="mb-2 pa-3">
-                                    <MudStack Spacing="1">
-                                        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Start">
-                                            <MudText Typo="Typo.subtitle2" Style="font-weight: 600;">@loc.TenantName</MudText>
-                                            @if (loc.Distance.HasValue)
-                                            {
-                                                <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled" Class="map-primary-chip">
-                                                    @FormatDistance(loc.Distance.Value)
-                                                </MudChip>
-                                            }
-                                        </MudStack>
-                                        @if (!string.IsNullOrEmpty(loc.Address))
-                                        {
-                                            <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                                @TruncateAddress(loc.Address, 50)
-                                            </MudText>
-                                        }
-                                         @if (!string.IsNullOrEmpty(loc.City) || !string.IsNullOrEmpty(loc.Voivodeship))
-                                         {
-                                            <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                                @loc.City@((!string.IsNullOrEmpty(loc.City) && !string.IsNullOrEmpty(loc.Voivodeship)) ? ", " : "")@loc.Voivodeship
-                                             </MudText>
-                                         }
-                                         <MudText Typo="Typo.caption" Class="map-product-count">
-                                             @FormatProductCount(loc.ProductCount) w katalogu
-                                         </MudText>
-                                         <MudStack Row="true" Spacing="1" Class="mt-1">
-                                             <MudButton Variant="Variant.Outlined"
-                                                        Size="Size.Small"
-                                                        OnClick="@(() => SelectLocation(loc))">
-                                                 Pokaż na mapie
-                                             </MudButton>
-                                             <MudButton Variant="Variant.Filled"
-                                                        Color="Color.Primary"
-                                                        Class="map-primary-action"
-                                                        Size="Size.Small"
-                                                        Href="@($"products?tenantId={loc.TenantId:D}")">
-                                                 Zobacz ofertę
-                                             </MudButton>
-                                         </MudStack>
-                                    </MudStack>
-                                </MudCard>
-                            }
-                        </div>
-                    }
-                </MudPaper>
-            </MudStack>
-        </MudItem>
+            <div class="map-surface">
+                <div id="rental-map" class="rental-map-canvas" role="region" aria-label="Interaktywna mapa wypożyczalni"></div>
+                @if (_mapError is not null)
+                {
+                    <div class="map-overlay" role="alert">
+                        <p>@_mapError Oferty znajdziesz na liście.</p>
+                        <button class="map-link" type="button" @onclick="InitializeMapAsync">Spróbuj ponownie</button>
+                    </div>
+                }
+            </div>
+            <div class="map-key">
+                <span><i class="map-dot" aria-hidden="true"></i>Punkt odbioru</span>
+                @if (_points.Any(p => p.Pinned && p.Shop.AvailableCount == 0))
+                {
+                    <span><i class="map-dot map-dot-empty" aria-hidden="true"></i>Brak dostępności</span>
+                }
+                @if (_position is not null)
+                {
+                    <span><i class="map-position-dot" aria-hidden="true"></i>Twoja lokalizacja</span>
+                }
+            </div>
+        </section>
 
-        @* Map *@
-        <MudItem xs="12" md="8" lg="9">
-             <MudPaper Elevation="0" Outlined="true" Style="border-radius: 12px; overflow: hidden; position: relative;">
-                 <div id="rental-map" class="rental-map-canvas"></div>
-
-                 @if (!string.IsNullOrWhiteSpace(_mapLoadError))
-                 {
-                     <div style="position:absolute;inset:1rem;z-index:1100;display:flex;align-items:flex-start;justify-content:center;pointer-events:none;">
-                         <MudAlert Severity="Severity.Warning" Style="max-width:560px;pointer-events:auto;">
-                             <div>@_mapLoadError Lista wypożyczalni pozostaje dostępna.</div>
-                             <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="RetryMapAsync" Class="mt-2 map-primary-outline">
-                                 Spróbuj ponownie
-                             </MudButton>
-                         </MudAlert>
-                     </div>
-                 }
-
-                @* Map legend *@
-                <div class="map-legend">
-                    <MudText Typo="Typo.caption" Class="map-legend-title">Legenda</MudText>
-                    <MudStack Spacing="1">
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <div style="width: 20px; height: 20px; background:#C83645; border-radius: 50%; font-size: 10px; display: flex; align-items: center; justify-content: center;"></div>
-                            <MudText Typo="Typo.caption" Class="map-legend-item">Wypożyczalnia</MudText>
-                        </div>
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <div class="map-legend-user-pin"></div>
-                            <MudText Typo="Typo.caption" Class="map-legend-item">Twoja lokalizacja</MudText>
-                        </div>
-                    </MudStack>
+        <section id="map-results" class="map-results" tabindex="-1" aria-labelledby="map-results-title" aria-busy="@(Busy ? "true" : "false")">
+            <div class="map-count">
+                <h2 id="map-results-title">Wypożyczalnie <span>@_points.Count</span></h2>
+                @if (_periodError is null)
+                {
+                    <button type="button" class="map-refresh" aria-label="Odśwież dostępność" title="Odśwież dostępność"
+                            @onclick="ReloadAsync" disabled="@Busy">
+                        <MudIcon Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" />
+                    </button>
+                }
+            </div>
+            @if (_periodError is not null)
+            {
+                <p class="map-notice">Popraw lub usuń termin, aby zobaczyć wypożyczalnie.</p>
+            }
+            else if (Busy)
+            {
+                <p class="map-notice" role="status">Sprawdzamy oferty…</p>
+            }
+            else if (_loadError is not null)
+            {
+                <div class="map-notice" role="alert">
+                    <p>@_loadError</p>
+                    <button class="map-link" type="button" @onclick="ReloadAsync">Ponów pobieranie ofert</button>
                 </div>
-            </MudPaper>
-        </MudItem>
-    </MudGrid>
-</MudContainer>
-</section>
-
-@code {
-    private List<TenantLocationDto> allLocations = new();
-    private List<TenantLocationDto> filteredLocations = new();
-    private bool isLoading = true;
-    private int _selectedRadius = 0;
-    private double? userLat;
-    private double? userLon;
-    private DotNetObjectReference<Map>? _objRef;
-    private readonly string _mapOwner = Guid.NewGuid().ToString("N");
-    private bool _mapInitialized;
-    private bool _disposed;
-    private string? _mapLoadError;
-
-    private static string FormatProductCount(int count)
-    {
-        var lastTwoDigits = count % 100;
-        var noun = count == 1
-            ? "produkt"
-            : count % 10 is >= 2 and <= 4 && lastTwoDigits is not (>= 12 and <= 14)
-                ? "produkty"
-                : "produktów";
-        return $"{count} {noun}";
-    }
-
-    private int selectedRadius
-    {
-        get => _selectedRadius;
-        set
-        {
-            if (_selectedRadius != value)
-            {
-                _selectedRadius = value;
-                ApplyRadiusFilter();
-                _ = UpdateMapDisplay();
-            }
-        }
-    }
-
-    [PersistentState(AllowUpdates = false)]
-    public List<TenantLocationDto>? InitialLocations { get; set; }
-
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadLocations();
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            _objRef = DotNetObjectReference.Create(this);
-            await InitializeMap();
-        }
-    }
-
-    private async Task LoadLocations()
-    {
-        if (InitialLocations is { } persistedLocations)
-        {
-            InitialLocations = null;
-            allLocations = persistedLocations;
-            filteredLocations = allLocations.ToList();
-            isLoading = false;
-            return;
-        }
-
-        try
-        {
-            var response = await ApiService.GetTenantLocationsAsync();
-            if (response != null)
-            {
-                allLocations = response
-                    .Where(location => location.ProductCount > 0 &&
-                                       location.Lat.HasValue &&
-                                       location.Lon.HasValue &&
-                                       location.Lat != 0 &&
-                                       location.Lon != 0)
-                    .ToList();
-                filteredLocations = allLocations.ToList();
-                InitialLocations = allLocations.ToList();
-                if (_mapInitialized && !_disposed)
-                    await UpdateMapDisplay();
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error loading locations: {ex.Message}");
-            Snackbar.Add("Nie udało się pobrać lokalizacji. Spróbuj ponownie.", Severity.Error);
-        }
-        finally
-        {
-            isLoading = false;
-        }
-    }
-
-    private async Task InitializeMap()
-    {
-        try
-        {
-            _mapLoadError = null;
-            _mapInitialized = await JS.InvokeAsync<bool>("leafletMap.initMap", "rental-map", 52.0, 19.0, 6, _objRef, _mapOwner);
-            if (_disposed || !_mapInitialized)
-                return;
-            await UpdateMapDisplay();
-        }
-        catch (Exception ex)
-        {
-            if (_disposed) return;
-            Console.Error.WriteLine($"Map init error: {ex.GetType().Name}");
-            _mapInitialized = false;
-            _mapLoadError = "Nie udało się uruchomić interaktywnej mapy.";
-            Snackbar.Add(_mapLoadError, Severity.Warning);
-            StateHasChanged();
-        }
-    }
-
-    private async Task RetryMapAsync() => await InitializeMap();
-
-    private async Task UpdateMapDisplay()
-    {
-        if (!_mapInitialized || _disposed) return;
-
-        try
-        {
-            // Prepare locations for JavaScript
-            var locationsForMap = filteredLocations.Select(l => new
-            {
-                tenantId = l.TenantId.ToString(),
-                tenantName = l.TenantName ?? "Wypożyczalnia",
-                lat = l.Lat,
-                lon = l.Lon,
-                address = l.Address,
-                phoneNumber = l.PhoneNumber,
-                productCount = l.ProductCount,
-                distance = l.Distance.HasValue ? FormatDistance(l.Distance.Value) : null
-            }).ToList();
-
-            await JS.InvokeVoidAsync("leafletMap.addShopMarkers", "rental-map", locationsForMap, _mapOwner);
-
-            // Draw radius circle if user location is set and radius is selected
-            if (userLat.HasValue && userLon.HasValue && selectedRadius > 0)
-            {
-                await JS.InvokeVoidAsync("leafletMap.setRadiusCircle", "rental-map", userLat.Value, userLon.Value, selectedRadius);
             }
             else
             {
-                await JS.InvokeVoidAsync("leafletMap.clearRadiusCircle", "rental-map");
+                <div class="map-total" role="status">
+                    @if (_points.Count == 0)
+                    {
+                        <strong>@(_radius > 0 ? $"Brak punktów w promieniu {_radius} km" : "Brak pasujących wypożyczalni")</strong>
+                    }
+                    else
+                    {
+                        <span>@ProductCount(_points.Sum(p => p.Shop.ProductCount)) w wynikach</span>
+                        @if (_points.Count > 1)
+                        {
+                            <span>@(_position is null ? "Punkty na mapie od najniższej ceny" : "Od najbliższego punktu")</span>
+                        }
+                    }
+                </div>
+                @if (_radius > 0)
+                {
+                    <div class="map-limit">
+                        <span>Promień dotyczy tylko mapy.</span>
+                        <button class="map-link" type="button" @onclick="ShowAllDistancesAsync">Usuń limit odległości</button>
+                    </div>
+                }
+                @if (_withoutPin > 0)
+                {
+                    <p class="map-note">Punkty bez współrzędnych (@_withoutPin) @(_radius > 0 ? "są poza filtrem odległości." : "znajdziesz na końcu listy.")</p>
+                }
+                @if (_points.Count == 0 && _radius == 0)
+                {
+                    <div class="map-notice">
+                        @if (_filters.Available == true)
+                        {
+                            <button type="button" class="map-link" @onclick="() => ApplyAsync(_filters with { Available = null })">
+                                Pokaż też niedostępne
+                            </button>
+                        }
+                        else if (HasSelection)
+                        {
+                            <button type="button" class="map-link" @onclick="ClearSelectionAsync">Pokaż wszystkie punkty</button>
+                        }
+                        else
+                        {
+                            <a class="map-link" href="@_filters.ToCatalogPath()">Przejdź do katalogu</a>
+                        }
+                    </div>
+                }
+                @if (_points.Count > 0)
+                {
+                    <ol class="map-list" tabindex="0" aria-label="Punkty odbioru z cenami">
+                        @for (var index = 0; index < _points.Count; index++)
+                        {
+                            var point = _points[index];
+                            var shop = point.Shop;
+                            var label = $"shop-{shop.TenantId:N}";
+                            <li @key="shop.TenantId">
+                                <article class="map-shop @(shop.AvailableCount == 0 ? "is-full" : "")"
+                                         aria-labelledby="@label" data-shop="@shop.TenantId"
+                                         data-selected="@(_selected == shop.TenantId ? "true" : "false")">
+                                    <div class="map-shop-head">
+                                        @if (point.Pinned)
+                                        {
+                                            <span class="map-index" aria-hidden="true">@(index + 1)</span>
+                                        }
+                                        <h3 id="@label">@shop.TenantName</h3>
+                                        @if (point.Distance is { } distance)
+                                        {
+                                            <span class="map-distance">@DistanceLabel(distance)</span>
+                                        }
+                                    </div>
+                                    @if (Address(shop) is { Length: > 0 } address)
+                                    {
+                                        <p class="map-address">@address</p>
+                                    }
+                                    <div class="map-shop-offer">
+                                        <span class="map-stock">@ProductCount(shop.ProductCount) w katalogu</span>
+                                        <span class="map-stock">Wolne modele · @shop.AvailableCount</span>
+                                        <strong>@Price(shop)</strong>
+                                    </div>
+                                    <div class="map-shop-actions">
+                                        @if (point.Pinned && _mapError is null)
+                                        {
+                                            <button type="button" disabled="@(!_ready)" aria-describedby="@label"
+                                                    @onclick="() => ShowOnMapAsync(shop)">Pokaż na mapie</button>
+                                        }
+                                        else if (!point.Pinned)
+                                        {
+                                            <span>Bez lokalizacji na mapie</span>
+                                        }
+                                        <a href="@OfferPath(shop)" aria-describedby="@label">Zobacz ofertę</a>
+                                    </div>
+                                </article>
+                            </li>
+                        }
+                    </ol>
+                }
+                @if (_catalog.StockCheckedAtUtc != default)
+                {
+                    <p class="map-timestamp">
+                        Stan na @PolishRentalTime.FromUtc(_catalog.StockCheckedAtUtc).ToString("dd.MM, HH:mm") czasu polskiego.
+                        Sprzęt rezerwujesz w koszyku.
+                    </p>
+                }
             }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error updating map: {ex.Message}");
-        }
-    }
-
-    private async Task RequestGeolocation()
-    {
-        if (_mapInitialized)
-        {
-            try
-            {
-                await JS.InvokeVoidAsync("leafletMap.requestGeolocation", "rental-map");
-            }
-            catch (Exception)
-            {
-                Snackbar.Add("Nie udało się pobrać lokalizacji", Severity.Warning);
-            }
-        }
-    }
-
-    [JSInvokable]
-    public async Task OnUserLocationChanged(double lat, double lon)
-    {
-        if (_disposed) return;
-        userLat = lat;
-        userLon = lon;
-        
-        // Calculate distances to all locations
-        foreach (var loc in allLocations)
-        {
-            if (loc.Lat.HasValue && loc.Lon.HasValue)
-            {
-                loc.Distance = CalculateDistance(lat, lon, loc.Lat.Value, loc.Lon.Value);
-            }
-        }
-        
-        // Sort by distance
-        allLocations = allLocations.OrderBy(l => l.Distance ?? double.MaxValue).ToList();
-        
-        ApplyRadiusFilter();
-        await UpdateMapDisplay();
-        if (!_disposed) StateHasChanged();
-    }
-
-    [JSInvokable]
-    public void OnGeolocationError(string message)
-    {
-        Snackbar.Add($"Błąd lokalizacji: {message}. Kliknij na mapie aby ustawić lokalizację ręcznie.", Severity.Warning);
-    }
-
-    private void ApplyRadiusFilter()
-    {
-        if (selectedRadius == 0 || !userLat.HasValue || !userLon.HasValue)
-        {
-            filteredLocations = allLocations.ToList();
-        }
-        else
-        {
-            filteredLocations = allLocations
-                .Where(l => l.Distance.HasValue && l.Distance.Value <= selectedRadius)
-                .ToList();
-        }
-    }
-
-    private async Task SelectLocation(TenantLocationDto loc)
-    {
-        if (loc.Lat.HasValue && loc.Lon.HasValue && _mapInitialized)
-        {
-            try
-            {
-                await JS.InvokeVoidAsync(
-                    "leafletMap.focusShopMarker",
-                    "rental-map",
-                    loc.TenantId,
-                    loc.Lat.Value,
-                    loc.Lon.Value,
-                    14,
-                    _mapOwner);
-            }
-            catch
-            {
-            }
-        }
-    }
-
-    private async Task CenterOnUser()
-    {
-        if (userLat.HasValue && userLon.HasValue && _mapInitialized)
-        {
-            try
-            {
-                await JS.InvokeVoidAsync("leafletMap.centerMap", "rental-map", userLat.Value, userLon.Value, 11);
-            }
-            catch
-            {
-            }
-        }
-    }
-
-    private async Task ClearUserLocation()
-    {
-        userLat = null;
-        userLon = null;
-        _selectedRadius = 0;
-
-        // Stan lokalizacji jest współdzielony z katalogiem przez localStorage.
-        // Samo wyzerowanie pól komponentu sprawiało, że po powrocie do katalogu
-        // stara lokalizacja pojawiała się ponownie.
-        try
-        {
-            await JS.InvokeVoidAsync("leafletMap.clearUserLocation", "rental-map");
-        }
-        catch
-        {
-        }
-        
-        // Reset distances
-        foreach (var loc in allLocations)
-        {
-            loc.Distance = null;
-        }
-        
-        filteredLocations = allLocations.ToList();
-        
-        await UpdateMapDisplay();
-    }
-
-    private double CalculateDistance(double lat1, double lon1, double lat2, double lon2)
-    {
-        // Haversine formula
-        const double R = 6371; // Earth's radius in km
-        var dLat = ToRad(lat2 - lat1);
-        var dLon = ToRad(lon2 - lon1);
-        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
-                Math.Cos(ToRad(lat1)) * Math.Cos(ToRad(lat2)) *
-                Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
-        var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
-        return R * c;
-    }
-
-    private double ToRad(double deg) => deg * Math.PI / 180;
-
-    private string FormatDistance(double km)
-    {
-        if (km < 1)
-            return $"{(int)(km * 1000)} m";
-        if (km < 10)
-            return $"{km:F1} km";
-        return $"{km:F0} km";
-    }
-
-    private string TruncateAddress(string? address, int maxLength = 40)
-    {
-        if (string.IsNullOrEmpty(address)) return "";
-        return address.Length > maxLength ? address.Substring(0, maxLength - 3) + "..." : address;
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        _disposed = true;
-        if (_objRef is not null)
-        {
-            try
-            {
-                await JS.InvokeVoidAsync("leafletMap.destroyMap", "rental-map", _mapOwner);
-            }
-            catch { }
-        }
-        _objRef?.Dispose();
-    }
-
-}
+        </section>
+    </div>
+</section>

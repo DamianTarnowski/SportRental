@@ -125,3 +125,7 @@ chromium › deep-ui-ux-b2b.spec.ts › Deep UI/UX, MudBlazor 9.14 ecosystem & B
 chromium › ksef-v2-and-net11.spec.ts › KSeF 2.0 UI, fail-closed demo guard & .NET 11 Zstandard compression › net11-zstd-compression: serwer obsługuje negocjację Accept-Encoding: zstd i zwraca skompresowany dokument HTML
 chromium › ksef-v2-and-net11.spec.ts › KSeF 2.0 UI, fail-closed demo guard & .NET 11 Zstandard compression › ksef-v2-ui-and-demo-guard: karta KSeF 2.0 w /admin/company-settings i /admin/payments działa, a demo blokuje wysyłkę fail-closed (403)
 chromium › catalog-dates.spec.ts › Katalog i terminy › znaczniki dwóch odległych punktów mieszczą się na mapie, a oferta jest dostępna z klawiatury
+chromium › catalog-dates.spec.ts › Katalog i terminy › mapa i katalog zachowują termin, polskie znaki i nowe wyszukiwanie po zmianie filtra
+chromium › catalog-dates.spec.ts › Katalog i terminy › wspólny znacznik pozwala wybrać drugi punkt z klawiatury także po przybliżeniu
+chromium › catalog-dates.spec.ts › Katalog i terminy › pozycja na mapie wraca po odświeżeniu i znika po wyczyszczeniu bez dodawania współrzędnych do odnośników
+chromium › catalog-dates.spec.ts › Katalog i terminy › podpowiedź wyszukiwania ma czytelny kontrast na telefonie i pulpicie w obu motywach

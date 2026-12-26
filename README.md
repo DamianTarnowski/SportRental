@@ -12,6 +12,7 @@
 | --- | --- |
 | **Klient** · `/home` | Wyszukać sprzęt, porównać oferty w wybranym mieście i sprawdzić godziny odbioru. |
 | **Katalog** · `/products` | Wybrać daty, zobaczyć liczbę wolnych sztuk i posortować oferty według ceny za cały termin. Link zachowuje filtry, termin i stronę wyników. |
+| **Mapa** · [Dwa rowery, jeden weekend](docs/QUICKSTART.md#dwa-rowery-jeden-weekend) | Porównać koszt wypożyczenia w różnych punktach. Katalog i mapa zachowują daty i filtry przy zmianie widoku. |
 | **Oferta** · [Przykład z nartami](docs/SHOWCASE.md#szczegóły-oferty) | Porównać taryfy i wolny sprzęt na te same godziny. Gdy zabraknie wybranego modelu, sprawdzić [kolejny termin](docs/SHOWCASE.md#następny-wolny-termin). |
 | **Koszyk** · `/cart` | Ustawić osobny termin dla każdej wypożyczalni i widzieć zmiany w innych kartach przeglądarki. |
 | **Zamówienie** · `/checkout` | Sprawdzić depozyt, rabat i kwotę przy odbiorze. Zmiana ceny zatrzymuje przejście do płatności i pokazuje aktualne wyliczenie. |

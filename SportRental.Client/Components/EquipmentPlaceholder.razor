@@ -1,6 +1,6 @@
-@if (CatalogCategory.Illustration(Product.Category) is { } artwork)
+@if (CatalogCategory.Illustration(Product.Category, Product.Name) is { } artwork)
 {
-    var small = CatalogCategory.Illustration(Product.Category, thumbnail: true);
+    var small = CatalogCategory.Illustration(Product.Category, Product.Name, thumbnail: true);
     <div class="@Class equipment-art" role="img" aria-label="@($"Ilustracja kategorii {Product.Category}. Brak zdjęcia produktu.")">
         <img src="@(Detailed ? artwork : small)" srcset="@($"{small} 384w, {artwork} 768w")"
              sizes="@(Detailed ? "(max-width: 700px) 100vw, 600px" : "(max-width: 640px) 145px, 320px")"

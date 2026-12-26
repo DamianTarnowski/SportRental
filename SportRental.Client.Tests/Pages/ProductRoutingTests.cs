@@ -54,6 +54,88 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     }
 
     [Fact]
+    public async Task PeriodSummary_ShowsTheCheapestBookableTotalOnBothLayouts()
+    {
+        var pickup = PolishRentalTime.TodayLocal.AddDays(5).AddHours(9);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(
+            $"products?pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(pickup.AddDays(1).AddHours(2))}");
+        static ProductDto Bike(string name, decimal daily, decimal? amount) => new()
+        {
+            Id = Guid.NewGuid(), Category = "Rowery", Name = name, DailyPrice = daily,
+            PeriodPrice = amount, AvailableQuantity = amount is null ? 0 : 1, IsAvailable = amount.HasValue
+        };
+        _apiService.Setup(a => a.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()))
+            .ReturnsAsync(new ProductsPagedResponse
+            {
+                TotalCount = 3, AvailableCount = 2, Page = 1, TotalPages = 1, MinimumPrice = 10m,
+                Items = [Bike("Zajęty", 10m, null), Bike("Drogi weekend", 50m, 180m), Bike("Promocja", 60m, 99.50m)]
+            });
+        var page = Render<Products>();
+        page.Find(".catalog-best-price").TextContent.Should().Be("od 99,50 zł za termin");
+        await page.InvokeAsync(() => page.Instance.OnScreenResize(true));
+        page.Find(".products-mobile-stats").TextContent.Should().Contain("od 99,50 zł za termin").And.NotContain("10 zł");
+        page.FindAll(".product-mobile-card-category").Should().OnlyContain(label => label.TextContent == "Rower");
+        page.FindAll(".product-mobile-card-actions").Should().OnlyContain(buttons => buttons.TextContent.Contains("Do koszyka"));
+        _apiService.Verify(a => a.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task PeriodSummary_MorePagesRequireSortingBeforeClaimingTheMinimum()
+    {
+        var pickup = PolishRentalTime.TodayLocal.AddDays(9).AddHours(9);
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo($"products?page=2&search=narty&pickup={RentalPeriod.Format(pickup)}&returnAt={RentalPeriod.Format(pickup.AddHours(6))}");
+        _apiService.Setup(a => a.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()))
+            .ReturnsAsync((ProductFilterRequest f) => new ProductsPagedResponse
+            {
+                TotalCount = 13, AvailableCount = 13, Page = f.Page, TotalPages = 2, MinimumPrice = 10m,
+                Items = [new ProductDto
+                {
+                    Id = Guid.NewGuid(), Name = "Narty", DailyPrice = 10m, IsAvailable = true, AvailableQuantity = 4,
+                    PeriodPrice = f.Sort == "period-asc" ? 22.50m : 150m
+                }]
+            });
+        var page = Render<Products>();
+        page.FindAll(".catalog-best-price").Should().BeEmpty();
+        await page.Find("button.catalog-find-price").ClickAsync();
+        page.WaitForAssertion(() => page.Find(".catalog-best-price").TextContent.Should().Be("od 22,50 zł za termin"));
+        nav.Uri.Should().Contain("search=narty").And.Contain("sort=period-asc").And.Contain("pickup=").And.NotContain("page=2");
+        _apiService.Verify(a => a.GetProductsPagedAsync(It.Is<ProductFilterRequest>(f =>
+            f.Page == 1 && f.Sort == "period-asc" && f.Search == "narty")), Times.Once);
+    }
+
+    [Fact]
+    public async Task LeavingTheList_DoesNotLoadTheMapsQueryInTheOutgoingComponent()
+    {
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("products?search=rower");
+        var page = Render<Products>();
+        await page.InvokeAsync(() => nav.NavigateTo("map?search=deska"));
+        _apiService.Verify(a => a.GetProductsPagedAsync(It.IsAny<ProductFilterRequest>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ReopeningMobileFiltersDuringSearch_KeepsTheNewPanelOpen()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("products");
+        var pending = new TaskCompletionSource<ProductsPagedResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _apiService.Setup(a => a.GetProductsPagedAsync(It.Is<ProductFilterRequest>(f => f.Search == "Deska")))
+            .Returns(pending.Task);
+        var page = Render<Products>();
+        await page.InvokeAsync(() => page.Instance.OnScreenResize(true));
+        page.Find(".products-mobile-filter-btn").Click();
+        page.Find("input[placeholder='Nazwa sprzętu']").Input("Deska");
+        var search = page.Find(".catalog-results-button").ClickAsync();
+        page.WaitForAssertion(() => page.FindAll("#mobile-product-filters").Should().BeEmpty());
+        page.Find(".products-mobile-filter-btn").Click();
+        pending.SetResult(new ProductsPagedResponse { Page = 1, TotalPages = 1 });
+        await search;
+        page.Find(".products-mobile-filter-btn").GetAttribute("aria-expanded").Should().Be("true");
+        page.Find("#mobile-product-filters").Should().NotBeNull();
+        _apiService.Verify(a => a.GetProductsPagedAsync(It.Is<ProductFilterRequest>(f => f.Search == "Deska")), Times.Once);
+    }
+
+    [Fact]
     public void Products_AppliesSearchCategoryAndTenantIdFromRouteParameters()
     {
         var tenantId = Guid.NewGuid();
@@ -1472,6 +1554,32 @@ public sealed class ProductRoutingTests : AsyncBunitContext
         page.WaitForAssertion(() => Verify(".product-card"));
         await page.InvokeAsync(() => page.Instance.OnScreenResize(true));
         page.WaitForAssertion(() => Verify(".product-mobile-card"));
+    }
+
+    [Fact]
+    public void CityBike_UsesMatchingIllustrationsInTheCatalogAndCartButNeverOverridesAPhoto()
+    {
+        var product = new ProductDto
+        {
+            Id = Guid.NewGuid(), Category = "Rowery", Name = "Rower miejski Marina"
+        };
+        var card = Render<SportRental.Client.Components.EquipmentPlaceholder>(p => p.Add(c => c.Product, product));
+        card.Find(".equipment-art img").GetAttribute("src").Should().Be("/images/outdoors/city-bike-384.webp");
+        card.Find("img").GetAttribute("srcset").Should().Contain("city-bike.webp 768w");
+        card.Find(".art-caption").TextContent.Should().Be("Ilustracja");
+
+        var line = new CartItem { ProductId = product.Id, ProductName = product.Name, ProductCategory = "Rower" };
+        var thumbnail = Render<SportRental.Client.Components.CartThumbnail>(p => p.Add(c => c.Item, line));
+        thumbnail.Find(".cart-art img").GetAttribute("src").Should().Be(card.Find("img").GetAttribute("src"));
+        line.ProductImageUrl = "/photos/rower.webp";
+        thumbnail.Render(p => p.Add(c => c.Item, line));
+        thumbnail.Find("img").GetAttribute("src").Should().Be(line.ProductImageUrl);
+        thumbnail.FindAll(".cart-art").Should().BeEmpty();
+
+        CatalogCategory.Illustration("Rowery", " ROWER MIEJSKI ").Should().EndWith("/city-bike.webp");
+        CatalogCategory.Illustration("Rowery", "Rower miejskiXYZ").Should().EndWith("/bikes.webp");
+        CatalogCategory.Illustration("Rowery", "Rower górski").Should().EndWith("/bikes.webp");
+        CatalogCategory.Illustration("Inne", "Rower miejski").Should().BeNull();
     }
 
     [Fact]

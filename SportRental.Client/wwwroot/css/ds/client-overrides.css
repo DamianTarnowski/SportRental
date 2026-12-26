@@ -602,33 +602,19 @@ body.mud-theme-dark {
     text-decoration: underline;
 }
 
-/* Mapa (/map) w Dark Mode */
-[data-theme="dark"] .map-page .map-product-count,
-.mud-theme-dark .map-page .map-product-count {
-    color: #FDA4AF !important;
-}
-[data-theme="dark"] .map-page .map-legend,
-.mud-theme-dark .map-page .map-legend {
-    background: rgba(15, 21, 48, 0.94) !important;
-    color: #F8FAFC !important;
-    border-color: rgba(255, 255, 255, 0.20) !important;
-}
-[data-theme="dark"] .map-page .map-legend-title,
-.mud-theme-dark .map-page .map-legend-title {
-    color: #FFFFFF !important;
-}
-[data-theme="dark"] .map-page .map-legend-item,
-.mud-theme-dark .map-page .map-legend-item {
-    color: #E2E8F0 !important;
-}
-[data-theme="dark"] .map-page .map-legend-user-pin,
-.mud-theme-dark .map-page .map-legend-user-pin {
-    background: #60A5FA !important;
-}
-[data-theme="dark"] .map-page .map-primary-outline,
-.mud-theme-dark .map-page .map-primary-outline {
-    border-color: #FDA4AF !important;
-    color: #FDA4AF !important;
+/* Map content uses the same theme in SSR, Server and WebAssembly. */
+[data-theme="dark"] .map-page,
+.mud-theme-dark .map-page {
+    --map-paper: #161f3d;
+    --map-wash: #202b4d;
+    --map-ink: #f8faff;
+    --map-subtle: #c3cee4;
+    --map-line: #45537a;
+    --map-accent: #ffabb4;
+    --map-focus: #ffd58a;
+    --map-hint: #2b3963;
+    --map-muted-pin: #a4b3ce;
+    --map-selected: #362844;
 }
 
 /* Dokumenty prawne (/terms, /privacy — LegalPageShell) w Dark Mode */

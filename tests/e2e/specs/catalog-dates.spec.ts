@@ -83,6 +83,9 @@ test.describe('Katalog i terminy', () => {
     const clipped = await filters.locator('.mobile-filter-row').evaluateAll(rows =>
       rows.some(row => row.scrollWidth > row.clientWidth + 1));
     expect(clipped).toBe(false);
+    // Focus must settle before a pointer can land on the action below
+    // the fold. A smooth root scroll can move the action during a tap.
+    await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'auto');
     await filters.locator('input[placeholder="Nazwa sprzętu"]').fill('Narty 165');
     await filters.locator('.catalog-results-button').click();
     await expect(filters).toBeHidden();
@@ -174,8 +177,8 @@ test.describe('Katalog i terminy', () => {
     // Exercise the real Leaflet layer and popup adapter with two fixed locations,
     // even on workers whose synthetic catalog starts without published shops.
     const points = [
-      { tenantId: '539b2329-77fa-4def-b087-00d32f2213ab', tenantName: 'Przystań nad Bałtykiem', lat: 54.52, lon: 18.53, productCount: 2 },
-      { tenantId: '5a9a2826-8a12-482f-b983-05bd44161f79', tenantName: 'Pod stokiem', lat: 49.29, lon: 19.95, productCount: 3 },
+      { tenantId: '539b2329-77fa-4def-b087-00d32f2213ab', tenantName: 'Przystań nad Bałtykiem', lat: 54.52, lon: 18.53, productCount: 2, city: 'Gdynia', badge: '150 zł', ordinal: 1 },
+      { tenantId: '5a9a2826-8a12-482f-b983-05bd44161f79', tenantName: 'Pod stokiem', lat: 49.29, lon: 19.95, productCount: 3, city: 'Zakopane', badge: '290 zł', ordinal: 2 },
     ];
     await page.evaluate(locations => {
       const adapter = (window as any).leafletMap;
@@ -183,6 +186,7 @@ test.describe('Katalog i terminy', () => {
     }, points);
     const markers = canvas.locator('.shop-marker');
     await expect(markers).toHaveCount(2);
+    await expect(canvas.locator('.shop-caption:visible .shop-caption-price')).toHaveText(['150 zł', '290 zł']);
     await expect.poll(() => markers.evaluateAll(elements => elements.every(element => {
       const bounds = element.closest('#rental-map')!.getBoundingClientRect();
       const rect = element.getBoundingClientRect();
@@ -200,5 +204,167 @@ test.describe('Katalog i terminy', () => {
     await expect(offer).toHaveAttribute('href', new RegExp('/products\\?tenantId=' + points[1].tenantId + '$'));
     await offer.press('Enter');
     await expect(page).toHaveURL(new RegExp('/products\\?tenantId=' + points[1].tenantId + '$'));
+  });
+
+  test('mapa i katalog zachowują termin, polskie znaki i nowe wyszukiwanie po zmianie filtra', async ({ page }) => {
+    await page.goto('/products?category=Rowery&search=Las%20%26%20%C5%82%C4%85ka&city=Gdynia&unknown=extra', { waitUntil: 'domcontentloaded' });
+    await waitForCustomerPageReady(page);
+    await page.getByRole('button', { name: 'Weekend', exact: true }).click();
+    await expect(page.getByTestId('catalog-current-period')).toContainText('2 dni');
+    const mapLink = page.getByTestId('catalog-map');
+    await expect(mapLink).toHaveAttribute('href', /pickup=.+returnAt=/);
+    const href = await mapLink.getAttribute('href');
+    await expect(page.locator('.sr-header-nav a[href^="map"]')).toHaveAttribute('href', href!);
+    await expect(page.locator('.sr-sidebar-link[href^="map"]').first()).toHaveAttribute('href', href!);
+    const list = new URL(page.url()).searchParams;
+    await mapLink.click();
+    await waitForCustomerPageReady(page);
+    await expect(page.locator('#rental-map.leaflet-container')).toBeVisible();
+    await expect(page.locator('#map-results[aria-busy="false"]')).toBeVisible();
+    const params = new URL(page.url()).searchParams;
+    for (const key of ['pickup', 'returnAt', 'city', 'category', 'search']) {
+      expect(list.get(key)).toBeTruthy();
+      expect(params.get(key)).toBe(list.get(key));
+    }
+    expect(params.has('unknown')).toBe(false);
+    const search = page.getByRole('searchbox', { name: 'Szukaj sprzętu' });
+    await expect(search).toHaveValue('Las & łąka');
+    await search.fill('Rower Łódź');
+    await page.getByRole('checkbox', { name: 'Tylko dostępne' }).check();
+    await expect(page).toHaveURL(/available=true/);
+    await expect(page.locator('.map-filters')).toContainText('Rower Łódź');
+    await expect(page.locator('.sr-header-nav a[href^="products"]')).toHaveAttribute('href', /available=true/);
+    await expect(page.locator('#map-results[aria-busy="false"]')).toBeVisible();
+    await expect(page.locator('#map-results [role="alert"]')).toHaveCount(0);
+    await page.getByTestId('map-catalog').click();
+    await waitForCustomerPageReady(page);
+    await expect(page.locator('.products-active-filters')).toContainText('Rower Łódź');
+    const again = new URL(page.url()).searchParams;
+    for (const key of ['pickup', 'returnAt', 'city', 'category']) expect(again.get(key)).toBe(list.get(key));
+    expect(again.get('available')).toBe('true');
+
+    // A delayed edit intended for the former page cannot replace this entry.
+    const current = page.url();
+    const accepted = await page.evaluate(previous =>
+      (window as any).srReplaceCatalogQuery(previous, 'map?search=starsza'), href!);
+    expect(accepted).toBe(false);
+    await expect(page).toHaveURL(current);
+    await page.goBack();
+    await waitForCustomerPageReady(page);
+    await expect(page.locator('.map-filters')).toContainText('Rower Łódź');
+    await expect(page.getByRole('checkbox', { name: 'Tylko dostępne' })).toBeChecked();
+    await page.goForward();
+    await waitForCustomerPageReady(page);
+    await expect(page).toHaveURL(current);
+    await expect(page.locator('.products-active-filters')).toContainText('Rower Łódź');
+  });
+
+  test('wspólny znacznik pozwala wybrać drugi punkt z klawiatury także po przybliżeniu', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.goto('/map', { waitUntil: 'domcontentloaded' });
+    await waitForCustomerPageReady(page);
+    const canvas = page.locator('#rental-map.leaflet-container');
+    await expect(canvas.locator('.leaflet-tile-loaded').first()).toBeVisible();
+    await expect(page.locator('#map-results[aria-busy="false"]')).toBeVisible();
+    const shops = [
+      { tenantId: '539b2329-77fa-4def-b087-00d32f2213ab', tenantName: 'Port rowerowy', lat: 54.52, lon: 18.53, productCount: 2, availableCount: 1 },
+      { tenantId: '5a9a2826-8a12-482f-b983-05bd44161f79', tenantName: 'Przystań kajakowa', lat: 54.52, lon: 18.53, productCount: 3, availableCount: 2 }
+    ];
+    await page.evaluate(rows => {
+      (window as any).leafletMap.addShopMarkers('rental-map', rows);
+    }, shops);
+    const marker = canvas.locator('.shop-marker');
+    await expect(marker).toHaveCount(1);
+    await marker.press('Enter');
+    const picker = canvas.getByRole('combobox', { name: 'Wybierz wypożyczalnię w tym miejscu' });
+    await expect(picker).toBeFocused();
+    await picker.selectOption(shops[1].tenantId);
+    await expect(canvas.locator('.shop-popup-title')).toHaveText(shops[1].tenantName);
+    await canvas.locator('.leaflet-control-zoom-in').click();
+    await expect(canvas.locator('.shop-popup-title')).toHaveText(shops[1].tenantName);
+    const offer = canvas.getByRole('link', { name: 'Zobacz ofertę' });
+    await expect(offer).toHaveAttribute('href', new RegExp('tenantId=' + shops[1].tenantId + '$'));
+    await picker.press('Escape');
+    await expect(picker).toHaveCount(0);
+    await expect(marker).toBeFocused();
+    await marker.press('Enter');
+    await canvas.getByRole('button', { name: 'Zamknij', exact: true }).press('Enter');
+    await expect(marker).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
+  test('pozycja na mapie wraca po odświeżeniu i znika po wyczyszczeniu bez dodawania współrzędnych do odnośników', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/map?category=Narty', { waitUntil: 'domcontentloaded' });
+    await waitForCustomerPageReady(page);
+    const canvas = page.locator('#rental-map.leaflet-container');
+    await expect(canvas.locator('.leaflet-tile-loaded').first()).toBeVisible();
+    await canvas.click({ position: { x: 122, y: 120 } });
+    await expect(page.locator('.map-position')).toBeVisible();
+    const saved = await page.evaluate(() => localStorage.getItem('userLocation'));
+    expect(saved).toBeTruthy();
+    await page.getByRole('combobox', { name: 'Promień na mapie' }).selectOption('5');
+    await expect(page.getByRole('button', { name: 'Usuń limit odległości' })).toBeVisible();
+    await expect(page.getByTestId('map-catalog')).toHaveAttribute('href', 'products?category=Narty');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForCustomerPageReady(page);
+    await expect(canvas.locator('.user-location-marker')).toBeVisible();
+    await expect(page.locator('.map-position')).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('userLocation'))).toBe(saved);
+    await page.getByRole('button', { name: 'Wyczyść', exact: true }).click();
+    await expect(page.locator('.map-position')).toHaveCount(0);
+    await expect(canvas.locator('.user-location-marker')).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('userLocation'))).toBeNull();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForCustomerPageReady(page);
+    await expect(page.getByRole('button', { name: 'Użyj mojej lokalizacji' })).toBeEnabled();
+    await expect(canvas.locator('.user-location-marker')).toHaveCount(0);
+    await expect(page.getByTestId('map-catalog')).toHaveAttribute('href', 'products?category=Narty');
+    const audit = await new AxeBuilder({ page }).include('.map-page')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(audit.violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
+  });
+
+  test('podpowiedź wyszukiwania ma czytelny kontrast na telefonie i pulpicie w obu motywach', async ({ page }) => {
+    await page.goto('/products', { waitUntil: 'domcontentloaded' });
+    await waitForCustomerPageReady(page);
+    const root = page.locator('html');
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({ width, height: 810 });
+      if (width === 320) await page.locator('.products-mobile-filter-btn').click();
+      const input = page.locator('input[placeholder="Nazwa sprzętu"]:visible');
+      await expect(input).toBeVisible();
+      for (const dark of [false, true]) {
+        if (((await root.getAttribute('data-theme')) === 'dark') !== dark) {
+          await page.locator('.sr-theme-toggle').click();
+        }
+        if (dark) await expect(root).toHaveAttribute('data-theme', 'dark');
+        else await expect(root).not.toHaveAttribute('data-theme', 'dark');
+
+        // The text colour alone misses the opacity applied by the input library.
+        // https://www.w3.org/TR/WCAG22/#dfn-relative-luminance
+        await expect.poll(() => input.evaluate(element => {
+          const rgb = (css: string) => css.match(/[\d.]+/g)!.map(Number);
+          const blend = (front: number[], back: number[], opacity = 1) => {
+            const alpha = (front[3] ?? 1) * opacity;
+            return front.slice(0, 3).map((value, i) => value * alpha + back[i] * (1 - alpha));
+          };
+          const luminance = (color: number[]) => color.reduce((sum, value, i) => {
+            const c = value / 255;
+            const channel = c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+            return sum + channel * [.2126, .7152, .0722][i];
+          }, 0);
+          const layers: number[][] = [];
+          for (let node: Element | null = element; node; node = node.parentElement)
+            layers.push(rgb(getComputedStyle(node).backgroundColor));
+          const background = layers.reduceRight((base, layer) => blend(layer, base), [255, 255, 255]);
+          const text = getComputedStyle(element, '::placeholder');
+          const actual = blend(rgb(text.color), background, Number(text.opacity));
+          const ratio = (luminance(actual) + .05) / (luminance(background) + .05);
+          return Math.max(ratio, 1 / ratio);
+        }), { message: 'Kontrast podpowiedzi przy szerokości ' + width + ' px, ciemny motyw ' + dark })
+          .toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });

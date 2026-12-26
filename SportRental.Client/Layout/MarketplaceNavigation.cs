@@ -3,13 +3,14 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.JSInterop;
+using SportRental.Client.Pages;
 using SportRental.Client.Services;
 using SportRental.Shared.Services;
 
 namespace SportRental.Client.Layout;
 
 /// <summary>One set of subscriptions per interactive navigation root, including its mobile drawer.</summary>
-public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
+public abstract class MarketplaceNavigation : CatalogPageBase, IAsyncDisposable
 {
     [Inject] private ICartService Cart { get; set; } = null!;
     [Inject] private ClientThemeService Theme { get; set; } = null!;
@@ -27,6 +28,19 @@ public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
     protected bool IsAuthenticated { get; private set; }
     protected bool Dark => Theme.IsDarkMode;
     protected int CartCount => Cart.GetCart().TotalItems;
+
+    // Interactive navigation and page content can run in separate renderers.
+    // The URL is the shared source of truth, including browser history.
+    protected string CatalogLink(bool map)
+    {
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/');
+        var details = path.StartsWith("products/", StringComparison.OrdinalIgnoreCase) &&
+                      Guid.TryParse(path.AsSpan("products/".Length), out _);
+        if (!details && !path.Equals(map ? "products" : "map", StringComparison.OrdinalIgnoreCase))
+            return map ? "map" : "products";
+        var filter = ReadCatalogFilters(out _);
+        return map ? filter.ToMapPath() : filter.ToCatalogPath();
+    }
 
     protected override Task OnInitializedAsync()
     {
@@ -102,7 +116,7 @@ public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
-        if (Disposed || !UserMenuOpen && !DrawerOpen)
+        if (Disposed)
             return;
         DrawerOpen = UserMenuOpen = false;
         Refresh();

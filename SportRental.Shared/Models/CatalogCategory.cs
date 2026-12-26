@@ -21,11 +21,15 @@ public static class CatalogCategory
         _ => null
     };
 
-    // Only the category selects artwork. Never construct an asset path from a shop's text.
-    public static string? Illustration(string? category, bool thumbnail = false)
+    public static string? Illustration(string? category, bool thumbnail = false) =>
+        Illustration(category, null, thumbnail);
+
+    // Names may narrow a recognized category. Only fixed keys become file names.
+    public static string? Illustration(string? category, string? name, bool thumbnail = false)
     {
         var key = FilterName(category)?.ToLowerInvariant() switch
         {
+            "rower" when IsCityBike(name) => "city-bike",
             "rower" => "bikes",
             "narty" => "skis",
             "snowboard" => "snowboard",
@@ -37,5 +41,13 @@ public static class CatalogCategory
             _ => null
         };
         return key is null ? null : $"/images/outdoors/{key}{(thumbnail ? "-384" : "")}.webp";
+    }
+
+    private static bool IsCityBike(string? name)
+    {
+        const string prefix = "Rower miejski";
+        var text = name.AsSpan().Trim();
+        return text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+               (text.Length == prefix.Length || char.IsWhiteSpace(text[prefix.Length]));
     }
 }

@@ -35,6 +35,9 @@
                 <h1>Katalog</h1>
                 <span class="products-mobile-count">@(isLoading && totalProductCount == 0 ? "—" : totalProductCount.ToString())</span>
             </div>
+            <a class="catalog-map-link" href="@MapPath" aria-label="Pokaż wyniki na mapie" data-testid="catalog-map">
+                <Icon Name="map" Size="18" /> Mapa
+            </a>
             <button class="products-mobile-filter-btn"
                     @onclick="ToggleMobileFilters"
                     aria-label="Filtry katalogu"
@@ -59,7 +62,14 @@
                 <span>@(isLoading && totalProductCount == 0 ? "— dostępnych" : $"{availableProductCount} {AvailabilityAdjective(availableProductCount)}")</span>
             </div>
             <div class="mobile-stat">
-                <span>@(isLoading && totalProductCount == 0 ? "od —" : totalProductCount == 0 ? "Brak ofert" : $"od {resultMinPrice.PlnCompact()}/dzień")</span>
+                @if (_filters.Period is not null)
+                {
+                    @PeriodSummary
+                }
+                else
+                {
+                    <span>@(isLoading && totalProductCount == 0 ? "od —" : totalProductCount == 0 ? "Brak ofert" : $"od {resultMinPrice.PlnCompact()}/dzień")</span>
+                }
             </div>
         </div>
 
@@ -237,26 +247,11 @@
                             {
                                 <EquipmentPlaceholder Product="@product" Class="product-mobile-card-placeholder" />
                             }
-                            @if (LastUnitInCart(product))
-                            {
-                                <span class="product-mobile-card-badge available" aria-hidden="true"></span>
-                                <span class="sr-only">W koszyku</span>
-                            }
-                            else if (product.IsAvailable && product.AvailableQuantity > 0)
-                            {
-                                <span class="product-mobile-card-badge available" aria-hidden="true"></span>
-                                <span class="sr-only">Dostępny</span>
-                            }
-                            else
-                            {
-                                <span class="product-mobile-card-badge unavailable" aria-hidden="true"></span>
-                                <span class="sr-only">Niedostępny</span>
-                            }
                         </div>
                         <div class="product-mobile-card-info">
                             @if (!string.IsNullOrWhiteSpace(product.Category))
                             {
-                                <span class="product-mobile-card-category">@product.Category</span>
+                                <span class="product-mobile-card-category">@CatalogCategory.FilterName(product.Category)</span>
                             }
                             <h2 class="product-mobile-card-name">
                                 <a href="@_filters.ToCatalogPath(product.Id)" class="product-card-title-link">@product.Name</a>
@@ -265,6 +260,8 @@
                                 <span>@TenantDisplayName(product)</span>
                                 <span class="product-tenant-city">Odbiór: @product.GetPickupDisplayText()</span>
                             </div>
+                        </div>
+                        <div class="product-mobile-quote">
                             <div class="product-mobile-card-price">
                                 <span class="price-main">@((product.PeriodPrice ?? product.DailyPrice).PlnCompact())</span>
                                 <span class="price-period">@(product.PeriodPrice.HasValue ? "za termin" : "/ dzień")</span>
@@ -273,19 +270,27 @@
                             {
                                 <span class="catalog-stock-note">@StockNote(product)</span>
                             }
+                            else if (product.IsAvailable && product.AvailableQuantity > 0)
+                            {
+                                <span class="catalog-stock-note">W magazynie · @product.AvailableQuantity szt.</span>
+                            }
+                            else
+                            {
+                                <span class="catalog-stock-note">Niedostępny</span>
+                            }
                             @CartLink(product)
                         </div>
                         <div class="product-mobile-card-actions">
                             <button class="product-mobile-details-btn"
                                     @onclick="@(() => NavigateToProduct(product.Id))"
                                     aria-label="Zobacz szczegóły produktu @product.Name">
-                                Zobacz szczegóły
+                                Szczegóły
                             </button>
                             <button class="product-mobile-cart-btn"
                                     disabled="@CannotAdd(product)"
                                     @onclick="@(async () => await AddToCart(product))"
                                     aria-label="Dodaj @product.Name do koszyka">
-                                <Icon Name="cart-plus" Size="18" />
+                                <Icon Name="cart-plus" Size="18" /> Do koszyka
                             </button>
                         </div>
                     </article>
@@ -329,10 +334,20 @@ else
                     <span class="products-stat-label">@(isLoading && totalProductCount == 0 ? "dostępnych" : AvailabilityAdjective(availableProductCount))</span>
                 </div>
                 <div class="products-stat">
-                    <span class="products-stat-value">@(isLoading && totalProductCount == 0 ? "—" : avgPrice.Pln())</span>
-                    <span class="products-stat-label">śr. za dzień</span>
+                    @if (_filters.Period is not null)
+                    {
+                        @PeriodSummary
+                    }
+                    else
+                    {
+                        <span class="products-stat-value">@(isLoading && totalProductCount == 0 ? "—" : avgPrice.Pln())</span>
+                        <span class="products-stat-label">śr. za dzień</span>
+                    }
                 </div>
             </div>
+            <a class="catalog-map-link" href="@MapPath" aria-label="Pokaż wyniki na mapie" data-testid="catalog-map">
+                <Icon Name="map" Size="18" /> Pokaż na mapie
+            </a>
         </div>
         @* First paint on small screens. Keep the actual product links usable while
            Blazor initializes, without rendering a second form or duplicate IDs. *@
@@ -364,7 +379,7 @@ else
     <div class="products-filters">
         <MudGrid Spacing="3">
             <!-- Location filters FIRST (user request: lokalizacja najpierw) -->
-            <MudItem xs="12" md="3">
+            <MudItem xs="12" sm="6" md="3">
                 <MudSelect T="string" Label="Województwo" Value="@_filters.Voivodeship" ValueChanged="RegionChanged" Variant="Variant.Outlined" Clearable="true">
                     @foreach (var v in voivodeships)
                     {
@@ -373,7 +388,7 @@ else
                 </MudSelect>
             </MudItem>
 
-            <MudItem xs="12" md="3">
+            <MudItem xs="12" sm="6" md="3">
                 <MudSelect T="string" Label="Miasto" Value="@_filters.City" ValueChanged="CityChanged" Variant="Variant.Outlined" Clearable="true">
                     @foreach (var c in filteredCities)
                     {
@@ -383,7 +398,7 @@ else
             </MudItem>
 
             <!-- Search SECOND -->
-            <MudItem xs="12" md="4">
+            <MudItem xs="12" sm="8" md="4">
                 <MudTextField @bind-Value="searchText"
                               Label="Szukaj produktów"
                               Placeholder="Nazwa sprzętu"
@@ -397,7 +412,7 @@ else
                               Style="border-radius: 12px;" />
             </MudItem>
 
-            <MudItem xs="12" md="2">
+            <MudItem xs="12" sm="4" md="2">
                 <button type="button" class="catalog-filter-toggle"
                         aria-expanded="@(_showMoreFilters ? "true" : "false")" aria-controls="catalog-more"
                         @onclick="() => _showMoreFilters = !_showMoreFilters">
@@ -446,7 +461,7 @@ else
 
         <div id="catalog-more" hidden="@(!_showMoreFilters)">
             <MudGrid Spacing="3">
-                <MudItem xs="12" md="3">
+                <MudItem xs="12" sm="6" md="3">
                     <MudSelect T="Guid?" Label="Wypożyczalnia"
                                Value="_filters.TenantId"
                                ValueChanged="OnTenantChangedAsync"
@@ -459,7 +474,7 @@ else
                     </MudSelect>
                 </MudItem>
 
-                <MudItem xs="12" md="3">
+                <MudItem xs="12" sm="6" md="3">
                     <MudSelect T="string" Label="Sortuj" Class="catalog-sort" Value="@_filters.Sort" ValueChanged="SortChanged" Variant="Variant.Outlined">
                         <MudSelectItem Value="@("featured")">Polecane</MudSelectItem>
                         @if (userLat.HasValue && userLon.HasValue)
@@ -628,7 +643,7 @@ else
                             @if (!string.IsNullOrEmpty(product.Category))
                             {
                                 <span class="product-badge product-badge-category">
-                                    @product.Category
+                                    @CatalogCategory.FilterName(product.Category)
                                 </span>
                             }
                         </div>
@@ -717,6 +732,27 @@ else
 } @* End of Desktop UI *@
 
 @code {
+    private RenderFragment PeriodSummary => @<text>
+        @if (isLoading || _loadError is not null)
+        {
+            <span>—</span>
+        }
+        else if (availableProductCount == 0)
+        {
+            <span>Brak wolnych ofert</span>
+        }
+        else if (LowestPeriodAmount is { } amount)
+        {
+            <span class="catalog-best-price" data-testid="lowest-period">@(availableProductCount == 1 ? "" : "od ")<strong>@amount.PlnCompact()</strong> za termin</span>
+        }
+        else
+        {
+            <button type="button" class="catalog-find-price" @onclick="FindLowestAmountAsync">
+                Pokaż najtańszą ofertę
+            </button>
+        }
+    </text>;
+
     private RenderFragment CartMessage => @<text>
         @if (_cartNotice is not null)
         {
