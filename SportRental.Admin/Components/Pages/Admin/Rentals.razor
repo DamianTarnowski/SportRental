@@ -1400,6 +1400,20 @@
             editItems = r.Items;
             _pricing = new(rules);
             customTotalPrice = _pricing.Restore(r, editItems, productsDict);
+            skuInput = string.Empty;
+            skuQty = 1;
+            selectedProduct = null;
+            selectedQty = 1;
+            if (extend && editModel.RentalType == RentalType.Daily)
+            {
+                var today = Clock.WarsawToday;
+                var anchor = localEnd.Date > today ? localEnd.Date : today;
+                endDate = anchor.AddDays(7);
+                Recalculate();
+            }
+            dialogOpen = true;
+            await UpdateReservedMap();
+            return true;
         }
         catch (Exception ex)
         {
@@ -1407,20 +1421,6 @@
             Snackbar.Add("Nie udało się wczytać szczegółów wynajmu. Spróbuj ponownie.", Severity.Error);
             return false;
         }
-        skuInput = string.Empty;
-        skuQty = 1;
-        selectedProduct = null;
-        selectedQty = 1;
-        if (extend && editModel.RentalType == RentalType.Daily)
-        {
-            var today = Clock.WarsawToday;
-            var anchor = localEnd.Date > today ? localEnd.Date : today;
-            endDate = anchor.AddDays(7);
-            Recalculate();
-        }
-        dialogOpen = true;
-        await UpdateReservedMap();
-        return true;
     }
 
     private bool TryAddProduct(Product product, int qty, int available, bool merge = false)

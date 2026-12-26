@@ -842,11 +842,12 @@ else
         }
 
         _loadedAiWriteMode = tenant.AiWriteMode;
-        if (Services.GetService<SportRental.Admin.Services.Chat.ChatSettingsService>() is { } chatSettings)
+        var loadedChatSettings = Services.GetService<SportRental.Admin.Services.Chat.ChatSettingsService>();
+        if (loadedChatSettings is not null)
         {
             try
             {
-                _loadedAiGovernance = await chatSettings.GetTenantAiGovernanceAsync(_tenantId);
+                _loadedAiGovernance = await loadedChatSettings.GetTenantAiGovernanceAsync(_tenantId);
                 tenant.AiWriteMode = _loadedAiGovernance.AiWriteMode;
                 _loadedAiWriteMode = _loadedAiGovernance.AiWriteMode;
             }
@@ -1151,11 +1152,12 @@ else
             }
             
             _loadedAiWriteMode = tenant.AiWriteMode;
-        if (Services.GetService<SportRental.Admin.Services.Chat.ChatSettingsService>() is { } chatSettings)
+        var loadedChatSettings = Services.GetService<SportRental.Admin.Services.Chat.ChatSettingsService>();
+        if (loadedChatSettings is not null)
         {
             try
             {
-                _loadedAiGovernance = await chatSettings.GetTenantAiGovernanceAsync(_tenantId);
+                _loadedAiGovernance = await loadedChatSettings.GetTenantAiGovernanceAsync(_tenantId);
                 tenant.AiWriteMode = _loadedAiGovernance.AiWriteMode;
                 _loadedAiWriteMode = _loadedAiGovernance.AiWriteMode;
             }
@@ -1251,9 +1253,10 @@ else
             var aiModeConflict = false;
             if (userChangedAiMode)
             {
-                if (Services.GetService<SportRental.Admin.Services.Chat.ChatSettingsService>() is { } chatSettings)
+                var saveChatSettings = Services.GetService<SportRental.Admin.Services.Chat.ChatSettingsService>();
+                if (saveChatSettings is not null)
                 {
-                    var policyResult = await chatSettings.SavePolicyAsync(
+                    var policyResult = await saveChatSettings.SavePolicyAsync(
                         _tenantId,
                         new SportRental.Admin.Services.Chat.TenantPolicyEdit.SetMode(requestedAiMode),
                         _actorUserId,
@@ -1294,8 +1297,8 @@ else
                 _loadedAiWriteMode = existingTenant.AiWriteMode;
             }
 
-            if ((stripeChanged || feeChanged) &&
-                Services.GetService<SportRental.Admin.Services.Logging.IAuditLogger>() is { } auditLogger)
+            var auditLogger = Services.GetService<SportRental.Admin.Services.Logging.IAuditLogger>();
+            if ((stripeChanged || feeChanged) && auditLogger is not null)
             {
                 try
                 {
@@ -1303,7 +1306,11 @@ else
                     if (stripeChanged)
                         changes.Add($"StripeConnect: '{previousStripeAcct ?? "brak"}' -> '{existingTenant.StripeConnectedAccountId ?? "brak"}'");
                     if (feeChanged)
-                        changes.Add($"PlatformFeePercent: {(previousFee?.ToString("0.##") ?? "brak")} -> {(existingTenant.PlatformFeePercent?.ToString("0.##") ?? "brak"}");
+                    {
+                        var beforeFee = previousFee?.ToString("0.##") ?? "brak";
+                        var afterFee = existingTenant.PlatformFeePercent?.ToString("0.##") ?? "brak";
+                        changes.Add($"PlatformFeePercent: {beforeFee} -> {afterFee}");
+                    }
 
                     await auditLogger.LogTenantActionAsync(
                         tenantId: _tenantId,
