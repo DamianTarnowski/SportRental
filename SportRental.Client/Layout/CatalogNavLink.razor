@@ -1,33 +1,29 @@
 @inherits SportRental.Client.Pages.CatalogPageBase
-@inject NavigationManager Navigation
 
-<NavLink href="@Destination" class="@Class" ActiveClass="active" @onclick="OnNavigate">
+@{
+    // Match the section by path only. A link back from /products/{id}
+    // carries the current filters, so a prefix match on the full URL fails.
+    var details = PagePath.StartsWith("products/", StringComparison.OrdinalIgnoreCase) &&
+                  Guid.TryParse(PagePath.AsSpan("products/".Length), out _);
+    var active = PagePath.Equals(Href, StringComparison.OrdinalIgnoreCase) || (details && Href == "products");
+    var destination = Href switch
+    {
+        "products" when details || PagePath.Equals("map", StringComparison.OrdinalIgnoreCase)
+            => ReadCatalogFilters(out _).ToCatalogPath(),
+        "map" when details || PagePath.Equals("products", StringComparison.OrdinalIgnoreCase)
+            => ReadCatalogFilters(out _).ToMapPath(),
+        _ => Href
+    };
+}
+<a href="@destination" class="@(active ? $"{Class} active" : Class)"
+   aria-current="@(active ? details ? "location" : "page" : null)" @onclick="OnNavigate">
     @ChildContent
-</NavLink>
+</a>
 
 @code {
+    [Parameter, EditorRequired] public string PagePath { get; set; } = string.Empty;
     [Parameter] public string Href { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string Class { get; set; } = string.Empty;
     [Parameter] public EventCallback OnNavigate { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
-
-    // Keep a relative route in every menu. Only carry an existing search
-    // between catalog views. Never copy a foreign page's query or coordinates.
-    private string Destination
-    {
-        get
-        {
-            var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/');
-            var details = path.StartsWith("products/", StringComparison.OrdinalIgnoreCase) &&
-                          Guid.TryParse(path.AsSpan("products/".Length), out _);
-            return Href switch
-            {
-                "products" when details || path.Equals("map", StringComparison.OrdinalIgnoreCase)
-                    => ReadCatalogFilters(out _).ToCatalogPath(),
-                "map" when details || path.Equals("products", StringComparison.OrdinalIgnoreCase)
-                    => ReadCatalogFilters(out _).ToMapPath(),
-                _ => Href
-            };
-        }
-    }
 }

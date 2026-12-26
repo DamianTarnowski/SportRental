@@ -31,10 +31,10 @@
 
         <!-- Header Nav Links -->
         <nav class="sr-header-nav" aria-label="Nawigacja skrótowa">
-            <CatalogNavLink href="products" Class="sr-header-link">
+            <CatalogNavLink href="products" PagePath="@CurrentPage" Class="sr-header-link">
                 <Icon Name="catalog" Size="18" /> Katalog
             </CatalogNavLink>
-            <CatalogNavLink href="map" Class="sr-header-link">
+            <CatalogNavLink href="map" PagePath="@CurrentPage" Class="sr-header-link">
                 <Icon Name="map" Size="18" /> Mapa
             </CatalogNavLink>
             <NavLink href="select-tenant" class="sr-header-link" ActiveClass="active">
@@ -193,7 +193,11 @@
     private int _profileVersion;
     private string OwnerPanelUrl => $"{ApiBaseUrlResolver.Resolve(Navigation.BaseUri, Configuration["Api:BaseUrl"])}/dashboard";
 
-    private RenderFragment Sidebar(string label) => @<NavMenu AriaLabel="@label"
+    // A route change can keep every query value unchanged. Pass the path as
+    // a parameter so the otherwise stable sidebar also refreshes its links.
+    private string CurrentPage => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/');
+
+    private RenderFragment Sidebar(string label) => @<NavMenu AriaLabel="@label" PagePath="@CurrentPage"
         OnNavigate="CloseDrawer" CartCount="@CartCount" SignedIn="@IsAuthenticated"
         CustomerName="@_customerName" Email="@_userEmail" OwnerPanelUrl="@(_isOwnerOrAdmin ? OwnerPanelUrl : null)"
         LoggingOut="@LoggingOut" OnLogout="LogoutAsync" />;

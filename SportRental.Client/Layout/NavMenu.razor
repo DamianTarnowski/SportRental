@@ -5,12 +5,12 @@
         <span>Strona główna</span>
     </NavLink>
 
-    <CatalogNavLink href="products" Class="sr-sidebar-link" OnNavigate="OnNavigate">
+    <CatalogNavLink href="products" PagePath="@PagePath" Class="sr-sidebar-link" OnNavigate="OnNavigate">
         <span class="sr-sidebar-link-icon"><Icon Name="catalog" /></span>
         <span>Katalog produktów</span>
     </CatalogNavLink>
 
-    <CatalogNavLink href="map" Class="sr-sidebar-link" OnNavigate="OnNavigate">
+    <CatalogNavLink href="map" PagePath="@PagePath" Class="sr-sidebar-link" OnNavigate="OnNavigate">
         <span class="sr-sidebar-link-icon"><Icon Name="map" /></span>
         <span>Mapa wypożyczalni</span>
     </CatalogNavLink>
@@ -109,6 +109,7 @@
 </nav>
 
 @code {
+    [Parameter, EditorRequired] public string PagePath { get; set; } = string.Empty;
     [Parameter] public EventCallback OnNavigate { get; set; }
     [Parameter] public EventCallback OnLogout { get; set; }
     [Parameter] public string AriaLabel { get; set; } = "Nawigacja główna";
