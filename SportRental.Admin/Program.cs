@@ -111,23 +111,25 @@ SportRental.Shared.Localization.PolishMudLocalizationExtensions.AddPolishMudLoca
 builder.Services.AddLocalization();
 builder.Services.AddControllers();
 
-// Configure CORS for WASM Client
+// Configure CORS for standalone local WASM Client development only.
+// Production serves the unified Blazor Web App same-origin and must never trust http://localhost with credentials.
 builder.Services.AddCors(options =>
 {
-    options.AddDefaultPolicy(policy =>
+    if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
     {
-        // Produkcyjny Client jest bundled pod /_client (same-origin). CORS jest potrzebny
-        // wyłącznie dla samodzielnego WASM uruchamianego lokalnie podczas developmentu.
-        policy.WithOrigins(
-            "http://localhost:5002",   // WASM client dev
-            "http://localhost:5014",
-            "https://localhost:7083",
-            "http://localhost:5015"    // dodatkowy lokalny port
-        )
-        .AllowAnyMethod()
-        .AllowAnyHeader()
-        .AllowCredentials();
-    });
+        options.AddDefaultPolicy(policy =>
+        {
+            policy.WithOrigins(
+                "http://localhost:5002",   // WASM client dev
+                "http://localhost:5014",
+                "https://localhost:7083",
+                "http://localhost:5015"    // dodatkowy lokalny port
+            )
+            .AllowAnyMethod()
+            .AllowAnyHeader()
+            .AllowCredentials();
+        });
+    }
 });
 
 builder.Services.AddEndpointsApiExplorer();
@@ -157,6 +159,29 @@ builder.Services.AddHealthChecks()
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        var retryAfterSeconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
+            ? Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))
+            : 60;
+        context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        if (context.HttpContext.Response.HasStarted)
+            return;
+
+        const string message = "Zbyt wiele prób. Spróbuj ponownie za chwilę.";
+        if (context.HttpContext.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) ||
+            context.HttpContext.Request.Headers.Accept.Any(a => a is not null && a.Contains("application/json", StringComparison.OrdinalIgnoreCase)))
+        {
+            context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+            await context.HttpContext.Response.WriteAsJsonAsync(new { error = message, retryAfterSeconds }, cancellationToken);
+        }
+        else
+        {
+            context.HttpContext.Response.ContentType = "text/plain; charset=utf-8";
+            await context.HttpContext.Response.WriteAsync(message, cancellationToken);
+        }
+    };
     options.AddPolicy("api", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
@@ -217,6 +242,42 @@ builder.Services.AddRateLimiter(options =>
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    // Limitowanie żądań POST na stronach odzyskiwania konta i 2FA (Static SSR Identity).
+    options.AddPolicy("account-recovery", context =>
+    {
+        if (!HttpMethods.IsPost(context.Request.Method))
+            return RateLimitPartition.GetNoLimiter("ssr-get");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"acct-rec:{context.Connection.RemoteIpAddress?.ToString() ?? "anonymous"}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    // Limitowanie żądań POST na /Account/Login per IP (uzupełnia blokadę konta 5 prób / 15 min).
+    options.AddPolicy("account-login", context =>
+    {
+        if (!HttpMethods.IsPost(context.Request.Method))
+            return RateLimitPartition.GetNoLimiter("ssr-get");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"acct-login:{context.Connection.RemoteIpAddress?.ToString() ?? "anonymous"}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
                 Window = TimeSpan.FromMinutes(1),
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 QueueLimit = 0,
@@ -846,12 +907,29 @@ app.UseRateLimiter();
 app.UseAuthorization();
 app.UseAntiforgery();
 
-// Blokada bezpośredniego, anonimowego odczytu prywatnych artefaktów (umowy PDF z danymi osobowymi/PESEL).
+// Blokada bezpośredniego, anonimowego odczytu prywatnych artefaktów (umowy PDF z danymi osobowymi/PESEL, UPO KSeF).
 // Pliki prywatne są wydawane wyłącznie przez podpisane czasowo URL-e (/api/private-files/{token} lub Azure Blob SAS).
+// Normalizujemy wielokrotne slashe i backslashe, aby ścieżki typu `/files//_private/...` nie omijały StartsWithSegments.
 var normalizedFilesReqPath = (builder.Configuration["Storage:RequestPath"] ?? "/files").TrimEnd('/');
 app.Use(async (context, next) =>
 {
-    var reqPath = context.Request.Path;
+    var rawPath = context.Request.Path.Value ?? string.Empty;
+    if ((rawPath.Contains("//", StringComparison.Ordinal) || rawPath.Contains('\\')) &&
+        (rawPath.StartsWith($"{normalizedFilesReqPath}/", StringComparison.OrdinalIgnoreCase)
+         || rawPath.StartsWith($"{normalizedFilesReqPath}\\", StringComparison.OrdinalIgnoreCase)
+         || rawPath.Equals(normalizedFilesReqPath, StringComparison.OrdinalIgnoreCase)))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    var collapsed = rawPath.Replace('\\', '/');
+    while (collapsed.Contains("//", StringComparison.Ordinal))
+    {
+        collapsed = collapsed.Replace("//", "/", StringComparison.Ordinal);
+    }
+
+    var reqPath = new PathString(collapsed.StartsWith('/') ? collapsed : "/" + collapsed);
     if (reqPath.StartsWithSegments($"{normalizedFilesReqPath}/_private", StringComparison.OrdinalIgnoreCase)
         || reqPath.StartsWithSegments($"{normalizedFilesReqPath}/contracts", StringComparison.OrdinalIgnoreCase)
         || reqPath.StartsWithSegments("/_private", StringComparison.OrdinalIgnoreCase)

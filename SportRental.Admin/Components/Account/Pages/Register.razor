@@ -1,4 +1,5 @@
 @page "/Account/Register"
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("account-recovery")]
 
 @using System.ComponentModel.DataAnnotations
 @using System.Text
@@ -6,6 +7,7 @@
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.AspNetCore.WebUtilities
 @using SportRental.Admin.Data
+@using SportRental.Admin.Services
 @using SportRental.Shared.Identity
 @using SportRental.Infrastructure.Tenancy
 @using SportRental.Infrastructure.Data
@@ -22,6 +24,7 @@
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
 @inject IConfiguration Configuration
+@inject IWebHostEnvironment HostEnvironment
 @inject RegistrationFeatureFlags RegistrationFlags
 
 <PageTitle>Rejestracja — RentSpot</PageTitle>
@@ -135,6 +138,9 @@
 @code {
     private IEnumerable<IdentityError>? identityErrors;
 
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
     [SupplyParameterFromForm]
     private InputModel Input { get; set; } = default!;
 
@@ -225,8 +231,9 @@
         var code = await UserManager.GenerateEmailConfirmationTokenAsync(user);
         code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
         var safeReturnUrl = SafeReturnUrl.ResolveLocal(ReturnUrl, "/dashboard");
+        var baseUrl = ClientAppUrlResolver.ResolveAccountSecurityLinkBaseUrl(Configuration, HostEnvironment, HttpContext);
         var callbackUrl = NavigationManager.GetUriWithQueryParameters(
-            NavigationManager.ToAbsoluteUri("Account/ConfirmEmail").AbsoluteUri,
+            $"{baseUrl}/Account/ConfirmEmail",
             new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code, ["returnUrl"] = safeReturnUrl });
 
         await EmailSender.SendConfirmationLinkAsync(user, Input.Email, HtmlEncoder.Default.Encode(callbackUrl));

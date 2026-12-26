@@ -6,12 +6,15 @@
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.AspNetCore.WebUtilities
 @using SportRental.Admin.Data
+@using SportRental.Admin.Services
 @using MudBlazor
 
 @inject UserManager<ApplicationUser> UserManager
 @inject IEmailSender<ApplicationUser> EmailSender
 @inject IdentityUserAccessor UserAccessor
 @inject NavigationManager NavigationManager
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment HostEnvironment
 
 <PageTitle>Adres e-mail — RentSpot</PageTitle>
 
@@ -126,8 +129,9 @@
         var userId = await UserManager.GetUserIdAsync(user);
         var code = await UserManager.GenerateChangeEmailTokenAsync(user, trimmed);
         code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
+        var baseUrl = ClientAppUrlResolver.ResolveAccountSecurityLinkBaseUrl(Configuration, HostEnvironment, HttpContext);
         var callbackUrl = NavigationManager.GetUriWithQueryParameters(
-            NavigationManager.ToAbsoluteUri("Account/ConfirmEmailChange").AbsoluteUri,
+            $"{baseUrl}/Account/ConfirmEmailChange",
             new Dictionary<string, object?> { ["userId"] = userId, ["email"] = trimmed, ["code"] = code });
 
         await EmailSender.SendConfirmationLinkAsync(user, trimmed, HtmlEncoder.Default.Encode(callbackUrl));
@@ -145,8 +149,9 @@
         var userId = await UserManager.GetUserIdAsync(user);
         var code = await UserManager.GenerateEmailConfirmationTokenAsync(user);
         code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
+        var baseUrl = ClientAppUrlResolver.ResolveAccountSecurityLinkBaseUrl(Configuration, HostEnvironment, HttpContext);
         var callbackUrl = NavigationManager.GetUriWithQueryParameters(
-            NavigationManager.ToAbsoluteUri("Account/ConfirmEmail").AbsoluteUri,
+            $"{baseUrl}/Account/ConfirmEmail",
             new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code });
 
         await EmailSender.SendConfirmationLinkAsync(user, email, HtmlEncoder.Default.Encode(callbackUrl));

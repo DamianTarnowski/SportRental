@@ -4,11 +4,14 @@
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.AspNetCore.WebUtilities
 @using SportRental.Admin.Data
+@using SportRental.Admin.Services
 
 @inject UserManager<ApplicationUser> UserManager
 @inject IEmailSender<ApplicationUser> EmailSender
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment HostEnvironment
 
 <PageTitle>Potwierdź rejestrację — RentSpot</PageTitle>
 
@@ -79,7 +82,7 @@
         </div>
         
         <div class="auth-footer">
-            &copy; @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.
+            &copy; @PolishTimeZone.Today.Year RentSpot. Wszelkie prawa zastrzeżone.
         </div>
     </div>
 </div>
@@ -105,20 +108,15 @@
         }
 
         var user = await UserManager.FindByEmailAsync(Email);
-        if (user is null)
+        if (user is not null && HostEnvironment.IsDevelopment() && EmailSender is IdentityNoOpEmailSender)
         {
-            HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
-            statusMessage = "Nie znaleziono użytkownika dla podanego adresu email";
-        }
-        else if (EmailSender is IdentityNoOpEmailSender)
-        {
-            // Once you add a real email sender, you should remove this code that lets you confirm the account
             var userId = await UserManager.GetUserIdAsync(user);
             var code = await UserManager.GenerateEmailConfirmationTokenAsync(user);
             code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
+            var baseUrl = ClientAppUrlResolver.ResolveAccountSecurityLinkBaseUrl(Configuration, HostEnvironment, HttpContext);
             emailConfirmationLink = NavigationManager.GetUriWithQueryParameters(
-                NavigationManager.ToAbsoluteUri("Account/ConfirmEmail").AbsoluteUri,
-                new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code, ["returnUrl"] = ReturnUrl });
+                $"{baseUrl}/Account/ConfirmEmail",
+                new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code, ["returnUrl"] = SafeReturnUrl.ResolveLocal(ReturnUrl, "/dashboard") });
         }
     }
 }

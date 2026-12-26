@@ -49,4 +49,4 @@ Commercial rights are structured by geography so our team can operate the core E
 For territorial licensing outside Europe, European partnership / investment inquiries, or technical due diligence:
 
 - **GitHub Profile:** [github.com/DamianTarnowski](https://github.com/DamianTarnowski)
-- **Repository Discussions / Inquiries:** [github.com/DamianTarnowski/SportRental/issues](https://github.com/DamianTarnowski/SportRental/issues)
+- **GitHub Issues / Inquiries:** [github.com/DamianTarnowski/SportRental/issues](https://github.com/DamianTarnowski/SportRental/issues)

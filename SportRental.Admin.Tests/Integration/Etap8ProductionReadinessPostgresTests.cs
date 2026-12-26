@@ -245,6 +245,10 @@ public sealed class Etap8ProductionReadinessPostgresTests(PostgresFixture pg)
 
             (await client.GetAsync("/files/_private/contracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
             (await client.GetAsync("/files/contracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+            // Warianty z podwójnym/potrójnym slashem również muszą zwracać 404 (nie mogą ominąć middleware StartsWithSegments)
+            (await client.GetAsync("/files//_private/contracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+            (await client.GetAsync("/files///_private/contracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+            (await client.GetAsync("/files//contracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
             // 4. Ważny podpisany URL zwraca PDF z Cache-Control: private, no-store
             var validSignedUrl = await storage.GetPrivateReadUrlAsync(contractRef, TimeSpan.FromMinutes(5));
@@ -396,7 +400,11 @@ public sealed class Etap8ProductionReadinessPostgresTests(PostgresFixture pg)
             })
             {
                 sixthClientA.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.10");
-                (await client.SendAsync(sixthClientA)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+                var limitedResp = await client.SendAsync(sixthClientA);
+                limitedResp.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+                limitedResp.Headers.RetryAfter.Should().NotBeNull();
+                var limitedJson = await limitedResp.Content.ReadFromJsonAsync<JsonElement>();
+                limitedJson.GetProperty("error").GetString().Should().NotBeNullOrWhiteSpace();
             }
 
             // Niezależny klient B (203.0.113.20) za tym samym reverse proxy ma własny budżet i NIE dostaje 429!

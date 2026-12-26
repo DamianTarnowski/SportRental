@@ -175,6 +175,42 @@ public sealed class ClientAppUrlResolverTests
         Assert.Equal("https://www.rentspot.test", ClientAppUrlResolver.ResolveApplicationBaseUrl(withCanonicalOnly));
     }
 
+    [Fact]
+    public void ResolveAccountSecurityLinkBaseUrl_RejectsUntrustedHostHeaderInProductionAndTesting_AndAllowsLoopbackInTesting()
+    {
+        var prodConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["App:PublicBaseUrl"] = "https://rentspot.test"
+            })
+            .Build();
+        var prodEnv = CreateEnvironment(Environments.Production);
+        var poisonedProdContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        poisonedProdContext.Request.Scheme = "https";
+        poisonedProdContext.Request.Host = new Microsoft.AspNetCore.Http.HostString("evil.attacker.test");
+
+        Assert.Equal(
+            "https://rentspot.test",
+            ClientAppUrlResolver.ResolveAccountSecurityLinkBaseUrl(prodConfig, prodEnv, poisonedProdContext));
+
+        var emptyConfig = new ConfigurationBuilder().Build();
+        var testingEnv = CreateEnvironment("Testing");
+
+        var loopbackTestingContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        loopbackTestingContext.Request.Scheme = "http";
+        loopbackTestingContext.Request.Host = new Microsoft.AspNetCore.Http.HostString("127.0.0.1", 51234);
+        Assert.Equal(
+            "http://127.0.0.1:51234",
+            ClientAppUrlResolver.ResolveAccountSecurityLinkBaseUrl(emptyConfig, testingEnv, loopbackTestingContext));
+
+        var poisonedTestingContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        poisonedTestingContext.Request.Scheme = "https";
+        poisonedTestingContext.Request.Host = new Microsoft.AspNetCore.Http.HostString("evil.attacker.test");
+        Assert.Equal(
+            "http://localhost:5001",
+            ClientAppUrlResolver.ResolveAccountSecurityLinkBaseUrl(emptyConfig, testingEnv, poisonedTestingContext));
+    }
+
     private static IConfiguration CreateConfiguration(string? clientBaseUrl, string? adminBaseUrl = null)
     {
         return new ConfigurationBuilder()
