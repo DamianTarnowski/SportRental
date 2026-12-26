@@ -60,6 +60,38 @@ public sealed class MarketplaceNavigationTests : AsyncBunitContext
         {
             Links("map", "map?page=2&city=Gdynia");
             Links("products", "products?page=2&city=Gdynia");
+            var menus = page.FindAll(".sr-header-nav a[href^='products'], .sr-sidebar-link[href^='products']");
+            menus.Should().HaveCountGreaterThanOrEqualTo(2);
+            menus.Should().OnlyContain(link => link.ClassList.Contains("active") && link.GetAttribute("aria-current") == "location");
+            page.FindAll("a[href^='map'].active, a[href^='map'][aria-current]").Should().BeEmpty();
+        });
+        var pickup = SportRental.Shared.Time.PolishRentalTime.TodayLocal.AddDays(6).AddHours(9);
+        var filter = $"pickup={pickup:yyyy-MM-dd}T09%3A00&returnAt={pickup:yyyy-MM-dd}T17%3A00";
+        await page.InvokeAsync(() => nav.NavigateTo($"map?{filter}"));
+        page.WaitForAssertion(() =>
+        {
+            Links("products", $"products?{filter}");
+            Links("map", "map");
+            page.Find(".sr-header-nav a[href='map']").ClassList.Should().Contain("active");
+            page.Find(".sr-header-nav a[href='map']").GetAttribute("aria-current").Should().Be("page");
+        });
+        await page.Find(".sr-menu-btn").ClickAsync();
+        var drawerLink = page.Find("#client-mobile-drawer a[href^='products']");
+        drawerLink.GetAttribute("href").Should().Be($"products?{filter}");
+        await drawerLink.ClickAsync();
+        page.WaitForAssertion(() => page.FindAll("#client-mobile-drawer").Should().BeEmpty());
+
+        await page.InvokeAsync(() => nav.NavigateTo("products/?city=Gdynia#results"));
+        page.WaitForAssertion(() =>
+        {
+            Links("map", "map?city=Gdynia");
+            page.Find(".sr-header-nav a[href='products']").GetAttribute("aria-current").Should().Be("page");
+        });
+        await page.InvokeAsync(() => nav.NavigateTo("products/unknown?city=Gdynia"));
+        page.WaitForAssertion(() =>
+        {
+            Links("map", "map");
+            page.FindAll(".sr-header-nav a[aria-current]").Should().BeEmpty();
         });
         await page.InvokeAsync(() => nav.NavigateTo("contact?search=inne"));
         page.WaitForAssertion(() =>
