@@ -13,7 +13,6 @@
 @inject IServiceProvider ServiceProvider
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IDialogService DialogService
-@inject SportRental.Admin.Services.Employees.IEmployeeOffboardingService EmployeeOffboarding
 @inject ILogger<Employees> Logger
 @inject MudBlazor.ISnackbar Snackbar
 @inject NavigationManager Navigation
@@ -672,7 +671,8 @@ else
             {
                 try
                 {
-                    var result = await EmployeeOffboarding.OffboardAsync(
+                    var offboarding = ServiceProvider.GetRequiredService<SportRental.Admin.Services.Employees.IEmployeeOffboardingService>();
+                    var result = await offboarding.OffboardAsync(
                         _tenantId,
                         emp.Id,
                         _actorUserId,
