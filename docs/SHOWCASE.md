@@ -19,7 +19,9 @@ Nagranie z profilu `katalog` pokazuje prawdziwy przebieg w przeglądarce przy sz
 
 ## Trzy pary nart
 
-Ten przykład działa w przeglądarce bez serwera i bez bazy. Otwórz [plik availability.html](availability.html) na GitHubie, wybierz **Download raw file** i uruchom pobraną kopię. Przełącznik **EN** zmienia język bez utraty ustawień.
+[Przesuń zwrot nart](https://app.aidamian.uk/portfolio/#pl/skis) i sprawdź, czy Joanna dostanie wolną parę. Przełącznik **EN** zmienia język bez utraty ustawień.
+
+**Wersja offline z tabelą.** Otwórz [plik availability.html](availability.html) na GitHubie, wybierz **Download raw file** i uruchom pobraną kopię. Wykonaj poniższe kroki w zapisanym pliku.
 
 1. Zostaw zwrot o **12:00**. Rano i po południu z nart korzystają inne osoby. Jedna para pozostaje wolna na cały wynajem Joanny.
 2. Wybierz **Przykład ze zwrotem o 12:15**. Przez kwadrans na trzy pary przypadają cztery osoby. Włącz **Blokadę koszyka**, żeby zobaczyć również wcześniejszą przerwę w dostępności.

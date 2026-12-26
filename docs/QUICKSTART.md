@@ -2,6 +2,8 @@
 
 Uruchamiasz jeden projekt, `SportRental.Admin`. Ten sam proces udostępnia panel partnera, katalog klienta, API i SignalR. Do obejrzenia aplikacji, utworzenia przykładowego wynajmu i sprawdzenia koszyka wystarczą .NET i PostgreSQL.
 
+Do obejrzenia dwóch obliczeń wystarczy przeglądarka. [Przesuń zwrot nart](https://app.aidamian.uk/portfolio/#pl/skis) lub [zmień czas wynajmu roweru](https://app.aidamian.uk/portfolio/#pl/bikes). Poniższe kroki uruchamiają pełną aplikację.
+
 ## Wymagania
 
 - Użyj SDK .NET 11 z [global.json](../global.json). Pliki blokady powstały z SDK 11.0.101.
@@ -10,10 +12,10 @@ Uruchamiasz jeden projekt, `SportRental.Admin`. Ten sam proces udostępnia panel
 
 ## Pobieranie i kompilacja
 
-Polecenie poniżej wybiera gałąź z obsługą terminów i profilem `katalog`. Jeśli masz już lokalną kopię z GitHuba, w czystym katalogu roboczym wykonaj `git fetch origin` i `git switch codex/terminy-i-dostepnosc`, a następnie przejdź do sprawdzenia wersji SDK.
+Profil `katalog` jest dostępny na `main`. Jeśli masz aktualną kopię, zacznij w katalogu głównym od sprawdzenia wersji SDK.
 
 ```bash
-git clone --branch codex/terminy-i-dostepnosc https://github.com/DamianTarnowski/SportRental.git
+git clone https://github.com/DamianTarnowski/SportRental.git
 cd SportRental
 dotnet --version
 dotnet restore SportRentalHybrid.sln --locked-mode
