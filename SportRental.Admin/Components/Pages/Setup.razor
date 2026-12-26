@@ -9,6 +9,7 @@
 @inject SignInManager<ApplicationUser> SignInManager
 @inject NavigationManager Nav
 @inject MudBlazor.ISnackbar Snackbar
+@inject ILogger<Setup> Logger
 
 <PageTitle>Konfiguracja wstępna — RentSpot</PageTitle>
 
@@ -140,7 +141,8 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd konfiguracji: {ex.Message}", MudBlazor.Severity.Error);
+            Logger.LogError(ex, "Błąd podczas konfiguracji wstępnej właściciela wypożyczalni");
+            Snackbar.Add("Nie udało się ukończyć konfiguracji wstępnej. Spróbuj ponownie.", MudBlazor.Severity.Error);
         }
         finally
         {

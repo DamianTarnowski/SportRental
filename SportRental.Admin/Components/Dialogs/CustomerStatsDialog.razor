@@ -2,6 +2,7 @@
 
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject ITenantProvider TenantProvider
+@inject ILogger<CustomerStatsDialog> Logger
 
 <MudDialog>
     <DialogContent>
@@ -166,7 +167,8 @@
         }
         catch (Exception ex)
         {
-            _error = $"Nie udało się pobrać statystyk klientów: {ex.Message}";
+            Logger.LogError(ex, "Nie udało się pobrać statystyk klientów");
+            _error = "Nie udało się pobrać statystyk klientów. Spróbuj ponownie.";
         }
         finally
         {
