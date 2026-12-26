@@ -2,7 +2,7 @@
 
 **Rezerwacje sprzętu sportowego dla klientów i panel pracy wypożyczalni.** Klient sprawdza termin, porównuje punkty odbioru i płaci depozyt. Pracownik w tym samym systemie widzi rezerwację, wydaje sprzęt i rozlicza zwrot.
 
-[Uruchom lokalnie](docs/QUICKSTART.md) · [Rezerwacja na telefonie w 23 s](docs/screenshots/32-rezerwacja.webp) · [Galeria](docs/SHOWCASE.md) · [Poznaj architekturę](doc/ARCHITECTURE.md) · [Przejrzyj testy](doc/TESTING_GUIDE.md)
+[Wypróbuj dostępność bez instalacji](docs/SHOWCASE.md#trzy-pary-nart) · [Uruchom lokalnie](docs/QUICKSTART.md) · [Rezerwacja na telefonie w 23 s](docs/screenshots/32-rezerwacja.webp) · [Galeria](docs/SHOWCASE.md) · [Poznaj architekturę](doc/ARCHITECTURE.md) · [Przejrzyj testy](doc/TESTING_GUIDE.md)
 
 [![RentSpot. Wyszukiwarka i wybór sprzętu na lato i zimę](docs/screenshots/01-hero-marketplace-light.png)](docs/SHOWCASE.md)
 
@@ -28,6 +28,10 @@
 ### Kiedy sprzęt jest naprawdę wolny
 
 Wypożyczalnia ma trzy pary takich samych nart. Dwie są zajęte od 9:00 do 12:00, a dwie od 12:00 do 16:00. Klient może zarezerwować **jedną parę na całe siedem godzin**. Zwrot o 12:00 zwalnia sprzęt na wydanie o tej samej godzinie.
+
+**Co zmieni kwadrans?** W [przykładzie offline](docs/availability.html) wybierz **Download raw file** i otwórz zapisany plik w przeglądarce. Naciśnij **Przykład ze zwrotem o 12:15**. Wykres pokaże, kiedy zabraknie nart i o której Joanna może je odebrać. Przykład działa po polsku i angielsku.
+
+[Podgląd i instrukcja](docs/SHOWCASE.md#trzy-pary-nart) · [Porównanie 850 wariantów z PostgreSQL](SportRental.Admin.Tests/Integration/SkiAvailabilityExampleTests.cs)
 
 [Obliczanie dostępności](SportRental.Admin/Services/Guards/InventoryAvailability.cs) uwzględnia największą liczbę sztuk zajętych jednocześnie przez wynajmy i aktywne blokady. [Kalendarz punktu](SportRental.Admin/Services/ShopCalendar.cs) osobno sprawdza odbiór i zwrot, w tym wyjątki od zwykłych godzin pracy.
 

@@ -7,10 +7,10 @@ Kod aplikacji, testy i dane przykładowe są rozdzielone od usług zewnętrznych
 | Zestaw | Wymagane przypadki | Co sprawdza |
 | --- | ---: | --- |
 | [Klient](../scripts/qa/client-required.txt) | 243 | bUnit, strony SSR i interaktywne, formularze, obsługa terminów oraz kontrakty HTTP. |
-| [Serwer](../scripts/qa/admin-required.txt) | 949 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
+| [Serwer](../scripts/qa/admin-required.txt) | 951 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
 | [Przeglądarka](../scripts/qa/e2e-required.txt) | 130 | Playwright w Chromium, zakup, panel partnera, dane w bazie, testowy odbiornik poczty i dostępność z axe-core. |
 
-Łącznie bramka wymaga **1322 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
+Łącznie bramka obejmuje **1324 przypadki**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie. [Test spójności przewodnika](../SportRental.Admin.Tests/GuideCatalogTests.cs) porównuje liczby w tabeli i w instrukcji dla autorów z katalogami.
 
 ## Szybki test z czystej kopii
 
@@ -38,6 +38,20 @@ Testy **czyszczą dane** w bazie roboczej. Wartość `SR_TEST_DB` zachowaj poza 
 ```bash
 dotnet test SportRental.Admin.Tests -c Release --no-build --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"
 ```
+
+## Przykład z nartami
+
+[Wersja offline](../docs/SHOWCASE.md#trzy-pary-nart) zawiera zapisy zajętości jednego dnia od 09:00 do 16:00. Każda z 28 cyfr oznacza liczbę zajętych par w kolejnym kwadransie. Pole `returnSlot` jest liczbą kwadransów od 09:00. Wartość 12 oznacza zwrot o 12:00, a 13 zwrot o 12:15.
+
+[Test z PostgreSQL](../SportRental.Admin.Tests/Integration/SkiAvailabilityExampleTests.cs) ustawia 17 możliwych godzin zwrotu drugiej pary. Dla każdej zakłada jeden zestaw wynajmów z aktywnym koszykiem i drugi z blokadą wygasającą dokładnie w chwili sprawdzenia. Porównuje zapisane kwadranse z `PeaksAsync`. Następnie dla każdej z 25 godzin odbioru od 09:00 do 15:00 sprawdza wynik `ForTenantAsync` dla całego okresu do 16:00. Daje to **850 wariantów** w jednym teście.
+
+Po przygotowaniu izolowanej bazy według instrukcji powyżej wykonaj polecenie z katalogu rozwiązania.
+
+```bash
+dotnet test SportRental.Admin.Tests -c Release --no-build --filter "FullyQualifiedName~SkiAvailabilityExampleTests|FullyQualifiedName~GuideCatalogTests"
+```
+
+[Drugi test dostępności](../SportRental.Admin.Tests/Integration/InventoryAvailabilityPostgresTests.cs) porównuje obliczenia serwera z liczeniem minuta po minucie dla wielu produktów.
 
 ## Pomiar wyszukiwania w katalogu
 

@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>RentSpot · Czy starczy nart dla Joanny?</title>
+  <link rel="icon" href="data:,">
+  <style>
+
+    :root {
+      color-scheme: light dark;
+      --ink: #172044;
+      --soft: #475576;
+      --paper: #fff;
+      --bg: #f0f3f9;
+      --line: #d6deed;
+      --wash: #f5f7fc;
+      --base: #314682;
+      --bar: #34518e;
+      --cell: #e7edf7;
+      --hold: #edac48;
+      --grain: #83551d;
+      --good: #087067;
+      --go: #138475;
+      --bad: #b93042;
+      --stop: #c83645;
+      --ok-wash: #e4f6ef;
+      --bad-wash: #fff0ef;
+      --focus: #994009;
+      --sun: #f97064;
+      --label: #fff;
+      --shadow: 0 12px 32px rgb(34 51 98 / .055);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ink: #f2f5ff;
+        --soft: #c0cde8;
+        --paper: #1b2541;
+        --bg: #10172b;
+        --wash: #222f51;
+        --line: #415071;
+        --base: #cad7ff;
+        --bar: #95aded;
+        --cell: #334365;
+        --hold: #ffcd83;
+        --grain: #925419;
+        --good: #8fe6ca;
+        --go: #39c59e;
+        --bad: #ffb6b5;
+        --stop: #ff7b82;
+        --ok-wash: #103c40;
+        --bad-wash: #47293d;
+        --focus: #ffcf83;
+        --label: #10172b;
+        --shadow: none;
+      }
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+    [hidden] { display: none !important }
+    button, input { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation }
+    button {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: .75rem;
+      padding: .55rem .95rem;
+      min-height: 44px;
+      min-width: 44px;
+      font-weight: 680;
+    }
+    button:hover { border-color: var(--base); background: var(--wash) }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px }
+    h1, h2, h3, p, ul { margin: 0 }
+    h1, h2 { line-height: 1.13; text-wrap: balance; letter-spacing: -.032em }
+    h1 { font-size: clamp(1.95rem, 3.9vw, 3rem); max-width: 18em; font-weight: 800 }
+    h2 { font-size: 1.35rem }
+    .wrap { max-width: 73rem; margin-inline: auto; padding: 0 clamp(1rem, 4vw, 3rem) 2rem }
+    .bar, .row, .brand, .languages, .control-head, .switch { display: flex; align-items: center }
+    .bar, .row, .control-head, .switch { justify-content: space-between; gap: .75rem }
+    .bar { padding-block: 1rem }
+    .brand { gap: .55rem; font-size: 1.38rem; font-weight: 830; letter-spacing: -.055em }
+    .mark {
+      width: 1.97rem;
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: #c83645;
+      color: white;
+      line-height: 1;
+    }
+    .brand b { color: var(--stop) }
+    .languages { gap: .15rem }
+    .languages button { background: transparent; padding: 0 .45rem; border-color: transparent; font-size: .88rem }
+    .languages button[aria-pressed="true"] { background: var(--ink); color: var(--paper) }
+    .languages button:hover { border-color: var(--soft) }
+    .hero {
+      background: #18244e;
+      border-radius: 1.45rem;
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      padding: clamp(1.5rem, 3.2vw, 2.45rem);
+      color: #fff;
+    }
+    .hero-copy { width: 61%; position: relative }
+    .hero p { text-wrap: pretty; margin-top: .9rem; max-width: 39em; color: #e1e9ff; font-size: 1.05rem }
+    .range-scene { position: absolute; right: 0; bottom: 0; width: 40%; z-index: -1 }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, .51fr); gap: 1.2rem; margin-block: 1.2rem }
+    .panel {
+      min-width: 0;
+      border-radius: 1.3rem;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      padding: clamp(1.2rem, 2.35vw, 1.9rem);
+      box-shadow: var(--shadow);
+    }
+    .badge { background: var(--wash); color: var(--soft); border-radius: .66rem; font-weight: 670; font-size: .91rem; padding: .3rem .66rem }
+    .headline { flex-wrap: wrap }
+    .headline h2 { font-size: 1.23rem }
+    .result {
+      display: flex;
+      align-items: center;
+      gap: .9rem;
+      background: var(--ok-wash);
+      border-radius: 1rem;
+      margin-top: 1.1rem;
+      padding: 1rem;
+      color: var(--good);
+    }
+    .result[data-free="0"] { color: var(--bad); background: var(--bad-wash) }
+    .result svg { flex: 0 0 3rem }
+    .result h3 { font-weight: 780; font-size: 1.16rem; line-height: 1.25; letter-spacing: -.022em }
+    .result p { margin-top: .25rem; font-size: .94rem }
+    #shift { border-color: var(--bad); background: var(--bad); color: var(--label); width: 100% }
+    #shift:hover { background: var(--ink); border-color: var(--ink) }
+    .short { display: none; padding: .6rem; text-align: center; border-radius: .6rem; font-weight: 670; font-size: .92rem }
+    .short[data-free="0"] { background: var(--bad-wash); color: var(--bad) }
+    .short[data-free="1"] { background: var(--ok-wash); color: var(--good) }
+    .stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: .65rem; margin-block: .32rem }
+    .stepper button { padding: 0; font-size: 1.4rem; font-weight: 500; line-height: 1; background: var(--wash); color: var(--base) }
+    .stepper button[aria-disabled=true] { border-style: dashed; background: var(--paper); color: var(--soft); cursor: default }
+    .stepper button:not([aria-disabled=true]):hover { background: var(--ink); color: var(--paper) }
+    .choice { display: grid; gap: .48rem }
+    .choice:has(#shift[hidden]) { display: none }
+    .chart { margin: 1.1rem 0 0 }
+    .plot { position: relative; margin-inline: 1.55rem 1.45rem }
+    .lanes { display: flex; flex-direction: column-reverse; gap: .28rem }
+    .lane { height: 2rem; position: relative; display: grid; grid-template-columns: repeat(28, minmax(0,1fr)) }
+    .lane::before { content: attr(data-level); position: absolute; left: -1.38rem; top: 50%; transform: translateY(-50%); color: var(--soft); font-size: .88rem; font-weight: 650 }
+    .lane:last-child::before { color: var(--bad) }
+    .lane:last-child { background: transparent }
+    .lane:last-child:empty::before { content: none }
+    .lane:not(:last-child) { background: var(--cell); border-radius: .38rem }
+    .band { border-radius: .38rem; min-width: 0; position: relative }
+    .booked { background: var(--bar) }
+    .requested { background: var(--go) }
+    .held { background: repeating-linear-gradient(130deg,var(--hold) 0 5px,var(--grain) 5px 7px) }
+    .over { background: repeating-linear-gradient(45deg,var(--stop) 0 5px,var(--bad-wash) 5px 7px) }
+    .guides { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(7, 1fr); pointer-events: none }
+    .guides i { border-inline-start: 1px solid var(--paper) }
+    .guides i:first-child { border-inline: 0 }
+    .guides i:nth-child(4) { border-inline-start-width: 3px }
+    .axis { position: relative; height: 1.8rem; color: var(--soft); font-size: .8rem; margin-top: .32rem }
+    .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap }
+    .axis .mid { color: var(--ink); font-weight: 780 }
+    .capacity { position: absolute; z-index: 1; bottom: calc(3 * 2.28rem - .16rem); width: 100%; border-top: 1px dashed var(--soft) }
+    .legend { display: flex; flex-wrap: wrap; gap: .5rem 1rem; padding: 0; list-style: none; color: var(--soft); font-size: .89rem }
+    .legend li { display: inline-flex; flex: none; align-items: center; gap: .4rem; white-space: nowrap }
+    .limit { border-top: 2px dashed var(--soft); width: 1.05rem }
+    .swatch { display: inline-block; width: .93rem; flex: none; height: .93rem; border-radius: .22rem }
+    .insight { padding-top: 1rem; border-top: 1px solid var(--line); margin-top: 1rem; color: var(--soft); font-size: .95rem }
+    .insight strong { color: var(--ink) }
+
+
+    .settings { display: flex; flex-direction: column; gap: .89rem }
+    .settings h2 { font-size: 1.23rem }
+    .control-head label, .switch { font-weight: 690 }
+    .value {
+      font-size: 1.16rem;
+      letter-spacing: -.025em;
+      min-width: 4.1em;
+      font-weight: 770;
+      color: var(--base);
+      background: var(--wash);
+      border-radius: .6rem;
+      text-align: center;
+      padding: .18rem .4rem;
+    }
+    input[type=range] {
+      display: block;
+      width: 100%;
+      height: 44px;
+      accent-color: var(--base);
+      margin: .15rem 0 0;
+      cursor: ew-resize;
+      border-radius: 6px;
+      touch-action: pan-y;
+    }
+    #pickup { accent-color: var(--good) }
+    .bounds { margin-inline: calc(44px + .65rem); display: flex; justify-content: space-between; font-size: .79rem; color: var(--soft); margin-top: -.25rem }
+    .switch { justify-content: flex-start; cursor: pointer; min-height: 48px; align-items: flex-start }
+    .switch input { margin: .13rem 0 0; width: 1.55rem; height: 1.55rem; accent-color: var(--base); flex-shrink: 0 }
+    .switch small { display: block; font-size: .88rem; font-weight: 500; color: var(--soft) }
+    .settings footer { margin-top: auto; display: flex; flex-wrap: wrap; gap: .55rem }
+    .settings footer button { flex: 1 1 auto; padding-inline: .5rem; font-size: .92rem }
+    #late { color: var(--base); background: var(--wash) }
+    .audit { padding-block: 0 }
+    summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      list-style: none;
+      min-height: 64px;
+      font-size: 1.08rem;
+      font-weight: 730;
+      gap: .6rem;
+      cursor: pointer;
+      border-radius: .35rem;
+    }
+    summary::-webkit-details-marker { display: none }
+    summary::after { content: "+"; color: var(--base); font: 520 1.45rem/1 system-ui }
+    [open] summary::after { content: "−" }
+    .audit p { color: var(--soft); max-width: 75ch; padding: 1rem 0 1.45rem }
+    table { text-align: left; width: 100%; border-collapse: collapse; font-size: .94rem }
+    th, td { padding: .65rem .6rem; border-top: 1px solid var(--line); vertical-align: middle }
+    th { font-weight: 650; color: var(--soft) }
+    th:first-child, td:first-child { padding-left: 0 }
+    th:last-child, td:last-child { padding-right: 0 }
+    tbody th { color: var(--ink); white-space: nowrap }
+    .problem td:last-child { color: var(--bad); font-weight: 750 }
+    .note { text-align: center; padding: 1.3rem .6rem 0; color: var(--soft); font-size: .86rem }
+    .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%) }
+    @media (max-width: 880px) {
+      .layout { grid-template-columns: minmax(0, 1fr); gap: .85rem; margin-block: .85rem }
+      .settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem 1.7rem }
+      .settings h2, .choice { grid-column: 1 / -1 }
+      .choice:has(#shift[hidden]) { display: grid }
+      .short { display: block }
+      .switch { align-items: center }
+      .hero-copy { width: 79% }
+      .hero p { font-size: .98rem; max-width: 82% }
+      .range-scene { right: -3%; width: 36% }
+      .hero h1 { font-size: clamp(1.7rem, 4.6vw, 2.45rem) }
+    }
+    @media (max-width: 600px) {
+      .wrap { padding-inline: .8rem }
+      .bar { padding-block: .52rem }
+      .brand { font-size: 1.22rem }
+      .mark { width: 1.75rem }
+      .hero { border-radius: 1rem; padding: 1.22rem }
+      .hero h1 { font-size: 1.68rem }
+      .hero-copy { width: 100% }
+      .hero p { font-size: .91rem; margin-top: .55rem; max-width: 70%; line-height: 1.42 }
+      .range-scene { width: 34%; right: -3% }
+      .panel { padding: 1rem; border-radius: 1rem }
+      .headline h2, .settings h2 { font-size: 1.08rem }
+      .headline { gap: .4rem }
+      .badge { font-size: .85rem }
+      .result { margin-top: .8rem; padding: .85rem; gap: .6rem }
+      .result h3 { font-size: 1.02rem }
+      .result p, .insight, .audit p { font-size: .9rem }
+      .result svg { display: none }
+      .chart { margin-top: .96rem }
+      .plot { margin-inline: 1.25rem 1.25rem }
+      .axis { height: 1.6rem; font-size: .74rem }
+      .axis .minor, .axis .small { display: none }
+      .lane { height: 1.5rem }
+      .capacity { bottom: calc(3 * 1.78rem - .16rem) }
+      .legend { gap: .4rem .8rem; font-size: .81rem }
+      .swatch { width: .8rem; height: .8rem }
+      .settings { display: flex; gap: .85rem }
+      .switch input { margin-top: .12rem }
+      .insight { padding-top: .78rem; margin-top: .78rem }
+      .audit { padding-block: 0 }
+      summary { font-size: 1rem; min-height: 55px }
+      table, tbody, tr { display: block; width: 100% }
+      thead { position: absolute; clip-path: inset(50%); height: 1px; width: 1px; overflow: hidden }
+      tbody tr { padding: .82rem 0; border-top: 1px solid var(--line) }
+      tbody th { display: block; font-weight: 750 }
+      tbody td { display: flex; justify-content: space-between; gap: 1rem }
+      td::before { content: attr(data-title); font-weight: 500; color: var(--soft) }
+      th, td { padding: .12rem 0; border: 0 }
+    }
+    @media (max-width: 375px) {
+      .range-scene { display: none }
+      .hero p { max-width: none }
+      .hero h1 { font-size: 1.46rem }
+      .control-head label { font-size: .94rem }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      button { transition: background-color .15s, border-color .15s }
+    }
+    @media (forced-colors: active) {
+      .band, .swatch, .lane:not(:last-child) { forced-color-adjust: none; outline: 1px solid CanvasText }
+      .languages button[aria-pressed=true] { border: 2px solid ButtonText; text-decoration: underline }
+      .range-scene { display: none }
+    }
+    @media print {
+      .range-scene, button, input, .bounds, .settings footer, .choice { display: none !important }
+      .wrap { padding: 0 }
+      .hero { color: #111; background: none; padding: 0 }
+      .hero p { color: #222; max-width: none }
+      .hero-copy { width: auto }
+      .panel { box-shadow: none; break-inside: avoid }
+      .plot, .swatch { print-color-adjust: exact }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="bar">
+      <div class="brand"><span class="mark" aria-hidden="true">R</span><span>RentSpot<b>.</b></span></div>
+      <div class="languages" role="group" aria-label="Język" id="languages" hidden>
+        <button id="lang-pl" type="button" lang="pl" aria-pressed="true" aria-label="PL · Polski">PL</button>
+        <button id="lang-en" type="button" lang="en" aria-pressed="false" aria-label="EN · English">EN</button>
+      </div>
+    </header>
+    <main>
+      <div class="hero">
+        <svg class="range-scene" viewBox="0 0 450 246" aria-hidden="true" focusable="false">
+          <defs>
+            <g id="fir"><path fill="#142047" d="M-1 0v-24h3V0zM0-40l-9 19h4l-9 14h28L5-21h4Z"/><path fill="#dae8fe" d="M0-40l-8 17 7-5 5 4-2-9Z"/></g>
+          </defs>
+          <circle cx="294" cy="111" r="63" fill="#ff806c"/>
+          <path fill="#2f4782" d="m0 238 95-76 21 9 44-57 18 9 32-37 39 38 22-12 68 62 77-69 34 8v133H0Z"/>
+          <path fill="#718fc6" d="m93 246 139-119 60 41 54-66 16 6 46-64 8 10 5 17 29 28v147Z"/>
+          <path fill="#b9cff1" d="m27 246 107-87 25-2 67-78 12 23 7 28 56 60 47-51 40-7 62-55v169Z"/>
+          <path fill="#f3f8ff" d="m135 159 24-2 67-78-7 37-22 8 3 12-24 2-15 33zm108-36 35 46-24-11-3-14-17-7 3-11-11-47 12 23zM346 102l16 6 46-64-17 53-14-1-8 23-22-9-33 35zm62-58 26 47-12 8-8-27z"/>
+          <path fill="#5778af" d="m112 246 102-63-14-3 45-36-16 35 16-6-4 18 40-1 24 11 86-57 59-4v106Z"/>
+          <path fill="#dbe9ff" d="M70 246q71-61 212-39t168-35v74Z"/>
+          <path fill="#fff" d="M185 246q65-21 118-24t147-71v95Z"/>
+          <path fill="none" stroke="#7191cb" stroke-width="2" d="M217 246q49-19 118-24t-4-10q-29-2 32-12m-123 46q43-15 105-21t-1-12q-23-1 27-16"/>
+          <g stroke="#cdddf9" stroke-width="2" fill="none">
+            <path d="M71 121Q270 74 450 6"/><path stroke-width="3" d="M337 45v22l8 6"/>
+          </g>
+          <g transform="translate(345 88) rotate(-6)">
+            <rect x="-23" y="-19" width="46" height="41" rx="12" fill="#ff7866"/>
+            <rect x="-18" y="-13" width="36" height="21" rx="5" fill="#192750"/>
+            <path fill="#89b1e6" d="m-16-9 3-2h10v14h-13Zm17-2h11l3 2V3H1Z"/>
+            <path stroke="#fff" fill="none" stroke-width="2" d="M-17 13h34"/>
+          </g>
+          <g><use href="#fir" transform="translate(97 241) scale(.8)"/><use href="#fir" transform="translate(119 247) scale(1.3)"/>
+            <use href="#fir" transform="translate(153 235) scale(1.9)"/><use href="#fir" transform="translate(183 248) scale(1.1)"/>
+            <use href="#fir" transform="translate(402 205) scale(1.3)"/><use href="#fir" transform="translate(433 208) scale(2.2)"/>
+            <use href="#fir" transform="translate(452 214) scale(1.4)"/>
+          </g>
+          <path fill="#1d3265" d="M0 246q81-33 147-18t63 18Zm285 0q83-26 165-51v51Z"/>
+          <path fill="#101d40" d="M21 246q54-25 115 0Zm343 0q36-29 86-32v32Z"/>
+        </svg>
+        <div class="hero-copy">
+          <h1 data-i18n="question">Czy starczy nart dla Joanny?</h1>
+          <p data-i18n="intro">Rano dwie osoby biorą po parze nart. Pierwsza para wraca o 12:00. Wtedy po narty przychodzą dwie kolejne osoby. Joanna chce jeździć do 16:00.</p>
+        </div>
+      </div>
+      <div id="fallback">
+        <p class="panel">Jeśli obie pary wrócą o 12:00, następni klienci mogą je od razu odebrać. Trzecia para jest wolna od 09:00 do 16:00. Włącz JavaScript, aby zmienić godziny i sprawdzić inne terminy.</p>
+      </div>
+      <div class="layout" hidden id="demo">
+        <section class="panel" aria-labelledby="stock-heading">
+          <div class="row headline">
+            <h2 id="stock-heading" data-i18n="shop">Trzy pary na cały dzień</h2>
+            <span class="badge" id="requested"></span>
+          </div>
+          <div class="result" id="result">
+            <svg viewBox="0 0 50 54" aria-hidden="true" focusable="false">
+              <g transform="rotate(19 25 27)" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round">
+                <path id="ski" d="M16 50c2-9 1-24 0-33Q14 5 20 4q6 1 4 13c-1 9-2 24 0 33ZM17 19h6m-5 10 4 3m-4 3 4 3"/>
+                <use href="#ski" x="13"/>
+              </g>
+            </svg>
+            <div>
+              <div role="status" aria-live="polite" aria-atomic="true">
+                <h3 id="answer"></h3>
+                <p id="reason"></p>
+              </div>
+            </div>
+          </div>
+          <figure class="chart">
+            <div class="plot" aria-hidden="true">
+              <div class="lanes" id="lanes"></div>
+              <div class="guides"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="capacity"></div>
+            </div>
+            <div class="axis" aria-hidden="true"><div class="plot" id="axis"></div></div>
+            <figcaption>
+              <p class="sr" id="plot-description"></p>
+              <ul class="legend">
+                <li><span class="swatch booked"></span><span data-i18n="other">Rezerwacje</span></li>
+                <li id="key-hold"><span class="swatch held"></span><span data-i18n="hold">Koszyk</span></li>
+                <li><span class="swatch requested"></span>Joanna</li>
+                <li id="key-over"><span class="swatch over"></span><span data-i18n="missing">Brakuje pary</span></li>
+                <li><span class="limit"></span><span data-i18n="capacityLabel">Limit 3 par</span></li>
+              </ul>
+            </figcaption>
+          </figure>
+          <p class="insight"><strong id="peak"></strong> <span id="insight"></span></p>
+        </section>
+
+        <section class="panel settings" aria-labelledby="settings-heading">
+          <h2 id="settings-heading" data-i18n="settings">Zmień godziny</h2>
+          <div class="field">
+            <div class="control-head">
+              <label for="return" data-i18n="returnLabel">Zwrot drugiej pary</label>
+              <span class="value" id="return-time"></span>
+            </div>
+            <div class="stepper">
+              <button type="button" data-field="return" data-step="-1"><span aria-hidden="true">−</span></button>
+              <input id="return" type="range" min="4" max="20" step="1" value="12" aria-describedby="return-help">
+              <button type="button" data-field="return" data-step="1"><span aria-hidden="true">+</span></button>
+            </div>
+            <div class="bounds" aria-hidden="true"><span>10:00</span><span>14:00</span></div>
+            <span class="sr" id="return-help" data-i18n="returnHelp">Pierwsza para zawsze wraca o 12:00. Zmieniaj czas zwrotu drugiej co 15 minut.</span>
+          </div>
+          <div class="field">
+            <div class="control-head">
+              <label for="pickup" data-i18n="pickupLabel">Odbiór Joanny</label>
+              <span class="value" id="pickup-time"></span>
+            </div>
+            <div class="stepper">
+              <button type="button" data-field="pickup" data-step="-1"><span aria-hidden="true">−</span></button>
+              <input id="pickup" type="range" min="0" max="24" step="1" value="0" aria-describedby="pickup-help">
+              <button type="button" data-field="pickup" data-step="1"><span aria-hidden="true">+</span></button>
+            </div>
+            <div class="bounds" aria-hidden="true"><span>09:00</span><span>15:00</span></div>
+            <span class="sr" id="pickup-help" data-i18n="pickupHelp">Zmieniaj godzinę odbioru co 15 minut. Joanna zawsze zwraca parę o 16:00.</span>
+          </div>
+          <label class="switch" for="hold">
+            <input id="hold" type="checkbox">
+            <span><span data-i18n="holdLabel">Blokada koszyka</span><small data-i18n="holdText">Jedna para od 10:30 do 11:30</small></span>
+          </label>
+          <div class="choice">
+            <p class="short" id="short" aria-hidden="true"></p>
+            <button type="button" id="shift" hidden></button>
+          </div>
+          <footer>
+            <button type="button" id="late" data-i18n="late" aria-describedby="late-hint">Przykład ze zwrotem o 12:15</button>
+            <span class="sr" id="late-hint" data-i18n="lateHint">Ustawia odbiór Joanny o 09:00 i wyłącza blokadę koszyka.</span>
+            <button type="button" id="reset" data-i18n="reset">Od początku</button>
+          </footer>
+        </section>
+      </div>
+      <details class="panel audit" id="steps" hidden>
+        <summary data-i18n="audit">Policz przedział po przedziale</summary>
+        <table>
+          <caption class="sr" data-i18n="caption">Zajętość trzech par w kolejnych przedziałach czasu</caption>
+          <thead><tr>
+            <th scope="col" data-i18n="hours">Godziny</th>
+            <th scope="col" data-i18n="other">Rezerwacje</th>
+            <th scope="col" data-i18n="hold">Koszyk</th>
+            <th scope="col">Joanna</th>
+            <th scope="col" data-i18n="total">Razem</th>
+          </tr></thead>
+          <tbody id="ledger"></tbody>
+        </table>
+        <p data-i18n="explanation">Zwrot zwalnia parę przed odbiorem o tej samej godzinie. Liczy się najwyższe jednoczesne zajęcie w całym wybranym okresie. Włączona blokada oznacza, że koszyk jest aktywny w chwili sprawdzania dostępności.</p>
+      </details>
+      <p class="note" data-i18n="note">Przykład offline · Czas w Polsce · Fikcyjna wypożyczalnia</p>
+    </main>
+  </div>
+  <script type="application/json" id="occupancy">
+[
+  {"returnSlot": 4, "regular": "2222111111112222222222222222", "withHold": "2222112222112222222222222222"},
+  {"returnSlot": 5, "regular": "2222211111112222222222222222", "withHold": "2222212222112222222222222222"},
+  {"returnSlot": 6, "regular": "2222221111112222222222222222", "withHold": "2222222222112222222222222222"},
+  {"returnSlot": 7, "regular": "2222222111112222222222222222", "withHold": "2222223222112222222222222222"},
+  {"returnSlot": 8, "regular": "2222222211112222222222222222", "withHold": "2222223322112222222222222222"},
+  {"returnSlot": 9, "regular": "2222222221112222222222222222", "withHold": "2222223332112222222222222222"},
+  {"returnSlot": 10, "regular": "2222222222112222222222222222", "withHold": "2222223333112222222222222222"},
+  {"returnSlot": 11, "regular": "2222222222212222222222222222", "withHold": "2222223333212222222222222222"},
+  {"returnSlot": 12, "regular": "2222222222222222222222222222", "withHold": "2222223333222222222222222222"},
+  {"returnSlot": 13, "regular": "2222222222223222222222222222", "withHold": "2222223333223222222222222222"},
+  {"returnSlot": 14, "regular": "2222222222223322222222222222", "withHold": "2222223333223322222222222222"},
+  {"returnSlot": 15, "regular": "2222222222223332222222222222", "withHold": "2222223333223332222222222222"},
+  {"returnSlot": 16, "regular": "2222222222223333222222222222", "withHold": "2222223333223333222222222222"},
+  {"returnSlot": 17, "regular": "2222222222223333322222222222", "withHold": "2222223333223333322222222222"},
+  {"returnSlot": 18, "regular": "2222222222223333332222222222", "withHold": "2222223333223333332222222222"},
+  {"returnSlot": 19, "regular": "2222222222223333333222222222", "withHold": "2222223333223333333222222222"},
+  {"returnSlot": 20, "regular": "2222222222223333333322222222", "withHold": "2222223333223333333322222222"}
+]
+  </script>
+
+  <script>
+    'use strict';
+    (() => {
+      const byId = id => document.getElementById(id);
+      // The PostgreSQL test checks both traces of each row. Each digit counts
+      // pairs in use during one quarter of an hour, starting at 09:00.
+      const rows = JSON.parse(byId('occupancy').textContent);
+      const stock = 3;
+      const quarters = 28;
+      const returned = byId('return');
+      const pickup = byId('pickup');
+      const basket = byId('hold');
+      const shift = byId('shift');
+      const words = [...document.querySelectorAll('[data-i18n]')];
+      const pl = Object.fromEntries(words.map(node => [node.dataset.i18n, node.textContent]));
+      const en = {
+        question: 'Is there a pair of skis for Joanna?',
+        intro: 'Two skiers pick up a pair each in the morning. The first pair returns at noon, when two more skiers arrive. Joanna wants to ski until 16:00.',
+        shop: 'Three pairs for the day',
+        other: 'Bookings',
+        hold: 'Cart hold',
+        capacityLabel: 'Limit of 3 pairs',
+        missing: 'One pair short',
+        settings: 'Change the times',
+        returnLabel: 'Second pair returned',
+        pickupLabel: 'Joanna picks up',
+        returnHelp: 'The first pair is always returned at noon. Move the second return in 15-minute steps.',
+        pickupHelp: 'Move the pickup in 15-minute steps. Joanna always returns her pair at 16:00.',
+        holdLabel: 'Hold a pair in a cart',
+        holdText: 'One pair from 10:30 to 11:30',
+        late: 'Try a 12:15 return',
+        lateHint: 'Sets Joanna’s pickup to 09:00 and removes the cart hold.',
+        reset: 'Reset',
+        audit: 'Check the day interval by interval',
+        caption: 'Use of the three pairs during the day',
+        hours: 'Time',
+        total: 'Total',
+        explanation: 'A return releases a pair before a pickup at the same time. Availability depends on peak occupancy during the requested period. The cart switch represents a hold that is still active when availability is checked.',
+        note: 'Offline example · Local time in Poland · Fictional shop'
+      };
+      let english = location.hash === '#en';
+      const say = (a, b) => english ? b : a;
+      const time = i => String(9 + Math.floor(i / 4)).padStart(2, '0') + ':' + String(i % 4 * 15).padStart(2, '0');
+      const period = (start, end) => time(start) + '–' + time(end);
+
+      function selectLanguage(next) {
+        english = next;
+        const copy = english ? en : pl;
+        document.documentElement.lang = english ? 'en' : 'pl';
+        document.title = 'RentSpot · ' + copy.question;
+        byId('languages').setAttribute('aria-label', say('Język', 'Language'));
+        byId('lang-pl').setAttribute('aria-pressed', String(!english));
+        byId('lang-en').setAttribute('aria-pressed', String(english));
+        for (const node of words) node.textContent = copy[node.dataset.i18n];
+        for (const button of document.querySelectorAll('[data-step]')) {
+          const earlier = button.dataset.step === '-1';
+          const topic = button.dataset.field === 'return' ? say('Zwrot drugiej pary', 'Second return') : say('Odbiór Joanny', 'Joanna’s pickup');
+          button.setAttribute('aria-label', topic + say(earlier ? ' 15 minut wcześniej' : ' 15 minut później',
+            earlier ? ' 15 minutes earlier' : ' 15 minutes later'));
+        }
+        render();
+      }
+
+      function make(tag, text, css) {
+        const node = document.createElement(tag);
+        if (text) node.textContent = text;
+        if (css) node.className = css;
+        return node;
+      }
+
+      function draw(day) {
+        const bands = day.map(({booked, held, requested}) => {
+          const services = Array(booked).fill('booked');
+          if (held) services.push('held');
+          if (requested) services.push(services.length === stock ? 'over' : 'requested');
+          return services;
+        });
+        const lanes = [];
+        for (let i = 0; i <= stock; i++) {
+          const lane = make('div', '', 'lane');
+          lane.dataset.level = i + 1;
+          let from = 0;
+          while (from < quarters) {
+            let to = from + 1;
+            const kind = bands[from][i];
+            while (to < quarters && bands[to][i] === kind) to++;
+            if (kind) {
+              const span = make('span', '', 'band ' + kind);
+              span.style.gridColumn = (from + 1) + ' / ' + (to + 1);
+              lane.append(span);
+            }
+            from = to;
+          }
+          lanes.push(lane);
+        }
+        byId('lanes').replaceChildren(...lanes);
+      }
+
+      // Adjacent quarters with the same counts form one accessible table row.
+      // Keep noon as a boundary even when returns and pickups cancel exactly.
+      function ledger(day) {
+        const headings = [...document.querySelectorAll('thead th')].map(col => col.textContent);
+        let from = 0;
+        const body = [];
+        while (from < quarters) {
+          const current = day[from];
+          let to = from + 1;
+          while (to < quarters && to !== 12 && day[to].booked === current.booked &&
+                 day[to].held === current.held && day[to].requested === current.requested) to++;
+          const total = current.booked + current.held + current.requested;
+          const row = make('tr', '', total > stock ? 'problem' : '');
+          const name = make('th', period(from, to));
+          name.scope = 'row';
+          row.append(name);
+          const cells = [current.booked, current.held, current.requested,
+            total + ' / ' + stock + (total > stock ? say(' · brakuje 1', ' · short by 1') : '')];
+          cells.forEach((value, i) => {
+            const cell = make('td', String(value));
+            cell.dataset.title = headings[i + 1];
+            row.append(cell);
+          });
+          body.push(row);
+          from = to;
+        }
+        byId('ledger').replaceChildren(...body);
+      }
+
+      function render() {
+        const from = pickup.valueAsNumber;
+        const end = returned.valueAsNumber;
+        const active = basket.checked;
+        const row = rows.find(item => item.returnSlot === end);
+        const used = Array.from(active ? row.withHold : row.regular, Number);
+        const day = used.map((count, i) => ({
+          booked: Number(row.regular[i]),
+          held: count - Number(row.regular[i]),
+          requested: Number(i >= from)
+        }));
+        const peak = Math.max(...used.slice(from));
+        const free = stock - peak;
+        const blocked = [];
+        let first = from;
+        for (let i = from; i < quarters; i++) {
+          if (used[i] < stock) continue;
+          first = i + 1;
+          const last = blocked.at(-1);
+          if (last && last.end === i) last.end = first;
+          else blocked.push({ start: i, end: first });
+        }
+        const clashes = blocked.map(item => period(item.start, item.end)).join(say(' oraz ', ' and '));
+        for (const input of [returned, pickup]) {
+          byId(input.id + '-time').textContent = time(input.valueAsNumber);
+          input.setAttribute('aria-valuetext', time(input.valueAsNumber));
+          input.previousElementSibling.setAttribute('aria-disabled', String(input.value === input.min));
+          input.nextElementSibling.setAttribute('aria-disabled', String(input.value === input.max));
+        }
+        byId('requested').textContent = 'Joanna · ' + period(from, quarters);
+        byId('result').dataset.free = free;
+        byId('answer').textContent = free
+          ? say('Tak, ostatnia para jest wolna.', 'Yes, the last pair is free.')
+          : say('W tym terminie brakuje pary.', 'One pair short for this period.');
+        byId('reason').textContent = free
+          ? say('Joanna może odebrać narty o ' + time(from) + ' i oddać je o 16:00.',
+                'Joanna can collect her skis at ' + time(from) + ' and return them at 16:00.')
+          : say('Wszystkie pary są zajęte w godzinach ' + clashes + '.',
+                'All three pairs are in use during ' + clashes + '.');
+        byId('short').dataset.free = free;
+        byId('short').textContent = free
+          ? say('Joanna może odebrać narty o ', 'Pickup available at ') + time(from)
+          : say('Brak pary · ', 'Shortage · ') + clashes;
+        shift.hidden = free > 0;
+        shift.value = String(first);
+        shift.textContent = say('Przesuń odbiór na ', 'Move pickup to ') + time(first);
+        byId('peak').textContent = say('W godzinach ' + period(from, quarters) + ' inni klienci zajmują jednocześnie do ' + peak + ' z 3 par.',
+          'Between ' + time(from) + ' and 16:00, other customers use up to ' + peak + ' of 3 pairs.');
+        let note = say('Zwrot o 12:00 zwalnia sprzęt przed wydaniem go kolejnej osobie.',
+          'Returning skis at noon frees them for the next pickup at noon.');
+        if (end < 12)
+          note = say('Druga para wraca o ' + time(end) + ', jeszcze przed zmianą grup.',
+            'The second pair returns at ' + time(end) + ', before the group changes.');
+        if (end > 12)
+          note = say('Od 12:00 do ' + time(end) + ' poranny wynajem pokrywa się z popołudniowymi.',
+            'One morning rental overlaps the afternoon group from 12:00 to ' + time(end) + '.');
+        if (active && from < 10)
+          note += say(' Koszyk zajmuje jedną parę między 10:30 a 11:30.',
+            ' A cart holds one pair from 10:30 to 11:30.');
+        byId('insight').textContent = note;
+        byId('key-hold').hidden = !active;
+        byId('key-over').hidden = free > 0;
+        byId('plot-description').textContent = say(
+          'Zajętość co 15 minut. Poniżej można rozwinąć tabelę.',
+          'Occupancy every 15 minutes. Expand the table for each interval.');
+        draw(day);
+        ledger(day);
+      }
+
+      for (let n = 0; n <= 7; n++) {
+        const tick = make('span', time(n * 4), ['','minor','small','mid','minor','small','minor',''][n]);
+        tick.style.left = (100 * n / 7) + '%';
+        byId('axis').append(tick);
+      }
+      for (const field of [returned, pickup, basket]) field.addEventListener('input', render);
+      for (const button of document.querySelectorAll('[data-step]')) {
+        button.addEventListener('click', () => {
+          if (button.getAttribute('aria-disabled') === 'true') return;
+          const control = byId(button.dataset.field);
+          if (button.dataset.step === '-1') control.stepDown();
+          else control.stepUp();
+          render();
+        });
+      }
+      byId('lang-pl').addEventListener('click', () => selectLanguage(false));
+      byId('lang-en').addEventListener('click', () => selectLanguage(true));
+      byId('late').addEventListener('click', () => {
+        returned.value = '13';
+        pickup.value = '0';
+        basket.checked = false;
+        render();
+      });
+      byId('reset').addEventListener('click', () => {
+        returned.value = '12';
+        pickup.value = '0';
+        basket.checked = false;
+        render();
+      });
+      shift.addEventListener('click', () => {
+        pickup.value = shift.value;
+        render();
+        pickup.focus();
+      });
+      selectLanguage(english);
+      byId('fallback').hidden = true;
+      for (const id of ['languages', 'demo', 'steps']) byId(id).hidden = false;
+    })();
+  </script>
+</body>
+</html>
