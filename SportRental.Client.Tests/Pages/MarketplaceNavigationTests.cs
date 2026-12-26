@@ -55,8 +55,18 @@ public sealed class MarketplaceNavigationTests : AsyncBunitContext
         page.WaitForAssertion(() => Links("map", "map?page=2&city=Gdynia"));
         await page.InvokeAsync(() => nav.NavigateTo("map?page=2&city=Gdynia"));
         page.WaitForAssertion(() => Links("products", "products?page=2&city=Gdynia"));
+        await page.InvokeAsync(() => nav.NavigateTo($"products/{Guid.NewGuid():D}?city=Gdynia&page=2&tariff=hourly"));
+        page.WaitForAssertion(() =>
+        {
+            Links("map", "map?page=2&city=Gdynia");
+            Links("products", "products?page=2&city=Gdynia");
+        });
         await page.InvokeAsync(() => nav.NavigateTo("contact?search=inne"));
-        page.WaitForAssertion(() => Links("map", "map"));
+        page.WaitForAssertion(() =>
+        {
+            Links("map", "map");
+            Links("products", "products");
+        });
     }
 
     [Fact]

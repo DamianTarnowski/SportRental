@@ -5,15 +5,15 @@
         <span>Strona główna</span>
     </NavLink>
 
-    <NavLink href="@CatalogHref" class="sr-sidebar-link" ActiveClass="active" @onclick="OnNavigate">
+    <CatalogNavLink href="products" Class="sr-sidebar-link" OnNavigate="OnNavigate">
         <span class="sr-sidebar-link-icon"><Icon Name="catalog" /></span>
         <span>Katalog produktów</span>
-    </NavLink>
+    </CatalogNavLink>
 
-    <NavLink href="@MapHref" class="sr-sidebar-link" ActiveClass="active" @onclick="OnNavigate">
+    <CatalogNavLink href="map" Class="sr-sidebar-link" OnNavigate="OnNavigate">
         <span class="sr-sidebar-link-icon"><Icon Name="map" /></span>
         <span>Mapa wypożyczalni</span>
-    </NavLink>
+    </CatalogNavLink>
 
     <NavLink href="select-tenant" class="sr-sidebar-link" ActiveClass="active" @onclick="OnNavigate">
         <span class="sr-sidebar-link-icon"><Icon Name="store" /></span>
@@ -109,8 +109,6 @@
 </nav>
 
 @code {
-    [Parameter] public string CatalogHref { get; set; } = "products";
-    [Parameter] public string MapHref { get; set; } = "map";
     [Parameter] public EventCallback OnNavigate { get; set; }
     [Parameter] public EventCallback OnLogout { get; set; }
     [Parameter] public string AriaLabel { get; set; } = "Nawigacja główna";

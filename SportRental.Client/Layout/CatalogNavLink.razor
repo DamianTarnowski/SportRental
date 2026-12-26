@@ -1,0 +1,33 @@
+@inherits SportRental.Client.Pages.CatalogPageBase
+@inject NavigationManager Navigation
+
+<NavLink href="@Destination" class="@Class" ActiveClass="active" @onclick="OnNavigate">
+    @ChildContent
+</NavLink>
+
+@code {
+    [Parameter] public string Href { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Class { get; set; } = string.Empty;
+    [Parameter] public EventCallback OnNavigate { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    // Keep a relative route in every menu. Only carry an existing search
+    // between catalog views. Never copy a foreign page's query or coordinates.
+    private string Destination
+    {
+        get
+        {
+            var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/');
+            var details = path.StartsWith("products/", StringComparison.OrdinalIgnoreCase) &&
+                          Guid.TryParse(path.AsSpan("products/".Length), out _);
+            return Href switch
+            {
+                "products" when details || path.Equals("map", StringComparison.OrdinalIgnoreCase)
+                    => ReadCatalogFilters(out _).ToCatalogPath(),
+                "map" when details || path.Equals("products", StringComparison.OrdinalIgnoreCase)
+                    => ReadCatalogFilters(out _).ToMapPath(),
+                _ => Href
+            };
+        }
+    }
+}
