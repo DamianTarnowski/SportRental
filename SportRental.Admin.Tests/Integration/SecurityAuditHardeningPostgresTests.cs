@@ -421,15 +421,15 @@ public sealed class SecurityAuditHardeningPostgresTests(PostgresFixture pg)
                 Id = invoiceId,
                 TenantId = tenantA,
                 RentalId = rentalId,
+                CustomerId = customerId,
                 Number = "FV/2026/12/0001",
-                IssueDate = new DateOnly(2026, 12, 26),
-                SaleDate = new DateOnly(2026, 12, 26),
+                IssuedAtUtc = DateTime.UtcNow,
+                DueAtUtc = DateTime.UtcNow.AddDays(14),
                 NetAmount = 81.30m,
                 VatAmount = 18.70m,
                 GrossAmount = 100.00m,
-                VatRate = 23m,
-                Status = InvoiceStatus.Issued,
-                CreatedAtUtc = DateTime.UtcNow
+                VatRate = "23%",
+                Status = InvoiceStatus.Issued
             });
             await db.SaveChangesAsync();
 
@@ -540,7 +540,7 @@ public sealed class SecurityAuditHardeningPostgresTests(PostgresFixture pg)
                 TenantId = demoTenantId,
                 RentalId = rentalId,
                 PhoneNumber = "+48501234567",
-                ConfirmationCode = "hashed-placeholder",
+                Code = "hashed-placeholder",
                 IsConfirmed = false,
                 CreatedAt = DateTime.UtcNow,
                 ExpiresAt = DateTime.UtcNow.AddHours(24)

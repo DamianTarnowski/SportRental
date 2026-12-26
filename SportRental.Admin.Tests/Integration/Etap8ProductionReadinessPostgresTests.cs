@@ -403,7 +403,7 @@ public sealed class Etap8ProductionReadinessPostgresTests(PostgresFixture pg)
                 var limitedResp = await client.SendAsync(sixthClientA);
                 limitedResp.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
                 limitedResp.Headers.RetryAfter.Should().NotBeNull();
-                var limitedJson = await limitedResp.Content.ReadFromJsonAsync<JsonElement>();
+                var limitedJson = await limitedResp.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
                 limitedJson.GetProperty("error").GetString().Should().NotBeNullOrWhiteSpace();
             }
 
