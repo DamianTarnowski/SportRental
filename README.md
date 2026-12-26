@@ -2,7 +2,7 @@
 
 **Rezerwacje sprzętu sportowego dla klientów i panel pracy wypożyczalni.** Klient sprawdza termin, porównuje punkty odbioru i płaci depozyt. Pracownik w tym samym systemie widzi rezerwację, wydaje sprzęt i rozlicza zwrot.
 
-[Wypróbuj dostępność bez instalacji](docs/SHOWCASE.md#trzy-pary-nart) · [Uruchom lokalnie](docs/QUICKSTART.md) · [Rezerwacja na telefonie w 23 s](docs/screenshots/32-rezerwacja.webp) · [Galeria](docs/SHOWCASE.md) · [Poznaj architekturę](doc/ARCHITECTURE.md) · [Przejrzyj testy](doc/TESTING_GUIDE.md)
+**[Przesuń zwrot nart](https://app.aidamian.uk/portfolio/#pl/skis)** · [Porównaj ceny na weekend](https://app.aidamian.uk/portfolio/#pl/bikes) · [Uruchom lokalnie](docs/QUICKSTART.md) · [Rezerwacja na telefonie w 23 s](docs/screenshots/32-rezerwacja.webp) · [Galeria](docs/SHOWCASE.md) · [Poznaj architekturę](doc/ARCHITECTURE.md) · [Przejrzyj testy](doc/TESTING_GUIDE.md)
 
 [![RentSpot. Wyszukiwarka i wybór sprzętu na lato i zimę](docs/screenshots/01-hero-marketplace-light.png)](docs/SHOWCASE.md)
 
@@ -29,7 +29,7 @@
 
 Wypożyczalnia ma trzy pary takich samych nart. Dwie są zajęte od 9:00 do 12:00, a dwie od 12:00 do 16:00. Klient może zarezerwować **jedną parę na całe siedem godzin**. Zwrot o 12:00 zwalnia sprzęt na wydanie o tej samej godzinie.
 
-**Co zmieni kwadrans?** W [przykładzie offline](docs/availability.html) wybierz **Download raw file** i otwórz zapisany plik w przeglądarce. Naciśnij **Przykład ze zwrotem o 12:15**. Wykres pokaże, kiedy zabraknie nart i o której Joanna może je odebrać. Przykład działa po polsku i angielsku.
+**Co zmieni kwadrans?** [Otwórz plan ze zwrotem o 12:15](https://app.aidamian.uk/portfolio/#pl/skis?drop=13). Przesuń odbiór Joanny i sprawdź, kiedy znika konflikt. [Wersja offline z tabelą zajętości](docs/SHOWCASE.md#trzy-pary-nart) działa też po pobraniu na komputer.
 
 [Podgląd i instrukcja](docs/SHOWCASE.md#trzy-pary-nart) · [Porównanie 850 wariantów z PostgreSQL](SportRental.Admin.Tests/Integration/SkiAvailabilityExampleTests.cs)
 
@@ -58,7 +58,7 @@ Przy rozliczeniu pracownik wybiera, czy zwraca kaucję, czy opłatę za wynajem.
 Przygotuj [SDK wskazane w global.json](global.json) oraz pustą, osobną bazę PostgreSQL 16 lub 17. Do kompilacji wystarczą pliki z repozytorium i dostęp do NuGet. Host podczas uruchomienia wykona migracje na wskazanej bazie.
 
 ```bash
-git clone --branch codex/terminy-i-dostepnosc https://github.com/DamianTarnowski/SportRental.git
+git clone https://github.com/DamianTarnowski/SportRental.git
 cd SportRental
 dotnet restore SportRentalHybrid.sln --locked-mode
 dotnet build SportRentalHybrid.sln -c Release --no-restore -warnaserror
