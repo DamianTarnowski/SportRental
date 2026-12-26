@@ -18,6 +18,12 @@ Rezerwacja zajmuje przedział `[odbiór, zwrot)`. W przykładzie z nartami maksy
 
 Terminy w interfejsie dotyczą czasu w Polsce. [RentalPeriod](SportRental.Shared/Time/RentalPeriod.cs) sprawdza poprawność godzin, także przy zmianie czasu. [Plan dnia](SportRental.Admin/Services/Rentals/ScheduleDay.cs) uwzględnia zwrot o północy w nowym dniu, mimo że od tej chwili można już rezerwować sprzęt na następną zmianę.
 
+### Co zmieni przesunięcie zwrotu o kwadrans
+
+Jeżeli druga para ma wrócić dopiero o 12:15, od 12:00 do 12:15 wszystkie trzy pary są zajęte. Joanna może rozpocząć wynajem o 12:15. Jeżeli dodatkowo ktoś trzyma jedną parę w koszyku na godziny 10:30–11:30, odbiór o 11:30 wciąż nie wystarczy. Liczy się cały okres aż do 16:00.
+
+[Samodzielny przykład w przeglądarce](docs/SHOWCASE.md#trzy-pary-nart) pozwala zmieniać oba terminy i stan koszyka. Dla każdej godziny zwrotu plik zawiera dwa zapisy zajętości co 15 minut. [Test integracyjny](SportRental.Admin.Tests/Integration/SkiAvailabilityExampleTests.cs) porównuje je z bazą oraz sprawdza dostępność na cały pozostały okres. Dotyczy to jednego zimowego dnia, trzech wymiennych par i ustalonych godzin. Rzeczywista rezerwacja dodatkowo wymaga weryfikacji grafiku punktu i stanu w transakcji.
+
 ## Która oferta rzeczywiście kosztuje mniej
 
 Dwa produkty kosztują zwykle 20 i 60 zł za dzień. Drugi ma na wybraną datę cenę sezonową 10 zł. Klient wybiera **Najtaniej za termin**. Nawet przy jednej ofercie na stronie powinien najpierw zobaczyć drugi produkt.
@@ -133,7 +139,7 @@ Jeden host .NET 11 udostępnia publiczne strony, panel dla wielu wypożyczalni, 
 
 ## Jak zweryfikować wynik
 
-[Bramka Kombajnu](kombajn.toml) wymaga **1 291 przypadków**. Katalog obejmuje [`944` testów serwera i PostgreSQL](scripts/qa/admin-required.txt), [`222` testy klienta](scripts/qa/client-required.txt) i [`125` przypadków Playwright](scripts/qa/e2e-required.txt). Próba kończy się niepowodzeniem między innymi po pominięciu wymaganego testu, ponowieniu przypadku lub nieobsłużonym błędzie aplikacji.
+[Bramka Kombajnu](kombajn.toml) sprawdza katalogi [serwera i PostgreSQL](scripts/qa/admin-required.txt), [klienta](scripts/qa/client-required.txt) oraz [scenariuszy Playwright](scripts/qa/e2e-required.txt). [Tabela zestawów](doc/TESTING_GUIDE.md#zestawy) podaje aktualną liczbę przypadków. Próba kończy się niepowodzeniem między innymi po pominięciu wymaganego testu, ponowieniu przypadku lub nieobsłużonym błędzie aplikacji.
 
 1. [Pełny cykl wynajmu](tests/e2e/specs/full-lifecycle.spec.ts) śledzi tę samą rezerwację od utworzenia przez płatność i wydanie do zwrotu. Odczyty PostgreSQL potwierdzają zmianę liczby wydanych sztuk.
 2. [Próby pracy przy ladzie](tests/e2e/specs/partner-booking.spec.ts) sprawdzają cenę uzgodnioną z klientem, rozliczenie szkody i cofnięcie dopłaty. [Test profilu](tests/e2e/specs/customer-profile.spec.ts) odtwarza edycję z dwóch kart.

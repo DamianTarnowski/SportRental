@@ -17,6 +17,18 @@ Nagranie z profilu `katalog` pokazuje prawdziwy przebieg w przeglądarce przy sz
 
 [Otwórz nagranie w pełnym rozmiarze](screenshots/32-rezerwacja.webp) · [Powtórz kroki samodzielnie](QUICKSTART.md#pierwsza-wycena)
 
+## Trzy pary nart
+
+Ten przykład działa w przeglądarce bez serwera i bez bazy. Otwórz [plik availability.html](availability.html) na GitHubie, wybierz **Download raw file** i uruchom pobraną kopię. Przełącznik **EN** zmienia język bez utraty ustawień.
+
+1. Zostaw zwrot o **12:00**. Rano i po południu z nart korzystają inne osoby. Jedna para pozostaje wolna na cały wynajem Joanny.
+2. Wybierz **Przykład ze zwrotem o 12:15**. Przez kwadrans na trzy pary przypadają cztery osoby. Włącz **Blokadę koszyka**, żeby zobaczyć również wcześniejszą przerwę w dostępności.
+3. Naciśnij **Przesuń odbiór na 12:15**. Termin zwrotu Joanny pozostaje bez zmian. Rozwiń tabelę pod wykresem i sprawdź każdy odcinek dnia.
+
+[![Trzy pary nart. Blokada koszyka i zwrot o 12:15 pozostawiają dwie przerwy w dostępności. Aplikacja proponuje odbiór o 12:15.](screenshots/34-ski-availability.png)](availability.html)
+
+[Jak działa algorytm](../CASE_STUDY.md#co-zmieni-przesunięcie-zwrotu-o-kwadrans) · [Jak odtworzyć sprawdzenie danych](../doc/TESTING_GUIDE.md#przykład-z-nartami)
+
 ## Od wyszukania sprzętu do wyboru terminu
 
 Strona [`/home`](../SportRental.Client/Pages/Home.razor) działa także przed uruchomieniem interaktywnych komponentów. Wyszukiwarka kieruje do katalogu, a skróty otwierają odpowiednią kategorię.
