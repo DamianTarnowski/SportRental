@@ -754,6 +754,8 @@ else
 
     // ==================== DATA ====================
     private Tenant? tenant;
+    private AiWriteMode _loadedAiWriteMode = AiWriteMode.Suggest;
+    private SportRental.Admin.Services.Chat.TenantAiGovernanceDto? _loadedAiGovernance;
     private CompanyInfoDto companyInfo = new();
     private IBrowserFile? selectedLogoFile;
     private bool isSaving = false;
@@ -812,7 +814,8 @@ else
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd ładowania ustawień: {ex.Message}", Severity.Error);
+            Logger.LogError(ex, "Nie udało się załadować ustawień firmy dla tenanta {TenantId}", _tenantId);
+            Snackbar.Add("Nie udało się załadować ustawień firmy. Odśwież stronę.", Severity.Error);
         }
     }
 
@@ -835,6 +838,22 @@ else
             {
                 Snackbar.Add("Nie znaleziono danych firmy - zaloguj się ponownie", Severity.Error);
                 return;
+            }
+        }
+
+        _loadedAiWriteMode = tenant.AiWriteMode;
+        if (Services.GetService<SportRental.Admin.Services.Chat.ChatSettingsService>() is { } chatSettings)
+        {
+            try
+            {
+                _loadedAiGovernance = await chatSettings.GetTenantAiGovernanceAsync(_tenantId);
+                tenant.AiWriteMode = _loadedAiGovernance.AiWriteMode;
+                _loadedAiWriteMode = _loadedAiGovernance.AiWriteMode;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Nie udało się pobrać ustawień AI dla tenanta {TenantId}", _tenantId);
+                _loadedAiGovernance = null;
             }
         }
 
@@ -1111,18 +1130,17 @@ else
 
             var stripeChanged = !string.Equals(existingTenant.StripeConnectedAccountId, tenant.StripeConnectedAccountId, StringComparison.Ordinal);
             var feeChanged = _isSuperAdmin && existingTenant.PlatformFeePercent != tenant.PlatformFeePercent;
-            var aiModeChanged = existingTenant.AiWriteMode != tenant.AiWriteMode;
+            var userChangedAiMode = tenant.AiWriteMode != _loadedAiWriteMode;
+            var requestedAiMode = tenant.AiWriteMode;
             var previousStripeAcct = existingTenant.StripeConnectedAccountId;
             var previousFee = existingTenant.PlatformFeePercent;
-            var previousAiMode = existingTenant.AiWriteMode;
 
             // Aktualizujemy wyłącznie pola edytowane na widoku Ustawień firmy — bez nadpisywania odłączoną encją
-            // równolegle zmienianych kolumn (IcalFeedVersion z Grafiku, AiDailyBudgetUsd/AiMonthlyBudgetUsd z Ustawień AI, IsDemo).
+            // równolegle zmienianych kolumn (IcalFeedVersion z Grafiku, AiWriteMode/AiDailyBudgetUsd/AiMonthlyBudgetUsd z Ustawień AI, IsDemo).
             existingTenant.Name = tenant.Name;
             existingTenant.PrimaryColorHex = tenant.PrimaryColorHex;
             existingTenant.SecondaryColorHex = tenant.SecondaryColorHex;
             existingTenant.StripeConnectedAccountId = tenant.StripeConnectedAccountId;
-            existingTenant.AiWriteMode = tenant.AiWriteMode;
             if (_isSuperAdmin)
             {
                 existingTenant.PlatformFeePercent = tenant.PlatformFeePercent;
@@ -1132,7 +1150,23 @@ else
                 tenant.PlatformFeePercent = existingTenant.PlatformFeePercent;
             }
             
-            var existingCompanyInfo = await Db.CompanyInfos.FirstOrDefaultAsync(ci => ci.TenantId == _tenantId);
+            _loadedAiWriteMode = tenant.AiWriteMode;
+        if (Services.GetService<SportRental.Admin.Services.Chat.ChatSettingsService>() is { } chatSettings)
+        {
+            try
+            {
+                _loadedAiGovernance = await chatSettings.GetTenantAiGovernanceAsync(_tenantId);
+                tenant.AiWriteMode = _loadedAiGovernance.AiWriteMode;
+                _loadedAiWriteMode = _loadedAiGovernance.AiWriteMode;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Nie udało się pobrać ustawień AI dla tenanta {TenantId}", _tenantId);
+                _loadedAiGovernance = null;
+            }
+        }
+
+        var existingCompanyInfo = await Db.CompanyInfos.FirstOrDefaultAsync(ci => ci.TenantId == _tenantId);
             if (existingCompanyInfo != null)
             {
                 // Feedback #8: nazwa na umowie PDF czyta CompanyInfo.Name — synchronizujemy z polem
@@ -1210,36 +1244,91 @@ else
             
             await Db.SaveChangesAsync();
 
-            if ((stripeChanged || feeChanged || aiModeChanged) &&
-                Services.GetService<SportRental.Admin.Services.Logging.IAuditLogger>() is { } auditLogger)
-            {
-                var changes = new List<string>(3);
-                if (stripeChanged)
-                    changes.Add($"StripeConnect: '{previousStripeAcct ?? "brak"}' -> '{existingTenant.StripeConnectedAccountId ?? "brak"}'");
-                if (feeChanged)
-                    changes.Add($"PlatformFeePercent: {(previousFee?.ToString("0.##") ?? "brak")} -> {(existingTenant.PlatformFeePercent?.ToString("0.##") ?? "brak")}");
-                if (aiModeChanged)
-                    changes.Add($"AiWriteMode: {previousAiMode} -> {existingTenant.AiWriteMode}");
-
-                await auditLogger.LogTenantActionAsync(
-                    tenantId: _tenantId,
-                    action: "CompanySettings.Updated",
-                    entityType: "Tenant",
-                    entityId: _tenantId,
-                    message: "Zaktualizowano ustawienia integracji/AI wypożyczalni: " + string.Join(", ", changes),
-                    actorUserId: _actorUserId,
-                    actorName: _actorName);
-            }
-
-            // Cache invalidation — tenant.Name + CompanyInfo mogły się zmienić, kolejne strony muszą odświeżyć.
+            // Natychmiastowe unieważnienie cache po zapisie danych firmy — przed best-effort audytem.
             AppCache.InvalidateTenant(_tenantId);
             selectedLogoFile = null;
 
-            Snackbar.Add("Ustawienia zostały zapisane", Severity.Success);
+            var aiModeConflict = false;
+            if (userChangedAiMode)
+            {
+                if (Services.GetService<SportRental.Admin.Services.Chat.ChatSettingsService>() is { } chatSettings)
+                {
+                    var policyResult = await chatSettings.SavePolicyAsync(
+                        _tenantId,
+                        new SportRental.Admin.Services.Chat.TenantPolicyEdit.SetMode(requestedAiMode),
+                        _actorUserId,
+                        _actorName,
+                        expected: _loadedAiGovernance);
+
+                    switch (policyResult)
+                    {
+                        case SportRental.Admin.Services.Chat.TenantAiGovernanceDto savedPolicy:
+                            tenant.AiWriteMode = savedPolicy.AiWriteMode;
+                            _loadedAiWriteMode = savedPolicy.AiWriteMode;
+                            _loadedAiGovernance = savedPolicy;
+                            break;
+                        case SportRental.Admin.Services.Chat.PolicyConflict conflict:
+                            tenant.AiWriteMode = conflict.Current.AiWriteMode;
+                            _loadedAiWriteMode = conflict.Current.AiWriteMode;
+                            _loadedAiGovernance = conflict.Current;
+                            aiModeConflict = true;
+                            Snackbar.Add("Dane firmy zapisano, ale tryb zapisu asystenta AI został w międzyczasie zmieniony w innej sesji — zachowano nowszą wartość.", Severity.Warning);
+                            break;
+                        case SportRental.Admin.Services.Chat.PolicyInvalid invalid:
+                            tenant.AiWriteMode = _loadedAiWriteMode;
+                            aiModeConflict = true;
+                            Snackbar.Add(invalid.Message, Severity.Warning);
+                            break;
+                    }
+                }
+                else
+                {
+                    existingTenant.AiWriteMode = requestedAiMode;
+                    await Db.SaveChangesAsync();
+                    _loadedAiWriteMode = requestedAiMode;
+                }
+            }
+            else
+            {
+                tenant.AiWriteMode = existingTenant.AiWriteMode;
+                _loadedAiWriteMode = existingTenant.AiWriteMode;
+            }
+
+            if ((stripeChanged || feeChanged) &&
+                Services.GetService<SportRental.Admin.Services.Logging.IAuditLogger>() is { } auditLogger)
+            {
+                try
+                {
+                    var changes = new List<string>(2);
+                    if (stripeChanged)
+                        changes.Add($"StripeConnect: '{previousStripeAcct ?? "brak"}' -> '{existingTenant.StripeConnectedAccountId ?? "brak"}'");
+                    if (feeChanged)
+                        changes.Add($"PlatformFeePercent: {(previousFee?.ToString("0.##") ?? "brak")} -> {(existingTenant.PlatformFeePercent?.ToString("0.##") ?? "brak"}");
+
+                    await auditLogger.LogTenantActionAsync(
+                        tenantId: _tenantId,
+                        action: "CompanySettings.Updated",
+                        entityType: "Tenant",
+                        entityId: _tenantId,
+                        message: "Zaktualizowano ustawienia integracji wypożyczalni: " + string.Join(", ", changes),
+                        actorUserId: _actorUserId,
+                        actorName: _actorName);
+                }
+                catch (Exception auditEx)
+                {
+                    Logger.LogWarning(auditEx, "Nie udało się zapisać wpisu audytu po aktualizacji ustawień tenanta {TenantId}", _tenantId);
+                }
+            }
+
+            if (!aiModeConflict)
+            {
+                Snackbar.Add("Ustawienia zostały zapisane", Severity.Success);
+            }
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd podczas zapisywania: {ex.Message}", Severity.Error);
+            Logger.LogError(ex, "Nie udało się zapisać ustawień firmy dla tenanta {TenantId}", _tenantId);
+            Snackbar.Add("Nie udało się zapisać ustawień firmy. Sprawdź dane i spróbuj ponownie.", Severity.Error);
         }
         finally
         {

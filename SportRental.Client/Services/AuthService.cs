@@ -47,8 +47,15 @@ public class AuthService
 
             if (!response.IsSuccessStatusCode)
             {
-                var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
-                return AuthResult.Failure(error?.Error ?? "Rejestracja nie powiodła się");
+                var error = await TryReadErrorResponseAsync(response);
+                if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+                {
+                    return AuthResult.Failure(
+                        error?.Error ?? "Zbyt wiele prób rejestracji. Spróbuj ponownie za chwilę.",
+                        error?.Code ?? "rate_limited");
+                }
+
+                return AuthResult.Failure(error?.Error ?? "Rejestracja nie powiodła się", error?.Code);
             }
 
             var result = await response.Content.ReadFromJsonAsync<AuthResponse>();
@@ -67,9 +74,9 @@ public class AuthService
 
             return AuthResult.Success();
         }
-        catch (Exception ex)
+        catch
         {
-            return AuthResult.Failure($"Błąd: {ex.Message}");
+            return AuthResult.Failure("Nie udało się połączyć z serwerem. Spróbuj ponownie za chwilę.");
         }
     }
 
@@ -90,21 +97,17 @@ public class AuthService
                     return AuthResult.Failure("Nieprawidłowy email lub hasło");
                 }
 
-                var content = await response.Content.ReadAsStringAsync();
-                if (!string.IsNullOrWhiteSpace(content))
+                var error = await TryReadErrorResponseAsync(response);
+                if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
                 {
-                    try
-                    {
-                        var error = System.Text.Json.JsonSerializer.Deserialize<ErrorResponse>(
-                            content,
-                            System.Text.Json.JsonSerializerOptions.Web);
-                        return AuthResult.Failure(
-                            error?.Error ?? "Logowanie nie powiodło się",
-                            error?.Code);
-                    }
-                    catch { }
+                    return AuthResult.Failure(
+                        error?.Error ?? "Zbyt wiele prób logowania. Spróbuj ponownie za chwilę.",
+                        error?.Code ?? "rate_limited");
                 }
-                return AuthResult.Failure("Logowanie nie powiodło się");
+
+                return AuthResult.Failure(
+                    error?.Error ?? "Logowanie nie powiodło się",
+                    error?.Code);
             }
 
             var result = await response.Content.ReadFromJsonAsync<AuthResponse>();
@@ -120,9 +123,9 @@ public class AuthService
 
             return AuthResult.Success();
         }
-        catch (Exception ex)
+        catch
         {
-            return AuthResult.Failure($"Błąd: {ex.Message}");
+            return AuthResult.Failure("Nie udało się połączyć z serwerem. Spróbuj ponownie za chwilę.");
         }
     }
 
@@ -161,22 +164,49 @@ public class AuthService
         }
     }
 
-    public async Task LogoutAsync()
+    public async Task<bool> LogoutAsync()
+    {
+        bool loggedOut;
+        if (_authStateProvider is IClientAuthStateNotifier notifier)
+        {
+            loggedOut = await notifier.MarkUserAsLoggedOutAsync();
+        }
+        else
+        {
+            try
+            {
+                using var response = await _httpClient.PostAsync($"{_apiBaseUrl}/api/auth/logout", content: null);
+                loggedOut = response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.Unauthorized;
+            }
+            catch
+            {
+                loggedOut = false;
+            }
+        }
+
+        if (loggedOut)
+        {
+            await _customerSession.ClearAsync();
+        }
+
+        return loggedOut;
+    }
+
+    private static async Task<ErrorResponse?> TryReadErrorResponseAsync(HttpResponseMessage response)
     {
         try
         {
-            if (_authStateProvider is IClientAuthStateNotifier notifier)
-            {
-                await notifier.MarkUserAsLoggedOutAsync();
-            }
-            else
-            {
-                await _httpClient.PostAsync($"{_apiBaseUrl}/api/auth/logout", content: null);
-            }
+            var content = await response.Content.ReadAsStringAsync();
+            if (string.IsNullOrWhiteSpace(content))
+                return null;
+
+            return System.Text.Json.JsonSerializer.Deserialize<ErrorResponse>(
+                content,
+                System.Text.Json.JsonSerializerOptions.Web);
         }
-        finally
+        catch
         {
-            await _customerSession.ClearAsync();
+            return null;
         }
     }
 

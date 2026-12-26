@@ -199,7 +199,13 @@ public partial class Profile : IDisposable
     private async Task LogoutAsync()
     {
         if (_saving || _disposed) return;
-        await AuthService.LogoutAsync();
+        _saveError = null;
+        var loggedOut = await AuthService.LogoutAsync();
+        if (!loggedOut)
+        {
+            _saveError = "Nie udało się wylogować. Sprawdź połączenie i spróbuj ponownie.";
+            return;
+        }
         if (!_disposed) Navigation.NavigateTo("home", forceLoad: true);
     }
 

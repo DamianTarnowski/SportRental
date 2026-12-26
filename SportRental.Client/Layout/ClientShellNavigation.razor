@@ -68,7 +68,7 @@
             </button>
 
             <!-- Cart Button -->
-            <a href="cart" class="sr-header-btn" aria-label="Koszyk">
+            <a href="cart" class="sr-header-btn" aria-label="@(CartCount > 0 ? $"Koszyk ({CartCount})" : "Koszyk")">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M2.25 3a.75.75 0 0 0 0 1.5h1.386c.2 0 .374.133.428.326l2.201 7.705A2.25 2.25 0 0 0 8.45 13.5H17.25a2.25 2.25 0 0 0 2.154-1.59l1.563-5.26A.75.75 0 0 0 20.25 5.25H6.654l-.36-1.26A1.875 1.875 0 0 0 3.636 3H2.25Z" />
                     <path d="M9 21a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm9 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
@@ -82,7 +82,7 @@
             <!-- Account Button -->
             @if (IsAuthenticated)
             {
-                <div class="sr-user-menu">
+                <div class="sr-user-menu" @onkeydown="OnOverlayKeyDown">
                     <button type="button"
                             class="sr-header-user"
                             aria-label="@($"Menu konta {_userEmail ?? "użytkownika"}")"
@@ -164,8 +164,8 @@
      ============================================= -->
 @if (DrawerOpen)
 {
-    <div class="sr-drawer-overlay open" @onclick="ToggleDrawer"></div>
-    <aside id="client-mobile-drawer" class="sr-drawer open" aria-label="Menu mobilne">
+    <div class="sr-drawer-overlay open" @onclick="ToggleDrawer" aria-hidden="true"></div>
+    <div id="client-mobile-drawer" class="sr-drawer open" role="dialog" aria-modal="true" aria-label="Menu mobilne" tabindex="-1" @onkeydown="OnOverlayKeyDown">
         <div class="sr-drawer-header">
             <a href="home" class="sr-logo" @onclick="ToggleDrawer">
                 <div class="sr-logo-icon" style="color:#fff;font-weight:800;">R</div>
@@ -182,7 +182,7 @@
                 @Sidebar("Nawigacja mobilna")
             </div>
         </div>
-    </aside>
+    </div>
 }
 
 @code {

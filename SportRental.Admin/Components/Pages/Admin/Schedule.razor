@@ -850,8 +850,9 @@ else
             _icalFeedRelativePath = $"/api/calendar/ical/{token}.ics";
             _icalFeedUrl = Navigation.ToAbsoluteUri(_icalFeedRelativePath).ToString();
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.LogWarning(ex, "Nie udało się wczytać adresu kanału iCal dla tenanta {TenantId}", _cachedTenantId);
             _icalFeedUrl = null;
             _icalFeedRelativePath = null;
         }

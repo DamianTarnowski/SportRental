@@ -159,17 +159,23 @@ internal sealed class IdentityRevalidatingAuthenticationStateProvider
         }
     }
 
-    public async Task MarkUserAsLoggedOutAsync()
+    public async Task<bool> MarkUserAsLoggedOutAsync()
     {
         try
         {
-            await _httpClient.PostAsync("/api/auth/logout", content: null);
+            using var response = await _httpClient.PostAsync("/api/auth/logout", content: null);
+            if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.Unauthorized)
+            {
+                return false;
+            }
         }
         catch
         {
+            return false;
         }
 
         SetAuthenticationState(Task.FromResult(Anonymous));
+        return true;
     }
 
     protected override void Dispose(bool disposing)

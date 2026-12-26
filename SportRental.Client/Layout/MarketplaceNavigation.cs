@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using SportRental.Client.Services;
 using SportRental.Shared.Services;
@@ -112,6 +113,14 @@ public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
     protected void CloseDrawer() => DrawerOpen = false;
     protected void ToggleUserMenu() => UserMenuOpen = !UserMenuOpen;
     protected void CloseUserMenu() => UserMenuOpen = false;
+    protected void OnOverlayKeyDown(KeyboardEventArgs e)
+    {
+        if (string.Equals(e.Key, "Escape", StringComparison.Ordinal))
+        {
+            DrawerOpen = false;
+            UserMenuOpen = false;
+        }
+    }
     protected Task ToggleThemeAsync() => Theme.ToggleAsync(JS);
 
     protected async Task LogoutAsync()
@@ -122,8 +131,8 @@ public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
         UserMenuOpen = DrawerOpen = false;
         try
         {
-            await Auth.LogoutAsync();
-            if (!Disposed)
+            var loggedOut = await Auth.LogoutAsync();
+            if (loggedOut && !Disposed)
                 Navigation.NavigateTo("home", forceLoad: true);
         }
         finally

@@ -15,6 +15,7 @@
 @inject SportRental.Admin.Services.Ai.IProductAiAssistant ProductAi
 @inject IHttpClientFactory HttpClientFactory
 @inject NavigationManager Navigation
+@inject ILogger<Products> Logger
 
 <PageTitle>Produkty — RentSpot</PageTitle>
 <ZiarnoPageContext Screen="admin.products"
@@ -954,7 +955,7 @@ else
                 <MudButton Variant="Variant.Filled" 
                            Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.Save"
-                           Disabled="@(string.IsNullOrWhiteSpace(model.Name) || string.IsNullOrWhiteSpace(model.Sku))"
+                           Disabled="@(_savingProduct || string.IsNullOrWhiteSpace(model.Name) || string.IsNullOrWhiteSpace(model.Sku))"
                            OnClick="Save"
                            Class="rounded-lg px-6">
                     @(model.Id == Guid.Empty ? "Dodaj produkt" : "Zapisz zmiany")
@@ -1067,8 +1068,15 @@ else
         Snackbar.Add($"Pobrano kod kreskowy: {fileName}", Severity.Success);
     }
 
+    private bool _savingProduct;
+
     private async Task Save()
     {
+        if (_savingProduct) return;
+
+        var isNew = model.Id == Guid.Empty;
+        var persisted = false;
+        _savingProduct = true;
         try
         {
             var currentTenantId = CurrentTenantId();
@@ -1087,7 +1095,7 @@ else
 
             await using var Db = await DbFactory.CreateDbContextAsync();
             Db.RequireTenant(currentTenantId);
-            if (model.Id == Guid.Empty)
+            if (isNew)
             {
                 model.Id = Guid.NewGuid();
                 model.CreatedAtUtc = DateTime.UtcNow;
@@ -1142,6 +1150,7 @@ else
                 existing.UpdatedAtUtc = DateTime.UtcNow;
             }
             await Db.SaveChangesAsync();
+            persisted = true;
             
             if (!string.IsNullOrEmpty(_croppedBase64Image))
             {
@@ -1173,7 +1182,8 @@ else
                 }
                 catch (Exception ex)
                 {
-                    Snackbar.Add($"Błąd zapisu zdjęcia: {ex.Message}", Severity.Error);
+                    Logger.LogError(ex, "Błąd zapisu zdjęcia dla produktu {ProductId}", model.Id);
+                    Snackbar.Add("Produkt zapisano, ale nie udało się zapisać zdjęcia. Wgraj zdjęcie ponownie.", Severity.Warning);
                 }
                 finally
                 {
@@ -1184,11 +1194,29 @@ else
             dialogOpen = false;
             Snackbar.Add("Produkt zapisany!", Severity.Success);
         }
+        catch (DbUpdateException ex) when (!persisted && IsUniqueSkuViolation(ex))
+        {
+            if (isNew)
+                model.Id = Guid.Empty;
+            Snackbar.Add("Produkt o takim kodzie SKU już istnieje w Twoim katalogu. Zmień kod SKU i spróbuj ponownie.", Severity.Warning);
+        }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd zapisu produktu: {ex.Message}", Severity.Error);
+            if (isNew && !persisted)
+                model.Id = Guid.Empty;
+            Logger.LogError(ex, "Błąd zapisu produktu {ProductId}", model.Id);
+            Snackbar.Add("Nie udało się zapisać produktu. Sprawdź dane i spróbuj ponownie.", Severity.Error);
+        }
+        finally
+        {
+            _savingProduct = false;
         }
     }
+
+    private static bool IsUniqueSkuViolation(DbUpdateException ex) =>
+        ex.InnerException is Npgsql.PostgresException { SqlState: "23505" }
+        || (ex.InnerException?.Message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase) ?? false)
+        || (ex.InnerException?.Message.Contains("UNIQUE constraint", StringComparison.OrdinalIgnoreCase) ?? false);
 
     [Inject] private SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider { get; set; } = default!;
     private Guid _cachedTenantId = Guid.Empty;
@@ -1271,7 +1299,8 @@ else
                 }
                 catch (Exception ex)
                 {
-                    Snackbar.Add($"Błąd usuwania produktu: {ex.Message}", Severity.Error);
+                    Logger.LogError(ex, "Błąd usuwania produktu {ProductId}", p.Id);
+                    Snackbar.Add("Nie udało się usunąć produktu. Spróbuj ponownie.", Severity.Error);
                 }
             },
             confirmText: "Usuń",
@@ -1284,17 +1313,31 @@ else
         var tenantId = CurrentTenantId();
         if (tenantId == Guid.Empty) return;
 
-        var newState = !p.IsActive;
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.RequireTenant(tenantId);
-        await Db.Products.Where(x => x.Id == p.Id)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(x => x.IsActive, newState)
-                .SetProperty(x => x.UpdatedAtUtc, DateTime.UtcNow));
+        try
+        {
+            var newState = !p.IsActive;
+            await using var Db = await DbFactory.CreateDbContextAsync();
+            Db.RequireTenant(tenantId);
+            var affected = await Db.Products.Where(x => x.Id == p.Id)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(x => x.IsActive, newState)
+                    .SetProperty(x => x.UpdatedAtUtc, DateTime.UtcNow));
 
-        await ReloadProductsAsync();
+            await ReloadProductsAsync();
 
-        Snackbar.Add($"Produkt '{p.Name}' {(newState ? "aktywowany" : "dezaktywowany")}", Severity.Success);
+            if (affected == 0)
+            {
+                Snackbar.Add("Produkt nie istnieje lub został usunięty.", Severity.Warning);
+                return;
+            }
+
+            Snackbar.Add($"Produkt '{p.Name}' {(newState ? "aktywowany" : "dezaktywowany")}", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Błąd zmiany aktywności produktu {ProductId}", p.Id);
+            Snackbar.Add("Nie udało się zmienić statusu produktu. Spróbuj ponownie.", Severity.Error);
+        }
     }
 
     private string? _croppedBase64Image;
@@ -1304,95 +1347,97 @@ else
 
     private async Task RunAiAutofillAsync()
     {
-        var tenantId = await GetTenantIdAsync();
-        if (tenantId == Guid.Empty)
-        {
-            Snackbar.Add("Brak kontekstu wypożyczalni.", Severity.Warning);
-            return;
-        }
-
-        string? callerUserId = null;
-        try
-        {
-#pragma warning disable BL0013
-            var authState = AuthStateTask != null
-                ? await AuthStateTask
-                : await AuthStateProvider.GetAuthenticationStateAsync();
-#pragma warning restore BL0013
-            callerUserId = authState.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        }
-        catch { }
-
-        await using (var checkDb = await DbFactory.CreateDbContextAsync())
-        {
-            var isDemo = await checkDb.Tenants
-                .AsNoTracking()
-                .IgnoreQueryFilters()
-                .Where(t => t.Id == tenantId)
-                .Select(t => (bool?)t.IsDemo)
-                .FirstOrDefaultAsync() ?? true;
-            if (isDemo)
-            {
-                Snackbar.Add("Tryb demo: automatyczna analiza zdjęć AI jest wyłączona w piaskownicy demonstracyjnej.", Severity.Info);
-                return;
-            }
-        }
-
-        // Wczytaj bajty zdjęcia: priorytet _croppedBase64Image (świeże), fallback download z ImageUrl.
-        byte[]? bytes = null;
-        string contentType = "image/jpeg";
-
-        if (!string.IsNullOrEmpty(_croppedBase64Image))
-        {
-            var b64 = _croppedBase64Image.Contains(",")
-                ? _croppedBase64Image.Split(',')[1]
-                : _croppedBase64Image;
-            try { bytes = Convert.FromBase64String(b64); }
-            catch { /* ignore */ }
-        }
-        else if (!string.IsNullOrEmpty(model.ImageUrl))
-        {
-            try
-            {
-                var url = model.ImageUrl.Trim();
-                if (url.StartsWith("/", StringComparison.Ordinal))
-                {
-                    bytes = await FileStorage.ReadAsync(url.TrimStart('/'));
-                }
-                else if (Uri.TryCreate(url, UriKind.Absolute, out var externalUri) &&
-                         externalUri.Scheme == Uri.UriSchemeHttps &&
-                         externalUri.Host.EndsWith(".blob.core.windows.net", StringComparison.OrdinalIgnoreCase))
-                {
-                    using var client = HttpClientFactory.CreateClient();
-                    bytes = await client.GetByteArrayAsync(externalUri);
-                }
-                else
-                {
-                    Snackbar.Add("Nieobsługiwany adres zdjęcia produktu.", Severity.Warning);
-                    return;
-                }
-
-                contentType = url.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png"
-                            : url.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) ? "image/webp"
-                            : "image/jpeg";
-            }
-            catch (Exception ex)
-            {
-                Snackbar.Add($"Nie udało się pobrać zdjęcia: {ex.Message}", Severity.Warning);
-                return;
-            }
-        }
-
-        if (bytes == null || bytes.Length == 0)
-        {
-            Snackbar.Add("Najpierw wgraj zdjęcie produktu.", Severity.Warning);
-            return;
-        }
-
+        if (_aiRunning) return;
         _aiRunning = true;
         _aiRationale = null;
         try
         {
+            var tenantId = await GetTenantIdAsync();
+            if (tenantId == Guid.Empty)
+            {
+                Snackbar.Add("Brak kontekstu wypożyczalni.", Severity.Warning);
+                return;
+            }
+
+            string? callerUserId = null;
+            try
+            {
+#pragma warning disable BL0013
+                var authState = AuthStateTask != null
+                    ? await AuthStateTask
+                    : await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
+                callerUserId = authState.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            }
+            catch { }
+
+            await using (var checkDb = await DbFactory.CreateDbContextAsync())
+            {
+                var isDemo = await checkDb.Tenants
+                    .AsNoTracking()
+                    .IgnoreQueryFilters()
+                    .Where(t => t.Id == tenantId)
+                    .Select(t => (bool?)t.IsDemo)
+                    .FirstOrDefaultAsync() ?? true;
+                if (isDemo)
+                {
+                    Snackbar.Add("Tryb demo: automatyczna analiza zdjęć AI jest wyłączona w piaskownicy demonstracyjnej.", Severity.Info);
+                    return;
+                }
+            }
+
+            // Wczytaj bajty zdjęcia: priorytet _croppedBase64Image (świeże), fallback download z ImageUrl.
+            byte[]? bytes = null;
+            string contentType = "image/jpeg";
+
+            if (!string.IsNullOrEmpty(_croppedBase64Image))
+            {
+                var b64 = _croppedBase64Image.Contains(",")
+                    ? _croppedBase64Image.Split(',')[1]
+                    : _croppedBase64Image;
+                try { bytes = Convert.FromBase64String(b64); }
+                catch { /* ignore */ }
+            }
+            else if (!string.IsNullOrEmpty(model.ImageUrl))
+            {
+                try
+                {
+                    var url = model.ImageUrl.Trim();
+                    if (url.StartsWith("/", StringComparison.Ordinal))
+                    {
+                        bytes = await FileStorage.ReadAsync(url.TrimStart('/'));
+                    }
+                    else if (Uri.TryCreate(url, UriKind.Absolute, out var externalUri) &&
+                             externalUri.Scheme == Uri.UriSchemeHttps &&
+                             externalUri.Host.EndsWith(".blob.core.windows.net", StringComparison.OrdinalIgnoreCase))
+                    {
+                        using var client = HttpClientFactory.CreateClient();
+                        bytes = await client.GetByteArrayAsync(externalUri);
+                    }
+                    else
+                    {
+                        Snackbar.Add("Nieobsługiwany adres zdjęcia produktu.", Severity.Warning);
+                        return;
+                    }
+
+                    contentType = url.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png"
+                                : url.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) ? "image/webp"
+                                : "image/jpeg";
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "Nie udało się pobrać zdjęcia produktu {ProductId} do analizy AI", model.Id);
+                    Snackbar.Add("Nie udało się pobrać zdjęcia produktu. Sprawdź plik i spróbuj ponownie.", Severity.Warning);
+                    return;
+                }
+            }
+
+            if (bytes == null || bytes.Length == 0)
+            {
+                Snackbar.Add("Najpierw wgraj zdjęcie produktu.", Severity.Warning);
+                return;
+            }
+
             var suggestion = await ProductAi.GenerateFromImagesAsync(
                 new[] { (Data: bytes, ContentType: contentType) },
                 userHint: _aiHint,
@@ -1420,7 +1465,8 @@ else
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd AI: {ex.Message}", Severity.Error);
+            Logger.LogError(ex, "Błąd auto-uzupełniania AI dla produktu {ProductId}", model.Id);
+            Snackbar.Add("Nie udało się wygenerować propozycji AI. Spróbuj ponownie.", Severity.Error);
         }
         finally
         {
@@ -1484,19 +1530,27 @@ else
         var tenantId = CurrentTenantId();
         if (tenantId == Guid.Empty) return;
 
-        var ids = _selectedIds.ToList();
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.RequireTenant(tenantId);
-        var toUpdate = await db.Products.Where(p => ids.Contains(p.Id)).ToListAsync();
-        foreach (var p in toUpdate)
+        try
         {
-            p.IsActive = active;
-            p.UpdatedAtUtc = DateTime.UtcNow;
+            var ids = _selectedIds.ToList();
+            await using var db = await DbFactory.CreateDbContextAsync();
+            db.RequireTenant(tenantId);
+            var toUpdate = await db.Products.Where(p => ids.Contains(p.Id)).ToListAsync();
+            foreach (var p in toUpdate)
+            {
+                p.IsActive = active;
+                p.UpdatedAtUtc = DateTime.UtcNow;
+            }
+            await db.SaveChangesAsync();
+            Snackbar.Add($"{(active ? "Aktywowano" : "Dezaktywowano")} {toUpdate.Count} produktów.", Severity.Success);
+            _selectedIds.Clear();
+            await ReloadProductsAsync();
         }
-        await db.SaveChangesAsync();
-        Snackbar.Add($"{(active ? "Aktywowano" : "Dezaktywowano")} {toUpdate.Count} produktów.", Severity.Success);
-        _selectedIds.Clear();
-        await ReloadProductsAsync();
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Błąd masowej zmiany statusu produktów dla tenanta {TenantId}", tenantId);
+            Snackbar.Add("Nie udało się zmienić statusu zaznaczonych produktów. Spróbuj ponownie.", Severity.Error);
+        }
     }
 
     private async Task OpenBulkPriceDialog()
