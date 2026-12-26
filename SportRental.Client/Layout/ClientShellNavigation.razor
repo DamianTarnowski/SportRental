@@ -31,12 +31,12 @@
 
         <!-- Header Nav Links -->
         <nav class="sr-header-nav" aria-label="Nawigacja skrótowa">
-            <NavLink href="@CatalogLink(false)" class="sr-header-link" ActiveClass="active">
+            <CatalogNavLink href="products" Class="sr-header-link">
                 <Icon Name="catalog" Size="18" /> Katalog
-            </NavLink>
-            <NavLink href="@CatalogLink(true)" class="sr-header-link" ActiveClass="active">
+            </CatalogNavLink>
+            <CatalogNavLink href="map" Class="sr-header-link">
                 <Icon Name="map" Size="18" /> Mapa
-            </NavLink>
+            </CatalogNavLink>
             <NavLink href="select-tenant" class="sr-header-link" ActiveClass="active">
                 <Icon Name="store" Size="18" /> Wypożyczalnie
             </NavLink>
@@ -194,7 +194,6 @@
     private string OwnerPanelUrl => $"{ApiBaseUrlResolver.Resolve(Navigation.BaseUri, Configuration["Api:BaseUrl"])}/dashboard";
 
     private RenderFragment Sidebar(string label) => @<NavMenu AriaLabel="@label"
-        CatalogHref="@CatalogLink(false)" MapHref="@CatalogLink(true)"
         OnNavigate="CloseDrawer" CartCount="@CartCount" SignedIn="@IsAuthenticated"
         CustomerName="@_customerName" Email="@_userEmail" OwnerPanelUrl="@(_isOwnerOrAdmin ? OwnerPanelUrl : null)"
         LoggingOut="@LoggingOut" OnLogout="LogoutAsync" />;
