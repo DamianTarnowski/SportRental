@@ -11,6 +11,13 @@ namespace SportRental.Admin.Services.Guards;
 /// </summary>
 internal sealed class InventoryAvailability
 {
+    internal sealed class ProductCapacity
+    {
+        public Guid TenantId { get; init; }
+        public Guid Id { get; init; }
+        public int AvailableQuantity { get; init; }
+    }
+
     private readonly Dictionary<Guid, int> _reserved = [];
     private readonly HashSet<Guid> _fullyBooked = [];
 
@@ -38,8 +45,22 @@ internal sealed class InventoryAvailability
     /// marketplace products. Join on BOTH keys so a different shop cannot affect
     /// the advertised stock. No customer data or hold identifiers leave the query.
     /// </summary>
-    public static async Task<InventoryAvailability> ReadAsync(
+    public static Task<InventoryAvailability> ReadAsync(
         ApplicationDbContext db, IQueryable<Product> products,
+        DateTime startUtc, DateTime endUtc, DateTime nowUtc, CancellationToken ct,
+        Guid? excludeRentalId = null, Guid[]? excludeHoldIds = null) =>
+        ReadAsync(
+            db,
+            products.Select(p => new ProductCapacity
+            {
+                TenantId = p.TenantId,
+                Id = p.Id,
+                AvailableQuantity = p.AvailableQuantity
+            }),
+            startUtc, endUtc, nowUtc, ct, excludeRentalId, excludeHoldIds);
+
+    public static async Task<InventoryAvailability> ReadAsync(
+        ApplicationDbContext db, IQueryable<ProductCapacity> products,
         DateTime startUtc, DateTime endUtc, DateTime nowUtc, CancellationToken ct,
         Guid? excludeRentalId = null, Guid[]? excludeHoldIds = null)
     {
@@ -79,7 +100,14 @@ internal sealed class InventoryAvailability
             if (windows[i].StartUtc < windows[i - 1].StartUtc)
                 throw new ArgumentException("Windows must be sorted by pickup time.", nameof(windows));
 
-        var products = db.Products.AsNoTracking().Where(p => p.TenantId == shop && p.Id == product);
+        var products = db.Products.AsNoTracking()
+            .Where(p => p.TenantId == shop && p.Id == product)
+            .Select(p => new ProductCapacity
+            {
+                TenantId = p.TenantId,
+                Id = p.Id,
+                AvailableQuantity = p.AvailableQuantity
+            });
         var intervals = Allocations(db, products, windows[0].StartUtc, windows.Max(w => w.EndUtc), nowUtc);
         var peaks = new int[windows.Count];
         var usage = new Occupancy();
@@ -138,7 +166,7 @@ internal sealed class InventoryAvailability
     }
 
     private static IQueryable<Allocation> Allocations(
-        ApplicationDbContext db, IQueryable<Product> products, DateTime startUtc, DateTime endUtc, DateTime nowUtc,
+        ApplicationDbContext db, IQueryable<ProductCapacity> products, DateTime startUtc, DateTime endUtc, DateTime nowUtc,
         Guid? excludeRentalId = null, Guid[]? excludeHoldIds = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(endUtc, startUtc);
