@@ -312,6 +312,29 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       const card = custPage.locator('.product-card').filter({ hasText: productName });
       await expect(card).toContainText('Wolne sztuki: 4');
       await expect(card).toContainText('150 zł');
+      await expect(custPage.getByTestId('lowest-period')).toHaveText('od 60 zł za termin');
+      await test.step('Mapa i katalog podają tę samą cenę, termin i punkt przed rezerwacją', async () => {
+        const mapPath = await custPage.getByTestId('catalog-map').getAttribute('href');
+        const mapUrl = new URL(mapPath!, currentResults.origin);
+        expect(mapUrl.pathname).toBe('/map');
+        expect(mapUrl.searchParams.get('tenantId')).toBe(currentResults.searchParams.get('tenantId'));
+        expect(mapUrl.searchParams.get('pickup')).toBe(pickup);
+        expect(mapUrl.searchParams.get('returnAt')).toBe(dropoff);
+        const mapTab = await customerCtx.newPage();
+        try {
+          await mapTab.goto(mapUrl.href, { waitUntil: 'domcontentloaded' });
+          await waitForCustomerPageReady(mapTab);
+          const shop = mapTab.locator('.map-shop');
+          await expect(shop).toHaveCount(1);
+          await expect(shop).toContainText(tenantName);
+          await expect(shop).toContainText('2 produkty w katalogu');
+          await expect(shop.locator('.map-shop-offer strong')).toHaveText('od 60 zł za termin');
+          const href = await shop.getByRole('link', { name: 'Zobacz ofertę' }).getAttribute('href');
+          expect(new URL(href!, mapUrl.origin).href).toBe(currentResults.href);
+        } finally {
+          await mapTab.close();
+        }
+      });
       const holdsForThisProduct = () => queryOracleScalar(
         `SELECT count(*) FROM "ReservationHolds" h JOIN "Products" p ON p."Id" = h."ProductId" WHERE p."Sku" = '${productSku}'`,
       );

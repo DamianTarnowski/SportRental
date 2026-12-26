@@ -44,6 +44,27 @@ public partial class Products
     private int availableProductCount => _results.AvailableCount;
     private decimal resultMinPrice => _results.MinimumPrice;
     private decimal avgPrice => _results.AveragePrice;
+
+    // A partial page sorted by name or by the base rate cannot establish the
+    // minimum for the whole rental. Offer the exact period sort in that case.
+    private decimal? LowestPeriodAmount
+    {
+        get
+        {
+            if (_filters.Period is null || isLoading || _loadError is not null || availableProductCount == 0)
+                return null;
+            var offers = filteredProducts.Where(p => p.IsAvailable && p.AvailableQuantity > 0 && p.PeriodPrice.HasValue)
+                .Select(p => p.PeriodPrice).ToArray();
+            return offers.Length == availableProductCount || (_filters.Sort == "period-asc" && _filters.Page == 1)
+                ? offers.Min() : null;
+        }
+    }
+
+    private Task FindLowestAmountAsync()
+    {
+        _showMoreFilters = true;
+        return SortChanged("period-asc");
+    }
     private List<ProductDto> filteredProducts => _results.Items;
     private string SelectedTenantDisplayName => _filters.TenantId.HasValue
         ? tenants.FirstOrDefault(tenant => tenant.Id == _filters.TenantId)?.Name ?? "Wybrana wypożyczalnia"
@@ -62,15 +83,24 @@ public partial class Products
     private bool HasPendingSearch =>
         !string.Equals(searchText?.Trim() ?? "", _filters.Search ?? "", StringComparison.Ordinal);
 
-    private async Task ShowMobileResultsAsync()
+    private string MapPath => HasPendingSearch
+        ? (_filters with { Search = searchText?.Trim(), Page = 1 }).ToMapPath()
+        : _filters.ToMapPath();
+
+    private Task ShowMobileResultsAsync()
     {
-        if (HasPendingSearch) await SearchProducts();
-        if (_disposed || !_isMobile) return;
+        if (_disposed || !_isMobile) return Task.CompletedTask;
         _showMobileFilters = false;
         _focusResults = true;
+        return HasPendingSearch ? SearchProducts() : Task.CompletedTask;
     }
 
-    private void ToggleMobileFilters() => _showMobileFilters = !_showMobileFilters;
+    private void ToggleMobileFilters()
+    {
+        _showMobileFilters = !_showMobileFilters;
+        if (_showMobileFilters) _focusResults = false;
+    }
+
     private void OpenMobileTenantFilter() => _showMobileFilters = true;
 
     private List<string> GetCategoryChips() => _facets?.Categories ?? [];
@@ -99,9 +129,16 @@ public partial class Products
 
     protected override async Task OnParametersSetAsync()
     {
+        if (_disposed) return;
+        if (LeavingCatalogRoute(Navigation, "products"))
+        {
+            _request++;
+            _lastPath = null;
+            return;
+        }
         var next = ReadCatalogFilters(out var error);
         var path = next.ToCatalogPath();
-        if (path == _lastPath && error == _periodError)
+        if (await SupersededNavigationAsync(Navigation, JS) || (path == _lastPath && error == _periodError))
             return;
 
         _lastPath = path;
@@ -113,6 +150,7 @@ public partial class Products
         _pickerKey++;
         _cartNotice = null;
         _lastAdded = null;
+        if (DeferCatalogRead) return;
         var snapshot = InitialState;
         InitialState = null;
         if (snapshot?.Path == path)
@@ -216,15 +254,22 @@ public partial class Products
     // Replace the list's history entry, so Back from a product restores its search.
     private Task ApplyAsync(ProductFilterRequest next, bool keepPage = false)
     {
+        if (HasPendingSearch && next.Search == _filters.Search)
+        {
+            searchText = searchText?.Trim() ?? string.Empty;
+            next = next with { Search = searchText.Length == 0 ? null : searchText };
+            keepPage = false;
+        }
         _filters = keepPage ? next : next with { Page = 1 };
         _cartNotice = null;
         _lastAdded = null;
         UpdateFilteredCities();
         var path = _filters.ToCatalogPath();
+        var changed = _lastPath != path || _periodError is not null;
         _lastPath = path;
-        if (Navigation.ToBaseRelativePath(Navigation.Uri) != path)
-            Navigation.NavigateTo(path, replace: true);
-        return LoadProductsAsync();
+        _periodError = null;
+        var address = changed ? ReplaceCatalogPathAsync(Navigation, JS, path) : Task.CompletedTask;
+        return Task.WhenAll(address, LoadProductsAsync());
     }
 
     private Task ChangePeriodAsync(RentalPeriod? period)

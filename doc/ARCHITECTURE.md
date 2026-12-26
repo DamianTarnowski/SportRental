@@ -31,7 +31,7 @@ Rozwiązanie zawiera dokładnie **6 projektów**:
 | `SportRental.Infrastructure` | `ApplicationDbContext`, encje domenowe, strażniki izolacji tenantów (`ITenantProvider`, globalne `HasQueryFilter`), migracje EF Core. |
 | `SportRental.Shared` | Współdzielone kontrakty DTO, walidatory, metadane dokumentów prawnych, formatowanie walut/dat oraz reużywalne komponenty Razor. |
 | `SportRental.Admin.Tests` | Testy jednostkowe, komponentowe (bUnit) i integracyjne xUnit na prawdziwym PostgreSQL 17 dla hosta, API, `Ziarno`, `Kombajn`, PDF/faktur B2B/B2C, pełnego klienta **KSeF 2.0 (`v2.10.0`)** i walidacji XSD **KSeF FA(3) 1-0E**, natywnej kompresji `.NET 11` Zstandard, spójności KPI i osi dnia `DashboardMetricsService`, arkuszy etykiet Code 128 (`Outfit`), iCal, cennika sezonowego (`PriceRules`), RODO, płatności Stripe (`2025-09-30.clover` + async P24), domen kanonicznych, higieny publicznego repozytorium i wielodostępności (`949` wymaganych przypadków w bramce). |
-| `SportRental.Client.Tests` | Testy komponentów bUnit oraz kontraktów klienckich (`222` wymaganych przypadków w bramce). |
+| `SportRental.Client.Tests` | Testy komponentów bUnit oraz kontraktów klienckich (`243` wymaganych przypadków w bramce). |
 
 > [!NOTE]
 > `SportRental.DbTool/` to samodzielny, wyłącznie odczytowy inspektor CLI PostgreSQL poza `.sln`, a testy przeglądarkowe E2E znajdują się w `tests/e2e` (TypeScript Playwright). Wycofane projekty `SportRental.Api`, `MediaStorage` i `Backend` zostały trwale usunięte.
@@ -86,6 +86,15 @@ flowchart LR
 ```
 
 ---
+
+## Od katalogu do punktu odbioru
+
+Klient, który wybiera termin i przechodzi z listy na mapę, powinien widzieć tę samą ofertę. Oba widoki odczytują [ten sam zestaw parametrów](../SportRental.Client/Pages/CatalogPageBase.cs). Publiczne odnośniki zachowują daty i filtry. Po wybraniu konkretnego punktu katalog wraca do pierwszej strony jego wyników. Pozycja urządzenia i promień na mapie pozostają poza odnośnikiem.
+
+- **Pierwsze wejście.** Serwer renderuje wyniki i przekazuje stan komponentowi interaktywnemu. Czytelnik może przejść do karty produktu lub pełnej oferty wypożyczalni, zanim uruchomi się interaktywna mapa.
+- **Nawigacja Blazora.** Przy żądaniu HTML z parametrem `blazor-enhanced-nav=on` serwer renderuje stan ładowania listy lub mapy. Interaktywny widok pobiera wyniki jeden raz z API. Poprzedni widok pomija parametry nowej strony. Dzięki temu zmiana filtra nie powoduje drugiego odczytu tych samych stanów magazynowych w czasie renderowania HTML.
+- **Baza.** [Wspólne zapytanie](../SportRental.Admin/Api/Endpoints.ProductSelection.cs) sprawdza widoczność, filtry, godziny pracy i rezerwacje. [Mapa](../SportRental.Admin/Api/Endpoints.CatalogMap.cs) grupuje dopasowane pozycje przed podziałem na strony. Używa tych samych reguł sezonowych co sortowanie listy. Koszt terminu nie obejmuje kaucji ani indywidualnych rabatów.
+- **Przeglądarka.** [Warstwa Leaflet](../SportRental.Client/wwwroot/js/pickup-map.js) grupuje sąsiadujące znaczniki przy zmianie przybliżenia. Spóźniona odpowiedź starszego widoku nie może wyczyścić nowej mapy. Użytkownik może odczytać wszystkie oferty także z listy, w tym punkty bez współrzędnych. [Schemat Polski](OFFLINE_MAP.md) pozwala porównać miejscowości bez pobierania zewnętrznych kafelków w trybie demonstracyjnym.
 
 ## Kluczowe mechanizmy bezpieczeństwa i domeny
 

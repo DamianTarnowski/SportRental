@@ -115,12 +115,17 @@
 
 <body>
     <div id="app">
-        <Routes />
+        <CascadingValue Name="EnhancedCatalogNavigation" Value="@EnhancedCatalogNavigation" IsFixed="true">
+            <Routes />
+        </CascadingValue>
     </div>
     <script src="@Assets["js/cart-sync.js"]"></script>
     <script src="@Assets["js/feature-assets.js"]"
             data-leaflet="@Assets["lib/leaflet/leaflet.js"]"
             data-leaflet-css="@Assets["lib/leaflet/leaflet.css"]"
+            data-pickup-map="@Assets["js/pickup-map.js"]"
+            data-pickup-overview="@Assets["js/pickup-overview.js"]"
+            data-pickup-data="@Assets["maps/poland-reference.json"]"
             data-croppie="@Assets["lib/croppie/croppie.min.js"]"
             data-croppie-css="@Assets["lib/croppie/croppie.min.css"]"
             data-barcode="@Assets["js/html5-qrcode.min.js"]"></script>
@@ -176,6 +181,13 @@
 @code {
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
+
+    // Blazor notifies interactive roots of the new URL before fetching the
+    // enhanced page. The client already owns the catalog request in that case.
+    // Unknown or absent hints retain the full server-rendered first page.
+    private bool EnhancedCatalogNavigation =>
+        HttpContext?.Request.Headers.Accept.Any(value =>
+            string.Equals(value, "text/html; blazor-enhanced-nav=on", StringComparison.OrdinalIgnoreCase)) == true;
 
     private IComponentRenderMode? HeadRenderMode =>
         HttpContext?.AcceptsInteractiveRouting() == true

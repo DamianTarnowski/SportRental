@@ -6,11 +6,11 @@ Kod aplikacji, testy i dane przykładowe są rozdzielone od usług zewnętrznych
 
 | Zestaw | Wymagane przypadki | Co sprawdza |
 | --- | ---: | --- |
-| [Klient](../scripts/qa/client-required.txt) | 222 | bUnit, strony SSR i interaktywne, formularze, obsługa terminów oraz kontrakty HTTP. |
+| [Klient](../scripts/qa/client-required.txt) | 243 | bUnit, strony SSR i interaktywne, formularze, obsługa terminów oraz kontrakty HTTP. |
 | [Serwer](../scripts/qa/admin-required.txt) | 949 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
-| [Przeglądarka](../scripts/qa/e2e-required.txt) | 126 | Playwright w Chromium, zakup, panel partnera, dane w bazie, testowy odbiornik poczty i dostępność z axe-core. |
+| [Przeglądarka](../scripts/qa/e2e-required.txt) | 130 | Playwright w Chromium, zakup, panel partnera, dane w bazie, testowy odbiornik poczty i dostępność z axe-core. |
 
-Łącznie bramka wymaga **1297 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
+Łącznie bramka wymaga **1322 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie.
 
 ## Szybki test z czystej kopii
 
@@ -100,7 +100,7 @@ Pominięcie przypadku w czasie testu, ponowienie, wynik niestabilny, pusty zesta
 
 Testy importują `test`, `expect`, `act`, `interactive` i `settle` z [pliku integracji Kombajnu](../tests/e2e/kombajn-fixture.mjs). Plik aktualizuje `kombajn sync`. W interakcjach czekamy na stan komponentu lub konkretny efekt w DOM. Nie stosujemy sztywnych przerw.
 
-- [Katalog i terminy](../tests/e2e/specs/catalog-dates.spec.ts) sprawdza polskie litery, odświeżenie linku, zmianę szerokości ekranu i poprawę daty na 320 px.
+- [Katalog i terminy](../tests/e2e/specs/catalog-dates.spec.ts) sprawdza polskie litery, odświeżenie linku, zmianę szerokości ekranu i poprawę daty na 320 px. Mierzy [kontrast podpowiedzi](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) w obu motywach, uwzględniając przezroczystość tekstu i tła. Weryfikuje też zachowanie frazy i terminu po przejściu na mapę, znaczniki z cenami, wybór wypożyczalni pod wspólnym adresem za pomocą klawiatury oraz zapamiętywanie i usuwanie pozycji.
 - [Zakup z dwóch urządzeń](../tests/e2e/specs/public-marketplace.spec.ts) sprawdza w bazie, że wycena nie rezerwuje sprzętu. Po odmowie zwiększenia liczby sztuk weryfikuje zachowanie poprzednich blokad.
 - [Pełny cykl wynajmu](../tests/e2e/specs/full-lifecycle.spec.ts) obejmuje pracę w panelu partnera.
 - [Kontrole dostępności](../tests/e2e/specs/a11y.spec.ts) obejmują reguły WCAG 2.1 A i AA. Wynik automatycznego skanu nie zastępuje testu klawiaturą i czytnikiem ekranu.
@@ -138,7 +138,7 @@ W pomiarze porównawczym z 25 grudnia 2026 r. obie strony ładowały po 302 352 
 
 ### Dodatkowe testy w trzech silnikach
 
-Na osobnej instancji testowej projekty `desktop-*` sprawdzają te same scenariusze katalogu i pięć operacji panelu partnera w Chromium, Firefoksie i WebKit. Pełny przebieg daje 30 wyników poza bramką podstawową. Sprawdza też, czy przyciski koszyka i logowania pozostają widoczne od 320 do 1440 px, oraz czy biblioteki mapy są pobierane dopiero po jej otwarciu.
+Na osobnej instancji testowej projekty `desktop-*` sprawdzają po dziesięć scenariuszy katalogu i pięć operacji panelu partnera w Chromium, Firefoksie i WebKit. Pełny przebieg daje 45 wyników poza bramką podstawową. Sprawdza też, czy przyciski koszyka i logowania pozostają widoczne od 320 do 1440 px, oraz czy biblioteki mapy są pobierane dopiero po jej otwarciu.
 
 ```bash
 npx playwright install chromium firefox webkit

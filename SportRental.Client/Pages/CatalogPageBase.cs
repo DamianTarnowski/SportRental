@@ -1,13 +1,18 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using SportRental.Shared.Models;
 using SportRental.Shared.Time;
 
 namespace SportRental.Client.Pages;
 
-/// <summary>Both product routes use the same allow-list for filters, search links and return navigation.</summary>
+/// <summary>Products, details, map and site navigation share one allow-list for public searches.</summary>
 public abstract class CatalogPageBase : ComponentBase
 {
+    [CascadingParameter(Name = "EnhancedCatalogNavigation")]
+    private bool EnhancedCatalogNavigation { get; set; }
+    protected bool DeferCatalogRead => EnhancedCatalogNavigation && !RendererInfo.IsInteractive;
+
     [SupplyParameterFromQuery(Name = "search")] private string? SearchQuery { get; set; }
     [SupplyParameterFromQuery(Name = "category")] private string? CategoryQuery { get; set; }
     [SupplyParameterFromQuery(Name = "tenantId")] private string? TenantIdQuery { get; set; }
@@ -52,6 +57,75 @@ public abstract class CatalogPageBase : ComponentBase
         }
         filter.Sort = ProductFilterRequest.ResolveSort(filter.Sort, filter.Period is not null);
         return filter;
+    }
+
+    private sealed class AddressEdit(string origin, string target)
+    {
+        public string Origin { get; } = origin;
+        public string Target { get; } = target;
+        public string Latest { get; set; } = target;
+    }
+
+    private AddressEdit? _edit;
+    private bool _onRoute;
+
+    // An outgoing interactive island also hears the destination query before
+    // enhanced navigation removes it. This includes the site root.
+    protected bool LeavingCatalogRoute(NavigationManager navigation, string route)
+    {
+        var path = navigation.ToBaseRelativePath(navigation.Uri).Split('?', '#')[0].TrimEnd('/');
+        if (path.Equals(route, StringComparison.OrdinalIgnoreCase))
+        {
+            _onRoute = true;
+            return false;
+        }
+        _edit = null;
+        return _onRoute;
+    }
+
+    private static string CurrentAddress(NavigationManager navigation) =>
+        navigation.ToBaseRelativePath(navigation.Uri).Split('#')[0];
+
+    protected async Task ReplaceCatalogPathAsync(NavigationManager navigation, IJSRuntime js, string target)
+    {
+        // Keep only the latest local selection while the browser is confirming
+        // a previous write. The view and its read request can update immediately.
+        if (_edit is { } pending)
+        {
+            pending.Latest = target;
+            return;
+        }
+        var origin = CurrentAddress(navigation);
+        if (origin == target) return;
+        var edit = _edit = new AddressEdit(origin, target);
+        try
+        {
+            // Validate the actual browser location at the point of the write.
+            // A Back action can reach the browser before a server-side event.
+            var result = await js.InvokeAsync<bool?>("srReplaceCatalogQuery", origin, target);
+            if (_edit != edit) return;
+            if (result is null)
+                navigation.NavigateTo(target, replace: true);
+            else if (!result.Value)
+                _edit = null;
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
+        {
+            if (_edit == edit) _edit = null;
+        }
+    }
+
+    protected async Task<bool> SupersededNavigationAsync(NavigationManager navigation, IJSRuntime js)
+    {
+        if (_edit is not { } edit) return false;
+        var actual = CurrentAddress(navigation);
+        // Renders unrelated to routing and changes to a fragment are not
+        // confirmations. A link or history change to another query wins.
+        if (actual == edit.Origin) return true;
+        _edit = null;
+        if (actual != edit.Target || actual == edit.Latest) return false;
+        await ReplaceCatalogPathAsync(navigation, js, edit.Latest);
+        return true;
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

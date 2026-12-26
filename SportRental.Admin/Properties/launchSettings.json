@@ -20,6 +20,7 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "Samples__Catalog": "true",
+        "Kombajn__OfflineMapTiles": "true",
         "BackgroundServices__Enabled": "false",
         "Email__Smtp__Enabled": "false",
         "Sms__Provider": "Console",

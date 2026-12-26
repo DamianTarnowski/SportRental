@@ -2,7 +2,7 @@
 {
     <img src="@Item.ProductImageUrl" alt="@Item.ProductName" class="@(Prefix)-image" loading="lazy" onerror="srImg(this)" />
 }
-else if (CatalogCategory.Illustration(Item.ProductCategory, thumbnail: true) is { } artwork)
+else if (CatalogCategory.Illustration(Item.ProductCategory, Item.ProductName, thumbnail: true) is { } artwork)
 {
     <div class="@(Prefix)-image cart-art" role="img"
          aria-label="@($"Ilustracja kategorii {Item.ProductCategory}. Brak zdjęcia produktu.")">

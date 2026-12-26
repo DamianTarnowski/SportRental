@@ -38,6 +38,28 @@ public sealed class MarketplaceNavigationTests : AsyncBunitContext
     }
 
     [Fact]
+    public async Task SwitchingCatalogAndMap_PreservesOnlyCurrentPublicFiltersInBothMenus()
+    {
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("products?category=Rowery&search=Las%20i%20woda&userLat=52&userLon=18&unknown=raw");
+        var page = Render<ClientShellNavigation>();
+        void Links(string start, string href)
+        {
+            page.Find($".sr-header-nav a[href^='{start}']").GetAttribute("href").Should().Be(href);
+            page.FindAll($".sr-sidebar-link[href^='{start}']").Select(a => a.GetAttribute("href"))
+                .Should().NotBeEmpty().And.OnlyContain(url => url == href);
+        }
+
+        page.WaitForAssertion(() => Links("map", "map?search=Las%20i%20woda&category=Rower"));
+        await page.InvokeAsync(() => nav.NavigateTo("products?city=Gdynia&page=2"));
+        page.WaitForAssertion(() => Links("map", "map?page=2&city=Gdynia"));
+        await page.InvokeAsync(() => nav.NavigateTo("map?page=2&city=Gdynia"));
+        page.WaitForAssertion(() => Links("products", "products?page=2&city=Gdynia"));
+        await page.InvokeAsync(() => nav.NavigateTo("contact?search=inne"));
+        page.WaitForAssertion(() => Links("map", "map"));
+    }
+
+    [Fact]
     public async Task ClosingBeforeCartHydrates_DoesNotInitializeEitherHeaderAfterDisposal()
     {
         var loading = new TaskCompletionSource();

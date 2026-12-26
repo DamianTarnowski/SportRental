@@ -27,6 +27,8 @@ Strona [`/home`](../SportRental.Client/Pages/Home.razor) działa także przed ur
 
 Na ekranie poniżej klient wybrał dzień od 09:00 do 17:00. Widać cenę za jedną sztukę na cały okres, stan w wybranym terminie i adres punktu odbioru. W sekcji **Więcej filtrów** wybierz **Najtaniej za termin**, aby uwzględnić stawki sezonowe. Po usunięciu dat lista wraca do sortowania po cenie dziennej. Na telefonie przycisk **Pokaż wyniki** zamyka filtry i ustawia fokus przy liczbie ofert.
 
+Po wyborze dat nagłówek pokazuje koszt najtańszej dostępnej pozycji za **cały termin**, gdy lista pozwala to ustalić. Jeżeli wyświetla się tylko część ofert, przycisk **Pokaż najtańszą ofertę** przełącza kolejność i wraca na pierwszą stronę. Zdjęcia dostarczone przez wypożyczalnię mają pierwszeństwo. Widoczne w przykładzie grafiki zastępcze noszą etykietę **Ilustracja**.
+
 | Jasny motyw | Ciemny motyw |
 | --- | --- |
 | [![Katalog w jasnym motywie](screenshots/02-catalog-marketplace-light.png)](screenshots/02-catalog-marketplace-light.png) | [![Katalog w ciemnym motywie](screenshots/03-catalog-marketplace-dark.png)](screenshots/03-catalog-marketplace-dark.png) |
@@ -61,9 +63,20 @@ Produkty z tego samego punktu mają wspólne godziny i taryfę. Każdy punkt mo�
 | --- | --- |
 | <img src="screenshots/13-mobile-search-dark.png" alt="Wyszukiwarka mobilna" width="300" /> | <img src="screenshots/10-mobile-marketplace-dark.png" alt="Lista dostępnych ofert na telefonie" width="300" /> |
 
-Z [mapy punktów odbioru](../SportRental.Client/Pages/Map.razor) można przejść do oferty konkretnej wypożyczalni.
+Na [mapie](../SportRental.Client/Pages/Map.razor) klient szuka roweru na dwa dni. W Gdyni zapłaci 150 zł za rower miejski, a w Zakopanem 290 zł za rower górski. Kliknięcie znacznika otwiera kartę punktu. Przycisk **Zobacz ofertę** przenosi do odpowiedniej wypożyczalni z zachowaniem terminu i filtrów.
 
-![Mapa wypożyczalni](screenshots/04-map-locations-light.png)
+![Mapa Polski z ceną za dwa dni przy znacznikach Gdyni i Zakopanego oraz ofertami obu wypożyczalni](screenshots/04-map-locations-light.png)
+
+Na telefonie mapa znajduje się nad listą. Można przejść od razu do wyników, wybrać punkt klawiaturą albo zawęzić obszar do określonej odległości. Gdy kilka wypożyczalni ma ten sam adres, wspólny znacznik otwiera listę wyboru.
+
+<details>
+<summary>Zobacz mapę i obie ceny w ciemnym motywie na telefonie</summary>
+
+<img src="screenshots/33-map-mobile-dark.png" width="330" alt="Dwie oferty na mapie i uporządkowane według ceny karty punktów odbioru w telefonie." />
+
+</details>
+
+[Porównaj rowery lokalnie](QUICKSTART.md#dwa-rowery-jeden-weekend) · [Dostępność i ceny w API](../doc/API_DOCUMENTATION.md#jak-porównać-mapę-z-katalogiem) · [Jak powstał schemat Polski](../doc/OFFLINE_MAP.md)
 
 ## Moje wynajmy
 

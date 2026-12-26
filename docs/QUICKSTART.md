@@ -58,6 +58,13 @@ Oferty pozostają w tej bazie po restarcie. Dla sprzętu przykładowego serwer o
 
 <br clear="right" />
 
+## Dwa rowery, jeden weekend
+
+1. Otwórz [mapę z filtrem rowerów](http://localhost:5001/map?category=Rower) w profilu `katalog`.
+2. Rozwiń **Wybierz termin** i naciśnij **Weekend**. W czystym katalogu cena za jedną sztukę od soboty o 9 do niedzieli o 17 wynosi **150 zł w Gdyni** i **290 zł w Zakopanem**.
+3. Naciśnij **Pokaż na mapie** na karcie wypożyczalni, a potem **Zobacz ofertę**. Sprawdź kategorię, termin i cenę na liście. Cofnij się w przeglądarce, aby wrócić do porównania.
+4. Wskaż punkt na mapie i wybierz odległość. Użyj **Wyczyść**, aby usunąć zapisaną pozycję. [Opis widoku lokalnego](../doc/OFFLINE_MAP.md) wyjaśnia, skąd pochodzi tło i jak działa filtr odległości.
+
 ## Panel przykładowej wypożyczalni
 
 1. Sprawdź [stan hosta](http://localhost:5001/health).

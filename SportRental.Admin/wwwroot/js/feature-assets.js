@@ -3,6 +3,7 @@
 (() => {
     const urls = document.currentScript.dataset;
     const cache = new Map();
+    let overview;
 
     function resource(url, style = false) {
         const previous = cache.get(url);
@@ -37,6 +38,17 @@
                 if (element.tagName === 'LINK' && !element.isConnected) document.head.appendChild(element);
         },
         leaflet: () => Promise.all([resource(urls.leaflet), resource(urls.leafletCss, true)]),
+        pickupMap: () => resource(urls.pickupMap),
+        pickupOverview: () => overview ??= Promise.all([
+            resource(urls.pickupOverview),
+            fetch(urls.pickupData).then(response => {
+                if (!response.ok) throw new Error('Nie udało się wczytać podkładu.');
+                return response.json();
+            })
+        ]).then(([, data]) => data).catch(error => {
+            overview = null;
+            throw error;
+        }),
         cropper: () => Promise.all([resource(urls.croppie), resource(urls.croppieCss, true)]),
         scanner: () => resource(urls.barcode)
     };

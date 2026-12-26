@@ -248,6 +248,25 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         (await api.GetCatalogMapAsync(mapFilter with { Search = "sanki" })).Shops.Should().BeEmpty();
         (await client.GetAsync("/api/products/locations?pickup=invalid")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
+        var mapPath = "/" + mapFilter.ToMapPath();
+        var renderedMap = WebUtility.HtmlDecode(await client.GetStringAsync(mapPath));
+        renderedMap.Should().Contain("Tatrzańska Wypożyczalnia Pro").And.Contain("120 zł za termin");
+        renderedMap.Should().Contain((mapFilter with { Page = 1 }).ToCatalogPath());
+        renderedMap.Should().Contain("Bez lokalizacji na mapie");
+
+        // A normal GET, including one made without a script runtime, contains
+        // actual offers. The enhanced request must not execute that read again.
+        foreach (var target in new[] { mapPath, "/" + mapFilter.ToCatalogPath() })
+        {
+            using var navigation = new HttpRequestMessage(HttpMethod.Get, target);
+            navigation.Headers.Accept.ParseAdd("text/html; blazor-enhanced-nav=on");
+            using var response = await client.SendAsync(navigation);
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+            var shell = await response.Content.ReadAsStringAsync();
+            shell.Should().Contain("id=\"app\"").And.Contain("catalog-pickup");
+            shell.Should().NotContain("data-shop=").And.NotContain("<article class=\"product-card\"");
+        }
+
         var reviewsResp = await client.GetAsync("/reviews");
         reviewsResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var reviewsRawHtml = await reviewsResp.Content.ReadAsStringAsync();

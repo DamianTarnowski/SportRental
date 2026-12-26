@@ -480,8 +480,13 @@
 }
 
 @media (max-width: 767px) {
-    .sr-main-content:has(> .booking-history, > .rental-page, > .account-profile) {
+    .sr-main-content:has(> .booking-history, > .rental-page, > .account-profile, > .map-page) {
         padding: .75rem;
+    }
+
+    /* Both catalog layouts already provide their own mobile gutters. */
+    .sr-main-content:has(> .products-mobile, > .catalog-wide) {
+        padding: 0;
     }
 }
 

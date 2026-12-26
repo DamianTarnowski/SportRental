@@ -34,9 +34,52 @@
     font-size: .85rem;
     line-height: 1.3;
 }
+.product-mobile-card-placeholder.equipment-art {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    gap: 0;
+    justify-content: flex-start;
+    background: #192344;
+}
+.product-mobile-card-placeholder.equipment-art > img {
+    display: block;
+    position: static;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+}
 .product-mobile-card-placeholder .art-caption {
-    padding: .2rem .3rem;
-    left: .3rem;
-    bottom: .35rem;
+    position: static;
+    display: block;
+    width: 100%;
+    max-width: none;
+    padding: .18rem .3rem;
     font-size: .68rem;
+    border-radius: 0;
+    text-align: center;
+}
+@media (max-width: 767px) {
+    .product-card-placeholder.equipment-art {
+        display: block;
+        height: auto;
+    }
+    .product-card-placeholder.equipment-art > img {
+        display: block;
+        position: static;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 3 / 2;
+        object-fit: cover;
+    }
+    .product-card-placeholder.equipment-art .art-caption {
+        display: block;
+        position: static;
+        border-radius: 0;
+        max-width: none;
+        font-size: .68rem;
+        padding: .18rem .3rem;
+        text-align: center;
+    }
 }
