@@ -338,12 +338,11 @@ builder.Services.AddScoped<ISmsSender>(sp => new SportRental.Admin.Services.Demo
     sp.GetRequiredService<SmsSenderRouter>(),
     sp.GetRequiredService<SportRental.Admin.Services.Demo.IDemoGuard>(),
     sp.GetRequiredService<ILogger<SportRental.Admin.Services.Demo.DemoAwareSmsSender>>()));
-if (builder.Configuration.GetValue<bool>(SmsRoutingSettings.LegacyReplyConfirmationEnabledKey))
-{
-#pragma warning disable CS0618 // Legacy flow is registered only when explicitly enabled.
-    builder.Services.AddScoped<ISmsConfirmationService, SmsConfirmationService>();
+// Rejestracja scoped jest bezefektowa, gdy endpointy legacy pozostają wyłączone; dzięki temu późna
+// konfiguracja (Key Vault / ConfigureAppConfiguration) włączająca flagę nie powoduje błędu inferencji body.
+#pragma warning disable CS0618
+builder.Services.AddScoped<ISmsConfirmationService, SmsConfirmationService>();
 #pragma warning restore CS0618
-}
 builder.Services.AddScoped<SportRental.Admin.Services.IRentalConfirmationService, SportRental.Admin.Services.RentalConfirmationService>();
 builder.Services.AddSingleton<SportRental.Admin.Services.IReviewSurveyTokenService, SportRental.Admin.Services.ReviewSurveyTokenService>();
 builder.Services.AddScoped<SportRental.Admin.Services.ICustomerTrustCalculator, SportRental.Admin.Services.CustomerTrustCalculator>();
