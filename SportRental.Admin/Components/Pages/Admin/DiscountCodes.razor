@@ -211,7 +211,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to load discount codes");
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Snackbar.Add("Nie udało się wczytać kodów rabatowych. Odśwież stronę.", Severity.Error);
         }
         finally { _loading = false; }
     }
@@ -292,7 +292,7 @@
                 catch (Exception ex)
                 {
                     Logger.LogError(ex, "Delete failed");
-                    Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+                    Snackbar.Add("Nie udało się usunąć kodu rabatowego. Spróbuj ponownie.", Severity.Error);
                 }
             },
             confirmText: "Usuń",

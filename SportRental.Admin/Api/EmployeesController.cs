@@ -1,10 +1,11 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using SportRental.Admin.Services.Ai;
+using SportRental.Admin.Services.Employees;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Infrastructure.Tenancy;
@@ -22,7 +23,7 @@ namespace SportRental.Admin.Api
         private readonly ILogger<EmployeesController> _logger;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole<Guid>> _roleManager;
-        private readonly SportRentalZiarnoStoreHolder? _ziarnoStore;
+        private readonly IEmployeeOffboardingService _offboarding;
 
         public EmployeesController(
             ApplicationDbContext context,
@@ -30,14 +31,14 @@ namespace SportRental.Admin.Api
             UserManager<ApplicationUser> userManager,
             RoleManager<IdentityRole<Guid>> roleManager,
             ILogger<EmployeesController> logger,
-            SportRentalZiarnoStoreHolder? ziarnoStore = null)
+            IEmployeeOffboardingService offboarding)
         {
             _context = context;
             _tenantProvider = tenantProvider;
             _userManager = userManager;
             _roleManager = roleManager;
             _logger = logger;
-            _ziarnoStore = ziarnoStore;
+            _offboarding = offboarding;
         }
 
         [HttpGet]
@@ -232,52 +233,16 @@ namespace SportRental.Admin.Api
             if (await IsDemoTenantAsync(tenantId.Value, HttpContext.RequestAborted))
                 return StatusCode(StatusCodes.Status403Forbidden, new { error = "Zarządzanie kontami pracowników przez API jest wyłączone w trybie demo." });
 
-            var employee = await _context.Employees
-                .FirstOrDefaultAsync(e => e.Id == id);
+            Guid? actorUserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null;
+            var result = await _offboarding.OffboardAsync(
+                tenantId.Value,
+                id,
+                actorUserId,
+                User.Identity?.Name,
+                HttpContext.RequestAborted);
 
-            if (employee == null)
+            if (!result.Found)
                 return NotFound();
-
-            employee.IsDeleted = true;
-            employee.UpdatedAtUtc = DateTime.UtcNow;
-
-            if (employee.UserId.HasValue)
-            {
-                var user = await _userManager.FindByIdAsync(employee.UserId.Value.ToString());
-                if (user != null && user.TenantId == tenantId.Value)
-                {
-                    if (await _userManager.IsInRoleAsync(user, RoleNames.Employee))
-                    {
-                        await _userManager.RemoveFromRoleAsync(user, RoleNames.Employee);
-                    }
-                }
-
-                var tenantUser = await _context.TenantUsers.FirstOrDefaultAsync(
-                    tu => tu.TenantId == tenantId.Value && tu.UserId == employee.UserId.Value);
-                if (tenantUser != null)
-                {
-                    _context.TenantUsers.Remove(tenantUser);
-                }
-            }
-
-            await _context.SaveChangesAsync();
-
-            if (employee.UserId.HasValue && _ziarnoStore is not null)
-            {
-                try
-                {
-                    await _ziarnoStore.AnonymizeUserAsync(
-                        tenantId.Value.ToString("D"),
-                        employee.UserId.Value.ToString("D"),
-                        HttpContext.RequestAborted);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Ziarno RODO anonymization warning for removed employee user {UserId}", employee.UserId.Value);
-                }
-            }
-
-            _logger.LogInformation("Deleted employee {EmployeeName} with ID {EmployeeId}", employee.FullName, employee.Id);
 
             return Ok();
         }

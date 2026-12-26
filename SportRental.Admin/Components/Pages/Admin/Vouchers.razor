@@ -278,7 +278,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Load vouchers failed");
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Snackbar.Add("Nie udało się wczytać voucherów. Odśwież stronę.", Severity.Error);
         }
         finally { _loading = false; }
     }

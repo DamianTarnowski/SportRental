@@ -285,7 +285,8 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd wysyłki: {ex.Message}", MudBlazor.Severity.Error);
+            Logger.LogError(ex, "Nie udało się wysłać umowy dla wynajmu {RentalId}", row.RentalId);
+            Snackbar.Add("Nie udało się wysłać umowy e-mailem. Spróbuj ponownie.", MudBlazor.Severity.Error);
         }
     }
 }

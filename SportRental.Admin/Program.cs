@@ -37,6 +37,7 @@ using Azure.Security.KeyVault.Secrets;
 using Azure.Extensions.AspNetCore.Configuration.Secrets;
 using Blazored.LocalStorage;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using Kombajn.AI;
 using Kombajn.AspNetCore;
 using Kombajn.Blazor;
@@ -365,6 +366,7 @@ builder.Services.AddScoped<SportRental.Admin.Services.Chat.WriteToolService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.ChatPersistenceService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.ChatSettingsService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Rentals.IRentalLifecycleService, SportRental.Admin.Services.Rentals.RentalLifecycleService>();
+builder.Services.AddScoped<SportRental.Admin.Services.Employees.IEmployeeOffboardingService, SportRental.Admin.Services.Employees.EmployeeOffboardingService>();
 builder.Services.AddScoped<SportRental.Admin.Payments.CheckoutFinalizationService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IBusinessHoursService, SportRental.Admin.Services.BusinessHoursService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IPriceCalculator, SportRental.Admin.Services.PriceCalculator>();
@@ -581,6 +583,41 @@ builder.Services.AddAuthentication()
                     }
                 }
                 return Task.CompletedTask;
+            },
+            OnTokenValidated = async ctx =>
+            {
+                var tokenStamp = ctx.Principal?.FindFirst("sstamp")?.Value;
+                if (string.IsNullOrWhiteSpace(tokenStamp) || ctx.Principal?.IsInRole("GuestCustomer") == true)
+                    return;
+
+                var userIdRaw = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (!Guid.TryParse(userIdRaw, out var userId) || userId == Guid.Empty)
+                    return;
+
+                var dbFactory = ctx.HttpContext.RequestServices.GetService<IDbContextFactory<ApplicationDbContext>>();
+                if (dbFactory is null)
+                    return;
+
+                await using var db = await dbFactory.CreateDbContextAsync(ctx.HttpContext.RequestAborted);
+                var currentStamp = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => u.SecurityStamp)
+                    .FirstOrDefaultAsync(ctx.HttpContext.RequestAborted);
+
+                if (string.IsNullOrWhiteSpace(currentStamp))
+                {
+                    ctx.Fail("Token revoked: user no longer exists.");
+                    return;
+                }
+
+                var expectedBytes = Encoding.UTF8.GetBytes(currentStamp);
+                var tokenBytes = Encoding.UTF8.GetBytes(tokenStamp);
+                if (expectedBytes.Length != tokenBytes.Length ||
+                    !CryptographicOperations.FixedTimeEquals(expectedBytes, tokenBytes))
+                {
+                    ctx.Fail("Token revoked: security stamp mismatch.");
+                }
             }
         };
     });

@@ -5,12 +5,16 @@
 @using SportRental.Infrastructure.Tenancy
 @using SportRental.Shared.Identity
 @using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
 @using System.Security.Cryptography
 
 @using Microsoft.Extensions.DependencyInjection
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject IServiceProvider ServiceProvider
 @inject AuthenticationStateProvider AuthStateProvider
+@inject IDialogService DialogService
+@inject SportRental.Admin.Services.Employees.IEmployeeOffboardingService EmployeeOffboarding
+@inject ILogger<Employees> Logger
 @inject MudBlazor.ISnackbar Snackbar
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -296,6 +300,8 @@ else
                           Label="Email" 
                           Required="true"
                           Immediate="true"
+                          ReadOnly="@_editModel.UserId.HasValue"
+                          HelperText="@(_editModel.UserId.HasValue ? "Adres e-mail powiązanego konta może zmienić wyłącznie użytkownik w ustawieniach konta." : null)"
                           InputType="InputType.Email"
                           Variant="Variant.Outlined" />
             <MudTextField @bind-Value="_editModel.Telephone" 
@@ -354,6 +360,8 @@ else
     private List<Employee> _employees = new();
     private List<EmployeeInvitation> _pendingInvitations = new();
     private Guid _tenantId = Guid.Empty;
+    private Guid? _actorUserId;
+    private string? _actorName;
 
     private bool _inviteDialogOpen = false;
     private bool _editDialogOpen = false;
@@ -362,6 +370,26 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
+#pragma warning disable BL0013
+            var authState = AuthStateTask is not null
+                ? await AuthStateTask
+                : await AuthStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
+            var principal = authState.User;
+            if (principal?.Identity?.IsAuthenticated == true)
+            {
+                _actorName = principal.Identity.Name;
+                if (Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var uid))
+                    _actorUserId = uid;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Nie udało się odczytać tożsamości użytkownika w panelu pracowników.");
+        }
+
         _tenantId = await GetTenantIdAsync();
         if (_tenantId == Guid.Empty) return;
         await LoadData();
@@ -371,19 +399,27 @@ else
     {
         if (_tenantId == Guid.Empty) return;
 
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.RequireTenant(_tenantId);
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            db.RequireTenant(_tenantId);
 
-        _employees = await db.Employees
-            .Where(e => e.TenantId == _tenantId && !e.IsDeleted)
-            .OrderBy(e => e.FullName)
-            .ToListAsync();
+            _employees = await db.Employees
+                .Where(e => e.TenantId == _tenantId && !e.IsDeleted)
+                .OrderBy(e => e.FullName)
+                .ToListAsync();
 
-        _pendingInvitations = await db.EmployeeInvitations
-            .IgnoreQueryFilters()
-            .Where(i => i.TenantId == _tenantId && !i.IsUsed && i.ExpiresAtUtc > DateTime.UtcNow)
-            .OrderByDescending(i => i.CreatedAtUtc)
-            .ToListAsync();
+            _pendingInvitations = await db.EmployeeInvitations
+                .IgnoreQueryFilters()
+                .Where(i => i.TenantId == _tenantId && !i.IsUsed && i.ExpiresAtUtc > DateTime.UtcNow)
+                .OrderByDescending(i => i.CreatedAtUtc)
+                .ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się wczytać listy pracowników dla tenanta {TenantId}", _tenantId);
+            Snackbar.Add("Nie udało się wczytać listy pracowników. Odśwież stronę.", Severity.Error);
+        }
     }
 
     private async Task<Guid> GetTenantIdAsync()
@@ -417,65 +453,73 @@ else
     {
         if (string.IsNullOrWhiteSpace(_inviteModel.Email) || _tenantId == Guid.Empty) return;
 
-        var normalizedEmail = _inviteModel.Email.Trim();
-        var normalizedUpper = normalizedEmail.ToUpperInvariant();
-
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.RequireTenant(_tenantId);
-
-        var existingUser = await db.Users
-            .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.NormalizedEmail == normalizedUpper);
-        if (existingUser != null)
+        try
         {
-            var hasPrivilegedRole = await db.UserRoles
-                .Join(db.Roles, ur => ur.RoleId, r => r.Id, (ur, r) => new { ur.UserId, r.Name })
-                .AnyAsync(x => x.UserId == existingUser.Id
-                    && (x.Name == RoleNames.SuperAdmin || x.Name == RoleNames.Owner));
+            var normalizedEmail = _inviteModel.Email.Trim();
+            var normalizedUpper = normalizedEmail.ToUpperInvariant();
 
-            var isPrivilegedOrForeign = hasPrivilegedRole
-                || (existingUser.TenantId.HasValue && existingUser.TenantId.Value != Guid.Empty && existingUser.TenantId.Value != _tenantId)
-                || await db.TenantUsers.IgnoreQueryFilters()
-                    .AnyAsync(tu => tu.UserId == existingUser.Id && tu.TenantId != _tenantId);
-            if (isPrivilegedOrForeign)
+            await using var db = await DbFactory.CreateDbContextAsync();
+            db.RequireTenant(_tenantId);
+
+            var existingUser = await db.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u => u.NormalizedEmail == normalizedUpper);
+            if (existingUser != null)
             {
-                Snackbar.Add("Nie można zaprosić tego adresu e-mail — konto jest już powiązane z inną wypożyczalnią.", Severity.Error);
+                var hasPrivilegedRole = await db.UserRoles
+                    .Join(db.Roles, ur => ur.RoleId, r => r.Id, (ur, r) => new { ur.UserId, r.Name })
+                    .AnyAsync(x => x.UserId == existingUser.Id
+                        && (x.Name == RoleNames.SuperAdmin || x.Name == RoleNames.Owner));
+
+                var isPrivilegedOrForeign = hasPrivilegedRole
+                    || (existingUser.TenantId.HasValue && existingUser.TenantId.Value != Guid.Empty && existingUser.TenantId.Value != _tenantId)
+                    || await db.TenantUsers.IgnoreQueryFilters()
+                        .AnyAsync(tu => tu.UserId == existingUser.Id && tu.TenantId != _tenantId);
+                if (isPrivilegedOrForeign)
+                {
+                    Snackbar.Add("Nie można zaprosić tego adresu e-mail — konto jest już powiązane z inną wypożyczalnią.", Severity.Error);
+                    return;
+                }
+            }
+
+            // Check if email already invited
+            var existing = await db.EmployeeInvitations
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(i => i.TenantId == _tenantId && i.Email == normalizedEmail && !i.IsUsed);
+            if (existing != null)
+            {
+                Snackbar.Add("To zaproszenie już istnieje!", Severity.Warning);
                 return;
             }
+
+            var token = GenerateSecureToken();
+            var invitation = new EmployeeInvitation
+            {
+                Id = Guid.NewGuid(),
+                TenantId = _tenantId,
+                Email = normalizedEmail,
+                FullName = _inviteModel.FullName?.Trim(),
+                Role = _inviteModel.Role,
+                Token = token,
+                ExpiresAtUtc = DateTime.UtcNow.AddDays(7),
+                Notes = _inviteModel.Notes
+            };
+
+            db.EmployeeInvitations.Add(invitation);
+            await db.SaveChangesAsync();
+
+            var link = GetInviteLink(token);
+            await CopyToClipboard(link);
+
+            Snackbar.Add("Zaproszenie utworzone! Link skopiowany do schowka.", Severity.Success);
+            _inviteDialogOpen = false;
+            await LoadData();
         }
-
-        // Check if email already invited
-        var existing = await db.EmployeeInvitations
-            .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(i => i.TenantId == _tenantId && i.Email == normalizedEmail && !i.IsUsed);
-        if (existing != null)
+        catch (Exception ex)
         {
-            Snackbar.Add("To zaproszenie już istnieje!", Severity.Warning);
-            return;
+            Logger.LogError(ex, "Nie udało się utworzyć zaproszenia pracownika dla tenanta {TenantId}", _tenantId);
+            Snackbar.Add("Nie udało się utworzyć zaproszenia. Spróbuj ponownie.", Severity.Error);
         }
-
-        var token = GenerateSecureToken();
-        var invitation = new EmployeeInvitation
-        {
-            Id = Guid.NewGuid(),
-            TenantId = _tenantId,
-            Email = normalizedEmail,
-            FullName = _inviteModel.FullName?.Trim(),
-            Role = _inviteModel.Role,
-            Token = token,
-            ExpiresAtUtc = DateTime.UtcNow.AddDays(7),
-            Notes = _inviteModel.Notes
-        };
-
-        db.EmployeeInvitations.Add(invitation);
-        await db.SaveChangesAsync();
-
-        var link = GetInviteLink(token);
-        await CopyToClipboard(link);
-
-        Snackbar.Add($"Zaproszenie utworzone! Link skopiowany do schowka.", Severity.Success);
-        _inviteDialogOpen = false;
-        await LoadData();
     }
 
     private string GenerateSecureToken()
@@ -516,27 +560,45 @@ else
 
     private async Task ResendInvitation(EmployeeInvitation inv)
     {
-        await using var db = await DbFactory.CreateDbContextAsync();
-        var toUpdate = await db.EmployeeInvitations.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == inv.Id && i.TenantId == _tenantId); if (toUpdate is null) return;
-        toUpdate.ExpiresAtUtc = DateTime.UtcNow.AddDays(7);
-        await db.SaveChangesAsync();
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var toUpdate = await db.EmployeeInvitations.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == inv.Id && i.TenantId == _tenantId);
+            if (toUpdate is null) return;
+            toUpdate.ExpiresAtUtc = DateTime.UtcNow.AddDays(7);
+            await db.SaveChangesAsync();
 
-        var link = GetInviteLink(inv.Token);
-        await CopyToClipboard(link);
-        
-        Snackbar.Add("Zaproszenie odnowione! Link skopiowany.", Severity.Success);
-        await LoadData();
+            var link = GetInviteLink(inv.Token);
+            await CopyToClipboard(link);
+
+            Snackbar.Add("Zaproszenie odnowione! Link skopiowany.", Severity.Success);
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się odnowić zaproszenia {InvitationId}", inv.Id);
+            Snackbar.Add("Nie udało się odnowić zaproszenia. Spróbuj ponownie.", Severity.Error);
+        }
     }
 
     private async Task CancelInvitation(EmployeeInvitation inv)
     {
-        await using var db = await DbFactory.CreateDbContextAsync();
-        var toDelete = await db.EmployeeInvitations.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == inv.Id && i.TenantId == _tenantId); if (toDelete is null) return;
-        db.EmployeeInvitations.Remove(toDelete);
-        await db.SaveChangesAsync();
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var toDelete = await db.EmployeeInvitations.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == inv.Id && i.TenantId == _tenantId);
+            if (toDelete is null) return;
+            db.EmployeeInvitations.Remove(toDelete);
+            await db.SaveChangesAsync();
 
-        Snackbar.Add("Zaproszenie anulowane.", Severity.Info);
-        await LoadData();
+            Snackbar.Add("Zaproszenie anulowane.", Severity.Info);
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się anulować zaproszenia {InvitationId}", inv.Id);
+            Snackbar.Add("Nie udało się anulować zaproszenia. Spróbuj ponownie.", Severity.Error);
+        }
     }
 
     private void EditEmployee(Employee emp)
@@ -545,6 +607,7 @@ else
         {
             Id = emp.Id,
             TenantId = emp.TenantId,
+            UserId = emp.UserId,
             FullName = emp.FullName,
             Email = emp.Email,
             Telephone = emp.Telephone,
@@ -560,39 +623,80 @@ else
     {
         if (_tenantId == Guid.Empty) return;
 
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.RequireTenant(_tenantId);
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            db.RequireTenant(_tenantId);
 
-        var emp = await db.Employees.FirstAsync(e => e.Id == _editModel.Id);
-        emp.FullName = _editModel.FullName;
-        emp.Email = _editModel.Email;
-        emp.Telephone = _editModel.Telephone;
-        emp.City = _editModel.City;
-        emp.Position = _editModel.Position;
-        emp.Role = _editModel.Role;
-        emp.Comment = _editModel.Comment;
-        emp.UpdatedAtUtc = DateTime.UtcNow;
+            var emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == _editModel.Id && !e.IsDeleted);
+            if (emp is null)
+            {
+                Snackbar.Add("Pracownik nie istnieje lub został usunięty.", Severity.Warning);
+                _editDialogOpen = false;
+                await LoadData();
+                return;
+            }
 
-        await db.SaveChangesAsync();
-        Snackbar.Add("Pracownik zaktualizowany!", Severity.Success);
-        _editDialogOpen = false;
-        await LoadData();
+            emp.FullName = _editModel.FullName;
+            if (!emp.UserId.HasValue)
+            {
+                emp.Email = _editModel.Email;
+            }
+            emp.Telephone = _editModel.Telephone;
+            emp.City = _editModel.City;
+            emp.Position = _editModel.Position;
+            emp.Role = _editModel.Role;
+            emp.Comment = _editModel.Comment;
+            emp.UpdatedAtUtc = DateTime.UtcNow;
+
+            await db.SaveChangesAsync();
+            Snackbar.Add("Pracownik zaktualizowany!", Severity.Success);
+            _editDialogOpen = false;
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się zaktualizować pracownika {EmployeeId}", _editModel.Id);
+            Snackbar.Add("Nie udało się zapisać zmian pracownika. Spróbuj ponownie.", Severity.Error);
+        }
     }
 
-    private async Task DeleteEmployee(Employee emp)
+    private Task DeleteEmployee(Employee emp)
     {
-        if (_tenantId == Guid.Empty) return;
+        if (_tenantId == Guid.Empty) return Task.CompletedTask;
 
-        await using var db = await DbFactory.CreateDbContextAsync();
-        db.RequireTenant(_tenantId);
-
-        var toDelete = await db.Employees.FirstAsync(e => e.Id == emp.Id);
-        toDelete.IsDeleted = true;
-        toDelete.UpdatedAtUtc = DateTime.UtcNow;
-        await db.SaveChangesAsync();
-
-        Snackbar.Add($"Pracownik '{emp.FullName}' usunięty.", Severity.Success);
-        await LoadData();
+        return DialogService.ShowConfirmDialogAsync(
+            title: "Usuń pracownika",
+            message: $"Czy na pewno usunąć pracownika '{emp.FullName}' i natychmiast odebrać mu dostęp do panelu wypożyczalni?",
+            onConfirmAsync: async () =>
+            {
+                try
+                {
+                    var result = await EmployeeOffboarding.OffboardAsync(
+                        _tenantId,
+                        emp.Id,
+                        _actorUserId,
+                        _actorName);
+                    if (!result.Found)
+                    {
+                        Snackbar.Add("Pracownik nie istnieje lub został już usunięty.", Severity.Warning);
+                    }
+                    else
+                    {
+                        Snackbar.Add($"Pracownik '{emp.FullName}' usunięty, dostęp odebrany.", Severity.Success);
+                    }
+                    await LoadData();
+                    await InvokeAsync(StateHasChanged);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex, "Nie udało się usunąć pracownika {EmployeeId}", emp.Id);
+                    Snackbar.Add("Nie udało się usunąć pracownika. Spróbuj ponownie.", Severity.Error);
+                }
+            },
+            confirmText: "Usuń i odbierz dostęp",
+            cancelText: "Anuluj",
+            confirmColor: Color.Error);
     }
 
     private string GetInitials(string fullName)

@@ -580,6 +580,165 @@ public sealed class SecurityAuditHardeningPostgresTests(PostgresFixture pg)
         confirmationAfter.IsConfirmed.Should().BeFalse();
     }
 
+    [Fact]
+    public async Task EmployeeOffboarding_RevokesRoleTenantRefreshTokensAndActiveJwts_AndPasswordResetInvalidatesJwt()
+    {
+        await pg.ResetDataAsync();
+        var tenantId = Guid.NewGuid();
+        var employeeId = Guid.NewGuid();
+
+        await using var appFactory = new SecurityAuditWebAppFactory(pg.ConnectionString);
+        ApplicationUser employeeUser;
+        ApplicationUser customerUser;
+
+        using (var scope = appFactory.Services.CreateScope())
+        {
+            var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+            await Program.EnsureIdentityRolesAsync(roleManager);
+
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.EnableSystemCrossTenantAccess();
+            db.Tenants.Add(new Tenant { Id = tenantId, Name = "Offboarding Test Shop", IsDemo = false });
+            await db.SaveChangesAsync();
+
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            employeeUser = new ApplicationUser
+            {
+                Id = Guid.NewGuid(),
+                UserName = "fired.staff@shop.example.test",
+                Email = "fired.staff@shop.example.test",
+                EmailConfirmed = true,
+                TenantId = tenantId
+            };
+            (await userManager.CreateAsync(employeeUser, "StrongPass!2026#Emp")).Succeeded.Should().BeTrue();
+            await userManager.AddToRoleAsync(employeeUser, RoleNames.Employee);
+            await userManager.AddToRoleAsync(employeeUser, RoleNames.Client);
+            await userManager.AddClaimAsync(employeeUser, new System.Security.Claims.Claim("tenant-id", tenantId.ToString()));
+
+            db.Employees.Add(new Employee
+            {
+                Id = employeeId,
+                TenantId = tenantId,
+                UserId = employeeUser.Id,
+                FullName = "Piotr Zwolniony",
+                Email = employeeUser.Email!,
+                City = "Gdańsk",
+                Telephone = "+48501000111",
+                Position = "Pracownik",
+                Role = EmployeeRole.Pracownik,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+            db.TenantUsers.Add(new TenantUser
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                UserId = employeeUser.Id,
+                DisplayName = "Piotr Zwolniony",
+                Role = RoleNames.Employee
+            });
+            db.RefreshTokens.Add(new RefreshToken
+            {
+                Id = Guid.NewGuid(),
+                UserId = employeeUser.Id,
+                Token = "revocation-test-token-hash-001",
+                CreatedAtUtc = DateTime.UtcNow,
+                ExpiresAtUtc = DateTime.UtcNow.AddDays(7)
+            });
+
+            customerUser = new ApplicationUser
+            {
+                Id = Guid.NewGuid(),
+                UserName = "reset.customer@example.test",
+                Email = "reset.customer@example.test",
+                EmailConfirmed = true,
+                TenantId = null
+            };
+            (await userManager.CreateAsync(customerUser, "StrongPass!2026#Cust1")).Succeeded.Should().BeTrue();
+            await userManager.AddToRoleAsync(customerUser, RoleNames.Client);
+
+            await db.SaveChangesAsync();
+        }
+
+        string employeeJwt;
+        string customerJwt;
+        using (var jwtScope = appFactory.Services.CreateScope())
+        {
+            var jwt = jwtScope.ServiceProvider.GetRequiredService<JwtTokenService>();
+            employeeJwt = jwt.CreateUserToken(employeeUser, tenantId, [RoleNames.Employee, RoleNames.Client]).AccessToken;
+            customerJwt = jwt.CreateUserToken(customerUser, Guid.Empty, [RoleNames.Client]).AccessToken;
+        }
+
+        using var http = appFactory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
+
+        // 1. Przed usunięciem pracownika jego aktywny JWT działa
+        using (var beforeReq = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me"))
+        {
+            beforeReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", employeeJwt);
+            (await http.SendAsync(beforeReq)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        // 2. Offboarding przez wspólny serwis (używany przez /admin/employees i DELETE /api/employees/{id})
+        using (var offboardScope = appFactory.Services.CreateScope())
+        {
+            var offboarding = offboardScope.ServiceProvider
+                .GetRequiredService<SportRental.Admin.Services.Employees.IEmployeeOffboardingService>();
+            var res = await offboarding.OffboardAsync(tenantId, employeeId, null, "owner@shop.example.test");
+            res.Found.Should().BeTrue();
+            res.UserId.Should().Be(employeeUser.Id);
+        }
+
+        // 3. Wcześniej wydany JWT pracownika zostaje natychmiast odrzucony (401 Unauthorized)
+        using (var afterReq = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me"))
+        {
+            afterReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", employeeJwt);
+            (await http.SendAsync(afterReq)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+
+        using (var verifyScope = appFactory.Services.CreateScope())
+        {
+            var userManager = verifyScope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var reloaded = await userManager.FindByIdAsync(employeeUser.Id.ToString());
+            reloaded.Should().NotBeNull();
+            reloaded!.TenantId.Should().BeNull();
+            (await userManager.IsInRoleAsync(reloaded, RoleNames.Employee)).Should().BeFalse();
+            (await userManager.GetClaimsAsync(reloaded)).Should().NotContain(c => c.Type == "tenant-id");
+        }
+
+        await using (var verifyDb = pg.CreateDbContext())
+        {
+            verifyDb.EnableSystemCrossTenantAccess();
+            (await verifyDb.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == employeeId)).IsDeleted.Should().BeTrue();
+            (await verifyDb.TenantUsers.IgnoreQueryFilters().AnyAsync(tu => tu.UserId == employeeUser.Id && tu.TenantId == tenantId)).Should().BeFalse();
+            (await verifyDb.RefreshTokens.AnyAsync(rt => rt.UserId == employeeUser.Id)).Should().BeFalse();
+        }
+
+        // 4. Reset hasła również natychmiast unieważnia wcześniej wydany JWT (rotacja SecurityStamp)
+        using (var custBefore = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me"))
+        {
+            custBefore.Headers.Authorization = new AuthenticationHeaderValue("Bearer", customerJwt);
+            (await http.SendAsync(custBefore)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        using (var resetScope = appFactory.Services.CreateScope())
+        {
+            var userManager = resetScope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var trackedCustomer = await userManager.FindByIdAsync(customerUser.Id.ToString());
+            var resetToken = await userManager.GeneratePasswordResetTokenAsync(trackedCustomer!);
+            var resetResult = await userManager.ResetPasswordAsync(trackedCustomer!, resetToken, "StrongPass!2026#Cust2");
+            resetResult.Succeeded.Should().BeTrue();
+        }
+
+        using (var custAfter = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me"))
+        {
+            custAfter.Headers.Authorization = new AuthenticationHeaderValue("Bearer", customerJwt);
+            (await http.SendAsync(custAfter)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+    }
+
     private static Dictionary<string, string> ExtractFormHiddenFields(string html, string handlerName)
     {
         var formPattern = new Regex(
