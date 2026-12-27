@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server;
@@ -44,22 +46,35 @@ internal sealed class IdentityRevalidatingAuthenticationStateProvider
     private void OnAuthenticationStateChanged(Task<AuthenticationState> task) =>
         _authenticationStateTask = task;
 
-    protected override TimeSpan RevalidationInterval => TimeSpan.FromMinutes(30);
+    protected override TimeSpan RevalidationInterval => TimeSpan.FromMinutes(1);
 
     protected override async Task<bool> ValidateAuthenticationStateAsync(
         AuthenticationState authenticationState, CancellationToken cancellationToken)
     {
-        var identity = authenticationState.User.Identity;
+        var principal = authenticationState.User;
+        var identity = principal.Identity;
         if (identity is null || !identity.IsAuthenticated)
             return false;
 
-        // JWT cookie sessions (Client / Guest) validate lifetime on token parse rather than Identity SecurityStamp.
-        if (!string.Equals(identity.AuthenticationType, IdentityConstants.ApplicationScheme, StringComparison.Ordinal))
+        if (string.Equals(identity.AuthenticationType, IdentityConstants.ApplicationScheme, StringComparison.Ordinal))
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            return await ValidateSecurityStampAsync(userManager, principal);
+        }
+
+        // Sesje gościa nie mają konta Identity; dla uwierzytelnionych tokenów JWT z claimem `sstamp`
+        // również rewalidujemy SecurityStamp, aby zwolnienie pracownika lub reset hasła zamykały circuit.
+        if (principal.IsInRole("GuestCustomer"))
             return true;
 
-        await using var scope = _scopeFactory.CreateAsyncScope();
-        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        return await ValidateSecurityStampAsync(userManager, authenticationState.User);
+        var jwtStamp = principal.FindFirstValue("sstamp");
+        if (string.IsNullOrWhiteSpace(jwtStamp))
+            return true;
+
+        await using var jwtScope = _scopeFactory.CreateAsyncScope();
+        var jwtUserManager = jwtScope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        return await ValidateRawSecurityStampAsync(jwtUserManager, principal, jwtStamp);
     }
 
     private async Task<bool> ValidateSecurityStampAsync(UserManager<ApplicationUser> userManager, ClaimsPrincipal principal)
@@ -73,7 +88,34 @@ internal sealed class IdentityRevalidatingAuthenticationStateProvider
 
         var principalStamp = principal.FindFirstValue(_options.Value.ClaimsIdentity.SecurityStampClaimType);
         var userStamp = await userManager.GetSecurityStampAsync(user);
-        return principalStamp == userStamp;
+        return FixedTimeEqualsString(principalStamp, userStamp);
+    }
+
+    private static async Task<bool> ValidateRawSecurityStampAsync(
+        UserManager<ApplicationUser> userManager,
+        ClaimsPrincipal principal,
+        string tokenStamp)
+    {
+        var user = await userManager.GetUserAsync(principal);
+        if (user is null)
+            return false;
+
+        if (!userManager.SupportsUserSecurityStamp)
+            return true;
+
+        var userStamp = await userManager.GetSecurityStampAsync(user);
+        return FixedTimeEqualsString(tokenStamp, userStamp);
+    }
+
+    private static bool FixedTimeEqualsString(string? left, string? right)
+    {
+        if (string.IsNullOrEmpty(left) || string.IsNullOrEmpty(right))
+            return false;
+
+        var leftBytes = Encoding.UTF8.GetBytes(left);
+        var rightBytes = Encoding.UTF8.GetBytes(right);
+        return leftBytes.Length == rightBytes.Length
+            && CryptographicOperations.FixedTimeEquals(leftBytes, rightBytes);
     }
 
     private async Task OnPersistingAsync()

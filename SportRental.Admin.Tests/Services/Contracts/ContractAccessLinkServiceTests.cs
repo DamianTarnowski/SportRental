@@ -46,10 +46,19 @@ public class ContractAccessLinkServiceTests
     [Fact]
     public void TryResolveRentalId_RejectsExpiredToken()
     {
-        var path = _service.CreatePath(Guid.NewGuid(), TimeSpan.FromSeconds(-1));
+        var provider = new EphemeralDataProtectionProvider();
+        var service = new ContractAccessLinkService(provider);
+        var rentalId = Guid.NewGuid();
+
+        var path = service.CreatePath(rentalId, TimeSpan.FromSeconds(-1));
         var token = path[3..];
 
-        _service.TryResolveRentalId(token, out var resolved).Should().BeFalse();
+        service.TryResolveRentalId(token, out var resolved).Should().BeFalse();
         resolved.Should().Be(Guid.Empty);
+
+        // Kompatybilność wsteczna: istniejące linki v1 sprzed wdrożenia tokenów czasowych v2 nadal działają.
+        var legacyToken = provider.CreateProtector("RentSpot.ContractAccess.v1").Protect(rentalId.ToString("N"));
+        service.TryResolveRentalId(legacyToken, out var legacyResolved).Should().BeTrue();
+        legacyResolved.Should().Be(rentalId);
     }
 }

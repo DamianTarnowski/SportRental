@@ -1150,25 +1150,8 @@ else
             {
                 tenant.PlatformFeePercent = existingTenant.PlatformFeePercent;
             }
-            
-            _loadedAiWriteMode = tenant.AiWriteMode;
-        var loadedChatSettings = Services.GetService<SportRental.Admin.Services.Chat.ChatSettingsService>();
-        if (loadedChatSettings is not null)
-        {
-            try
-            {
-                _loadedAiGovernance = await loadedChatSettings.GetTenantAiGovernanceAsync(_tenantId);
-                tenant.AiWriteMode = _loadedAiGovernance.AiWriteMode;
-                _loadedAiWriteMode = _loadedAiGovernance.AiWriteMode;
-            }
-            catch (Exception ex)
-            {
-                Logger.LogWarning(ex, "Nie udało się pobrać ustawień AI dla tenanta {TenantId}", _tenantId);
-                _loadedAiGovernance = null;
-            }
-        }
 
-        var existingCompanyInfo = await Db.CompanyInfos.FirstOrDefaultAsync(ci => ci.TenantId == _tenantId);
+            var existingCompanyInfo = await Db.CompanyInfos.FirstOrDefaultAsync(ci => ci.TenantId == _tenantId);
             if (existingCompanyInfo != null)
             {
                 // Feedback #8: nazwa na umowie PDF czyta CompanyInfo.Name — synchronizujemy z polem

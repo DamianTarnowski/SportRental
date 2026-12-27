@@ -585,10 +585,15 @@ public sealed class SecurityAuditHardeningPostgresTests(PostgresFixture pg)
     {
         await pg.ResetDataAsync();
         var tenantId = Guid.NewGuid();
+        var otherTenantId = Guid.NewGuid();
         var employeeId = Guid.NewGuid();
+        var ownerEmployeeCardId = Guid.NewGuid();
+        var crossTenantCardId = Guid.NewGuid();
 
         await using var appFactory = new SecurityAuditWebAppFactory(pg.ConnectionString);
+        ApplicationUser ownerUser;
         ApplicationUser employeeUser;
+        ApplicationUser otherTenantUser;
         ApplicationUser customerUser;
 
         using (var scope = appFactory.Services.CreateScope())
@@ -598,10 +603,24 @@ public sealed class SecurityAuditHardeningPostgresTests(PostgresFixture pg)
 
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             db.EnableSystemCrossTenantAccess();
-            db.Tenants.Add(new Tenant { Id = tenantId, Name = "Offboarding Test Shop", IsDemo = false });
+            db.Tenants.AddRange(
+                new Tenant { Id = tenantId, Name = "Offboarding Test Shop A", IsDemo = false },
+                new Tenant { Id = otherTenantId, Name = "Offboarding Test Shop B", IsDemo = false });
             await db.SaveChangesAsync();
 
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            ownerUser = new ApplicationUser
+            {
+                Id = Guid.NewGuid(),
+                UserName = "owner.shop.a@shop.example.test",
+                Email = "owner.shop.a@shop.example.test",
+                EmailConfirmed = true,
+                TenantId = tenantId
+            };
+            (await userManager.CreateAsync(ownerUser, "StrongPass!2026#Own")).Succeeded.Should().BeTrue();
+            await userManager.AddToRoleAsync(ownerUser, RoleNames.Owner);
+            await userManager.AddClaimAsync(ownerUser, new System.Security.Claims.Claim("tenant-id", tenantId.ToString()));
+
             employeeUser = new ApplicationUser
             {
                 Id = Guid.NewGuid(),
@@ -615,35 +634,119 @@ public sealed class SecurityAuditHardeningPostgresTests(PostgresFixture pg)
             await userManager.AddToRoleAsync(employeeUser, RoleNames.Client);
             await userManager.AddClaimAsync(employeeUser, new System.Security.Claims.Claim("tenant-id", tenantId.ToString()));
 
-            db.Employees.Add(new Employee
+            otherTenantUser = new ApplicationUser
             {
-                Id = employeeId,
+                Id = Guid.NewGuid(),
+                UserName = "moved.staff@shopb.example.test",
+                Email = "moved.staff@shopb.example.test",
+                EmailConfirmed = true,
+                TenantId = otherTenantId
+            };
+            (await userManager.CreateAsync(otherTenantUser, "StrongPass!2026#EmpB")).Succeeded.Should().BeTrue();
+            await userManager.AddToRoleAsync(otherTenantUser, RoleNames.Employee);
+            await userManager.AddClaimAsync(otherTenantUser, new System.Security.Claims.Claim("tenant-id", otherTenantId.ToString()));
+
+            db.Employees.AddRange(
+                new Employee
+                {
+                    Id = employeeId,
+                    TenantId = tenantId,
+                    UserId = employeeUser.Id,
+                    FullName = "Piotr Zwolniony",
+                    Email = employeeUser.Email!,
+                    City = "Gdańsk",
+                    Telephone = "+48501000111",
+                    Position = "Pracownik",
+                    Role = EmployeeRole.Pracownik,
+                    CreatedAtUtc = DateTime.UtcNow
+                },
+                new Employee
+                {
+                    Id = ownerEmployeeCardId,
+                    TenantId = tenantId,
+                    UserId = ownerUser.Id,
+                    FullName = "Jan Właściciel",
+                    Email = ownerUser.Email!,
+                    City = "Gdańsk",
+                    Telephone = "+48501000222",
+                    Position = "Właściciel",
+                    Role = EmployeeRole.Kierownik,
+                    CreatedAtUtc = DateTime.UtcNow
+                },
+                new Employee
+                {
+                    Id = crossTenantCardId,
+                    TenantId = tenantId,
+                    UserId = otherTenantUser.Id,
+                    FullName = "Katarzyna Przeniesiona",
+                    Email = otherTenantUser.Email!,
+                    City = "Gdynia",
+                    Telephone = "+48501000333",
+                    Position = "Pracownik",
+                    Role = EmployeeRole.Pracownik,
+                    CreatedAtUtc = DateTime.UtcNow
+                });
+            db.TenantUsers.AddRange(
+                new TenantUser
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    UserId = ownerUser.Id,
+                    DisplayName = "Jan Właściciel",
+                    Role = RoleNames.Owner
+                },
+                new TenantUser
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    UserId = employeeUser.Id,
+                    DisplayName = "Piotr Zwolniony",
+                    Role = RoleNames.Employee
+                },
+                new TenantUser
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = otherTenantId,
+                    UserId = otherTenantUser.Id,
+                    DisplayName = "Katarzyna Przeniesiona",
+                    Role = RoleNames.Employee
+                });
+            db.EmployeeInvitations.Add(new EmployeeInvitation
+            {
+                Id = Guid.NewGuid(),
                 TenantId = tenantId,
-                UserId = employeeUser.Id,
-                FullName = "Piotr Zwolniony",
                 Email = employeeUser.Email!,
-                City = "Gdańsk",
-                Telephone = "+48501000111",
-                Position = "Pracownik",
-                Role = EmployeeRole.Pracownik,
+                FullName = "Piotr Zwolniony",
+                Token = "pending-inv-token-offboard-001",
+                ExpiresAtUtc = DateTime.UtcNow.AddDays(3),
+                IsUsed = false,
                 CreatedAtUtc = DateTime.UtcNow
             });
-            db.TenantUsers.Add(new TenantUser
-            {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                UserId = employeeUser.Id,
-                DisplayName = "Piotr Zwolniony",
-                Role = RoleNames.Employee
-            });
-            db.RefreshTokens.Add(new RefreshToken
-            {
-                Id = Guid.NewGuid(),
-                UserId = employeeUser.Id,
-                Token = "revocation-test-token-hash-001",
-                CreatedAtUtc = DateTime.UtcNow,
-                ExpiresAtUtc = DateTime.UtcNow.AddDays(7)
-            });
+            db.RefreshTokens.AddRange(
+                new RefreshToken
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = employeeUser.Id,
+                    Token = "revocation-test-token-hash-001",
+                    CreatedAtUtc = DateTime.UtcNow,
+                    ExpiresAtUtc = DateTime.UtcNow.AddDays(7)
+                },
+                new RefreshToken
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = ownerUser.Id,
+                    Token = "owner-refresh-token-hash-002",
+                    CreatedAtUtc = DateTime.UtcNow,
+                    ExpiresAtUtc = DateTime.UtcNow.AddDays(7)
+                },
+                new RefreshToken
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = otherTenantUser.Id,
+                    Token = "other-tenant-refresh-token-hash-003",
+                    CreatedAtUtc = DateTime.UtcNow,
+                    ExpiresAtUtc = DateTime.UtcNow.AddDays(7)
+                });
 
             customerUser = new ApplicationUser
             {
@@ -659,12 +762,16 @@ public sealed class SecurityAuditHardeningPostgresTests(PostgresFixture pg)
             await db.SaveChangesAsync();
         }
 
+        string ownerJwt;
         string employeeJwt;
+        string otherTenantJwt;
         string customerJwt;
         using (var jwtScope = appFactory.Services.CreateScope())
         {
             var jwt = jwtScope.ServiceProvider.GetRequiredService<JwtTokenService>();
+            ownerJwt = jwt.CreateUserToken(ownerUser, tenantId, [RoleNames.Owner]).AccessToken;
             employeeJwt = jwt.CreateUserToken(employeeUser, tenantId, [RoleNames.Employee, RoleNames.Client]).AccessToken;
+            otherTenantJwt = jwt.CreateUserToken(otherTenantUser, otherTenantId, [RoleNames.Employee]).AccessToken;
             customerJwt = jwt.CreateUserToken(customerUser, Guid.Empty, [RoleNames.Client]).AccessToken;
         }
 
@@ -681,14 +788,11 @@ public sealed class SecurityAuditHardeningPostgresTests(PostgresFixture pg)
             (await http.SendAsync(beforeReq)).StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
-        // 2. Offboarding przez wspólny serwis (używany przez /admin/employees i DELETE /api/employees/{id})
-        using (var offboardScope = appFactory.Services.CreateScope())
+        // 2. Offboarding przez rzeczywisty endpoint HTTP DELETE /api/employees/{id} (autoryzacja Ownera)
+        using (var delReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/employees/{employeeId}"))
         {
-            var offboarding = offboardScope.ServiceProvider
-                .GetRequiredService<SportRental.Admin.Services.Employees.IEmployeeOffboardingService>();
-            var res = await offboarding.OffboardAsync(tenantId, employeeId, null, "owner@shop.example.test");
-            res.Found.Should().BeTrue();
-            res.UserId.Should().Be(employeeUser.Id);
+            delReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerJwt);
+            (await http.SendAsync(delReq)).StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
         // 3. Wcześniej wydany JWT pracownika zostaje natychmiast odrzucony (401 Unauthorized)
@@ -714,9 +818,44 @@ public sealed class SecurityAuditHardeningPostgresTests(PostgresFixture pg)
             (await verifyDb.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == employeeId)).IsDeleted.Should().BeTrue();
             (await verifyDb.TenantUsers.IgnoreQueryFilters().AnyAsync(tu => tu.UserId == employeeUser.Id && tu.TenantId == tenantId)).Should().BeFalse();
             (await verifyDb.RefreshTokens.AnyAsync(rt => rt.UserId == employeeUser.Id)).Should().BeFalse();
+            (await verifyDb.EmployeeInvitations.IgnoreQueryFilters().AnyAsync(ei => ei.TenantId == tenantId && ei.Email == employeeUser.Email)).Should().BeFalse();
         }
 
-        // 4. Reset hasła również natychmiast unieważnia wcześniej wydany JWT (rotacja SecurityStamp)
+        // 4. Usunięcie przez tenanta A kartoteki powiązanej z kontem przeniesionym już do tenanta B NIE może unieważnić tokenów tenanta B
+        using (var delCrossReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/employees/{crossTenantCardId}"))
+        {
+            delCrossReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerJwt);
+            (await http.SendAsync(delCrossReq)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        using (var otherAfter = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me"))
+        {
+            otherAfter.Headers.Authorization = new AuthenticationHeaderValue("Bearer", otherTenantJwt);
+            (await http.SendAsync(otherAfter)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        // 5. Usunięcie przez Ownera własnej kartoteki pracownika zachowuje jego rolę Owner, TenantId, RefreshTokens i aktywny JWT
+        using (var delOwnerCardReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/employees/{ownerEmployeeCardId}"))
+        {
+            delOwnerCardReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerJwt);
+            (await http.SendAsync(delOwnerCardReq)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        using (var ownerAfter = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me"))
+        {
+            ownerAfter.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerJwt);
+            (await http.SendAsync(ownerAfter)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        await using (var verifyPreservedDb = pg.CreateDbContext())
+        {
+            verifyPreservedDb.EnableSystemCrossTenantAccess();
+            (await verifyPreservedDb.RefreshTokens.AnyAsync(rt => rt.UserId == otherTenantUser.Id)).Should().BeTrue();
+            (await verifyPreservedDb.RefreshTokens.AnyAsync(rt => rt.UserId == ownerUser.Id)).Should().BeTrue();
+            (await verifyPreservedDb.TenantUsers.IgnoreQueryFilters().AnyAsync(tu => tu.UserId == ownerUser.Id && tu.TenantId == tenantId && tu.Role == RoleNames.Owner)).Should().BeTrue();
+        }
+
+        // 6. Reset hasła również natychmiast unieważnia wcześniej wydany JWT (rotacja SecurityStamp)
         using (var custBefore = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me"))
         {
             custBefore.Headers.Authorization = new AuthenticationHeaderValue("Bearer", customerJwt);

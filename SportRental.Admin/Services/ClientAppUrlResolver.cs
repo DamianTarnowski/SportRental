@@ -130,17 +130,24 @@ public static class ClientAppUrlResolver
             return resolved;
         }
 
-        if ((environment.IsDevelopment() || environment.IsEnvironment("Testing")) &&
-            httpContext?.Request.Host.HasValue == true &&
-            IsLoopbackRequestHost(httpContext.Request.Host.Host))
+        if (environment.IsDevelopment() || environment.IsEnvironment("Testing"))
         {
-            var scheme = string.Equals(httpContext.Request.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-                ? Uri.UriSchemeHttps
-                : Uri.UriSchemeHttp;
-            return $"{scheme}://{httpContext.Request.Host.Value}".TrimEnd('/');
+            if (httpContext?.Request.Host.HasValue == true &&
+                IsLoopbackRequestHost(httpContext.Request.Host.Host))
+            {
+                var scheme = string.Equals(httpContext.Request.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                    ? Uri.UriSchemeHttps
+                    : Uri.UriSchemeHttp;
+                return $"{scheme}://{httpContext.Request.Host.Value}".TrimEnd('/');
+            }
+
+            return ResolveApplicationBaseUrl(configuration);
         }
 
-        return ResolveApplicationBaseUrl(configuration);
+        // Fail-closed w Production/Staging: nigdy nie generuj linków resetu/potwierdzenia konta
+        // z niezweryfikowanego HTTP ani domyślnego fallbacku http://localhost:5001.
+        throw new InvalidOperationException(
+            "Brak skonfigurowanego zaufanego adresu HTTPS (App:PublicBaseUrl / App:CanonicalHost) do generowania linków bezpieczeństwa konta.");
     }
 
     private static bool IsLoopbackRequestHost(string? host)

@@ -666,7 +666,7 @@ else
 
         return DialogService.ShowConfirmDialogAsync(
             title: "Usuń pracownika",
-            message: $"Czy na pewno usunąć pracownika '{emp.FullName}' i natychmiast odebrać mu dostęp do panelu wypożyczalni?",
+            message: $"Czy na pewno usunąć pracownika '{emp.FullName}' i odebrać mu dostęp do panelu wypożyczalni (tokeny API wygasną natychmiast, sesje panelu w ciągu 1 minuty)?",
             onConfirmAsync: async () =>
             {
                 try

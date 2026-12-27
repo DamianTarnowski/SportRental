@@ -245,10 +245,13 @@ public sealed class Etap8ProductionReadinessPostgresTests(PostgresFixture pg)
 
             (await client.GetAsync("/files/_private/contracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
             (await client.GetAsync("/files/contracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-            // Warianty z podwójnym/potrójnym slashem również muszą zwracać 404 (nie mogą ominąć middleware StartsWithSegments)
+            // Warianty z podwójnym/potrójnym slashem oraz backslashem (%5C) również muszą zwracać 404 (nie mogą ominąć middleware StartsWithSegments)
             (await client.GetAsync("/files//_private/contracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
             (await client.GetAsync("/files///_private/contracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
             (await client.GetAsync("/files//contracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+            (await client.GetAsync("/files/_private%5Ccontracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+            (await client.GetAsync("/files%5C_private/contracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+            (await client.GetAsync("/files/%5C_private/contracts/umowa-test.pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
             // 4. Ważny podpisany URL zwraca PDF z Cache-Control: private, no-store
             var validSignedUrl = await storage.GetPrivateReadUrlAsync(contractRef, TimeSpan.FromMinutes(5));

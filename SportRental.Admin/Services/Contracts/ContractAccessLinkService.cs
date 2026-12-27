@@ -16,13 +16,16 @@ public interface IContractAccessLinkService
 /// </summary>
 public sealed class ContractAccessLinkService : IContractAccessLinkService
 {
-    private const string Purpose = "RentSpot.ContractAccess.v2";
+    private const string PurposeV2 = "RentSpot.ContractAccess.v2";
+    private const string LegacyPurposeV1 = "RentSpot.ContractAccess.v1";
     private static readonly TimeSpan DefaultLifetime = TimeSpan.FromDays(30);
     private readonly ITimeLimitedDataProtector _protector;
+    private readonly IDataProtector _legacyProtector;
 
     public ContractAccessLinkService(IDataProtectionProvider provider)
     {
-        _protector = provider.CreateProtector(Purpose).ToTimeLimitedDataProtector();
+        _protector = provider.CreateProtector(PurposeV2).ToTimeLimitedDataProtector();
+        _legacyProtector = provider.CreateProtector(LegacyPurposeV1);
     }
 
     public string CreatePath(Guid rentalId) => CreatePath(rentalId, DefaultLifetime);
@@ -48,7 +51,16 @@ public sealed class ContractAccessLinkService : IContractAccessLinkService
         }
         catch (CryptographicException)
         {
-            return false;
+            // Kompatybilność wsteczna dla linków umów wysłanych klientom przed przejściem na tokeny czasowe v2.
+            try
+            {
+                var legacyValue = _legacyProtector.Unprotect(token);
+                return Guid.TryParseExact(legacyValue, "N", out rentalId) && rentalId != Guid.Empty;
+            }
+            catch (CryptographicException)
+            {
+                return false;
+            }
         }
     }
 }

@@ -500,6 +500,13 @@ if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(goo
     });
 }
 
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    // Skrócenie okna walidacji SecurityStamp dla ciasteczek Identity z domyślnych 30 min do 1 min,
+    // aby odebranie dostępu pracownikowi lub zmiana hasła szybko wygaszały również sesje cookie.
+    options.ValidationInterval = TimeSpan.FromMinutes(1);
+});
+
 authBuilder.AddIdentityCookies(cookies =>
 {
     cookies.ApplicationCookie?.Configure(opt =>
@@ -950,7 +957,8 @@ var normalizedFilesReqPath = (builder.Configuration["Storage:RequestPath"] ?? "/
 app.Use(async (context, next) =>
 {
     var rawPath = context.Request.Path.Value ?? string.Empty;
-    if ((rawPath.Contains("//", StringComparison.Ordinal) || rawPath.Contains('\\')) &&
+    if (!string.IsNullOrEmpty(normalizedFilesReqPath) &&
+        (rawPath.Contains("//", StringComparison.Ordinal) || rawPath.Contains('\\')) &&
         (rawPath.StartsWith($"{normalizedFilesReqPath}/", StringComparison.OrdinalIgnoreCase)
          || rawPath.StartsWith($"{normalizedFilesReqPath}\\", StringComparison.OrdinalIgnoreCase)
          || rawPath.Equals(normalizedFilesReqPath, StringComparison.OrdinalIgnoreCase)))

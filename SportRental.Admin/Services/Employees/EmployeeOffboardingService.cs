@@ -29,7 +29,7 @@ public interface IEmployeeOffboardingService
 /// </summary>
 public sealed class EmployeeOffboardingService(
     IDbContextFactory<ApplicationDbContext> dbFactory,
-    UserManager<ApplicationUser> userManager,
+    IServiceScopeFactory scopeFactory,
     IAuditLogger auditLogger,
     ILogger<EmployeeOffboardingService> logger,
     SportRentalZiarnoStoreHolder? ziarnoStore = null) : IEmployeeOffboardingService
@@ -55,36 +55,49 @@ public sealed class EmployeeOffboardingService(
         employee.UpdatedAtUtc = DateTime.UtcNow;
 
         var revokedUserId = employee.UserId;
+        var canRevokeAccount = false;
+
         if (revokedUserId.HasValue)
         {
+            // Używamy świeżego zakresu DI zamiast UserManager z długowiecznego circuitu Blazor Server,
+            // aby uniknąć nieświeżych śledzonych encji i cichych błędów ConcurrencyFailure.
+            await using var identityScope = scopeFactory.CreateAsyncScope();
+            var userManager = identityScope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             var user = await userManager.FindByIdAsync(revokedUserId.Value.ToString());
             var isOwner = user is not null && await userManager.IsInRoleAsync(user, RoleNames.Owner);
             var isSuperAdmin = user is not null && await userManager.IsInRoleAsync(user, RoleNames.SuperAdmin);
+            var userBelongsToTenant = user is not null && user.TenantId == tenantId;
+            canRevokeAccount = userBelongsToTenant && !isOwner && !isSuperAdmin;
 
-            if (user is not null && user.TenantId == tenantId)
+            if (canRevokeAccount)
             {
-                if (await userManager.IsInRoleAsync(user, RoleNames.Employee))
+                if (await userManager.IsInRoleAsync(user!, RoleNames.Employee))
                 {
-                    await userManager.RemoveFromRoleAsync(user, RoleNames.Employee);
+                    EnsureIdentitySucceeded(
+                        await userManager.RemoveFromRoleAsync(user!, RoleNames.Employee),
+                        "odebranie roli Employee");
                 }
 
-                if (!isOwner && !isSuperAdmin)
+                user!.TenantId = null;
+                EnsureIdentitySucceeded(
+                    await userManager.UpdateAsync(user),
+                    "wyczyszczenie TenantId");
+
+                var existingClaims = await userManager.GetClaimsAsync(user);
+                var tenantClaims = existingClaims
+                    .Where(c => string.Equals(c.Type, "tenant-id", StringComparison.OrdinalIgnoreCase) &&
+                                string.Equals(c.Value, tenantId.ToString(), StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (tenantClaims.Count > 0)
                 {
-                    user.TenantId = null;
-                    await userManager.UpdateAsync(user);
-
-                    var existingClaims = await userManager.GetClaimsAsync(user);
-                    var tenantClaims = existingClaims
-                        .Where(c => string.Equals(c.Type, "tenant-id", StringComparison.OrdinalIgnoreCase) &&
-                                    string.Equals(c.Value, tenantId.ToString(), StringComparison.OrdinalIgnoreCase))
-                        .ToList();
-                    if (tenantClaims.Count > 0)
-                    {
-                        await userManager.RemoveClaimsAsync(user, tenantClaims);
-                    }
-
-                    await userManager.UpdateSecurityStampAsync(user);
+                    EnsureIdentitySucceeded(
+                        await userManager.RemoveClaimsAsync(user, tenantClaims),
+                        "usunięcie claimu tenant-id");
                 }
+
+                EnsureIdentitySucceeded(
+                    await userManager.UpdateSecurityStampAsync(user),
+                    "rotacja SecurityStamp");
             }
 
             var tenantUsers = await db.TenantUsers
@@ -97,7 +110,9 @@ public sealed class EmployeeOffboardingService(
                 db.TenantUsers.RemoveRange(tenantUsers);
             }
 
-            if (!isOwner && !isSuperAdmin)
+            // Tokeny odświeżania unieważniamy wyłącznie wtedy, gdy konto nadal należy do tej wypożyczalni
+            // i nie jest właścicielem/SuperAdminem (zapobiega wylogowaniu użytkownika innego tenanta).
+            if (canRevokeAccount)
             {
                 var refreshTokens = await db.RefreshTokens
                     .Where(rt => rt.UserId == revokedUserId.Value)
@@ -109,9 +124,22 @@ public sealed class EmployeeOffboardingService(
             }
         }
 
+        // Unieważnij ewentualne niezaakceptowane zaproszenia pracownicze dla tego samego adresu e-mail.
+        if (!string.IsNullOrWhiteSpace(employee.Email))
+        {
+            var normalizedEmail = employee.Email.Trim().ToLowerInvariant();
+            var pendingInvitations = await db.EmployeeInvitations
+                .Where(ei => !ei.IsUsed && ei.Email.ToLower() == normalizedEmail)
+                .ToListAsync(ct);
+            if (pendingInvitations.Count > 0)
+            {
+                db.EmployeeInvitations.RemoveRange(pendingInvitations);
+            }
+        }
+
         await db.SaveChangesAsync(ct);
 
-        if (revokedUserId.HasValue && ziarnoStore is not null)
+        if (canRevokeAccount && revokedUserId.HasValue && ziarnoStore is not null)
         {
             try
             {
@@ -147,5 +175,14 @@ public sealed class EmployeeOffboardingService(
             employee.FullName, employee.Id, tenantId);
 
         return new EmployeeOffboardingResult(true, revokedUserId, employee.FullName);
+    }
+
+    private static void EnsureIdentitySucceeded(IdentityResult result, string operation)
+    {
+        if (result.Succeeded)
+            return;
+
+        var details = string.Join("; ", result.Errors.Select(e => $"{e.Code}: {e.Description}"));
+        throw new InvalidOperationException($"Nie powiodła się operacja Identity ({operation}): {details}");
     }
 }

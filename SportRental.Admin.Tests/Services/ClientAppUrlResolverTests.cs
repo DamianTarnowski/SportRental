@@ -209,6 +209,19 @@ public sealed class ClientAppUrlResolverTests
         Assert.Equal(
             "http://localhost:5001",
             ClientAppUrlResolver.ResolveAccountSecurityLinkBaseUrl(emptyConfig, testingEnv, poisonedTestingContext));
+
+        // Fail-closed w Production: brak zaufanego HTTPS (albo niezweryfikowany http://) musi rzucić wyjątek zamiast emitować localhost/http.
+        Assert.Throws<InvalidOperationException>(() =>
+            ClientAppUrlResolver.ResolveAccountSecurityLinkBaseUrl(emptyConfig, prodEnv, poisonedProdContext));
+
+        var insecureProdConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["App:PublicBaseUrl"] = "http://rentspot.test"
+            })
+            .Build();
+        Assert.Throws<InvalidOperationException>(() =>
+            ClientAppUrlResolver.ResolveAccountSecurityLinkBaseUrl(insecureProdConfig, prodEnv, poisonedProdContext));
     }
 
     private static IConfiguration CreateConfiguration(string? clientBaseUrl, string? adminBaseUrl = null)

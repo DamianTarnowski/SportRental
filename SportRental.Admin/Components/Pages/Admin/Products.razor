@@ -1212,10 +1212,21 @@ else
         }
     }
 
-    private static bool IsUniqueSkuViolation(DbUpdateException ex) =>
-        ex.InnerException is Npgsql.PostgresException { SqlState: "23505" }
-        || (ex.InnerException?.Message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase) ?? false)
-        || (ex.InnerException?.Message.Contains("UNIQUE constraint", StringComparison.OrdinalIgnoreCase) ?? false);
+    private static bool IsUniqueSkuViolation(DbUpdateException ex)
+    {
+        if (ex.InnerException is Npgsql.PostgresException pg)
+        {
+            return string.Equals(pg.SqlState, "23505", StringComparison.Ordinal)
+                && (string.IsNullOrEmpty(pg.ConstraintName)
+                    || pg.ConstraintName.Contains("Sku", StringComparison.OrdinalIgnoreCase));
+        }
+
+        var msg = ex.InnerException?.Message;
+        return !string.IsNullOrEmpty(msg)
+            && msg.Contains("Sku", StringComparison.OrdinalIgnoreCase)
+            && (msg.Contains("duplicate key", StringComparison.OrdinalIgnoreCase)
+                || msg.Contains("UNIQUE constraint", StringComparison.OrdinalIgnoreCase));
+    }
 
     [Inject] private SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider { get; set; } = default!;
     private Guid _cachedTenantId = Guid.Empty;
