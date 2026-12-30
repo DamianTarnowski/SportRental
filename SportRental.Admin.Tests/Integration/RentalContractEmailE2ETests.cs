@@ -8,7 +8,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MimeKit;
 using Moq;
-using QuestPDF.Infrastructure;
 using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Email;
 using SportRental.Admin.Services.Storage;
@@ -25,7 +24,7 @@ namespace SportRental.Admin.Tests.Integration;
 /// 
 /// This test performs the FULL flow:
 /// 1. Creates a rental in the REAL PostgreSQL database
-/// 2. Generates a PDF contract using QuestPDF
+/// 2. Generates a PDF contract using Druk
 /// 3. Sends a REAL email via Gmail SMTP
 /// 4. Connects to Gmail via IMAP and retrieves the email
 /// 5. Verifies email content and PDF attachment
@@ -66,7 +65,6 @@ public class RentalContractEmailE2ETests : IAsyncLifetime
     public RentalContractEmailE2ETests(ITestOutputHelper output)
     {
         _output = output;
-        QuestPDF.Settings.License = LicenseType.Community;
     }
 
     public async Task InitializeAsync()
@@ -212,9 +210,9 @@ public class RentalContractEmailE2ETests : IAsyncLifetime
 
         var mockFileStorage = new Mock<IFileStorage>();
         var mockEmailSender = new Mock<IEmailSender>();
-        var mockLogger = new Mock<ILogger<QuestPdfContractGenerator>>();
+        var mockLogger = new Mock<ILogger<RentalContractGenerator>>();
 
-        var contractGenerator = new QuestPdfContractGenerator(
+        var contractGenerator = new RentalContractGenerator(
             mockFileStorage.Object, 
             mockEmailSender.Object, 
             mockLogger.Object);

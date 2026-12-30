@@ -2,26 +2,31 @@ using SportRental.Infrastructure.Domain;
 using SportRental.Admin.Services.Email;
 using SportRental.Admin.Services.Storage;
 using SportRental.Admin.Services.Time;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
+using Druk;
+using Kadr;
+using SportRental.Admin.Services.Documents;
 
 namespace SportRental.Admin.Services.Contracts
 {
-    public class QuestPdfContractGenerator : IContractGenerator
+    public class RentalContractGenerator : IContractGenerator
     {
         private readonly IFileStorage _fileStorage;
         private readonly IEmailSender _emailSender;
-        private readonly ILogger<QuestPdfContractGenerator> _logger;
+        private readonly ILogger<RentalContractGenerator> _logger;
 
-        public QuestPdfContractGenerator(IFileStorage fileStorage, IEmailSender emailSender, ILogger<QuestPdfContractGenerator> logger)
+        private static readonly PhotoLimits LogoLimits = new()
+        {
+            MaxBytes = 5 * 1024 * 1024,
+            MaxSide = 8192,
+            MaxPixels = 20_000_000,
+            Formats = new HashSet<PhotoFormat> { PhotoFormat.Jpeg, PhotoFormat.Png, PhotoFormat.WebP },
+        };
+
+        public RentalContractGenerator(IFileStorage fileStorage, IEmailSender emailSender, ILogger<RentalContractGenerator> logger)
         {
             _fileStorage = fileStorage;
             _emailSender = emailSender;
             _logger = logger;
-            
-            // Ustaw licencję QuestPDF - Community jest darmowa dla firm z przychodem < $1M USD
-            QuestPDF.Settings.License = LicenseType.Community;
         }
 
         // Feedback #9: pełny adres firmy na umowie — ulica+numer, "kod miasto", "woj. …".
@@ -55,7 +60,7 @@ namespace SportRental.Admin.Services.Contracts
                 ContractTemplateDefaults.StandardTerms,
                 ct);
 
-            return GenerateDocument(model);
+            return GenerateDocument(model, ct);
         }
 
         public async Task<byte[]> GenerateRentalContractAsync(
@@ -88,28 +93,11 @@ namespace SportRental.Admin.Services.Contracts
                 termsContent,
                 ct);
 
-            return GenerateDocument(model);
+            return GenerateDocument(model, ct);
         }
 
-        private byte[] GenerateDocument(RentalContractDocumentModel model)
-        {
-            try
-            {
-                return RentalContractDocument.Generate(model);
-            }
-            catch (Exception ex) when (model.Branding.LogoBytes is { Length: > 0 })
-            {
-                _logger.LogWarning(
-                    ex,
-                    "Nie udało się osadzić logo w umowie {RentalReference}; ponawiam render bez obrazu",
-                    model.Reference);
-                var safeModel = model with
-                {
-                    Branding = model.Branding with { LogoBytes = null }
-                };
-                return RentalContractDocument.Generate(safeModel);
-            }
-        }
+        private byte[] GenerateDocument(RentalContractDocumentModel model, CancellationToken ct) =>
+            PdfPrinter.Print(RentalContractDocument.Compose(model), $"umowy {model.Reference}", _logger, ct);
 
         private async Task<RentalContractDocumentModel> CreateDocumentModelAsync(
             Rental rental,
@@ -304,7 +292,7 @@ namespace SportRental.Admin.Services.Contracts
                 details.Add($"{label}: {SanitizePdfText(value)}");
         }
 
-        private async Task<ContractLogo?> LoadLogoAsync(Tenant? tenant, CancellationToken ct)
+        private async Task<Picture?> LoadLogoAsync(Tenant? tenant, CancellationToken ct)
         {
             if (tenant == null)
                 return null;
@@ -316,33 +304,21 @@ namespace SportRental.Admin.Services.Contracts
             {
                 _logger.LogInformation(
                     "Logo SVG tenanta {TenantId} nie jest osadzane w PDF; użyto nazwy firmy",
-                    tenant!.Id);
+                    tenant.Id);
                 return null;
             }
 
             try
             {
                 var bytes = await _fileStorage.ReadAsync(storagePath, ct);
-                if (bytes.Length == 0 || bytes.Length > 5 * 1024 * 1024)
-                {
-                    _logger.LogWarning(
-                        "Pominięto logo w umowie tenanta {TenantId}: nieprawidłowy rozmiar",
-                        tenant!.Id);
-                    return null;
-                }
+                // Logo mogło trafić do magazynu inną drogą niż przez formularz, więc przechodzi te same kontrole co świeży plik.
+                // PNG, bo Druk nie czyta WebP; rozmiar wystarcza na ostry wydruk w polu 130 x 34 punkty.
+                var result = Photo.Process(bytes, new() { Width = 1040, Height = 272, Output = PhotoOutput.Png }, LogoLimits, ct);
+                if (result is PhotoResult.Done photo)
+                    return Picture.Load(photo.Bytes);
 
-                if (!LooksLikeRasterImage(bytes) || !HasSafeRasterDimensions(bytes))
-                {
-                    _logger.LogWarning(
-                        "Pominięto logo w umowie tenanta {TenantId}: nierozpoznany format obrazu",
-                        tenant!.Id);
-                    return null;
-                }
-
-                // QuestPDF utrzymuje globalny cache obrazów. Dokument musi dostać
-                // własny bufor, bo ponowne użycie tej samej tablicy między dwoma
-                // generacjami potrafi uszkodzić XObject w kolejnym PDF-ie.
-                return new ContractLogo(bytes.ToArray());
+                _logger.LogWarning("Pominięto logo w umowie tenanta {TenantId}: {Reason}", tenant.Id, result);
+                return null;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -353,12 +329,12 @@ namespace SportRental.Admin.Services.Contracts
                 _logger.LogWarning(
                     ex,
                     "Nie udało się pobrać logo tenanta {TenantId} do umowy; użyto nazwy firmy",
-                    tenant!.Id);
+                    tenant.Id);
                 return null;
             }
         }
 
-        private static RentalContractBranding ResolveBranding(Tenant? tenant, ContractLogo? logo)
+        private static RentalContractBranding ResolveBranding(Tenant? tenant, Picture? logo)
         {
             const string fallbackPrimary = "#2F3C7E";
             const string fallbackSecondary = "#F96167";
@@ -376,7 +352,7 @@ namespace SportRental.Admin.Services.Contracts
                 GetContrastingTextColor(primary),
                 GetReadableInkColor(primary, fallbackPrimary),
                 GetReadableInkColor(secondary, GetReadableInkColor(primary, fallbackPrimary)),
-                logo?.Bytes);
+                logo);
         }
 
         private static string? NormalizeHexColor(string? value)
@@ -441,53 +417,6 @@ namespace SportRental.Admin.Services.Contracts
                 return null;
 
             return storagePath;
-        }
-
-        private static bool LooksLikeRasterImage(byte[] bytes)
-        {
-            var isPng = bytes.Length >= 8
-                        && bytes[0] == 0x89
-                        && bytes[1] == 0x50
-                        && bytes[2] == 0x4E
-                        && bytes[3] == 0x47;
-            var isJpeg = bytes.Length >= 3
-                         && bytes[0] == 0xFF
-                         && bytes[1] == 0xD8
-                         && bytes[2] == 0xFF;
-            var isWebP = bytes.Length >= 12
-                         && bytes[0] == (byte)'R'
-                         && bytes[1] == (byte)'I'
-                         && bytes[2] == (byte)'F'
-                         && bytes[3] == (byte)'F'
-                         && bytes[8] == (byte)'W'
-                         && bytes[9] == (byte)'E'
-                         && bytes[10] == (byte)'B'
-                         && bytes[11] == (byte)'P';
-            return isPng || isJpeg || isWebP;
-        }
-
-        private static bool HasSafeRasterDimensions(byte[] bytes)
-        {
-            const int maxDimension = 8192;
-            const long maxPixels = 20_000_000;
-
-            try
-            {
-                using var stream = new SkiaSharp.SKMemoryStream(bytes);
-                using var codec = SkiaSharp.SKCodec.Create(stream);
-                if (codec == null)
-                    return false;
-
-                var width = codec.Info.Width;
-                var height = codec.Info.Height;
-                return width is > 0 and <= maxDimension
-                       && height is > 0 and <= maxDimension
-                       && (long)width * height <= maxPixels;
-            }
-            catch
-            {
-                return false;
-            }
         }
 
         private static IReadOnlyList<string> ParseContractTerms(string content)
@@ -625,8 +554,6 @@ namespace SportRental.Admin.Services.Contracts
 
             return builder.ToString();
         }
-
-        private sealed record ContractLogo(byte[] Bytes);
 
         private static string FillTemplate(
             string templateContent,

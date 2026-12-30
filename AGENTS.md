@@ -39,12 +39,14 @@ tenants (rental shops); each tenant is isolated via EF Core global query filters
   `_ro` SQL oracle, `ReportRefusal`, and `[database.upgrade]`).
 - **Integrations:** Stripe.net `49.0.0` (Checkout Sessions with `card` + `blik` + `p24` for `PLN`, optional Stripe Connect
   Express per-tenant `TransferData` + `ApplicationFeeAmount`, and PaymentIntents; external Stripe HTTP calls run
-  outside `Serializable` DB transactions with `PostgresSerializationRetry` on `40001`/`40P01`), QuestPDF
-  `2025.7.2` (contracts & immutable seller+buyer B2B/B2C VAT invoices with embedded `Outfit` fonts + full
+  outside `Serializable` DB transactions with `PostgresSerializationRetry` on `40001`/`40P01`), Druk
+  `0.1.0-dev.3` (PDF/A-2b contracts, immutable seller+buyer B2B/B2C VAT invoices & label sheets with embedded `Outfit` fonts and
+  Liberation Sans as fallback; pinned packages in `druk-packages/`) + full
   **KSeF 2.0 API (`v2.10.0`)** client/submission/polling/private UPO archive + KSeF FA(3) XML & UTF-8 BOM CSV export),
   signed revocable iCal `.ics` (RFC 5545) calendar feeds, SMSAPI.pl `2.2.1` (SMS), MailKit `4.16.0` (SMTP email), Azure.Identity
-  `1.16.0` + Azure.Storage.Blobs `12.25.1` + Key Vault config provider `1.4.0`, BarcodeLib `3.0.2` +
-  SkiaSharp `2.88.9` (MIT — image variants & Code 128 barcodes). Native `.NET 11` **Zstandard (`zstd`)** response
+  `1.16.0` + Azure.Storage.Blobs `12.25.1` + Key Vault config provider `1.4.0`, Kadr
+  `0.1.0-preview.1` (product photos & logos: EXIF, sRGB, metadata removal, WebP), BarcodeLib `3.0.2` + SkiaSharp `2.88.9` (Code 128
+  barcodes only). Native `.NET 11` **Zstandard (`zstd`)** response
   compression + request decompression + `System.Threading.Lock` enabled in host.
 - **Tests:** xUnit `2.9.3` + bUnit `2.15.2` + AwesomeAssertions `9.6.0` + Testcontainers.PostgreSql `4.16.0` +
   Playwright E2E (`tests/e2e` TypeScript + axe-core WCAG AA, plus Kombajn gate `kombajn.toml`).
@@ -74,8 +76,8 @@ dotnet run --project SportRental.Admin --urls http://localhost:5001  # unified B
 dotnet test SportRental.Client.Tests                                 # Client bUnit & contract tests
 dotnet test SportRental.Admin.Tests --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"  # Admin/API/Postgres
 ```
-- The 2 in-sln xUnit projects total **1204 required tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
-  and the Kombajn quality gate enforces **1334 required cases** (`246` Client + `958` Admin/Postgres + `130`
+- The 2 in-sln xUnit projects total **1210 required tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
+  and the Kombajn quality gate enforces **1340 required cases** (`246` Client + `964` Admin/Postgres + `130`
   Playwright E2E + `@axe-core/playwright` WCAG AA in `tests/e2e`, defined in `kombajn.toml`).
 - **Environment for tests/dev (never hardcode these):**
   - `SR_TEST_DB` — test PostgreSQL cluster connection for a disposable database (requires CREATEDB).

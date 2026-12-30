@@ -51,7 +51,12 @@
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.0" />
     <PackageVersion Include="QRCoder" Version="1.6.0" />
-    <PackageVersion Include="QuestPDF" Version="2025.7.2" />
+    <!-- Druk: PDF w czystym C# (umowy, faktury, etykiety); paczki z druk-packages/, sumy w nuget/pakiety.props -->
+    <PackageVersion Include="Druk" Version="[0.1.0-dev.3]" />
+    <PackageVersion Include="Druk.Fonts.Liberation" Version="[0.1.0-dev.3]" />
+    <!-- Kadr: zdjęcia i loga od użytkowników w czystym C# -->
+    <PackageVersion Include="Kadr" Version="[0.1.0-preview.1]" />
+    <!-- SkiaSharp zostaje tylko dla podglądu kodów Code 128 (BarcodeLib) -->
     <PackageVersion Include="SkiaSharp" Version="2.88.9" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="2.88.9" />
     <PackageVersion Include="SMSAPI.pl" Version="2.2.1" />

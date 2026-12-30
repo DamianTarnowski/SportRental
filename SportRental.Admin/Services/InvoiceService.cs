@@ -1,8 +1,5 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 using SportRental.Admin.Services.Documents;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Storage;
@@ -37,11 +34,6 @@ public sealed class InvoiceService : IInvoiceService
 
     private const decimal VatRate = 0.23m;
     private const string VatLabel = "23%";
-
-    private const string NavyHex = "#1B2350";
-    private const string CoralHex = "#C83645";
-    private const string MutedHex = "#475569";
-    private const string SurfaceHex = "#F8FAFC";
 
     public InvoiceService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -252,186 +244,8 @@ public sealed class InvoiceService : IInvoiceService
             .AsNoTracking()
             .FirstOrDefaultAsync(ci => ci.TenantId == inv.TenantId, ct);
 
-        var issuedLocal = PolishTimeZone.FromUtc(inv.IssuedAtUtc);
-        var dueLocal = PolishTimeZone.FromUtc(inv.DueAtUtc);
-        var generatedLocal = PolishTimeZone.Now;
-        var pl = CultureInfo.GetCultureInfo("pl-PL");
-
-        var itemDescription = BuildLineItemDescription(inv);
-        var statusLabel = FormatStatusPl(inv.Status);
-
-        QuestPDF.Settings.License = LicenseType.Community;
-        QuestPdfFontRegistrar.EnsureRegistered();
-
-        var doc = Document.Create(c =>
-        {
-            c.Page(p =>
-            {
-                p.Size(PageSizes.A4);
-                p.Margin(2, Unit.Centimetre);
-                p.DefaultTextStyle(t => t
-                    .FontFamily(QuestPdfFontRegistrar.FontFamilyName)
-                    .FontSize(10)
-                    .FontColor("#0F172A"));
-
-                p.Header().Column(col =>
-                {
-                    col.Item().PaddingBottom(6).Row(brandRow =>
-                    {
-                        brandRow.RelativeItem().Text(t =>
-                        {
-                            t.Span("FAKTURA VAT").FontSize(20).Bold().FontColor(NavyHex);
-                        });
-                        brandRow.ConstantItem(170).AlignRight().Text(t =>
-                        {
-                            t.Span("RentSpot").FontSize(14).Bold().FontColor(NavyHex);
-                            t.Span(".").FontSize(14).Bold().FontColor(CoralHex);
-                            t.Span("\nPlatforma najmu sprzętu sportowego").FontSize(8).FontColor(MutedHex);
-                        });
-                    });
-                    col.Item().LineHorizontal(1.2f).LineColor(CoralHex);
-
-                    col.Item().PaddingTop(10).Row(row =>
-                    {
-                        row.RelativeItem().Column(left =>
-                        {
-                            left.Item().Text(t => t.Span("Numer faktury:").SemiBold().FontColor(MutedHex));
-                            left.Item().PaddingBottom(4).Text(inv.Number).FontSize(14).Bold().FontColor(NavyHex);
-                            left.Item().Text(t =>
-                            {
-                                t.Span("Data wystawienia: ").SemiBold();
-                                t.Span($"{issuedLocal:dd.MM.yyyy}");
-                            });
-                            left.Item().Text(t =>
-                            {
-                                t.Span("Termin płatności: ").SemiBold();
-                                t.Span($"{dueLocal:dd.MM.yyyy}");
-                            });
-                            left.Item().Text(t =>
-                            {
-                                t.Span("Status płatności: ").SemiBold();
-                                t.Span(statusLabel);
-                            });
-                            if (!string.IsNullOrWhiteSpace(inv.KsefNumber))
-                            {
-                                left.Item().PaddingTop(3).Text(t =>
-                                {
-                                    t.Span("Numer KSeF: ").SemiBold().FontColor(NavyHex);
-                                    t.Span(inv.KsefNumber).Bold().FontColor(NavyHex);
-                                });
-                            }
-                        });
-
-                        var hasFrozenSeller = !string.IsNullOrWhiteSpace(inv.SellerName) || !string.IsNullOrWhiteSpace(inv.SellerNip);
-                        var sellerNameText = (hasFrozenSeller ? inv.SellerName : company?.Name) ?? inv.Tenant?.Name ?? "Partner RentSpot";
-                        var sellerAddrText = hasFrozenSeller ? inv.SellerAddress : company?.Address;
-                        var sellerPostalText = hasFrozenSeller ? inv.SellerPostalCode : company?.PostalCode;
-                        var sellerCityText = hasFrozenSeller ? inv.SellerCity : company?.City;
-                        var sellerNipText = hasFrozenSeller ? inv.SellerNip : company?.NIP;
-                        var sellerEmailText = hasFrozenSeller ? inv.SellerEmail : company?.Email;
-                        var sellerPhoneText = hasFrozenSeller ? inv.SellerPhoneNumber : company?.PhoneNumber;
-
-                        row.RelativeItem().AlignRight().Column(right =>
-                        {
-                            right.Item().Text("Sprzedawca:").SemiBold().FontColor(MutedHex);
-                            right.Item().Text(sellerNameText).Bold();
-                            if (!string.IsNullOrWhiteSpace(sellerAddrText))
-                                right.Item().Text(sellerAddrText);
-                            if (!string.IsNullOrWhiteSpace(sellerPostalText) || !string.IsNullOrWhiteSpace(sellerCityText))
-                                right.Item().Text($"{sellerPostalText} {sellerCityText}".Trim());
-                            if (!string.IsNullOrWhiteSpace(sellerNipText))
-                                right.Item().Text($"NIP: {sellerNipText}");
-                            if (!string.IsNullOrWhiteSpace(sellerEmailText))
-                                right.Item().Text(sellerEmailText);
-                            if (!string.IsNullOrWhiteSpace(sellerPhoneText))
-                                right.Item().Text($"Tel.: {sellerPhoneText}");
-                        });
-                    });
-                    col.Item().PaddingTop(10).LineHorizontal(0.75f).LineColor("#CBD5E1");
-                });
-
-                p.Content().PaddingVertical(16).Column(col =>
-                {
-                    var hasFrozenBuyer = inv.BuyerFullName is not null;
-                    var buyerFullName = hasFrozenBuyer ? inv.BuyerFullName : inv.Customer?.FullName;
-                    var buyerCompanyName = hasFrozenBuyer ? inv.BuyerCompanyName : inv.Customer?.CompanyName;
-                    var buyerNip = hasFrozenBuyer ? inv.BuyerNip : inv.Customer?.Nip;
-                    var buyerAddress = hasFrozenBuyer ? inv.BuyerAddress : inv.Customer?.Address;
-                    var buyerEmail = hasFrozenBuyer ? inv.BuyerEmail : inv.Customer?.Email;
-                    var buyerPhone = hasFrozenBuyer ? inv.BuyerPhoneNumber : inv.Customer?.PhoneNumber;
-
-                    col.Item().PaddingBottom(6).Text("Nabywca:").Bold().FontSize(11).FontColor(NavyHex);
-                    if (!string.IsNullOrWhiteSpace(buyerCompanyName))
-                    {
-                        col.Item().Text(buyerCompanyName).Bold();
-                        if (!string.IsNullOrWhiteSpace(buyerFullName) &&
-                            !string.Equals(buyerCompanyName.Trim(), buyerFullName.Trim(), StringComparison.OrdinalIgnoreCase))
-                        {
-                            col.Item().Text($"Osoba kontaktowa: {buyerFullName}").FontColor(MutedHex);
-                        }
-                    }
-                    else
-                    {
-                        col.Item().Text(buyerFullName ?? "—").Bold();
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(buyerNip))
-                        col.Item().Text($"NIP: {buyerNip}").SemiBold();
-                    if (!string.IsNullOrWhiteSpace(buyerAddress))
-                        col.Item().Text(buyerAddress);
-                    if (!string.IsNullOrWhiteSpace(buyerEmail))
-                        col.Item().Text($"E-mail: {buyerEmail}");
-                    if (!string.IsNullOrWhiteSpace(buyerPhone))
-                        col.Item().Text($"Tel.: {buyerPhone}");
-
-                    col.Item().PaddingTop(20);
-
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cc =>
-                        {
-                            cc.RelativeColumn(5);
-                            cc.ConstantColumn(80);
-                            cc.ConstantColumn(55);
-                            cc.ConstantColumn(75);
-                            cc.ConstantColumn(85);
-                        });
-                        t.Header(h =>
-                        {
-                            h.Cell().Background(SurfaceHex).BorderBottom(1).BorderColor("#CBD5E1").Padding(6).Text("Nazwa usługi / towaru").SemiBold().FontColor(NavyHex);
-                            h.Cell().Background(SurfaceHex).BorderBottom(1).BorderColor("#CBD5E1").Padding(6).AlignRight().Text("Netto").SemiBold().FontColor(NavyHex);
-                            h.Cell().Background(SurfaceHex).BorderBottom(1).BorderColor("#CBD5E1").Padding(6).AlignRight().Text("Stawka").SemiBold().FontColor(NavyHex);
-                            h.Cell().Background(SurfaceHex).BorderBottom(1).BorderColor("#CBD5E1").Padding(6).AlignRight().Text("Kwota VAT").SemiBold().FontColor(NavyHex);
-                            h.Cell().Background(SurfaceHex).BorderBottom(1).BorderColor("#CBD5E1").Padding(6).AlignRight().Text("Brutto").SemiBold().FontColor(NavyHex);
-                        });
-
-                        t.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(6).Text(itemDescription);
-                        t.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(6).AlignRight().Text(inv.NetAmount.ToString("N2", pl) + " zł");
-                        t.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(6).AlignRight().Text(inv.VatRate);
-                        t.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(6).AlignRight().Text(inv.VatAmount.ToString("N2", pl) + " zł");
-                        t.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(6).AlignRight().Text(inv.GrossAmount.ToString("N2", pl) + " zł");
-
-                        t.Cell().Background(SurfaceHex).Padding(6).Text("Razem do zapłaty").Bold().FontColor(NavyHex);
-                        t.Cell().Background(SurfaceHex).Padding(6).AlignRight().Text(inv.NetAmount.ToString("N2", pl) + " zł").Bold();
-                        t.Cell().Background(SurfaceHex).Padding(6).AlignRight().Text(inv.VatRate).Bold();
-                        t.Cell().Background(SurfaceHex).Padding(6).AlignRight().Text(inv.VatAmount.ToString("N2", pl) + " zł").Bold();
-                        t.Cell().Background(SurfaceHex).Padding(6).AlignRight().Text(inv.GrossAmount.ToString("N2", pl) + " zł").Bold().FontColor(CoralHex);
-                    });
-                });
-
-                p.Footer().AlignCenter().Column(footer =>
-                {
-                    footer.Item().LineHorizontal(0.5f).LineColor("#CBD5E1");
-                    footer.Item().PaddingTop(5).Text(text =>
-                    {
-                        text.Span($"{inv.SellerName ?? company?.Name ?? inv.Tenant?.Name ?? "RentSpot"} · dokument wygenerowany w systemie RentSpot").FontSize(7.5f).FontColor(MutedHex);
-                        text.Span($"  ·  {generatedLocal:dd.MM.yyyy HH:mm} (Europe/Warsaw)").FontSize(7.5f).FontColor(MutedHex);
-                    });
-                });
-            });
-        });
-
-        return doc.GeneratePdf();
+        var document = InvoiceDocument.Compose(inv, company, BuildLineItemDescription(inv), PolishTimeZone.Now);
+        return PdfPrinter.Print(document, $"faktury {inv.Number}", _logger, ct);
     }
 
     private Guid? ResolveEffectiveTenantId(Guid? explicitTenantId)
@@ -465,15 +279,6 @@ public sealed class InvoiceService : IInvoiceService
 
         return $"Wynajem sprzętu sportowego — umowa #{shortRentalId}, okres {period}";
     }
-
-    private static string FormatStatusPl(InvoiceStatus status) => status switch
-    {
-        InvoiceStatus.Draft => "Szkic",
-        InvoiceStatus.Issued => "Wystawiona",
-        InvoiceStatus.Paid => "Opłacona",
-        InvoiceStatus.Cancelled => "Anulowana",
-        _ => "Wystawiona"
-    };
 
     private sealed record FrozenBuyerSnapshot(
         string FullName,

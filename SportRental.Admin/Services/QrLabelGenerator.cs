@@ -1,9 +1,8 @@
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
+using Druk;
 using SportRental.Admin.Services.Documents;
 using SportRental.Admin.Services.QrCode;
 using SportRental.Infrastructure.Domain;
+using static Druk.Units;
 
 namespace SportRental.Admin.Services;
 
@@ -33,270 +32,115 @@ public enum LabelSize
     Large    // 70x70mm - 2 columns x 4 rows = 8 labels per page
 }
 
-public class QrLabelGenerator : IQrLabelGenerator
+public class QrLabelGenerator(IQrCodeGenerator qrCodeGenerator, IBarcodeGenerator barcodeGenerator, ILogger<QrLabelGenerator> logger) : IQrLabelGenerator
 {
-    private readonly IQrCodeGenerator _qrCodeGenerator;
-    private readonly IBarcodeGenerator _barcodeGenerator;
-    
-    public QrLabelGenerator(IQrCodeGenerator qrCodeGenerator, IBarcodeGenerator barcodeGenerator)
-    {
-        _qrCodeGenerator = qrCodeGenerator;
-        _barcodeGenerator = barcodeGenerator;
-    }
-    
-    public async Task<byte[]> GenerateLabelsAsync(IEnumerable<(Product Product, int Quantity)> products, LabelSize labelSize = LabelSize.Medium)
-    {
-        QuestPDF.Settings.License = LicenseType.Community;
-        QuestPdfFontRegistrar.EnsureRegistered();
+    private static readonly Line Border = new(0.5, Colour.Grey(224));
+    private static readonly Colour Muted = Colour.Grey(117);
 
-        var (labelWidth, labelHeight, columns, rows, qrSize, fontSize) = GetLabelDimensions(labelSize);
-        
-        // Flatten products into individual labels
-        var labels = products
-            .SelectMany(p => Enumerable.Range(0, p.Quantity).Select(_ => p.Product))
-            .ToList();
-        
-        if (!labels.Any())
-        {
-            // Return empty PDF
-            return Document.Create(container =>
-            {
-                container.Page(page =>
-                {
-                    page.Size(PageSizes.A4);
-                    page.DefaultTextStyle(t => t.FontFamily(QuestPdfFontRegistrar.FontFamilyName));
-                    page.Content().AlignCenter().AlignMiddle().Text("Brak etykiet do wygenerowania").FontSize(14);
-                });
-            }).GeneratePdf();
-        }
-        
-        // Pre-generate all QR codes
-        var qrCodes = new Dictionary<Guid, byte[]>();
-        foreach (var product in labels.DistinctBy(p => p.Id))
-        {
-            var qrData = _qrCodeGenerator.GenerateProductQrCodeData(product.Id, product.Name, product.Sku ?? "");
-            var qrBytes = await _qrCodeGenerator.GenerateQrCodeBytesAsync(qrData, 400);
-            qrCodes[product.Id] = qrBytes;
-        }
-        
-        var labelsPerPage = columns * rows;
-        var pageCount = (int)Math.Ceiling((double)labels.Count / labelsPerPage);
-        
-        return Document.Create(container =>
-        {
-            for (int pageIndex = 0; pageIndex < pageCount; pageIndex++)
-            {
-                var pageLabels = labels.Skip(pageIndex * labelsPerPage).Take(labelsPerPage).ToList();
-                
-                container.Page(page =>
-                {
-                    page.Size(PageSizes.A4);
-                    page.DefaultTextStyle(t => t.FontFamily(QuestPdfFontRegistrar.FontFamilyName));
-                    page.Margin(8, Unit.Millimetre);
-                    
-                    page.Content().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            for (int i = 0; i < columns; i++)
-                            {
-                                cols.RelativeColumn();
-                            }
-                        });
-                        
-                        int labelIndex = 0;
-                        for (int row = 0; row < rows && labelIndex < pageLabels.Count; row++)
-                        {
-                            for (int col = 0; col < columns && labelIndex < pageLabels.Count; col++)
-                            {
-                                var product = pageLabels[labelIndex];
-                                var qrBytes = qrCodes[product.Id];
-                                
-                                table.Cell()
-                                    .Row((uint)(row + 1))
-                                    .Column((uint)(col + 1))
-                                    .Height(labelHeight, Unit.Millimetre)
-                                    .Border(0.5f)
-                                    .BorderColor(Colors.Grey.Lighten2)
-                                    .Padding(1.5f, Unit.Millimetre)
-                                    .Column(column =>
-                                    {
-                                        column.Item()
-                                            .AlignCenter()
-                                            .Height(qrSize, Unit.Millimetre)
-                                            .Image(qrBytes)
-                                            .FitArea();
-                                        
-                                        column.Item()
-                                            .AlignCenter()
-                                            .Text(text =>
-                                            {
-                                                text.ClampLines(1);
-                                                text.Line(TruncateName(product.Name, labelSize))
-                                                    .FontSize(fontSize)
-                                                    .Bold();
-                                            });
-                                        
-                                        column.Item()
-                                            .AlignCenter()
-                                            .Text(text =>
-                                            {
-                                                text.ClampLines(1);
-                                                text.Line(TruncateName(product.Sku ?? "", labelSize))
-                                                    .FontSize(Math.Max(5f, fontSize - 1))
-                                                    .FontColor(Colors.Grey.Darken1);
-                                            });
-                                    });
-                                
-                                labelIndex++;
-                            }
-                        }
-                    });
-                });
-            }
-        }).GeneratePdf();
+    public Task<byte[]> GenerateLabelsAsync(IEnumerable<(Product Product, int Quantity)> products, LabelSize labelSize = LabelSize.Medium)
+    {
+        var sheet = SheetOf(labelSize);
+        var labels = LabelsOf(products, product => new Column(
+            new Druk.QrCode(qrCodeGenerator.GenerateProductQrCodeData(product.Id, product.Name, product.Sku ?? "")) { Size = Mm(sheet.QrSize), Align = Align.Centre },
+            Name(product, sheet),
+            Sku(product, sheet)));
+        return Task.FromResult(Print(labels, sheet));
     }
-    
+
     public async Task<byte[]> GenerateBarcodeLabelAsync(IEnumerable<(Product Product, int Quantity)> products, LabelSize labelSize = LabelSize.Medium)
     {
-        QuestPDF.Settings.License = LicenseType.Community;
-        QuestPdfFontRegistrar.EnsureRegistered();
+        var sheet = SheetOf(labelSize);
+        var ordered = products.ToList();
+        var barcodes = new Dictionary<Guid, (Picture Picture, string Data)>();
+        foreach (var (product, _) in ordered.DistinctBy(entry => entry.Product.Id))
+        {
+            var data = barcodeGenerator.GenerateProductBarcodeData(product.Id, product.Sku);
+            barcodes[product.Id] = (Picture.Load(await barcodeGenerator.GenerateBarcodeBytesAsync(data, 900, 240)), data);
+        }
 
-        var (_, labelHeight, columns, rows, _, fontSize) = GetLabelDimensions(labelSize);
-        var barcodeHeight = labelSize switch { LabelSize.Small => 11f, LabelSize.Medium => 18f, LabelSize.Large => 26f, _ => 18f };
-        
-        var labels = products
-            .SelectMany(p => Enumerable.Range(0, p.Quantity).Select(_ => p.Product))
-            .ToList();
-        
-        if (!labels.Any())
+        var labels = LabelsOf(ordered, product =>
         {
-            return Document.Create(container =>
+            var (picture, data) = barcodes[product.Id];
+            // Pod kreskami jest już ich treść, więc SKU drukujemy osobno tylko wtedy, gdy się od niej różni.
+            var showSku = !string.IsNullOrWhiteSpace(product.Sku) && !string.Equals(product.Sku.Trim(), data, StringComparison.OrdinalIgnoreCase);
+            var barcode = new Image(picture)
             {
-                container.Page(page =>
-                {
-                    page.Size(PageSizes.A4);
-                    page.DefaultTextStyle(t => t.FontFamily(QuestPdfFontRegistrar.FontFamilyName));
-                    page.Content().AlignCenter().AlignMiddle().Text("Brak etykiet do wygenerowania").FontSize(14);
-                });
-            }).GeneratePdf();
-        }
-        
-        // Pre-generate all barcodes
-        var barcodes = new Dictionary<Guid, (byte[] Bytes, string Data)>();
-        foreach (var product in labels.DistinctBy(p => p.Id))
-        {
-            var barcodeData = _barcodeGenerator.GenerateProductBarcodeData(product.Id, product.Sku);
-            var barcodeBytes = await _barcodeGenerator.GenerateBarcodeBytesAsync(barcodeData, 300, 80);
-            barcodes[product.Id] = (barcodeBytes, barcodeData);
-        }
-        
-        var labelsPerPage = columns * rows;
-        var pageCount = (int)Math.Ceiling((double)labels.Count / labelsPerPage);
-        
-        return Document.Create(container =>
-        {
-            for (int pageIndex = 0; pageIndex < pageCount; pageIndex++)
+                Width = Mm(sheet.InnerWidth),
+                Height = Mm(showSku ? sheet.BarcodeHeight : sheet.TallBarcodeHeight),
+                Align = Align.Centre,
+                Description = data,
+            };
+            return showSku ? new Column(Name(product, sheet), barcode, Sku(product, sheet)) : new Column(Name(product, sheet), barcode);
+        });
+        return Print(labels, sheet);
+    }
+
+    private byte[] Print(IReadOnlyList<Block> labels, Sheet sheet) =>
+        PdfPrinter.Print(
+            new()
             {
-                var pageLabels = labels.Skip(pageIndex * labelsPerPage).Take(labelsPerPage).ToList();
-                
-                container.Page(page =>
-                {
-                    page.Size(PageSizes.A4);
-                    page.DefaultTextStyle(t => t.FontFamily(QuestPdfFontRegistrar.FontFamilyName));
-                    page.Margin(8, Unit.Millimetre);
-                    
-                    page.Content().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            for (int i = 0; i < columns; i++)
-                                cols.RelativeColumn();
-                        });
-                        
-                        int labelIndex = 0;
-                        for (int row = 0; row < rows && labelIndex < pageLabels.Count; row++)
-                        {
-                            for (int col = 0; col < columns && labelIndex < pageLabels.Count; col++)
-                            {
-                                var product = pageLabels[labelIndex];
-                                var (barcodeBytes, barcodeData) = barcodes[product.Id];
-                                var showExtraSkuLine = !string.IsNullOrWhiteSpace(product.Sku) &&
-                                                       !string.Equals(product.Sku.Trim(), barcodeData, StringComparison.OrdinalIgnoreCase);
-                                var cellBarcodeHeight = showExtraSkuLine
-                                    ? barcodeHeight
-                                    : labelSize switch { LabelSize.Small => 14f, LabelSize.Medium => 22f, LabelSize.Large => 32f, _ => 22f };
-                                
-                                table.Cell()
-                                    .Row((uint)(row + 1))
-                                    .Column((uint)(col + 1))
-                                    .Height(labelHeight, Unit.Millimetre)
-                                    .Border(0.5f)
-                                    .BorderColor(Colors.Grey.Lighten2)
-                                    .Padding(1.5f, Unit.Millimetre)
-                                    .Column(column =>
-                                    {
-                                        column.Item()
-                                            .AlignCenter()
-                                            .Text(text =>
-                                            {
-                                                text.ClampLines(1);
-                                                text.Line(TruncateName(product.Name, labelSize))
-                                                    .FontSize(fontSize)
-                                                    .Bold();
-                                            });
-                                        
-                                        column.Item()
-                                            .AlignCenter()
-                                            .Height(cellBarcodeHeight, Unit.Millimetre)
-                                            .Image(barcodeBytes)
-                                            .FitArea();
-                                        
-                                        if (showExtraSkuLine)
-                                        {
-                                            column.Item()
-                                                .AlignCenter()
-                                                .Text(text =>
-                                                {
-                                                    text.ClampLines(1);
-                                                    text.Line(TruncateName(product.Sku ?? "", labelSize))
-                                                        .FontSize(Math.Max(5f, fontSize - 1))
-                                                        .FontColor(Colors.Grey.Darken1);
-                                                });
-                                        }
-                                    });
-                                
-                                labelIndex++;
-                            }
-                        }
-                    });
-                });
+                Font = PdfFonts.Outfit,
+                Fallback = PdfFonts.Fallback,
+                Title = "Etykiety produktów",
+                Creator = "RentSpot",
+                Language = "pl-PL",
+                Style = new() { LineHeight = 1 },
+                Gap = 0,
+                Page = new() { Margins = Mm(Sheet.Margin) },
+                Body = labels.Count == 0
+                    ? [new Paragraph("Brak etykiet do wygenerowania") { Align = Align.Centre, Style = new() { Size = 14 } }]
+                    : [.. Pages(labels, sheet)],
+            },
+            "arkusza etykiet",
+            logger);
+
+    private static IEnumerable<Block> Pages(IReadOnlyList<Block> labels, Sheet sheet)
+    {
+        var first = true;
+        foreach (var page in labels.Chunk(sheet.Columns * sheet.Rows))
+        {
+            if (!first)
+                yield return new PageBreak();
+            first = false;
+
+            foreach (var row in page.Chunk(sheet.Columns))
+            {
+                yield return new Row(
+                [
+                    .. row.Select(label => (RowItem)new Frame(label) { Border = Border, Padding = Mm(Sheet.LabelPadding), MinHeight = Mm(sheet.Height) }),
+                    .. Enumerable.Repeat((RowItem)new Column(), sheet.Columns - row.Length),
+                ]);
             }
-        }).GeneratePdf();
+        }
     }
 
-    private static (float LabelWidth, float LabelHeight, int Columns, int Rows, float QrSize, float FontSize) GetLabelDimensions(LabelSize size)
+    private static List<Block> LabelsOf(IEnumerable<(Product Product, int Quantity)> products, Func<Product, Block> label) =>
+        [.. products.SelectMany(entry => Enumerable.Repeat(label(entry.Product), entry.Quantity))];
+
+    private static Paragraph Name(Product product, Sheet sheet) =>
+        new(Shorten(product.Name, sheet.MaxCharacters)) { Align = Align.Centre, Style = new() { Size = sheet.FontSize, Bold = true } };
+
+    private static Paragraph Sku(Product product, Sheet sheet) =>
+        new(Shorten(product.Sku, sheet.MaxCharacters)) { Align = Align.Centre, Style = new() { Size = Math.Max(5, sheet.FontSize - 1), Colour = Muted } };
+
+    private static string Shorten(string? text, int length) =>
+        string.IsNullOrEmpty(text) ? "" : text.Length <= length ? text : text[..(length - 2)] + "..";
+
+    /// <summary>Podział kartki A4 na etykiety. Wymiary w milimetrach.</summary>
+    private sealed record Sheet(
+        int Columns, int Rows, double Height, double QrSize, double BarcodeHeight, double TallBarcodeHeight, double FontSize, int MaxCharacters)
     {
-        return size switch
-        {
-            LabelSize.Small => (38f, 30f, 5, 9, 16f, 6f),
-            LabelSize.Medium => (62f, 50f, 3, 5, 28f, 8f),
-            LabelSize.Large => (92f, 68f, 2, 4, 42f, 10f),
-            _ => (62f, 50f, 3, 5, 28f, 8f)
-        };
+        public const double Margin = 8;
+        public const double LabelPadding = 1.5;
+
+        /// <summary>Cała szerokość etykiety bez odstępów. Kreski kodu są tak cienkie, że każdy milimetr mniej utrudnia odczyt.</summary>
+        public double InnerWidth => (210 - 2 * Margin) / Columns - 2 * LabelPadding;
     }
-    
-    private static string TruncateName(string name, LabelSize size)
+
+    private static Sheet SheetOf(LabelSize size) => size switch
     {
-        var maxLength = size switch
-        {
-            LabelSize.Small => 12,
-            LabelSize.Medium => 20,
-            LabelSize.Large => 30,
-            _ => 20
-        };
-        
-        if (string.IsNullOrEmpty(name)) return "";
-        return name.Length <= maxLength ? name : name.Substring(0, maxLength - 2) + "..";
-    }
+        LabelSize.Small => new(5, 9, Height: 30, QrSize: 16, BarcodeHeight: 11, TallBarcodeHeight: 14, FontSize: 6, MaxCharacters: 12),
+        LabelSize.Large => new(2, 4, Height: 68, QrSize: 42, BarcodeHeight: 26, TallBarcodeHeight: 32, FontSize: 10, MaxCharacters: 30),
+        _ => new(3, 5, Height: 50, QrSize: 28, BarcodeHeight: 18, TallBarcodeHeight: 22, FontSize: 8, MaxCharacters: 20),
+    };
 }

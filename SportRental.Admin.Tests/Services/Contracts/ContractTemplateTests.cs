@@ -24,7 +24,7 @@ public class ContractTemplateTests
             Życzymy udanego wypoczynku! 🎿⛷️🏂
             """;
 
-        var method = typeof(QuestPdfContractGenerator)
+        var method = typeof(RentalContractGenerator)
             .GetMethod("ParseContractTerms", BindingFlags.Static | BindingFlags.NonPublic);
         var result = method!.Invoke(null, new object[] { legacyTemplate }) as IReadOnlyList<string>;
 
@@ -46,7 +46,7 @@ public class ContractTemplateTests
             Razem: {{Total}}
             """;
         const string filled = "UMOWA WYPOŻYCZENIA\nFirma: Test\nKlient: Jan\nRazem: 100";
-        var method = typeof(QuestPdfContractGenerator)
+        var method = typeof(RentalContractGenerator)
             .GetMethod("ResolveTermsContent", BindingFlags.Static | BindingFlags.NonPublic);
 
         var result = method!.Invoke(null, new object[] { template, filled }) as string;
@@ -65,7 +65,7 @@ public class ContractTemplateTests
             1. Sprzęt należy zwrócić czysty.
             2. Przedłużenie wymaga potwierdzenia przez NorthPeak.
             """;
-        var method = typeof(QuestPdfContractGenerator)
+        var method = typeof(RentalContractGenerator)
             .GetMethod("ResolveTermsContent", BindingFlags.Static | BindingFlags.NonPublic);
 
         var result = method!.Invoke(null, new object[] { template, filled }) as string;
@@ -80,7 +80,7 @@ public class ContractTemplateTests
     [InlineData("https://example.test/images/tenants/22222222-2222-2222-2222-222222222222/logo.png", null)]
     public void ExtractLogoStoragePath_AcceptsOnlyTenantLogoPaths(string input, string? expected)
     {
-        var method = typeof(QuestPdfContractGenerator)
+        var method = typeof(RentalContractGenerator)
             .GetMethod("ExtractLogoStoragePath", BindingFlags.Static | BindingFlags.NonPublic);
 
         var result = method!.Invoke(null, new object?[]
@@ -95,7 +95,7 @@ public class ContractTemplateTests
     [Fact]
     public void SanitizePdfText_RemovesUnsupportedBoxDrawingAndEmoji()
     {
-        var method = typeof(QuestPdfContractGenerator)
+        var method = typeof(RentalContractGenerator)
             .GetMethod("SanitizePdfText", BindingFlags.Static | BindingFlags.NonPublic);
 
         var result = method!.Invoke(null, new object?[] { "Zażółć ─ sprzęt 🎿" }) as string;
@@ -111,7 +111,7 @@ public class ContractTemplateTests
     [InlineData("/images/tenants/logo.png", null)]
     public void GetEmailLogoUrl_AllowsOnlyAbsoluteHttpResources(string input, string? expected)
     {
-        var method = typeof(QuestPdfContractGenerator)
+        var method = typeof(RentalContractGenerator)
             .GetMethod("GetEmailLogoUrl", BindingFlags.Static | BindingFlags.NonPublic);
 
         var result = method!.Invoke(null, new object?[] { input }) as string;
@@ -181,7 +181,7 @@ public class ContractTemplateTests
             {{CompanyNIP}}|{{CompanyREGON}}|{{CompanyPhone}}|{{CompanyEmail}}
             """;
 
-        var method = typeof(QuestPdfContractGenerator)
+        var method = typeof(RentalContractGenerator)
             .GetMethod("FillTemplate", BindingFlags.Static | BindingFlags.NonPublic);
         var result = method!.Invoke(null, new object[]
         {
@@ -220,7 +220,7 @@ public class ContractTemplateTests
             FullName = "Jan {{CompanyName}}"
         };
         var company = new CompanyInfo { Name = "NorthPeak" };
-        var method = typeof(QuestPdfContractGenerator)
+        var method = typeof(RentalContractGenerator)
             .GetMethod("FillTemplate", BindingFlags.Static | BindingFlags.NonPublic);
 
         var result = method!.Invoke(null, new object[]

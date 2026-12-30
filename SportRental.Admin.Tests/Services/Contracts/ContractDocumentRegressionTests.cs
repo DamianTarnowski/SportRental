@@ -1,7 +1,9 @@
 using System.Reflection;
 using AwesomeAssertions;
+using Druk;
 using Microsoft.Extensions.Logging;
 using Moq;
+using SkiaSharp;
 using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Email;
 using SportRental.Admin.Services.Storage;
@@ -138,7 +140,7 @@ public sealed class ContractDocumentRegressionTests
         acceptedModel.Regulations.Version.Should().Be("tenant-2026-07-12");
         acceptedModel.Regulations.Hash.Should().Be("abcdef0123456789");
         acceptedModel.Regulations.Source.Should().Be("tenant");
-        RentalContractDocument.Generate(acceptedModel).Should().NotBeNullOrEmpty();
+        RentalContractDocument.Compose(acceptedModel).ToPdf().Should().BeOfType<PdfResult.Done>();
 
         fixture.Rental.RegulationsTextSnapshot = null;
         fixture.Rental.RegulationsVersion = null;
@@ -171,7 +173,7 @@ public sealed class ContractDocumentRegressionTests
             new[] { fixture.Product },
             fixture.Company);
 
-        model.Branding.LogoBytes.Should().BeNull();
+        model.Branding.Logo.Should().BeNull();
         pdf.Should().NotBeNullOrEmpty();
         pdf.Should().StartWith(new byte[] { 0x25, 0x50, 0x44, 0x46 });
     }
@@ -190,6 +192,53 @@ public sealed class ContractDocumentRegressionTests
         model.Branding.PrimaryTextColor.Should().Be("#182230");
         model.Branding.PrimaryInkColor.Should().Be("#2F3C7E");
         model.Branding.SecondaryInkColor.Should().Be("#2F3C7E");
+    }
+
+    [Fact]
+    public async Task CreateDocumentModel_WebpLogo_IsPrintedAsPicture()
+    {
+        var fixture = CreateFixture();
+        var path = $"images/tenants/{fixture.TenantId:D}/{fixture.TenantId:D}.webp";
+        fixture.Company.Tenant!.LogoUrl = $"/{path}";
+        fixture.Storage
+            .Setup(storage => storage.ReadAsync(path, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(EncodeImage(600, 200, SKEncodedImageFormat.Webp));
+
+        var model = await CreateDocumentModelAsync(fixture);
+
+        model.Branding.Logo.Should().NotBeNull("Druk nie czyta WebP, więc logo musi zostać zamienione na PNG");
+        (model.Branding.Logo!.Width, model.Branding.Logo.Height).Should().Be((600, 200));
+        RentalContractDocument.Compose(model).ToPdf().Should().BeOfType<PdfResult.Done>();
+    }
+
+    [Fact]
+    public async Task Compose_NameOutsideOutfit_IsPrintedInFullAndWithoutReplacements()
+    {
+        var fixture = CreateFixture();
+        fixture.Customer.FullName = "Олена Шевченко-Łąćzyńska";
+
+        var model = await CreateDocumentModelAsync(fixture);
+
+        // Bez znaku zastępczego Druk odmawia, gdy choć jednej litery nie ma w żadnym kroju.
+        RentalContractDocument.Compose(model).ToPdf().Should().BeOfType<PdfResult.Done>()
+            .Which.Replaced.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Compose_LongRegulations_KeepsThemOnPagesAfterTheContract()
+    {
+        var fixture = CreateFixture();
+        fixture.Rental.RegulationsTextSnapshot = "REGULAMIN WYPOŻYCZALNI\n\n" + string.Join(
+            "\n\n",
+            Enumerable.Range(1, 60).Select(number => $"{number}. Postanowienie\nNajemca zwraca sprzęt w stanie niepogorszonym, w terminie z umowy {number}."));
+        fixture.Rental.RegulationsVersion = "2026-12";
+
+        var model = await CreateDocumentModelAsync(fixture);
+        var document = RentalContractDocument.Compose(model);
+
+        var done = document.ToPdf().Should().BeOfType<PdfResult.Done>().Subject;
+        done.Pages.Should().BeGreaterThan(2);
+        document.ToPdf().Should().BeOfType<PdfResult.Done>().Which.Bytes.Should().Equal(done.Bytes, "te same dane dają ten sam plik");
     }
 
     [Theory]
@@ -211,7 +260,7 @@ public sealed class ContractDocumentRegressionTests
 
     private static async Task<RentalContractDocumentModel> CreateDocumentModelAsync(TestFixture fixture)
     {
-        var method = typeof(QuestPdfContractGenerator).GetMethod(
+        var method = typeof(RentalContractGenerator).GetMethod(
             "CreateDocumentModelAsync",
             BindingFlags.Instance | BindingFlags.NonPublic);
         method.Should().NotBeNull();
@@ -231,16 +280,29 @@ public sealed class ContractDocumentRegressionTests
         return await (Task<RentalContractDocumentModel>)task!;
     }
 
+    private static byte[] EncodeImage(int width, int height, SKEncodedImageFormat format)
+    {
+        using var bitmap = new SKBitmap(width, height);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(new SKColor(28, 110, 242));
+        }
+
+        using var image = SKImage.FromBitmap(bitmap);
+        using var encoded = image.Encode(format, 90);
+        return encoded.ToArray();
+    }
+
     private static TestFixture CreateFixture()
     {
         var tenantId = Guid.NewGuid();
         var productId = Guid.NewGuid();
         var customerId = Guid.NewGuid();
         var storage = new Mock<IFileStorage>(MockBehavior.Strict);
-        var generator = new QuestPdfContractGenerator(
+        var generator = new RentalContractGenerator(
             storage.Object,
             Mock.Of<IEmailSender>(),
-            Mock.Of<ILogger<QuestPdfContractGenerator>>());
+            Mock.Of<ILogger<RentalContractGenerator>>());
         var rental = new Rental
         {
             Id = Guid.NewGuid(),
@@ -309,7 +371,7 @@ public sealed class ContractDocumentRegressionTests
     private sealed record TestFixture(
         Guid TenantId,
         Mock<IFileStorage> Storage,
-        QuestPdfContractGenerator Generator,
+        RentalContractGenerator Generator,
         Rental Rental,
         RentalItem Item,
         Product Product,

@@ -8,7 +8,7 @@ Przewodnik po module ustawień podmiotu gospodarczego wypożyczalni (`CompanyInf
 
 Dane skonfigurowane w tym widoku zasilają w czasie rzeczywistym pięć podsystemów platformy:
 
-1. **Umowy najmu PDF (`QuestPDF`):** pełna nazwa prawna, adres siedziby, NIP, REGON, telefon i e-mail kontaktowy oraz treść regulaminu wypożyczalni (`RegulationsText` — z zapisem skrótu SHA-256 zaakceptowanej wersji przy każdym wypożyczeniu).
+1. **Umowy najmu PDF:** pełna nazwa prawna, adres siedziby, NIP, REGON, telefon i e-mail kontaktowy oraz treść regulaminu wypożyczalni (`RegulationsText` — z zapisem skrótu SHA-256 zaakceptowanej wersji przy każdym wypożyczeniu).
 2. **Faktury VAT B2B/B2C oraz eksport KSeF FA(3) XML (`KsefInvoiceExportService`):** 10-cyfrowy `NIP` sprzedawcy (walidowany sumą kontrolną `PolishNipValidator`), adres oraz dane wystawcy wymagane w węźle `<Podmiot1>` schemy `FA (3) 1-0E`.
 3. **Ogólnopolska mapa i wizytówka w Marketplace (`/map`, `/select-tenant`):** współrzędne geograficzne (`Lat`, `Lon`), miasto, kod pocztowy, województwo, godziny otwarcia, opis oraz logotyp wypożyczalni (`POST /api/tenants/{id}/logo`).
 4. **Powiadomienia i formularz kontaktowy (`/contact`):** wiadomości z formularza kontaktowego kierowane są priorytetowo na adres operacyjny `AdminEmail` (lub `Email` jako fallback) z nagłówkiem `Reply-To` klienta; przełączniki SMS (`SmsConfirmationEnabled`, `SmsReminderEnabled`, `SmsThanksEnabled`) sterują automatycznymi komunikatami dla danej wypożyczalni.

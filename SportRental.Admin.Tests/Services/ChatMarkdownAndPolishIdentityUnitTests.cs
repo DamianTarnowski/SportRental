@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using SportRental.Admin.Services;
@@ -84,7 +86,7 @@ public sealed class ChatMarkdownAndPolishIdentityUnitTests
     {
         var qrGenerator = new SimpleQrCodeGenerator(NullLogger<SimpleQrCodeGenerator>.Instance);
         var barcodeGenerator = new BarcodeGenerator(NullLogger<BarcodeGenerator>.Instance);
-        var labelGenerator = new QrLabelGenerator(qrGenerator, barcodeGenerator);
+        var labelGenerator = new QrLabelGenerator(qrGenerator, barcodeGenerator, NullLogger<QrLabelGenerator>.Instance);
 
         var products = new (Product Product, int Quantity)[]
         {
@@ -111,8 +113,22 @@ public sealed class ChatMarkdownAndPolishIdentityUnitTests
             var asciiHeader = Encoding.ASCII.GetString(pdfBytes, 0, Math.Min(pdfBytes.Length, 16));
             asciiHeader.Should().StartWith("%PDF-1.");
 
-            var pdfLatin1 = Encoding.Latin1.GetString(pdfBytes);
-            pdfLatin1.Should().Contain("Outfit", $"size {size} barcode label sheet must embed Outfit font for Linux Polish glyph support");
+            UnpackStreams(pdfBytes).Should().Contain("Outfit", $"size {size} barcode label sheet must embed Outfit font for Linux Polish glyph support");
         }
+    }
+
+    /// <summary>Rozpakowuje strumienie PDF, bo opis krojów leży w skompresowanych obiektach.</summary>
+    private static string UnpackStreams(byte[] pdf)
+    {
+        var text = Encoding.Latin1.GetString(pdf);
+        var unpacked = new StringBuilder();
+        foreach (Match match in Regex.Matches(text, @"/FlateDecode[^>]*>>\r?\nstream\r?\n"))
+        {
+            using var stream = new ZLibStream(new MemoryStream(pdf[(match.Index + match.Length)..]), CompressionMode.Decompress);
+            using var reader = new StreamReader(stream, Encoding.Latin1);
+            unpacked.Append(reader.ReadToEnd());
+        }
+
+        return unpacked.ToString();
     }
 }

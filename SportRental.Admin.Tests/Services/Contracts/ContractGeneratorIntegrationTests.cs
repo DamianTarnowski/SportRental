@@ -1,7 +1,6 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging;
 using Moq;
-using QuestPDF.Infrastructure;
 using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Email;
 using SportRental.Admin.Services.Storage;
@@ -20,23 +19,17 @@ public class ContractGeneratorIntegrationTests
     private readonly ITestOutputHelper _output;
     private readonly Mock<IFileStorage> _fileStorageMock;
     private readonly Mock<IEmailSender> _emailSenderMock;
-    private readonly Mock<ILogger<QuestPdfContractGenerator>> _loggerMock;
-    private readonly QuestPdfContractGenerator _generator;
-
-    static ContractGeneratorIntegrationTests()
-    {
-        // Ustaw licencję QuestPDF Community (wymagane do generowania PDF)
-        QuestPDF.Settings.License = LicenseType.Community;
-    }
+    private readonly Mock<ILogger<RentalContractGenerator>> _loggerMock;
+    private readonly RentalContractGenerator _generator;
 
     public ContractGeneratorIntegrationTests(ITestOutputHelper output)
     {
         _output = output;
         _fileStorageMock = new Mock<IFileStorage>();
         _emailSenderMock = new Mock<IEmailSender>();
-        _loggerMock = new Mock<ILogger<QuestPdfContractGenerator>>();
+        _loggerMock = new Mock<ILogger<RentalContractGenerator>>();
         
-        _generator = new QuestPdfContractGenerator(
+        _generator = new RentalContractGenerator(
             _fileStorageMock.Object,
             _emailSenderMock.Object,
             _loggerMock.Object);
@@ -240,7 +233,7 @@ public class ContractGeneratorIntegrationTests
         _fileStorageMock.Verify(
             storage => storage.ReadAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never,
-            "SVG nie może trafiać bezpośrednio do QuestPDF, bo psuje kolejne rendery Popplera");
+            "SVG nie może trafiać do dokumentu PDF, bo to tekst od użytkownika, a nie obraz");
     }
 
     [Fact]

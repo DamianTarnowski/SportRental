@@ -154,7 +154,7 @@ Przy zapisie kontaktu z poziomu koszyka ustaw `keepInvoiceDetails` na `true`. Wt
 | `GET` | `/api/calendar/ical/{token}.ics` | Podpisany token | Podpisany, odwoływalny kanał kalendarza iCalendar (RFC 5545, strefa `Europe/Warsaw`, minimalizacja PII klienta; po rotacji klucza poprzedni token zwraca `404`). |
 | `GET` | `/api/contracts/{id:guid}` i `/c/{token}` | Auth / Podpisany token | Pobranie umowy najmu PDF przez personel lub z krótkotrwałego linku klienta. |
 | `GET` | `/api/private-files/{token}` | Podpisany token | Pobranie prywatnego dokumentu PDF na podstawie tokenu `ITimeLimitedDataProtector` (`200 application/pdf`, `Cache-Control: private, no-store` lub `403 Forbidden`). |
-| `POST` | `/api/products/{id:guid}/image` | `Owner` / `SuperAdmin` | Przesłanie zdjęcia produktu (`JPEG`/`PNG`/`WebP`) i wygenerowanie responsywnych wariantów `w400`, `w800`, `w1280` przez `SkiaSharp` do Azure Blob Storage lub `AppDataFileStorage`. |
+| `POST` | `/api/products/{id:guid}/image` | `Owner` / `SuperAdmin` | Przesłanie zdjęcia produktu (`JPEG`/`PNG`/`WebP`) i wygenerowanie responsywnych wariantów `w400`, `w800`, `w1280` przez `Kadr` do Azure Blob Storage lub `AppDataFileStorage`. |
 | `POST` | `/api/tenants/{id:guid}/logo` | `Owner` / `SuperAdmin` | Przesłanie logotypu wypożyczalni z inwalidacją pamięci podręcznej tenanta. |
 
 #### Historia i szczegóły klienta

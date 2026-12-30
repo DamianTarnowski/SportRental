@@ -44,9 +44,6 @@ using Kombajn.Blazor;
 using Kombajn.EntityFrameworkCore;
 using SportRental.Admin.Services.Ai;
 
-// QuestPDF license - Community is free for revenue < $1M USD
-QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
-
 var builder = WebApplication.CreateBuilder(args);
 
 // Azure Key Vault Configuration
@@ -298,7 +295,7 @@ builder.Services.AddScoped<IdentityRedirectManager>();
 builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantProvider, SportRental.Admin.Services.Tenancy.BlazorTenantProvider>();
-builder.Services.AddScoped<IContractGenerator, QuestPdfContractGenerator>();
+builder.Services.AddScoped<IContractGenerator, RentalContractGenerator>();
 builder.Services.AddSingleton<IContractAccessLinkService, ContractAccessLinkService>();
 builder.Services.AddHttpClient();
 

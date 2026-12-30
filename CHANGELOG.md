@@ -12,6 +12,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-koszyka-i-rozpoczęcie-płatności) podczas tworzenia sesji. Starszą kartę aplikacji należy odświeżyć. Przed aktualizacją bazy wykonaj kopię zapasową i sprawdź migrację na osobnej kopii zgodnie z [przewodnikiem testowania](doc/TESTING_GUIDE.md#pełna-bramka).
 
+### Dokumenty PDF i zdjęcia
+
+- Umowy, faktury i arkusze etykiet składa biblioteka [Druk](https://github.com/DamianTarnowski/druk) zamiast QuestPDF. Treść się nie zmieniła. Pliki są w formacie archiwalnym PDF/A-2b i zajmują kilka razy mniej miejsca.
+- Umowa pokazuje także logo wgrane jako WebP, a nazwiska zapisane cyrylicą lub greką drukują się w całości.
+- Kod kreskowy zajmuje całą szerokość etykiety, więc ma grubsze kreski i łatwiej go odczytać skanerem.
+- Zdjęcia produktów i loga przetwarza biblioteka Kadr zamiast SkiaSharp. Zdjęcie z telefonu trafia do katalogu obrócone we właściwą stronę i bez metadanych, a małego zdjęcia aplikacja nie powiększa.
+
 ### Katalog i konto klienta
 
 - Wyszukiwarka na stronie głównej i nowe ilustracje prowadzą do ofert sprzętu. [Galeria](docs/SHOWCASE.md) zawiera aktualne widoki na telefonie i komputerze.

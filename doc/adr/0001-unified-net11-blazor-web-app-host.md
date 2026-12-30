@@ -16,10 +16,10 @@ Consolidate the entire runtime into a **single `.NET 11` Blazor Web App process 
 - **`Static SSR`** for fast first-paint public landing, legal, and ASP.NET Core Identity pages (`/`, `/home`, `/terms`, `/privacy`, `/Account/*`).
 - **`InteractiveAuto`** (`SportRental.Client`) for the customer marketplace (`/products`, `/map`, `/cart`, `/checkout`, `/my-rentals`), backed by `ServerClientHttpHandler` during SSR/Server rendering (zero-hop DI parity) and `BrowserCredentialsHandler` (`__Host-sr_access_token` `HttpOnly` cookie) once WebAssembly hydrates.
 - **`InteractiveServer`** for the partner back-office suite (`/dashboard`, `/admin/*`).
-- **In-process Minimal APIs (`/api/*`) and SignalR (`/hubs/rentals`)**, plus direct `AzureBlobStorage` / `AppDataFileStorage` image variant generation via MIT-licensed `SkiaSharp`.
+- **In-process Minimal APIs (`/api/*`) and SignalR (`/hubs/rentals`)**, plus direct `AzureBlobStorage` / `AppDataFileStorage` image variant generation via `Kadr` (Apache-2.0, fully managed).
 
 ## Consequences & Trade-Offs
 
 - **Positive:** Zero CORS configuration in production, single atomic deployment artifact, shared `IDataProtectionProvider` key ring (`/home/data/dpkeys`), and instant SSR catalog rendering.
-- **Trade-Off:** Compute scales horizontally/vertically at the whole-host level rather than scaling media or public catalog endpoints independently; mitigated by `SkiaSharp` responsive variants (`w400`/`w800`/`w1280`) with `Cache-Control: public, max-age=604800` and consolidated 2-roundtrip SQL queries.
+- **Trade-Off:** Compute scales horizontally/vertically at the whole-host level rather than scaling media or public catalog endpoints independently; mitigated by responsive variants (`w400`/`w800`/`w1280`) with `Cache-Control: public, max-age=604800` and consolidated 2-roundtrip SQL queries.
 - **Verification:** `BlazorWebAppUnifiedHostingTests.cs` and `100` Playwright E2E specs (`tests/e2e`, including `KombajnWasmReady` `Server -> WebAssembly` transition checks).

@@ -1,6 +1,6 @@
 # Konfiguracja Azure Blob Storage — SportRental (`RentSpot`)
 
-Instrukcja konfiguracji produkcyjnego magazynu plików **Azure Blob Storage** (`Azure.Storage.Blobs 12.25.1`) dla zdjęć katalogowych (`SkiaSharp` `w400`/`w800`/`w1280`) oraz odizolowanych dokumentów prywatnych PDF (umowy najmu i faktury VAT).
+Instrukcja konfiguracji produkcyjnego magazynu plików **Azure Blob Storage** (`Azure.Storage.Blobs 12.25.1`) dla zdjęć katalogowych (warianty `w400`/`w800`/`w1280`) oraz odizolowanych dokumentów prywatnych PDF (umowy najmu i faktury VAT).
 
 ---
 
@@ -9,7 +9,7 @@ Instrukcja konfiguracji produkcyjnego magazynu plików **Azure Blob Storage** (`
 Aplikacja rozdziela pliki publiczne od dokumentów zawierających dane osobowe:
 
 1. **Zasoby publiczne (`images/products/*`, `images/tenants/*`):**
-   - warianty responsywne `w400`, `w800`, `w1280` oraz oryginał generowane w pamięci przez `ImageVariantService` (`SkiaSharp 2.88.9`, licencja MIT),
+   - warianty responsywne `w400`, `w800`, `w1280` oraz oryginał generowane w pamięci przez `ImageVariantService` (`Kadr`),
    - serwowane z nagłówkiem `Cache-Control: public, max-age=604800`.
 2. **Dokumenty prywatne (`contracts/*`, `rentals/*`, `invoices/*`):**
    - w chmurze zapisywane w prywatnym kontenerze (`PublicAccessType.None`) i udostępniane wyłącznie przez krótkotrwałe tokeny SAS (10 minut) lub podpisany endpoint `/api/private-files/{token}` (`ITimeLimitedDataProtector`, `Cache-Control: private, no-store`),

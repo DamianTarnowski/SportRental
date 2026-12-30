@@ -5,25 +5,21 @@ using SportRental.Admin.Services.Storage;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging;
 using Moq;
-using QuestPDF.Infrastructure;
 
 namespace SportRental.Admin.Tests.Services.Contracts;
 
-public class QuestPdfContractGeneratorTests
+public class RentalContractGeneratorTests
 {
     private readonly Mock<IFileStorage> _fileStorageMock;
     private readonly Mock<IEmailSender> _emailSenderMock;
-    private readonly Mock<ILogger<QuestPdfContractGenerator>> _loggerMock;
-    private readonly QuestPdfContractGenerator _contractGenerator;
+    private readonly Mock<ILogger<RentalContractGenerator>> _loggerMock;
+    private readonly RentalContractGenerator _contractGenerator;
 
-    public QuestPdfContractGeneratorTests()
+    public RentalContractGeneratorTests()
     {
-        // Set QuestPDF license for testing
-        QuestPDF.Settings.License = LicenseType.Community;
-
         _fileStorageMock = new Mock<IFileStorage>();
         _emailSenderMock = new Mock<IEmailSender>();
-        _loggerMock = new Mock<ILogger<QuestPdfContractGenerator>>();
+        _loggerMock = new Mock<ILogger<RentalContractGenerator>>();
 
         // Setup mock file storage
         _fileStorageMock.Setup(fs => fs.SaveAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
@@ -31,7 +27,7 @@ public class QuestPdfContractGeneratorTests
         _fileStorageMock.Setup(fs => fs.SavePrivateAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string path, byte[] data, CancellationToken ct) => $"https://localhost/storage/{path}");
 
-        _contractGenerator = new QuestPdfContractGenerator(_fileStorageMock.Object, _emailSenderMock.Object, _loggerMock.Object);
+        _contractGenerator = new RentalContractGenerator(_fileStorageMock.Object, _emailSenderMock.Object, _loggerMock.Object);
     }
 
     [Fact]

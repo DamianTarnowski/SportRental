@@ -16,7 +16,20 @@
     <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Testing.0.1.0-eduedu.55.nupkg" ExpectedHash="7F50C59C6D821010E3B443BAD1E0B81332CDA384CC47B11112C1161275951D15" />
     <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Tokenizers.0.1.0-eduedu.55.nupkg" ExpectedHash="FA9ABDA89170C0D2CDCDBAAF9F731A1D36D4E4DC9EE9B568635F8EB8D41AFCFE" />
     <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Usage.PostgreSql.0.1.0-eduedu.55.nupkg" ExpectedHash="5380D4FAF91AB1FDED0D5FB9353316928C7DA2C9FCF68854DEF520E3855A83B5" />
+    <DrukPinnedPackage Include="$(MSBuildThisFileDirectory)../druk-packages/Druk.0.1.0-dev.3.nupkg" ExpectedHash="12597EA2A4004725E0A058DFF4D9726FF4C56E2E9AD8D1E876240ACB1F082DDC" />
+    <DrukPinnedPackage Include="$(MSBuildThisFileDirectory)../druk-packages/Druk.Fonts.Liberation.0.1.0-dev.3.nupkg" ExpectedHash="F98154148D5AAED154AE262D317B13520CD515483F23F93513F3B6D8EB19B5FF" />
   </ItemGroup>
+  <Target Name="VerifyPinnedDrukPackages" BeforeTargets="Restore;PrepareForBuild">
+    <ItemGroup>
+      <DrukPresent Include="$(_ZiarnoFeedRoot)../druk-packages/*.nupkg" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(DrukPinnedPackage.Identity)')" Text="Brak przypiętej paczki Druku: %(DrukPinnedPackage.Filename)" />
+    <Error Condition="'@(DrukPresent->Count())' != '@(DrukPinnedPackage->Count())'" Text="Nieznana paczka w druk-packages; wymagany jawny pin i SHA w nuget/pakiety.props." />
+    <GetFileHash Files="@(DrukPinnedPackage)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="DrukHash" />
+    </GetFileHash>
+    <Error Condition="'%(DrukHash.FileHash)' != '%(DrukHash.ExpectedHash)'" Text="Zmieniona paczka Druku: %(DrukHash.Filename). Sprawdź wydanie i sumy." />
+  </Target>
   <Target Name="VerifyPinnedZiarnoPackages" BeforeTargets="Restore;PrepareForBuild">
     <ItemGroup>
       <ZiarnoPresent Include="$(_ZiarnoFeedRoot)../ziarno-packages/*.nupkg" />

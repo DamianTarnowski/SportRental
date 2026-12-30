@@ -121,7 +121,7 @@ Role:     Test recipient (odbiorca testowych emaili)
 ```
 
 **Co robi:**
-- Generuje PDF umowy (QuestPDF)
+- Generuje PDF umowy
 - Wysyła email z załącznikiem PDF
 - Od: powiadomienia@twojadomena.pl
 - Do: klient.testowy@example.test
@@ -303,9 +303,7 @@ dotnet user-secrets set "Email:Smtp:Password" "<HASLO — przechowywane w Azure 
 ### **Problem: PDF nie generuje się**
 
 **Check:**
-1. Czy QuestPDF jest zainstalowany?
-2. Czy masz QuestPDF License (Community)?
-3. Sprawdź logi PDF generation
+1. Sprawdź w logach wpis „PDF umowy … nie powstał”: podaje powód i miejsce w dokumencie.
 
 ---
 

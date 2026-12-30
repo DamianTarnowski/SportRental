@@ -64,3 +64,5 @@
 
 # Other
 *.pfx binary
+
+druk-packages/SHA256SUMS*.txt text eol=lf

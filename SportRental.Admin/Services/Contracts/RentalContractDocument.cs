@@ -1,8 +1,9 @@
 using System.Globalization;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
+using System.Text.RegularExpressions;
+using Druk;
 using SportRental.Admin.Services.Documents;
+using SportRental.Admin.Services.Time;
+using static Druk.Units;
 
 namespace SportRental.Admin.Services.Contracts;
 
@@ -24,7 +25,7 @@ internal sealed record RentalContractBranding(
     string PrimaryTextColor,
     string PrimaryInkColor,
     string SecondaryInkColor,
-    byte[]? LogoBytes = null);
+    Picture? Logo = null);
 
 internal sealed record RentalContractDocumentModel(
     string Reference,
@@ -45,422 +46,333 @@ internal sealed record RentalContractDocumentModel(
     RentalContractRegulations? Regulations,
     RentalContractBranding Branding);
 
-internal static class RentalContractDocument
+/// <summary>Umowa wypożyczenia jako dokument Druku. Te same dane dają ten sam plik.</summary>
+internal static partial class RentalContractDocument
 {
-    private const string Ink = "#182230";
-    private const string Muted = "#667085";
-    private const string Border = "#D9E0EA";
-    private const string Surface = "#F7F9FC";
+    private static readonly Colour Ink = Colour.Hex("#182230");
+    private static readonly Colour Muted = Colour.Hex("#667085");
+    private static readonly Colour Surface = Colour.Hex("#F7F9FC");
+    private static readonly Colour Discount = Colour.Hex("#047857");
+    private static readonly Line Border = new(1, Colour.Hex("#D9E0EA"));
+    private static readonly Line ThinBorder = Border with { Width = 0.5 };
+    private static readonly CultureInfo Pl = CultureInfo.GetCultureInfo("pl-PL");
 
-    public static byte[] Generate(RentalContractDocumentModel model)
+    public static Document Compose(RentalContractDocumentModel model)
     {
-        QuestPdfFontRegistrar.EnsureRegistered();
-        var pl = CultureInfo.GetCultureInfo("pl-PL");
-        using var logo = model.Branding.LogoBytes is { Length: > 0 }
-            ? QuestPDF.Infrastructure.Image.FromBinaryData(model.Branding.LogoBytes.ToArray())
-            : null;
-
-        var document = Document.Create(container =>
+        var colours = new Palette(model.Branding);
+        return new()
         {
-            container.Page(page =>
+            Font = PdfFonts.Outfit,
+            Fallback = PdfFonts.Fallback,
+            Title = $"Umowa wypożyczenia {model.Reference}",
+            Author = model.CompanyName,
+            Creator = "RentSpot",
+            Language = "pl-PL",
+            Created = new(DateTime.SpecifyKind(model.IssuedAt, DateTimeKind.Unspecified), PolishTimeZone.Instance.GetUtcOffset(model.IssuedAt)),
+            Style = new() { Size = 9, Colour = Ink, LineHeight = 1 },
+            Gap = 0,
+            Page = new()
             {
-                page.Size(PageSizes.A4);
-                page.MarginHorizontal(1.45f, Unit.Centimetre);
-                page.MarginVertical(1.2f, Unit.Centimetre);
-                page.DefaultTextStyle(style => style
-                    .FontFamily(QuestPdfFontRegistrar.FontFamilyName)
-                    .FontSize(9)
-                    .FontColor(Ink));
-
-                page.Header().Column(header =>
-                {
-                    header.Item().Height(5).Background(model.Branding.SecondaryColor);
-                    header.Item().PaddingVertical(9).Row(row =>
-                    {
-                        row.RelativeItem().Column(company =>
-                        {
-                            if (model.Branding.LogoBytes is { Length: > 0 })
-                            {
-                                company.Item().Height(34).Width(130).Element(container => ComposeLogo(container, logo));
-                                company.Item().PaddingTop(3).Text(model.CompanyName)
-                                    .Bold().FontSize(9).FontColor(model.Branding.PrimaryInkColor);
-                            }
-                            else
-                            {
-                                company.Item().Text(model.CompanyName)
-                                    .Bold().FontSize(16).FontColor(model.Branding.PrimaryInkColor);
-                                company.Item().Text("Wypożyczalnia sprzętu sportowego")
-                                    .FontSize(8).FontColor(Muted);
-                            }
-                        });
-
-                        row.ConstantItem(18);
-                        row.ConstantItem(235).AlignRight().Column(title =>
-                        {
-                            title.Item().AlignRight().Text("UMOWA WYPOŻYCZENIA")
-                                .Bold().FontSize(17).FontColor(model.Branding.PrimaryInkColor);
-                            title.Item().AlignRight().Text($"NR {model.Reference}")
-                                .Bold().FontSize(10).FontColor(model.Branding.SecondaryInkColor);
-                            title.Item().AlignRight().Text($"Zawarta {model.IssuedAt:dd.MM.yyyy}")
-                                .FontSize(8).FontColor(Muted);
-                        });
-                    });
-                    header.Item().LineHorizontal(1).LineColor(model.Branding.PrimaryColor);
-                });
-
-                page.Content().PaddingVertical(10).Column(content =>
-                {
-                    ComposeSectionHeader(content.Item(), "STRONY UMOWY", model.Branding);
-                    content.Item().Row(row =>
-                    {
-                        row.RelativeItem().Element(card => ComposePartyCard(
-                            card,
-                            "WYPOŻYCZAJĄCY",
-                            model.CompanyName,
-                            model.CompanyDetails,
-                            model.Branding));
-                        row.ConstantItem(10);
-                        row.RelativeItem().Element(card => ComposePartyCard(
-                            card,
-                            "NAJEMCA",
-                            model.CustomerName,
-                            model.CustomerDetails,
-                            model.Branding));
-                    });
-
-                    content.Item().PaddingTop(10);
-                    ComposeSectionHeader(content.Item(), "OKRES WYPOŻYCZENIA", model.Branding);
-                    content.Item().Row(row =>
-                    {
-                        row.RelativeItem().Element(card => ComposeMetric(
-                            card, "ODBIÓR SPRZĘTU", model.StartsAt.ToString("dd.MM.yyyy, HH:mm"), model.Branding));
-                        row.ConstantItem(8);
-                        row.RelativeItem().Element(card => ComposeMetric(
-                            card, "PLANOWANY ZWROT", model.EndsAt.ToString("dd.MM.yyyy, HH:mm"), model.Branding));
-                        row.ConstantItem(8);
-                        row.ConstantItem(112).Element(card => ComposeMetric(
-                            card, "CZAS NAJMU", model.DurationText, model.Branding));
-                    });
-
-                    content.Item().PaddingTop(10);
-                    ComposeSectionHeader(content.Item(), "WYPOŻYCZONY SPRZĘT", model.Branding);
-                    content.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(columns =>
-                        {
-                            columns.ConstantColumn(28);
-                            columns.RelativeColumn(5);
-                            columns.ConstantColumn(48);
-                            columns.ConstantColumn(82);
-                            columns.ConstantColumn(82);
-                        });
-
-                        table.Header(header =>
-                        {
-                            HeaderCell(header.Cell(), "LP.", model.Branding);
-                            HeaderCell(header.Cell(), "SPRZĘT", model.Branding);
-                            HeaderCell(header.Cell(), "ILOŚĆ", model.Branding, center: true);
-                            HeaderCell(header.Cell(), model.PriceUnitLabel, model.Branding, right: true);
-                            HeaderCell(header.Cell(), "WARTOŚĆ", model.Branding, right: true);
-                        });
-
-                        for (var index = 0; index < model.Items.Count; index++)
-                        {
-                            var item = model.Items[index];
-                            var background = index % 2 == 0 ? "#FFFFFF" : Surface;
-                            BodyCell(table.Cell(), (index + 1).ToString(pl), background);
-                            BodyCell(table.Cell(), item.Name, background, bold: true);
-                            BodyCell(table.Cell(), item.Quantity.ToString(pl), background, center: true);
-                            BodyCell(table.Cell(), $"{item.UnitPrice.ToString("N2", pl)} zł", background, right: true);
-                            BodyCell(table.Cell(), $"{item.Total.ToString("N2", pl)} zł", background, bold: true, right: true);
-                        }
-                    });
-
-                    var itemsGrossTotal = model.Items.Sum(item => item.Total);
-                    var contractDiscount = Math.Max(
-                        0m,
-                        Math.Round(itemsGrossTotal - model.TotalAmount, 2, MidpointRounding.AwayFromZero));
-
-                    content.Item().PaddingTop(7).AlignRight().Width(250).Border(1).BorderColor(Border)
-                        .Background(Surface).Padding(9).Column(summary =>
-                        {
-                            if (contractDiscount > 0m)
-                            {
-                                summary.Item().Row(row =>
-                                {
-                                    row.RelativeItem().Text("Wartość pozycji").FontColor(Muted);
-                                    row.ConstantItem(100).AlignRight().Text($"{itemsGrossTotal.ToString("N2", pl)} zł").SemiBold();
-                                });
-                                summary.Item().PaddingTop(3).Row(row =>
-                                {
-                                    row.RelativeItem().Text("Rabat promocyjny").FontColor("#047857");
-                                    row.ConstantItem(100).AlignRight().Text($"−{contractDiscount.ToString("N2", pl)} zł").SemiBold().FontColor("#047857");
-                                });
-                            }
-
-                            summary.Item().PaddingTop(contractDiscount > 0m ? 3 : 0).Row(row =>
-                            {
-                                row.RelativeItem().Text("Wartość wypożyczenia").FontColor(Muted);
-                                row.ConstantItem(100).AlignRight().Text($"{model.TotalAmount.ToString("N2", pl)} zł").SemiBold();
-                            });
-                            summary.Item().PaddingTop(3).Row(row =>
-                            {
-                                row.RelativeItem().Text("Kaucja zwrotna").FontColor(Muted);
-                                row.ConstantItem(100).AlignRight().Text(
-                                    model.DepositAmount > 0
-                                        ? $"{model.DepositAmount.ToString("N2", pl)} zł"
-                                        : "brak").SemiBold();
-                            });
-                            summary.Item().PaddingTop(6).LineHorizontal(1).LineColor(Border);
-                            summary.Item().PaddingTop(6).Row(row =>
-                            {
-                                row.RelativeItem().Text("WARTOŚĆ UMOWY").Bold().FontSize(10);
-                                row.ConstantItem(110).AlignRight().Text($"{model.TotalAmount.ToString("N2", pl)} zł")
-                                    .Bold().FontSize(12).FontColor(model.Branding.PrimaryInkColor);
-                            });
-                        });
-
-                    content.Item().PaddingTop(10);
-                    ComposeSectionHeader(content.Item(), "WARUNKI UMOWY", model.Branding);
-                    content.Item().Border(1).BorderColor(Border).Padding(9).Column(terms =>
-                    {
-                        for (var index = 0; index < model.Terms.Count; index++)
-                        {
-                            var term = model.Terms[index];
-                            terms.Item().PaddingBottom(index == model.Terms.Count - 1 ? 0 : 4).Row(row =>
-                            {
-                                row.ConstantItem(22).Text($"{index + 1}.")
-                                    .Bold().FontColor(model.Branding.PrimaryInkColor);
-                                row.RelativeItem().Text(term).FontSize(8.5f).LineHeight(1.2f);
-                            });
-                        }
-                    });
-
-                    if (model.Regulations != null)
-                    {
-                        content.Item().PaddingTop(8).Background("#EEF6FF").BorderLeft(3)
-                            .BorderColor(model.Branding.PrimaryColor).Padding(8).Text(text =>
-                            {
-                                text.Span("ZAAKCEPTOWANY REGULAMIN  ").Bold()
-                                    .FontColor(model.Branding.PrimaryInkColor);
-                                text.Span(
-                                    $"Regulamin w wersji {model.Regulations.Version ?? "bez oznaczenia wersji"} " +
-                                    "stanowi integralną część umowy i znajduje się w załączniku.")
-                                    .FontSize(8.5f);
-                            });
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(model.Notes))
-                    {
-                        content.Item().PaddingTop(8).Background("#FFF8E7").BorderLeft(3)
-                            .BorderColor(model.Branding.SecondaryColor).Padding(8).Column(notes =>
-                            {
-                                notes.Item().Text("UWAGI DO WYDANIA").Bold().FontSize(8)
-                                    .FontColor(model.Branding.PrimaryInkColor);
-                                notes.Item().PaddingTop(2).Text(model.Notes).FontSize(8.5f);
-                            });
-                    }
-
-                    content.Item().PaddingTop(16).ShowEntire().Row(row =>
-                    {
-                        row.RelativeItem().Element(signature => ComposeSignature(
-                            signature, "Wypożyczający", model.CompanyName));
-                        row.ConstantItem(36);
-                        row.RelativeItem().Element(signature => ComposeSignature(
-                            signature, "Najemca", model.CustomerName));
-                    });
-
-                    if (model.Regulations != null)
-                    {
-                        content.Item().PageBreak();
-                        ComposeSectionHeader(
-                            content.Item(),
-                            "ZAŁĄCZNIK 1 — ZAAKCEPTOWANY REGULAMIN",
-                            model.Branding);
-                        content.Item().Border(1).BorderColor(Border).Background(Surface).Padding(9)
-                            .Column(metadata =>
-                            {
-                                MetadataLine(metadata, "Wersja", model.Regulations.Version ?? "brak oznaczenia");
-                                MetadataLine(metadata, "Źródło", FormatRegulationsSource(model.Regulations.Source));
-                                if (!string.IsNullOrWhiteSpace(model.Regulations.Hash))
-                                    MetadataLine(metadata, "SHA-256", FormatHash(model.Regulations.Hash));
-                            });
-                        content.Item().PaddingTop(10).Column(regulations =>
-                            ComposeRegulations(regulations, model.Regulations.Text, model.Branding));
-                    }
-                });
-
-                page.Footer().Column(footer =>
-                {
-                    footer.Item().LineHorizontal(0.6f).LineColor(Border);
-                    footer.Item().PaddingTop(5).Row(row =>
-                    {
-                        row.RelativeItem().Text(model.CompanyName).Bold().FontSize(7).FontColor(Muted);
-                        row.RelativeItem().AlignCenter().Text(text =>
-                        {
-                            text.Span("Strona ").FontSize(7).FontColor(Muted);
-                            text.CurrentPageNumber().FontSize(7).FontColor(Muted);
-                            text.Span(" z ").FontSize(7).FontColor(Muted);
-                            text.TotalPages().FontSize(7).FontColor(Muted);
-                        });
-                        row.RelativeItem().AlignRight().Text("Dokument wygenerowany w RentSpot")
-                            .FontSize(7).FontColor(Muted);
-                    });
-                });
-            });
-        });
-
-        return document.GeneratePdf();
+                Margins = new(Cm(1.45), Cm(1.2)),
+                Gap = 10,
+                Header = Header(model, colours),
+                Footer = Footer(model),
+            },
+            Body = [.. Body(model, colours)],
+        };
     }
 
-    private static void ComposeLogo(IContainer container, QuestPDF.Infrastructure.Image? logo)
+    private static Column Header(RentalContractDocumentModel model, Palette colours)
     {
-        if (logo == null)
-            return;
+        var company = model.Branding.Logo is { } logo
+            ? new Column(
+                new Image(logo) { Width = 130, Height = 34, Description = model.CompanyName },
+                new Paragraph(model.CompanyName) { SpaceBefore = 3, Style = new() { Size = 9, Bold = true, Colour = colours.PrimaryInk } })
+            : new Column(
+                new Paragraph(model.CompanyName) { Style = new() { Size = 16, Bold = true, Colour = colours.PrimaryInk } },
+                new Paragraph("Wypożyczalnia sprzętu sportowego") { Style = new() { Size = 8, Colour = Muted } });
 
-        // Jawnie utworzony obiekt Image ma własny cykl życia dokumentu i nie
-        // korzysta z globalnego cache bajtów pomiędzy kolejnymi umowami.
-        container.Image(logo).FitArea();
+        return new(
+            new Rule(new(5, colours.Secondary)),
+            new Row(
+                company,
+                new RowItem(
+                    new Column(
+                        new Paragraph("UMOWA WYPOŻYCZENIA") { Align = Align.Right, Style = new() { Size = 17, Bold = true, Colour = colours.PrimaryInk } },
+                        new Paragraph($"NR {model.Reference}") { Align = Align.Right, Style = new() { Size = 10, Bold = true, Colour = colours.SecondaryInk } },
+                        new Paragraph($"Zawarta {model.IssuedAt:dd.MM.yyyy}") { Align = Align.Right, Style = new() { Size = 8, Colour = Muted } }),
+                    235))
+            {
+                Gap = 18,
+                SpaceBefore = 9,
+                SpaceAfter = 9,
+            },
+            new Rule(new(1, colours.Primary)));
     }
 
-    private static void ComposeSectionHeader(
-        IContainer container,
-        string title,
-        RentalContractBranding branding)
-    {
-        container.PaddingBottom(5).Row(row =>
+    private static Column Footer(RentalContractDocumentModel model) => new(
+        new Rule(new(0.6, Border.Colour)),
+        new Row(
+            new Paragraph(new Text(model.CompanyName, TextStyle.Strong)),
+            new Paragraph("Strona ", new PageNumber(), " z ", new PageCount()) { Align = Align.Centre },
+            new Paragraph("Dokument wygenerowany w RentSpot") { Align = Align.Right })
         {
-            row.ConstantItem(5).Height(15).Background(branding.SecondaryColor);
-            row.ConstantItem(8);
-            row.RelativeItem().Text(title).Bold().FontSize(10).FontColor(branding.PrimaryInkColor);
-        });
-    }
-
-    private static void ComposePartyCard(
-        IContainer container,
-        string role,
-        string name,
-        IReadOnlyList<string> details,
-        RentalContractBranding branding)
+            SpaceBefore = 5,
+        })
     {
-        container.Border(1).BorderColor(Border).Background(Surface).Padding(9).Column(card =>
+        Style = new() { Size = 7, Colour = Muted },
+    };
+
+    private static IEnumerable<Block> Body(RentalContractDocumentModel model, Palette colours)
+    {
+        yield return Section("STRONY UMOWY", colours);
+        yield return Parties(model, colours);
+
+        yield return Section("OKRES WYPOŻYCZENIA", colours, spaceBefore: 10);
+        yield return new Row(
+            Metric("ODBIÓR SPRZĘTU", model.StartsAt.ToString("dd.MM.yyyy, HH:mm", Pl), colours),
+            Metric("PLANOWANY ZWROT", model.EndsAt.ToString("dd.MM.yyyy, HH:mm", Pl), colours),
+            new RowItem(Metric("CZAS NAJMU", model.DurationText, colours), 112))
         {
-            card.Item().Text(role).Bold().FontSize(7.5f).FontColor(branding.SecondaryInkColor);
-            card.Item().PaddingTop(2).Text(name).Bold().FontSize(10).FontColor(branding.PrimaryInkColor);
+            Gap = 8,
+        };
 
-            foreach (var detail in details.Where(value => !string.IsNullOrWhiteSpace(value)))
-                card.Item().PaddingTop(1).Text(detail).FontSize(8).FontColor(Muted);
-        });
-    }
+        yield return Section("WYPOŻYCZONY SPRZĘT", colours, spaceBefore: 10);
+        yield return Items(model, colours);
+        yield return Summary(model, colours);
 
-    private static void ComposeMetric(
-        IContainer container,
-        string label,
-        string value,
-        RentalContractBranding branding)
-    {
-        container.Border(1).BorderColor(Border).Padding(8).Column(metric =>
+        yield return Section("WARUNKI UMOWY", colours, spaceBefore: 10);
+        yield return new Frame(new Column([.. model.Terms.Select((term, index) => (Block)new Row(
+            new RowItem(new Paragraph(new Text($"{index + 1}.", new() { Bold = true, Colour = colours.PrimaryInk })), 22),
+            new Paragraph(term)))])
         {
-            metric.Item().Text(label).Bold().FontSize(7).FontColor(Muted);
-            metric.Item().PaddingTop(3).Text(value).Bold().FontSize(9.5f)
-                .FontColor(branding.PrimaryInkColor);
-        });
-    }
-
-    private static void HeaderCell(
-        IContainer container,
-        string text,
-        RentalContractBranding branding,
-        bool center = false,
-        bool right = false)
-    {
-        var cell = container.Background(branding.PrimaryColor).PaddingVertical(6).PaddingHorizontal(5);
-        if (center)
-            cell = cell.AlignCenter();
-        else if (right)
-            cell = cell.AlignRight();
-
-        cell.Text(text).Bold().FontSize(7).FontColor(branding.PrimaryTextColor);
-    }
-
-    private static void BodyCell(
-        IContainer container,
-        string text,
-        string background,
-        bool bold = false,
-        bool center = false,
-        bool right = false)
-    {
-        var cell = container.Background(background).BorderBottom(0.5f).BorderColor(Border)
-            .PaddingVertical(6).PaddingHorizontal(5);
-        if (center)
-            cell = cell.AlignCenter();
-        else if (right)
-            cell = cell.AlignRight();
-
-        var descriptor = cell.Text(text).FontSize(8.5f);
-        if (bold)
-            descriptor.SemiBold();
-    }
-
-    private static void ComposeSignature(IContainer container, string role, string name)
-    {
-        container.PaddingTop(20).Column(signature =>
+            Gap = 4,
+            Style = new() { Size = 8.5 },
+        })
         {
-            signature.Item().LineHorizontal(0.7f).LineColor(Muted);
-            signature.Item().PaddingTop(4).AlignCenter().Text(role).Bold().FontSize(8);
-            signature.Item().AlignCenter().Text(name).FontSize(7.5f).FontColor(Muted);
-        });
-    }
+            Border = Border,
+            Padding = 9,
+        };
 
-    private static void MetadataLine(ColumnDescriptor column, string label, string value)
-    {
-        column.Item().PaddingBottom(2).Text(text =>
+        if (model.Regulations is { } accepted)
         {
-            text.Span($"{label}: ").SemiBold().FontColor(Muted);
-            text.Span(value).FontSize(8);
-        });
+            yield return new Frame(new Paragraph(
+                new Text("ZAAKCEPTOWANY REGULAMIN  ", new() { Bold = true, Colour = colours.PrimaryInk }),
+                new Text(
+                    $"Regulamin w wersji {OrDefault(accepted.Version, "bez oznaczenia wersji")} stanowi integralną część umowy i znajduje się w załączniku.",
+                    new() { Size = 8.5 })))
+            {
+                SpaceBefore = 8,
+                Background = Colour.Hex("#EEF6FF"),
+                LeftBar = new(3, colours.Primary),
+                Padding = 8,
+                KeepTogether = true,
+            };
+        }
+
+        if (!string.IsNullOrWhiteSpace(model.Notes))
+        {
+            yield return new Frame(new Column(
+                new Paragraph("UWAGI DO WYDANIA") { Style = new() { Size = 8, Bold = true, Colour = colours.PrimaryInk }, KeepWithNext = true },
+                new Paragraph(model.Notes) { SpaceBefore = 2, Style = new() { Size = 8.5 } }))
+            {
+                SpaceBefore = 8,
+                Background = Colour.Hex("#FFF8E7"),
+                LeftBar = new(3, colours.Secondary),
+                Padding = 8,
+            };
+        }
+
+        yield return new Row(Signature("Wypożyczający", model.CompanyName), Signature("Najemca", model.CustomerName))
+        {
+            Gap = 36,
+            SpaceBefore = 4,
+            KeepTogether = true,
+        };
+
+        if (model.Regulations is not { } regulations)
+            yield break;
+
+        yield return new PageBreak();
+        yield return Section("ZAŁĄCZNIK 1 — ZAAKCEPTOWANY REGULAMIN", colours);
+        yield return new Frame(new Column([.. RegulationsMetadata(regulations)]) { Gap = 2 }) { Border = Border, Background = Surface, Padding = 9, SpaceAfter = 10 };
+        foreach (var block in RegulationsText(regulations.Text, colours))
+            yield return block;
     }
 
-    private static void ComposeRegulations(
-        ColumnDescriptor column,
-        string text,
-        RentalContractBranding branding)
+    private static Frame Section(string title, Palette colours, double spaceBefore = 0) =>
+        new(new Heading(1, title) { Style = new() { Size = 10, Bold = true, Colour = colours.PrimaryInk } })
+        {
+            LeftBar = new(5, colours.Secondary),
+            Padding = new(8, 1),
+            SpaceBefore = spaceBefore,
+            SpaceAfter = 5,
+            KeepWithNext = true,
+        };
+
+    private static Frame Parties(RentalContractDocumentModel model, Palette colours) =>
+        new(new Row(
+            Party("WYPOŻYCZAJĄCY", model.CompanyName, model.CompanyDetails, colours),
+            Party("NAJEMCA", model.CustomerName, model.CustomerDetails, colours))
+        {
+            Gap = 20,
+        })
+        {
+            Border = Border,
+            Background = Surface,
+            Padding = 10,
+        };
+
+    private static Column Party(string role, string name, IReadOnlyList<string> details, Palette colours) => new(
+    [
+        new Paragraph(role) { Style = new() { Size = 7.5, Bold = true, Colour = colours.SecondaryInk } },
+        new Paragraph(name) { SpaceBefore = 2, Style = new() { Size = 10, Bold = true, Colour = colours.PrimaryInk } },
+        .. details.Where(detail => !string.IsNullOrWhiteSpace(detail))
+            .Select(detail => (Block)new Paragraph(detail) { SpaceBefore = 1, Style = new() { Size = 8, Colour = Muted } }),
+    ]);
+
+    private static Frame Metric(string label, string value, Palette colours) =>
+        new(new Column(
+            new Paragraph(label) { Style = new() { Size = 7, Bold = true, Colour = Muted } },
+            new Paragraph(value) { SpaceBefore = 3, Style = new() { Size = 9.5, Bold = true, Colour = colours.PrimaryInk } }))
+        {
+            Border = Border,
+            Padding = 8,
+        };
+
+    private static Table Items(RentalContractDocumentModel model, Palette colours) => new(
+        28,
+        Width.Share(),
+        new(48, Align.Centre),
+        new(Width.Auto.AtLeast(82), Align.Right),
+        new(Width.Auto.AtLeast(82), Align.Right))
+    {
+        Padding = new(5, 6),
+        HeaderBackground = colours.Primary,
+        HeaderStyle = new() { Size = 7, Bold = true, Colour = colours.PrimaryText },
+        Header = [new("LP.", "SPRZĘT", "ILOŚĆ", model.PriceUnitLabel, "WARTOŚĆ")],
+        Style = new() { Size = 8.5 },
+        Stripe = Surface,
+        RowLine = ThinBorder,
+        BottomLine = ThinBorder,
+        Rows =
+        [
+            .. model.Items.Select((item, index) => new TableRow(
+                (index + 1).ToString(Pl),
+                new Cell(item.Name) { Style = PdfFonts.SemiBold },
+                item.Quantity.ToString(Pl),
+                Money(item.UnitPrice),
+                new Cell(Money(item.Total)) { Style = PdfFonts.SemiBold })),
+        ],
+    };
+
+    private static Frame Summary(RentalContractDocumentModel model, Palette colours)
+    {
+        var itemsTotal = model.Items.Sum(item => item.Total);
+        var discount = Math.Max(0m, Math.Round(itemsTotal - model.TotalAmount, 2, MidpointRounding.AwayFromZero));
+        var muted = new TextStyle { Colour = Muted };
+
+        List<Block> lines = [];
+        if (discount > 0m)
+        {
+            var green = new TextStyle { Colour = Discount };
+            lines.Add(SummaryLine("Wartość pozycji", Money(itemsTotal), muted, PdfFonts.SemiBold));
+            lines.Add(SummaryLine("Rabat promocyjny", $"−{Money(discount)}", green, PdfFonts.SemiBold with { Colour = Discount }));
+        }
+
+        lines.Add(SummaryLine("Wartość wypożyczenia", Money(model.TotalAmount), muted, PdfFonts.SemiBold));
+        lines.Add(SummaryLine("Kaucja zwrotna", model.DepositAmount > 0 ? Money(model.DepositAmount) : "brak", muted, PdfFonts.SemiBold));
+        lines.Add(new Rule(Border) { SpaceBefore = 3, SpaceAfter = 3 });
+        lines.Add(SummaryLine(
+            "WARTOŚĆ UMOWY",
+            Money(model.TotalAmount),
+            new() { Size = 10, Bold = true },
+            new() { Size = 12, Bold = true, Colour = colours.PrimaryInk }));
+
+        return new(new Column(lines) { Gap = 3 })
+        {
+            Width = 250,
+            Align = Align.Right,
+            SpaceBefore = 7,
+            Border = Border,
+            Background = Surface,
+            Padding = 9,
+            KeepTogether = true,
+        };
+    }
+
+    private static Row SummaryLine(string label, string amount, TextStyle labelStyle, TextStyle amountStyle) => new(
+        new Paragraph(label) { Align = Align.Left, Style = labelStyle },
+        new RowItem(new Paragraph(amount) { Align = Align.Right, Style = amountStyle }, Width.Auto))
+    {
+        Gap = 8,
+        Align = VerticalAlign.Middle,
+    };
+
+    private static Column Signature(string role, string name) => new(
+        new Spacer(32), // miejsce na podpis; odstęp przed blokiem znika na początku strony, a to nie
+        new Rule(new(0.7, Muted)),
+        new Paragraph(role) { SpaceBefore = 4, Align = Align.Centre, Style = new() { Size = 8, Bold = true } },
+        new Paragraph(name) { Align = Align.Centre, Style = new() { Size = 7.5, Colour = Muted } });
+
+    private static IEnumerable<Block> RegulationsMetadata(RentalContractRegulations regulations)
+    {
+        yield return MetadataLine("Wersja", OrDefault(regulations.Version, "brak oznaczenia"));
+        yield return MetadataLine("Źródło", FormatRegulationsSource(regulations.Source));
+        if (!string.IsNullOrWhiteSpace(regulations.Hash))
+            yield return MetadataLine("SHA-256", FormatHash(regulations.Hash));
+    }
+
+    private static Paragraph MetadataLine(string label, string value) =>
+        new(new Text($"{label}: ", PdfFonts.SemiBold with { Colour = Muted }), new Text(value, new() { Size = 8 }));
+
+    private static IEnumerable<Block> RegulationsText(string text, Palette colours)
     {
         var paragraphs = text
             .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n')
             .Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var body = new TextStyle { Size = 8.2 };
 
         foreach (var paragraph in paragraphs)
         {
-            var lines = paragraph
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (lines.Length == 0)
+            var lines = paragraph.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (lines is not [var first, .. var rest])
                 continue;
 
-            var firstLine = lines[0];
-            var isNumberedHeading = System.Text.RegularExpressions.Regex.IsMatch(
-                firstLine,
-                @"^\d+[.)]\s+\S",
-                System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-            var isDocumentTitle = firstLine.All(character =>
-                !char.IsLetter(character) || char.IsUpper(character));
+            var isDocumentTitle = first.All(character => !char.IsLetter(character) || char.IsUpper(character));
+            if (!isDocumentTitle && !NumberedHeading().IsMatch(first))
+            {
+                yield return new Paragraph(string.Join('\n', lines)) { SpaceAfter = 5, Style = body };
+                continue;
+            }
 
-            if (isNumberedHeading || isDocumentTitle)
+            yield return new Paragraph(first)
             {
-                column.Item().PaddingTop(4).Text(firstLine).Bold().FontSize(isDocumentTitle ? 11 : 9)
-                    .FontColor(branding.PrimaryInkColor);
-                if (lines.Length > 1)
-                    column.Item().PaddingTop(2).PaddingBottom(4)
-                        .Text(string.Join("\n", lines.Skip(1))).FontSize(8.2f).LineHeight(1.25f);
-            }
-            else
-            {
-                column.Item().PaddingBottom(5).Text(string.Join("\n", lines))
-                    .FontSize(8.2f).LineHeight(1.25f);
-            }
+                SpaceBefore = 4,
+                SpaceAfter = 2,
+                KeepWithNext = true,
+                Style = new() { Size = isDocumentTitle ? 11 : 9, Bold = true, Colour = colours.PrimaryInk },
+            };
+            if (rest.Length > 0)
+                yield return new Paragraph(string.Join('\n', rest)) { SpaceAfter = 4, Style = body };
         }
+    }
+
+    [GeneratedRegex(@"^\d+[.)]\s+\S", RegexOptions.CultureInvariant)]
+    private static partial Regex NumberedHeading();
+
+    private static string Money(decimal amount) => $"{amount.ToString("N2", Pl)} zł";
+
+    private static string OrDefault(string? value, string otherwise) => string.IsNullOrWhiteSpace(value) ? otherwise : value;
+
+    private sealed class Palette(RentalContractBranding branding)
+    {
+        public Colour Primary { get; } = Colour.Hex(branding.PrimaryColor);
+        public Colour Secondary { get; } = Colour.Hex(branding.SecondaryColor);
+        public Colour PrimaryText { get; } = Colour.Hex(branding.PrimaryTextColor);
+        public Colour PrimaryInk { get; } = Colour.Hex(branding.PrimaryInkColor);
+        public Colour SecondaryInk { get; } = Colour.Hex(branding.SecondaryInkColor);
     }
 
     private static string FormatHash(string hash)

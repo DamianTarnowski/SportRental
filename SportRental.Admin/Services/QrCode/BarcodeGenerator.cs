@@ -73,10 +73,13 @@ public class BarcodeGenerator : IBarcodeGenerator
 
     private static byte[] GenerateBarcodePng(string data, int width, int height)
     {
+        // Pismo rośnie razem z obrazkiem, a długi kod mieści się w jego szerokości.
+        using var labelFont = new SKFont(SKTypeface.Default, Math.Min(height * 0.35f, width / (0.65f * data.Length)));
         var barcode = new Barcode
         {
             IncludeLabel = true,
             AlternateLabel = data,
+            LabelFont = labelFont,
             Width = width,
             Height = height,
             BackColor = SKColors.White,

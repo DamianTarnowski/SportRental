@@ -596,6 +596,10 @@ tmp/
 !ziarno-packages/*.json
 !ziarno-packages/*.txt
 !ziarno-packages/*.md
+!druk-packages/
+!druk-packages/*.nupkg
+!druk-packages/*.txt
+!druk-packages/*.md
 
 ## Notatki wewnętrzne (wyceny, analizy konkurencji) — tylko lokalnie
 doc/WYCENA.md

@@ -1096,7 +1096,10 @@
           "BarcodeLib": "[3.0.2, )",
           "Blazored.LocalStorage": "[4.5.0, )",
           "CodeBeam.MudBlazor.Extensions": "[9.14.0, )",
+          "Druk": "[0.1.0-dev.3, 0.1.0-dev.3]",
+          "Druk.Fonts.Liberation": "[0.1.0-dev.3, 0.1.0-dev.3]",
           "Heron.MudCalendar": "[4.1.0, )",
+          "Kadr": "[0.1.0-preview.1, 0.1.0-preview.1]",
           "Kombajn.AI": "[0.1.0-dev.560.gcefe707, )",
           "Kombajn.AspNetCore": "[0.1.0-dev.560.gcefe707, )",
           "Kombajn.Blazor": "[0.1.0-dev.560.gcefe707, )",
@@ -1113,7 +1116,6 @@
           "Microsoft.Extensions.AI.Abstractions": "[11.0.0, )",
           "MudBlazor": "[9.14.0, )",
           "QRCoder": "[1.6.0, )",
-          "QuestPDF": "[2025.7.2, )",
           "SMSAPI.pl": "[2.2.1, )",
           "SkiaSharp": "[2.88.9, )",
           "SkiaSharp.NativeAssets.Linux.NoDependencies": "[2.88.9, )",
@@ -1226,6 +1228,21 @@
           "MudBlazor": "9.14.0"
         }
       },
+      "Druk": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0-dev.3, 0.1.0-dev.3]",
+        "resolved": "0.1.0-dev.3",
+        "contentHash": "ecAc4v5GbUz/b0pSmEOjNMkCQkdMnkcOSINWuWkraT9i+rd5J9dwtWRpc0L7Q+QsvXkX7FTLoDYvaDfZHImd8Q=="
+      },
+      "Druk.Fonts.Liberation": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0-dev.3, 0.1.0-dev.3]",
+        "resolved": "0.1.0-dev.3",
+        "contentHash": "zzV3E2A6XKoL/x/fT73t5ZJAZd5Gej937LPSz+k8T9wY/Z+ZzBMgeP0tRzI371ofNMiAh1CtzRbAl8FcHsjYZw==",
+        "dependencies": {
+          "Druk": "0.1.0-dev.3"
+        }
+      },
       "Heron.MudCalendar": {
         "type": "CentralTransitive",
         "requested": "[4.1.0, )",
@@ -1237,6 +1254,12 @@
           "Microsoft.Extensions.Localization": "10.0.1",
           "MudBlazor": "9.0.0"
         }
+      },
+      "Kadr": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0-preview.1, 0.1.0-preview.1]",
+        "resolved": "0.1.0-preview.1",
+        "contentHash": "Sbobi/09TUBgLA8P7BPb41v3KbNA7ixbNCYlCnt9gtazJgm9tEuQbFqh2AbL6QVlrmctSrbXgM83wccUQ9Yubw=="
       },
       "Kombajn.AI": {
         "type": "CentralTransitive",
@@ -1487,12 +1510,6 @@
         "requested": "[1.6.0, )",
         "resolved": "1.6.0",
         "contentHash": "XmPA81eo+oRxBuyVdswsSkTGTE1d3thfF11Z1PdD7oB56A6HU4G4AAOdySmGRMb/cljwlFTMWUtosGEnwpS6GA=="
-      },
-      "QuestPDF": {
-        "type": "CentralTransitive",
-        "requested": "[2025.7.2, )",
-        "resolved": "2025.7.2",
-        "contentHash": "yMzsSEyg4upFA5/qDKPf5cJdO9uSUnDUunFo70YJrQSmwoqo21bRqWv4iBLkwyfFLGvPsS/prKTENyxq7X8T4w=="
       },
       "SkiaSharp": {
         "type": "CentralTransitive",

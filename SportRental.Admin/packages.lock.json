@@ -58,6 +58,21 @@
           "MudBlazor": "9.14.0"
         }
       },
+      "Druk": {
+        "type": "Direct",
+        "requested": "[0.1.0-dev.3, 0.1.0-dev.3]",
+        "resolved": "0.1.0-dev.3",
+        "contentHash": "ecAc4v5GbUz/b0pSmEOjNMkCQkdMnkcOSINWuWkraT9i+rd5J9dwtWRpc0L7Q+QsvXkX7FTLoDYvaDfZHImd8Q=="
+      },
+      "Druk.Fonts.Liberation": {
+        "type": "Direct",
+        "requested": "[0.1.0-dev.3, 0.1.0-dev.3]",
+        "resolved": "0.1.0-dev.3",
+        "contentHash": "zzV3E2A6XKoL/x/fT73t5ZJAZd5Gej937LPSz+k8T9wY/Z+ZzBMgeP0tRzI371ofNMiAh1CtzRbAl8FcHsjYZw==",
+        "dependencies": {
+          "Druk": "0.1.0-dev.3"
+        }
+      },
       "Heron.MudCalendar": {
         "type": "Direct",
         "requested": "[4.1.0, )",
@@ -66,6 +81,12 @@
         "dependencies": {
           "MudBlazor": "9.0.0"
         }
+      },
+      "Kadr": {
+        "type": "Direct",
+        "requested": "[0.1.0-preview.1, 0.1.0-preview.1]",
+        "resolved": "0.1.0-preview.1",
+        "contentHash": "Sbobi/09TUBgLA8P7BPb41v3KbNA7ixbNCYlCnt9gtazJgm9tEuQbFqh2AbL6QVlrmctSrbXgM83wccUQ9Yubw=="
       },
       "Kombajn.AI": {
         "type": "Direct",
@@ -231,12 +252,6 @@
         "requested": "[1.6.0, )",
         "resolved": "1.6.0",
         "contentHash": "XmPA81eo+oRxBuyVdswsSkTGTE1d3thfF11Z1PdD7oB56A6HU4G4AAOdySmGRMb/cljwlFTMWUtosGEnwpS6GA=="
-      },
-      "QuestPDF": {
-        "type": "Direct",
-        "requested": "[2025.7.2, )",
-        "resolved": "2025.7.2",
-        "contentHash": "yMzsSEyg4upFA5/qDKPf5cJdO9uSUnDUunFo70YJrQSmwoqo21bRqWv4iBLkwyfFLGvPsS/prKTENyxq7X8T4w=="
       },
       "SkiaSharp": {
         "type": "Direct",
@@ -1000,12 +1015,6 @@
       }
     },
     "net11.0/linux-x64": {
-      "QuestPDF": {
-        "type": "Direct",
-        "requested": "[2025.7.2, )",
-        "resolved": "2025.7.2",
-        "contentHash": "yMzsSEyg4upFA5/qDKPf5cJdO9uSUnDUunFo70YJrQSmwoqo21bRqWv4iBLkwyfFLGvPsS/prKTENyxq7X8T4w=="
-      },
       "SkiaSharp.NativeAssets.Linux.NoDependencies": {
         "type": "Direct",
         "requested": "[2.88.9, )",

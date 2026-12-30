@@ -15,7 +15,10 @@
     <PackageReference Include="BarcodeLib" />
     <PackageReference Include="Blazored.LocalStorage" />
     <PackageReference Include="CodeBeam.MudBlazor.Extensions" />
+    <PackageReference Include="Druk" />
+    <PackageReference Include="Druk.Fonts.Liberation" />
     <PackageReference Include="Heron.MudCalendar" />
+    <PackageReference Include="Kadr" />
     <PackageReference Include="MailKit" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Markdig" />
@@ -36,7 +39,6 @@
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
     <PackageReference Include="MudBlazor" />
     <PackageReference Include="QRCoder" />
-    <PackageReference Include="QuestPDF" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
     <PackageReference Include="SMSAPI.pl" />

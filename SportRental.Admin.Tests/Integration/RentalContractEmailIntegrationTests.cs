@@ -2,7 +2,6 @@ using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Moq;
-using QuestPDF.Infrastructure;
 using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Email;
 using SportRental.Admin.Services.Storage;
@@ -44,8 +43,6 @@ public class RentalContractEmailIntegrationTests : IAsyncLifetime
     public RentalContractEmailIntegrationTests(ITestOutputHelper output)
     {
         _output = output;
-        // Ustaw licencję QuestPDF na Community (darmowa dla małych firm)
-        QuestPDF.Settings.License = LicenseType.Community;
     }
 
     public async Task InitializeAsync()
@@ -188,9 +185,9 @@ public class RentalContractEmailIntegrationTests : IAsyncLifetime
         // Act - Generate contract using mock services
         var mockFileStorage = new Mock<IFileStorage>();
         var mockEmailSender = new Mock<IEmailSender>();
-        var mockLogger = new Mock<ILogger<QuestPdfContractGenerator>>();
+        var mockLogger = new Mock<ILogger<RentalContractGenerator>>();
 
-        var contractGenerator = new QuestPdfContractGenerator(
+        var contractGenerator = new RentalContractGenerator(
             mockFileStorage.Object, 
             mockEmailSender.Object, 
             mockLogger.Object);
@@ -263,9 +260,9 @@ public class RentalContractEmailIntegrationTests : IAsyncLifetime
             .ReturnsAsync(expectedUrl);
 
         var mockEmailSender = new Mock<IEmailSender>();
-        var mockLogger = new Mock<ILogger<QuestPdfContractGenerator>>();
+        var mockLogger = new Mock<ILogger<RentalContractGenerator>>();
 
-        var contractGenerator = new QuestPdfContractGenerator(
+        var contractGenerator = new RentalContractGenerator(
             mockFileStorage.Object,
             mockEmailSender.Object,
             mockLogger.Object);
@@ -358,9 +355,9 @@ public class RentalContractEmailIntegrationTests : IAsyncLifetime
             })
             .Returns(Task.CompletedTask);
 
-        var mockLogger = new Mock<ILogger<QuestPdfContractGenerator>>();
+        var mockLogger = new Mock<ILogger<RentalContractGenerator>>();
 
-        var contractGenerator = new QuestPdfContractGenerator(
+        var contractGenerator = new RentalContractGenerator(
             mockFileStorage.Object, 
             mockEmailSender.Object, 
             mockLogger.Object);
@@ -452,9 +449,9 @@ public class RentalContractEmailIntegrationTests : IAsyncLifetime
             .ReturnsAsync(contractUrl);
 
         var mockEmailSender = new Mock<IEmailSender>();
-        var mockLogger = new Mock<ILogger<QuestPdfContractGenerator>>();
+        var mockLogger = new Mock<ILogger<RentalContractGenerator>>();
 
-        var contractGenerator = new QuestPdfContractGenerator(
+        var contractGenerator = new RentalContractGenerator(
             mockFileStorage.Object, 
             mockEmailSender.Object, 
             mockLogger.Object);
@@ -547,9 +544,9 @@ public class RentalContractEmailIntegrationTests : IAsyncLifetime
 
         var mockFileStorage = new Mock<IFileStorage>();
         var mockEmailSender = new Mock<IEmailSender>();
-        var mockLogger = new Mock<ILogger<QuestPdfContractGenerator>>();
+        var mockLogger = new Mock<ILogger<RentalContractGenerator>>();
 
-        var contractGenerator = new QuestPdfContractGenerator(
+        var contractGenerator = new RentalContractGenerator(
             mockFileStorage.Object, 
             mockEmailSender.Object, 
             mockLogger.Object);

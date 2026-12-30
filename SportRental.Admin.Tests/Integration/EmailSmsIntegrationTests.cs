@@ -2,7 +2,6 @@ using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Moq;
-using QuestPDF.Infrastructure;
 using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Email;
 using SportRental.Admin.Services.Sms;
@@ -43,7 +42,6 @@ public class EmailSmsIntegrationTests : IAsyncLifetime
     public EmailSmsIntegrationTests(ITestOutputHelper output)
     {
         _output = output;
-        QuestPDF.Settings.License = LicenseType.Community;
     }
 
     public async Task InitializeAsync()
@@ -182,8 +180,8 @@ public class EmailSmsIntegrationTests : IAsyncLifetime
             })
             .Returns(Task.CompletedTask);
 
-        var generator = new QuestPdfContractGenerator(
-            new Mock<IFileStorage>().Object, mockEmail.Object, new Mock<ILogger<QuestPdfContractGenerator>>().Object);
+        var generator = new RentalContractGenerator(
+            new Mock<IFileStorage>().Object, mockEmail.Object, new Mock<ILogger<RentalContractGenerator>>().Object);
 
         await generator.SendRentalConfirmationEmailAsync(rental, rental.Items, _customer, products, companyInfo);
 
@@ -211,8 +209,8 @@ public class EmailSmsIntegrationTests : IAsyncLifetime
         var products = await _dbContext.Products.Where(p => p.Id == _product.Id).ToListAsync();
         var companyInfo = await _dbContext.CompanyInfos.FirstOrDefaultAsync(c => c.TenantId == _tenantId);
 
-        var generator = new QuestPdfContractGenerator(
-            new Mock<IFileStorage>().Object, new Mock<IEmailSender>().Object, new Mock<ILogger<QuestPdfContractGenerator>>().Object);
+        var generator = new RentalContractGenerator(
+            new Mock<IFileStorage>().Object, new Mock<IEmailSender>().Object, new Mock<ILogger<RentalContractGenerator>>().Object);
 
         var pdfBytes = await generator.GenerateRentalContractAsync(rental, rental.Items, _customer, products, companyInfo);
 
@@ -436,8 +434,8 @@ public class EmailSmsIntegrationTests : IAsyncLifetime
             .Setup(e => e.SendEmailWithAttachmentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
             .Returns(Task.CompletedTask);
 
-        var generator = new QuestPdfContractGenerator(
-            mockStorage.Object, mockEmail.Object, new Mock<ILogger<QuestPdfContractGenerator>>().Object);
+        var generator = new RentalContractGenerator(
+            mockStorage.Object, mockEmail.Object, new Mock<ILogger<RentalContractGenerator>>().Object);
 
         var contractUrl = await generator.GenerateAndSaveRentalContractAsync(
             rental, rental.Items, _customer, products, companyInfo);

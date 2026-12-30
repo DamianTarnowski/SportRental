@@ -7,9 +7,9 @@ Opis przetwarzania obrazów, kadrowania po stronie przeglądarki, bezpiecznego p
 ## Najważniejsze elementy
 
 - **Lokalnie hostowane kadrowanie (`Croppie 2.6.5`):** Komponent `ImageCropper.razor` korzysta z wendorowanych plików `/lib/croppie/croppie.min.js` oraz `/lib/croppie/croppie.min.css` (zero zależności od zewnętrznych serwerów CDN).
-- **Przetwarzanie obrazów na licencji MIT (`SkiaSharp 2.88.9`):** Serwis `ImageVariantService` automatycznie generuje zoptymalizowane warianty responsywne (`w400`, `w800`, `w1280` + oryginał) bez komercyjnych ograniczeń licencyjnych `SixLabors.ImageSharp`.
+- **Przetwarzanie obrazów (`Kadr`, Apache-2.0, bez bibliotek natywnych):** Serwis `ImageVariantService` automatycznie generuje zoptymalizowane warianty responsywne (`w400`, `w800`, `w1280` + oryginał) bez komercyjnych ograniczeń licencyjnych `SixLabors.ImageSharp`.
 - **Responsywne obrazy (`srcset` / `sizes`) i pamięć podręczna:** Publiczne warianty zdjęć otrzymują nagłówek `Cache-Control: public, max-age=604800`, co minimalizuje transfer na urządzeniach mobilnych.
-- **Odizolowane dokumenty prywatne (`_private` + podpisane tokeny):** Wygenerowane przez `QuestPDF` umowy najmu i faktury VAT nigdy nie są wystawiane jako publiczne pliki statyczne — dostęp odbywa się przez czasowo ograniczone tokeny kryptograficzne (`/api/private-files/{token}`).
+- **Odizolowane dokumenty prywatne (`_private` + podpisane tokeny):** Umowy najmu i faktury VAT nigdy nie są wystawiane jako publiczne pliki statyczne — dostęp odbywa się przez czasowo ograniczone tokeny kryptograficzne (`/api/private-files/{token}`).
 - **Kody kreskowe Code 128 (`BarcodeGenerator`):** Etykiety sprzętowe i dokumenty wydania używają standardu **Code 128** (`BarcodeLib 3.0.2`). Kody QR są celowo wyłączone w interfejsie użytkownika ze względów bezpieczeństwa (ochrona przed phishingiem quishingowym).
 
 ---
@@ -22,7 +22,7 @@ W panelu administracyjnym (`/admin/products` → dodawanie/edycja produktu) wła
 
 Po przesłaniu do `POST /api/products/{id}/image`:
 1. Walidowany jest rozmiar pliku, rozszerzenie oraz przynależność produktu do bieżącego tenanta (`X-Tenant-Id` / sesja partnera).
-2. `ImageVariantService` oparty o **`SkiaSharp`** dekoduje obraz, zachowuje proporcje i zapisuje warianty szerokości:
+2. `ImageVariantService` oparty o **`Kadr`** dekoduje obraz, obraca go według EXIF, przelicza barwy na sRGB, usuwa metadane (także położenie), zachowuje proporcje i zapisuje warianty szerokości. Zdjęcia mniejszego niż wariant nie powiększa:
    - **`w400`** (400 px) — siatka katalogu i karty mobilne,
    - **`w800`** (800 px) — karty desktopowe i tablety,
    - **`w1280`** (1280 px) — widok szczegółów produktu (`/products/{id}`),

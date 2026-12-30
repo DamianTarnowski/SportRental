@@ -321,7 +321,7 @@ public sealed class Etap12SecurityAndWorkersPostgresTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task TenantLogoUpload_RejectsSpoofedSvgOrHtmlPayloads_AndReencodesValidBitmapViaSkiaSharp()
+    public async Task TenantLogoUpload_RejectsSpoofedSvgOrHtmlPayloads_AndReencodesValidBitmap()
     {
         await pg.ResetDataAsync();
         var tenantId = Guid.NewGuid();
@@ -394,7 +394,7 @@ public sealed class Etap12SecurityAndWorkersPostgresTests(PostgresFixture pg)
                 t.LogoUrl.Should().BeNull();
             }
 
-            // 2. Prawidłowa bitmapa PNG zostaje zdekodowana i re-enkodowana przez SkiaSharp
+            // 2. Prawidłowa bitmapa PNG zostaje zdekodowana i zapisana od nowa
             byte[] validPng;
             using (var bmp = new SKBitmap(96, 48))
             using (var canvas = new SKCanvas(bmp))

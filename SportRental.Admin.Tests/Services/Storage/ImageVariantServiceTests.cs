@@ -1,6 +1,5 @@
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
 using SkiaSharp;
@@ -22,8 +21,7 @@ public sealed class ImageVariantServiceTests : IDisposable
         Directory.CreateDirectory(_tempRoot);
 
         _storage = new LocalFileStorage(new TempWebHostEnvironment(_tempRoot));
-        var config = new ConfigurationBuilder().Build();
-        _service = new ImageVariantService(_storage, config, NullLogger<ImageVariantService>.Instance);
+        _service = new ImageVariantService(_storage, NullLogger<ImageVariantService>.Instance);
     }
 
     public void Dispose()
@@ -150,6 +148,45 @@ public sealed class ImageVariantServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveProductImageAsync_WithSmallImage_DoesNotEnlargeIt()
+    {
+        using var stream = CreateEncodedImageStream(300, 200, SKEncodedImageFormat.Jpeg);
+
+        var (basePath, _, _) = await _service.SaveProductImageAsync(_tenantId, _productId, "small.jpg", stream);
+
+        using var saved = SKBitmap.Decode(await _storage.ReadAsync($"{basePath}/w800.jpg"));
+        (saved.Width, saved.Height).Should().Be((300, 200));
+    }
+
+    [Fact]
+    public async Task SaveProductImageAsync_WithSidewaysPhonePhoto_TurnsItAndRemovesMetadata()
+    {
+        // Telefon zapisuje obraz leżący na boku i dopisuje w EXIF, że trzeba go obrócić o 90 stopni.
+        using var stream = new MemoryStream(WithExifOrientation(CreateEncodedImageStream(1600, 800, SKEncodedImageFormat.Jpeg).ToArray(), 6));
+
+        var (basePath, _, _) = await _service.SaveProductImageAsync(_tenantId, _productId, "phone.jpg", stream);
+
+        var bytes = await _storage.ReadAsync($"{basePath}/original.jpg");
+        using var saved = SKBitmap.Decode(bytes);
+        (saved.Width, saved.Height).Should().Be((800, 1600));
+        bytes.AsSpan().IndexOf("Exif"u8).Should().Be(-1, "metadane zdjęcia, np. położenie, nie mogą trafić do publicznego katalogu");
+    }
+
+    [Fact]
+    public async Task SaveTenantLogoAsync_LargeLogo_IsMadeSmallerAndNonImageIsRefused()
+    {
+        using var logo = CreateEncodedImageStream(3000, 1500, SKEncodedImageFormat.Png);
+        var url = await _service.SaveTenantLogoAsync(_tenantId, "logo.png", logo);
+
+        using var saved = SKBitmap.Decode(await _storage.ReadAsync(url.TrimStart('/')));
+        (saved.Width, saved.Height).Should().Be((1024, 512));
+
+        await using var svg = new MemoryStream("<svg xmlns='http://www.w3.org/2000/svg'/>"u8.ToArray());
+        var act = () => _service.SaveTenantLogoAsync(_tenantId, "logo.png", svg);
+        await act.Should().ThrowAsync<InvalidDataException>();
+    }
+
+    [Fact]
     public async Task SaveProductImageAsync_WithInvalidBytes_FailsClosed()
     {
         await using var invalidStream = new MemoryStream("not-an-image"u8.ToArray());
@@ -196,6 +233,19 @@ public sealed class ImageVariantServiceTests : IDisposable
             }
         }
         return ~crc;
+    }
+
+    /// <summary>Wstawia zaraz po początku pliku JPEG segment APP1 z jednym wpisem EXIF: orientacją.</summary>
+    private static byte[] WithExifOrientation(byte[] jpeg, byte orientation)
+    {
+        byte[] segment =
+        [
+            0xFF, 0xE1, 0x00, 0x22, .. "Exif\0\0"u8,
+            .. "MM"u8, 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08, // TIFF, katalog od bajtu 8
+            0x00, 0x01, 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, orientation, 0x00, 0x00, // jeden wpis: 0x0112, SHORT
+            0x00, 0x00, 0x00, 0x00,
+        ];
+        return [.. jpeg[..2], .. segment, .. jpeg[2..]];
     }
 
     private static MemoryStream CreateEncodedImageStream(int width, int height, SKEncodedImageFormat format)
