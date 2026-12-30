@@ -63,8 +63,8 @@ public class BarcodeGenerator : IBarcodeGenerator
 
     public string GenerateProductBarcodeData(Guid productId, string? sku)
     {
-        // If SKU exists and is short enough for barcode, use it
-        if (!string.IsNullOrWhiteSpace(sku) && sku.Length <= 20)
+        // Code 128 koduje tylko ASCII, więc SKU z polską literą dostaje kod z numeru produktu, tak jak brak SKU albo SKU za długie.
+        if (!string.IsNullOrWhiteSpace(sku) && sku.Length <= 20 && sku.All(character => character is >= ' ' and <= '~'))
             return sku;
 
         // Otherwise use short product ID (first 8 chars of GUID)

@@ -50,7 +50,7 @@ public class QrLabelGenerator(IQrCodeGenerator qrCodeGenerator, IBarcodeGenerato
     public async Task<byte[]> GenerateBarcodeLabelAsync(IEnumerable<(Product Product, int Quantity)> products, LabelSize labelSize = LabelSize.Medium)
     {
         var sheet = SheetOf(labelSize);
-        var ordered = products.ToList();
+        var ordered = products.Where(entry => entry.Quantity > 0).ToList();
         var barcodes = new Dictionary<Guid, (Picture Picture, string Data)>();
         foreach (var (product, _) in ordered.DistinctBy(entry => entry.Product.Id))
         {
@@ -115,7 +115,7 @@ public class QrLabelGenerator(IQrCodeGenerator qrCodeGenerator, IBarcodeGenerato
     }
 
     private static List<Block> LabelsOf(IEnumerable<(Product Product, int Quantity)> products, Func<Product, Block> label) =>
-        [.. products.SelectMany(entry => Enumerable.Repeat(label(entry.Product), entry.Quantity))];
+        [.. products.Where(entry => entry.Quantity > 0).SelectMany(entry => Enumerable.Repeat(label(entry.Product), entry.Quantity))];
 
     private static Paragraph Name(Product product, Sheet sheet) =>
         new(Shorten(product.Name, sheet.MaxCharacters)) { Align = Align.Centre, Style = new() { Size = sheet.FontSize, Bold = true } };
@@ -123,8 +123,11 @@ public class QrLabelGenerator(IQrCodeGenerator qrCodeGenerator, IBarcodeGenerato
     private static Paragraph Sku(Product product, Sheet sheet) =>
         new(Shorten(product.Sku, sheet.MaxCharacters)) { Align = Align.Centre, Style = new() { Size = Math.Max(5, sheet.FontSize - 1), Colour = Muted } };
 
-    private static string Shorten(string? text, int length) =>
-        string.IsNullOrEmpty(text) ? "" : text.Length <= length ? text : text[..(length - 2)] + "..";
+    private static string Shorten(string? text, int length)
+    {
+        var line = (text ?? "").ReplaceLineEndings(" ").Trim();
+        return line.Length <= length ? line : line[..(length - 2)] + "..";
+    }
 
     /// <summary>Podział kartki A4 na etykiety. Wymiary w milimetrach.</summary>
     private sealed record Sheet(

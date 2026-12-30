@@ -101,7 +101,13 @@ public sealed class ChatMarkdownAndPolishIdentityUnitTests
                 Id = Guid.Parse("66666666-7777-8888-9999-aaaaaaaaaaaa"),
                 Name = "Kajak górski Łosoś Dwuosobowy",
                 Sku = "KAJAK-LOSOS-02"
-            }, 25)
+            }, 25),
+            (new Product
+            {
+                Id = Guid.Parse("77777777-8888-9999-aaaa-bbbbbbbbbbbb"),
+                Name = "Łódź wiosłowa",
+                Sku = "ŁÓDŹ-Ó" // Code 128 nie zna polskich liter; taki produkt nie może zatrzymać całego arkusza
+            }, 1)
         };
 
         foreach (var size in new[] { LabelSize.Small, LabelSize.Medium, LabelSize.Large })

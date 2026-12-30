@@ -15,14 +15,16 @@ public sealed class ImageVariantService(IFileStorage storage, ILogger<ImageVaria
 
     private static readonly int[] ImageWidths = [400, DefaultWidth, 1280];
 
-    private static readonly PhotoLimits ProductLimits = new() { MaxSide = 8192, MaxPixels = 40_000_000 };
+    private static readonly HashSet<PhotoFormat> AllowedFormats = [PhotoFormat.Jpeg, PhotoFormat.Png, PhotoFormat.WebP];
+
+    private static readonly PhotoLimits ProductLimits = new() { MaxSide = 8192, MaxPixels = 40_000_000, Formats = AllowedFormats };
 
     private static readonly PhotoLimits LogoLimits = new()
     {
         MaxBytes = 10 * 1024 * 1024,
         MaxSide = 4096,
         MaxPixels = 4096 * 4096,
-        Formats = new HashSet<PhotoFormat> { PhotoFormat.Jpeg, PhotoFormat.Png, PhotoFormat.WebP },
+        Formats = AllowedFormats,
     };
 
     public async Task<(string basePath, string defaultUrl, Dictionary<int, string> variants)> SaveProductImageAsync(
