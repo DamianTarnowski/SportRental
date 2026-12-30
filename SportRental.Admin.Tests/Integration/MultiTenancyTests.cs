@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Infrastructure.Tenancy;
 using Xunit;
 
 namespace SportRental.Admin.Tests.Integration;
@@ -99,11 +100,10 @@ public class MultiTenancyTests
     }
 
     [Fact]
-    public async Task NoTenantSet_SeesEverything_UseWithCare()
+    public async Task NoTenantSet_BlocksTenantData_UntilScopeIsChosen()
     {
-        // Filter jest `TenantId == null || p.TenantId == TenantId`. Bez SetTenant
-        // (TenantId == null) widzimy wszystko — to świadoma furtka dla SuperAdmin/admin
-        // operacji cross-tenant. Test pilnuje że ten kontrakt się nie zmienił przypadkiem.
+        // Pominięty wybór zakresu ma zatrzymać odczyt i masowy zapis. Dane wszystkich
+        // wypożyczalni widać dopiero po jawnym EnableSystemCrossTenantAccess().
         await _pg.ResetDataAsync();
         var (tenantA, tenantB) = await SeedTwoTenantsAsync();
 
@@ -115,11 +115,26 @@ public class MultiTenancyTests
             await seedCtx.SaveChangesAsync();
         }
 
-        await using var ctx = _pg.CreateDbContext();
-        // Brak SetTenant
-        var all = await ctx.Products.ToListAsync();
+        await using var ctx = _pg.CreateUnscopedDbContext();
+        var read = () => ctx.Products.ToListAsync();
+        var related = () => ctx.Tenants.Select(t => ctx.Products.Count(p => p.TenantId == t.Id)).ToListAsync();
+        var find = () => ctx.Products.FindAsync(Guid.NewGuid()).AsTask();
+        var update = () => ctx.Products.ExecuteUpdateAsync(set => set.SetProperty(p => p.DailyPrice, 0m));
+        var delete = () => ctx.Products.ExecuteDeleteAsync();
+        await read.Should().ThrowAsync<MissingTenantScopeException>();
+        await related.Should().ThrowAsync<MissingTenantScopeException>();
+        await find.Should().ThrowAsync<MissingTenantScopeException>();
+        await update.Should().ThrowAsync<MissingTenantScopeException>();
+        await delete.Should().ThrowAsync<MissingTenantScopeException>();
+        (await ctx.Tenants.CountAsync()).Should().Be(2, "tabele bez danych wypożyczalni nie wymagają zakresu");
 
+        ctx.SetTenant(null);
+        await read.Should().ThrowAsync<MissingTenantScopeException>("pusty identyfikator nie może otwierać danych");
+
+        ctx.EnableSystemCrossTenantAccess();
+        var all = await ctx.Products.ToListAsync();
         all.Should().HaveCount(2);
+        all.Should().OnlyContain(p => p.DailyPrice == 50m, "odrzucony zapis nie może zmienić danych");
         all.Select(p => p.Name).Should().BeEquivalentTo(new[] { "P-A", "P-B" });
     }
 

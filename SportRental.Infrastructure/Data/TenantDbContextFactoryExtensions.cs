@@ -48,4 +48,14 @@ public static class TenantDbContextFactoryExtensions
         ITenantProvider tenantProvider,
         CancellationToken cancellationToken = default)
         => factory.CreateTenantDbContextAsync(tenantProvider.GetCurrentTenantId(), cancellationToken);
+
+    /// <inheritdoc cref="ApplicationDbContext.EnableSystemCrossTenantAccess"/>
+    public static ApplicationDbContext CreateSystemDbContext(this IDbContextFactory<ApplicationDbContext> factory)
+        => factory.CreateDbContext().EnableSystemCrossTenantAccess();
+
+    /// <inheritdoc cref="ApplicationDbContext.EnableSystemCrossTenantAccess"/>
+    public static async Task<ApplicationDbContext> CreateSystemDbContextAsync(
+        this IDbContextFactory<ApplicationDbContext> factory,
+        CancellationToken cancellationToken = default)
+        => (await factory.CreateDbContextAsync(cancellationToken)).EnableSystemCrossTenantAccess();
 }

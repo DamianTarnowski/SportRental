@@ -113,7 +113,11 @@ public sealed class PostgresFixture : IAsyncLifetime
         }
     }
 
-    public ApplicationDbContext CreateDbContext()
+    /// <summary>Context for arranging and asserting data across all tenants.</summary>
+    public ApplicationDbContext CreateDbContext() => CreateUnscopedDbContext().EnableSystemCrossTenantAccess();
+
+    /// <summary>What the application factory returns: tenant data stays blocked until the code under test picks a scope.</summary>
+    public ApplicationDbContext CreateUnscopedDbContext()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseNpgsql(ConnectionString)

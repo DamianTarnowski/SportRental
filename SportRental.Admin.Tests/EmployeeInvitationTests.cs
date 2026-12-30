@@ -17,7 +17,7 @@ public class EmployeeInvitationTests
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
 
-        return new ApplicationDbContext(options);
+        return new ApplicationDbContext(options).EnableSystemCrossTenantAccess();
     }
 
     [Fact]

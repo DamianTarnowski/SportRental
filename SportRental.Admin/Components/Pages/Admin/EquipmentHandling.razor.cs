@@ -105,6 +105,7 @@ public partial class EquipmentHandling : IDisposable
             if (shopId == Guid.Empty)
                 return null;
 
+            db.RequireTenant(shopId);
             return await query.ReadAsync(db, shopId, number, Clock.GetUtcNow().UtcDateTime, ct);
         }, result =>
         {

@@ -182,7 +182,7 @@ public sealed class RentalGuardsAvailabilityTests
             var options = new DbContextOptionsBuilder<ApplicationDbContext>()
                 .UseInMemoryDatabase($"rental-guards-availability-{Guid.NewGuid():N}")
                 .Options;
-            var db = new ApplicationDbContext(options);
+            var db = new ApplicationDbContext(options).EnableSystemCrossTenantAccess();
             var tenantId = Guid.NewGuid();
             var productId = Guid.NewGuid();
             var fixture = new AvailabilityFixture(db, tenantId, productId);

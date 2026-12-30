@@ -57,7 +57,7 @@ public class RentalReminderDeliveryTests
             It.Is<string>(text => text.StartsWith("SMS2")),
             It.IsAny<CancellationToken>()), Times.Once);
 
-        await using var db = fixture.Factory.CreateDbContext();
+        await using var db = fixture.Factory.CreateSystemDbContext();
         var deliveries = await db.RentalReminderDeliveries
             .Where(d => d.RentalId == fixture.RentalId
                 && d.Stage == RentalReminderStage.OverdueDay1)
@@ -80,7 +80,7 @@ public class RentalReminderDeliveryTests
 
         await fixture.TriggerAsync();
 
-        await using (var db = fixture.Factory.CreateDbContext())
+        await using (var db = fixture.Factory.CreateSystemDbContext())
         {
             var rental = await db.Rentals.SingleAsync(r => r.Id == fixture.RentalId);
             rental.IsFinalReminderSent.Should().BeFalse();
@@ -101,7 +101,7 @@ public class RentalReminderDeliveryTests
 
         await fixture.TriggerAsync();
 
-        await using (var db = fixture.Factory.CreateDbContext())
+        await using (var db = fixture.Factory.CreateSystemDbContext())
         {
             var rental = await db.Rentals.SingleAsync(r => r.Id == fixture.RentalId);
             rental.IsFinalReminderSent.Should().BeTrue();
@@ -136,7 +136,7 @@ public class RentalReminderDeliveryTests
             It.Is<string>(text => text.Contains("zostalo ok.")),
             It.IsAny<CancellationToken>()), Times.Once);
 
-        await using var db = fixture.Factory.CreateDbContext();
+        await using var db = fixture.Factory.CreateSystemDbContext();
         var rental = await db.Rentals.SingleAsync(r => r.Id == fixture.RentalId);
         rental.IsReminderEmailSent.Should().BeFalse();
         rental.IsReminderSmsSent.Should().BeFalse();

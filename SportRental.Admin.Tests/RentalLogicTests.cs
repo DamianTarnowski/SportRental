@@ -11,7 +11,7 @@ public sealed class RentalLogicTests
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
-        return new ApplicationDbContext(options);
+        return new ApplicationDbContext(options).EnableSystemCrossTenantAccess();
     }
 
     [Fact]

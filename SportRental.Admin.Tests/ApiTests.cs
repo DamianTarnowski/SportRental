@@ -198,7 +198,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         await SeedQuoteProductAsync(demo, 2m);
 
         using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
         db.ReservationHolds.Add(new ReservationHold
         {
             Id = Guid.NewGuid(), ProductId = occupied.ProductId, TenantId = TestTenantId, Quantity = 1,
@@ -260,7 +260,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var endUtc = PolishRentalTime.ToUtc(dropoff);
         var seeded = await SeedInventoryRentalAsync(RentalStatus.Active, startUtc.AddHours(-2), startUtc.AddHours(4), 6, 2);
         using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
         var day = DateOnly.FromDateTime(pickup).AddDays(1);
         db.PriceRules.Add(new PriceRule
         {
@@ -660,7 +660,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 
         using (var scope = _factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
             var product = await db.Products.SingleAsync(item => item.Id == productId);
             product.ImageUrl = inlineImage;
             await db.SaveChangesAsync();
@@ -681,7 +681,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 
         using (var scope = _factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
             var product = await db.Products.SingleAsync(item => item.Id == productId);
             product.ImageUrl = "data:image/svg+xml,<svg onload=alert(1)></svg>";
             await db.SaveChangesAsync();
@@ -702,7 +702,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 
         using (var scope = _factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
             var product = await db.Products.SingleAsync(item => item.Id == productId);
             product.ImageUrl = "https://cdn.example.test/products/item/w800.webp";
             product.ImageBasePath = "images/products/tenant/product/v1";
@@ -760,7 +760,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
         var savedProduct = await db.Products.SingleAsync(product => product.Id == productId);
         Assert.Equal(new[] { 400, 800 }, savedProduct.ImageVariantWidths);
         Assert.True(savedProduct.HasOriginalImage);
@@ -831,7 +831,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 
         using (var scope = _factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
             var product = await db.Products.SingleAsync(item => item.Id == productId);
             product.Name = "Rower gĂłrski";
             product.Category = "GĂłrskie";
@@ -1119,7 +1119,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             ReadProperty(mismatchingPayload, "message").GetString());
 
         using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
         var token = Assert.Single(await db.GuestOrderAccessTokens
             .Where(candidate => candidate.MarketplaceOrderId == seeded.OrderId)
             .ToListAsync());
@@ -1151,7 +1151,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Accepted, attackerResponse.StatusCode);
         using (var scope = _factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
             Assert.Empty(await db.GuestOrderAccessTokens
                 .Where(candidate => candidate.MarketplaceOrderId == seeded.OrderId)
                 .ToListAsync());
@@ -1163,7 +1163,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 
         Assert.Equal(HttpStatusCode.Accepted, originalResponse.StatusCode);
         using var verificationScope = _factory.Services.CreateScope();
-        var verificationDb = verificationScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var verificationDb = verificationScope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
         Assert.Single(await verificationDb.GuestOrderAccessTokens
             .Where(candidate => candidate.MarketplaceOrderId == seeded.OrderId)
             .ToListAsync());
@@ -1203,7 +1203,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         using var verificationScope = _factory.Services.CreateScope();
-        var verificationDb = verificationScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var verificationDb = verificationScope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
         Assert.Empty(await verificationDb.GuestOrderAccessTokens
             .Where(candidate => candidate.MarketplaceOrderId == seeded.OrderId)
             .ToListAsync());
@@ -1301,7 +1301,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.BadRequest, secondRedeem.StatusCode);
 
         using var verificationScope = _factory.Services.CreateScope();
-        var verificationDb = verificationScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var verificationDb = verificationScope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
         var consumed = await verificationDb.GuestOrderAccessTokens
             .SingleAsync(candidate => candidate.TokenHash == tokenHash);
         Assert.NotNull(consumed.UsedAtUtc);
@@ -2677,7 +2677,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             [new(product, 1, Guid.NewGuid())]);
         var existingId = Guid.NewGuid();
         using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
         db.ReservationHolds.Add(new ReservationHold
         {
             Id = existingId, TenantId = TestTenantId, ProductId = product, StartDateUtc = start,
@@ -2715,7 +2715,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.BadRequest, duplicates.StatusCode);
 
         using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
         var before = await db.ReservationHolds.AsNoTracking().SingleAsync();
         Assert.Equal(hold.Id, before.Id);
         Assert.Equal(1, before.Quantity);
@@ -2801,7 +2801,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var start = PolishRentalTime.ToUtc(PolishRentalTime.TodayLocal.AddDays(10).AddHours(9));
         var seeded = await SeedInventoryRentalAsync(RentalStatus.Completed, start, start.AddHours(1), 2, 1);
         using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
         var product = await db.Products.SingleAsync(p => p.Id == seeded.ProductId);
         product.HourlyPrice = 15m;
         await db.SaveChangesAsync();

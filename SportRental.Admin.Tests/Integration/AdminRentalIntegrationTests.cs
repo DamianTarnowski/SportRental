@@ -43,7 +43,7 @@ public class AdminRentalIntegrationTests : IAsyncLifetime
             .UseNpgsql(ConnectionString)
             .Options;
 
-        _dbContext = new ApplicationDbContext(options);
+        _dbContext = new ApplicationDbContext(options).EnableSystemCrossTenantAccess();
         await _dbContext.Database.MigrateAsync();
 
         // Get or seed tenant for testing

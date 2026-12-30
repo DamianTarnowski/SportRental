@@ -54,7 +54,7 @@ public class RentalContractEmailIntegrationTests : IAsyncLifetime
             .UseNpgsql(ConnectionString)
             .Options;
 
-        _dbContext = new ApplicationDbContext(options);
+        _dbContext = new ApplicationDbContext(options).EnableSystemCrossTenantAccess();
 
         // Get tenant
         var tenant = await _dbContext.Tenants.FirstOrDefaultAsync();

@@ -238,7 +238,7 @@ public sealed class RentalCancellationRefundTests : IDisposable
     private async Task<MarketplaceOrder> LoadMarketplaceOrderAsync(Guid orderId)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
         return await db.MarketplaceOrders.AsNoTracking()
             .SingleAsync(order => order.Id == orderId);
     }

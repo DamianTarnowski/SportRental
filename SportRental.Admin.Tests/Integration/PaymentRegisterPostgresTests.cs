@@ -398,7 +398,7 @@ public sealed partial class PaymentRegisterPostgresTests(PostgresFixture pg)
 
     private sealed class Factory(PostgresFixture fixture) : IDbContextFactory<ApplicationDbContext>
     {
-        public ApplicationDbContext CreateDbContext() => fixture.CreateDbContext();
+        public ApplicationDbContext CreateDbContext() => fixture.CreateUnscopedDbContext();
         public Task<ApplicationDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(CreateDbContext());
     }

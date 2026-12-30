@@ -144,7 +144,7 @@ public sealed class CheckoutFinalizationServiceTests
         result.AlreadyExisted.Should().BeFalse();
         result.RentalIds.Should().ContainSingle();
 
-        await using var verification = new ApplicationDbContext(options);
+        await using var verification = new ApplicationDbContext(options).EnableSystemCrossTenantAccess();
         var historicalRental = await verification.Rentals
             .Include(rental => rental.Items)
             .SingleAsync(rental => rental.Id == completedRentalId);
@@ -292,7 +292,7 @@ public sealed class CheckoutFinalizationServiceTests
 
         // Późny retry redirectu/webhooka nie może wskrzesić zamówienia, które
         // zostało już anulowane i rozliczone po pierwszej finalizacji.
-        await using (var cancellation = new ApplicationDbContext(options))
+        await using (var cancellation = new ApplicationDbContext(options).EnableSystemCrossTenantAccess())
         {
             var cancelledOrder = await cancellation.MarketplaceOrders.SingleAsync();
             cancelledOrder.Status = "Cancelled";
@@ -318,7 +318,7 @@ public sealed class CheckoutFinalizationServiceTests
         retryResult.AlreadyExisted.Should().BeTrue();
         retryResult.RentalIds.Should().BeEquivalentTo(result.RentalIds);
 
-        await using var verification = new ApplicationDbContext(options);
+        await using var verification = new ApplicationDbContext(options).EnableSystemCrossTenantAccess();
         var order = await verification.MarketplaceOrders
             .Include(candidate => candidate.Rentals)
             .SingleAsync();

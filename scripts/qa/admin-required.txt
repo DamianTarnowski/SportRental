@@ -762,7 +762,7 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Tenancy.BlazorTenan
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_WhenNonPositive_ReturnsLadaChwila(minutes: 0)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Api.SecurityIntegrationTests.GetMyRentals_AnonymousRequest_Returns401
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Sms.SmsApiSenderTests.SendAsync_WithConfirmationLink_ShouldPreserveUrl
-SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.MultiTenancyTests.NoTenantSet_SeesEverything_UseWithCare
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.MultiTenancyTests.NoTenantSet_BlocksTenantData_UntilScopeIsChosen
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.ParseContractTerms_ExtractsLegacyConditionsAndDropsTextGraphics
 SportRental.Admin.Tests › SportRental.Admin.Tests.EmployeeInvitationTests.ExpiredInvitation_ShouldBeDetectable
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.GenerateRentalContract_CorruptedRasterWithValidHeader_FallsBackSafely

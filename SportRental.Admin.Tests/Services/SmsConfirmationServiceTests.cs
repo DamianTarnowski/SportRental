@@ -29,9 +29,9 @@ public class SmsConfirmationServiceTests : IDisposable
             .Options;
 
         _contextFactoryMock = new Mock<IDbContextFactory<ApplicationDbContext>>();
-        _contextFactoryMock.Setup(x => x.CreateDbContext()).Returns(() => CreateContext());
+        _contextFactoryMock.Setup(x => x.CreateDbContext()).Returns(() => new ApplicationDbContext(_options));
         _contextFactoryMock.Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => CreateContext());
+            .ReturnsAsync(() => new ApplicationDbContext(_options));
 
         _tenantProviderMock = new Mock<ITenantProvider>();
         _loggerMock = new Mock<ILogger<SmsConfirmationService>>();
@@ -359,7 +359,7 @@ public class SmsConfirmationServiceTests : IDisposable
         context.Database.EnsureDeleted();
     }
 
-    private ApplicationDbContext CreateContext() => new ApplicationDbContext(_options);
+    private ApplicationDbContext CreateContext() => new ApplicationDbContext(_options).EnableSystemCrossTenantAccess();
 
     private async Task SeedRentalAsync(Guid tenantId, Guid rentalId, string phoneNumber)
     {

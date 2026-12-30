@@ -129,6 +129,6 @@ public sealed class TenantPolicyPostgresTests(PostgresFixture pg)
 
     private sealed class Factory(PostgresFixture fixture) : IDbContextFactory<ApplicationDbContext>
     {
-        public ApplicationDbContext CreateDbContext() => fixture.CreateDbContext();
+        public ApplicationDbContext CreateDbContext() => fixture.CreateUnscopedDbContext();
     }
 }

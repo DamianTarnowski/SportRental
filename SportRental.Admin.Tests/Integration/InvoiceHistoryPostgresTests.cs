@@ -220,7 +220,7 @@ public sealed class InvoiceHistoryPostgresTests(PostgresFixture pg)
     private sealed class Factory(PostgresFixture fixture, RowLock? probe = null) : IDbContextFactory<ApplicationDbContext>
     {
         public ApplicationDbContext CreateDbContext() => probe is null
-            ? fixture.CreateDbContext()
+            ? fixture.CreateUnscopedDbContext()
             : new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
                 .UseNpgsql(fixture.ConnectionString).AddInterceptors(probe).Options);
     }

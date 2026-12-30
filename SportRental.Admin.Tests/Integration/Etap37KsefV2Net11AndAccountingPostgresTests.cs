@@ -915,9 +915,9 @@ public sealed class Etap37KsefV2Net11AndAccountingPostgresTests(PostgresFixture 
 
     private sealed class SimplePostgresFactory(PostgresFixture pg) : IDbContextFactory<ApplicationDbContext>
     {
-        public ApplicationDbContext CreateDbContext() => pg.CreateDbContext();
+        public ApplicationDbContext CreateDbContext() => pg.CreateUnscopedDbContext();
         public Task<ApplicationDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(pg.CreateDbContext());
+            Task.FromResult(pg.CreateUnscopedDbContext());
     }
 
     private sealed class Etap37WebAppFactory(

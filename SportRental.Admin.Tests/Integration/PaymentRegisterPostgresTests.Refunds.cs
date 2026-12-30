@@ -193,7 +193,7 @@ public sealed partial class PaymentRegisterPostgresTests
             factory.Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
                 .Returns(() => answered
                     ? Task.FromException<ApplicationDbContext>(new TimeoutException("Connection unavailable."))
-                    : Task.FromResult(pg.CreateDbContext()));
+                    : Task.FromResult(pg.CreateUnscopedDbContext()));
             var gateway = new TrackedGateway((_, _) =>
             {
                 answered = true;

@@ -27,7 +27,7 @@ public class DatabaseAuditLoggerTests : IDisposable
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase($"test_audit_{Guid.NewGuid()}")
             .Options;
-        _context = new ApplicationDbContext(options);
+        _context = new ApplicationDbContext(options).EnableSystemCrossTenantAccess();
 
         _contextFactoryMock = new Mock<IDbContextFactory<ApplicationDbContext>>();
         // Zwracaj nowÄ… instancjÄ™ kontekstu dla loggera, aby nie utylizowaÄ‡ wspĂłĹ‚dzielonego _context

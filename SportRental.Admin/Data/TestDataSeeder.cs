@@ -54,7 +54,7 @@ public class TestDataSeeder
                 return;
             }
 
-            await using var db = await _dbFactory.CreateDbContextAsync();
+            await using var db = await _dbFactory.CreateSystemDbContextAsync();
 
             // Check if already seeded by looking for products (ignore query filters to check actual DB state)
             // We check Products instead of Tenants because Program.cs may create a default tenant

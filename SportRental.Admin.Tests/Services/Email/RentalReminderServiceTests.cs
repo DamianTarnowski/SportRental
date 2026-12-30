@@ -26,7 +26,7 @@ public class RentalReminderServiceTests : IDisposable
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
-        _dbContext = new ApplicationDbContext(options);
+        _dbContext = new ApplicationDbContext(options).EnableSystemCrossTenantAccess();
 
         _emailSenderMock = new Mock<IEmailSender>();
         _loggerMock = new Mock<ILogger<RentalReminderService>>();

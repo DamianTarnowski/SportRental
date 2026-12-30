@@ -1022,9 +1022,9 @@ public sealed class Etap16EndToEndWiringPostgresTests(PostgresFixture pg)
 
     private sealed class RealPostgresDbContextFactory(PostgresFixture pg) : IDbContextFactory<ApplicationDbContext>
     {
-        public ApplicationDbContext CreateDbContext() => pg.CreateDbContext();
+        public ApplicationDbContext CreateDbContext() => pg.CreateUnscopedDbContext();
         public Task<ApplicationDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(pg.CreateDbContext());
+            Task.FromResult(pg.CreateUnscopedDbContext());
     }
 
     private sealed class FixedTenantProvider(Guid tenantId) : ITenantProvider

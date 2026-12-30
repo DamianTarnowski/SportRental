@@ -15,7 +15,7 @@ public sealed class CheckoutProviderStateTests
         var (factory, hold, payload) = await SeedAsync();
         var initial = await OpenAsync(factory, hold, payload);
         await CheckoutProviderState.RejectFirstAttemptAsync(factory, initial.Id);
-        await using var verify = factory.CreateDbContext();
+        await using var verify = factory.CreateSystemDbContext();
         (await verify.ReservationHolds.AsNoTracking().SingleAsync()).CheckoutSessionId.Should().BeNull();
         var rejected = await verify.CheckoutSessions.AsNoTracking().SingleAsync();
         CheckoutProviderState.WasReleased(rejected).Should().BeTrue();
@@ -56,7 +56,7 @@ public sealed class CheckoutProviderStateTests
         }
         var late = await CheckoutReservations.ClaimAsync(factory, payload, [hold], null, default);
         Assert.True(late is ReservationRefused);
-        await using var verify = factory.CreateDbContext();
+        await using var verify = factory.CreateSystemDbContext();
         (await verify.ReservationHolds.SingleAsync()).CheckoutSessionId.Should().Be(initial.Id);
     }
 
@@ -72,7 +72,7 @@ public sealed class CheckoutProviderStateTests
         };
         var noLink = await CheckoutProviderState.RecordAsync(factory, order.Id, provider);
         Assert.True(noLink is ReservationRefused);
-        await using var verify = factory.CreateDbContext();
+        await using var verify = factory.CreateSystemDbContext();
         (await verify.CheckoutSessions.AsNoTracking().SingleAsync()).StripeSessionId.Should().Be(provider.Id);
         (await verify.ReservationHolds.AsNoTracking().SingleAsync()).CheckoutSessionId.Should().Be(order.Id);
 

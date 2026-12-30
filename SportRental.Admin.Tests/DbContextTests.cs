@@ -21,8 +21,7 @@ public sealed class DbContextTests
             .Options;
         // W testach używamy publicznego konstruktora i ustawiamy tenant przez metodę pomocniczą
         var ctx = new ApplicationDbContext(options);
-        ctx.SetTenant(tenantId);
-        return ctx;
+        return tenantId is null ? ctx.EnableSystemCrossTenantAccess() : ctx.RequireTenant(tenantId);
     }
 
     [Fact]

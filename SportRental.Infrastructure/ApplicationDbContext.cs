@@ -3,24 +3,35 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Kombajn.EntityFrameworkCore;
 using SportRental.Infrastructure.Domain;
+using SportRental.Infrastructure.Tenancy;
 
 namespace SportRental.Infrastructure.Data;
 
 public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
 {
     private Guid? _tenantId;
-    
-    // Getter używany przez query filters - EF Core potrzebuje metody/property żeby prawidłowo re-evaluować
-    public Guid? TenantId => _tenantId;
+    private bool _allTenants;
+
+    /// <summary>
+    /// Scope read by every tenant query filter. EF Core evaluates it on each execution.
+    /// <c>null</c> means all tenants and is only returned after <see cref="EnableSystemCrossTenantAccess"/>.
+    /// A context whose scope was never chosen throws, so a forgotten call fails instead of returning
+    /// the rows of every rental shop.
+    /// </summary>
+    public Guid? TenantId => _tenantId is not null || _allTenants
+        ? _tenantId
+        : throw new MissingTenantScopeException();
 
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
     {
     }
 
+    /// <summary>Sets the tenant scope. <c>null</c> clears it, which blocks tenant data.</summary>
     public void SetTenant(Guid? tenantId)
     {
         _tenantId = tenantId;
+        _allTenants = false;
     }
 
     /// <summary>
@@ -36,14 +47,20 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
         }
 
         _tenantId = tenantId.Value;
+        _allTenants = false;
         return this;
     }
 
+    /// <summary>
+    /// Opens the context to every tenant. Reserved for the public marketplace, identity, startup and background jobs.
+    /// </summary>
     public ApplicationDbContext EnableSystemCrossTenantAccess()
     {
         _tenantId = null;
+        _allTenants = true;
         return this;
     }
+
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<Customer> Customers => Set<Customer>();

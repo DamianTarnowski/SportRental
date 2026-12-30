@@ -210,6 +210,6 @@ public class CustomerTrustCalculatorTests
     {
         private readonly PostgresFixture _pg;
         public SimpleDbContextFactory(PostgresFixture pg) => _pg = pg;
-        public ApplicationDbContext CreateDbContext() => _pg.CreateDbContext();
+        public ApplicationDbContext CreateDbContext() => _pg.CreateUnscopedDbContext();
     }
 }
