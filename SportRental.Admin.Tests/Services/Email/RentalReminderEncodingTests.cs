@@ -5,7 +5,7 @@ using SportRental.Admin.Services.Email;
 namespace SportRental.Admin.Tests.Services.Email;
 
 /// <summary>
-/// Regresja dla commitu a1afeed (fix mojibake + fleksja). Klient zgłosił maile
+/// Regresja dla commitu fdc5b9c (fix mojibake + fleksja). Klient zgłosił maile
 /// "DzieĹ„ dobry" + "za 2 godzin". Te testy pilnują, żeby helpery w
 /// RentalReminderService nie wróciły do starego zachowania.
 /// </summary>

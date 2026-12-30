@@ -24,7 +24,7 @@ namespace SportRental.Admin.Tests.Api;
 
 /// <summary>
 /// Weryfikacja, że [Authorize] endpointy faktycznie odrzucają żądania anonimowe
-/// (regresja na fixach SEC-A03 z commitów 0b7af06, 502316f, 05fbdd6).
+/// (regresja na fixach SEC-A03 z commitów 0aeeed6, 68d822f, 291d3dc).
 /// Każdy test z dedykowanym WebApplicationFactory żeby auth scheme nie był współdzielony.
 ///
 /// UWAGA: WebApplicationFactory boot trwa ~13s na test i bywa czuły na kolejność,

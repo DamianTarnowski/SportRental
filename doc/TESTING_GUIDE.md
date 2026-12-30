@@ -67,7 +67,7 @@ SR_PROFILE_CATALOG=1 dotnet test SportRental.Admin.Tests -c Release --no-build \
 
 Dla każdego zapytania wiersz `CATALOG` zawiera nazwę widoku, frazę, spodziewane wyniki, liczbę poleceń SQL zawierających porównanie tekstu oraz czasy z dziewięciu serii po dwóch rozgrzewkach. Pomiar zaczyna się przed wywołaniem metody API, kończy po zwróceniu `IResult`. Lista zwraca pierwsze 12 pozycji posortowanych według kosztu terminu. Mapa zwraca po jednym podsumowaniu na wypożyczalnię.
 
-W [zapisanym pomiarze](measurements/catalog-search.json) z 26 grudnia 2026 r. użyto .NET 11.0.1, konfiguracji Release i lokalnego PostgreSQL 17.12. Wersja odniesienia to `c99face` z dołączonym wyłącznie powyższym plikiem testu. Aby powtórzyć porównanie, zbuduj ją w osobnym katalogu z tym samym testem. Następnie wykonaj pomiar kolejno na wersji wcześniejszej, dwa razy na zmienionej i ponownie na wcześniejszej. Dla każdej frazy i widoku połącz obie serie z tej samej wersji i wyznacz medianę z 18 czasów. [Omówienie wyników](../CASE_STUDY.md#ile-razy-trzeba-przeczytać-opisy-produktów) obejmuje również wariant bez frazy.
+W [zapisanym pomiarze](measurements/catalog-search.json) z 26 grudnia 2026 r. użyto .NET 11.0.1, konfiguracji Release i lokalnego PostgreSQL 17.12. Wersja odniesienia to `229ea8b` z dołączonym wyłącznie powyższym plikiem testu. Aby powtórzyć porównanie, zbuduj ją w osobnym katalogu z tym samym testem. Następnie wykonaj pomiar kolejno na wersji wcześniejszej, dwa razy na zmienionej i ponownie na wcześniejszej. Dla każdej frazy i widoku połącz obie serie z tej samej wersji i wyznacz medianę z 18 czasów. [Omówienie wyników](../CASE_STUDY.md#ile-razy-trzeba-przeczytać-opisy-produktów) obejmuje również wariant bez frazy.
 
 ## Pomiar kosztu wyceny sezonowej
 
@@ -146,7 +146,7 @@ console.table({
 })
 ```
 
-W pomiarze porównawczym z 25 grudnia 2026 r. obie strony ładowały po 302 352 B w wersji `f670a7e` i po 171 146 B w wersji `a3d0c32`. To spadek o 43,4% dla zawartości JS i CSS po kompresji. Dwie próby dla każdej strony zwróciły te same rozmiary. Pomiar pomija HTML, nagłówki, obrazy, fonty i `/_framework/`. Zmiany czasu wyświetlania wymagają osobnego pomiaru.
+W pomiarze porównawczym z 25 grudnia 2026 r. obie strony ładowały po 302 352 B w wersji `a13e574` i po 171 146 B w wersji `abb14ae`. To spadek o 43,4% dla zawartości JS i CSS po kompresji. Dwie próby dla każdej strony zwróciły te same rozmiary. Pomiar pomija HTML, nagłówki, obrazy, fonty i `/_framework/`. Zmiany czasu wyświetlania wymagają osobnego pomiaru.
 
 [Test katalogu i mapy](../tests/e2e/specs/catalog-dates.spec.ts) sprawdza, kiedy przeglądarka pobiera poszczególne biblioteki. [Test skanera](../tests/e2e/specs/barcode-camera.spec.ts) używa wyłącznie wirtualnej kamery w Chromium. Sprawdza zatrzymanie strumienia, ponowny start i zmianę widoku podczas demontażu poprzedniego skanera.
 

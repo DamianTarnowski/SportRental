@@ -124,7 +124,7 @@ W przykładzie miesięcznym obliczenie trwało **6,7 razy krócej** i wymagało 
 
 ### Ile kodu pobiera przeglądarka na wejściu
 
-Mapa, kadrowanie zdjęć i skaner mają [wspólny mechanizm ładowania na żądanie](SportRental.Admin/wwwroot/js/feature-assets.js). W świeżym profilu Chromium na `/home` i `/products` rozmiar przesłanego JS i CSS spadł z **302 352 B do 171 146 B** na każdej stronie. Różnica wyniosła **43,4%**. Porównanie wersji `f670a7e` i `a3d0c32` pomija środowisko Blazor, HTML, obrazy i fonty. [Metoda i ograniczenia pomiaru](doc/TESTING_GUIDE.md#koszt-skryptów-i-stylów-na-wejściu) pozwalają odtworzyć wynik.
+Mapa, kadrowanie zdjęć i skaner mają [wspólny mechanizm ładowania na żądanie](SportRental.Admin/wwwroot/js/feature-assets.js). W świeżym profilu Chromium na `/home` i `/products` rozmiar przesłanego JS i CSS spadł z **302 352 B do 171 146 B** na każdej stronie. Różnica wyniosła **43,4%**. Porównanie wersji `a13e574` i `abb14ae` pomija środowisko Blazor, HTML, obrazy i fonty. [Metoda i ograniczenia pomiaru](doc/TESTING_GUIDE.md#koszt-skryptów-i-stylów-na-wejściu) pozwalają odtworzyć wynik.
 
 ## Gdzie przebiegają granice systemu
 
