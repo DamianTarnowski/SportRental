@@ -101,6 +101,7 @@ DOTNET_NOLOGO = "1"
 [suites.admin]
 adapter = "trx"
 database = "write"
+workers = 3   # trzy procesy testów, każdy z własnym klonem bazy
 results = "admin/admin.trx"
 required_cases = "scripts/qa/admin-required.txt"
 command = ["/usr/bin/dotnet", "test", "{tests_dir}/admin/SportRental.Admin.Tests.dll",
