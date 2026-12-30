@@ -40,8 +40,8 @@ tenants (rental shops); each tenant is isolated via EF Core global query filters
 - **Integrations:** Stripe.net `49.0.0` (Checkout Sessions with `card` + `blik` + `p24` for `PLN`, optional Stripe Connect
   Express per-tenant `TransferData` + `ApplicationFeeAmount`, and PaymentIntents; external Stripe HTTP calls run
   outside `Serializable` DB transactions with `PostgresSerializationRetry` on `40001`/`40P01`), Druk
-  `0.1.0-dev.3` (PDF/A-2b contracts, immutable seller+buyer B2B/B2C VAT invoices & label sheets with embedded `Outfit` fonts and
-  Liberation Sans as fallback; pinned packages in `druk-packages/`) + full
+  `0.1.0-preview.2` (PDF/A-2b contracts, immutable seller+buyer B2B/B2C VAT invoices & label sheets with embedded `Outfit` fonts and
+  Liberation Sans as fallback) + full
   **KSeF 2.0 API (`v2.10.0`)** client/submission/polling/private UPO archive + KSeF FA(3) XML & UTF-8 BOM CSV export),
   signed revocable iCal `.ics` (RFC 5545) calendar feeds, SMSAPI.pl `2.2.1` (SMS), MailKit `4.16.0` (SMTP email), Azure.Identity
   `1.16.0` + Azure.Storage.Blobs `12.25.1` + Key Vault config provider `1.4.0`, Kadr

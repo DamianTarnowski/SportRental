@@ -1096,8 +1096,8 @@
           "BarcodeLib": "[3.0.2, )",
           "Blazored.LocalStorage": "[4.5.0, )",
           "CodeBeam.MudBlazor.Extensions": "[9.14.0, )",
-          "Druk": "[0.1.0-dev.3, 0.1.0-dev.3]",
-          "Druk.Fonts.Liberation": "[0.1.0-dev.3, 0.1.0-dev.3]",
+          "Druk": "[0.1.0-preview.2, 0.1.0-preview.2]",
+          "Druk.Fonts.Liberation": "[0.1.0-preview.2, 0.1.0-preview.2]",
           "Heron.MudCalendar": "[4.1.0, )",
           "Kadr": "[0.1.0-preview.1, 0.1.0-preview.1]",
           "Kombajn.AI": "[0.1.0-dev.560.gcefe707, )",
@@ -1230,17 +1230,17 @@
       },
       "Druk": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-dev.3, 0.1.0-dev.3]",
-        "resolved": "0.1.0-dev.3",
-        "contentHash": "ecAc4v5GbUz/b0pSmEOjNMkCQkdMnkcOSINWuWkraT9i+rd5J9dwtWRpc0L7Q+QsvXkX7FTLoDYvaDfZHImd8Q=="
+        "requested": "[0.1.0-preview.2, 0.1.0-preview.2]",
+        "resolved": "0.1.0-preview.2",
+        "contentHash": "2w9UlN83wE7vD2OHYwaMZMzJ8cj9w6MSgjkpzzrdFKSVblH2qWSe5lHfnHWvOltI5wZFUh8hZ54DBuiezVhifA=="
       },
       "Druk.Fonts.Liberation": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-dev.3, 0.1.0-dev.3]",
-        "resolved": "0.1.0-dev.3",
-        "contentHash": "zzV3E2A6XKoL/x/fT73t5ZJAZd5Gej937LPSz+k8T9wY/Z+ZzBMgeP0tRzI371ofNMiAh1CtzRbAl8FcHsjYZw==",
+        "requested": "[0.1.0-preview.2, 0.1.0-preview.2]",
+        "resolved": "0.1.0-preview.2",
+        "contentHash": "eehkb0F02zccvfmExJ76UJIZUX6a4obrJaUEMxLOW9UAmFg2tPJ9InVFpErNXdaaaqBRZ7BG4NN1O+6qU4WbGA==",
         "dependencies": {
-          "Druk": "0.1.0-dev.3"
+          "Druk": "0.1.0-preview.2"
         }
       },
       "Heron.MudCalendar": {
