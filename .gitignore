@@ -597,3 +597,8 @@ tmp/
 !ziarno-packages/*.txt
 !ziarno-packages/*.md
 
+## Notatki wewnętrzne (wyceny, analizy konkurencji) — tylko lokalnie
+doc/WYCENA.md
+doc/VALUATION.md
+doc/BOOKERO_VS_RENTSPOT_ANALIZA.md
+docs/*bookero*

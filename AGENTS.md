@@ -26,8 +26,9 @@ tenants (rental shops); each tenant is isolated via EF Core global query filters
     + RentSpot Design System v2 (Coral `#C83645` + Deep Navy `#1B2350`, WCAG 2.1 AA light & dark modes + `320px` reflow).
     SignalR with authenticated tenant verification.
 - **Data:** **EF Core `10.0.16`** + **Npgsql `10.0.2`** / **`Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.1`** →
-  **PostgreSQL**. `ApplicationDbContext` enforces fail-closed multi-tenancy (`RequireTenant`, or explicit
-  `EnableSystemCrossTenantAccess` for system-wide operations).
+  **PostgreSQL**. `ApplicationDbContext` enforces fail-closed multi-tenancy: querying tenant data before
+  `RequireTenant` (or explicit `EnableSystemCrossTenantAccess` for system-wide operations) throws
+  `MissingTenantScopeException`. Prefer `CreateTenantDbContextAsync` / `CreateSystemDbContextAsync`.
 - **AI & Quality Gate:** **Ziarno `0.1.0-eduedu.55`** (pinned SHA-256 12-package closure in `nuget/pakiety.props` +
   `ziarno-packages/` supplied by the upstream Ziarno project; chat, typed `ExtractAsync<T>` product assistant, `[ZiarnoTool]` / `Toolbox`
   with `UntrustedData`, `Ziarno.Blazor` `<ZiarnoPageContext>` across 100% of partner/admin views, `Ziarno.Polish`,

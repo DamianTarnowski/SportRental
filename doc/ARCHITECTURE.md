@@ -100,7 +100,7 @@ Klient, który wybiera termin i przechodzi z listy na mapę, powinien widzieć t
 
 ### 1. Wielodostępność (Multi-tenancy fail-closed)
 - Każda encja należąca do wypożyczalni oraz powiązane tabele zależne (`Product`, `Customer`, `Rental`, `RentalItem`, `RentalReview`, `RentalItemReview`, `ReservationHold`, `CompanyInfo`, `BusinessHoursSchedule`, `BusinessHoursDay`, `BusinessHoursException`, `PriceRule`, `DiscountCode`, `Voucher`, `Invoice`, `InvoiceCounter`, `MarketplaceOrder`, `GuestOrderAccessToken`, `GoogleCalendarConfig`, `GoogleCalendarEvent`, `AuditLog` itd.) posiadają globalny filtr `HasQueryFilter` w `ApplicationDbContext` (`0` ostrzeżeń EF Core `10622`).
-- Odczyt i zapis bez ustawionego kontekstu tenanta (`RequireTenant(tenantId)`) lub bez jawnego przełączenia w tryb administracyjny/systemowy (`EnableSystemCrossTenantAccess()`) kończy się natychmiastowym wyjątkiem — eliminuje to ryzyko przypadkowego wycieku między wypożyczalniami.
+- Odczyt oraz masowa zmiana lub usunięcie danych bez ustawionego kontekstu tenanta (`RequireTenant(tenantId)`) lub bez jawnego przełączenia w tryb administracyjny/systemowy (`EnableSystemCrossTenantAccess()`) kończy się wyjątkiem `MissingTenantScopeException`, więc pominięty wybór zakresu nie ujawnia danych innych wypożyczalni. Pojedyncze zapytanie może objąć wszystkie wypożyczalnie tylko przez widoczne w kodzie `IgnoreQueryFilters()`.
 - Publiczne żądania API identyfikują wypożyczalnię nagłówkiem `X-Tenant-Id` (weryfikowanym przez middleware), a połączenia SignalR (`/hubs/rentals`) weryfikują przynależność zalogowanego użytkownika do `tenant-id` przed dołączeniem do grupy.
 
 ### 2. Transakcje, blokady i spójność płatności Stripe

@@ -1,5 +1,7 @@
 # RentSpot
 
+**Polski** · [English](README.en.md)
+
 **Rezerwacje sprzętu sportowego dla klientów i panel pracy wypożyczalni.** Klient sprawdza termin, porównuje punkty odbioru i płaci depozyt. Pracownik w tym samym systemie widzi rezerwację, wydaje sprzęt i rozlicza zwrot.
 
 **[Przesuń zwrot nart](https://app.aidamian.uk/portfolio/#pl/skis)** · [Porównaj ceny na weekend](https://app.aidamian.uk/portfolio/#pl/bikes) · [Uruchom lokalnie](docs/QUICKSTART.md) · [Rezerwacja na telefonie w 23 s](docs/screenshots/32-rezerwacja.webp) · [Galeria](docs/SHOWCASE.md) · [Poznaj architekturę](doc/ARCHITECTURE.md) · [Przejrzyj testy](doc/TESTING_GUIDE.md)

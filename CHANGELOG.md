@@ -50,6 +50,8 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 
 - [Profil `katalog`](docs/QUICKSTART.md#pierwsza-wycena) pozwala po sklonowaniu repozytorium porównać oferty, zablokować ostatnią sztukę i sprawdzić koszyk bez konta właściciela ani konfiguracji płatności.
 - Biblioteki mapy, kadrowania zdjęć i skanowania są ładowane na żądanie. Skaner zatrzymuje poprzedni strumień przed otwarciem kolejnego widoku.
+- [Kontekst bazy bez wybranej wypożyczalni](doc/adr/0002-multi-tenancy-query-filters-and-require-tenant.md) odrzuca odczyt oraz masową zmianę danych. Wcześniej zwracał dane wszystkich punktów. Kod obejmujący całą platformę musi to jawnie zadeklarować.
+- Testy korzystają z AwesomeAssertions na licencji Apache-2.0 zamiast FluentAssertions.
 - Odświeżono pliki blokady NuGet, ustalono wersję SDK i włączono równoległe zestawy Kombajnu na osobnych bazach. Testcontainers wymaga jawnego wyboru.
 
 ## [2.0.0] - 2026-11 — Unified .NET 11 Architecture, KSeF 2.0 Live Integration, Ziarno AI & 1,040-Test Gate
