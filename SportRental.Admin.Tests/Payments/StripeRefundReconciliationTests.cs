@@ -1,5 +1,5 @@
 using System.Net;
-using FluentAssertions;
+using AwesomeAssertions;
 using Moq;
 using SportRental.Admin.Payments;
 using SportRental.Admin.Services.Rentals;

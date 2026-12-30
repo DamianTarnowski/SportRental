@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Admin.Services;
 using SportRental.Admin.Services.Invoices;
 using SportRental.Infrastructure.Domain;

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Shared.Models;
 using SportRental.Shared.Services;
 

@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 using Bunit;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using SportRental.Client.Components;

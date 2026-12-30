@@ -33,7 +33,7 @@ dotnet test SportRental.Client.Tests --filter "FullyQualifiedName~Checkout"
 |---|---|---|
 | `xunit` | `2.9.3` | Runner testów jednostkowych i komponentowych |
 | `bunit` | `2.15.2` | Renderowanie i interakcja z komponentami Razor (`InteractiveAuto`) |
-| `FluentAssertions` | `8.7.1` | Czytelne asercje domenowe i DOM |
+| `AwesomeAssertions` | `9.6.0` | Czytelne asercje domenowe i DOM |
 | `Moq` | `4.20.72` | Izolacja granic HTTP / JSInterop w testach komponentowych |
 | `MudBlazor` | `9.14.0` | Komponenty UI testowane w drzewie renderowania `bUnit` |
 | `Kombajn.Testing` | `0.1.0-dev.560.gcefe707` | Integracja z katalogiem wymaganych przypadków `scripts/qa/client-required.txt` |

@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using FluentAssertions;
+using AwesomeAssertions;
 using Xunit.Abstractions;
 using SportRental.Admin.Services;
 using SportRental.Infrastructure.Domain;

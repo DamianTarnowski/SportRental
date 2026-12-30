@@ -1,6 +1,6 @@
 using System.Text;
 using Bunit;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor.Services;
 using SportRental.Client.Components;

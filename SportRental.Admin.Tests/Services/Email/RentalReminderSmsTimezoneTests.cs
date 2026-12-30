@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Admin.Services.Email;
 using SportRental.Infrastructure.Domain;
 

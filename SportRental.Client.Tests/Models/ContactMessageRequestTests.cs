@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Shared.Models;
 
 namespace SportRental.Client.Tests.Models;

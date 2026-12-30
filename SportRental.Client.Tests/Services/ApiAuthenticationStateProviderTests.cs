@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Blazored.LocalStorage;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.Configuration;
 using Moq;
 using SportRental.Client.Services;

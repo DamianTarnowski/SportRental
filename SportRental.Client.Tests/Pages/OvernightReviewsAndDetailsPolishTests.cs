@@ -1,6 +1,6 @@
 using Bunit;
 using Blazored.LocalStorage;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using MudBlazor;

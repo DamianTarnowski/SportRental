@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Shared.Time;
 
 namespace SportRental.Client.Tests;

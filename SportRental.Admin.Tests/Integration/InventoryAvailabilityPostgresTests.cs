@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Domain;

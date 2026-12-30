@@ -1,5 +1,5 @@
 using System.Text.Json;
-using FluentAssertions;
+using AwesomeAssertions;
 using Kombajn.AI;
 using Kombajn.AspNetCore;
 using Microsoft.AspNetCore.Builder;

@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Shared.Legal;
 using SportRental.Shared.Services;
 

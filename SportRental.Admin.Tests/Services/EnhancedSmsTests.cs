@@ -1,5 +1,5 @@
 using SportRental.Admin.Services.Sms;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace SportRental.Admin.Tests.Services;
 

@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Admin.Services.Rentals;
 using SportRental.Infrastructure.Domain;
 using SportRental.Shared.Time;

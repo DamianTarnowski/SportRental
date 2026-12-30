@@ -3,7 +3,7 @@ using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Admin.Services.Email;
 using SportRental.Admin.Services.Sms;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

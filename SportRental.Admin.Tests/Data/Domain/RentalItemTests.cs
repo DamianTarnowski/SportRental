@@ -1,5 +1,5 @@
 using SportRental.Infrastructure.Domain;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace SportRental.Admin.Tests.Data.Domain;
 

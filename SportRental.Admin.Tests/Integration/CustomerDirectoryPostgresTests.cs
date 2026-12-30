@@ -1,5 +1,5 @@
 using System.Text;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Customers;
 using SportRental.Infrastructure.Data;

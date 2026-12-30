@@ -1,5 +1,5 @@
 using Blazored.LocalStorage;
-using FluentAssertions;
+using AwesomeAssertions;
 using Moq;
 using SportRental.Client.Services;
 using Xunit;

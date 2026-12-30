@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Guards;
 using SportRental.Infrastructure.Data;

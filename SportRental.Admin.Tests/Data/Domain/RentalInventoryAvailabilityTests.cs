@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Infrastructure.Domain;
 
 namespace SportRental.Admin.Tests.Data.Domain;

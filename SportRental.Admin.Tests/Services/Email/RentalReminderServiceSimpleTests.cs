@@ -1,5 +1,5 @@
 using SportRental.Admin.Services.Email;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;

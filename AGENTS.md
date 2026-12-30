@@ -45,7 +45,7 @@ tenants (rental shops); each tenant is isolated via EF Core global query filters
   `1.16.0` + Azure.Storage.Blobs `12.25.1` + Key Vault config provider `1.4.0`, BarcodeLib `3.0.2` +
   SkiaSharp `2.88.9` (MIT — image variants & Code 128 barcodes). Native `.NET 11` **Zstandard (`zstd`)** response
   compression + request decompression + `System.Threading.Lock` enabled in host.
-- **Tests:** xUnit `2.9.3` + bUnit `2.15.2` + FluentAssertions `8.7.1` + Testcontainers.PostgreSql `4.16.0` +
+- **Tests:** xUnit `2.9.3` + bUnit `2.15.2` + AwesomeAssertions `9.6.0` + Testcontainers.PostgreSql `4.16.0` +
   Playwright E2E (`tests/e2e` TypeScript + axe-core WCAG AA, plus Kombajn gate `kombajn.toml`).
 
 ## Solution layout & architecture reality (this trips up agents)

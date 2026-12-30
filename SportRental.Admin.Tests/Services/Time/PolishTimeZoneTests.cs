@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Admin.Services.Time;
 
 namespace SportRental.Admin.Tests.Services.Time;

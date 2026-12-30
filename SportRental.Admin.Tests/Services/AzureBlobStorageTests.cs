@@ -2,7 +2,7 @@ using SportRental.Admin.Services.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Xunit;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace SportRental.Admin.Tests.Services;
 

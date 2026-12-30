@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Net.Smtp;

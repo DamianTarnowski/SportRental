@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Rentals;
 using SportRental.Admin.Services.Search;

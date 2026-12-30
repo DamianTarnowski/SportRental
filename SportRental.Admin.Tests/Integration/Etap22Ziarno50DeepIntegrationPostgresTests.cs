@@ -5,7 +5,7 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
-using FluentAssertions;
+using AwesomeAssertions;
 using Kombajn.AI;
 using Kombajn.AspNetCore;
 using Microsoft.AspNetCore.Hosting;

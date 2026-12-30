@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Client.Services;
 using SportRental.Shared.Models;
 

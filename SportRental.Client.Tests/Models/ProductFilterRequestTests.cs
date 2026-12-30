@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Shared.Models;
 using SportRental.Shared.Time;
 

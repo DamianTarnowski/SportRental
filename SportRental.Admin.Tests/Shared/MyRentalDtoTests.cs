@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using SportRental.Shared.Models;
 
 namespace SportRental.Admin.Tests.Shared;

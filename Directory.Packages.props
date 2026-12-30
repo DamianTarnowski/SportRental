@@ -76,7 +76,7 @@
     <PackageVersion Include="AngleSharp" Version="1.10.3" />
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
-    <PackageVersion Include="FluentAssertions" Version="8.7.1" />
+    <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.0" />
     <PackageVersion Include="Microsoft.Playwright.NUnit" Version="1.61.0" />
     <PackageVersion Include="Moq" Version="4.20.72" />

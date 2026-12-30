@@ -2,7 +2,7 @@ using SportRental.Infrastructure.Domain;
 using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Email;
 using SportRental.Admin.Services.Storage;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.Logging;
 using Moq;
 using QuestPDF.Infrastructure;
