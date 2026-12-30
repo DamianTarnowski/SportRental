@@ -115,6 +115,53 @@ public static class ClientAppUrlResolver
     }
 
     /// <summary>
+    /// Resolves a Host-header-safe origin for account security emails (password reset, email
+    /// confirmation, change-email links). Production strictly uses trusted configuration and never
+    /// reflects an arbitrary <c>Host</c> header; Development/Testing may also use a loopback
+    /// request origin (e.g., ephemeral ports in E2E) while still rejecting non-loopback hosts.
+    /// </summary>
+    public static string ResolveAccountSecurityLinkBaseUrl(
+        IConfiguration configuration,
+        IHostEnvironment environment,
+        HttpContext? httpContext)
+    {
+        if (TryResolveSecurityBaseUrl(configuration, environment, httpContext, out var resolved))
+        {
+            return resolved;
+        }
+
+        if (environment.IsDevelopment() || environment.IsEnvironment("Testing"))
+        {
+            if (httpContext?.Request.Host.HasValue == true &&
+                IsLoopbackRequestHost(httpContext.Request.Host.Host))
+            {
+                var scheme = string.Equals(httpContext.Request.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                    ? Uri.UriSchemeHttps
+                    : Uri.UriSchemeHttp;
+                return $"{scheme}://{httpContext.Request.Host.Value}".TrimEnd('/');
+            }
+
+            return ResolveApplicationBaseUrl(configuration);
+        }
+
+        // Fail-closed w Production/Staging: nigdy nie generuj linków resetu/potwierdzenia konta
+        // z niezweryfikowanego HTTP ani domyślnego fallbacku http://localhost:5001.
+        throw new InvalidOperationException(
+            "Brak skonfigurowanego zaufanego adresu HTTPS (App:PublicBaseUrl / App:CanonicalHost) do generowania linków bezpieczeństwa konta.");
+    }
+
+    private static bool IsLoopbackRequestHost(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+            return false;
+
+        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return System.Net.IPAddress.TryParse(host, out var ip) && System.Net.IPAddress.IsLoopback(ip);
+    }
+
+    /// <summary>
     /// Validates and normalizes <c>App:CanonicalHost</c> (bare hostname without scheme or path).
     /// Returns <see langword="null"/> when not configured or invalid.
     /// </summary>

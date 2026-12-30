@@ -39,6 +39,11 @@ public sealed class JwtTokenService
             claims.Add(new Claim("customer-id", customerId.Value.ToString()));
         }
 
+        if (!string.IsNullOrWhiteSpace(user.SecurityStamp))
+        {
+            claims.Add(new Claim("sstamp", user.SecurityStamp));
+        }
+
         foreach (var role in roles)
         {
             claims.Add(new Claim(ClaimTypes.Role, role));

@@ -1,4 +1,5 @@
 @page "/Account/Login"
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("account-login")]
 
 @using System.ComponentModel.DataAnnotations
 @using System.Security.Claims
@@ -157,7 +158,7 @@
         }
         
         <div class="auth-footer">
-            &copy; @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.
+            &copy; @PolishTimeZone.Today.Year RentSpot. Wszelkie prawa zastrzeżone.
         </div>
     </div>
 </div>

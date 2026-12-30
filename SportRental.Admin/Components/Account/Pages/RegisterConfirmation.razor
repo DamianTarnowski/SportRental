@@ -4,11 +4,14 @@
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.AspNetCore.WebUtilities
 @using SportRental.Admin.Data
+@using SportRental.Admin.Services
 
 @inject UserManager<ApplicationUser> UserManager
 @inject IEmailSender<ApplicationUser> EmailSender
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment HostEnvironment
 
 <PageTitle>Potwierdź rejestrację — RentSpot</PageTitle>
 
@@ -25,16 +28,6 @@
             <h1 class="auth-title">Sprawdź email</h1>
             <p class="auth-subtitle">Prawie gotowe! Potwierdź swoje konto.</p>
         </div>
-
-        @if (!string.IsNullOrEmpty(statusMessage))
-        {
-            <div class="auth-alert auth-alert-error">
-                <svg class="auth-alert-icon" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
-                </svg>
-                <span>@statusMessage</span>
-            </div>
-        }
 
         @if (emailConfirmationLink is not null)
         {
@@ -79,14 +72,13 @@
         </div>
         
         <div class="auth-footer">
-            &copy; @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.
+            &copy; @PolishTimeZone.Today.Year RentSpot. Wszelkie prawa zastrzeżone.
         </div>
     </div>
 </div>
 
 @code {
     private string? emailConfirmationLink;
-    private string? statusMessage;
 
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
@@ -105,20 +97,15 @@
         }
 
         var user = await UserManager.FindByEmailAsync(Email);
-        if (user is null)
+        if (user is not null && HostEnvironment.IsDevelopment() && EmailSender is IdentityNoOpEmailSender)
         {
-            HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
-            statusMessage = "Nie znaleziono użytkownika dla podanego adresu email";
-        }
-        else if (EmailSender is IdentityNoOpEmailSender)
-        {
-            // Once you add a real email sender, you should remove this code that lets you confirm the account
             var userId = await UserManager.GetUserIdAsync(user);
             var code = await UserManager.GenerateEmailConfirmationTokenAsync(user);
             code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
+            var baseUrl = ClientAppUrlResolver.ResolveAccountSecurityLinkBaseUrl(Configuration, HostEnvironment, HttpContext);
             emailConfirmationLink = NavigationManager.GetUriWithQueryParameters(
-                NavigationManager.ToAbsoluteUri("Account/ConfirmEmail").AbsoluteUri,
-                new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code, ["returnUrl"] = ReturnUrl });
+                $"{baseUrl}/Account/ConfirmEmail",
+                new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code, ["returnUrl"] = SafeReturnUrl.ResolveLocal(ReturnUrl, "/dashboard") });
         }
     }
 }

@@ -273,6 +273,7 @@
                                 <MudTooltip Text="Wyślij przypomnienie SMS">
                                     <MudIconButton Icon="@Icons.Material.Filled.Sms" Color="Color.Warning"
                                                    title="Wyślij przypomnienie SMS" aria-label="Wyślij przypomnienie SMS"
+                                                   Disabled="@_paymentSmsBusy.Contains(row.RentalId)"
                                                    OnClick="() => SendPaymentReminder(row)" Size="Size.Small" />
                                 </MudTooltip>
                             }
@@ -334,7 +335,7 @@
                                         <MudIconButton Icon="@Icons.Material.Filled.CloudUpload" Color="Color.Info"
                                                        title="Wyślij do KSeF 2.0" aria-label="Wyślij do KSeF 2.0"
                                                        data-testid="payments-ksef-send"
-                                                       Disabled="@(_ksefBusyInvoiceId == row.InvoiceId.Value)"
+                                                       Disabled="@_ksefBusyInvoiceIds.Contains(row.InvoiceId.Value)"
                                                        OnClick="() => SendInvoiceToKsef(row)" Size="Size.Small" />
                                     </MudTooltip>
                                 }
@@ -344,7 +345,7 @@
                                         <MudIconButton Icon="@Icons.Material.Filled.Sync" Color="Color.Warning"
                                                        title="Odśwież status KSeF 2.0" aria-label="Odśwież status KSeF 2.0"
                                                        data-testid="payments-ksef-refresh"
-                                                       Disabled="@(_ksefBusyInvoiceId == row.InvoiceId.Value)"
+                                                       Disabled="@_ksefBusyInvoiceIds.Contains(row.InvoiceId.Value)"
                                                        OnClick="() => RefreshInvoiceKsef(row)" Size="Size.Small" />
                                     </MudTooltip>
                                 }
@@ -365,6 +366,7 @@
                                     <MudIconButton Icon="@Icons.Material.Filled.ReceiptLong" Color="Color.Default"
                                                    title="Wystaw fakturę VAT" aria-label="Wystaw fakturę VAT"
                                                    data-testid="payments-issue-invoice"
+                                                   Disabled="@_invoiceIssueBusy.Contains(row.RentalId)"
                                                    OnClick="() => IssueInvoiceFromPayments(row)" Size="Size.Small" />
                                 </MudTooltip>
                             }
@@ -516,7 +518,9 @@
         public decimal FeeDue => Fee.Due;
     }
 
-    private Guid? _ksefBusyInvoiceId;
+    private readonly HashSet<Guid> _ksefBusyInvoiceIds = [];
+    private readonly HashSet<Guid> _invoiceIssueBusy = [];
+    private readonly HashSet<Guid> _paymentSmsBusy = [];
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
@@ -553,7 +557,7 @@
     private async Task IssueInvoiceFromPayments(PaymentRow row)
     {
         var invoiceSvc = Services.GetService<SportRental.Admin.Services.IInvoiceService>();
-        if (invoiceSvc is null) return;
+        if (invoiceSvc is null || !_invoiceIssueBusy.Add(row.RentalId)) return;
 
         try
         {
@@ -578,15 +582,25 @@
                 }
                 catch (Exception ex)
                 {
-                    Snackbar.Add($"Faktura wystawiona lokalnie, ale automatyczna wysyłka KSeF nie powiodła się: {ex.Message}", Severity.Warning);
+                    Logger.LogWarning(ex, "Automatyczna wysyłka faktury {InvoiceId} do KSeF nie powiodła się", inv.Id);
+                    Snackbar.Add("Faktura wystawiona lokalnie, ale automatyczna wysyłka KSeF nie powiodła się. Możesz ponowić wysyłkę ręcznie.", Severity.Warning);
                 }
             }
 
             await Load();
         }
-        catch (Exception ex)
+        catch (InvalidOperationException ex)
         {
             Snackbar.Add($"Nie udało się wystawić faktury: {ex.Message}", Severity.Warning);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się wystawić faktury dla wynajmu {RentalId}", row.RentalId);
+            Snackbar.Add("Nie udało się wystawić faktury. Spróbuj ponownie.", Severity.Warning);
+        }
+        finally
+        {
+            _invoiceIssueBusy.Remove(row.RentalId);
         }
     }
 
@@ -594,9 +608,8 @@
     {
         if (!row.InvoiceId.HasValue) return;
         var ksefSvc = Services.GetService<SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService>();
-        if (ksefSvc is null) return;
+        if (ksefSvc is null || !_ksefBusyInvoiceIds.Add(row.InvoiceId.Value)) return;
 
-        _ksefBusyInvoiceId = row.InvoiceId.Value;
         try
         {
             var (_, _, actorId, actorName) = await ResolveCallerAsync();
@@ -610,12 +623,13 @@
         }
         catch (Exception ex)
         {
+            Logger.LogWarning(ex, "Błąd wysyłki faktury {InvoiceId} do KSeF 2.0", row.InvoiceId.Value);
             Snackbar.Add($"KSeF 2.0: {ex.Message}", Severity.Warning);
             await Load();
         }
         finally
         {
-            _ksefBusyInvoiceId = null;
+            _ksefBusyInvoiceIds.Remove(row.InvoiceId.Value);
         }
     }
 
@@ -623,9 +637,8 @@
     {
         if (!row.InvoiceId.HasValue) return;
         var ksefSvc = Services.GetService<SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService>();
-        if (ksefSvc is null) return;
+        if (ksefSvc is null || !_ksefBusyInvoiceIds.Add(row.InvoiceId.Value)) return;
 
-        _ksefBusyInvoiceId = row.InvoiceId.Value;
         try
         {
             var (_, _, actorId, actorName) = await ResolveCallerAsync();
@@ -639,12 +652,13 @@
         }
         catch (Exception ex)
         {
+            Logger.LogWarning(ex, "Błąd odświeżania statusu KSeF dla faktury {InvoiceId}", row.InvoiceId.Value);
             Snackbar.Add($"Odświeżanie KSeF: {ex.Message}", Severity.Warning);
             await Load();
         }
         finally
         {
-            _ksefBusyInvoiceId = null;
+            _ksefBusyInvoiceIds.Remove(row.InvoiceId.Value);
         }
     }
 
@@ -727,6 +741,9 @@
 
     private async Task SendPaymentReminder(PaymentRow row)
     {
+        if (!_paymentSmsBusy.Add(row.RentalId))
+            return;
+
         try
         {
             await using var db = await DbFactory.CreateTenantDbContextAsync(row.TenantId);
@@ -745,7 +762,12 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd wysyłki SMS: {ex.Message}", MudBlazor.Severity.Error);
+            Logger.LogError(ex, "Błąd wysyłki przypomnienia SMS o płatności dla wynajmu {RentalId}", row.RentalId);
+            Snackbar.Add("Nie udało się wysłać przypomnienia SMS. Spróbuj ponownie.", MudBlazor.Severity.Error);
+        }
+        finally
+        {
+            _paymentSmsBusy.Remove(row.RentalId);
         }
     }
 
@@ -817,6 +839,8 @@
                 {
                     Logger.LogError(ex, "Unable to confirm refund for {RentalId}", row.RentalId);
                     Snackbar.Add("Nie udało się potwierdzić zwrotu. Sprawdź rozliczenie przed kolejną próbą.", Severity.Warning);
+                    await Load();
+                    await InvokeAsync(StateHasChanged);
                 }
             },
             confirmText: target.Online ? "Zleć zwrot" : "Potwierdź zwrot",

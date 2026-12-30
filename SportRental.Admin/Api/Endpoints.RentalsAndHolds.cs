@@ -479,7 +479,7 @@ namespace SportRental.Admin.Api
                     });
             });
 
-            api.MapGet("/contracts/{id:guid}", [Authorize] async (Guid id, IDbContextFactory<ApplicationDbContext> dbFactory, IFileStorage storage, ClaimsPrincipal user) =>
+            api.MapGet("/contracts/{id:guid}", [Authorize(Roles = "Owner,Employee,SuperAdmin")] async (Guid id, IDbContextFactory<ApplicationDbContext> dbFactory, IFileStorage storage, ClaimsPrincipal user) =>
             {
                 // SEC: ownership check. Bez tego query filter `TenantId == null || ...`
                 // pozwalał komuś z tenanta A pobrać kontrakt B podając jego rental Id.
@@ -718,7 +718,7 @@ namespace SportRental.Admin.Api
             });
 
             // GET /api/invoices/{id}/pdf — pobierz PDF
-            api.MapGet("/invoices/{id:guid}/pdf", [Authorize] async (
+            api.MapGet("/invoices/{id:guid}/pdf", [Authorize(Roles = "Owner,Employee,SuperAdmin")] async (
                 Guid id,
                 IDbContextFactory<ApplicationDbContext> dbFactory,
                 SportRental.Admin.Services.IInvoiceService invoices,

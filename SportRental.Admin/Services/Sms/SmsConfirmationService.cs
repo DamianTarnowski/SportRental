@@ -217,6 +217,18 @@ namespace SportRental.Admin.Services.Sms
                 return new SmsProcessingResult(false, false, null, null);
             }
 
+            var isDemoTenant = await context.Tenants
+                .AsNoTracking()
+                .IgnoreQueryFilters()
+                .Where(t => t.Id == pendingConfirmation.TenantId)
+                .Select(t => (bool?)t.IsDemo)
+                .FirstOrDefaultAsync(ct) ?? true;
+            if (isDemoTenant)
+            {
+                _logger.LogInformation("DEMO SANDBOX: ignored incoming SMS for demo or missing tenant {TenantId}", pendingConfirmation.TenantId);
+                return new SmsProcessingResult(false, false, null, null);
+            }
+
             // Sprawdź czy to potwierdzenie
             var isConfirmation = ConfirmationKeywords.Any(k => normalizedMessage.Contains(k));
             var isRejection = RejectionKeywords.Any(k => normalizedMessage.Contains(k));

@@ -37,6 +37,7 @@ using Azure.Security.KeyVault.Secrets;
 using Azure.Extensions.AspNetCore.Configuration.Secrets;
 using Blazored.LocalStorage;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using Kombajn.AI;
 using Kombajn.AspNetCore;
 using Kombajn.Blazor;
@@ -111,23 +112,25 @@ SportRental.Shared.Localization.PolishMudLocalizationExtensions.AddPolishMudLoca
 builder.Services.AddLocalization();
 builder.Services.AddControllers();
 
-// Configure CORS for WASM Client
+// Configure CORS for standalone local WASM Client development only.
+// Production serves the unified Blazor Web App same-origin and must never trust http://localhost with credentials.
 builder.Services.AddCors(options =>
 {
-    options.AddDefaultPolicy(policy =>
+    if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
     {
-        // Produkcyjny Client jest bundled pod /_client (same-origin). CORS jest potrzebny
-        // wyłącznie dla samodzielnego WASM uruchamianego lokalnie podczas developmentu.
-        policy.WithOrigins(
-            "http://localhost:5002",   // WASM client dev
-            "http://localhost:5014",
-            "https://localhost:7083",
-            "http://localhost:5015"    // dodatkowy lokalny port
-        )
-        .AllowAnyMethod()
-        .AllowAnyHeader()
-        .AllowCredentials();
-    });
+        options.AddDefaultPolicy(policy =>
+        {
+            policy.WithOrigins(
+                "http://localhost:5002",   // WASM client dev
+                "http://localhost:5014",
+                "https://localhost:7083",
+                "http://localhost:5015"    // dodatkowy lokalny port
+            )
+            .AllowAnyMethod()
+            .AllowAnyHeader()
+            .AllowCredentials();
+        });
+    }
 });
 
 builder.Services.AddEndpointsApiExplorer();
@@ -157,6 +160,29 @@ builder.Services.AddHealthChecks()
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        var retryAfterSeconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
+            ? Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))
+            : 60;
+        context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        if (context.HttpContext.Response.HasStarted)
+            return;
+
+        const string message = "Zbyt wiele prób. Spróbuj ponownie za chwilę.";
+        if (context.HttpContext.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) ||
+            context.HttpContext.Request.Headers.Accept.Any(a => a is not null && a.Contains("application/json", StringComparison.OrdinalIgnoreCase)))
+        {
+            context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+            await context.HttpContext.Response.WriteAsJsonAsync(new { error = message, retryAfterSeconds }, cancellationToken);
+        }
+        else
+        {
+            context.HttpContext.Response.ContentType = "text/plain; charset=utf-8";
+            await context.HttpContext.Response.WriteAsync(message, cancellationToken);
+        }
+    };
     options.AddPolicy("api", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
@@ -223,6 +249,42 @@ builder.Services.AddRateLimiter(options =>
                 AutoReplenishment = true
             });
     });
+
+    // Limitowanie żądań POST na stronach odzyskiwania konta i 2FA (Static SSR Identity).
+    options.AddPolicy("account-recovery", context =>
+    {
+        if (!HttpMethods.IsPost(context.Request.Method))
+            return RateLimitPartition.GetNoLimiter("ssr-get");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"acct-rec:{context.Connection.RemoteIpAddress?.ToString() ?? "anonymous"}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    // Limitowanie żądań POST na /Account/Login per IP (uzupełnia blokadę konta 5 prób / 15 min).
+    options.AddPolicy("account-login", context =>
+    {
+        if (!HttpMethods.IsPost(context.Request.Method))
+            return RateLimitPartition.GetNoLimiter("ssr-get");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"acct-login:{context.Connection.RemoteIpAddress?.ToString() ?? "anonymous"}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
 });
 
 // Persist DataProtection keys, żeby antiforgery cookies + Identity cookies + zaszyfrowane tokeny OAuth
@@ -277,12 +339,11 @@ builder.Services.AddScoped<ISmsSender>(sp => new SportRental.Admin.Services.Demo
     sp.GetRequiredService<SmsSenderRouter>(),
     sp.GetRequiredService<SportRental.Admin.Services.Demo.IDemoGuard>(),
     sp.GetRequiredService<ILogger<SportRental.Admin.Services.Demo.DemoAwareSmsSender>>()));
-if (builder.Configuration.GetValue<bool>(SmsRoutingSettings.LegacyReplyConfirmationEnabledKey))
-{
-#pragma warning disable CS0618 // Legacy flow is registered only when explicitly enabled.
-    builder.Services.AddScoped<ISmsConfirmationService, SmsConfirmationService>();
+// Rejestracja scoped jest bezefektowa, gdy endpointy legacy pozostają wyłączone; dzięki temu późna
+// konfiguracja (Key Vault / ConfigureAppConfiguration) włączająca flagę nie powoduje błędu inferencji body.
+#pragma warning disable CS0618
+builder.Services.AddScoped<ISmsConfirmationService, SmsConfirmationService>();
 #pragma warning restore CS0618
-}
 builder.Services.AddScoped<SportRental.Admin.Services.IRentalConfirmationService, SportRental.Admin.Services.RentalConfirmationService>();
 builder.Services.AddSingleton<SportRental.Admin.Services.IReviewSurveyTokenService, SportRental.Admin.Services.ReviewSurveyTokenService>();
 builder.Services.AddScoped<SportRental.Admin.Services.ICustomerTrustCalculator, SportRental.Admin.Services.CustomerTrustCalculator>();
@@ -305,6 +366,7 @@ builder.Services.AddScoped<SportRental.Admin.Services.Chat.WriteToolService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.ChatPersistenceService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.ChatSettingsService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Rentals.IRentalLifecycleService, SportRental.Admin.Services.Rentals.RentalLifecycleService>();
+builder.Services.AddScoped<SportRental.Admin.Services.Employees.IEmployeeOffboardingService, SportRental.Admin.Services.Employees.EmployeeOffboardingService>();
 builder.Services.AddScoped<SportRental.Admin.Payments.CheckoutFinalizationService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IBusinessHoursService, SportRental.Admin.Services.BusinessHoursService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IPriceCalculator, SportRental.Admin.Services.PriceCalculator>();
@@ -438,6 +500,13 @@ if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(goo
     });
 }
 
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    // Skrócenie okna walidacji SecurityStamp dla ciasteczek Identity z domyślnych 30 min do 1 min,
+    // aby odebranie dostępu pracownikowi lub zmiana hasła szybko wygaszały również sesje cookie.
+    options.ValidationInterval = TimeSpan.FromMinutes(1);
+});
+
 authBuilder.AddIdentityCookies(cookies =>
 {
     cookies.ApplicationCookie?.Configure(opt =>
@@ -521,6 +590,41 @@ builder.Services.AddAuthentication()
                     }
                 }
                 return Task.CompletedTask;
+            },
+            OnTokenValidated = async ctx =>
+            {
+                var tokenStamp = ctx.Principal?.FindFirst("sstamp")?.Value;
+                if (string.IsNullOrWhiteSpace(tokenStamp) || ctx.Principal?.IsInRole("GuestCustomer") == true)
+                    return;
+
+                var userIdRaw = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (!Guid.TryParse(userIdRaw, out var userId) || userId == Guid.Empty)
+                    return;
+
+                var dbFactory = ctx.HttpContext.RequestServices.GetService<IDbContextFactory<ApplicationDbContext>>();
+                if (dbFactory is null)
+                    return;
+
+                await using var db = await dbFactory.CreateDbContextAsync(ctx.HttpContext.RequestAborted);
+                var currentStamp = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => u.SecurityStamp)
+                    .FirstOrDefaultAsync(ctx.HttpContext.RequestAborted);
+
+                if (string.IsNullOrWhiteSpace(currentStamp))
+                {
+                    ctx.Fail("Token revoked: user no longer exists.");
+                    return;
+                }
+
+                var expectedBytes = Encoding.UTF8.GetBytes(currentStamp);
+                var tokenBytes = Encoding.UTF8.GetBytes(tokenStamp);
+                if (expectedBytes.Length != tokenBytes.Length ||
+                    !CryptographicOperations.FixedTimeEquals(expectedBytes, tokenBytes))
+                {
+                    ctx.Fail("Token revoked: security stamp mismatch.");
+                }
             }
         };
     });
@@ -846,12 +950,30 @@ app.UseRateLimiter();
 app.UseAuthorization();
 app.UseAntiforgery();
 
-// Blokada bezpośredniego, anonimowego odczytu prywatnych artefaktów (umowy PDF z danymi osobowymi/PESEL).
+// Blokada bezpośredniego, anonimowego odczytu prywatnych artefaktów (umowy PDF z danymi osobowymi/PESEL, UPO KSeF).
 // Pliki prywatne są wydawane wyłącznie przez podpisane czasowo URL-e (/api/private-files/{token} lub Azure Blob SAS).
+// Normalizujemy wielokrotne slashe i backslashe, aby ścieżki typu `/files//_private/...` nie omijały StartsWithSegments.
 var normalizedFilesReqPath = (builder.Configuration["Storage:RequestPath"] ?? "/files").TrimEnd('/');
 app.Use(async (context, next) =>
 {
-    var reqPath = context.Request.Path;
+    var rawPath = context.Request.Path.Value ?? string.Empty;
+    if (!string.IsNullOrEmpty(normalizedFilesReqPath) &&
+        (rawPath.Contains("//", StringComparison.Ordinal) || rawPath.Contains('\\')) &&
+        (rawPath.StartsWith($"{normalizedFilesReqPath}/", StringComparison.OrdinalIgnoreCase)
+         || rawPath.StartsWith($"{normalizedFilesReqPath}\\", StringComparison.OrdinalIgnoreCase)
+         || rawPath.Equals(normalizedFilesReqPath, StringComparison.OrdinalIgnoreCase)))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    var collapsed = rawPath.Replace('\\', '/');
+    while (collapsed.Contains("//", StringComparison.Ordinal))
+    {
+        collapsed = collapsed.Replace("//", "/", StringComparison.Ordinal);
+    }
+
+    var reqPath = new PathString(collapsed.StartsWith('/') ? collapsed : "/" + collapsed);
     if (reqPath.StartsWithSegments($"{normalizedFilesReqPath}/_private", StringComparison.OrdinalIgnoreCase)
         || reqPath.StartsWithSegments($"{normalizedFilesReqPath}/contracts", StringComparison.OrdinalIgnoreCase)
         || reqPath.StartsWithSegments("/_private", StringComparison.OrdinalIgnoreCase)

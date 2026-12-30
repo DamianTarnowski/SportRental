@@ -502,34 +502,42 @@ else
         var tenantId = CurrentTenantId();
         if (tenantId == Guid.Empty) return;
 
-        await using var Db = await DbFactory.CreateDbContextAsync();
-        Db.RequireTenant(tenantId);
-
-        var rentals = await Db.Rentals
-            .Where(r => r.CustomerId == customer.Id)
-            .Include(r => r.Items)
-                .ThenInclude(i => i.Product)
-            .OrderByDescending(r => r.CreatedAtUtc)
-            .AsNoTracking()
-            .ToListAsync();
-
-        var parameters = new DialogParameters
+        try
         {
-            ["CustomerName"] = customer.FullName,
-            ["CustomerId"] = customer.Id,
-            ["Rentals"] = rentals,
-            ["CustomerTags"] = customer.Tags,
-            ["CustomerNotes"] = customer.Notes
-        };
+            await using var Db = await DbFactory.CreateDbContextAsync();
+            Db.RequireTenant(tenantId);
 
-        var options = new DialogOptions
+            var rentals = await Db.Rentals
+                .Where(r => r.CustomerId == customer.Id)
+                .Include(r => r.Items)
+                    .ThenInclude(i => i.Product)
+                .OrderByDescending(r => r.CreatedAtUtc)
+                .AsNoTracking()
+                .ToListAsync();
+
+            var parameters = new DialogParameters
+            {
+                ["CustomerName"] = customer.FullName,
+                ["CustomerId"] = customer.Id,
+                ["Rentals"] = rentals,
+                ["CustomerTags"] = customer.Tags,
+                ["CustomerNotes"] = customer.Notes
+            };
+
+            var options = new DialogOptions
+            {
+                MaxWidth = MaxWidth.Large,
+                FullWidth = true,
+                CloseOnEscapeKey = true
+            };
+
+            await DialogService.ShowAsync<CustomerRentalsDialog>("Wynajmy klienta", parameters, options);
+        }
+        catch (Exception ex)
         {
-            MaxWidth = MaxWidth.Large,
-            FullWidth = true,
-            CloseOnEscapeKey = true
-        };
-
-        await DialogService.ShowAsync<CustomerRentalsDialog>("Wynajmy klienta", parameters, options);
+            Logger.LogError(ex, "Nie udało się wczytać wynajmów klienta {CustomerId}", customer.Id);
+            Snackbar.Add("Nie udało się wczytać historii wynajmów klienta. Spróbuj ponownie.", Severity.Error);
+        }
     }
 
     [Inject] private SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider { get; set; } = default!;

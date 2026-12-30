@@ -98,6 +98,8 @@ curl https://api.stripe.com/v1/charges \
 #### Rekomendacja
 
 1. **Natychmiast:** Rotować wszystkie ujawnione klucze
+
+> **Aktualizacja audytu (2026-12-26):** W ramach przeglądu historii Git zidentyfikowano również historyczny, nieśledzony już w aktualnym `main` plik testowy `SportRental.Admin/Tests/SmsIntegrationTest.cs` (obecny w starszych commitach sprzed SEC-001), który zawierał dawne dane dostępowe SerwerSMS oraz numer telefonu. Jeżeli po SEC-001 poświadczenia SerwerSMS nie zostały jeszcze zrotowane lub zlikwidowane, należy je natychmiast unieważnić i nie przywracać tego pliku do repozytorium.
 2. Usunąć sekrety z historii Git używając `git filter-branch` lub BFG Repo-Cleaner
 3. Przenieść sekrety do Azure Key Vault (infrastruktura już istnieje)
 4. Dodać `appsettings.*.json` do `.gitignore`

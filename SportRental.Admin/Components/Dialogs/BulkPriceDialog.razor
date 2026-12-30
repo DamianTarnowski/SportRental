@@ -5,6 +5,7 @@
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
+@inject ILogger<BulkPriceDialog> Logger
 
 <MudDialog>
     <DialogContent>
@@ -119,7 +120,8 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Logger.LogError(ex, "Nie udało się wykonać zbiorczej aktualizacji cen dla {Count} produktów", ProductIds.Count);
+            Snackbar.Add("Nie udało się zaktualizować cen produktów. Spróbuj ponownie.", Severity.Error);
         }
         finally { _saving = false; }
     }

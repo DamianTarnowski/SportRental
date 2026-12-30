@@ -20,6 +20,7 @@
     private Task<AuthenticationState>? AuthStateTask { get; set; }
 
     private bool _isOwnerOrAdmin;
+    private bool _disposed;
 
     private string OwnerPanelUrl =>
         $"{ApiBaseUrlResolver.Resolve(Navigation.BaseUri, Configuration["Api:BaseUrl"])}/dashboard";
@@ -30,12 +31,32 @@
         AuthStateProvider.AuthenticationStateChanged += OnAuthStateChanged;
     }
 
-    private async void OnAuthStateChanged(Task<AuthenticationState> task)
+    private void OnAuthStateChanged(Task<AuthenticationState> task)
     {
-        var state = await task;
-        _isOwnerOrAdmin = state.User.Identity?.IsAuthenticated == true &&
-            (state.User.IsInRole("Owner") || state.User.IsInRole("SuperAdmin"));
-        await InvokeAsync(StateHasChanged);
+        if (_disposed)
+            return;
+
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed)
+                return;
+            try
+            {
+                var state = await task;
+                if (_disposed)
+                    return;
+                _isOwnerOrAdmin = state.User.Identity?.IsAuthenticated == true &&
+                    (state.User.IsInRole("Owner") || state.User.IsInRole("SuperAdmin"));
+                StateHasChanged();
+            }
+            catch (Exception ex) when (_disposed && ex is ObjectDisposedException or OperationCanceledException)
+            {
+            }
+            catch
+            {
+                // Ignorujemy przejściowy błąd odświeżenia banera właściciela.
+            }
+        });
     }
 
     private async Task UpdateAsync()
@@ -57,6 +78,7 @@
 
     public void Dispose()
     {
+        _disposed = true;
         AuthStateProvider.AuthenticationStateChanged -= OnAuthStateChanged;
     }
 }

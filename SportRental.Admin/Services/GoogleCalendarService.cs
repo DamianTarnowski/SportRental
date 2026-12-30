@@ -88,8 +88,8 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
             var isDemo = await precheckDb.Tenants
                 .IgnoreQueryFilters()
                 .Where(t => t.Id == tenantId)
-                .Select(t => t.IsDemo)
-                .FirstOrDefaultAsync(ct);
+                .Select(t => (bool?)t.IsDemo)
+                .FirstOrDefaultAsync(ct) ?? true;
             if (isDemo)
                 throw new InvalidOperationException("Integracja OAuth Google Calendar jest wyłączona w trybie demo.");
         }
@@ -173,8 +173,8 @@ public sealed class GoogleCalendarService : IGoogleCalendarService
         var isDemo = await db.Tenants
             .IgnoreQueryFilters()
             .Where(t => t.Id == tenantId)
-            .Select(t => t.IsDemo)
-            .FirstOrDefaultAsync(ct);
+            .Select(t => (bool?)t.IsDemo)
+            .FirstOrDefaultAsync(ct) ?? true;
 
         if (!isDemo)
         {

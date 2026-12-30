@@ -290,17 +290,24 @@
             var snapshot = result.RentalSnapshot ?? Rental;
             var now = result.TimestampUtc ?? DateTime.UtcNow;
 
-            var mailSent = await TrySendReturnThankYouAsync(tenantId.Value, snapshot, now);
-            if (mailSent)
+            try
             {
-                await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId.Value);
-                var tracked = await db.Rentals.FirstOrDefaultAsync(r => r.Id == snapshot.Id);
-                if (tracked is not null)
+                var mailSent = await TrySendReturnThankYouAsync(tenantId.Value, snapshot, now);
+                if (mailSent)
                 {
-                    tracked.ReviewRequestCount = 1;
-                    tracked.LastReviewRequestSentAtUtc = now;
-                    await db.SaveChangesAsync();
+                    await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId.Value);
+                    var tracked = await db.Rentals.FirstOrDefaultAsync(r => r.Id == snapshot.Id);
+                    if (tracked is not null)
+                    {
+                        tracked.ReviewRequestCount = 1;
+                        tracked.LastReviewRequestSentAtUtc = now;
+                        await db.SaveChangesAsync();
+                    }
                 }
+            }
+            catch (Exception followUpEx)
+            {
+                Logger.LogWarning(followUpEx, "Zwrot wynajmu {RentalId} został zapisany, ale nie udało się zapisać statusu prośby o opinię.", snapshot.Id);
             }
 
             if (OnCompletedAsync is not null)
@@ -312,7 +319,8 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Logger.LogError(ex, "Nie udało się zapisać zwrotu dla wynajmu {RentalId}", Rental.Id);
+            Snackbar.Add("Nie udało się zapisać zwrotu. Odśwież listę i sprawdź status wypożyczenia.", Severity.Error);
             MudDialog?.Cancel();
         }
         finally

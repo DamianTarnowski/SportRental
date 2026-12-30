@@ -1,4 +1,5 @@
 @page "/Account/LoginWith2fa"
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("account-recovery")]
 
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Identity
@@ -58,7 +59,7 @@
         </div>
 
         <div class="auth-footer">
-            &copy; @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.
+            &copy; @PolishTimeZone.Today.Year RentSpot. Wszelkie prawa zastrzeżone.
         </div>
     </div>
 </div>

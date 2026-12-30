@@ -443,7 +443,7 @@ namespace SportRental.Admin.Api
                 db.Customers.Add(customer);
                 await db.SaveChangesAsync(ct);
 
-                var token = jwt.CreateGuestToken(customer.Id, customer.TenantId, customer.Email ?? normalizedEmail);
+                var token = jwt.CreateGuestToken(customer.Id, Guid.Empty, customer.Email ?? normalizedEmail);
                 WriteAccessTokenCookie(httpContext, token.AccessToken, token.ExpiresAtUtc);
 
                 return Results.Ok(new
@@ -642,9 +642,10 @@ namespace SportRental.Admin.Api
                     return redeemError;
 
                 var customer = redeemedCustomer!;
+                // Gość nigdy nie otrzymuje claimu tenant-id, nawet dla historycznych rekordów klienta powiązanych z wypożyczalnią.
                 var guestToken = jwt.CreateGuestToken(
                     customer.Id,
-                    customer.TenantId,
+                    Guid.Empty,
                     customer.Email ?? string.Empty);
                 WriteAccessTokenCookie(httpContext, guestToken.AccessToken, guestToken.ExpiresAtUtc);
 

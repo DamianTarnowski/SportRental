@@ -98,6 +98,8 @@ Wymagane przypadki są zapisane w katalogach [klienta](scripts/qa/client-require
 
 ## Autor i licencja
 
-Autorem projektu jest [Damian Tarnowski](https://github.com/DamianTarnowski). Repozytorium udostępnia kod do przeglądu i oceny na warunkach [licencji](LICENSE). Informacje o zastosowaniach komercyjnych zawiera [licencja komercyjna](COMMERCIAL_LICENSE.md).
+Autorem projektu jest [Damian Tarnowski](https://github.com/DamianTarnowski). Repozytorium udostępnia kod do przeglądu i lokalnej oceny niekomercyjnej na warunkach [licencji](LICENSE).
+
+**Dystrybucja i licencje komercyjne:** dystrybucję oraz prowadzenie platformy na terenie **Europy** realizujemy bezpośrednio. Na **pozostałych kontynentach** oferujemy płatne licencje terytorialne (w tym wariant white-label wraz z konfiguracją chmurową, lokalizacją pod dany rynek i wsparciem technicznym) — szczegóły opisuje [licencja komercyjna](COMMERCIAL_LICENSE.md).
 
 [Zgłaszanie uwag](CONTRIBUTING.md) · [Prywatne zgłoszenia dotyczące bezpieczeństwa](SECURITY.md) · [Historia zmian](CHANGELOG.md)

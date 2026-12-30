@@ -237,7 +237,7 @@ version: '3.8'
 
 services:
   postgres:
-    image: postgres:14-alpine
+    image: postgres:17-alpine  # minimum PostgreSQL 16+ (wymagane przez migrację IS JSON OBJECT)
     container_name: sportrental-db
     environment:
       POSTGRES_DB: sportrental

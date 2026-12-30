@@ -2,6 +2,7 @@
 @using SportRental.Admin.Services.QrCode
 @inject IBarcodeGenerator BarcodeGenerator
 @inject IJSRuntime JS
+@inject ILogger<BarcodePreviewDialog> Logger
 
 <MudDialog>
     <TitleContent>
@@ -86,7 +87,8 @@
         }
         catch (Exception ex)
         {
-            _error = $"Nie udało się wygenerować kodu kreskowego: {ex.Message}";
+            Logger.LogError(ex, "Nie udało się wygenerować kodu kreskowego dla produktu {ProductId}", Product.Id);
+            _error = "Nie udało się wygenerować kodu kreskowego. Spróbuj ponownie.";
         }
         finally
         {
@@ -99,10 +101,18 @@
         if (string.IsNullOrWhiteSpace(_barcodeData))
             return;
 
-        var barcodeBytes = await BarcodeGenerator.GenerateBarcodeBytesAsync(_barcodeData, 1200, 260);
-        var fileName = $"barcode-{(Product.Sku ?? Product.Id.ToString())}.png";
+        try
+        {
+            var barcodeBytes = await BarcodeGenerator.GenerateBarcodeBytesAsync(_barcodeData, 1200, 260);
+            var fileName = $"barcode-{(Product.Sku ?? Product.Id.ToString())}.png";
 
-        await DownloadFileAsync(barcodeBytes, fileName, "image/png");
+            await DownloadFileAsync(barcodeBytes, fileName, "image/png");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się pobrać kodu kreskowego dla produktu {ProductId}", Product.Id);
+            _error = "Nie udało się pobrać pliku kodu kreskowego. Spróbuj ponownie.";
+        }
     }
 
     private async Task DownloadFileAsync(byte[] fileBytes, string fileName, string contentType)

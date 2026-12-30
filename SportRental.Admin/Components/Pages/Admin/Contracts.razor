@@ -277,7 +277,7 @@
             var encodedCompanyName = System.Net.WebUtility.HtmlEncode(_page.CompanyName);
             var html = $@"
                 <p>Dzień dobry, {System.Net.WebUtility.HtmlEncode(row.CustomerName)},</p>
-                <p>Pod poniższym linkiem przekazujemy umowę wynajmu sprzętu:</p>
+                <p>Pod poniższym linkiem przekazujemy umowę wynajmu sprzętu (link jest ważny przez 30 dni):</p>
                 <p><a href=""{contractLink}"">Pobierz umowę PDF</a></p>
                 <p>Pozdrawiamy,<br/>{encodedCompanyName}</p>";
             await EmailSender.SendEmailAsync(row.CustomerEmail, subject, html);
@@ -285,7 +285,8 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd wysyłki: {ex.Message}", MudBlazor.Severity.Error);
+            Logger.LogError(ex, "Nie udało się wysłać umowy dla wynajmu {RentalId}", row.RentalId);
+            Snackbar.Add("Nie udało się wysłać umowy e-mailem. Spróbuj ponownie.", MudBlazor.Severity.Error);
         }
     }
 }

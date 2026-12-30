@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services;
+using SportRental.Admin.Services.Guards;
 using SportRental.Infrastructure.Data;
 using SportRental.Shared.Time;
 using SharedModels = SportRental.Shared.Models;
@@ -125,7 +126,17 @@ public static partial class Endpoints
                     preview = await CatalogAvailability.ForSelectedAsync(db, stockIds, tenants, period, ct);
                 }
             }
-            preview ??= await CatalogAvailability.LoadAsync(db, query.Select(p => p.Id), period, ct);
+            preview ??= await CatalogAvailability.LoadAsync(
+                db,
+                query.Where(p => p.IsAvailable)
+                    .Select(p => new InventoryAvailability.ProductCapacity
+                    {
+                        TenantId = p.TenantId,
+                        Id = p.Id,
+                        AvailableQuantity = p.Quantity
+                    }),
+                period,
+                ct);
         }
 
         Guid[] closed = preview?.ClosedTenants ?? [];

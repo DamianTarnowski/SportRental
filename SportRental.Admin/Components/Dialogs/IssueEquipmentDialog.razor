@@ -7,6 +7,7 @@
 @inject IRentalLifecycleService RentalLifecycle
 @inject ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
+@inject ILogger<IssueEquipmentDialog> Logger
 
 <MudDialog>
     <TitleContent>
@@ -126,7 +127,8 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Logger.LogError(ex, "Nie udało się wydać sprzętu dla wynajmu {RentalId}", Rental.Id);
+            Snackbar.Add("Nie udało się wydać sprzętu. Odśwież listę i spróbuj ponownie.", Severity.Error);
             MudDialog?.Cancel();
         }
         finally

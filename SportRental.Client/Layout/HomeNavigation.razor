@@ -64,7 +64,7 @@
                 }
             </button>
 
-            <a href="cart" class="relative inline-flex items-center justify-center rounded-full p-2.5 transition-colors @(scrolledLight ? "text-gray-700 hover:bg-gray-100" : "text-white hover:bg-white/10")" aria-label="Koszyk">
+            <a href="cart" class="relative inline-flex items-center justify-center rounded-full p-2.5 transition-colors @(scrolledLight ? "text-gray-700 hover:bg-gray-100" : "text-white hover:bg-white/10")" aria-label="@(CartCount > 0 ? $"Koszyk ({CartCount})" : "Koszyk")">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5" aria-hidden="true">
                     <path d="M2.25 3a.75.75 0 0 0 0 1.5h1.386c.2 0 .374.133.428.326l2.201 7.705A2.25 2.25 0 0 0 8.45 13.5H17.25a2.25 2.25 0 0 0 2.154-1.59l1.563-5.26A.75.75 0 0 0 20.25 5.25H6.654l-.36-1.26A1.875 1.875 0 0 0 3.636 3H2.25Z" />
                     <path d="M9 21a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm9 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
@@ -106,8 +106,8 @@
 @if (DrawerOpen)
 {
     <div class="fixed inset-0 z-[60] lg:hidden">
-        <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" @onclick="ToggleDrawer"></div>
-        <div id="home-mobile-drawer" class="sr-home-drawer absolute inset-y-0 left-0 w-80 max-w-[85vw] shadow-2xl @(Dark ? "bg-[#141B3D] text-slate-100" : "bg-white text-gray-900")">
+        <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" @onclick="ToggleDrawer" aria-hidden="true"></div>
+        <div id="home-mobile-drawer" role="dialog" aria-modal="true" aria-label="Menu mobilne" tabindex="-1" @onkeydown="OnOverlayKeyDown" class="sr-home-drawer absolute inset-y-0 left-0 w-80 max-w-[85vw] shadow-2xl @(Dark ? "bg-[#141B3D] text-slate-100" : "bg-white text-gray-900")">
             <div class="p-6">
                 <div class="flex items-center justify-between mb-8">
                     <span class="text-xl font-bold flex items-center gap-2 @(Dark ? "text-white" : "text-gray-900")">

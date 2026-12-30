@@ -1,4 +1,5 @@
 @page "/Account/ResendEmailConfirmation"
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("account-recovery")]
 
 @using System.ComponentModel.DataAnnotations
 @using System.Text
@@ -6,11 +7,14 @@
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.AspNetCore.WebUtilities
 @using SportRental.Admin.Data
+@using SportRental.Admin.Services
 
 @inject UserManager<ApplicationUser> UserManager
 @inject IEmailSender<ApplicationUser> EmailSender
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment HostEnvironment
 
 <PageTitle>Potwierdzenie adresu e-mail — RentSpot</PageTitle>
 
@@ -57,13 +61,16 @@
         </div>
 
         <div class="auth-footer">
-            &copy; @DateTime.Now.Year RentSpot. Wszelkie prawa zastrzeżone.
+            &copy; @PolishTimeZone.Today.Year RentSpot. Wszelkie prawa zastrzeżone.
         </div>
     </div>
 </div>
 
 @code {
     private string? message;
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
 
     [SupplyParameterFromForm]
     private InputModel Input { get; set; } = default!;
@@ -85,8 +92,9 @@
         var userId = await UserManager.GetUserIdAsync(user);
         var code = await UserManager.GenerateEmailConfirmationTokenAsync(user);
         code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
+        var baseUrl = ClientAppUrlResolver.ResolveAccountSecurityLinkBaseUrl(Configuration, HostEnvironment, HttpContext);
         var callbackUrl = NavigationManager.GetUriWithQueryParameters(
-            NavigationManager.ToAbsoluteUri("Account/ConfirmEmail").AbsoluteUri,
+            $"{baseUrl}/Account/ConfirmEmail",
             new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code });
         await EmailSender.SendConfirmationLinkAsync(user, Input.Email, HtmlEncoder.Default.Encode(callbackUrl));
 

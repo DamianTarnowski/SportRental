@@ -757,6 +757,22 @@ namespace SportRental.Admin.Api
             return trimmed.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
         }
 
+        private static bool HasValidLegacySmsWebhookSecret(IConfiguration configuration, HttpRequest request, string? secretParam = null)
+        {
+            var configuredSecret = configuration["Sms:IncomingWebhookSecret"];
+            if (string.IsNullOrWhiteSpace(configuredSecret))
+                return false;
+
+            var supplied = request.Headers["X-Sms-Webhook-Secret"].FirstOrDefault() ?? secretParam;
+            if (string.IsNullOrWhiteSpace(supplied))
+                return false;
+
+            var expectedBytes = Encoding.UTF8.GetBytes(configuredSecret.Trim());
+            var suppliedBytes = Encoding.UTF8.GetBytes(supplied.Trim());
+            return expectedBytes.Length == suppliedBytes.Length &&
+                   CryptographicOperations.FixedTimeEquals(expectedBytes, suppliedBytes);
+        }
+
 #pragma warning disable CS0618 // The whole method is the intentionally retained legacy flow.
         [Obsolete("Legacy SMS reply confirmation endpoints. Use /confirm/{token} link confirmation instead.")]
         private static void MapLegacySmsConfirmationEndpoints(IEndpointRouteBuilder api)
@@ -764,14 +780,20 @@ namespace SportRental.Admin.Api
             var sms = api.MapGroup("/sms");
             
             sms.MapGet("/incoming", [AllowAnonymous] async (
+                IConfiguration configuration,
+                HttpRequest request,
                 ISmsConfirmationService confirmationService,
                 ILoggerFactory loggerFactory,
                 string? wiadomosc,
                 string? numer,
                 string? data,
                 string? id,
+                string? secret,
                 CancellationToken ct) =>
             {
+                if (!HasValidLegacySmsWebhookSecret(configuration, request, secret))
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+
                 var logger = loggerFactory.CreateLogger("SmsWebhook");
                 logger.LogInformation("Incoming SMS webhook: numer={Numer}, wiadomosc={Wiadomosc}, data={Data}, id={Id}", 
                     SanitizeSmsLog(numer), SanitizeSmsLog(wiadomosc), SanitizeSmsLog(data), SanitizeSmsLog(id));
@@ -796,6 +818,7 @@ namespace SportRental.Admin.Api
             }).RequireRateLimiting("api");
             
             sms.MapPost("/incoming", [AllowAnonymous] async (
+                IConfiguration configuration,
                 ISmsConfirmationService confirmationService,
                 ILoggerFactory loggerFactory,
                 HttpRequest request,
@@ -803,6 +826,10 @@ namespace SportRental.Admin.Api
             {
                 var logger = loggerFactory.CreateLogger("SmsWebhook");
                 var form = await request.ReadFormAsync(ct);
+
+                var suppliedSecret = form["secret"].FirstOrDefault() ?? request.Query["secret"].FirstOrDefault();
+                if (!HasValidLegacySmsWebhookSecret(configuration, request, suppliedSecret))
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
                 
                 var numer = form["sms_from"].FirstOrDefault() 
                     ?? form["phone"].FirstOrDefault() 
@@ -841,7 +868,7 @@ namespace SportRental.Admin.Api
             }).RequireRateLimiting("api");
             
             // Endpoint do wysyłania SMS z prośbą o potwierdzenie umowy (dla panelu admina)
-            sms.MapPost("/send-confirmation/{rentalId:guid}", [Authorize] async (
+            sms.MapPost("/send-confirmation/{rentalId:guid}", [Authorize(Roles = "Owner,Employee,SuperAdmin")] async (
                 Guid rentalId,
                 IDbContextFactory<ApplicationDbContext> dbFactory,
                 ITenantProvider tenantProvider,
@@ -895,7 +922,7 @@ namespace SportRental.Admin.Api
                 catch (Exception ex)
                 {
                     logger.LogError(ex, "Failed to send confirmation SMS for rental {RentalId}", rentalId);
-                    return Results.BadRequest(new { error = $"Błąd wysyłania SMS: {ex.Message}" });
+                    return Results.BadRequest(new { error = "Nie udało się wysłać wiadomości SMS. Spróbuj ponownie później." });
                 }
             });
         }

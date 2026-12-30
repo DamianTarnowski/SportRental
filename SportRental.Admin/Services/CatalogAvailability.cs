@@ -33,14 +33,16 @@ internal sealed class CatalogAvailability
     public bool NoUnitsLeft(Guid tenant, Guid product) =>
         !_closed.ContainsKey(tenant) && _stock.FullyBooked.Contains(product);
 
+    /// <summary>
+    /// Products come directly from the filtered public catalog query (already scoped to active,
+    /// non-demo, bookable listings), avoiding a redundant Products self-join on matching IDs.
+    /// </summary>
     public static async Task<CatalogAvailability> LoadAsync(
-        ApplicationDbContext db, IQueryable<Guid> matchingIds, RentalPeriod period, CancellationToken ct)
+        ApplicationDbContext db, IQueryable<InventoryAvailability.ProductCapacity> availableProducts,
+        RentalPeriod period, CancellationToken ct)
     {
-        var products = db.Products.AsNoTracking()
-            .Where(p => p.IsActive && !p.Disabled && !p.IsDeleted && p.Available && p.AvailableQuantity > 0 &&
-                        matchingIds.Contains(p.Id) && db.Tenants.Any(t => t.Id == p.TenantId && !t.IsDemo));
-        var tenants = await products.Select(p => p.TenantId).Distinct().ToArrayAsync(ct);
-        return await ReadAsync(db, products, tenants, period, DateTime.UtcNow, ct);
+        var tenants = await availableProducts.Select(p => p.TenantId).Distinct().ToArrayAsync(ct);
+        return await ReadAsync(db, availableProducts, tenants, period, DateTime.UtcNow, ct);
     }
 
     /// <summary>Identifiers come from the public query in this repeatable-read transaction.</summary>
@@ -66,9 +68,22 @@ internal sealed class CatalogAvailability
         return ReadAsync(db, products, tenants, period, asOfUtc, ct);
     }
 
-    private static async Task<CatalogAvailability> ReadAsync(
+    private static Task<CatalogAvailability> ReadAsync(
         ApplicationDbContext db, IQueryable<Product> products, Guid[] tenants, RentalPeriod period,
-        DateTime asOfUtc, CancellationToken ct)
+        DateTime asOfUtc, CancellationToken ct) =>
+        ReadAsync(
+            db,
+            products.Select(p => new InventoryAvailability.ProductCapacity
+            {
+                TenantId = p.TenantId,
+                Id = p.Id,
+                AvailableQuantity = p.AvailableQuantity
+            }),
+            tenants, period, asOfUtc, ct);
+
+    private static async Task<CatalogAvailability> ReadAsync(
+        ApplicationDbContext db, IQueryable<InventoryAvailability.ProductCapacity> products, Guid[] tenants,
+        RentalPeriod period, DateTime asOfUtc, CancellationToken ct)
     {
         if (tenants.Length == 0)
             return new CatalogAvailability(period, new InventoryAvailability(), asOfUtc);

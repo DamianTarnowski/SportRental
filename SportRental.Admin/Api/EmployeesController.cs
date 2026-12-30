@@ -1,10 +1,11 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using SportRental.Admin.Services.Ai;
+using SportRental.Admin.Services.Employees;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Infrastructure.Tenancy;
@@ -22,7 +23,7 @@ namespace SportRental.Admin.Api
         private readonly ILogger<EmployeesController> _logger;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole<Guid>> _roleManager;
-        private readonly SportRentalZiarnoStoreHolder? _ziarnoStore;
+        private readonly IEmployeeOffboardingService _offboarding;
 
         public EmployeesController(
             ApplicationDbContext context,
@@ -30,14 +31,14 @@ namespace SportRental.Admin.Api
             UserManager<ApplicationUser> userManager,
             RoleManager<IdentityRole<Guid>> roleManager,
             ILogger<EmployeesController> logger,
-            SportRentalZiarnoStoreHolder? ziarnoStore = null)
+            IEmployeeOffboardingService offboarding)
         {
             _context = context;
             _tenantProvider = tenantProvider;
             _userManager = userManager;
             _roleManager = roleManager;
             _logger = logger;
-            _ziarnoStore = ziarnoStore;
+            _offboarding = offboarding;
         }
 
         [HttpGet]
@@ -125,6 +126,9 @@ namespace SportRental.Admin.Api
 
             _context.RequireTenant(tenantId);
 
+            if (await IsDemoTenantAsync(tenantId.Value, HttpContext.RequestAborted))
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "Zarządzanie kontami pracowników przez API jest wyłączone w trybie demo." });
+
             var employee = new Employee
             {
                 Id = Guid.NewGuid(),
@@ -171,6 +175,9 @@ namespace SportRental.Admin.Api
                 return BadRequest(ModelState);
 
             _context.RequireTenant(tenantId);
+
+            if (await IsDemoTenantAsync(tenantId.Value, HttpContext.RequestAborted))
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "Zarządzanie kontami pracowników przez API jest wyłączone w trybie demo." });
 
             var employee = await _context.Employees
                 .FirstOrDefaultAsync(e => e.Id == id && !e.IsDeleted);
@@ -223,52 +230,19 @@ namespace SportRental.Admin.Api
 
             _context.RequireTenant(tenantId);
 
-            var employee = await _context.Employees
-                .FirstOrDefaultAsync(e => e.Id == id);
+            if (await IsDemoTenantAsync(tenantId.Value, HttpContext.RequestAborted))
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "Zarządzanie kontami pracowników przez API jest wyłączone w trybie demo." });
 
-            if (employee == null)
+            Guid? actorUserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null;
+            var result = await _offboarding.OffboardAsync(
+                tenantId.Value,
+                id,
+                actorUserId,
+                User.Identity?.Name,
+                HttpContext.RequestAborted);
+
+            if (!result.Found)
                 return NotFound();
-
-            employee.IsDeleted = true;
-            employee.UpdatedAtUtc = DateTime.UtcNow;
-
-            if (employee.UserId.HasValue)
-            {
-                var user = await _userManager.FindByIdAsync(employee.UserId.Value.ToString());
-                if (user != null && user.TenantId == tenantId.Value)
-                {
-                    if (await _userManager.IsInRoleAsync(user, RoleNames.Employee))
-                    {
-                        await _userManager.RemoveFromRoleAsync(user, RoleNames.Employee);
-                    }
-                }
-
-                var tenantUser = await _context.TenantUsers.FirstOrDefaultAsync(
-                    tu => tu.TenantId == tenantId.Value && tu.UserId == employee.UserId.Value);
-                if (tenantUser != null)
-                {
-                    _context.TenantUsers.Remove(tenantUser);
-                }
-            }
-
-            await _context.SaveChangesAsync();
-
-            if (employee.UserId.HasValue && _ziarnoStore is not null)
-            {
-                try
-                {
-                    await _ziarnoStore.AnonymizeUserAsync(
-                        tenantId.Value.ToString("D"),
-                        employee.UserId.Value.ToString("D"),
-                        HttpContext.RequestAborted);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Ziarno RODO anonymization warning for removed employee user {UserId}", employee.UserId.Value);
-                }
-            }
-
-            _logger.LogInformation("Deleted employee {EmployeeName} with ID {EmployeeId}", employee.FullName, employee.Id);
 
             return Ok();
         }
@@ -281,6 +255,9 @@ namespace SportRental.Admin.Api
                 return Unauthorized();
 
             _context.RequireTenant(tenantId);
+
+            if (await IsDemoTenantAsync(tenantId.Value, HttpContext.RequestAborted))
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "Zarządzanie kontami pracowników przez API jest wyłączone w trybie demo." });
 
             var employee = await _context.Employees
                 .Include(e => e.Permissions)
@@ -395,6 +372,14 @@ namespace SportRental.Admin.Api
             string? TemporaryPassword,
             string? ConflictError = null);
 
+        private async Task<bool> IsDemoTenantAsync(Guid tenantId, CancellationToken cancellationToken) =>
+            await _context.Tenants
+                .AsNoTracking()
+                .IgnoreQueryFilters()
+                .Where(t => t.Id == tenantId)
+                .Select(t => (bool?)t.IsDemo)
+                .FirstOrDefaultAsync(cancellationToken) ?? true;
+
         private async Task<string?> ValidateUserCanBeAssignedToTenantAsync(
             ApplicationUser candidateUser,
             Guid tenantId,
@@ -405,9 +390,9 @@ namespace SportRental.Admin.Api
                 return "Konto należy do administratora systemu i nie może zostać przypisane jako pracownik.";
             }
 
-            if (candidateUser.TenantId.HasValue && candidateUser.TenantId.Value != tenantId)
+            if (!candidateUser.TenantId.HasValue || candidateUser.TenantId.Value != tenantId)
             {
-                return "Podany adres e-mail jest już powiązany z inną wypożyczalnią.";
+                return "Podany adres e-mail jest już powiązany z innym kontem i nie może zostać przejęty przez wypożyczalnię.";
             }
 
             if (await _userManager.IsInRoleAsync(candidateUser, RoleNames.Owner) && candidateUser.TenantId != tenantId)
@@ -436,13 +421,18 @@ namespace SportRental.Admin.Api
 
             if (existingByEmail != null)
             {
-                var emailConflict = await ValidateUserCanBeAssignedToTenantAsync(existingByEmail, tenantId, cancellationToken);
-                if (emailConflict != null)
+                // Nigdy nie przejmujemy istniejącego konta Identity (w tym konta klienta marketplace
+                // z TenantId == null) przy tworzeniu pracownika — do dołączenia istniejącej osoby służy zaproszenie.
+                if (!employee.UserId.HasValue)
                 {
-                    return new EmployeeIdentityProvisionResult(Guid.Empty, false, null, emailConflict);
+                    return new EmployeeIdentityProvisionResult(
+                        Guid.Empty,
+                        false,
+                        null,
+                        "Konto o podanym adresie e-mail już istnieje. Aby dodać istniejącego użytkownika do zespołu, wyślij zaproszenie pracownicze.");
                 }
 
-                if (employee.UserId.HasValue && existingByEmail.Id != employee.UserId.Value)
+                if (existingByEmail.Id != employee.UserId.Value)
                 {
                     return new EmployeeIdentityProvisionResult(
                         Guid.Empty,
@@ -454,16 +444,20 @@ namespace SportRental.Admin.Api
 
             var user = employee.UserId.HasValue
                 ? await _userManager.FindByIdAsync(employee.UserId.Value.ToString())
-                : existingByEmail;
-
-            if (user == null)
-            {
-                user = existingByEmail;
-            }
+                : null;
 
             var created = false;
             if (user == null)
             {
+                if (existingByEmail != null)
+                {
+                    return new EmployeeIdentityProvisionResult(
+                        Guid.Empty,
+                        false,
+                        null,
+                        "Konto o podanym adresie e-mail już istnieje. Aby dodać istniejącego użytkownika do zespołu, wyślij zaproszenie pracownicze.");
+                }
+
                 user = new ApplicationUser
                 {
                     UserName = email,
@@ -489,31 +483,15 @@ namespace SportRental.Admin.Api
                     return new EmployeeIdentityProvisionResult(Guid.Empty, false, null, userConflict);
                 }
 
-                var needsUpdate = false;
+                // Nigdy nie zmieniamy adresu e-mail ani loginu istniejącego konta Identity bezpośrednio
+                // z panelu pracodawcy — zmiana adresu e-mail musi przejść potwierdzenie przez użytkownika.
                 if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
                 {
-                    user.Email = email;
-                    needsUpdate = true;
-                }
-                if (!string.Equals(user.UserName, email, StringComparison.OrdinalIgnoreCase))
-                {
-                    user.UserName = email;
-                    needsUpdate = true;
-                }
-                if (!user.TenantId.HasValue)
-                {
-                    user.TenantId = tenantId;
-                    needsUpdate = true;
-                }
-
-                if (needsUpdate)
-                {
-                    var updateResult = await _userManager.UpdateAsync(user);
-                    if (!updateResult.Succeeded)
-                    {
-                        var reason = string.Join(", ", updateResult.Errors.Select(e => e.Description));
-                        throw new InvalidOperationException($"Failed to update Identity account for employee {email}: {reason}");
-                    }
+                    return new EmployeeIdentityProvisionResult(
+                        Guid.Empty,
+                        false,
+                        null,
+                        "Zmiana adresu e-mail powiązanego konta pracownika wymaga potwierdzenia przez użytkownika w ustawieniach konta.");
                 }
             }
 

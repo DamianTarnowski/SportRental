@@ -70,12 +70,12 @@
         {
             await JS.InvokeVoidAsync("localStorage.setItem", ThemeStorageKey, _isDarkMode ? "1" : "0");
             await JS.InvokeVoidAsync("window.rsApplyTheme", _isDarkMode);
+            await InvokeAsync(StateHasChanged);
         }
         catch
         {
-            // SignalR rozłączony lub prerender — zignoruj.
+            // SignalR rozłączony, komponent usunięty lub prerender — zignoruj.
         }
-        await InvokeAsync(StateHasChanged);
     }
 
     public void Dispose()

@@ -226,7 +226,7 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClie
     public Task MarkUserAsAuthenticatedAsync(string? userId = null, string? email = null)
         => MarkUserAsAuthenticated(userId, email);
 
-    public Task MarkUserAsLoggedOutAsync()
+    public Task<bool> MarkUserAsLoggedOutAsync()
         => MarkUserAsLoggedOut();
 
     public async Task MarkUserAsAuthenticated(string? userId = null, string? email = null)
@@ -239,14 +239,19 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClie
 #pragma warning restore BL0013
     }
 
-    public async Task MarkUserAsLoggedOut()
+    public async Task<bool> MarkUserAsLoggedOut()
     {
         try
         {
-            await _httpClient.PostAsync($"{ApiBaseUrl}/api/auth/logout", content: null);
+            using var response = await _httpClient.PostAsync($"{ApiBaseUrl}/api/auth/logout", content: null);
+            if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.Unauthorized)
+            {
+                return false;
+            }
         }
         catch
         {
+            return false;
         }
 
         await ClearLocalUserInfoAsync();
@@ -258,6 +263,7 @@ public class ApiAuthenticationStateProvider : AuthenticationStateProvider, IClie
             _lastKnownState = _anonymous;
         }
         NotifyAuthenticationStateChanged(anonymousTask);
+        return true;
     }
 
     private void InvalidateCachedState()

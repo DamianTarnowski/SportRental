@@ -225,8 +225,8 @@ public static class RealtimeEndpoints
                 .AsNoTracking()
                 .IgnoreQueryFilters()
                 .Where(t => t.Id == tenantId)
-                .Select(t => t.IsDemo)
-                .FirstOrDefaultAsync(ct);
+                .Select(t => (bool?)t.IsDemo)
+                .FirstOrDefaultAsync(ct) ?? true;
         }
         catch
         {

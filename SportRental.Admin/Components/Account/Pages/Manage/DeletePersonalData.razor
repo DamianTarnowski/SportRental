@@ -99,7 +99,6 @@
 
         var userGuid = user.Id;
         var userId = await UserManager.GetUserIdAsync(user);
-        var normalizedEmail = user.Email?.Trim().ToLowerInvariant();
         var claims = await UserManager.GetClaimsAsync(user);
         var customerIdClaim = claims.FirstOrDefault(c => c.Type == SportRental.Admin.Services.Auth.AuthClaims.CustomerId)?.Value;
         _ = Guid.TryParse(customerIdClaim, out var customerId);
@@ -224,7 +223,7 @@
 
             await db.Employees
                 .IgnoreQueryFilters()
-                .Where(e => e.UserId == userGuid || (!string.IsNullOrEmpty(normalizedEmail) && e.Email.ToLower() == normalizedEmail))
+                .Where(e => e.UserId == userGuid)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(e => e.IsDeleted, true)
                     .SetProperty(e => e.UserId, (Guid?)null)

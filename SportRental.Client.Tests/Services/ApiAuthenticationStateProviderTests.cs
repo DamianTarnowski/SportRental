@@ -263,6 +263,30 @@ public class ApiAuthenticationStateProviderTests
         state.User.FindFirst("customer-id")?.Value.Should().Be(mintedCustomerId.ToString());
     }
 
+    [Fact]
+    public async Task MarkUserAsLoggedOut_WhenServerReturns503_KeepsAuthenticatedStateAndReturnsFalse()
+    {
+        var handler = new AuthenticatedThenUnavailableHandler();
+        var httpClient = new HttpClient(handler);
+        var localStorage = new Mock<ILocalStorageService>();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Api:BaseUrl"] = "https://app.example.test"
+            })
+            .Build();
+        var sut = new ApiAuthenticationStateProvider(httpClient, localStorage.Object, configuration);
+
+        var before = await sut.GetAuthenticationStateAsync();
+        before.User.Identity!.IsAuthenticated.Should().BeTrue();
+
+        var loggedOut = await sut.MarkUserAsLoggedOutAsync();
+
+        loggedOut.Should().BeFalse();
+        var after = await sut.GetAuthenticationStateAsync();
+        after.User.Identity!.IsAuthenticated.Should().BeTrue();
+    }
+
     private sealed class AuthenticatedStatusWithCustomerHandler(Guid customerId) : HttpMessageHandler
     {
         public int RequestCount { get; private set; }

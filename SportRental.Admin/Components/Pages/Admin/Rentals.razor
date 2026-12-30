@@ -1355,63 +1355,72 @@
         if (tenantId == Guid.Empty) return false;
 
         var request = ++_openRequest;
-        await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-        var r = await db.Rentals.AsNoTracking().Include(rental => rental.Customer).Include(rental => rental.Items)
-            .SingleOrDefaultAsync(rental => rental.Id == selected.Id);
-        if (request != _openRequest || _disposed || dialogOpen) return false;
-        if (r is null)
+        try
         {
-            Snackbar.Add("Nie znaleziono wynajmu. Odśwież listę.", Severity.Warning);
-            return false;
-        }
-        if (r.MarketplaceOrderId.HasValue)
-        {
-            Snackbar.Add(
-                "Ten wynajem jest częścią opłaconego zamówienia online. Zmień jego status przez wydanie lub zwrot sprzętu.",
-                Severity.Info);
-            return false;
-        }
+            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
+            var r = await db.Rentals.AsNoTracking().Include(rental => rental.Customer).Include(rental => rental.Items)
+                .SingleOrDefaultAsync(rental => rental.Id == selected.Id);
+            if (request != _openRequest || _disposed || dialogOpen) return false;
+            if (r is null)
+            {
+                Snackbar.Add("Nie znaleziono wynajmu. Odśwież listę.", Severity.Warning);
+                return false;
+            }
+            if (r.MarketplaceOrderId.HasValue)
+            {
+                Snackbar.Add(
+                    "Ten wynajem jest częścią opłaconego zamówienia online. Zmień jego status przez wydanie lub zwrot sprzętu.",
+                    Severity.Info);
+                return false;
+            }
 
-        if (!CanEdit(r))
+            if (!CanEdit(r))
+            {
+                Snackbar.Add("Ten wynajem został już zamknięty. Odśwież listę.", Severity.Info);
+                return false;
+            }
+
+            var ids = r.Items.Select(i => i.ProductId).Distinct().ToArray();
+            var catalog = await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
+            var rules = await db.PriceRules.AsNoTracking().Where(rule => rule.IsActive && ids.Contains(rule.ProductId))
+                .ToArrayAsync();
+            if (request != _openRequest || _disposed || dialogOpen) return false;
+            _pendingProducts = 0;
+            _suggestionStock = [];
+            productsDict = catalog;
+            _selectedCustomer = r.Customer;
+            _originalRental = CounterRentalSnapshot.Capture(r, r.Items);
+            editModel = r;
+            var localStart = r.StartDateUtc.ToPolishTime();
+            var localEnd = r.EndDateUtc.ToPolishTime();
+            startDate = localStart.Date;
+            endDate = localEnd.Date;
+            startTime = localStart.TimeOfDay;
+            endTime = localEnd.TimeOfDay;
+            editItems = r.Items;
+            _pricing = new(rules);
+            customTotalPrice = _pricing.Restore(r, editItems, productsDict);
+            skuInput = string.Empty;
+            skuQty = 1;
+            selectedProduct = null;
+            selectedQty = 1;
+            if (extend && editModel.RentalType == RentalType.Daily)
+            {
+                var today = Clock.WarsawToday;
+                var anchor = localEnd.Date > today ? localEnd.Date : today;
+                endDate = anchor.AddDays(7);
+                Recalculate();
+            }
+            dialogOpen = true;
+            await UpdateReservedMap();
+            return true;
+        }
+        catch (Exception ex)
         {
-            Snackbar.Add("Ten wynajem został już zamknięty. Odśwież listę.", Severity.Info);
+            Logger.LogError(ex, "Nie udało się wczytać wynajmu {RentalId} do edycji", selected.Id);
+            Snackbar.Add("Nie udało się wczytać szczegółów wynajmu. Spróbuj ponownie.", Severity.Error);
             return false;
         }
-
-        var ids = r.Items.Select(i => i.ProductId).Distinct().ToArray();
-        var catalog = await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
-        var rules = await db.PriceRules.AsNoTracking().Where(rule => rule.IsActive && ids.Contains(rule.ProductId))
-            .ToArrayAsync();
-        if (request != _openRequest || _disposed || dialogOpen) return false;
-        _pendingProducts = 0;
-        _suggestionStock = [];
-        productsDict = catalog;
-        _selectedCustomer = r.Customer;
-        _originalRental = CounterRentalSnapshot.Capture(r, r.Items);
-        editModel = r;
-        var localStart = r.StartDateUtc.ToPolishTime();
-        var localEnd = r.EndDateUtc.ToPolishTime();
-        startDate = localStart.Date;
-        endDate = localEnd.Date;
-        startTime = localStart.TimeOfDay;
-        endTime = localEnd.TimeOfDay;
-        editItems = r.Items;
-        _pricing = new(rules);
-        customTotalPrice = _pricing.Restore(r, editItems, productsDict);
-        skuInput = string.Empty;
-        skuQty = 1;
-        selectedProduct = null;
-        selectedQty = 1;
-        if (extend && editModel.RentalType == RentalType.Daily)
-        {
-            var today = Clock.WarsawToday;
-            var anchor = localEnd.Date > today ? localEnd.Date : today;
-            endDate = anchor.AddDays(7);
-            Recalculate();
-        }
-        dialogOpen = true;
-        await UpdateReservedMap();
-        return true;
     }
 
     private bool TryAddProduct(Product product, int qty, int available, bool merge = false)
@@ -1774,6 +1783,7 @@
             }
             
             // Single post-save update for all changes (ContractUrl, IsEmailSent, IsSmsConfirmationSent, Status)
+            var postSaveFailed = false;
             if (needsPostSaveUpdate)
             {
                 try
@@ -1782,6 +1792,7 @@
                 }
                 catch (Exception postSaveEx)
                 {
+                    postSaveFailed = true;
                     Logger.LogError(postSaveEx, "Failed to save post-processing updates for rental {RentalId}", rentalToSave.Id);
                 }
             }
@@ -1794,7 +1805,14 @@
 
             dialogOpen = false;
             await LoadRentalsAsync();
-            Snackbar.Add(demo ? "Zapisano wynajem demo bez wysyłki do klienta." : "Wynajem został zapisany!", Severity.Success);
+            if (postSaveFailed)
+            {
+                Snackbar.Add("Wynajem został zapisany, ale nie udało się zapisać statusu umowy/wysyłki — sprawdź rekord na liście.", Severity.Warning);
+            }
+            else
+            {
+                Snackbar.Add(demo ? "Zapisano wynajem demo bez wysyłki do klienta." : "Wynajem został zapisany!", Severity.Success);
+            }
         }
         catch (Exception ex) when (committedId.HasValue)
         {
@@ -2207,8 +2225,13 @@
         }
     }
 
+    private readonly HashSet<Guid> _smsReminderBusy = [];
+
     private async Task SendReminderSms(Rental rental)
     {
+        if (!_smsReminderBusy.Add(rental.Id))
+            return;
+
         try
         {
             var tenantId = CurrentTenantId();
@@ -2254,8 +2277,12 @@
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Błąd wysyłania przypomnienia SMS");
-            Snackbar.Add($"Błąd: {ex.Message}", MudBlazor.Severity.Error);
+            Logger.LogError(ex, "Błąd wysyłania przypomnienia SMS dla wynajmu {RentalId}", rental.Id);
+            Snackbar.Add("Nie udało się wysłać przypomnienia SMS. Spróbuj ponownie.", MudBlazor.Severity.Error);
+        }
+        finally
+        {
+            _smsReminderBusy.Remove(rental.Id);
         }
     }
 
@@ -2272,6 +2299,7 @@
                 if (rental.Status == RentalStatus.Pending && RentalGuards.IsRentalPaid(rental))
                     rental.Status = RentalStatus.Confirmed;
                 Snackbar.Add($"{result.Message}", MudBlazor.Severity.Success);
+                await LoadRentalsAsync();
                 StateHasChanged();
             }
             else
@@ -2282,7 +2310,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Błąd ręcznego potwierdzenia wynajmu {RentalId}", rental.Id);
-            Snackbar.Add($"Błąd: {ex.Message}", MudBlazor.Severity.Error);
+            Snackbar.Add("Nie udało się potwierdzić wynajmu. Spróbuj ponownie.", MudBlazor.Severity.Error);
         }
     }
 

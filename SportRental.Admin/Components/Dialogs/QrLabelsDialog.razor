@@ -5,6 +5,7 @@
 @inject IBarcodeGenerator BarcodeGenerator
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject ILogger<QrLabelsDialog> Logger
 
 <MudDialog>
     <TitleContent>
@@ -283,7 +284,8 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd generowania: {ex.Message}", Severity.Error);
+            Logger.LogError(ex, "Nie udało się wygenerować PDF z etykietami kodów kreskowych");
+            Snackbar.Add("Nie udało się wygenerować etykiet PDF. Spróbuj ponownie.", Severity.Error);
         }
         finally
         {
