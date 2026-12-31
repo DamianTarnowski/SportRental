@@ -44,7 +44,8 @@ internal sealed record RentalContractDocumentModel(
     IReadOnlyList<string> Terms,
     string? Notes,
     RentalContractRegulations? Regulations,
-    RentalContractBranding Branding);
+    RentalContractBranding Branding,
+    IReadOnlyList<RentalContractLine>? Purchases = null);
 
 /// <summary>Umowa wypożyczenia jako dokument Druku. Te same dane dają ten sam plik.</summary>
 internal static partial class RentalContractDocument
@@ -140,6 +141,8 @@ internal static partial class RentalContractDocument
         yield return Section("WYPOŻYCZONY SPRZĘT", colours, spaceBefore: 10);
         yield return Items(model, colours);
         yield return Summary(model, colours);
+        if (model.Purchases is { Count: > 0 } purchases)
+            yield return Purchased(purchases, colours);
 
         yield return Section("WARUNKI UMOWY", colours, spaceBefore: 10);
         yield return new Frame(new Column([.. model.Terms.Select((term, index) => (Block)new Row(
@@ -300,6 +303,25 @@ internal static partial class RentalContractDocument
             KeepTogether = true,
         };
     }
+
+    /// <summary>Kupione towary są tylko informacją: nie zmieniają wartości najmu ani kaucji.</summary>
+    private static Frame Purchased(IReadOnlyList<RentalContractLine> purchases, Palette colours) => new(new Column(
+    [
+        new Paragraph("KUPIONE RAZEM Z WYPOŻYCZENIEM") { Style = new() { Size = 8, Bold = true, Colour = colours.PrimaryInk }, KeepWithNext = true },
+        .. purchases.Select(line => SummaryLine($"{line.Name} × {line.Quantity.ToString(Pl)}", Money(line.Total), new(), PdfFonts.SemiBold)),
+        new Paragraph("Towary są własnością klienta i nie oddaje się ich ze sprzętem. Nie wchodzą do wartości najmu ani kaucji.")
+            { SpaceBefore = 2, Style = new() { Size = 7.5, Colour = Muted } },
+    ])
+    {
+        Gap = 2,
+        Style = new() { Size = 8.5 },
+    })
+    {
+        SpaceBefore = 8,
+        Border = Border,
+        Padding = 8,
+        KeepTogether = true,
+    };
 
     private static Row SummaryLine(string label, string amount, TextStyle labelStyle, TextStyle amountStyle) => new(
         new Paragraph(label) { Align = Align.Left, Style = labelStyle },

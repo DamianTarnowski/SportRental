@@ -7,6 +7,8 @@
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject SaleOrders Orders
 @inject SportRental.Admin.Services.IInvoiceService Invoices
+@inject SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService Ksef
+@inject AuthenticationStateProvider AuthState
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
@@ -79,7 +81,7 @@
                         <div>
                             <MudText Typo="Typo.subtitle1" HtmlTag="h2" Style="font-weight: 600;">@order.Number</MudText>
                             <MudText Typo="Typo.body2" Color="Color.Secondary">
-                                @PolishTimeZone.FromUtc(order.CreatedAtUtc).ToString("dd.MM.yyyy HH:mm") · @(order.Source == SaleOrderSource.Counter ? "przy ladzie" : "online") · @SaleText.Payment(order.PaymentMethod)
+                                @PolishTimeZone.FromUtc(order.CreatedAtUtc).ToString("dd.MM.yyyy HH:mm") · @(order.Source == SaleOrderSource.Counter ? $"przy ladzie · {SaleText.Payment(order.PaymentMethod)}" : "online")
                             </MudText>
                         </div>
                         <div class="d-flex align-center gap-2">
@@ -218,6 +220,10 @@
     private string? _tracking;
     private string? _reason;
 
+    /// <summary>Numer z odnośnika w szczegółach wynajmu.</summary>
+    [SupplyParameterFromQuery(Name = "q")]
+    private string? Query { get; set; }
+
     private Guid Tenant => TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
 
     private IEnumerable<(string Label, SaleFilter Filter, int Count)> Filters =>
@@ -229,7 +235,11 @@
         ("Zwroty", new SaleFilter.Returns(), _register.Counts.Returns)
     ];
 
-    protected override Task OnInitializedAsync() => LoadAsync(1);
+    protected override Task OnInitializedAsync()
+    {
+        _search = string.IsNullOrWhiteSpace(Query) ? null : Query.Trim();
+        return LoadAsync(1);
+    }
 
     private Task ReloadAsync() => LoadAsync(_register.Page);
     private Task LoadAsync(int page) => LoadAsync(page, debounce: false);
@@ -325,6 +335,24 @@
         await ReloadAsync();
     }
 
+    private async Task SendToKsefAsync(Invoice invoice)
+    {
+        try
+        {
+#pragma warning disable BL0013 // Jednorazowy odczyt wykonawcy do dziennika.
+            var user = (await AuthState.GetAuthenticationStateAsync()).User;
+#pragma warning restore BL0013
+            Guid? actor = Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
+            if (await Ksef.TryAutoSendIfEnabledAsync(invoice.Id, Tenant, actor, user.Identity?.Name) is not null)
+                Snackbar.Add($"Faktura {invoice.Number} wysłana do KSeF.", Severity.Info);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Automatyczna wysyłka faktury {InvoiceId} do KSeF nie powiodła się", invoice.Id);
+            Snackbar.Add("Faktura jest wystawiona, ale nie dotarła do KSeF. Wyślij ją ze strony „Płatności”.", Severity.Warning);
+        }
+    }
+
     private async Task IssueInvoiceAsync(SaleOrder order)
     {
         if (!_busy.Add(order.Id))
@@ -333,6 +361,7 @@
         {
             var invoice = await Invoices.CreateForSaleOrderAsync(order.Id, Tenant);
             Snackbar.Add($"Wystawiono fakturę {invoice.Number}.", Severity.Success);
+            await SendToKsefAsync(invoice);
             await OpenInvoiceAsync(invoice.Id);
         }
         catch (InvalidOperationException ex)

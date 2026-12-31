@@ -46,17 +46,20 @@
     <PackageVersion Include="Azure.Extensions.AspNetCore.Configuration.Secrets" Version="1.4.0" />
     <PackageVersion Include="Azure.Identity" Version="1.16.0" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.25.1" />
-    <PackageVersion Include="BarcodeLib" Version="3.0.2" />
     <PackageVersion Include="MailKit" Version="4.16.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.0" />
     <PackageVersion Include="QRCoder" Version="1.6.0" />
-    <!-- Druk: PDF w czystym C# (umowy, faktury, etykiety) -->
-    <PackageVersion Include="Druk" Version="[0.1.0-preview.2]" />
-    <PackageVersion Include="Druk.Fonts.Liberation" Version="[0.1.0-preview.2]" />
+    <!-- Druk: PDF i kody kreskowe w czystym C# (umowy, faktury, etykiety) -->
+    <PackageVersion Include="Druk" Version="[0.2.0-preview.3]" />
+    <PackageVersion Include="Druk.Fonts.Liberation" Version="[0.2.0-preview.3]" />
+    <PackageVersion Include="Druk.Images" Version="[0.2.0-preview.3]" />
     <!-- Kadr: zdjęcia i loga od użytkowników w czystym C# -->
     <PackageVersion Include="Kadr" Version="[0.1.0-preview.6]" />
-    <!-- SkiaSharp zostaje tylko dla podglądu kodów Code 128 (BarcodeLib) -->
+    <!-- Skan czyta dokumenty, Takt nagrania. Paczki z own-packages, przypięte sumą w nuget/pakiety.props -->
+    <PackageVersion Include="Skan" Version="[0.1.0-preview.2]" />
+    <PackageVersion Include="Takt" Version="[0.1.0-preview.6]" />
+    <!-- SkiaSharp tylko w testach: niezależnie sprawdza obrazy zapisane przez Kadr i Druk -->
     <PackageVersion Include="SkiaSharp" Version="2.88.9" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="2.88.9" />
     <PackageVersion Include="SMSAPI.pl" Version="2.2.1" />

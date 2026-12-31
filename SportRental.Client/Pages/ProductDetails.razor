@@ -355,11 +355,11 @@ else
                 </div>
             </div>
 
+            <GoodsShelf TenantId="product.TenantId" Title="Dokup w tej wypożyczalni" />
             @if (_period is { } offeredPeriod && _periodError is null)
             {
                 <ProductAlternatives Product="product" Catalog="_catalog" Period="offeredPeriod" Hourly="@(selectedRentalType == 1)" />
             }
-            <GoodsShelf TenantId="product.TenantId" Title="Dokup w tej wypożyczalni" />
         }
     </div>
 </div>

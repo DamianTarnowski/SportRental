@@ -623,7 +623,7 @@ namespace SportRental.Admin.Api
 
                     logger.LogInformation("Stripe webhook: {EventType} {SessionId}", eventType, sessionId);
                     var result = await finalizer.FinalizeAsync(sessionId, ct);
-                    if (!result.Success && !result.Refunded)
+                    if (!result.Success && !result.Refunded && !result.Elsewhere)
                     {
                         logger.LogWarning("Webhook finalize NIE udało się dla {SessionId}: {Reason}", sessionId, result.Message);
                         return Results.StatusCode(StatusCodes.Status500InternalServerError);

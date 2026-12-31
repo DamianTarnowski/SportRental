@@ -126,6 +126,7 @@
                 {
                     <div class="all-items">@EquipmentList</div>
                 }
+                @Purchases
                 <div class="document-tools">@Documents</div>
             }
         </div>
@@ -144,6 +145,7 @@
     [Parameter] public RenderFragment? PendingConfirmation { get; set; }
     [Parameter] public RenderFragment? Details { get; set; }
     [Parameter] public RenderFragment? EquipmentList { get; set; }
+    [Parameter] public RenderFragment? Purchases { get; set; }
     [Parameter] public RenderFragment? Documents { get; set; }
 
     private bool _expanded;

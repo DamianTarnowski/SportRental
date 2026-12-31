@@ -17,6 +17,21 @@
     <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Tokenizers.0.1.0-eduedu.55.nupkg" ExpectedHash="FA9ABDA89170C0D2CDCDBAAF9F731A1D36D4E4DC9EE9B568635F8EB8D41AFCFE" />
     <ZiarnoPinnedPackage Include="$(MSBuildThisFileDirectory)../ziarno-packages/Ziarno.Usage.PostgreSql.0.1.0-eduedu.55.nupkg" ExpectedHash="5380D4FAF91AB1FDED0D5FB9353316928C7DA2C9FCF68854DEF520E3855A83B5" />
   </ItemGroup>
+  <ItemGroup>
+    <OwnPinnedPackage Include="$(MSBuildThisFileDirectory)../own-packages/Skan.0.1.0-preview.2.nupkg" ExpectedHash="DC6D42C11107B46C3CDB889AF57DA5035715C3B372721204CCF710CE9E2BE489" />
+    <OwnPinnedPackage Include="$(MSBuildThisFileDirectory)../own-packages/Takt.0.1.0-preview.6.nupkg" ExpectedHash="1E065C216510249441D3484B49DCF537E87B4428656335F955AC743B0866B680" />
+  </ItemGroup>
+  <Target Name="VerifyPinnedOwnPackages" BeforeTargets="Restore;PrepareForBuild">
+    <ItemGroup>
+      <OwnPresent Include="$(_ZiarnoFeedRoot)../own-packages/*.nupkg" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(OwnPinnedPackage.Identity)')" Text="Brak przypiętej paczki: %(OwnPinnedPackage.Filename)" />
+    <Error Condition="'@(OwnPresent->Count())' != '@(OwnPinnedPackage->Count())'" Text="Nieznana paczka w own-packages; wymagany jawny pin i SHA w nuget/pakiety.props." />
+    <GetFileHash Files="@(OwnPinnedPackage)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="OwnHash" />
+    </GetFileHash>
+    <Error Condition="'%(OwnHash.FileHash)' != '%(OwnHash.ExpectedHash)'" Text="Zmieniona paczka: %(OwnHash.Filename). Sprawdź wydanie i sumę SHA-256." />
+  </Target>
   <Target Name="VerifyPinnedZiarnoPackages" BeforeTargets="Restore;PrepareForBuild">
     <ItemGroup>
       <ZiarnoPresent Include="$(_ZiarnoFeedRoot)../ziarno-packages/*.nupkg" />

@@ -74,6 +74,14 @@ public sealed class CheckoutFinalizationService
                 return Failure("Nie udało się powiązać płatności z zamówieniem. Skontaktuj się z obsługą.");
             }
 
+            // Kilka instalacji może korzystać z jednego konta Stripe i każda dostaje zdarzenia wszystkich.
+            // Cudzej wpłaty nie wolno zwrócić tylko dlatego, że nie ma jej w naszej bazie.
+            if (await BelongsElsewhereAsync(checkoutSessionId, stripeSession.Metadata, ct))
+            {
+                _logger.LogInformation("Płatność {CheckoutSessionId} należy do innej instalacji i zostaje bez zmian", checkoutSessionId);
+                return Failure("Ta płatność nie dotyczy tego serwisu.") with { Elsewhere = true };
+            }
+
             var persisted = await PersistRentalsAsync(
                 checkoutSessionId,
                 stripeSessionId,
@@ -570,6 +578,7 @@ public sealed class CheckoutFinalizationService
         if (rental is null)
             return;
 
+        await db.SaleOrders.IgnoreQueryFilters().Where(o => o.RentalId == rental.Id).Include(o => o.Lines).LoadAsync(ct);
         var customer = await db.Customers.IgnoreQueryFilters()
             .FirstOrDefaultAsync(c => c.Id == rental.CustomerId, ct);
         if (customer is null)
@@ -733,6 +742,21 @@ public sealed class CheckoutFinalizationService
         return rentals.Any(r =>
             string.IsNullOrWhiteSpace(r.ContractUrl) ||
             (!r.IsDemo && r.CustomerHasEmail && !r.IsEmailSent));
+    }
+
+    /// <summary>Nie znamy ani tej sesji, ani żadnej z jej wypożyczalni.</summary>
+    internal async Task<bool> BelongsElsewhereAsync(Guid checkoutSessionId, IReadOnlyDictionary<string, string> metadata, CancellationToken ct)
+    {
+        List<Guid> shops = [];
+        foreach (var part in (metadata.GetValueOrDefault("tenant_ids") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (Guid.TryParse(part, out var shop))
+                shops.Add(shop);
+        if (shops.Count == 0)
+            return false;
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        return !await db.CheckoutSessions.IgnoreQueryFilters().AnyAsync(session => session.Id == checkoutSessionId, ct)
+            && !await db.Tenants.IgnoreQueryFilters().AnyAsync(tenant => shops.Contains(tenant.Id), ct);
     }
 
     private static SportRentalShared.FinalizeSessionResponse Failure(

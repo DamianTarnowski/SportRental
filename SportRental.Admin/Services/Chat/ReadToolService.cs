@@ -434,6 +434,14 @@ public sealed class ReadToolService
             _ => ("miesiąc", PolishTimeZone.ToUtc(todayLocal.AddDays(-30)))
         };
 
+        var goods = await db.SaleOrders
+            .Where(o => o.CreatedAtUtc >= since && o.Status != SaleOrderStatus.Cancelled && o.Status != SaleOrderStatus.Refunded)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Amount = g.Sum(o => o.TotalAmount) })
+            .SingleOrDefaultAsync(ct);
+        var goodsOrdersCount = goods?.Count ?? 0;
+        var goodsAmount = goods?.Amount ?? 0m;
+
         var revenue = await db.Rentals
             .Where(r => r.CreatedAtUtc >= since
                      && r.Status != RentalStatus.Cancelled
@@ -447,7 +455,9 @@ public sealed class ReadToolService
                 totalAmount = g.Sum(r => r.TotalAmount),
                 completedCount = g.Count(r => r.Status == RentalStatus.Completed),
                 completedAmount = g.Where(r => r.Status == RentalStatus.Completed).Sum(r => r.TotalAmount),
-                averageAmount = g.Average(r => (decimal?)r.TotalAmount) ?? 0m
+                averageAmount = g.Average(r => (decimal?)r.TotalAmount) ?? 0m,
+                goodsOrdersCount,
+                goodsAmount
             })
             .SingleOrDefaultAsync(ct);
 
@@ -459,7 +469,9 @@ public sealed class ReadToolService
             totalAmount = 0m,
             completedCount = 0,
             completedAmount = 0m,
-            averageAmount = 0m
+            averageAmount = 0m,
+            goodsOrdersCount,
+            goodsAmount
         });
     }
 
@@ -611,6 +623,26 @@ public sealed class ReadToolService
             .ToList();
 
         return JsonSerializer.Serialize(new { count = result.Count, by = byLower, customers = result });
+    }
+
+    /// <summary>Sprzęt wypożyczany najczęściej w ostatnich <paramref name="days"/> dniach.</summary>
+    public async Task<string> GetTopProductsAsync(Guid tenantId, int days, int limit, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        db.RequireTenant(tenantId);
+
+        var window = Math.Clamp(days <= 0 ? 30 : days, 1, 365);
+        var now = DateTime.UtcNow;
+        var since = now.AddDays(-window);
+        var products = await db.RentalItems
+            .Where(i => i.Rental!.StartDateUtc >= since && i.Rental.StartDateUtc <= now &&
+                i.Rental.Status != RentalStatus.Cancelled && i.Rental.Status != RentalStatus.Draft)
+            .GroupBy(i => new { i.ProductId, i.Product!.Name, i.Product.Sku })
+            .Select(g => new { name = g.Key.Name, sku = g.Key.Sku, rentedPieces = g.Sum(i => i.Quantity), rentalsCount = g.Count() })
+            .OrderByDescending(p => p.rentedPieces).ThenBy(p => p.name)
+            .Take(Math.Clamp(limit <= 0 ? 10 : limit, 1, 30))
+            .ToListAsync(ct);
+        return JsonSerializer.Serialize(new { windowDays = window, count = products.Count, products });
     }
 
     /// <summary>Lista pracowników wypożyczalni (wraz z rolą).</summary>

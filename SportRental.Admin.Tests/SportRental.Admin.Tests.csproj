@@ -32,6 +32,8 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Moq" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
     <PackageReference Include="SMSAPI.pl" />
     <PackageReference Include="SSH.NET" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" />

@@ -1,5 +1,7 @@
 @using SportRental.Admin.Services.Sales
+@using SportRental.Admin.Services.Ai
 @inject SaleProducts Products
+@inject GoodsReader Reader
 @inject ISnackbar Snackbar
 @inject ILogger<SaleProductDialog> Logger
 
@@ -16,6 +18,16 @@
                 </div>
             }
             <ImageCropper MaxSizeMB="8" OnBase64ImageReady="PhotoReady" />
+            @if (_photo is not null && Reader.IsAvailable)
+            {
+                <div class="d-flex align-center flex-wrap gap-3">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AutoAwesome" Disabled="_reading"
+                               OnClick="FillFromPhotoAsync" data-testid="goods-fill">
+                        @(_reading ? "Czytam zdjęcie..." : "Wypełnij ze zdjęcia")
+                    </MudButton>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">@(_hint ?? "Asystent uzupełni puste pola. Sprawdź je przed zapisem.")</MudText>
+                </div>
+            }
 
             <MudTextField @bind-Value="Draft.Name" Label="Nazwa" Placeholder="np. Wosk Swix PS7 60 g" Required="true" RequiredError="Podaj nazwę"
                           Immediate="true" MaxLength="200" Variant="Variant.Outlined" data-testid="goods-name" />
@@ -58,11 +70,14 @@
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
     [Parameter, EditorRequired] public SaleProductDraft Draft { get; set; } = default!;
     [Parameter, EditorRequired] public Guid TenantId { get; set; }
+    [Parameter, EditorRequired] public AiActor Actor { get; set; } = default!;
     [Parameter] public EventCallback OnSaved { get; set; }
 
     private byte[]? _photo;
     private string? _problem;
     private bool _saving;
+    private bool _reading;
+    private string? _hint;
 
     private void PhotoReady(string image)
     {
@@ -74,6 +89,41 @@
         {
             _photo = null;
             Snackbar.Add("Nie udało się odczytać zdjęcia. Wybierz je ponownie.", Severity.Warning);
+        }
+    }
+
+    private async Task FillFromPhotoAsync()
+    {
+        _reading = true;
+        _hint = null;
+        try
+        {
+            switch (await Reader.ReadAsync(TenantId, Actor, _photo!))
+            {
+                case SaleRefused refused:
+                    _hint = refused.Message;
+                    break;
+                case GoodsReading { Items: [var found, ..] }:
+                    Draft.Name = Draft.Name.Trim() is { Length: > 0 } name ? name : found.Name;
+                    Draft.Category ??= found.Category;
+                    Draft.Producer ??= found.Producer;
+                    Draft.Description ??= found.Description;
+                    if (Draft.Price == 0m && found.Price is { } price)
+                        Draft.Price = price;
+                    _hint = found.PriceSource == GoodsPriceSource.Estimated && Draft.Price == found.Price
+                        ? "Gotowe. Cena jest orientacyjna, wpisz swoją."
+                        : "Gotowe. Sprawdź pola i dopisz cenę oraz liczbę sztuk.";
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Błąd odczytu towaru ze zdjęcia");
+            _hint = "Nie udało się odczytać zdjęcia. Wypełnij pola ręcznie.";
+        }
+        finally
+        {
+            _reading = false;
         }
     }
 

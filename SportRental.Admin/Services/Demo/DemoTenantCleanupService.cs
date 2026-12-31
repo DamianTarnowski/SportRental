@@ -255,6 +255,11 @@ public class DemoTenantCleanupService : BackgroundService
             .Where(x => x.TenantId == tenantId)
             .ExecuteDeleteAsync(ct);
 
+        await db.AiChanges
+            .IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId)
+            .ExecuteDeleteAsync(ct);
+
         await db.SaleProducts
             .IgnoreQueryFilters()
             .Where(x => x.TenantId == tenantId)
@@ -289,7 +294,7 @@ public class DemoTenantCleanupService : BackgroundService
         {
             await db.GuestOrderAccessTokens
                 .IgnoreQueryFilters()
-                .Where(g => demoCustomerIds.Contains(g.CustomerId) || demoOrderIds.Contains(g.MarketplaceOrderId))
+                .Where(g => demoCustomerIds.Contains(g.CustomerId) || (g.MarketplaceOrderId != null && demoOrderIds.Contains(g.MarketplaceOrderId.Value)))
                 .ExecuteDeleteAsync(ct);
         }
 

@@ -1,5 +1,6 @@
-using BarcodeStandard;
-using SkiaSharp;
+using System.Diagnostics;
+using Druk;
+using SportRental.Admin.Services.Documents;
 
 namespace SportRental.Admin.Services.QrCode;
 
@@ -71,23 +72,34 @@ public class BarcodeGenerator : IBarcodeGenerator
         return $"SR{productId.ToString("N")[..8].ToUpper()}";
     }
 
+    /// <summary>
+    /// Kreska ma całą liczbę pikseli szerokości, więc krawędzie są ostre i skaner czyta kod z ekranu.
+    /// Kod za długi na podaną szerokość dostaje szerszy obraz zamiast nieczytelnie cienkich kresek.
+    /// </summary>
     private static byte[] GenerateBarcodePng(string data, int width, int height)
     {
-        // Pismo rośnie razem z obrazkiem, a długi kod mieści się w jego szerokości.
-        using var labelFont = new SKFont(SKTypeface.Default, Math.Min(height * 0.35f, width / (0.65f * data.Length)));
-        var barcode = new Barcode
-        {
-            IncludeLabel = true,
-            AlternateLabel = data,
-            LabelFont = labelFont,
-            Width = width,
-            Height = height,
-            BackColor = SKColors.White,
-            ForeColor = SKColors.Black
-        };
+        ArgumentException.ThrowIfNullOrEmpty(data);
+        // Znak Code 128 ma 11 modułów. Do treści dochodzą start, suma, dłuższy stop i po 10 pustych modułów z obu stron.
+        var modules = 11 * (data.Length + 3) + 22;
+        var module = Math.Max(1, width / modules);
+        width = Math.Max(width, modules);
+        var label = height * 0.28;
 
-        using var image = barcode.Encode(BarcodeStandard.Type.Code128, data);
-        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
-        return encoded.ToArray();
+        // Jeden punkt dokumentu to jeden piksel obrazka.
+        var document = new Document
+        {
+            Font = PdfFonts.Outfit,
+            Fallback = PdfFonts.Fallback,
+            Page = new() { Width = width, Height = height, Margins = 0 },
+            Style = new() { Size = label, LineHeight = 1 },
+            Gap = 0,
+            Body = [new Barcode(data) { ModuleWidth = module, Height = Math.Floor(height - label * 1.3), Align = Align.Centre }],
+        };
+        return document.ToImages(new() { Width = width, Pages = ..1 }) switch
+        {
+            ImageResult.Done done => done.Pages[0].Png,
+            ImageResult.Rejected rejected => throw new InvalidOperationException($"Kod kreskowy nie powstał: {rejected.Message}"),
+            _ => throw new UnreachableException()
+        };
     }
 }

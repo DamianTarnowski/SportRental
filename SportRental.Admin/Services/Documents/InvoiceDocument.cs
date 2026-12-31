@@ -1,5 +1,6 @@
 using System.Globalization;
 using Druk;
+using SportRental.Admin.Services.Invoices;
 using SportRental.Admin.Services.Time;
 using SportRental.Infrastructure.Domain;
 using static Druk.Units;
@@ -51,7 +52,7 @@ internal static class InvoiceDocument
                         Style = new() { Size = 7.5, Colour = Muted },
                     }),
             },
-            Body = [.. Buyer(invoice), Lines(invoice, itemDescription)],
+            Body = [.. Buyer(invoice), invoice.SaleSnapshot is { } sale ? Goods(invoice, sale) : Lines(invoice, itemDescription)],
         };
     }
 
@@ -121,6 +122,44 @@ internal static class InvoiceDocument
             yield return $"E-mail: {email}";
         if (!string.IsNullOrWhiteSpace(phone))
             yield return $"Tel.: {phone}";
+    }
+
+    /// <summary>Każdy towar i wysyłka w osobnym wierszu, z ilością i ceną sztuki.</summary>
+    private static Table Goods(Invoice invoice, InvoiceSaleSnapshot sale)
+    {
+        var amounts = InvoiceLineAmounts.Split(invoice, [.. sale.Lines.Select(line => line.Subtotal)]);
+        return new(
+            Width.Share(),
+            new(Width.Auto.AtLeast(45), Align.Right),
+            new(Width.Auto.AtLeast(70), Align.Right),
+            new(Width.Auto.AtLeast(65), Align.Right),
+            new(Width.Auto.AtLeast(45), Align.Right),
+            new(Width.Auto.AtLeast(60), Align.Right),
+            new(Width.Auto.AtLeast(70), Align.Right))
+        {
+            SpaceBefore = 20,
+            Padding = 6,
+            HeaderBackground = Surface,
+            HeaderStyle = PdfFonts.SemiBold with { Colour = Navy },
+            HeaderLine = new(1, Slate),
+            Header = [new("Nazwa towaru / usługi", "Ilość", "Cena brutto", "Netto", "Stawka", "VAT", "Brutto")],
+            RowLine = new Line(0.5, Colour.Hex("#E2E8F0")),
+            Rows =
+            [
+                .. sale.Lines.Select((line, i) => new TableRow(
+                    line.Name, $"{line.Quantity} {(line.Service ? "usł." : "szt.")}", Money(line.Subtotal / Math.Max(1, line.Quantity)),
+                    Money(amounts[i].Net), invoice.VatRate, Money(amounts[i].Vat), Money(amounts[i].Gross))),
+                new(
+                    new Cell($"Razem, zamówienie {sale.OrderNumber}") { Style = new() { Colour = Navy } }, "", "",
+                    Money(invoice.NetAmount), invoice.VatRate, Money(invoice.VatAmount),
+                    new Cell(Money(invoice.GrossAmount)) { Style = new() { Colour = Coral } })
+                {
+                    Background = Surface,
+                    Style = TextStyle.Strong,
+                    KeepWithPrevious = true,
+                },
+            ],
+        };
     }
 
     private static Table Lines(Invoice invoice, string itemDescription)

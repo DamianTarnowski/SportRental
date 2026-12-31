@@ -17,6 +17,7 @@
 @inject FloatingChatService ChatService
 @inject OpenAiChatService OpenAi
 @inject ChatToolHandler ToolHandler
+@inject AiChanges Changes
 @inject IInjectionGuard InjectionGuard
 @inject FeedbackService Feedback
 @inject ChatPersistenceService ChatPersistence
@@ -25,6 +26,7 @@
 @inject SportRental.Admin.Services.Demo.IDemoGuard DemoGuard
 @inject KombajnErrorReporter ErrorReporter
 @inject IJSRuntime JS
+@inject ILogger<FloatingChat> Logger
 
 <AuthorizeView Roles="Owner,Employee,SuperAdmin">
     <Authorized>
@@ -150,6 +152,23 @@
                                     </div>
                                 </div>
                             }
+                            else if (_proposal is not null)
+                            {
+                                <div class="chat-decision" role="group" aria-label="Propozycja zmiany" data-testid="ai-proposal">
+                                    <p>@_proposal.Summary</p>
+                                    <button type="button" class="chat-decision-yes" @onclick="ConfirmProposal" data-testid="ai-proposal-save">
+                                        @(_proposal.Tool == "send_reminder_sms" ? "Wyślij" : "Zapisz")
+                                    </button>
+                                    <button type="button" @onclick="DiscardProposal" data-testid="ai-proposal-discard">Odrzuć</button>
+                                </div>
+                            }
+                            else if (_change is not null)
+                            {
+                                <div class="chat-decision" role="group" aria-label="Zapisana zmiana" data-testid="ai-saved-change">
+                                    <p>Zapisane. @_change.Summary</p>
+                                    <button type="button" @onclick="UndoChange" data-testid="ai-saved-undo">Cofnij</button>
+                                </div>
+                            }
                         }
                     </div>
 
@@ -205,6 +224,8 @@
     private Guid _conversationId;
     private string _selectedModel = OpenAiChatService.PrimaryModel;
     private bool _allowUserModelChoice = true;
+    private AiProposal? _proposal;
+    private AiChange? _change;
 
     protected override async Task OnInitializedAsync()
     {
@@ -391,7 +412,78 @@
         ChatService.IsOpen = _isOpen;
     }
 
-    private void ClearChat() => ChatService.Clear();
+    private void ClearChat()
+    {
+        ToolHandler.DiscardProposal(ToolContext());
+        (_proposal, _change) = (null, null);
+        ChatService.Clear();
+    }
+
+    private ChatToolContext ToolContext(string? page = null) => new()
+    {
+        TenantId = _tenantId,
+        UserId = _userId,
+        UserEmail = _currentUserEmail,
+        UserRole = _userRole,
+        CurrentPage = page ?? PageContext.CurrentRoute,
+        RequestId = Guid.NewGuid().ToString("N")
+    };
+
+    private AiActor Actor => new(Guid.TryParse(_userId, out var id) ? id : null, _currentUserEmail);
+
+    /// <summary>Po każdej turze pokazuje pod rozmową to, co czeka na zgodę, albo to, co właśnie zapisano i można cofnąć.</summary>
+    private async Task ShowOutcomeAsync(DateTime since)
+    {
+        _proposal = ToolHandler.PendingProposal(ToolContext());
+        var latest = (await Changes.ReadRecentAsync(_tenantId, 1)).FirstOrDefault();
+        _change = latest is { UndoneAtUtc: null } && latest.AtUtc >= since && latest.ActorUserId == Actor.UserId ? latest : null;
+    }
+
+    private Task ConfirmProposal() => DecideAsync(async since =>
+    {
+        var answer = await ToolHandler.ConfirmProposalAsync(ToolContext());
+        await ShowOutcomeAsync(since);
+        return answer;
+    });
+
+    private Task DiscardProposal() => DecideAsync(_ =>
+    {
+        ToolHandler.DiscardProposal(ToolContext());
+        _proposal = null;
+        return Task.FromResult("Odrzucone. Nic się nie zmieniło.");
+    });
+
+    private Task UndoChange() => DecideAsync(async _ =>
+    {
+        var result = await Changes.UndoAsync(_tenantId, _change!.Id, Actor);
+        _change = null;
+        return result switch
+        {
+            AiUndone undone => $"Cofnięte: {undone.Summary}",
+            AiUndoRefused refused => refused.Message
+        };
+    });
+
+    private async Task DecideAsync(Func<DateTime, Task<string>> decide)
+    {
+        if (_isThinking)
+            return;
+        _isThinking = true;
+        try
+        {
+            ChatService.AddAssistantMessage(await decide(DateTime.UtcNow));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Błąd decyzji w czacie");
+            ChatService.AddAssistantMessage("Nie udało się wykonać tej zmiany. Spróbuj ponownie.");
+        }
+        finally
+        {
+            _isThinking = false;
+            await ScrollToBottom();
+        }
+    }
 
     private async Task HandleKeyDown(KeyboardEventArgs e)
     {
@@ -414,6 +506,8 @@
         var text = _userInput.Trim();
         _userInput = string.Empty;
         _isThinking = true;
+        _change = null;
+        var startedAt = DateTime.UtcNow;
         ChatService.AddUserMessage(text);
         await ScrollToBottom();
 
@@ -437,13 +531,15 @@
                 ? string.Empty
                 : await ChatPersistence.BuildCrossSessionHistoryAsync(_tenantId, _userId!, 10);
 
+            var ctx = ToolContext(currentPage);
             var systemPrompt = SystemPromptBuilder.Build(
                 userEmail: _currentUserEmail,
                 userRole: _userRole,
                 currentPage: currentPage,
                 chatHistory: ChatService.BuildHistoryForPrompt(10),
                 crossSessionHistory: crossHistory,
-                screenContext: screenContext);
+                screenContext: screenContext,
+                pendingProposal: ToolHandler.PendingProposal(ctx));
 
             var turns = ChatService.Messages
                 .Take(ChatService.Messages.Count - 1)
@@ -451,16 +547,6 @@
                 .Select(m => new ChatTurn(m.Content, m.IsUser))
                 .Append(new ChatTurn(text, true))
                 .ToList();
-
-            var ctx = new ChatToolContext
-            {
-                TenantId = _tenantId,
-                UserId = _userId,
-                UserEmail = _currentUserEmail,
-                UserRole = _userRole,
-                CurrentPage = currentPage,
-                RequestId = Guid.NewGuid().ToString("N")
-            };
 
             var turnDispatcher = ToolHandler.CreateTurnDispatcher(ctx);
 
@@ -479,6 +565,7 @@
             }
 
             ChatService.AddAssistantMessage(result.Content);
+            await ShowOutcomeAsync(startedAt);
 
             var toolCallsJson = result.ToolCallsExecuted.Count > 0
                 ? System.Text.Json.JsonSerializer.Serialize(result.ToolCallsExecuted.Select(t => new { t.FunctionName, t.ArgumentsJson }))
@@ -491,8 +578,9 @@
             ErrorReporter.ReportRefusal("ai.budget.exceeded", budgetMessage);
             ChatService.AddAssistantMessage(budgetMessage);
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.LogError(ex, "Błąd rozmowy z asystentem");
             ChatService.AddAssistantMessage("Wystąpił nieoczekiwany błąd podczas komunikacji z asystentem.");
         }
         finally

@@ -8,7 +8,8 @@ internal closed record class RefundAnswer
 {
     internal sealed record Approved(string? Reference) : RefundAnswer;
     internal sealed record Waiting(string? Reference) : RefundAnswer;
-    internal sealed record Rejected(string Reason = "Operator odrzucił zwrot. Rozliczenie nie zostało zmienione.") : RefundAnswer;
+    /// <param name="Code">Kod operatora do dziennika, bez danych klienta.</param>
+    internal sealed record Rejected(string Reason = "Operator odrzucił zwrot. Rozliczenie nie zostało zmienione.", string? Code = null) : RefundAnswer;
 }
 
 internal interface ITrackedRentalRefunds
@@ -101,13 +102,18 @@ public sealed partial class StripePaymentGateway
             var sent = await refunds.CreateAsync(options, new RequestOptions { IdempotencyKey = operation }, ct);
             return InspectRefund(sent, claim);
         }
+        catch (StripeException ex) when (ex.StripeError?.Code == "charge_already_refunded")
+        {
+            // Cała wpłata wróciła już wcześniej, np. zwrócono ją w panelu Stripe. Klient ma swoje pieniądze.
+            return new RefundAnswer.Approved(null);
+        }
         catch (StripeException ex) when (
             ex.HttpStatusCode == HttpStatusCode.BadRequest && ex.StripeError?.Type == "invalid_request_error" ||
             ex.HttpStatusCode == HttpStatusCode.PaymentRequired && ex.StripeError?.Type == "card_error")
         {
             // A definite refusal of this same POST also ends a retry. Conflicts,
             // idempotency mismatches, timeouts and 5xx keep the existing ticket.
-            return new RefundAnswer.Rejected();
+            return new RefundAnswer.Rejected(Code: ex.StripeError?.Code);
         }
     }
 

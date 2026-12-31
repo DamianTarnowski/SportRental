@@ -14,8 +14,10 @@ using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Email;
 using SportRental.Admin.Services.Invoices;
 using SportRental.Admin.Services.Logging;
+using SportRental.Admin.Services.Reports;
 using SportRental.Admin.Services.Sales;
 using SportRental.Admin.Services.Storage;
+using SportRental.Admin.Services.Time;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
@@ -280,6 +282,41 @@ public sealed class GoodsSalesPostgresTests(PostgresFixture pg)
         await using var db = pg.CreateDbContext();
         (await db.Invoices.SingleAsync(i => i.Id == goods.Id)).Status.Should().Be(InvoiceStatus.Cancelled);
         (await db.Invoices.SingleAsync(i => i.Id == first.Id)).Status.Should().NotBe(InvoiceStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task PaymentOfAnotherInstallationIsLeftAlone()
+    {
+        await SeedAsync(stock: 1);
+        var session = await CheckoutAsync(null, Sale(1));
+        var finalizer = Finalizer();
+        Dictionary<string, string> For(params Guid[] shops) => new() { ["tenant_ids"] = string.Join(",", shops) };
+
+        (await finalizer.BelongsElsewhereAsync(Guid.NewGuid(), For(Guid.NewGuid()), default)).Should().BeTrue();
+        // Własna wpłata bez zamówienia dalej wraca do klienta automatycznie.
+        (await finalizer.BelongsElsewhereAsync(Guid.NewGuid(), For(Guid.NewGuid(), _shop), default)).Should().BeFalse();
+        (await finalizer.BelongsElsewhereAsync(Guid.NewGuid(), new Dictionary<string, string>(), default)).Should().BeFalse();
+        (await finalizer.BelongsElsewhereAsync(session.Id, For(Guid.NewGuid()), default)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ReportCountsGoodsApartFromRentalsAndSkipsReturns()
+    {
+        await SeedAsync(stock: 9);
+        await BookingAsync();
+        var orders = Orders();
+        Assert.True(await orders.SellAsync(new(_shop, [new(_wax, 2)], "Cash")) is SaleDone);
+        Assert.True(await orders.SellAsync(new(_shop, [new(_wax, 3)], "Card")) is SaleDone);
+        var returned = (SaleDone)(await orders.SellAsync(new(_shop, [new(_wax, 4)], "Cash"))).Value!;
+        Assert.True(await orders.CancelAsync(_shop, returned.Order.Id, "Zwrot", restock: true) is SaleDone);
+
+        var today = PolishTimeZone.FromUtc(DateTime.UtcNow).Date;
+        var report = await new TenantReportsService(new Factory(pg)).GenerateAsync(_shop, today, today);
+
+        report.TotalRevenue.Should().Be(100m);
+        report.GoodsOrders.Should().Be(2);
+        report.GoodsRevenue.Should().Be(225m);
+        report.TopGoods.Should().Equal(new TopGoodsReportRow("Swix PS7", 5, 225m));
     }
 
     [Fact]

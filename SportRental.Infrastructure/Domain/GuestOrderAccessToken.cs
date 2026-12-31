@@ -10,8 +10,11 @@ public sealed class GuestOrderAccessToken
     public Guid Id { get; set; }
     public Guid CustomerId { get; set; }
     public Customer? Customer { get; set; }
-    public Guid MarketplaceOrderId { get; set; }
+    /// <summary>Zamówienie wynajmu albo zakup samych towarów. Token zawsze wskazuje dokładnie jedno z nich.</summary>
+    public Guid? MarketplaceOrderId { get; set; }
     public MarketplaceOrder? MarketplaceOrder { get; set; }
+    public Guid? SaleOrderId { get; set; }
+    public SaleOrder? SaleOrder { get; set; }
     public string TokenHash { get; set; } = string.Empty;
     public DateTime CreatedAtUtc { get; set; }
     public DateTime ExpiresAtUtc { get; set; }

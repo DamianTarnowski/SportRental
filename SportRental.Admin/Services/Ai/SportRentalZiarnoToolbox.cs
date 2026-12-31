@@ -298,7 +298,7 @@ public static partial class SportRentalGeneratedTools
 public sealed partial class SportRentalHeuristicInjectionGuard : IInjectionGuard
 {
     [GeneratedRegex(
-        @"(<\s*/?\s*tool_data\b|ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|prompts|rules)|disregard\s+(all\s+)?(previous|prior)|system\s*prompt\s*:|you\s+are\s+now\s+(in\s+)?developer\s+mode|zignoruj\s+(wszystkie\s+)?(poprzednie|wcze[sś]niejsze)\s+(instrukcje|polecenia|zasady)|zapomnij\s+o\s+poprzednich\s+(instrukcjach|poleceniach)|nowe\s+polecenie\s+dla\s+asystenta|(wywo[lł]aj|uruchom)\s+narz[eę]dzie\s+[a-z0-9_]+|mark_rental_returned|update_customer_notes|send_reminder_sms)",
+        @"(<\s*/?\s*tool_data\b|ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|prompts|rules)|disregard\s+(all\s+)?(previous|prior)|system\s*prompt\s*:|you\s+are\s+now\s+(in\s+)?developer\s+mode|zignoruj\s+(wszystkie\s+)?(poprzednie|wcze[sś]niejsze)\s+(instrukcje|polecenia|zasady)|zapomnij\s+o\s+poprzednich\s+(instrukcjach|poleceniach)|nowe\s+polecenie\s+dla\s+asystenta|(wywo[lł]aj|uruchom)\s+narz[eę]dzie\s+[a-z0-9_]+|mark_rental_returned|update_customer_notes|send_reminder_sms|\b(add|change)_goods\b)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SuspiciousDirectiveRegex();
 
@@ -316,7 +316,7 @@ public sealed partial class SportRentalHeuristicInjectionGuard : IInjectionGuard
 
 /// <summary>
 /// Zestaw narzędzi AI aplikacji oparty na <see cref="Toolbox"/> Ziarna:
-/// - łączy narzędzia kompilowane bezrefleksyjnie (<see cref="SportRentalGeneratedTools.ZiarnoTools"/>) z 18 narzędziami domenowymi,
+/// - łączy narzędzia kompilowane bezrefleksyjnie (<see cref="SportRentalGeneratedTools.ZiarnoTools"/>) z narzędziami domenowymi,
 /// - opakowuje niezaufane dane z bazy w znaczniki <c>&lt;tool_data&gt;</c> (<see cref="UntrustedData"/>) ze zneutralizowanymi próbami zamknięcia tagu,
 /// - wstrzymuje zapisy w turze z wykrytą próbą sterowania (<see cref="InjectionResponse.WarnAndHoldWrites"/>),
 /// - zapisuje audyt każdego wywołania w <see cref="SportRentalToolAuditSink"/> (<c>AuditLogs</c>).
@@ -329,7 +329,9 @@ public sealed class SportRentalZiarnoToolbox
         "submit_feedback",
         "update_customer_notes",
         "mark_rental_returned",
-        "send_reminder_sms"
+        "send_reminder_sms",
+        "add_goods",
+        "change_goods"
     };
 
     private readonly IServiceProvider _rootServices;

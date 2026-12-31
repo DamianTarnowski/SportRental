@@ -1,8 +1,8 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using SportRental.Admin.Services.Ai;
 using SportRental.Admin.Services.Logging;
 using SportRental.Admin.Services.Rentals;
 using SportRental.Admin.Services.Sms;
@@ -20,15 +20,11 @@ namespace SportRental.Admin.Services.Chat;
 /// </summary>
 public sealed class WriteToolService
 {
-    private static readonly TimeSpan ProposalTtl = TimeSpan.FromMinutes(10);
-
-    private sealed record PendingWriteProposal(string RequestId, string PayloadSha256);
-
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly IRentalLifecycleService _rentalLifecycle;
     private readonly ISmsSender _sms;
     private readonly IAuditLogger _auditLogger;
-    private readonly IMemoryCache _cache;
+    private readonly AiProposals _proposals;
     private readonly ILogger<WriteToolService> _logger;
 
     public WriteToolService(
@@ -43,7 +39,7 @@ public sealed class WriteToolService
         _rentalLifecycle = rentalLifecycle;
         _sms = sms;
         _auditLogger = auditLogger;
-        _cache = cache;
+        _proposals = new AiProposals(cache);
         _logger = logger;
     }
 
@@ -84,12 +80,15 @@ public sealed class WriteToolService
             _ => string.IsNullOrWhiteSpace(customer.Notes) ? stamp : customer.Notes + "\n" + stamp
         };
 
-        var effectiveRequestId = NormalizeRequestId(requestId);
-        var payloadSha256 = ComputePayloadHash($"{actualMode}\n{notes.Trim()}");
-        var proposalKey = BuildProposalKey(tenantId, actorUserId, actorName, "update_customer_notes", customer.Id.ToString("N"));
-        if (ShouldGateBehindConfirmation(aiMode, confirm, proposalKey, effectiveRequestId, payloadSha256))
+        var actor = new AiActor(actorUserId, actorName);
+        var summary = actualMode == "replace"
+            ? $"Notatka klienta {customer.FullName} zmieni się na: „{notes.Trim()}”"
+            : $"Do notatki klienta {customer.FullName} dopiszę: „{notes.Trim()}”";
+        var proposal = new AiProposal("update_customer_notes", customer.Id.ToString("N"), summary,
+            new JsonObject { ["customer_id_or_email"] = customer.Id.ToString(), ["notes"] = notes, ["mode"] = actualMode },
+            $"{actualMode}\n{notes.Trim()}", NormalizeRequestId(requestId));
+        if (_proposals.MustAsk(aiMode, confirm, tenantId, actor, proposal))
         {
-            _cache.Set(proposalKey, new PendingWriteProposal(effectiveRequestId, payloadSha256), ProposalTtl);
             await _auditLogger.LogTenantActionAsync(
                 tenantId,
                 "AiWrite.Suggest.UpdateCustomerNotes",
@@ -100,24 +99,18 @@ public sealed class WriteToolService
                 actorName,
                 cancellationToken: ct);
 
-            return JsonSerializer.Serialize(new
+            return AiProposals.Preview(proposal, aiMode, new
             {
-                awaiting_confirmation = true,
-                mode = aiMode.ToString(),
-                action = "update_customer_notes",
-                preview = new
-                {
-                    customer = customer.FullName,
-                    customerId = customer.Id,
-                    mode = actualMode,
-                    currentNotes = customer.Notes ?? "(brak)",
-                    newNotesAfterChange = newNotes
-                },
-                hint = "Pokaż preview użytkownikowi i poproś o explicit zgodę. Wywołaj ponownie z confirm=true gdy potwierdzi."
+                customer = customer.FullName,
+                customerId = customer.Id,
+                mode = actualMode,
+                currentNotes = customer.Notes ?? "(brak)",
+                newNotesAfterChange = newNotes
             });
         }
 
-        _cache.Remove(proposalKey);
+        await AiChanges.AddAsync(db, tenantId, actor, $"Notatka klienta {customer.FullName}: „{notes.Trim()}”",
+            [new CustomerNotesStep(customer.Id, customer.Notes, newNotes)], ct);
         customer.Notes = newNotes;
         await db.SaveChangesAsync(ct);
 
@@ -174,13 +167,13 @@ public sealed class WriteToolService
             return JsonSerializer.Serialize(new { error = "rental_not_issued", details = "Sprzęt nie został jeszcze wydany klientowi.", rentalId });
 
         var normalizedCondition = (condition ?? "ok").Trim().ToLowerInvariant();
-        var effectiveRequestId = NormalizeRequestId(requestId);
-        var payloadSha256 = ComputePayloadHash($"{normalizedCondition}\n{returnNotes?.Trim() ?? string.Empty}");
-        var proposalKey = BuildProposalKey(tenantId, actorUserId, actorName, "mark_rental_returned", rentalId.ToString("N"));
+        var proposal = new AiProposal("mark_rental_returned", rentalId.ToString("N"),
+            $"Oznaczę zwrot sprzętu od klienta {rental.Customer?.FullName ?? "(nieznany)"}, stan: {normalizedCondition}",
+            new JsonObject { ["rental_id"] = rentalId.ToString(), ["condition"] = normalizedCondition, ["return_notes"] = returnNotes },
+            $"{normalizedCondition}\n{returnNotes?.Trim() ?? string.Empty}", NormalizeRequestId(requestId));
 
-        if (ShouldGateBehindConfirmation(aiMode, confirm, proposalKey, effectiveRequestId, payloadSha256))
+        if (_proposals.MustAsk(aiMode, confirm, tenantId, new AiActor(actorUserId, actorName), proposal))
         {
-            _cache.Set(proposalKey, new PendingWriteProposal(effectiveRequestId, payloadSha256), ProposalTtl);
             await _auditLogger.LogTenantActionAsync(
                 tenantId,
                 "AiWrite.Suggest.MarkRentalReturned",
@@ -191,26 +184,17 @@ public sealed class WriteToolService
                 actorName,
                 cancellationToken: ct);
 
-            return JsonSerializer.Serialize(new
+            return AiProposals.Preview(proposal, aiMode, new
             {
-                awaiting_confirmation = true,
-                mode = aiMode.ToString(),
-                action = "mark_rental_returned",
-                preview = new
-                {
-                    rentalId = rental.Id,
-                    customer = rental.Customer?.FullName ?? "(nieznany)",
-                    currentStatus = rental.Status.ToString(),
-                    plannedEnd = rental.EndDateUtc.ToPolishTime(),
-                    condition = normalizedCondition,
-                    returnNotes,
-                    afterChange = "Status → Completed, ReturnedAtUtc → teraz, zwolnienie stanu magazynowego"
-                },
-                hint = "Pokaż preview userowi. Po explicit zgodzie wywołaj z confirm=true."
+                rentalId = rental.Id,
+                customer = rental.Customer?.FullName ?? "(nieznany)",
+                currentStatus = rental.Status.ToString(),
+                plannedEnd = rental.EndDateUtc.ToPolishTime(),
+                condition = normalizedCondition,
+                returnNotes,
+                afterChange = "Status → Completed, ReturnedAtUtc → teraz, zwolnienie stanu magazynowego"
             });
         }
-
-        _cache.Remove(proposalKey);
 
         var formattedNotes = string.IsNullOrWhiteSpace(returnNotes)
             ? "Zwrot przez asystenta AI"
@@ -305,12 +289,10 @@ public sealed class WriteToolService
             ? $"SportRental: Cześć {fullName.Split(' ')[0]}, przypominamy o zwrocie sprzętu (planowany do {rental.EndDateUtc.ToPolishTime():dd.MM HH:mm})."
             : customMessage.Length > 320 ? customMessage[..320] : customMessage;
 
-        var effectiveRequestId = NormalizeRequestId(requestId);
-        var payloadSha256 = ComputePayloadHash($"{phone.Trim()}\n{msg}");
-        var proposalKey = BuildProposalKey(tenantId, actorUserId, actorName, "send_reminder_sms", rentalId.ToString("N"));
-        if (ShouldGateBehindConfirmation(aiMode, confirm, proposalKey, effectiveRequestId, payloadSha256))
+        var proposal = new AiProposal("send_reminder_sms", rentalId.ToString("N"), $"Wyślę SMS do klienta {fullName} ({phone}): „{msg}”",
+            new JsonObject { ["rental_id"] = rentalId.ToString(), ["custom_message"] = msg }, $"{phone.Trim()}\n{msg}", NormalizeRequestId(requestId));
+        if (_proposals.MustAsk(aiMode, confirm, tenantId, new AiActor(actorUserId, actorName), proposal))
         {
-            _cache.Set(proposalKey, new PendingWriteProposal(effectiveRequestId, payloadSha256), ProposalTtl);
             await _auditLogger.LogTenantActionAsync(
                 tenantId,
                 "AiWrite.Suggest.SendReminderSms",
@@ -321,24 +303,15 @@ public sealed class WriteToolService
                 actorName,
                 cancellationToken: ct);
 
-            return JsonSerializer.Serialize(new
+            return AiProposals.Preview(proposal, aiMode, new
             {
-                awaiting_confirmation = true,
-                mode = aiMode.ToString(),
-                action = "send_reminder_sms",
-                preview = new
-                {
-                    to = phone,
-                    customer = fullName,
-                    rentalId,
-                    message = msg,
-                    chars = msg.Length
-                },
-                hint = "Pokaż preview userowi. Wyślij dopiero po explicit zgodzie (confirm=true)."
+                to = phone,
+                customer = fullName,
+                rentalId,
+                message = msg,
+                chars = msg.Length
             });
         }
-
-        _cache.Remove(proposalKey);
 
         try
         {
@@ -368,41 +341,10 @@ public sealed class WriteToolService
         }
     }
 
-    private bool ShouldGateBehindConfirmation(
-        AiWriteMode aiMode,
-        bool confirmFlag,
-        string proposalKey,
-        string requestId,
-        string payloadSha256)
-    {
-        if (aiMode == AiWriteMode.AutoExecute)
-            return false;
-
-        if (!confirmFlag)
-            return true;
-
-        // Suggest mode requires a prior server-side proposal from a DIFFERENT user turn (RequestId)
-        // AND an identical canonical payload hash — preventing both single-turn prompt injection
-        // ([confirm:false, confirm:true] in one turn) and payload-swap attacks.
-        if (!_cache.TryGetValue(proposalKey, out PendingWriteProposal? proposal) || proposal is null)
-            return true;
-
-        if (string.Equals(proposal.RequestId, requestId, StringComparison.Ordinal))
-            return true;
-
-        if (!string.Equals(proposal.PayloadSha256, payloadSha256, StringComparison.Ordinal))
-            return true;
-
-        return false;
-    }
-
-    private static string NormalizeRequestId(string? requestId) =>
+    internal static string NormalizeRequestId(string? requestId) =>
         string.IsNullOrWhiteSpace(requestId) ? Guid.NewGuid().ToString("N") : requestId.Trim();
 
-    private static string ComputePayloadHash(string canonicalPayload) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalPayload)));
-
-    private static async Task<AiWriteMode> GetTenantAiWriteModeAsync(ApplicationDbContext db, Guid tenantId, CancellationToken ct)
+    internal static async Task<AiWriteMode> GetTenantAiWriteModeAsync(ApplicationDbContext db, Guid tenantId, CancellationToken ct)
     {
         var configured = await db.Tenants
             .AsNoTracking()
@@ -411,12 +353,5 @@ public sealed class WriteToolService
             .FirstOrDefaultAsync(ct);
 
         return configured ?? AiWriteMode.Suggest;
-    }
-
-    private static string BuildProposalKey(Guid tenantId, Guid? actorUserId, string? actorName, string action, string targetKey)
-    {
-        var actor = actorUserId?.ToString("N")
-            ?? (!string.IsNullOrWhiteSpace(actorName) ? actorName.Trim().ToLowerInvariant() : "anon");
-        return $"ai-write-proposal:{tenantId:N}:{actor}:{action}:{targetKey}";
     }
 }

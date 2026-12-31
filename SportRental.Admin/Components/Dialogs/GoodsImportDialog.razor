@@ -1,0 +1,319 @@
+@using SportRental.Admin.Services.Ai
+@using SportRental.Admin.Services.Sales
+@implements IAsyncDisposable
+@inject GoodsReader Reader
+@inject SaleProducts Products
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+@inject ILogger<GoodsImportDialog> Logger
+
+@* Asystent czyta towary z pliku, zdjęcia albo nagrania, a człowiek zatwierdza listę. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudText Typo="Typo.body2">
+                Dodaj zdjęcie półki, fakturę z hurtowni albo cennik (PDF, Excel, Word, CSV)@(Reader.HearsRecordings ? ", albo powiedz, co przyszło" : null).
+                Asystent przygotuje listę, a Ty ją sprawdzisz.
+            </MudText>
+            <div class="d-flex align-center flex-wrap gap-3">
+                <MudFileUpload T="IBrowserFile" FilesChanged="ReadFileAsync" Accept="@Accepted" Disabled="_busy || _recording">
+                    <CustomContent>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" Disabled="_busy || _recording"
+                                   OnClick="context.OpenFilePickerAsync" data-testid="goods-import-file">Wybierz plik</MudButton>
+                    </CustomContent>
+                </MudFileUpload>
+                @if (Reader.HearsRecordings)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="@(_recording ? Color.Error : Color.Primary)" Disabled="_busy" OnClick="ToggleRecordingAsync"
+                               StartIcon="@(_recording ? Icons.Material.Filled.Stop : Icons.Material.Filled.Mic)" data-testid="goods-import-voice">
+                        @(_recording ? "Zakończ nagranie" : "Podyktuj")
+                    </MudButton>
+                }
+            </div>
+            @if (_recording)
+            {
+                <MudText Typo="Typo.body2" role="status">Nagrywam. Powiedz na przykład: „Dziesięć wosków Swix PS7 po czterdzieści pięć złotych”.</MudText>
+            }
+            @if (_busy)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Czytam towary" />
+                <MudText Typo="Typo.body2" role="status">Czytam towary. Przy długiej fakturze trwa to do minuty.</MudText>
+            }
+            @if (_problem is not null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" role="alert">@_problem</MudAlert>
+            }
+
+            @foreach (var line in _lines)
+            {
+                <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 12px;" @key="line" data-testid="goods-import-line">
+                    <div class="d-flex align-start gap-2">
+                        <MudCheckBox T="bool" @bind-Value="line.Take" Color="Color.Primary" Dense="true" aria-label="@($"Dodaj {line.Name}")" />
+                        <MudStack Spacing="2" Style="flex: 1; min-width: 0;">
+                            @if (line.Found.Existing is { } existing)
+                            {
+                                <MudText Typo="Typo.subtitle1" Style="font-weight: 600; overflow-wrap: anywhere;">@existing.Name</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                    Masz już ten towar: @existing.Price.Pln(), na stanie @existing.StockQuantity szt. Dopiszę tylko nowe sztuki.
+                                </MudText>
+                            }
+                            else
+                            {
+                                <MudTextField @bind-Value="line.Name" Label="Nazwa" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            }
+                            <div class="d-flex flex-wrap gap-3">
+                                <MudNumericField T="int" @bind-Value="line.Quantity" Label="Sztuk" Min="0" Max="10000" Variant="Variant.Outlined"
+                                                 Margin="Margin.Dense" Style="width: 110px;" />
+                                @if (line.Found.Existing is null)
+                                {
+                                    <MudNumericField T="decimal?" @bind-Value="line.Price" Label="Cena dla klienta" Min="0" Format="0.00" Culture="Polish"
+                                                     Adornment="Adornment.End" AdornmentText="zł" HideSpinButtons="true" Immediate="true"
+                                                     Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 170px;" data-testid="goods-import-price" />
+                                }
+                            </div>
+                            @if (Hint(line) is { } hint)
+                            {
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">@hint</MudText>
+                            }
+                        </MudStack>
+                    </div>
+                </MudPaper>
+            }
+            @if (_lines.Any(l => l.Take && l.Found.Existing is null))
+            {
+                <MudCheckBox T="bool" @bind-Value="_visible" Color="Color.Primary" Label="Pokaż nowe towary klientom od razu" data-testid="goods-import-visible" />
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">@(_lines.Count == 0 ? "Zamknij" : "Anuluj")</MudButton>
+        @if (_lines.Count > 0)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSelectedAsync" Disabled="_saving || _busy || _lines.All(l => !l.Take)"
+                       data-testid="goods-import-save">
+                @(_saving ? "Zapisuję..." : $"Zapisz zaznaczone ({_lines.Count(l => l.Take)})")
+            </MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private const string Accepted = ".jpg,.jpeg,.png,.webp,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt,.mp3,.m4a,.ogg,.opus,.wav";
+    private static readonly System.Globalization.CultureInfo Polish = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public Guid TenantId { get; set; }
+    [Parameter, EditorRequired] public AiActor Actor { get; set; } = default!;
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private readonly CancellationTokenSource _closed = new();
+    private List<Line> _lines = [];
+    private string? _problem;
+    private bool _busy;
+    private bool _recording;
+    private bool _saving;
+    private bool _visible;
+
+    private sealed class Line(GoodsFound found)
+    {
+        public GoodsFound Found { get; } = found;
+        public bool Take { get; set; } = true;
+        public string Name { get; set; } = found.Name;
+        public int Quantity { get; set; } = found.Quantity;
+        public decimal? Price { get; set; } = found.Price;
+
+        public SaleProductDraft Draft(bool visible) => Found.Existing is { } existing
+            ? SaleProductDraft.From(existing) with { Stock = existing.StockQuantity + Quantity }
+            : new()
+            {
+                Name = Name, Producer = Found.Producer, Category = Found.Category, Description = Found.Description,
+                Price = Price ?? 0m, Stock = Quantity, IsActive = visible
+            };
+    }
+
+    private static string? Hint(Line line)
+    {
+        var purchase = line.Found.PurchasePrice is { } cost ? $"Cena zakupu: {cost.Pln()} brutto." : null;
+        if (line.Found.Existing is not null)
+            return purchase;
+        var price = line.Found.PriceSource switch
+        {
+            GoodsPriceSource.Estimated when line.Price == line.Found.Price => "Cena jest orientacyjna, sprawdź ją.",
+            GoodsPriceSource.None when line.Price is null => "Wpisz cenę dla klienta.",
+            _ => null
+        };
+        return purchase is null && price is null ? null : string.Join(' ', new[] { purchase, price }.OfType<string>());
+    }
+
+    private async Task ReadFileAsync(IBrowserFile? file)
+    {
+        if (file is null)
+            return;
+        if (file.Size > GoodsReader.MaxBytes)
+        {
+            _problem = "Ten plik jest za duży. Limit to 20 MB.";
+            return;
+        }
+        await ReadAsync(async () =>
+        {
+            await using var content = file.OpenReadStream(GoodsReader.MaxBytes, _closed.Token);
+            return await ToBytesAsync(content);
+        }, file.Name);
+    }
+
+    private async Task ToggleRecordingAsync()
+    {
+        if (!_recording)
+        {
+            string started;
+            try
+            {
+                started = await JS.InvokeAsync<string>("goodsRecorder.start", _closed.Token);
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+            {
+                started = "unsupported";
+            }
+            _recording = started == "ok";
+            _problem = started switch
+            {
+                "ok" => null,
+                "missing" => "Nie widzę mikrofonu.",
+                "denied" => "Przeglądarka nie dała dostępu do mikrofonu. Zezwól na niego i spróbuj ponownie.",
+                _ => "Ta przeglądarka nie umie nagrywać. Dodaj plik."
+            };
+            return;
+        }
+
+        _recording = false;
+        await ReadAsync(StopRecordingAsync, null);
+    }
+
+    private async Task<byte[]> StopRecordingAsync()
+    {
+        try
+        {
+            await using var recording = await JS.InvokeAsync<IJSStreamReference>("goodsRecorder.stop", _closed.Token);
+            if (recording.Length == 0)
+                return [];
+            await using var content = await recording.OpenReadStreamAsync(GoodsReader.MaxBytes, _closed.Token);
+            return await ToBytesAsync(content);
+        }
+        catch (JSException ex)
+        {
+            Logger.LogWarning(ex, "Przeglądarka nie oddała nagrania");
+            return [];
+        }
+    }
+
+    private async Task<byte[]> ToBytesAsync(Stream content)
+    {
+        using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, _closed.Token);
+        return buffer.ToArray();
+    }
+
+    private async Task ReadAsync(Func<Task<byte[]>> load, string? name)
+    {
+        (_busy, _problem, _lines) = (true, null, []);
+        try
+        {
+            switch (await Reader.ReadAsync(TenantId, Actor, await load(), name, _closed.Token))
+            {
+                case SaleRefused refused:
+                    _problem = refused.Message;
+                    break;
+                case GoodsReading reading:
+                    _lines = [.. reading.Items.Select(item => new Line(item))];
+                    if (reading.Mode == AiWriteMode.AutoExecute)
+                        await SaveReadyAsync();
+                    break;
+            }
+        }
+        catch (OperationCanceledException) when (_closed.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się odczytać towarów z pliku");
+            _problem = "Nie udało się odczytać tego pliku. Spróbuj ponownie albo dodaj towar ręcznie.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>Sklep, który wybrał zapis od razu, dostaje gotowe pozycje bez pytania. Na liście zostają te bez pewnej ceny.</summary>
+    private async Task SaveReadyAsync()
+    {
+        List<Line> ready = [.. _lines.Where(l => l.Found.Existing is not null || l.Found.PriceSource == GoodsPriceSource.Given)];
+        if (ready.Count > 0 && await SaveAsync(ready, confirmed: false) && _lines.Count > 0)
+            _problem = "Resztę zapiszę po sprawdzeniu cen.";
+    }
+
+    private async Task SaveSelectedAsync()
+    {
+        if (_saving)
+            return;
+        List<Line> chosen = [.. _lines.Where(l => l.Take)];
+        if (chosen.FirstOrDefault(l => l.Found.Existing is null && l.Price is null or <= 0m) is { } missing)
+        {
+            _problem = $"Wpisz cenę dla klienta: {missing.Name}.";
+            return;
+        }
+        try
+        {
+            if (await SaveAsync(chosen, confirmed: true))
+                Dialog.Close();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się zapisać towarów z pliku");
+            _problem = "Nie udało się zapisać towarów. Spróbuj ponownie.";
+        }
+    }
+
+    private async Task<bool> SaveAsync(List<Line> lines, bool confirmed)
+    {
+        (_saving, _problem) = (true, null);
+        try
+        {
+            SaleProductDraft[] drafts = [.. lines.Select(l => l.Draft(confirmed && _visible))];
+            if (await Products.SaveByAssistantAsync(TenantId, drafts, Actor, Summary(lines), confirmed) is SaleRefused refused)
+            {
+                _problem = refused.Message;
+                return false;
+            }
+            _lines = [.. _lines.Except(lines)];
+            Snackbar.Add($"Zapisane towary: {lines.Count}. Zmianę możesz cofnąć na liście pod spodem.", Severity.Success);
+            await OnSaved.InvokeAsync();
+            return true;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private static string Summary(List<Line> lines)
+    {
+        var names = string.Join(", ", lines.Take(3).Select(l => $"{l.Name.Trim()} ({l.Quantity} szt.)"));
+        return $"Towary z pliku: {names}{(lines.Count > 3 ? $" i jeszcze {lines.Count - 3}" : null)}";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _closed.CancelAsync();
+        _closed.Dispose();
+        if (!_recording)
+            return;
+        try
+        {
+            await JS.InvokeVoidAsync("goodsRecorder.cancel");
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or InvalidOperationException or OperationCanceledException or JSException)
+        {
+        }
+    }
+}

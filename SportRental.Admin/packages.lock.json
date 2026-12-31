@@ -32,17 +32,6 @@
           "Azure.Storage.Common": "12.24.0"
         }
       },
-      "BarcodeLib": {
-        "type": "Direct",
-        "requested": "[3.0.2, )",
-        "resolved": "3.0.2",
-        "contentHash": "rx3CIrlIpTvuzagEddUehws/gZMcxrJMHE5NaV3yI0VLM8Ey6OAeQ/pAGB4QoW+WjA/xCcMuKUv0tm7zzesfdg==",
-        "dependencies": {
-          "SkiaSharp": "2.88.6",
-          "SkiaSharp.NativeAssets.Linux.NoDependencies": "2.88.6",
-          "System.Resources.Extensions": "7.0.0"
-        }
-      },
       "Blazored.LocalStorage": {
         "type": "Direct",
         "requested": "[4.5.0, )",
@@ -60,17 +49,26 @@
       },
       "Druk": {
         "type": "Direct",
-        "requested": "[0.1.0-preview.2, 0.1.0-preview.2]",
-        "resolved": "0.1.0-preview.2",
-        "contentHash": "2w9UlN83wE7vD2OHYwaMZMzJ8cj9w6MSgjkpzzrdFKSVblH2qWSe5lHfnHWvOltI5wZFUh8hZ54DBuiezVhifA=="
+        "requested": "[0.2.0-preview.3, 0.2.0-preview.3]",
+        "resolved": "0.2.0-preview.3",
+        "contentHash": "/Ry9GYygE3NFkWqyyFoIFXIbHXEQRlkbOZsQ9rnCh8W7xVdo+1XM763dHvdXWMcoZR+i/6dGXoxZI/rMPUD0Vg=="
       },
       "Druk.Fonts.Liberation": {
         "type": "Direct",
-        "requested": "[0.1.0-preview.2, 0.1.0-preview.2]",
-        "resolved": "0.1.0-preview.2",
-        "contentHash": "eehkb0F02zccvfmExJ76UJIZUX6a4obrJaUEMxLOW9UAmFg2tPJ9InVFpErNXdaaaqBRZ7BG4NN1O+6qU4WbGA==",
+        "requested": "[0.2.0-preview.3, 0.2.0-preview.3]",
+        "resolved": "0.2.0-preview.3",
+        "contentHash": "T8ogCER6VOBYa3rvvumll8Rm0DvdV7bRF8MAQ9XdfznW6IpWw6hlQSby5ZsG6YMZsLJfku9Tk9UKDTx+N6g7LA==",
         "dependencies": {
-          "Druk": "0.1.0-preview.2"
+          "Druk": "0.2.0-preview.3"
+        }
+      },
+      "Druk.Images": {
+        "type": "Direct",
+        "requested": "[0.2.0-preview.3, 0.2.0-preview.3]",
+        "resolved": "0.2.0-preview.3",
+        "contentHash": "qsaFzZCCDggZanD6y+InpJu7aGNyfYGE9sEO/Fb8XFZSSDE43ZhzCe5gfYs2SgG1GgZD/k7o8rHIT+mY6OF3eQ==",
+        "dependencies": {
+          "Druk": "[0.2.0-preview.3]"
         }
       },
       "Heron.MudCalendar": {
@@ -253,24 +251,11 @@
         "resolved": "1.6.0",
         "contentHash": "XmPA81eo+oRxBuyVdswsSkTGTE1d3thfF11Z1PdD7oB56A6HU4G4AAOdySmGRMb/cljwlFTMWUtosGEnwpS6GA=="
       },
-      "SkiaSharp": {
+      "Skan": {
         "type": "Direct",
-        "requested": "[2.88.9, )",
-        "resolved": "2.88.9",
-        "contentHash": "3MD5VHjXXieSHCleRLuaTXmL2pD0mB7CcOB1x2kA1I4bhptf4e3R27iM93264ZYuAq6mkUyX5XbcxnZvMJYc1Q==",
-        "dependencies": {
-          "SkiaSharp.NativeAssets.Win32": "2.88.9",
-          "SkiaSharp.NativeAssets.macOS": "2.88.9"
-        }
-      },
-      "SkiaSharp.NativeAssets.Linux.NoDependencies": {
-        "type": "Direct",
-        "requested": "[2.88.9, )",
-        "resolved": "2.88.9",
-        "contentHash": "ZA9syMvIuoqxPhyFTgde/bNV6VMdeYT9gRdNQT5O+ZjPK+a/nVkKRrqBbn7EVA7XQiW+xIycyT4gW/sea9eh+w==",
-        "dependencies": {
-          "SkiaSharp": "2.88.9"
-        }
+        "requested": "[0.1.0-preview.2, 0.1.0-preview.2]",
+        "resolved": "0.1.0-preview.2",
+        "contentHash": "h+Z5vddrbyIZ/CtGVcuUQMuzSHBSaMf67w0fQbQzQVMLIZbVNdolhaQEHv2g25W0UWdA3S7VBM1nHLVfW7WcNg=="
       },
       "SMSAPI.pl": {
         "type": "Direct",
@@ -301,6 +286,15 @@
           "Swashbuckle.AspNetCore.Swagger": "9.0.6",
           "Swashbuckle.AspNetCore.SwaggerGen": "9.0.6",
           "Swashbuckle.AspNetCore.SwaggerUI": "9.0.6"
+        }
+      },
+      "Takt": {
+        "type": "Direct",
+        "requested": "[0.1.0-preview.6, 0.1.0-preview.6]",
+        "resolved": "0.1.0-preview.6",
+        "contentHash": "EEohDWHONC0pnpPuC8wnV2jdwIwCfBoxZif07FpgoYCmn084nlklo1Ru1tqBj0xobjrZW7BgHD6IQV2RFmRZtw==",
+        "dependencies": {
+          "RecursiveAI.OneAudio": "1.11.1"
         }
       },
       "Ziarno": {
@@ -764,20 +758,15 @@
           "OpenTelemetry.Api.ProviderBuilderExtensions": "[1.20.1, 2.0.0)"
         }
       },
+      "RecursiveAI.OneAudio": {
+        "type": "Transitive",
+        "resolved": "1.11.1",
+        "contentHash": "EBaBURpcuNdCpOUS4vyZfV58xBdJyeZ+Jove7WSBkbHsTzAio0W+2mttxagsPIBe96khTUxpJaNcn+THn21cAw=="
+      },
       "RestSharp": {
         "type": "Transitive",
         "resolved": "112.1.0",
         "contentHash": "bOUGNZqhhv/QeCXHTKEUil846yBjwWXpzPKjO67kFvaAOoF361z7jLY5BMnuZ6WD2WQRA750sNMcK7MSPCQ5Mg=="
-      },
-      "SkiaSharp.NativeAssets.macOS": {
-        "type": "Transitive",
-        "resolved": "2.88.9",
-        "contentHash": "Nv5spmKc4505Ep7oUoJ5vp3KweFpeNqxpyGDWyeEPTX2uR6S6syXIm3gj75dM0YJz7NPvcix48mR5laqs8dPuA=="
-      },
-      "SkiaSharp.NativeAssets.Win32": {
-        "type": "Transitive",
-        "resolved": "2.88.9",
-        "contentHash": "wb2kYgU7iy84nQLYZwMeJXixvK++GoIuECjU4ECaUKNuflyRlJKyiRhN1MAHswvlvzuvkrjRWlK0Za6+kYQK7w=="
       },
       "Swashbuckle.AspNetCore.Swagger": {
         "type": "Transitive",
@@ -892,11 +881,6 @@
         "type": "Transitive",
         "resolved": "11.0.0",
         "contentHash": "thx6y1hMzB6LumB/aLcZoLHWq8wr+dbldk/FiNghyT+4ynxo9u2oCTFfb5iDMDG6hykDXLorXuaf4EPEij2BBg=="
-      },
-      "System.Resources.Extensions": {
-        "type": "Transitive",
-        "resolved": "7.0.0",
-        "contentHash": "65ufm9ABXvxRkQ//hMcUDrQXbGWkC7z0WWZAvHlQ6Qv+JmrIwHH1lmX8aXlNlXpIrT9KxDpuZPqJTVqqwzMD8Q=="
       },
       "System.Security.Cryptography.ProtectedData": {
         "type": "Transitive",
@@ -1014,26 +998,6 @@
         }
       }
     },
-    "net11.0/linux-x64": {
-      "SkiaSharp.NativeAssets.Linux.NoDependencies": {
-        "type": "Direct",
-        "requested": "[2.88.9, )",
-        "resolved": "2.88.9",
-        "contentHash": "ZA9syMvIuoqxPhyFTgde/bNV6VMdeYT9gRdNQT5O+ZjPK+a/nVkKRrqBbn7EVA7XQiW+xIycyT4gW/sea9eh+w==",
-        "dependencies": {
-          "SkiaSharp": "2.88.9"
-        }
-      },
-      "SkiaSharp.NativeAssets.macOS": {
-        "type": "Transitive",
-        "resolved": "2.88.9",
-        "contentHash": "Nv5spmKc4505Ep7oUoJ5vp3KweFpeNqxpyGDWyeEPTX2uR6S6syXIm3gj75dM0YJz7NPvcix48mR5laqs8dPuA=="
-      },
-      "SkiaSharp.NativeAssets.Win32": {
-        "type": "Transitive",
-        "resolved": "2.88.9",
-        "contentHash": "wb2kYgU7iy84nQLYZwMeJXixvK++GoIuECjU4ECaUKNuflyRlJKyiRhN1MAHswvlvzuvkrjRWlK0Za6+kYQK7w=="
-      }
-    }
+    "net11.0/linux-x64": {}
   }
 }

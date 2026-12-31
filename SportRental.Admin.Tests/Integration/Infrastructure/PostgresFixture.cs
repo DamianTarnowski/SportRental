@@ -138,7 +138,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             ziarno_usage.llm_usage, ziarno_usage.llm_budget_reservations, ziarno_usage.llm_budget_settlements,
             ziarno_usage.llm_budget_spent, public."UserFeedbacks", public."ChatMessages",
             public."ChatConversations", public."ChatSettings", public."PriceRules",
-            public."SaleOrderLines", public."SaleOrders", public."SaleProducts",
+            public."AiChanges", public."SaleOrderLines", public."SaleOrders", public."SaleProducts",
             public."Invoices", public."InvoiceCounters", public."KsefConfigs",
             public."DiscountRedemptions", public."DiscountCodes", public."VoucherRedemptions",
             public."Vouchers", public."GoogleCalendarEvents", public."GoogleCalendarConfigs",

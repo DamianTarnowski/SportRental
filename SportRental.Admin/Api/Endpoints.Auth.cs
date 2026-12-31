@@ -474,7 +474,7 @@ namespace SportRental.Admin.Api
                 var orderNumber = request.OrderNumber?.Trim().ToUpperInvariant() ?? string.Empty;
                 if (!System.Text.RegularExpressions.Regex.IsMatch(
                         orderNumber,
-                        "^RS-[0-9]{8}-[A-F0-9]{8}$",
+                        "^(RS|TW)-[0-9]{8}-[A-F0-9]{8}$",
                         System.Text.RegularExpressions.RegexOptions.CultureInvariant))
                 {
                     return Results.BadRequest(new { error = "Podaj poprawny numer zamówienia, np. RS-20260710-ABC12345." });
@@ -483,6 +483,17 @@ namespace SportRental.Admin.Api
                 const string genericMessage =
                     "Jeżeli dane pasują do zamówienia gościa, wysłaliśmy jednorazowy link dostępu.";
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
+                if (orderNumber.StartsWith("TW-", StringComparison.Ordinal))
+                {
+                    var purchase = await db.SaleOrders.IgnoreQueryFilters().AsNoTracking().Include(candidate => candidate.Customer)
+                        .FirstOrDefaultAsync(candidate => candidate.Number == orderNumber && candidate.CustomerId != null &&
+                            candidate.BuyerEmail != null && candidate.BuyerEmail.ToLower() == normalizedEmail.ToLower(), ct);
+                    if (purchase is { CustomerId: { } buyerId, Customer: { } buyer })
+                        await SendGuestAccessAsync(db, emailSender, configuration, environment, httpContext, loggerFactory,
+                            new(buyerId, buyer.FullName, normalizedEmail, purchase.Number, null, purchase.Id), ct);
+                    return Results.Accepted(value: new { message = genericMessage });
+                }
+
                 var order = await db.MarketplaceOrders
                     .IgnoreQueryFilters()
                     .AsNoTracking()
@@ -513,78 +524,8 @@ namespace SportRental.Admin.Api
                     return Results.Accepted(value: new { message = genericMessage });
                 }
 
-                var linkedIdentityAccountExists = await db.UserClaims.AnyAsync(
-                    claim => claim.ClaimType == AuthClaims.CustomerId &&
-                             claim.ClaimValue == order.CustomerId.ToString(),
-                    ct);
-                if (linkedIdentityAccountExists)
-                {
-                    // Nie obniżamy zabezpieczeń konta Identity do sesji gościa.
-                    // Właściciel konta korzysta ze zwykłego logowania/resetu hasła.
-                    return Results.Accepted(value: new { message = genericMessage });
-                }
-
-                if (!ClientAppUrlResolver.TryResolveSecurityBaseUrl(
-                        configuration,
-                        environment,
-                        httpContext,
-                        out var clientBaseUrl))
-                {
-                    loggerFactory.CreateLogger("GuestOrderAccess")
-                        .LogError(
-                            "Nie wysłano linku odzyskiwania: ustaw poprawny HTTPS App:PublicBaseUrl, ClientApp:PublicBaseUrl lub Admin:PublicBaseUrl");
-                    return Results.Accepted(value: new { message = genericMessage });
-                }
-
-                var nowUtc = DateTime.UtcNow;
-                var activeTokens = await db.GuestOrderAccessTokens
-                    .IgnoreQueryFilters()
-                    .Where(token => token.CustomerId == order.CustomerId &&
-                                    token.UsedAtUtc == null &&
-                                    token.ExpiresAtUtc > nowUtc)
-                    .ToListAsync(ct);
-                foreach (var activeToken in activeTokens)
-                    activeToken.UsedAtUtc = nowUtc;
-
-                var rawToken = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
-                var tokenHash = Convert.ToHexString(
-                    SHA256.HashData(Encoding.UTF8.GetBytes(rawToken))).ToLowerInvariant();
-                var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
-                db.GuestOrderAccessTokens.Add(new GuestOrderAccessToken
-                {
-                    Id = Guid.NewGuid(),
-                    CustomerId = order.CustomerId,
-                    MarketplaceOrderId = order.Id,
-                    TokenHash = tokenHash,
-                    CreatedAtUtc = nowUtc,
-                    ExpiresAtUtc = nowUtc.AddMinutes(20),
-                    RequestedFromIp = remoteIp is { Length: > 64 } ? remoteIp[..64] : remoteIp
-                });
-                await db.SaveChangesAsync(ct);
-
-                var accessUrl = $"{clientBaseUrl}/guest-access?token={Uri.EscapeDataString(rawToken)}";
-                var encodedUrl = HtmlEncoder.Default.Encode(accessUrl);
-                var encodedName = HtmlEncoder.Default.Encode(order.Customer.FullName ?? "Kliencie");
-                var encodedOrderNumber = HtmlEncoder.Default.Encode(order.OrderNumber);
-
-                try
-                {
-                    await emailSender.SendEmailAsync(
-                        normalizedEmail,
-                        $"Dostęp do zamówienia {order.OrderNumber}",
-                        $"""
-                        <p>Dzień dobry {encodedName},</p>
-                        <p>otrzymaliśmy prośbę o dostęp do zamówienia <strong>{encodedOrderNumber}</strong>.</p>
-                        <p><a href="{encodedUrl}">Otwórz moje rezerwacje</a></p>
-                        <p>Link jest jednorazowy i wygaśnie po 20 minutach. Jeżeli to nie Ty wysłałeś prośbę, zignoruj tę wiadomość.</p>
-                        """);
-                }
-                catch (Exception ex)
-                {
-                    loggerFactory.CreateLogger("GuestOrderAccess")
-                        .LogError(ex, "Nie udało się wysłać linku odzyskiwania dla zamówienia {OrderId}", order.Id);
-                }
-
+                await SendGuestAccessAsync(db, emailSender, configuration, environment, httpContext, loggerFactory,
+                    new(order.CustomerId, order.Customer.FullName, normalizedEmail, order.OrderNumber, order.Id, null), ct);
                 return Results.Accepted(value: new { message = genericMessage });
             }).RequireRateLimiting("auth");
 
@@ -610,11 +551,11 @@ namespace SportRental.Admin.Api
                             .IgnoreQueryFilters()
                             .Include(token => token.Customer)
                             .Include(token => token.MarketplaceOrder)
+                            .Include(token => token.SaleOrder)
                             .FirstOrDefaultAsync(token => token.TokenHash == tokenHash, innerCt);
                         var nowUtc = DateTime.UtcNow;
                         if (accessToken?.Customer is null ||
-                            accessToken.MarketplaceOrder is null ||
-                            accessToken.MarketplaceOrder.CustomerId != accessToken.CustomerId ||
+                            (accessToken.MarketplaceOrder?.CustomerId ?? accessToken.SaleOrder?.CustomerId) != accessToken.CustomerId ||
                             accessToken.UsedAtUtc.HasValue ||
                             accessToken.ExpiresAtUtc <= nowUtc)
                         {
@@ -814,6 +755,88 @@ namespace SportRental.Admin.Api
             string? Notes,
             string? CompanyName = null,
             string? Nip = null);
+
+        private sealed record GuestAccessOrder(
+            Guid CustomerId, string? CustomerName, string Email, string Number, Guid? MarketplaceOrderId, Guid? SaleOrderId);
+
+        /// <summary>Unieważnia poprzednie linki klienta i wysyła nowy. Odmowa jest cicha, żeby nie zdradzać, czy zamówienie istnieje.</summary>
+        private static async Task SendGuestAccessAsync(
+            ApplicationDbContext db, SportRental.Admin.Services.Email.IEmailSender emailSender, IConfiguration configuration,
+            IWebHostEnvironment environment, HttpContext httpContext, ILoggerFactory loggerFactory, GuestAccessOrder order, CancellationToken ct)
+        {
+            var linkedIdentityAccountExists = await db.UserClaims.AnyAsync(
+                claim => claim.ClaimType == AuthClaims.CustomerId &&
+                         claim.ClaimValue == order.CustomerId.ToString(),
+                ct);
+            if (linkedIdentityAccountExists)
+            {
+                // Nie obniżamy zabezpieczeń konta Identity do sesji gościa.
+                // Właściciel konta korzysta ze zwykłego logowania/resetu hasła.
+                return;
+            }
+
+            if (!ClientAppUrlResolver.TryResolveSecurityBaseUrl(
+                    configuration,
+                    environment,
+                    httpContext,
+                    out var clientBaseUrl))
+            {
+                loggerFactory.CreateLogger("GuestOrderAccess")
+                    .LogError(
+                        "Nie wysłano linku odzyskiwania: ustaw poprawny HTTPS App:PublicBaseUrl, ClientApp:PublicBaseUrl lub Admin:PublicBaseUrl");
+                return;
+            }
+
+            var nowUtc = DateTime.UtcNow;
+            var activeTokens = await db.GuestOrderAccessTokens
+                .IgnoreQueryFilters()
+                .Where(token => token.CustomerId == order.CustomerId &&
+                                token.UsedAtUtc == null &&
+                                token.ExpiresAtUtc > nowUtc)
+                .ToListAsync(ct);
+            foreach (var activeToken in activeTokens)
+                activeToken.UsedAtUtc = nowUtc;
+
+            var rawToken = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+            var tokenHash = Convert.ToHexString(
+                SHA256.HashData(Encoding.UTF8.GetBytes(rawToken))).ToLowerInvariant();
+            var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
+            db.GuestOrderAccessTokens.Add(new GuestOrderAccessToken
+            {
+                Id = Guid.NewGuid(),
+                CustomerId = order.CustomerId,
+                MarketplaceOrderId = order.MarketplaceOrderId,
+                SaleOrderId = order.SaleOrderId,
+                TokenHash = tokenHash,
+                CreatedAtUtc = nowUtc,
+                ExpiresAtUtc = nowUtc.AddMinutes(20),
+                RequestedFromIp = remoteIp is { Length: > 64 } ? remoteIp[..64] : remoteIp
+            });
+            await db.SaveChangesAsync(ct);
+
+            var accessUrl = $"{clientBaseUrl}/guest-access?token={Uri.EscapeDataString(rawToken)}";
+            var encodedUrl = HtmlEncoder.Default.Encode(accessUrl);
+            var encodedName = HtmlEncoder.Default.Encode(order.CustomerName ?? "Kliencie");
+            var encodedOrderNumber = HtmlEncoder.Default.Encode(order.Number);
+
+            try
+            {
+                await emailSender.SendEmailAsync(
+                    order.Email,
+                    $"Dostęp do zamówienia {order.Number}",
+                    $"""
+                    <p>Dzień dobry {encodedName},</p>
+                    <p>otrzymaliśmy prośbę o dostęp do zamówienia <strong>{encodedOrderNumber}</strong>.</p>
+                    <p><a href="{encodedUrl}">Otwórz moje zamówienia</a></p>
+                    <p>Link jest jednorazowy i wygaśnie po 20 minutach. Jeżeli to nie Ty wysłałeś prośbę, zignoruj tę wiadomość.</p>
+                    """);
+            }
+            catch (Exception ex)
+            {
+                loggerFactory.CreateLogger("GuestOrderAccess")
+                    .LogError(ex, "Nie udało się wysłać linku odzyskiwania dla zamówienia {OrderNumber}", order.Number);
+            }
+        }
 
         public sealed record GuestOrderAccessRequest(string Email, string OrderNumber);
         public sealed record GuestOrderAccessRedeemRequest(string Token);

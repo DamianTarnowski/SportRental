@@ -32,8 +32,8 @@ test.describe('Kombajn 0.1.0-dev.557 — mail sink, wyrocznia SQL, odmowy i WASM
         fullName: 'Anna Testowa',
         phoneNumber: '+48501202303',
         documentNumber: 'ABC123456',
-        acceptedTermsVersion: '2026-07-10',
-        acknowledgedPrivacyVersion: '2026-07-10',
+        acceptedTermsVersion: '2027-01-01',
+        acknowledgedPrivacyVersion: '2027-01-01',
       },
     });
     expect(regResp.status()).toBe(200);

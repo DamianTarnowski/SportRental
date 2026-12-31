@@ -4,7 +4,7 @@
 .goods-line-name { display: flex; flex: 1 1 12rem; flex-direction: column; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
 .goods-line-name span { font-size: .875rem; color: var(--text-muted, #40506a); }
 .goods-line-name .goods-line-problem { color: #a72636; font-weight: 600; }
-:global([data-theme="dark"]) .goods-line-name .goods-line-problem { color: #ffabb2; }
+[data-theme="dark"] .goods-line-name .goods-line-problem { color: #ffabb2; }
 .goods-line-count { display: flex; align-items: center; gap: .4rem; }
 .goods-line-count > span { min-width: 2ch; text-align: center; font-weight: 600; }
 .goods-line button { min-width: 44px; min-height: 44px; border: 1px solid #8090ac; border-radius: 10px; background: transparent; color: inherit; font: 600 1rem/1 var(--font-sans); cursor: pointer; }

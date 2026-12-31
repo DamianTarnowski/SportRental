@@ -356,8 +356,8 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
             : (service?.Items ?? []) is { IsDefaultOrEmpty: false } rented
                 ? rented.Select(i => (Title: string.IsNullOrWhiteSpace(i.Name) ? fallbackTitle : $"Najem: {i.Name}", i.Quantity, i.Subtotal, Unit: "szt.")).ToArray()
                 : [];
-        var rawGrossSum = items.Sum(i => Math.Max(0m, i.Subtotal));
-        if (rawGrossSum <= 0m)
+        var amounts = InvoiceLineAmounts.Split(invoice, [.. items.Select(i => i.Subtotal)]);
+        if (amounts.Length == 0)
         {
             return
             [
@@ -374,28 +374,13 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
         }
 
         var lines = new List<XElement>(items.Length);
-        decimal weight = 0m, allocatedGross = 0m, allocatedNet = 0m;
 
         for (var idx = 0; idx < items.Length; idx++)
         {
             var item = items[idx];
             var qty = Math.Max(1, item.Quantity);
 
-            // Round cumulative shares and subtract the preceding boundary.
-            // Independent rounding per item can overdraw the entire invoice
-            // before a small final item, especially after an order discount.
-            weight += Math.Max(0m, item.Subtotal);
-            var grossThroughHere = weight >= rawGrossSum
-                ? invoice.GrossAmount
-                : Math.Round(invoice.GrossAmount * (weight / rawGrossSum), 2, MidpointRounding.AwayFromZero);
-            var netThroughHere = grossThroughHere == invoice.GrossAmount
-                ? invoice.NetAmount
-                : Math.Round(invoice.NetAmount * (grossThroughHere / invoice.GrossAmount), 2, MidpointRounding.AwayFromZero);
-            var lineGross = grossThroughHere - allocatedGross;
-            var lineNet = netThroughHere - allocatedNet;
-            var lineVat = lineGross - lineNet;
-            allocatedGross = grossThroughHere;
-            allocatedNet = netThroughHere;
+            var (lineGross, lineNet, lineVat) = amounts[idx];
 
             var unitGross = Math.Round(lineGross / qty, 2, MidpointRounding.AwayFromZero);
             var exactUnitReconciles = unitGross * qty == lineGross;

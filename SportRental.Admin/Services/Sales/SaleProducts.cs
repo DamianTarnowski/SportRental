@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Ai;
 using SportRental.Admin.Services.Logging;
 using SportRental.Admin.Services.Search;
 using SportRental.Admin.Services.Storage;
@@ -32,6 +33,9 @@ public sealed record SaleProductDraft
 public sealed record SaleProductSaved(SaleProduct Product, string? Warning = null);
 public union SaleProductResult(SaleProductSaved, SaleRefused);
 
+public sealed record GoodsBatchSaved(AiChange Change, IReadOnlyList<SaleProduct> Products);
+public union GoodsBatchResult(GoodsBatchSaved, SaleRefused);
+
 public sealed record SaleProductList(IReadOnlyList<SaleProduct> Items, int Page, int Total)
 {
     public const int Size = 24;
@@ -42,6 +46,9 @@ public sealed record SaleProductList(IReadOnlyList<SaleProduct> Items, int Page,
 public sealed class SaleProducts(
     IDbContextFactory<ApplicationDbContext> factory, ImageVariantService images, IAuditLogger audit, ILogger<SaleProducts> logger)
 {
+    /// <summary>Tyle pozycji mieści jedna faktura z hurtowni, a jeden zapis nie blokuje sprzedaży na długo.</summary>
+    public const int MaxBatch = 100;
+
     public async Task<SaleProductList> ReadAsync(Guid tenantId, string? search, int page, CancellationToken ct = default)
     {
         await using var db = await factory.CreateTenantDbContextAsync(tenantId, ct);
@@ -68,39 +75,11 @@ public sealed class SaleProducts(
 
         var result = await PostgresSerializationRetry.ExecuteConditionalAsync<SaleProductResult>(factory, async (db, postgres, token) =>
         {
-            SaleProduct? product;
-            if (draft.Id is { } id)
-            {
-                product = (await SaleOrders.LockStockAsync(db, postgres, tenantId, [id], token)).GetValueOrDefault(id);
-                if (product is null or { IsDeleted: true })
-                    return (new SaleRefused("Towar został usunięty. Odśwież listę."), false);
-                // Zmieniamy stan o różnicę wpisaną w formularzu. Sztuki sprzedane w międzyczasie pozostają odjęte.
-                var stock = product.StockQuantity + draft.Stock - draft.StockSeen;
-                if (stock < 0)
-                    return (new SaleRefused($"W międzyczasie sprzedano ten towar i na stanie jest {product.StockQuantity} szt. Wpisz stan ponownie."), false);
-                product.StockQuantity = stock;
-            }
-            else
-            {
-                product = new SaleProduct { Id = Guid.NewGuid(), TenantId = tenantId, CreatedAtUtc = DateTime.UtcNow, StockQuantity = draft.Stock };
-                db.SaleProducts.Add(product);
-            }
-
-            product.Name = draft.Name.Trim();
-            product.Category = SaleOrders.Clean(draft.Category, 100);
-            product.Producer = SaleOrders.Clean(draft.Producer, 100);
-            product.Description = SaleOrders.Clean(draft.Description, 5000);
-            product.Price = draft.Price;
-            product.IsActive = draft.IsActive;
-            product.UpdatedAtUtc = DateTime.UtcNow;
-            var url = SaleOrders.Clean(draft.ImageUrl, 2000);
-            if (!string.Equals(product.ImageUrl, url, StringComparison.Ordinal))
-            {
-                // Obok ręcznie podanego adresu nie ma wariantów rozmiaru.
-                (product.ImageUrl, product.ImageBasePath, product.ImageVariantWidths) = (url, null, null);
-            }
+            var locked = draft.Id is { } id ? await SaleOrders.LockStockAsync(db, postgres, tenantId, [id], token) : [];
+            if (Apply(db, tenantId, draft, locked, out var product) is { } refused)
+                return (refused, false);
             await db.SaveChangesAsync(token);
-            return (new SaleProductSaved(product), true);
+            return (new SaleProductSaved(product!), true);
         }, tenantId, cancellationToken: ct);
 
         if (result is not SaleProductSaved saved)
@@ -111,6 +90,44 @@ public sealed class SaleProducts(
             saved.Product.Id, $"{(draft.Id is null ? "Dodano" : "Zmieniono")} towar „{saved.Product.Name}”: {saved.Product.Price.Pln()}, stan {saved.Product.StockQuantity} szt.",
             cancellationToken: ct);
         return saved;
+    }
+
+    /// <summary>Zapis asystenta: wszystkie towary albo żaden, razem z wpisem, który pozwala cofnąć całość.</summary>
+    public async Task<GoodsBatchResult> SaveByAssistantAsync(
+        Guid tenantId, IReadOnlyList<SaleProductDraft> drafts, AiActor actor, string summary, bool confirmed, CancellationToken ct = default)
+    {
+        if (drafts.Count is 0 or > MaxBatch)
+            return new SaleRefused($"Jednorazowo można zapisać od 1 do {MaxBatch} towarów.");
+        foreach (var draft in drafts)
+        {
+            if (Problem(draft) is { } problem)
+                return new SaleRefused(drafts.Count == 1 ? problem : $"„{draft.Name.Trim()}”: {problem}");
+        }
+
+        var result = await PostgresSerializationRetry.ExecuteConditionalAsync<GoodsBatchResult>(factory, async (db, postgres, token) =>
+        {
+            var locked = await SaleOrders.LockStockAsync(db, postgres, tenantId, [.. drafts.Select(d => d.Id).OfType<Guid>().Distinct()], token);
+            List<SaleProduct> products = [];
+            List<AiChangeStep> steps = [];
+            foreach (var draft in drafts)
+            {
+                var before = draft.Id is { } id && locked.TryGetValue(id, out var found) ? (found.StockQuantity, found.Price, found.IsActive) : default;
+                if (Apply(db, tenantId, draft, locked, out var product) is { } refused)
+                    return (refused, false);
+                products.Add(product!);
+                steps.Add(new GoodsStep(product!.Id, draft.Id is null, product.StockQuantity - before.StockQuantity,
+                    before.Price, product.Price, before.IsActive, product.IsActive));
+            }
+
+            var change = await AiChanges.AddAsync(db, tenantId, actor, summary, steps, token);
+            await db.SaveChangesAsync(token);
+            return (new GoodsBatchSaved(change, products), true);
+        }, tenantId, cancellationToken: ct);
+
+        if (result is GoodsBatchSaved saved)
+            await audit.LogTenantActionAsync(tenantId, confirmed ? "AiWrite.Confirmed.Goods" : "AiWrite.AutoExecute.Goods", nameof(AiChange),
+                saved.Change.Id, saved.Change.Summary, actor.UserId, actor.Name, cancellationToken: ct);
+        return result;
     }
 
     public async Task<SaleProductResult> SetActiveAsync(Guid tenantId, Guid id, bool active, CancellationToken ct = default) =>
@@ -139,6 +156,42 @@ public sealed class SaleProducts(
         await db.SaveChangesAsync(ct);
         await audit.LogTenantActionAsync(tenantId, "SaleShippingPrice", nameof(Tenant), tenantId,
             price is null ? "Wyłączono wysyłkę towarów" : $"Cena wysyłki towarów: {price.Pln()}", cancellationToken: ct);
+        return null;
+    }
+
+    private static SaleRefused? Apply(
+        ApplicationDbContext db, Guid tenantId, SaleProductDraft draft, Dictionary<Guid, SaleProduct> locked, out SaleProduct? product)
+    {
+        if (draft.Id is { } id)
+        {
+            product = locked.GetValueOrDefault(id);
+            if (product is null or { IsDeleted: true })
+                return new("Towar został usunięty. Odśwież listę.");
+            // Zmieniamy stan o różnicę wpisaną w formularzu. Sztuki sprzedane w międzyczasie pozostają odjęte.
+            var stock = product.StockQuantity + draft.Stock - draft.StockSeen;
+            if (stock < 0)
+                return new($"W międzyczasie sprzedano ten towar i na stanie jest {product.StockQuantity} szt. Wpisz stan ponownie.");
+            product.StockQuantity = stock;
+        }
+        else
+        {
+            product = new SaleProduct { Id = Guid.NewGuid(), TenantId = tenantId, CreatedAtUtc = DateTime.UtcNow, StockQuantity = draft.Stock };
+            db.SaleProducts.Add(product);
+        }
+
+        product.Name = draft.Name.Trim();
+        product.Category = SaleOrders.Clean(draft.Category, 100);
+        product.Producer = SaleOrders.Clean(draft.Producer, 100);
+        product.Description = SaleOrders.Clean(draft.Description, 5000);
+        product.Price = draft.Price;
+        product.IsActive = draft.IsActive;
+        product.UpdatedAtUtc = DateTime.UtcNow;
+        var url = SaleOrders.Clean(draft.ImageUrl, 2000);
+        if (!string.Equals(product.ImageUrl, url, StringComparison.Ordinal))
+        {
+            // Obok ręcznie podanego adresu nie ma wariantów rozmiaru.
+            (product.ImageUrl, product.ImageBasePath, product.ImageVariantWidths) = (url, null, null);
+        }
         return null;
     }
 

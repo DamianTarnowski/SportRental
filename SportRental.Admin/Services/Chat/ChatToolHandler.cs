@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.Caching.Memory;
 using SportRental.Admin.Services.Ai;
 using SportRental.Infrastructure.Domain;
 using Ziarno.Tools;
@@ -6,7 +8,7 @@ using Ziarno.Tools;
 namespace SportRental.Admin.Services.Chat;
 
 /// <summary>
-/// Dispatcher dla function tool calls od asystenta. Obsługuje 18 narzędzi domenowych oraz
+/// Dispatcher dla function tool calls od asystenta. Obsługuje narzędzia domenowe oraz
 /// narzędzia wygenerowane w czasie kompilacji przez <c>Ziarno.Generators</c> (<see cref="SportRentalGeneratedTools"/>),
 /// a w ścieżce czatu wykonuje je przez <see cref="SportRentalZiarnoToolbox"/> z audytem <see cref="SportRentalToolAuditSink"/>
 /// i znacznikami danych niezaufanych <c>&lt;tool_data&gt;</c>.
@@ -16,6 +18,8 @@ public sealed class ChatToolHandler
     private readonly FeedbackService _feedback;
     private readonly ReadToolService _read;
     private readonly WriteToolService _write;
+    private readonly GoodsTools _goods;
+    private readonly AiProposals _proposals;
     private readonly SportRentalZiarnoToolbox? _toolbox;
     private readonly IInjectionGuard? _defaultGuard;
     private readonly ILogger<ChatToolHandler> _logger;
@@ -24,6 +28,8 @@ public sealed class ChatToolHandler
         FeedbackService feedback,
         ReadToolService read,
         WriteToolService write,
+        GoodsTools goods,
+        IMemoryCache cache,
         ILogger<ChatToolHandler> logger,
         SportRentalZiarnoToolbox? toolbox = null,
         IInjectionGuard? defaultGuard = null)
@@ -31,6 +37,8 @@ public sealed class ChatToolHandler
         _feedback = feedback;
         _read = read;
         _write = write;
+        _goods = goods;
+        _proposals = new AiProposals(cache);
         _toolbox = toolbox;
         _defaultGuard = defaultGuard;
         _logger = logger;
@@ -83,6 +91,30 @@ public sealed class ChatToolHandler
         CancellationToken ct = default) =>
         CreateTurnDispatcher(context, guard, ct)(functionName, argsJson);
 
+    public AiProposal? PendingProposal(ChatToolContext context) => _proposals.Latest(context.TenantId, Actor(context));
+
+    public void DiscardProposal(ChatToolContext context) => _proposals.Discard(context.TenantId, Actor(context));
+
+    /// <summary>Wykonuje pokazaną propozycję po kliknięciu człowieka. Model nie bierze w tym udziału.</summary>
+    public async Task<string> ConfirmProposalAsync(ChatToolContext context, CancellationToken ct = default)
+    {
+        if (PendingProposal(context) is not { } proposal)
+            return "Ta propozycja wygasła. Napisz jeszcze raz, co zmienić.";
+        using var answer = JsonDocument.Parse(await HandleAsync(proposal.Tool, proposal.ConfirmedArguments(), context, ct));
+        var root = answer.RootElement;
+        if (root.TryGetProperty("saved", out _))
+            return "Zapisane.";
+        if (root.TryGetProperty("sent", out _))
+            return "Wiadomość wysłana.";
+        if (root.TryGetProperty("awaiting_confirmation", out _))
+            return "Dane zmieniły się w międzyczasie. Sprawdź nową propozycję.";
+        return root.TryGetProperty("details", out var details) && details.GetString() is { Length: > 0 } reason
+            ? reason
+            : "Nie udało się zapisać. Spróbuj ponownie.";
+    }
+
+    private static AiActor Actor(ChatToolContext context) => new(ResolveActorGuid(context), context.UserEmail);
+
     /// <summary>
     /// Przetwarza pojedynczy tool call w kontekście aktualnego użytkownika.
     /// </summary>
@@ -113,6 +145,12 @@ public sealed class ChatToolHandler
                 "find_rental_by_sku" => await HandleFindRentalBySku(argsJson, context, ct),
                 // Faza 5b — additional read tools
                 "get_top_customers" => await HandleTopCustomers(argsJson, context, ct),
+                "get_top_products" => await HandleTopProducts(argsJson, context, ct),
+                // Towary na sprzedaż
+                "get_goods_status" => await _goods.ReadStatusAsync(context.TenantId, Read<GoodsQueryArgs>(argsJson).Query, ct),
+                "get_goods_orders" => await _goods.ReadOrdersAsync(context.TenantId, Read<GoodsOrdersArgs>(argsJson).OnlyOpen ?? true, ct),
+                "add_goods" => await _goods.AddAsync(context.TenantId, Read<NewGoods>(argsJson), Actor(context), context.RequestId, ct),
+                "change_goods" => await _goods.ChangeAsync(context.TenantId, Read<GoodsEdit>(argsJson), Actor(context), context.RequestId, ct),
                 "get_employee_list" => await _read.GetEmployeeListAsync(context.TenantId, ct),
                 "forecast_demand" => await HandleForecast(argsJson, context, ct),
                 // Faza 5c — write tools z confirmation
@@ -200,6 +238,30 @@ public sealed class ChatToolHandler
     {
         var args = JsonSerializer.Deserialize<TopCustomersArgs>(argsJson) ?? new TopCustomersArgs();
         return await _read.GetTopCustomersAsync(ctx.TenantId, args.By, args.Limit ?? 10, ct);
+    }
+
+    private async Task<string> HandleTopProducts(string argsJson, ChatToolContext ctx, CancellationToken ct)
+    {
+        var args = Read<TopProductsArgs>(argsJson);
+        return await _read.GetTopProductsAsync(ctx.TenantId, args.Days ?? 30, args.Limit ?? 10, ct);
+    }
+
+    private static T Read<T>(string argsJson) where T : new() => JsonSerializer.Deserialize<T>(argsJson) ?? new T();
+
+    private sealed record TopProductsArgs
+    {
+        [JsonPropertyName("days")] public int? Days { get; init; }
+        [JsonPropertyName("limit")] public int? Limit { get; init; }
+    }
+
+    private sealed record GoodsQueryArgs
+    {
+        [JsonPropertyName("query")] public string? Query { get; init; }
+    }
+
+    private sealed record GoodsOrdersArgs
+    {
+        [JsonPropertyName("only_open")] public bool? OnlyOpen { get; init; }
     }
 
     private async Task<string> HandleForecast(string argsJson, ChatToolContext ctx, CancellationToken ct)

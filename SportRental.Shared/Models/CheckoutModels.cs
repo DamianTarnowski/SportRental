@@ -58,4 +58,9 @@ public record FinalizeSessionResponse(
     Guid? MarketplaceOrderId = null,
     string? MarketplaceOrderNumber = null,
     Guid? CartReference = null,
-    IReadOnlyList<Guid>? PurchaseIds = null);
+    IReadOnlyList<Guid>? PurchaseIds = null)
+{
+    /// <summary>Wpłata należy do innej instalacji na tym samym koncie Stripe. Tylko dla serwera.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Elsewhere { get; init; }
+}

@@ -362,6 +362,9 @@ builder.Services.AddScoped<SportRental.Admin.Services.Chat.FloatingChatService>(
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.FeedbackService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.ReadToolService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.WriteToolService>();
+builder.Services.AddScoped<SportRental.Admin.Services.Chat.GoodsTools>();
+builder.Services.AddScoped<SportRental.Admin.Services.Ai.AiChanges>();
+builder.Services.AddScoped<SportRental.Admin.Services.Ai.GoodsReader>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.ChatPersistenceService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.ChatSettingsService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Rentals.IRentalLifecycleService, SportRental.Admin.Services.Rentals.RentalLifecycleService>();

@@ -35,6 +35,27 @@ public sealed class ContractDocumentRegressionTests
     }
 
     [Fact]
+    public async Task CreateDocumentModel_BoughtGoods_AreListedWithoutChangingTheRentalValue()
+    {
+        var fixture = CreateFixture();
+        var value = fixture.Rental.TotalAmount;
+        fixture.Rental.SaleOrders =
+        [
+            new() { Status = SaleOrderStatus.Paid, Lines = [new() { Name = "Swix PS7", Quantity = 2, UnitPrice = 45m, Subtotal = 90m }] },
+            new() { Status = SaleOrderStatus.Refunded, Lines = [new() { Name = "Zwrócona taśma", Quantity = 1, UnitPrice = 10m, Subtotal = 10m }] },
+        ];
+
+        var model = await CreateDocumentModelAsync(fixture);
+        var pdf = await fixture.Generator.GenerateRentalContractAsync(
+            fixture.Rental, [fixture.Item], fixture.Customer, [fixture.Product], fixture.Company);
+
+        model.Purchases.Should().ContainSingle().Which.Should().Be(new RentalContractLine("Swix PS7", 2, 45m, 90m));
+        model.TotalAmount.Should().Be(value);
+        model.Items.Should().ContainSingle();
+        pdf.Should().StartWith("%PDF"u8.ToArray());
+    }
+
+    [Fact]
     public async Task CreateDocumentModel_DailyRentalAcrossAutumnDst_UsesOneDay()
     {
         var fixture = CreateFixture();

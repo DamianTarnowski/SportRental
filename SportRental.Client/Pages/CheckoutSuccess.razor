@@ -160,7 +160,7 @@
                         @(_refreshing ? "Odświeżamy dane…" : "Odśwież dane zamówienia")
                     </button>
                 }
-                <a href="my-rentals" class="checkout-submit-btn">Moje wynajmy</a>
+                <a href="my-rentals" class="checkout-submit-btn">@(receipt.GoodsOnly ? "Moje zakupy" : "Moje wynajmy")</a>
                 <a href="home" class="product-details-back-btn">Strona główna</a>
             </div>
         }

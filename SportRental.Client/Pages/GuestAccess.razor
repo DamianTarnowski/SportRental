@@ -57,7 +57,7 @@
                 <h1 id="guest-access-title">Odzyskaj dostęp do rezerwacji</h1>
                 <p>
                     Podaj adres użyty przy płatności oraz numer zamówienia z potwierdzenia,
-                    np. <strong>RS-20260710-ABC12345</strong>.
+                    np. <strong>RS-20260710-ABC12345</strong> albo <strong>TW-20260710-ABC12345</strong> dla samych towarów.
                 </p>
             </header>
 
@@ -206,8 +206,8 @@
 
         [Required(ErrorMessage = "Podaj numer zamówienia.")]
         [RegularExpression(
-            "^RS-[0-9]{8}-[A-Fa-f0-9]{8}$",
-            ErrorMessage = "Numer ma format RS-RRRRMMDD-XXXXXXXX.")]
+            "^(RS|TW)-[0-9]{8}-[A-Fa-f0-9]{8}$",
+            ErrorMessage = "Numer ma format RS-RRRRMMDD-XXXXXXXX albo TW-RRRRMMDD-XXXXXXXX.")]
         public string OrderNumber { get; set; } = string.Empty;
     }
 }

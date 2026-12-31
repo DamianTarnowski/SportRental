@@ -79,6 +79,7 @@ internal sealed record RentalListQuery(RentalView View)
             .Skip((page - 1) * RentalListPage.Size).Take(RentalListPage.Size)
             .Include(r => r.Items)
             .Include(r => r.MarketplaceOrder)
+            .Include(r => r.SaleOrders).ThenInclude(o => o.Lines)
             .ToListAsync(ct);
         return new RentalListPage(rows, page, count, nowUtc);
     }

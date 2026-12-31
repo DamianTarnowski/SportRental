@@ -246,6 +246,89 @@ public static class ChatToolDefinitions
             """),
 
         Create(
+            "get_top_products",
+            "Sprzęt wypożyczany najczęściej w ostatnich N dniach: nazwa, SKU, ile sztuk i w ilu wynajmach. " +
+            "Używaj, gdy user pyta 'co schodzi najlepiej?', 'jaki sprzęt jest najpopularniejszy?'.",
+            """
+            {
+              "type": "object",
+              "properties": {
+                "days": { "type": "integer", "description": "Okno dni (default 30, max 365)." },
+                "limit": { "type": "integer", "description": "Max ile zwrócić (default 10, max 30)." }
+              },
+              "required": []
+            }
+            """),
+
+        Create(
+            "get_goods_status",
+            "Towary na sprzedaż (np. woski, smary), a nie sprzęt do wypożyczenia: cena, stan magazynowy, widoczność dla klientów. " +
+            "Bez query zwraca całą ofertę. Używaj, gdy user pyta 'ile mam wosków?', 'czego brakuje na sprzedaż?', 'ile kosztuje skrobak?'.",
+            """
+            {
+              "type": "object",
+              "properties": {
+                "query": { "type": "string", "description": "Fragment nazwy, producenta albo kategorii (opcjonalnie)." }
+              },
+              "required": []
+            }
+            """),
+
+        Create(
+            "get_goods_orders",
+            "Zamówienia towarów (sprzedaż): ile czeka na wysłanie, przygotowanie i odbiór oraz ostatnie zamówienia z pozycjami. " +
+            "Używaj, gdy user pyta 'co mam wysłać?', 'czy ktoś kupił wosk?', 'jakie zamówienia czekają?'.",
+            """
+            {
+              "type": "object",
+              "properties": {
+                "only_open": { "type": "boolean", "description": "true = tylko niezakończone (default), false = także zakończone i zwrócone." }
+              },
+              "required": []
+            }
+            """),
+
+        Create(
+            "add_goods",
+            "Dodaje nowy towar na sprzedaż. Pierwsze wywołanie z confirm=false. Cenę i liczbę sztuk podaje user, nie zgaduj ich. " +
+            "Nowy towar jest ukryty przed klientami, chyba że user poprosi o pokazanie go od razu.",
+            """
+            {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Nazwa z producentem i gramaturą lub rozmiarem, np. 'Wosk Swix PS7 60 g'." },
+                "price": { "type": "number", "description": "Cena brutto za sztukę w PLN." },
+                "stock": { "type": "integer", "description": "Ile sztuk jest na stanie." },
+                "producer": { "type": "string" },
+                "category": { "type": "string", "description": "np. Woski" },
+                "description": { "type": "string", "description": "2-3 zdania dla klienta. Tylko to, co wiadomo o towarze." },
+                "visible": { "type": "boolean", "description": "true = klienci widzą od razu." },
+                "confirm": { "type": "boolean", "description": "false = podgląd, true = zapis po zgodzie." }
+              },
+              "required": ["name", "price", "stock"]
+            }
+            """),
+
+        Create(
+            "change_goods",
+            "Zmienia cenę, liczbę sztuk albo widoczność towaru na sprzedaż. Pierwsze wywołanie z confirm=false. " +
+            "Dostawa lub ubytek to stock_change (np. 10 albo -2), a wynik spisu z natury to stock.",
+            """
+            {
+              "type": "object",
+              "properties": {
+                "goods": { "type": "string", "description": "Id towaru albo fragment nazwy." },
+                "price": { "type": "number", "description": "Nowa cena brutto w PLN." },
+                "stock": { "type": "integer", "description": "Nowa liczba sztuk na stanie." },
+                "stock_change": { "type": "integer", "description": "O ile zmienić stan." },
+                "visible": { "type": "boolean", "description": "true = pokaż klientom, false = ukryj." },
+                "confirm": { "type": "boolean", "description": "false = podgląd, true = zapis po zgodzie." }
+              },
+              "required": ["goods"]
+            }
+            """),
+
+        Create(
             "get_employee_list",
             "Lista pracowników wypożyczalni + oczekujące zaproszenia.",
             """
@@ -273,9 +356,8 @@ public static class ChatToolDefinitions
 
         Create(
             "update_customer_notes",
-            "Dopisuje notatkę do profilu klienta. ZAWSZE wywołuj NAJPIERW z confirm=false — " +
-            "dostaniesz preview do pokazania userowi. Wywołaj ponownie z confirm=true DOPIERO po " +
-            "explicit zgodzie ('tak', 'ok', 'zapisz'). Mode: append (dopisz na końcu) lub replace.",
+            "Dopisuje notatkę do profilu klienta. Pierwsze wywołanie z confirm=false. " +
+            "Mode: append (dopisz na końcu) lub replace.",
             """
             {
               "type": "object",
@@ -292,8 +374,7 @@ public static class ChatToolDefinitions
         Create(
             "mark_rental_returned",
             "Oznacz wynajem jako zwrócony (Status → Completed, ReturnedAtUtc → teraz). " +
-            "ZAWSZE NAJPIERW z confirm=false dla preview. Tylko po explicit zgodzie usera " +
-            "ponów z confirm=true. condition: ok / damaged / lost.",
+            "Pierwsze wywołanie z confirm=false. condition: ok / damaged / lost.",
             """
             {
               "type": "object",
@@ -309,8 +390,7 @@ public static class ChatToolDefinitions
 
         Create(
             "send_reminder_sms",
-            "Wyślij SMS-em przypomnienie do klienta z konkretnego wynajmu. ZAWSZE NAJPIERW preview " +
-            "(confirm=false) — pokaż user numer i treść. Po explicit zgodzie z confirm=true wyślij. " +
+            "Wyślij SMS-em przypomnienie do klienta z konkretnego wynajmu. Pierwsze wywołanie z confirm=false. " +
             "Default treść: 'Cześć [imię], przypominamy o zwrocie sprzętu do [data]'.",
             """
             {

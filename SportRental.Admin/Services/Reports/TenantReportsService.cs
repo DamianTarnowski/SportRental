@@ -34,9 +34,14 @@ public sealed class TenantReportResult
     public List<TopProductReportRow> TopProducts { get; init; } = [];
     public List<TopCustomerReportRow> TopCustomers { get; init; } = [];
     public List<ProductUtilizationReportRow> ProductUtilization { get; init; } = [];
+    /// <summary>Sprzedaż towarów liczona osobno od przychodu z wynajmu, bez anulowanych i zwróconych zamówień.</summary>
+    public int GoodsOrders { get; init; }
+    public decimal GoodsRevenue { get; init; }
+    public List<TopGoodsReportRow> TopGoods { get; init; } = [];
 }
 
 public sealed record TopProductReportRow(string ProductName, int RentalsCount, decimal Revenue);
+public sealed record TopGoodsReportRow(string Name, int Quantity, decimal Revenue);
 public sealed record TopCustomerReportRow(string CustomerName, int RentalsCount, decimal Revenue);
 public sealed record ProductUtilizationReportRow(string ProductName, int DaysRented, double UtilizationPercent);
 
@@ -294,8 +299,18 @@ public sealed class TenantReportsService(IDbContextFactory<ApplicationDbContext>
         }
         var returningCustomers = Math.Max(0, uniqueCustomers - newCustomers);
 
+        var sales = db.SaleOrders.AsNoTracking().Where(o => o.CreatedAtUtc >= startUtc && o.CreatedAtUtc < endExclusiveUtc &&
+            o.Status != SaleOrderStatus.Cancelled && o.Status != SaleOrderStatus.Refunded);
+        var goodsTotals = await sales.GroupBy(_ => 1).Select(g => new { Count = g.Count(), Revenue = g.Sum(o => o.TotalAmount) }).FirstOrDefaultAsync(ct);
+        var goodsLines = await sales.SelectMany(o => o.Lines).Select(l => new { l.SaleProductId, l.Name, l.Quantity, l.Subtotal }).ToListAsync(ct);
+
         return new TenantReportResult
         {
+            GoodsOrders = goodsTotals?.Count ?? 0,
+            GoodsRevenue = goodsTotals?.Revenue ?? 0m,
+            TopGoods = [.. goodsLines.GroupBy(l => l.SaleProductId)
+                .Select(g => new TopGoodsReportRow(g.First().Name, g.Sum(l => l.Quantity), g.Sum(l => l.Subtotal)))
+                .OrderByDescending(row => row.Revenue).ThenBy(row => row.Name, StringComparer.CurrentCulture).Take(10)],
             TotalRentals = totalRentals,
             BillableRentals = billableCount,
             TotalRevenue = totalRevenue,

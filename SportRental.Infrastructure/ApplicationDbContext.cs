@@ -96,6 +96,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     public DbSet<SaleProduct> SaleProducts => Set<SaleProduct>();
     public DbSet<SaleOrder> SaleOrders => Set<SaleOrder>();
     public DbSet<SaleOrderLine> SaleOrderLines => Set<SaleOrderLine>();
+    public DbSet<AiChange> AiChanges => Set<AiChange>();
 
     // Faza 8a — godziny pracy per tenant
     public DbSet<BusinessHoursSchedule> BusinessHoursSchedules => Set<BusinessHoursSchedule>();
@@ -613,8 +614,14 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.HasOne(token => token.MarketplaceOrder)
                 .WithMany()
                 .HasForeignKey(token => token.MarketplaceOrderId)
+                .IsRequired(false)
                 .OnDelete(DeleteBehavior.Cascade);
-            entity.HasQueryFilter(token => TenantId == null || token.MarketplaceOrder!.Rentals.Any(r => r.TenantId == TenantId));
+            entity.HasOne(token => token.SaleOrder)
+                .WithMany()
+                .HasForeignKey(token => token.SaleOrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasQueryFilter(token => TenantId == null || token.SaleOrder!.TenantId == TenantId ||
+                token.MarketplaceOrder!.Rentals.Any(r => r.TenantId == TenantId));
         });
 
         // Faza 8a — BusinessHours per tenant
@@ -736,6 +743,22 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.ToTable("InvoiceCounters");
             entity.HasKey(c => c.Id);
             entity.HasIndex(c => new { c.TenantId, c.Year }).IsUnique();
+            entity.HasQueryFilter(c => TenantId == null || c.TenantId == TenantId);
+        });
+
+        modelBuilder.Entity<AiChange>(entity =>
+        {
+            entity.ToTable("AiChanges");
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Steps)
+                .HasConversion(
+                    steps => System.Text.Json.JsonSerializer.Serialize(steps, System.Text.Json.JsonSerializerOptions.Default),
+                    json => System.Text.Json.JsonSerializer.Deserialize<List<AiChangeStep>>(json, System.Text.Json.JsonSerializerOptions.Default) ?? new(),
+                    // Kroki powstają razem z wpisem i potem się nie zmieniają.
+                    new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<AiChangeStep>>(
+                        (a, b) => ReferenceEquals(a, b), steps => steps.Count, steps => steps))
+                .HasColumnType("jsonb");
+            entity.HasIndex(c => new { c.TenantId, c.AtUtc });
             entity.HasQueryFilter(c => TenantId == null || c.TenantId == TenantId);
         });
 

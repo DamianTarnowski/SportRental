@@ -156,6 +156,7 @@
 .order-record { justify-content: center; }
 .order-record > span + span { border-inline-start: 1px solid var(--line-strong); padding-inline-start: .65rem; }
 .all-items { text-align: center; }
+.order-details ::deep .rental-goods { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem .75rem; overflow-wrap: anywhere; }
 .document-tools { padding-top: .6rem; border-top: 1px solid var(--line); }
 .document-tools ::deep .mud-button-root { padding-inline: .6rem; }
 .document-tools ::deep .remove-record { margin-inline-start: auto; }

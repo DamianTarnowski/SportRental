@@ -1308,6 +1308,53 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task GuestOrderAccess_GoodsOrderHasItsOwnNumberAndOpensThePurchases()
+    {
+        var client = await CreateHttpsClientAsync();
+        var customerId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var email = $"zakupy-{orderId:N}@example.test";
+        var number = $"TW-20270101-{orderId.ToString("N")[..8].ToUpperInvariant()}";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
+            db.Customers.Add(new Customer { Id = customerId, TenantId = Guid.Empty, FullName = "Klient gość", Email = email, CreatedAtUtc = DateTime.UtcNow });
+            db.SaleOrders.Add(new SaleOrder
+            {
+                Id = orderId, TenantId = TestTenantId, Number = number, Status = SaleOrderStatus.Paid, CustomerId = customerId,
+                BuyerEmail = email, ItemsAmount = 45m, TotalAmount = 45m, CreatedAtUtc = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var stranger = await client.PostAsJsonAsync("/api/auth/guest-order-access/request", new { Email = "inna-osoba@example.test", OrderNumber = number });
+        Assert.Equal(HttpStatusCode.Accepted, stranger.StatusCode);
+        string raw = "zakup-" + orderId.ToString("N");
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
+            Assert.False(await db.GuestOrderAccessTokens.AnyAsync(token => token.SaleOrderId == orderId));
+        }
+
+        var owner = await client.PostAsJsonAsync("/api/auth/guest-order-access/request", new { Email = email, OrderNumber = number });
+        Assert.Equal(HttpStatusCode.Accepted, owner.StatusCode);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().EnableSystemCrossTenantAccess();
+            var token = await db.GuestOrderAccessTokens.SingleAsync(candidate => candidate.SaleOrderId == orderId);
+            Assert.Null(token.MarketplaceOrderId);
+            // Surowy token jest tylko w mailu, więc test podstawia własny.
+            token.TokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw))).ToLowerInvariant();
+            await db.SaveChangesAsync();
+        }
+
+        var redeemed = await client.PostAsJsonAsync("/api/auth/guest-order-access/redeem", new { Token = raw });
+        Assert.Equal(HttpStatusCode.OK, redeemed.StatusCode);
+        var purchases = await client.GetFromJsonAsync<List<PurchaseDto>>("/api/my-purchases");
+        Assert.Equal(number, Assert.Single(purchases!).Number);
+    }
+
+    [Fact]
     public async Task PaymentsQuote_HourlyRental_UsesHourlyPriceQuantityAndHours()
     {
         var client = await CreateClientAsync(authenticated: false);

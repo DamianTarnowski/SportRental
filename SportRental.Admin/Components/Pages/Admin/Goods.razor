@@ -1,10 +1,12 @@
 @page "/admin/goods"
 @rendermode InteractiveServer
 @attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
+@using SportRental.Admin.Services.Ai
 @using SportRental.Admin.Services.Sales
 @implements IDisposable
 
 @inject SaleProducts Products
+@inject GoodsReader Reader
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
@@ -26,10 +28,19 @@
                     <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Rzeczy na sprzedaż, np. woski i smary</MudText>
                 </div>
             </MudStack>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                       OnClick="AddAsync" Class="rounded-lg px-5" data-testid="goods-add">
-                Dodaj towar
-            </MudButton>
+            <div class="d-flex flex-wrap gap-2">
+                @if (Reader.IsAvailable)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.AutoAwesome"
+                               OnClick="ImportAsync" Class="rounded-lg px-4" data-testid="goods-import">
+                        Dodaj z pliku
+                    </MudButton>
+                }
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="AddAsync" Class="rounded-lg px-5" data-testid="goods-add">
+                    Dodaj towar
+                </MudButton>
+            </div>
         </MudStack>
     </MudPaper>
 
@@ -125,6 +136,14 @@
             }
         </MudGrid>
     }
+
+    @if (Tenant != Guid.Empty)
+    {
+        <div class="mt-4">
+            <SportRental.Admin.Components.Shared.AiChangeList @ref="_changes" TenantId="Tenant" Actor="_actor" Title="Co zapisał asystent" Count="5" GoodsOnly="true"
+                                                              OnUndone="ReloadAsync" />
+        </div>
+    }
 </MudContainer>
 
 @code {
@@ -137,11 +156,17 @@
     private bool _savingShipping;
     private decimal _shippingPrice = 15m;
     private decimal? _savedShipping;
+    private AiActor _actor = new(null, null);
+    private SportRental.Admin.Components.Shared.AiChangeList? _changes;
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
     private Guid Tenant => TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
 
     protected override async Task OnInitializedAsync()
     {
+        if (AuthenticationStateTask is { } authentication)
+            _actor = AiActor.From((await authentication).User);
         await LoadAsync(1);
         if (Tenant == Guid.Empty)
             return;
@@ -198,8 +223,32 @@
         {
             { d => d.Draft, draft },
             { d => d.TenantId, Tenant },
+            { d => d.Actor, _actor },
             { d => d.OnSaved, EventCallback.Factory.Create(this, ReloadAsync) }
         }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+    }
+
+    private Task ImportAsync()
+    {
+        if (Tenant == Guid.Empty)
+        {
+            Snackbar.Add("Wybierz wypożyczalnię, zanim dodasz towary.", Severity.Warning);
+            return Task.CompletedTask;
+        }
+
+        return DialogService.ShowAsync<GoodsImportDialog>("Dodaj towary z pliku", new DialogParameters<GoodsImportDialog>
+        {
+            { d => d.TenantId, Tenant },
+            { d => d.Actor, _actor },
+            { d => d.OnSaved, EventCallback.Factory.Create(this, ImportedAsync) }
+        }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true, BackdropClick = false });
+    }
+
+    private async Task ImportedAsync()
+    {
+        await ReloadAsync();
+        if (_changes is not null)
+            await _changes.ReloadAsync();
     }
 
     private async Task SetActiveAsync(SaleProduct product, bool active)

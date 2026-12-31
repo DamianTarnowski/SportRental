@@ -80,13 +80,6 @@ public static class ChatEndpoints
             // kontekst ma TĘ SAMĄ instancję FloatingChatService dla całej sesji circuit.
             session.AddUserMessage(req.Message);
 
-            var systemPrompt = SystemPromptBuilder.Build(
-                userEmail: email,
-                userRole: role,
-                currentPage: safeRoute,
-                chatHistory: session.BuildHistoryForPrompt(10),
-                screenContext: screenContext);
-
             // Ostatnie max 8 wymian z UI history (poza ostatnia wiadomością user która jest w prompt)
             var turns = session.Messages
                 .Take(session.Messages.Count - 1)  // bez ostatniego usera (system_prompt go ma)
@@ -105,6 +98,14 @@ public static class ChatEndpoints
                 ContextJson = req.ContextJson,
                 RequestId = Guid.NewGuid().ToString("N")
             };
+
+            var systemPrompt = SystemPromptBuilder.Build(
+                userEmail: email,
+                userRole: role,
+                currentPage: safeRoute,
+                chatHistory: session.BuildHistoryForPrompt(10),
+                screenContext: screenContext,
+                pendingProposal: toolHandler.PendingProposal(context));
 
             var turnDispatcher = toolHandler.CreateTurnDispatcher(context, guard: injectionGuard, ct);
 

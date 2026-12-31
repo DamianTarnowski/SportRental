@@ -340,6 +340,44 @@ namespace SportRental.Infrastructure.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.AiChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActorName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Steps")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UndoneAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "AtUtc");
+
+                    b.ToTable("AiChanges", (string)null);
+                });
+
             modelBuilder.Entity("SportRental.Infrastructure.Domain.AuditLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1461,12 +1499,15 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<DateTime>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("MarketplaceOrderId")
+                    b.Property<Guid?>("MarketplaceOrderId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("RequestedFromIp")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("SaleOrderId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("TokenHash")
                         .IsRequired()
@@ -1477,6 +1518,8 @@ namespace SportRental.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SaleOrderId");
 
                     b.HasIndex("TokenHash")
                         .IsUnique();
@@ -3446,12 +3489,18 @@ namespace SportRental.Infrastructure.Migrations
                     b.HasOne("SportRental.Infrastructure.Domain.MarketplaceOrder", "MarketplaceOrder")
                         .WithMany()
                         .HasForeignKey("MarketplaceOrderId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("SportRental.Infrastructure.Domain.SaleOrder", "SaleOrder")
+                        .WithMany()
+                        .HasForeignKey("SaleOrderId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Customer");
 
                     b.Navigation("MarketplaceOrder");
+
+                    b.Navigation("SaleOrder");
                 });
 
             modelBuilder.Entity("SportRental.Infrastructure.Domain.Invoice", b =>

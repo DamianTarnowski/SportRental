@@ -7,6 +7,7 @@
 @using SportRental.Admin.Components.Dialogs
 @using SportRental.Admin.Components.Shared
 @using SportRental.Admin.Services.Guards
+@using SportRental.Admin.Services.Sales
 @using SportRental.Admin.Services.Rentals
 @using SportRental.Admin.Services.Customers
 
@@ -270,6 +271,20 @@
                             }
                         </Details>
                         <EquipmentList>@GetItemsSummary(rental, int.MaxValue)</EquipmentList>
+                        <Purchases>
+                            @if (rental.SaleOrders.Count > 0)
+                            {
+                                <div class="rental-goods" data-testid="rental-goods">
+                                    <strong>Kupione towary</strong>
+                                    @foreach (var order in rental.SaleOrders.OrderBy(o => o.CreatedAtUtc))
+                                    {
+                                        <a @key="order.Id" href="@($"/admin/sales?q={order.Number}")">
+                                            @string.Join(", ", order.Lines.Select(l => $"{l.Name} × {l.Quantity}")), @order.TotalAmount.Pln() (@SaleText.Status(order))
+                                        </a>
+                                    }
+                                </div>
+                            }
+                        </Purchases>
                         <Documents>
                             @if (!string.IsNullOrWhiteSpace(rental.ContractUrl))
                             {
@@ -278,6 +293,11 @@
                             }
                             <MudButton StartIcon="@Icons.Material.Filled.FileDownload" Size="Size.Small"
                                        OnClick="() => GenerateContract(rental)">Wygeneruj umowę</MudButton>
+                            @if (rental.Status != RentalStatus.Cancelled)
+                            {
+                                <MudButton StartIcon="@Icons.Material.Filled.AddShoppingCart" Size="Size.Small" data-testid="rental-sell"
+                                           OnClick="() => SellAsync(rental)">Dopisz towar</MudButton>
+                            }
                             <MudButton StartIcon="@Icons.Material.Filled.ReceiptLong" Size="Size.Small"
                                        OnClick="() => IssueInvoice(rental)">Wystaw fakturę VAT</MudButton>
                             <MudButton StartIcon="@Icons.Material.Filled.CloudUpload" Size="Size.Small"
@@ -1698,7 +1718,8 @@
 
             // Always build the contract and messages from the same committed version.
             await using var Db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-            var rentalToSave = await Db.Rentals.Include(r => r.Items).SingleAsync(r => r.Id == saved.Id);
+            var rentalToSave = await Db.Rentals.Include(r => r.Items).Include(r => r.SaleOrders).ThenInclude(o => o.Lines)
+                .SingleAsync(r => r.Id == saved.Id);
             var customer = await Db.Customers.SingleAsync(c => c.Id == rentalToSave.CustomerId);
             var productIds = rentalToSave.Items.Select(i => i.ProductId).ToArray();
             var productsForContract = await Db.Products.Where(p => productIds.Contains(p.Id)).ToListAsync();
@@ -2062,6 +2083,7 @@
             // "another instance with same key already tracked" gdy później Update(rental).
             // AsNoTracking dla pomocniczych + ExecuteUpdate dla ContractUrl = brak konfliktu.
             var items = await Db.RentalItems.AsNoTracking().Where(i => i.RentalId == rental.Id).ToListAsync();
+            rental.SaleOrders = await Db.SaleOrders.AsNoTracking().Include(o => o.Lines).Where(o => o.RentalId == rental.Id).ToListAsync();
             var customer = await Db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == rental.CustomerId);
             var productIds = items.Select(i => i.ProductId).ToList();
             var products = await Db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToListAsync();
@@ -2105,6 +2127,13 @@
         }
     }
 
+    private Task SellAsync(Rental rental) => DialogService.ShowAsync<CounterSaleDialog>("Dopisz towar do wynajmu", new DialogParameters<CounterSaleDialog>
+    {
+        { x => x.TenantId, CurrentTenantId() },
+        { x => x.RentalId, rental.Id },
+        { x => x.OnSold, EventCallback.Factory.Create(this, () => LoadRentalsAsync()) },
+    }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+
     private async Task SendContractByEmail(Rental rental)
     {
         try
@@ -2116,6 +2145,7 @@
             Db.RequireTenant(tenantId);
             
             var items = await Db.RentalItems.Where(i => i.RentalId == rental.Id).ToListAsync();
+            rental.SaleOrders = await Db.SaleOrders.AsNoTracking().Include(o => o.Lines).Where(o => o.RentalId == rental.Id).ToListAsync();
             var customer = await Db.Customers.FindAsync(rental.CustomerId);
             var productIds = items.Select(i => i.ProductId).ToList();
             var products = await Db.Products.Where(p => productIds.Contains(p.Id)).ToListAsync();

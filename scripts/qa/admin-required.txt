@@ -235,7 +235,7 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.PublicAuthInpu
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.PaymentsQuote_MarketplaceGroups_UseSeparateTermsTypesAndDeposits
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.ZiarnoAiIntegrationUnitTests.ValidConfiguration_RegistersZiarnoRoutesWithCurrentGpt6ModelsAndNullTemperature
 SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.CustomerTests.Customer_SetPhoneNumber_ShouldAcceptValidPhoneNumbers(phoneNumber: "+48123456789")
-SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.ZiarnoAiIntegrationUnitTests.ChatToolDefinitions_Exposes18UniqueValidFunctionDeclarations
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.ZiarnoAiIntegrationUnitTests.ChatToolDefinitions_ExposesUniqueValidFunctionDeclarations
 SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPhoneNumber_WithVariousInputs_ShouldReturnCorrectResult(phone: "abc", expected: False)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_SetName_ShouldAcceptValidNames(name: "Namiot 4-osobowy Coleman")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.ProductTests.Product_IsAvailable_ShouldReturnCorrectStatus

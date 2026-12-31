@@ -104,14 +104,14 @@ public sealed class ZiarnoAiIntegrationUnitTests
     }
 
     [Fact]
-    public void ChatToolDefinitions_Exposes18UniqueValidFunctionDeclarations()
+    public void ChatToolDefinitions_ExposesUniqueValidFunctionDeclarations()
     {
         ChatToolDefinitions.Phase1Tools.Should().HaveCount(2);
-        ChatToolDefinitions.Phase2Tools.Should().HaveCount(16);
-        ChatToolDefinitions.BaseTools.Should().HaveCount(18);
+        ChatToolDefinitions.Phase2Tools.Should().HaveCount(21);
+        ChatToolDefinitions.BaseTools.Should().HaveCount(23);
         ChatToolDefinitions.GeneratedTools.Should().HaveCount(3);
-        ChatToolDefinitions.All.Should().HaveCount(21);
-        ChatToolDefinitions.AllDeclarations.Should().HaveCount(21);
+        ChatToolDefinitions.All.Should().HaveCount(26);
+        ChatToolDefinitions.AllDeclarations.Should().HaveCount(26);
 
         var names = ChatToolDefinitions.All.Select(t => t.Name).ToList();
         names.Should().OnlyHaveUniqueItems();
@@ -130,7 +130,7 @@ public sealed class ZiarnoAiIntegrationUnitTests
 
         var options = OpenAiChatService.BuildChatOptions(ChatToolDefinitions.All);
         options.Temperature.Should().BeNull();
-        options.Tools.Should().HaveCount(21);
+        options.Tools.Should().HaveCount(26);
     }
 
     [Fact]

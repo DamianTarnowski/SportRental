@@ -112,6 +112,17 @@ public sealed class StripeRefundReconciliationTests
     }
 
     [Fact]
+    public async Task PaymentAlreadyRefundedInStripeSettlesTheOrder()
+    {
+        ListNoRefunds();
+        _refunds.Setup(r => r.CreateAsync(It.IsAny<RefundCreateOptions>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new StripeException(HttpStatusCode.BadRequest,
+                new StripeError { Type = "invalid_request_error", Code = "charge_already_refunded" }, "Refunded"));
+
+        (await Process(_claim, first: true)).Should().Be(new RefundAnswer.Approved(null));
+    }
+
+    [Fact]
     public async Task FailedInitialReadDoesNotFreezeTheBookingAndFailedRecoveryReadCannotReleaseIt()
     {
         _intents.Setup(x => x.GetAsync(_claim.PaymentId, null, null, It.IsAny<CancellationToken>()))

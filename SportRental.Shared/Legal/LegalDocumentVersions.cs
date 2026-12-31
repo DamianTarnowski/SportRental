@@ -6,9 +6,9 @@ namespace SportRental.Shared.Legal;
 /// </summary>
 public static class LegalDocumentVersions
 {
-    public const string Terms = "2026-07-10";
-    public const string Privacy = "2026-07-10";
+    public const string Terms = "2027-01-01";
+    public const string Privacy = "2027-01-01";
 
     public static DateTime EffectiveFromUtc { get; } =
-        new(2026, 7, 10, 0, 0, 0, DateTimeKind.Utc);
+        new(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 }

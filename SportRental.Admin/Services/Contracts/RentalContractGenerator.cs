@@ -182,7 +182,9 @@ namespace SportRental.Admin.Services.Contracts
                 ParseContractTerms(termsContent),
                 SanitizePdfText(rental.Notes),
                 regulations,
-                branding);
+                branding,
+                [.. rental.SaleOrders.Where(order => order.Counts).SelectMany(order => order.Lines).OrderBy(line => line.Name, StringComparer.Ordinal)
+                    .Select(line => new RentalContractLine(SanitizePdfText(line.Name), line.Quantity, line.UnitPrice, line.Subtotal))]);
         }
 
         private static int GetBilledUnits(Rental rental, DateTime startsAtLocal, DateTime endsAtLocal)

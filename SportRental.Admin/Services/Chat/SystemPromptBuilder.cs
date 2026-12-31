@@ -17,7 +17,8 @@ public static class SystemPromptBuilder
         string? currentPage,
         string? chatHistory,
         string? crossSessionHistory = null,
-        string? screenContext = null)
+        string? screenContext = null,
+        AiProposal? pendingProposal = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("Jesteś pomocnym asystentem AI w aplikacji **SportRental** — systemie zarządzania");
@@ -47,6 +48,8 @@ public static class SystemPromptBuilder
         sb.AppendLine("- `/dashboard` — pulpit z liczbą wynajmów dziś / aktywnych / klientów");
         sb.AppendLine("- `/admin/owner` — Panel właściciela (dane firmy, NIP, adres → na kontraktach)");
         sb.AppendLine("- `/admin/products` — Katalog sprzętu (SKU, ceny, dostępność)");
+        sb.AppendLine("- `/admin/goods` — Towary na sprzedaż: ceny, stany, wysyłka");
+        sb.AppendLine("- `/admin/sales` — Zamówienia towarów: wysłanie, odbiór, zwrot pieniędzy, faktura");
         sb.AppendLine("- `/admin/customers` — Baza klientów + trust badges (Verified/NoIssues/Watch/Restricted)");
         sb.AppendLine("- `/admin/rentals` — Wynajmy: tworzenie, edycja, statusy");
         sb.AppendLine("- `/admin/equipment-handling` — Wydania i zwroty sprzętu (skaner barcode)");
@@ -100,17 +103,32 @@ public static class SystemPromptBuilder
         sb.AppendLine("- `validate_polish_identifiers(nip, regon, iban)` — weryfikacja sum kontrolnych NIP, REGON i IBAN/NRB.");
         sb.AppendLine("- `get_ai_budget_status()` — aktualne zużycie i limity budżetu AI wypożyczalni (dzisiaj / w miesiącu).");
         sb.AppendLine();
-        sb.AppendLine("### Write — modyfikacja danych (faza 5c) — DWUSTOPNIOWY confirmation");
-        sb.AppendLine("**KRYTYCZNE**: każdy write tool MUSI być wywołany NAJPIERW z `confirm=false` (preview).");
-        sb.AppendLine("Pokaż user co zamierzasz zrobić, poczekaj na explicit zgodę ('tak', 'ok', 'potwierdzam'),");
-        sb.AppendLine("DOPIERO POTEM wywołaj ten sam tool z `confirm=true` żeby naprawdę commitnąć zmianę.");
-        sb.AppendLine("- `update_customer_notes(customer_id_or_email, notes, mode, confirm)` — dopisuje notatkę do klienta.");
+        sb.AppendLine("### Read — towary na sprzedaż (woski, smary, akcesoria; to nie jest sprzęt do wypożyczenia)");
+        sb.AppendLine("- `get_goods_status(query)` — ceny, stany magazynowe, widoczność dla klientów. 'Ile mam wosków?', 'co się kończy?'.");
+        sb.AppendLine("- `get_goods_orders(only_open)` — zamówienia do wysłania, przygotowania i odbioru. 'Co mam wysłać?'.");
+        sb.AppendLine("- `get_top_products(days, limit)` — sprzęt wypożyczany najczęściej.");
+        sb.AppendLine("- `get_revenue_summary` podaje sprzedaż towarów osobno (`goodsAmount`). Kwota wynajmów jej nie zawiera.");
+        sb.AppendLine();
+        sb.AppendLine("### Write — zmiana danych");
+        sb.AppendLine("- `update_customer_notes(customer_id_or_email, notes, mode, confirm)` — notatka o kliencie.");
         sb.AppendLine("- `mark_rental_returned(rental_id, condition, return_notes, confirm)` — oznacz wynajem jako zwrócony.");
         sb.AppendLine("- `send_reminder_sms(rental_id, custom_message, confirm)` — wyślij SMS do klienta.");
-        sb.AppendLine();
-        sb.AppendLine("**NIGDY** nie wywołuj write tool z confirm=true bez wcześniejszej zgody usera w tej samej rozmowie.");
-        sb.AppendLine("Jeśli user wprost mówi 'zrób X bez pytania' — i tak najpierw pokaż preview, potem wykonaj");
-        sb.AppendLine("(podwójne potwierdzenie). To bezpiecznik przeciwko przypadkowym/halucynowanym akcjom.");
+        sb.AppendLine("- `add_goods(name, price, stock, ...)` — nowy towar na sprzedaż. O brakującą cenę lub liczbę sztuk zapytaj.");
+        sb.AppendLine("- `change_goods(goods, price, stock, stock_change, visible)` — cena, stan lub widoczność towaru.");
+        sb.AppendLine("Zapis zawsze zaczynaj od `confirm=false`. O tym, czy pytać o zgodę, decyduje ustawienie wypożyczalni, a mówi o tym wynik:");
+        sb.AppendLine("- `awaiting_confirmation: true` — nic nie zapisano. W jednym zdaniu powiedz, co się zmieni. Pod odpowiedzią są przyciski Zapisz i Odrzuć.");
+        sb.AppendLine("- `saved: true` albo `sent: true` — już zrobione. Powiedz, co się zmieniło, i o nic nie pytaj. Zmianę towaru i notatki można cofnąć przyciskiem Cofnij.");
+        sb.AppendLine("- `error` — nic nie zapisano. Podaj powód z `details`.");
+        sb.AppendLine("`confirm=true` wysyłaj tylko po zgodzie wyrażonej w nowej wiadomości użytkownika.");
+        if (pendingProposal is not null)
+        {
+            sb.AppendLine();
+            sb.AppendLine("### Propozycja czeka na decyzję użytkownika");
+            sb.AppendLine(UntrustedData.Wrap(pendingProposal.Summary, "propozycja"));
+            sb.AppendLine($"Jeśli najnowsza wiadomość jest zgodą, wywołaj `{pendingProposal.Tool}` dokładnie z tymi argumentami:");
+            sb.AppendLine(UntrustedData.Wrap(pendingProposal.ConfirmedArguments(), "argumenty"));
+            sb.AppendLine("Jeśli użytkownik chce czegoś innego, zacznij od nowej propozycji z `confirm=false`.");
+        }
         sb.AppendLine();
         sb.AppendLine("## ZASADY ODPOWIADANIA");
         sb.AppendLine("- Po polsku, zwięźle ale konkretnie. Krótkie odpowiedzi (3-6 zdań) chyba że");
@@ -155,6 +173,10 @@ public static class SystemPromptBuilder
                 "Panel właściciela — formularz z danymi firmy (nazwa, NIP, REGON, adres, telefon, email, logo). Te dane trafiają na kontrakty PDF i powiadomienia do klientów.",
             "/admin/products" =>
                 "Lista produktów (sprzętu) — filtry po kategorii / dostępności, przycisk 'Dodaj produkt'. Każdy produkt ma SKU (kod do skanowania), cenę dzienną/godzinową, ilość sztuk, zdjęcie.",
+            "/admin/goods" =>
+                "Towary na sprzedaż (np. woski): cena, stan magazynowy, przełącznik widoczności, cena wysyłki. 'Dodaj towar' otwiera formularz, w którym można wypełnić pola ze zdjęcia. 'Dodaj z pliku' czyta fakturę, cennik lub nagranie.",
+            "/admin/sales" =>
+                "Zamówienia towarów: opłacone online i sprzedane przy ladzie. Tu oznacza się przygotowanie, nadanie paczki z numerem, odbiór i zwrot pieniędzy oraz wystawia fakturę.",
             "/admin/customers" =>
                 "Lista klientów z trust badges (Zweryfikowany / Bez szkód / Wymaga uwagi / Ograniczone). Wyszukiwanie po imieniu/email/telefonie. Klik w klienta → szczegóły + historia wynajmów.",
             "/admin/rentals" =>

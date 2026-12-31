@@ -1,0 +1,91 @@
+@using SportRental.Admin.Services.Ai
+@inject AiChanges Changes
+@inject ISnackbar Snackbar
+@inject ILogger<AiChangeList> Logger
+
+@* Ostatnie zmiany asystenta z cofaniem jednym kliknięciem. *@
+@if (_changes.Count > 0)
+{
+    <MudPaper Class="pa-4 mb-4" Elevation="0" Outlined="true" Style="border-radius: 12px;" data-testid="ai-changes">
+        <MudText Typo="Typo.subtitle1" HtmlTag="h2" Style="font-weight: 600;" Class="mb-2">@Title</MudText>
+        @foreach (var change in _changes)
+        {
+            <div class="d-flex align-center justify-space-between flex-wrap gap-2 py-1" @key="change.Id" data-testid="ai-change">
+                <div style="flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere;">
+                    <MudText Typo="Typo.body2">@change.Summary</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        @change.AtUtc.ToPolishTime().ToString("dd.MM.yyyy HH:mm")@(change.ActorName is { Length: > 0 } name ? $" · {name}" : null)
+                    </MudText>
+                </div>
+                @if (change.UndoneAtUtc is null)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Undo" Disabled="_busy"
+                               OnClick="() => UndoAsync(change)" data-testid="ai-undo">Cofnij</MudButton>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">Cofnięta</MudText>
+                }
+            </div>
+        }
+    </MudPaper>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid TenantId { get; set; }
+    [Parameter, EditorRequired] public AiActor Actor { get; set; } = default!;
+    [Parameter] public string Title { get; set; } = "Ostatnie zmiany asystenta";
+    [Parameter] public int Count { get; set; } = 10;
+    /// <summary>Tylko zmiany towarów.</summary>
+    [Parameter] public bool GoodsOnly { get; set; }
+    [Parameter] public EventCallback OnUndone { get; set; }
+
+    private IReadOnlyList<AiChange> _changes = [];
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => ReloadAsync();
+
+    public async Task ReloadAsync()
+    {
+        if (TenantId == Guid.Empty)
+            return;
+        try
+        {
+            var recent = await Changes.ReadRecentAsync(TenantId, GoodsOnly ? 50 : Count);
+            _changes = GoodsOnly ? [.. recent.Where(c => c.Steps.All(s => s is GoodsStep)).Take(Count)] : recent;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się odczytać zmian asystenta");
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task UndoAsync(AiChange change)
+    {
+        _busy = true;
+        try
+        {
+            switch (await Changes.UndoAsync(TenantId, change.Id, Actor))
+            {
+                case AiUndone:
+                    Snackbar.Add("Zmiana cofnięta.", Severity.Success);
+                    await OnUndone.InvokeAsync();
+                    break;
+                case AiUndoRefused refused:
+                    Snackbar.Add(refused.Message, Severity.Warning);
+                    break;
+            }
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się cofnąć zmiany asystenta");
+            Snackbar.Add("Nie udało się cofnąć zmiany. Spróbuj ponownie.", Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

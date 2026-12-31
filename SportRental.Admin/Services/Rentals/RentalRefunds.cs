@@ -146,7 +146,12 @@ internal static class RentalRefunds
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             if (gateway is ITrackedRentalRefunds tracked)
-                return await tracked.SendOrCheckAsync(tenantId, claim, first, timeout.Token);
+            {
+                var answer = await tracked.SendOrCheckAsync(tenantId, claim, first, timeout.Token);
+                if (answer is RefundAnswer.Rejected rejected)
+                    logger.LogWarning("Refund for {SubjectId} was not sent or was refused ({Code}): {Reason}", subjectId, rejected.Code ?? "none", rejected.Reason);
+                return answer;
+            }
             if (claim.ProviderReference is not null || DateTime.UtcNow - claim.StartedAtUtc >= StripePaymentGateway.ReplayLimit)
                 return new RefundAnswer.Waiting(claim.ProviderReference);
 

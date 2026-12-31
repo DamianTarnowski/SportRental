@@ -277,6 +277,43 @@
     padding-left: 1.4em;
 }
 
+/* === Decyzja o zmianie: zgoda albo cofnięcie === */
+.chat-decision {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 4px 0 10px 36px;
+    padding: 10px 12px;
+    background: var(--mud-palette-surface, #FFFFFF);
+    border: 1px solid var(--mud-palette-primary, #C83645);
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.chat-decision p {
+    flex: 1 1 100%;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.chat-decision button {
+    min-height: 36px;
+    padding: 6px 14px;
+    background: transparent;
+    border: 1px solid var(--mud-palette-lines-inputs, #64748B);
+    border-radius: 8px;
+    color: inherit;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.chat-decision .chat-decision-yes {
+    background: #C83645;
+    border-color: #C83645;
+    color: #FFFFFF;
+}
+
 /* === Feedback row === */
 .floating-feedback-row {
     display: flex;
