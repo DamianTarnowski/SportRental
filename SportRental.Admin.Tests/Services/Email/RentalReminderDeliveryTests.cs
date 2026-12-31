@@ -33,6 +33,22 @@ public class RentalReminderDeliveryTests
     }
 
     [Fact]
+    public async Task ReminderWithOnlyAnAddressInTheTemplate_SendsTheReadyText()
+    {
+        await using var fixture = await ReminderFixture.CreateAsync(
+            endDateUtc: DateTime.UtcNow.AddHours(12),
+            configureCompany: company => company.EmailReminderText = " sklep@example.test ");
+
+        await fixture.TriggerAsync();
+
+        fixture.Email.Verify(x => x.SendReminderAsync(
+            "jan@example.test",
+            "Jan Kowalski",
+            It.Is<string>(text => text.Contains("Przypominamy, że Twój wynajem") && !text.Contains("sklep@example.test"))), Times.Once);
+        RentalReminderService.MessageOrNull("Pytania: sklep@example.test").Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task OverdueDay1_SendsConfiguredChannelsOnceAndRecordsEachDelivery()
     {
         await using var fixture = await ReminderFixture.CreateAsync(

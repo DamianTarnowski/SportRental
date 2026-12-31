@@ -261,3 +261,4 @@ SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.S
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MarketplaceNavigationTests.GoodsAppearInTheMenuOnlyWhenAShopSellsSomething(offered: 0, links: 0)
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MarketplaceNavigationTests.GoodsAppearInTheMenuOnlyWhenAShopSellsSomething(offered: 3, links: 2)
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.ShelfInTheCartSkipsWhatIsAlreadyChosen
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.LeavingThePageBeforeTheShelfLoads_DoesNotBreakTheConnection

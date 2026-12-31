@@ -231,8 +231,8 @@
     public void Dispose()
     {
         Cart.Changed -= OnCartChanged;
+        // Bez Dispose: rozpoczęty odczyt może jeszcze sięgnąć po Token, a po Dispose dostałby wyjątek i zerwał połączenie strony.
         _closing.Cancel();
-        _closing.Dispose();
     }
 
     private sealed class Buyer : IValidatableObject

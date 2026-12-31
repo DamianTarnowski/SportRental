@@ -1017,3 +1017,4 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractD
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Chat.FloatingChatServiceTests.HeardWordsLandBeforeTheAnswerTheyCaused
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.VoiceSpendPostgresTests.VoiceUsage_SeparatesCacheFromTextAndAudio
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.VoiceSpendPostgresTests.VoiceConversationCountsTowardsTheShopLimit_AndEndsWhenItIsUsedUp
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderDeliveryTests.ReminderWithOnlyAnAddressInTheTemplate_SendsTheReadyText

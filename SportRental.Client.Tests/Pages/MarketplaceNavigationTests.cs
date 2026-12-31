@@ -18,6 +18,7 @@ public sealed class MarketplaceNavigationTests : AsyncBunitContext
 {
     private readonly Mock<ICartService> _cart = new();
     private readonly Mock<IApiService> _api = new();
+    private readonly Mock<IGoodsApi> _goods = new();
     private readonly Accounts _accounts = new();
 
     public MarketplaceNavigationTests()
@@ -30,25 +31,28 @@ public sealed class MarketplaceNavigationTests : AsyncBunitContext
         Services.AddSingleton<ICustomerSessionService, CustomerSessionService>();
         Services.AddSingleton(_cart.Object);
         Services.AddSingleton(_api.Object);
+        Services.AddSingleton(_goods.Object);
         Services.AddSingleton<ClientThemeService>();
         Services.AddSingleton(new HttpClient { BaseAddress = new Uri("http://localhost/") });
         Services.AddSingleton<AuthService>();
         SetRendererInfo(new RendererInfo("Server", true));
         _cart.Setup(c => c.GetCart()).Returns(new Cart());
+        Offer(0);
     }
+
+    private void Offer(int count) =>
+        _goods.Setup(o => o.ReadAsync(null, null, null, 1, It.IsAny<CancellationToken>())).ReturnsAsync(new SaleProductPage([], count));
 
     [Theory]
     [InlineData(0, 0)]
     [InlineData(3, 2)]
     public void GoodsAppearInTheMenuOnlyWhenAShopSellsSomething(int offered, int links)
     {
-        var offer = new Mock<IGoodsApi>();
-        offer.Setup(o => o.ReadAsync(null, null, null, 1, It.IsAny<CancellationToken>())).ReturnsAsync(new SaleProductPage([], offered));
-        Services.AddSingleton(offer.Object);
+        Offer(offered);
 
         var page = Render<ClientShellNavigation>();
 
-        page.WaitForAssertion(() => offer.Verify(o => o.ReadAsync(null, null, null, 1, It.IsAny<CancellationToken>()), Times.Once()));
+        page.WaitForAssertion(() => _goods.Verify(o => o.ReadAsync(null, null, null, 1, It.IsAny<CancellationToken>()), Times.Once()));
         page.WaitForAssertion(() => page.FindAll(".sr-header-nav a[href='goods'], .sr-sidebar-link[href='goods']").Should().HaveCount(links));
     }
 

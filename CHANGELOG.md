@@ -36,6 +36,7 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Panel używa jednej czcionki. Wcześniej część napisów była w Arialu albo Segoe UI.
 - Przycisk asystenta nie zasłania już działań w ostatnim wierszu listy, np. na stronach „Wynajmy” i „Klienci”.
 - „Do kupienia” pojawia się w menu klienta dopiero wtedy, gdy któraś wypożyczalnia coś sprzedaje.
+- Pola z treścią przypomnień w „Ustawieniach firmy” mają jasne nazwy. Gdy ktoś wpisze tam sam adres e-mail, klient dostaje gotowy tekst, a nie ten adres.
 - W tekstowej wersji maili kwoty są oddzielone od nazw. Wcześniej „× 1” i „19,90 zł” zlewały się w „119,90 zł”.
 
 ### Dokumenty PDF i zdjęcia

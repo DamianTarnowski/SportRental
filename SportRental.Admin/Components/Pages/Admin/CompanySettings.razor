@@ -109,8 +109,8 @@
                     
                     <MudExpansionPanel Text="Szablony Email" Style="border-radius: 10px;">
                         <MudStack Spacing="2">
-                            <MudTextField @bind-Value="companyInfo.EmailThanksText" Label="Email - podziękowanie" Lines="2" Margin="Margin.Dense" Variant="Variant.Outlined" />
-                            <MudTextField @bind-Value="companyInfo.EmailReminderText" Label="Email - przypomnienie" Lines="2" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                            <MudTextField @bind-Value="companyInfo.EmailReminderText" Label="Treść przypomnienia przed zwrotem" Lines="3" Margin="Margin.Dense" Variant="Variant.Outlined"
+                                          Validation="_checkReminder" HelperText="Puste pole wysyła gotowy tekst. W swoim możesz użyć: {imie}, {sprzet}, {data_konca}, {firma}, {telefon}." />
                         </MudStack>
                     </MudExpansionPanel>
                     
@@ -366,25 +366,25 @@ else
                     <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Szablony Email</MudText>
                         <MudStack Spacing="3">
-                            <MudTextField @bind-Value="companyInfo.EmailThanksText" 
-                                          Label="Email - podziękowanie" 
-                                          Lines="3"
-                                          Variant="Variant.Outlined"
-                                          HelperText="Email po zakończeniu wynajmu" />
                             <MudTextField @bind-Value="companyInfo.EmailReminderText" 
-                                          Label="Email - przypomnienie 1" 
+                                          Label="Treść przypomnienia przed zwrotem" 
                                           Lines="3"
-                                          Variant="Variant.Outlined" />
+                                          Variant="Variant.Outlined"
+                                          Validation="_checkReminder"
+                                          Placeholder="Dzień dobry {imie}, termin zwrotu ({sprzet}) mija {data_konca}. Do zobaczenia! {firma}, {telefon}"
+                                          HelperText="Puste pole wysyła gotowy tekst. W swoim możesz użyć: {imie}, {sprzet}, {data_konca}, {firma}, {telefon}." />
                             <MudTextField @bind-Value="companyInfo.EmailReminderText2" 
-                                          Label="Email - przypomnienie 2" 
+                                          Label="Treść ponaglenia dzień po terminie" 
                                           Lines="3"
                                           Variant="Variant.Outlined"
-                                          HelperText="Wysyłane raz, 1 dzień po terminie zwrotu; puste pole wyłącza ten etap." />
+                                          Validation="_checkReminder"
+                                          HelperText="Wysyłane raz. Puste pole wyłącza tę wiadomość." />
                             <MudTextField @bind-Value="companyInfo.EmailReminderText3" 
-                                          Label="Email - przypomnienie 3" 
+                                          Label="Treść ponaglenia 3 dni po terminie" 
                                           Lines="3"
                                           Variant="Variant.Outlined"
-                                          HelperText="Wysyłane raz, 3 dni po terminie zwrotu; puste pole wyłącza ten etap." />
+                                          Validation="_checkReminder"
+                                          HelperText="Wysyłane raz. Puste pole wyłącza tę wiadomość." />
                         </MudStack>
                     </MudPaper>
                 </MudItem>
@@ -741,6 +741,11 @@ else
 <MudBreakpointProvider OnBreakpointChanged="OnBreakpointChanged" />
 
 @code {
+    private readonly Func<string?, string?> _checkReminder = text =>
+        string.IsNullOrWhiteSpace(text) || SportRental.Admin.Services.Email.RentalReminderService.MessageOrNull(text) is not null
+            ? null
+            : "To wygląda na adres e-mail. Wpisz tu treść wiadomości dla klienta.";
+
     [CascadingParameter]
     private Task<AuthenticationState>? AuthStateTask { get; set; }
 

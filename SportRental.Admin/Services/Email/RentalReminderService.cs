@@ -224,7 +224,7 @@ namespace SportRental.Admin.Services.Email
                 {
                     var sent = await TrySendConfiguredReminderAsync(
                         db, deliveries, rental, company, products, emailService, smsSender,
-                        RentalReminderStage.OverdueDay3, company.EmailReminderText3,
+                        RentalReminderStage.OverdueDay3, MessageOrNull(company.EmailReminderText3),
                         company.SmsReminderText3);
                     emailCount += sent.EmailCount;
                     smsCount += sent.SmsCount;
@@ -233,7 +233,7 @@ namespace SportRental.Admin.Services.Email
                 {
                     var sent = await TrySendConfiguredReminderAsync(
                         db, deliveries, rental, company, products, emailService, smsSender,
-                        RentalReminderStage.OverdueDay1, company.EmailReminderText2,
+                        RentalReminderStage.OverdueDay1, MessageOrNull(company.EmailReminderText2),
                         company.SmsReminderText2);
                     emailCount += sent.EmailCount;
                     smsCount += sent.SmsCount;
@@ -349,9 +349,9 @@ namespace SportRental.Admin.Services.Email
                     Prosimy o terminowy zwrot wypożyczonego sprzętu.
 
                     W razie pytań prosimy o kontakt.";
-                var reminderText = string.IsNullOrWhiteSpace(company.EmailReminderText)
-                    ? defaultText
-                    : BuildConfiguredReminderText(company.EmailReminderText, rental, company, products);
+                var reminderText = MessageOrNull(company.EmailReminderText) is { } template
+                    ? BuildConfiguredReminderText(template, rental, company, products)
+                    : defaultText;
 
                 await emailService.SendReminderAsync(
                     rental.Customer.Email,
@@ -466,6 +466,10 @@ namespace SportRental.Admin.Services.Email
 
             return (emailCount, smsCount);
         }
+
+        /// <summary>Sam adres to nie wiadomość. Sklepy wpisywały go tu przez pomyłkę i klient dostawał go zamiast przypomnienia.</summary>
+        internal static string? MessageOrNull(string? template) =>
+            string.IsNullOrWhiteSpace(template) || (template.Contains('@') && !template.Trim().Any(char.IsWhiteSpace)) ? null : template;
 
         private static string BuildConfiguredReminderText(
             string template,

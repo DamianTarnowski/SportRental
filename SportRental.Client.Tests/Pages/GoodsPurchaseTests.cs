@@ -171,6 +171,23 @@ public sealed class GoodsPurchaseTests : AsyncBunitContext
     }
 
     [Fact]
+    public async Task LeavingThePageBeforeTheShelfLoads_DoesNotBreakTheConnection()
+    {
+        var reading = new TaskCompletionSource();
+        var slow = new Mock<IGoodsCart>();
+        slow.Setup(c => c.LoadAsync()).Returns(reading.Task);
+        slow.SetupGet(c => c.Lines).Returns([]);
+        Services.AddSingleton(slow.Object);
+        Render<GoodsShelf>();
+
+        await DisposeComponentsAsync();
+        reading.SetResult();
+        await Renderer.Dispatcher.InvokeAsync(() => { });
+
+        Renderer.UnhandledException.IsCompleted.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task GuestBuysWaxWithShippingAndGoesStraightToPayment()
     {
         await Cart.AddAsync(_wax, 2);

@@ -310,8 +310,8 @@
 
     public async ValueTask DisposeAsync()
     {
+        // Bez Dispose: trwający odczyt pliku może jeszcze sięgnąć po Token, a po Dispose dostałby wyjątek i zerwał połączenie strony.
         await _closed.CancelAsync();
-        _closed.Dispose();
         if (!_recording)
             return;
         try
