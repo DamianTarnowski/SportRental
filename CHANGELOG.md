@@ -32,6 +32,7 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 
 - Strony „Towary” i „Zamówienia” mają karty ze zdjęciem, stanem i następnym krokiem. „Moje zakupy” pokazują status kolorem, a starsze zakupy są zwinięte.
 - Panel używa jednej czcionki. Wcześniej część napisów była w Arialu albo Segoe UI.
+- Przycisk asystenta nie zasłania już działań w ostatnim wierszu listy, np. na stronach „Wynajmy” i „Klienci”.
 - „Do kupienia” pojawia się w menu klienta dopiero wtedy, gdy któraś wypożyczalnia coś sprzedaje.
 - W tekstowej wersji maili kwoty są oddzielone od nazw. Wcześniej „× 1” i „19,90 zł” zlewały się w „119,90 zł”.
 

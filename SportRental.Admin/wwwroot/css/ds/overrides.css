@@ -86,6 +86,11 @@ fieldset.mud-input-outlined-border {
     box-shadow: none !important;
 }
 
+/* Przycisk asystenta wisi w prawym dolnym rogu. Bez tego miejsca zasłaniał działania w ostatnim wierszu listy. */
+.rs-chat-room {
+    padding-bottom: 96px !important;
+}
+
 @media (max-width: 959px) {
     /* At the temporary drawer breakpoint its width no longer belongs to the
        layout. A margin transition would squeeze a 320px screen down to 72px. */

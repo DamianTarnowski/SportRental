@@ -10,7 +10,7 @@
 <MudLayout>
     <InteractiveNavigation />
 
-    <MudMainContent Class="pt-16 px-2 px-sm-4 pb-8" role="main" id="main-content">
+    <MudMainContent Class="@($"pt-16 px-2 px-sm-4 {(AiAvailability.IsConfigured ? "rs-chat-room" : "pb-8")}")" role="main" id="main-content">
         @Body
     </MudMainContent>
 </MudLayout>
