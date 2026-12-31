@@ -270,9 +270,15 @@ namespace SportRental.Admin.Services.Email
                 },
                 RegexOptions.IgnoreCase);
 
-            var withBreaks = Regex.Replace(
+            // Bez odstępu między komórkami „× 1” i „19,90 zł” czytałoby się jako „119,90 zł”.
+            var withCells = Regex.Replace(
                 withLinks,
-                @"<\s*(br|/p|/div|/h[1-6]|/li)\b[^>]*>",
+                @"<\s*/\s*t[dh]\s*>\s*(?=<\s*t[dh]\b)",
+                ": ",
+                RegexOptions.IgnoreCase);
+            var withBreaks = Regex.Replace(
+                withCells,
+                @"<\s*(br|/p|/div|/h[1-6]|/li|/tr)\b[^>]*>",
                 "\n",
                 RegexOptions.IgnoreCase);
             var stripped = Regex.Replace(withBreaks, @"<[^>]+>", string.Empty);

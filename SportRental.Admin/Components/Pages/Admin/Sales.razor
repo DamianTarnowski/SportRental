@@ -214,7 +214,7 @@
         <MudText Class="mb-3">
             @(_selected?.PaymentIntentId is null
                 ? "To sprzedaż przy ladzie. Pieniądze oddajesz klientowi osobiście."
-                : "Pieniądze wrócą do klienta tą samą drogą, którą zapłacił. Kaucja za sprzęt i wynajem zostają bez zmian.")
+                : "Pieniądze wrócą do klienta tą samą drogą, którą przyszła wpłata. Kaucja za sprzęt i wynajem zostają bez zmian.")
         </MudText>
         <MudTextField @bind-Value="_reason" Label="Powód (klient go zobaczy)" Placeholder="np. zwrot w ciągu 14 dni" MaxLength="300" Variant="Variant.Outlined" Class="mb-2" data-testid="sales-refund-reason" />
         <MudCheckBox T="bool" @bind-Value="_restock" Label="Towar wraca na stan" Color="Color.Primary" />

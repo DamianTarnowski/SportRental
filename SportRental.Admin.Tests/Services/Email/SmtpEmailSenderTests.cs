@@ -179,6 +179,14 @@ public sealed class SmtpEmailSenderTests
         plain.Should().NotContain("https://rentspot.test/guest-access (https://rentspot.test/guest-access)");
     }
 
+    [Fact]
+    public void HtmlToPlainText_KeepsTableCellsApart()
+    {
+        const string html = "<table><tr><td>Skrobak × 1</td><td>19,90 zł</td></tr><tr><td>Razem</td> <td>96,90 zł</td></tr></table>";
+
+        SmtpEmailSender.HtmlToPlainText(html).Should().Be("Skrobak × 1: 19,90 zł\nRazem: 96,90 zł");
+    }
+
     private static SmtpEmailSender CreateSender(int port)
     {
         var config = new ConfigurationBuilder()
