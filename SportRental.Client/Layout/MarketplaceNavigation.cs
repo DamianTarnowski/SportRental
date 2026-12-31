@@ -14,6 +14,7 @@ public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
 {
     [Inject] private ICartService Cart { get; set; } = null!;
     [Inject] private IGoodsCart Goods { get; set; } = null!;
+    [Inject] private IGoodsApi Offer { get; set; } = null!;
     [Inject] private ClientThemeService Theme { get; set; } = null!;
     [Inject] private AuthService Auth { get; set; } = null!;
     [Inject] private AuthenticationStateProvider AuthState { get; set; } = null!;
@@ -28,6 +29,8 @@ public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
     protected bool LoggingOut { get; private set; }
     protected bool IsAuthenticated { get; private set; }
     protected bool Dark => Theme.IsDarkMode;
+    /// <summary>Pozycja „Do kupienia” ma sens dopiero wtedy, gdy któryś sklep coś sprzedaje.</summary>
+    protected bool HasGoods { get; private set; }
     protected int CartCount => Cart.GetCart().TotalItems + Goods.Count;
 
     protected override Task OnInitializedAsync()
@@ -55,7 +58,18 @@ public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
         if (Disposed)
             return;
         await OnReadyAsync();
-        if (!Disposed)
+        if (Disposed)
+            return;
+        StateHasChanged();
+        try
+        {
+            HasGoods = (await Offer.ReadAsync(null, take: 1)).Total > 0;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or IOException)
+        {
+            // Menu działa dalej bez tej pozycji.
+        }
+        if (HasGoods && !Disposed)
             StateHasChanged();
     }
 

@@ -37,6 +37,21 @@ public sealed class MarketplaceNavigationTests : AsyncBunitContext
         _cart.Setup(c => c.GetCart()).Returns(new Cart());
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(3, 2)]
+    public void GoodsAppearInTheMenuOnlyWhenAShopSellsSomething(int offered, int links)
+    {
+        var offer = new Mock<IGoodsApi>();
+        offer.Setup(o => o.ReadAsync(null, null, null, 1, It.IsAny<CancellationToken>())).ReturnsAsync(new SaleProductPage([], offered));
+        Services.AddSingleton(offer.Object);
+
+        var page = Render<ClientShellNavigation>();
+
+        page.WaitForAssertion(() => offer.Verify(o => o.ReadAsync(null, null, null, 1, It.IsAny<CancellationToken>()), Times.Once()));
+        page.WaitForAssertion(() => page.FindAll(".sr-header-nav a[href='goods'], .sr-sidebar-link[href='goods']").Should().HaveCount(links));
+    }
+
     [Fact]
     public async Task SwitchingCatalogAndMap_PreservesOnlyCurrentPublicFiltersInBothMenus()
     {

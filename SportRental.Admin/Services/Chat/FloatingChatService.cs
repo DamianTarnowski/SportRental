@@ -14,6 +14,26 @@ public sealed class FloatingChatService
 
     public bool IsOpen { get; set; }
 
+    /// <summary>Asystent coś zapisał albo cofnął. Otwarta strona może wtedy odświeżyć swoje dane.</summary>
+    public event Action? Saved;
+
+    public void NotifySaved() => Saved?.Invoke();
+
+    /// <summary>
+    /// Zapis wypowiedzi z rozmowy głosowej przychodzi często później niż odpowiedź asystenta, dlatego trafia przed nią.
+    /// </summary>
+    /// <param name="content">Co usłyszał asystent.</param>
+    /// <param name="spokenAt">Kiedy człowiek zaczął mówić.</param>
+    public void AddHeardMessage(string content, DateTimeOffset spokenAt)
+    {
+        var heard = AddUserMessage(content);
+        var answer = _messages.FindIndex(m => !m.IsUser && m.Timestamp >= spokenAt);
+        if (answer < 0)
+            return;
+        _messages.Remove(heard);
+        _messages.Insert(answer, heard);
+    }
+
     public FloatingChatMessage AddUserMessage(string content)
     {
         var msg = new FloatingChatMessage

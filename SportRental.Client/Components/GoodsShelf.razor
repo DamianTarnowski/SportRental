@@ -3,18 +3,18 @@
 @implements IDisposable
 
 @* Półka znika, gdy sklep niczego nie sprzedaje albo lista się nie wczyta. *@
-@if (_page.Items.Count > 0)
+@if (Offered is { Count: > 0 } offered)
 {
     <section class="goods-shelf" aria-labelledby="@_id" data-testid="goods-shelf">
         <header>
             <h2 id="@_id">@Title</h2>
-            @if (_page.Total > _page.Items.Count)
+            @if (_page.Total > _page.Items.Count && _page.Total > Take)
             {
                 <a href="@(TenantId is { } shop ? $"goods?shop={shop:D}" : "goods")">Zobacz wszystkie (@_page.Total)</a>
             }
         </header>
         <div class="goods-grid">
-            @foreach (var product in _page.Items)
+            @foreach (var product in offered)
             {
                 <GoodsCard @key="product.Id" Product="product" />
             }
@@ -26,6 +26,11 @@
     [Parameter] public Guid? TenantId { get; set; }
     [Parameter] public string Title { get; set; } = "Do kupienia";
     [Parameter] public int Take { get; set; } = 4;
+    /// <summary>W koszyku nie podpowiadamy rzeczy, które klient już wybrał.</summary>
+    [Parameter] public bool SkipChosen { get; set; }
+
+    private IReadOnlyList<SaleProductDto> Offered =>
+        [.. _page.Items.Where(p => !SkipChosen || Cart.Lines.All(l => l.Product.Id != p.Id)).Take(Take)];
 
     private readonly string _id = $"goods-shelf-{Guid.NewGuid():N}";
     private readonly CancellationTokenSource _closing = new();
@@ -50,7 +55,7 @@
         try
         {
             await Cart.LoadAsync();
-            var page = await Api.ReadAsync(tenant, take: Take, ct: _closing.Token);
+            var page = await Api.ReadAsync(tenant, take: SkipChosen ? Take + Cart.Lines.Count : Take, ct: _closing.Token);
             if (_closing.IsCancellationRequested || tenant != TenantId)
                 return;
             _page = page;

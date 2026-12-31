@@ -8,11 +8,12 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3">
-            @if (_photo is null && !string.IsNullOrWhiteSpace(Draft.ImageUrl))
+            @if ((_preview ?? Draft.ImageUrl) is { Length: > 0 } picture)
             {
                 <div class="d-flex align-center gap-3">
-                    <MudImage Src="@Draft.ImageUrl" Alt="@Draft.Name" Width="96" Height="96" ObjectFit="ObjectFit.Cover" Style="border-radius: 8px;" />
-                    <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="() => Draft.ImageUrl = null">
+                    <MudImage Src="@picture" Alt="@(Draft.Name.Length > 0 ? Draft.Name : "Wybrane zdjęcie")" Width="112" Height="112" ObjectFit="ObjectFit.Contain"
+                              Style="border-radius: 10px; border: 1px solid var(--line); background: #fff;" data-testid="goods-preview" />
+                    <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="RemovePhoto">
                         Usuń zdjęcie
                     </MudButton>
                 </div>
@@ -74,6 +75,7 @@
     [Parameter] public EventCallback OnSaved { get; set; }
 
     private byte[]? _photo;
+    private string? _preview;
     private string? _problem;
     private bool _saving;
     private bool _reading;
@@ -84,12 +86,20 @@
         try
         {
             _photo = Convert.FromBase64String(image[(image.IndexOf(',') + 1)..]);
+            _preview = GoodsFile.Preview(_photo);
         }
         catch (FormatException)
         {
-            _photo = null;
+            (_photo, _preview) = (null, null);
             Snackbar.Add("Nie udało się odczytać zdjęcia. Wybierz je ponownie.", Severity.Warning);
         }
+    }
+
+    private void RemovePhoto()
+    {
+        if (_photo is null)
+            Draft.ImageUrl = null;
+        (_photo, _preview, _hint) = (null, null, null);
     }
 
     private async Task FillFromPhotoAsync()

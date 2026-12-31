@@ -1,0 +1,43 @@
+.goods-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr)); gap: 1rem; }
+.goods-item {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface-card);
+    color: var(--text-body);
+    transition: box-shadow .18s, border-color .18s;
+}
+.goods-item:hover { border-color: var(--line-strong); box-shadow: 0 8px 20px rgba(24, 31, 69, .1); }
+.goods-picture {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .35rem;
+    aspect-ratio: 16 / 10;
+    background: var(--surface-sunken);
+    color: var(--text-secondary);
+}
+.goods-picture img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.goods-picture ::deep .mud-icon-root { font-size: 2.6rem; opacity: .75; }
+.goods-item[data-hidden="true"] .goods-picture img { opacity: .55; }
+.goods-body { flex: 1; padding: .9rem 1rem .5rem; overflow-wrap: anywhere; }
+.goods-body :is(h2, p) { margin: 0; }
+.goods-body h2 { font: 650 1.05rem/1.35 var(--font-sans); color: var(--text-display); }
+.goods-body p { min-height: 1.3rem; color: var(--text-secondary); font-size: .86rem; }
+.goods-figures { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .75rem; margin-top: .55rem; }
+.goods-figures strong { font: 700 1.25rem/1.3 var(--font-sans); color: var(--text-brand); font-variant-numeric: tabular-nums; }
+.goods-stock { padding: .18rem .55rem; border-radius: .4rem; background: var(--status-success-bg); color: var(--status-success-fg); font-size: .8rem; font-weight: 650; }
+.goods-stock[data-level="low"] { background: var(--status-warning-bg); color: var(--status-warning-fg); }
+.goods-stock[data-level="none"] { background: var(--status-danger-bg); color: var(--status-danger-fg); }
+.goods-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem; padding: .35rem .5rem .5rem 1rem; border-top: 1px solid var(--line); }
+@media (max-width: 30rem) {
+    .goods-item { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); }
+    .goods-picture { aspect-ratio: auto; min-height: 6.5rem; }
+    .goods-picture ::deep .mud-icon-root { font-size: 1.8rem; }
+    .goods-picture ::deep .mud-button-root { padding-inline: .2rem; font-size: .74rem; line-height: 1.25; }
+    .goods-tools { grid-column: 1 / -1; }
+}

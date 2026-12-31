@@ -100,10 +100,13 @@ window.realtimeVoice = (function () {
         if (!dotNetRef) return;
 
         switch (event.type) {
+            // Usługa zmieniła nazwy tych zdarzeń. Starsze wdrożenia wysyłają jeszcze poprzednie.
+            case 'response.output_audio_transcript.delta':
             case 'response.audio_transcript.delta':
                 dotNetRef.invokeMethodAsync('OnTranscriptDelta', event.delta || '');
                 break;
 
+            case 'response.output_audio_transcript.done':
             case 'response.audio_transcript.done':
                 dotNetRef.invokeMethodAsync('OnTranscriptDone', event.transcript || '');
                 break;

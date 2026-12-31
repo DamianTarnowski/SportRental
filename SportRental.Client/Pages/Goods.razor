@@ -37,7 +37,13 @@
     }
     else if (_page is null)
     {
-        <p class="goods-state" role="status">Wczytuję towary…</p>
+        <p class="sr-only" role="status">Wczytuję towary…</p>
+        <div class="goods-list" aria-hidden="true">
+            @for (var i = 0; i < 4; i++)
+            {
+                <div class="goods-ghost"></div>
+            }
+        </div>
     }
     else if (_page.Items.Count == 0)
     {

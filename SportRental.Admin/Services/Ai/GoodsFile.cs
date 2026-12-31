@@ -37,6 +37,11 @@ internal static class GoodsFile
         return !isDocument && RecordingInfo.TryRead(file, out _) ? OpenRecording(file, ct) : OpenDocument(file, fileName, ct);
     }
 
+    /// <summary>Mały podgląd do okna edycji, żeby przeglądarka nie pobierała z powrotem całego zdjęcia.</summary>
+    public static string? Preview(byte[] photo) =>
+        Photo.Process(photo, new() { Width = 320, Height = 320, Output = PhotoOutput.Jpeg, Quality = 82 }, Photos, CancellationToken.None) is PhotoResult.Done small
+            ? $"data:image/jpeg;base64,{Convert.ToBase64String(small.Bytes)}" : null;
+
     private static GoodsMaterial OpenPhoto(byte[] file, CancellationToken ct) =>
         Photo.Process(file, new() { Width = 2000, Height = 2000, Output = PhotoOutput.Jpeg, Quality = 85 }, Photos, ct) switch
         {

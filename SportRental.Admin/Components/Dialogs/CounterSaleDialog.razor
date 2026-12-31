@@ -17,7 +17,7 @@
         else
         {
             <MudStack Spacing="3">
-                <MudAutocomplete T="SaleProduct" Value="_picked" ValueChanged="Pick" SearchFunc="FindAsync" ToStringFunc="@(p => p is null ? "" : p.Name)"
+                <MudAutocomplete @key="_round" T="SaleProduct" Value="_picked" ValueChanged="Pick" SearchFunc="FindAsync" ToStringFunc="@(p => p is null ? "" : p.Name)"
                                  Label="Dodaj towar" Placeholder="Wpisz nazwę" Variant="Variant.Outlined" ResetValueOnEmptyText="true" MaxItems="30"
                                  data-testid="counter-product">
                     <ItemTemplate Context="product">
@@ -73,6 +73,7 @@
     private readonly List<Line> _lines = [];
     private List<SaleProduct>? _stock;
     private SaleProduct? _picked;
+    private int _round;
     private string _method = SaleOrders.CounterMethods[0];
     private string? _notes;
     private string? _problem;
@@ -103,6 +104,8 @@
         if (product is not null)
             _lines.Add(new(product));
         _picked = null;
+        // Nowe pole wyszukiwania, bo stare zostawiłoby nazwę dodanego towaru.
+        _round++;
     }
 
     private async Task SellAsync()

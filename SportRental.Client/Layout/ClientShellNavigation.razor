@@ -37,6 +37,12 @@
             <CatalogNavLink href="map" PagePath="@CurrentPage" Class="sr-header-link">
                 <Icon Name="map" Size="18" /> Mapa
             </CatalogNavLink>
+            @if (HasGoods)
+            {
+                <NavLink href="goods" class="sr-header-link" ActiveClass="active">
+                    <Icon Name="tag" Size="18" /> Do kupienia
+                </NavLink>
+            }
             <NavLink href="select-tenant" class="sr-header-link" ActiveClass="active">
                 <Icon Name="store" Size="18" /> Wypożyczalnie
             </NavLink>
@@ -198,7 +204,7 @@
     private string CurrentPage => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/');
 
     private RenderFragment Sidebar(string label) => @<NavMenu AriaLabel="@label" PagePath="@CurrentPage"
-        OnNavigate="CloseDrawer" CartCount="@CartCount" SignedIn="@IsAuthenticated"
+        OnNavigate="CloseDrawer" CartCount="@CartCount" ShowGoods="@HasGoods" SignedIn="@IsAuthenticated"
         CustomerName="@_customerName" Email="@_userEmail" OwnerPanelUrl="@(_isOwnerOrAdmin ? OwnerPanelUrl : null)"
         LoggingOut="@LoggingOut" OnLogout="LogoutAsync" />;
 

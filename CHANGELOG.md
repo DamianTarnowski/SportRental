@@ -25,7 +25,14 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Zapis proponowany w czacie zatwierdza się przyciskiem. Wcześniej asystent potrafił w kółko prosić o potwierdzenie i niczego nie zapisać.
 - Zmianę notatki klienta lub towaru można cofnąć jednym kliknięciem przez 30 dni. Cofnięcie nie nadpisuje późniejszych ręcznych poprawek ani sprzedaży.
 - „Dodaj z pliku” czyta zdjęcie, fakturę z hurtowni albo cennik (PDF, Excel, Word, CSV) i dyktowaną listę. Cena zakupu nigdy nie staje się ceną sprzedaży.
-- Czat zna stan towarów i zamówienia, a także najczęściej wypożyczany sprzęt.
+- Czat zna stan towarów i zamówienia, a także najczęściej wypożyczany sprzęt. Kilka zmian z jednej prośby zapisuje się jednym przyciskiem, a otwarta strona „Towary” od razu je pokazuje.
+- W rozmowie głosowej widać, co powiedziały obie strony, i można zatwierdzić zmianę słowami. Wcześniej w oknie czatu nie pojawiał się żaden tekst.
+
+### Wygląd
+
+- Strony „Towary” i „Zamówienia” mają karty ze zdjęciem, stanem i następnym krokiem. „Moje zakupy” pokazują status kolorem, a starsze zakupy są zwinięte.
+- Panel używa jednej czcionki. Wcześniej część napisów była w Arialu albo Segoe UI.
+- „Do kupienia” pojawia się w menu klienta dopiero wtedy, gdy któraś wypożyczalnia coś sprzedaje.
 
 ### Dokumenty PDF i zdjęcia
 

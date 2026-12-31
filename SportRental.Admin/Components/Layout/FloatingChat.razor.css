@@ -291,6 +291,10 @@
     line-height: 1.45;
 }
 
+.chat-decision.saved {
+    border-color: var(--status-success-fg, #17724A);
+}
+
 .chat-decision p {
     flex: 1 1 100%;
     margin: 0;

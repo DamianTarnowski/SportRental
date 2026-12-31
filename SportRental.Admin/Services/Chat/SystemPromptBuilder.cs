@@ -146,6 +146,7 @@ public static class SystemPromptBuilder
         sb.AppendLine("  `get_product_status`, `get_customer_trust`, `count_active_rentals`, `find_customer_by_polish_name`). Używaj ich.");
         sb.AppendLine($"- Styl polszczyzny: {PolishStyle.All}");
         sb.AppendLine($"- Bezpieczeństwo danych z narzędzi: {UntrustedData.Instructions}");
+        sb.AppendLine($"- {PolishStyle.GenderNeutral}");
 
         if (!string.IsNullOrWhiteSpace(crossSessionHistory))
         {

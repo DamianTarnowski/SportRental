@@ -1,7 +1,7 @@
-.goods-lines { padding: 1rem 1.25rem; border: 1px solid var(--line, #dde2ec); border-radius: 20px; background: var(--surface-card, #fff); color: var(--text-display, #1b2350); }
+.goods-lines { container-type: inline-size; padding: 1rem 1.25rem; border: 1px solid var(--line, #dde2ec); border-radius: 20px; background: var(--surface-card, #fff); color: var(--text-display, #1b2350); }
 .goods-lines h2 { margin: 0 0 .25rem; font: 700 1.15rem/1.4 var(--font-sans); }
-.goods-line { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .85rem 0; border-top: 1px solid var(--line, #dde2ec); }
-.goods-line-name { display: flex; flex: 1 1 12rem; flex-direction: column; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
+.goods-line { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(5.5rem, auto) auto; align-items: center; gap: .5rem 1rem; padding: .85rem 0; border-top: 1px solid var(--line, #dde2ec); }
+.goods-line-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
 .goods-line-name span { font-size: .875rem; color: var(--text-secondary, #384967); }
 .goods-line-name .goods-line-problem { color: #a72636; font-weight: 600; }
 [data-theme="dark"] .goods-line-name .goods-line-problem { color: #ffabb2; }
@@ -9,6 +9,12 @@
 .goods-line-count > span { min-width: 2ch; text-align: center; font-weight: 600; }
 .goods-line button { min-width: 44px; min-height: 44px; border: 1px solid #8090ac; border-radius: 10px; background: transparent; color: inherit; font: 600 1rem/1 var(--font-sans); cursor: pointer; }
 .goods-line button:disabled { opacity: .5; cursor: not-allowed; }
-.goods-line-total { min-width: 6rem; text-align: right; }
+.goods-line-total { text-align: right; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 .goods-line .goods-line-remove { padding: 0 .4rem; border-color: transparent; text-decoration: underline; text-underline-offset: .17em; font-size: .9rem; }
 .goods-line button:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+@container (max-width: 30rem) {
+    .goods-line { grid-template-columns: minmax(0, 1fr) auto; }
+    .goods-line-name { grid-column: 1; }
+    .goods-line-remove { grid-area: 1 / 2; align-self: start; }
+    .goods-line-total { grid-column: 2; }
+}

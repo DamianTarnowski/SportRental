@@ -244,3 +244,20 @@ SportRental.Client.Tests › SportRental.Client.Tests.Pages.CatalogNavigationTes
 SportRental.Client.Tests › SportRental.Client.Tests.Services.AuthServiceLegalAcceptanceTests.RegisterAndLoginAsync_Handle429WithEmptyOrJsonBody_WithoutExposingJsonException
 SportRental.Client.Tests › SportRental.Client.Tests.Services.AuthServiceLegalAcceptanceTests.LogoutAsync_WhenServerFails_ReturnsFalseAndPreservesSession
 SportRental.Client.Tests › SportRental.Client.Tests.Services.ApiAuthenticationStateProviderTests.MarkUserAsLoggedOut_WhenServerReturns503_KeepsAuthenticatedStateAndReturnsFalse
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.CartSurvivesAReloadAndStopsAtTheStock
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.EachShopChargesItsOwnShippingAndSharesTheAddress
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.GuestBuysWaxWithShippingAndGoesStraightToPayment
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.MissingAddressAndTermsStopTheGuestBeforeAnythingIsSent
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.PaidCartAsksAgainBeforeTheSecondPurchase
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.PaidItemsLeaveTheCartButItemsChangedMeanwhileStay
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.PriceChangedDuringCheckoutIsShownBeforeTheCustomerPays
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.PurchaseTellsTheCustomerWhereTheParcelOrMoneyIs(status: Cancelled, label: "Anulowane", detail: "Zwrot pieniędzy jest w toku.")
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.PurchaseTellsTheCustomerWhereTheParcelOrMoneyIs(status: Refunded, label: "Zwrócone", detail: "Pieniądze wróciły")
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.PurchaseTellsTheCustomerWhereTheParcelOrMoneyIs(status: Shipped, label: "Wysłane", detail: "InPost 602677123")
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.RefreshShowsTheNewPriceAndBlocksPiecesThatAreGone
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.ReturningAfterPaymentWithoutTheConfirmationPageClearsWhatWasPaid
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.ShelfAddsToTheCartAndStopsAtTheStock
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.ShelfStaysHiddenUntilAShopSellsSomething
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MarketplaceNavigationTests.GoodsAppearInTheMenuOnlyWhenAShopSellsSomething(offered: 0, links: 0)
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.MarketplaceNavigationTests.GoodsAppearInTheMenuOnlyWhenAShopSellsSomething(offered: 3, links: 2)
+SportRental.Client.Tests › SportRental.Client.Tests.Pages.GoodsPurchaseTests.ShelfInTheCartSkipsWhatIsAlreadyChosen

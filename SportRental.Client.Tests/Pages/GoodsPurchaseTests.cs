@@ -160,6 +160,17 @@ public sealed class GoodsPurchaseTests : AsyncBunitContext
     }
 
     [Fact]
+    public async Task ShelfInTheCartSkipsWhatIsAlreadyChosen()
+    {
+        _shop.Items.Add(_wax with { Id = Guid.NewGuid(), Name = "Skrobak" });
+        await Cart.AddAsync(_wax, 1);
+
+        var shelf = Render<GoodsShelf>(p => p.Add(s => s.SkipChosen, true));
+
+        shelf.WaitForAssertion(() => shelf.FindAll("[data-testid=goods-card]").Should().ContainSingle().Which.TextContent.Should().Contain("Skrobak"));
+    }
+
+    [Fact]
     public async Task GuestBuysWaxWithShippingAndGoesStraightToPayment()
     {
         await Cart.AddAsync(_wax, 2);

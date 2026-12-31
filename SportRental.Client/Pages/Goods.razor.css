@@ -13,4 +13,7 @@
 .goods-filter, .goods-state { padding: .75rem 0; line-height: 1.5; }
 .goods-filter a, .goods-state a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: .17em; }
 .goods-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1rem; }
+.goods-ghost { height: 20rem; border-radius: 16px; background: var(--surface-card, #fff); border: 1px solid var(--line, #dde2ec); animation: ghost 1.4s ease-in-out infinite; }
+@keyframes ghost { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .goods-ghost { animation: none; } }
 .goods-page :is(a, button, input):focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }

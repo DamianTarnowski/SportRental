@@ -36,6 +36,12 @@
                 <a href="map" class="px-4 py-2 rounded-full text-sm font-medium transition-colors @(scrolledLight ? "text-gray-700 hover:bg-gray-100" : "text-white/90 hover:bg-white/10")">
                     Mapa
                 </a>
+                @if (HasGoods)
+                {
+                    <a href="goods" class="px-4 py-2 rounded-full text-sm font-medium transition-colors @(scrolledLight ? "text-gray-700 hover:bg-gray-100" : "text-white/90 hover:bg-white/10")">
+                        Do kupienia
+                    </a>
+                }
                 <a href="select-tenant" class="px-4 py-2 rounded-full text-sm font-medium transition-colors @(scrolledLight ? "text-gray-700 hover:bg-gray-100" : "text-white/90 hover:bg-white/10")">
                     Wypożyczalnie
                 </a>
@@ -140,6 +146,13 @@
                         <Icon Name="map" Size="20" />
                         Mapa wypożyczalni
                     </a>
+                    @if (HasGoods)
+                    {
+                        <a href="goods" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(Dark ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
+                            <Icon Name="tag" Size="20" />
+                            Do kupienia
+                        </a>
+                    }
                     <a href="select-tenant" @onclick="CloseDrawer" class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium @(Dark ? "text-slate-200 hover:bg-white/10" : "text-gray-700 hover:bg-gray-100")">
                         <Icon Name="store" Size="20" />
                         Wypożyczalnie

@@ -145,6 +145,7 @@ fieldset.mud-input-outlined-border {
 
 /* Sidebar nav items — text i ikony czytelne na navy */
 .rs-drawer .mud-nav-link {
+    font-size: .9rem;
     color: rgba(232, 235, 245, 0.88) !important;
     border-radius: 8px;
 }

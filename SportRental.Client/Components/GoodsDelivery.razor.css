@@ -1,13 +1,17 @@
 .goods-delivery { min-width: 0; margin: 1rem 0; padding: .5rem 1.1rem 1.1rem; border: 1px solid var(--line, #dde2ec); border-radius: 14px; background: var(--surface-card, #fff); color: var(--text-display, #1b2350); overflow-wrap: anywhere; }
-.goods-delivery legend { padding: 0 .4rem; font: 700 1.05rem/1.4 var(--font-sans); }
+.goods-delivery legend { padding: .45rem 0 .2rem; font: 700 1.1rem/1.4 var(--font-sans); }
 .delivery-shop + .delivery-shop { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line, #dde2ec); }
 .delivery-shop ul { list-style: none; margin: .4rem 0; padding: 0; }
 .delivery-shop li, .delivery-option { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem .8rem; line-height: 1.5; }
 .delivery-shop li em { flex-basis: 100%; font-style: normal; font-weight: 600; }
 .delivery-shop li a { color: inherit; }
-.delivery-option { align-items: center; min-height: 44px; cursor: pointer; }
+.delivery-option { flex-wrap: nowrap; align-items: center; min-height: 52px; margin-top: .5rem; padding: .5rem .85rem; border: 1px solid #8090ac; border-radius: 10px; cursor: pointer; }
+.delivery-option:has(input:checked) { border-color: #c83645; box-shadow: inset 0 0 0 1px #c83645; }
+[data-theme="dark"] .delivery-option:has(input:checked) { border-color: #ff8f98; box-shadow: inset 0 0 0 1px #ff8f98; }
+.delivery-option span:last-child { white-space: nowrap; font-weight: 600; }
 .delivery-option span:first-of-type { flex: 1; }
-.delivery-option input { width: 20px; height: 20px; accent-color: #c83645; }
+.delivery-option input { appearance: none; display: grid; place-content: center; flex: none; width: 21px; height: 21px; margin: 0; border: 1.5px solid #8090ac; background: transparent; cursor: pointer; border-radius: 50%; }
+.delivery-option input:checked { border: 6px solid #c83645; background: #fff; }
 .delivery-address { display: grid; gap: .3rem; margin-top: .75rem; }
 .delivery-address label { font-weight: 600; font-size: .9rem; margin-top: .35rem; }
 .delivery-address input { min-width: 0; min-height: 46px; padding: .5rem .85rem; border: 1px solid #8090ac; border-radius: 10px; background: transparent; color: inherit; font: inherit; }

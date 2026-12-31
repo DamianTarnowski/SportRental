@@ -7,6 +7,7 @@
 
 @inject SaleProducts Products
 @inject GoodsReader Reader
+@inject SportRental.Admin.Services.Chat.FloatingChatService Chat
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
@@ -45,8 +46,8 @@
     </MudPaper>
 
     <AuthorizeView Roles="Owner,SuperAdmin">
-        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4" Style="border-radius: 12px;">
-            <div class="d-flex align-center flex-wrap gap-4">
+        <MudPaper Elevation="0" Outlined="true" Class="px-4 py-3 mb-4" Style="border-radius: 12px;">
+            <div class="d-flex align-center flex-wrap gap-3 mb-1">
                 <MudSwitch T="bool" Value="_ships" ValueChanged="ToggleShipping" Color="Color.Primary" data-testid="goods-shipping-switch"
                            Label="Wysyłam towary do klientów" />
                 @if (_ships)
@@ -60,7 +61,7 @@
                     </MudButton>
                 }
             </div>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1">
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
                 @(_savedShipping is { } saved
                     ? $"Klient może wybrać wysyłkę za {saved.Pln()} albo odbiór na miejscu."
                     : _ships ? "Wpisz cenę i zapisz ją, żeby klienci mogli wybrać wysyłkę." : "Klienci odbierają towar na miejscu.")
@@ -92,49 +93,44 @@
     {
         <SportRental.Admin.Components.Shared.RegisterPager Label="Liczba towarów:" TestId="goods-count"
             Total="_list.Total" Page="_list.Page" Pages="_list.Pages" PageChanged="LoadAsync" />
-        <MudGrid Spacing="3">
+        <div class="goods-grid">
             @foreach (var product in _list.Items)
             {
-                <MudItem xs="12" sm="6" md="4" @key="product.Id">
-                    <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 12px; height: 100%;" data-testid="goods-card">
-                        <div class="d-flex gap-3">
-                            @if (string.IsNullOrWhiteSpace(product.ImageUrl))
-                            {
-                                <MudAvatar aria-hidden="true" Variant="Variant.Outlined" Rounded="true" Style="width: 84px; height: 84px;">
-                                    <MudIcon Icon="@Icons.Material.Filled.Sell" />
-                                </MudAvatar>
-                            }
-                            else
-                            {
-                                <MudImage Src="@product.ImageUrl" Alt="@product.Name" Width="84" Height="84" ObjectFit="ObjectFit.Cover" Style="border-radius: 8px;" />
-                            }
-                            <div style="min-width: 0; flex: 1;">
-                                <MudText Typo="Typo.subtitle1" HtmlTag="h2" Style="font-weight: 600; overflow-wrap: anywhere;">@product.Name</MudText>
-                                <MudText Typo="Typo.body2" Color="Color.Secondary">
-                                    @string.Join(" · ", new[] { product.Producer, product.Category }.Where(v => !string.IsNullOrWhiteSpace(v)))
-                                </MudText>
-                                <MudText Typo="Typo.h6">@product.Price.Pln()</MudText>
-                            </div>
+                <article @key="product.Id" class="goods-item" data-hidden="@(product.IsActive ? "false" : "true")" data-testid="goods-card">
+                    <div class="goods-picture">
+                        @if (string.IsNullOrWhiteSpace(product.ImageUrl))
+                        {
+                            <MudIcon Icon="@Icons.Material.Outlined.Sell" aria-hidden="true" />
+                            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="() => EditAsync(SaleProductDraft.From(product))"
+                                       aria-label="@($"Dodaj zdjęcie: {product.Name}")">Dodaj zdjęcie</MudButton>
+                        }
+                        else
+                        {
+                            <img src="@product.ImageUrl" alt="@product.Name" loading="lazy" decoding="async" />
+                        }
+                    </div>
+                    <div class="goods-body">
+                        <h2>@product.Name</h2>
+                        <p>@string.Join(" · ", new[] { product.Producer, product.Category }.Where(v => !string.IsNullOrWhiteSpace(v)))</p>
+                        <div class="goods-figures">
+                            <strong>@product.Price.Pln()</strong>
+                            <span class="goods-stock" data-level="@(product.StockQuantity == 0 ? "none" : product.StockQuantity <= 3 ? "low" : "fine")">Na stanie: @product.StockQuantity szt.</span>
                         </div>
-                        <div class="d-flex align-center justify-space-between flex-wrap gap-2 mt-2">
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
-                                     Color="@(product.StockQuantity == 0 ? Color.Error : product.StockQuantity <= 3 ? Color.Warning : Color.Default)">
-                                Na stanie: @product.StockQuantity szt.
-                            </MudChip>
-                            <MudSwitch T="bool" Value="product.IsActive" ValueChanged="active => SetActiveAsync(product, active)" Color="Color.Success"
-                                       Size="Size.Small" Label="@(product.IsActive ? "Widoczny" : "Ukryty")"
-                                       aria-label="@($"Widoczność towaru {product.Name}")" />
-                            <div>
-                                <MudIconButton Icon="@Icons.Material.Filled.Edit" title="Edytuj" aria-label="@($"Edytuj {product.Name}")"
-                                               OnClick="() => EditAsync(SaleProductDraft.From(product))" />
-                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" title="Usuń" aria-label="@($"Usuń {product.Name}")"
-                                               OnClick="() => DeleteAsync(product)" />
-                            </div>
-                        </div>
-                    </MudPaper>
-                </MudItem>
+                    </div>
+                    <div class="goods-tools">
+                        <MudSwitch T="bool" Value="product.IsActive" ValueChanged="active => SetActiveAsync(product, active)" Color="Color.Success"
+                                   Size="Size.Small" Label="@(product.IsActive ? "Widoczny" : "Ukryty")"
+                                   aria-label="@($"Widoczność towaru {product.Name}")" />
+                        <span>
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" title="Edytuj" aria-label="@($"Edytuj {product.Name}")"
+                                           OnClick="() => EditAsync(SaleProductDraft.From(product))" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" title="Usuń" aria-label="@($"Usuń {product.Name}")"
+                                           OnClick="() => DeleteAsync(product)" />
+                        </span>
+                    </div>
+                </article>
             }
-        </MudGrid>
+        </div>
     }
 
     @if (Tenant != Guid.Empty)
@@ -165,6 +161,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Chat.Saved += OnAssistantSaved;
         if (AuthenticationStateTask is { } authentication)
             _actor = AiActor.From((await authentication).User);
         await LoadAsync(1);
@@ -240,11 +237,11 @@
         {
             { d => d.TenantId, Tenant },
             { d => d.Actor, _actor },
-            { d => d.OnSaved, EventCallback.Factory.Create(this, ImportedAsync) }
+            { d => d.OnSaved, EventCallback.Factory.Create(this, RefreshAsync) }
         }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true, BackdropClick = false });
     }
 
-    private async Task ImportedAsync()
+    private async Task RefreshAsync()
     {
         await ReloadAsync();
         if (_changes is not null)
@@ -316,5 +313,15 @@
         }
     }
 
-    public void Dispose() => _load.Dispose();
+    private void OnAssistantSaved() => _ = InvokeAsync(async () =>
+    {
+        await RefreshAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        Chat.Saved -= OnAssistantSaved;
+        _load.Dispose();
+    }
 }

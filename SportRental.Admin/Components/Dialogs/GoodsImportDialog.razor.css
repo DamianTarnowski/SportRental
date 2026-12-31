@@ -1,0 +1,7 @@
+.import-start { padding: 1.4rem 1rem; border: 1.5px dashed var(--line-strong); border-radius: 14px; background: var(--surface-sunken); text-align: center; }
+.import-start ::deep > .mud-icon-root { font-size: 2.2rem; color: var(--text-brand); }
+.import-start h2 { margin: .35rem 0 .25rem; font: 650 1.1rem/1.35 var(--font-sans); color: var(--text-display); }
+.import-start p { max-width: 30rem; margin: 0 auto 1rem; color: var(--text-secondary); font-size: .9rem; line-height: 1.5; }
+.import-start[data-filled="true"] { padding-block: .8rem; }
+.import-start[data-filled="true"] :is(h2, p) { display: none; }
+.import-start[data-filled="true"] ::deep > .mud-icon-root { display: none; }

@@ -245,7 +245,7 @@
         try
         {
             await OnBase64ImageReady.InvokeAsync(_imageDataUrl);
-            Snackbar.Add("Zdjęcie gotowe do uploadu (bez obcinania)", Severity.Info);
+            Snackbar.Add("Zdjęcie dodane w całości.", Severity.Info);
             await CleanUp();
         }
         catch (Exception ex)

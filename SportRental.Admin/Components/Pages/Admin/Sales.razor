@@ -71,120 +71,127 @@
     {
         <SportRental.Admin.Components.Shared.RegisterPager Label="Liczba zamówień:" TestId="sales-count"
             Total="_register.Total" Page="_register.Page" Pages="_register.Pages" PageChanged="LoadAsync" />
-        <MudStack Spacing="2">
+        <div class="sales-list">
             @foreach (var row in _register.Rows)
             {
                 var order = row.Order;
                 var busy = _busy.Contains(order.Id);
-                <MudPaper @key="order.Id" Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 12px;" data-testid="sales-row">
-                    <div class="d-flex justify-space-between flex-wrap gap-2">
-                        <div>
-                            <MudText Typo="Typo.subtitle1" HtmlTag="h2" Style="font-weight: 600;">@order.Number</MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                                @PolishTimeZone.FromUtc(order.CreatedAtUtc).ToString("dd.MM.yyyy HH:mm") · @(order.Source == SaleOrderSource.Counter ? $"przy ladzie · {SaleText.Payment(order.PaymentMethod)}" : "online")
-                            </MudText>
+                <article @key="order.Id" class="sale" data-tone="@Tone(order)" aria-labelledby="@($"sale-{order.Id:N}")" data-testid="sales-row">
+                    <div class="sale-grid">
+                        <div class="sale-goods">
+                            <h2 id="@($"sale-{order.Id:N}")">@(order.BuyerName ?? "Sprzedaż przy ladzie")</h2>
+                            <p class="sale-meta">
+                                <span class="sale-number">@order.Number</span>
+                                @foreach (var contact in new[] { order.BuyerPhone, order.BuyerEmail }.Where(v => !string.IsNullOrWhiteSpace(v)))
+                                {
+                                    <span>@contact</span>
+                                }
+                            </p>
+                            <ul>
+                                @foreach (var line in order.Lines.OrderBy(l => l.Name))
+                                {
+                                    <li><span>@line.Name × @line.Quantity</span> <span>@line.Subtotal.Pln()</span></li>
+                                }
+                                @if (order.ShippingAmount > 0m)
+                                {
+                                    <li><span>Wysyłka</span> <span>@order.ShippingAmount.Pln()</span></li>
+                                }
+                            </ul>
                         </div>
-                        <div class="d-flex align-center gap-2">
-                            <MudChip T="string" Size="Size.Small" Color="StatusColor(order)" Variant="Variant.Filled" data-testid="sales-status">@SaleText.Status(order)</MudChip>
-                            <MudText Typo="Typo.h6">@order.TotalAmount.Pln()</MudText>
+                        <dl class="sale-facts">
+                            <div><dt>Zakup</dt><dd>@PolishTimeZone.FromUtc(order.CreatedAtUtc).ToString("dd.MM.yyyy HH:mm")@(order.Source == SaleOrderSource.Counter ? $", {SaleText.Payment(order.PaymentMethod).ToLowerInvariant()}" : ", online")</dd></div>
+                            @if (order.Delivery == SaleDelivery.Shipping)
+                            {
+                                <div><dt>Wysyłka</dt><dd>@order.ShippingStreet, @order.ShippingPostalCode @order.ShippingCity</dd></div>
+                            }
+                            else if (order.Source == SaleOrderSource.Online)
+                            {
+                                <div><dt>Odbiór</dt><dd>@(order.RentalId is null ? "w wypożyczalni" : "razem ze sprzętem")</dd></div>
+                            }
+                            @if (order.Carrier is not null || order.TrackingNumber is not null)
+                            {
+                                <div><dt>Paczka</dt><dd>@string.Join(" ", new[] { order.Carrier, order.TrackingNumber }.Where(v => v is not null))</dd></div>
+                            }
+                            @if (order.ClosedReason is not null)
+                            {
+                                <div><dt>Powód</dt><dd>@order.ClosedReason</dd></div>
+                            }
+                            @if (order.Notes is not null)
+                            {
+                                <div><dt>Notatka</dt><dd>@order.Notes</dd></div>
+                            }
+                            @if (row.Invoice is { Ksef: not KsefSubmissionStatus.NotSent } sent)
+                            {
+                                <div data-testid="sales-ksef-status"><dt>KSeF</dt><dd>@KsefText(sent)</dd></div>
+                            }
+                        </dl>
+                        <div class="sale-summary">
+                            <span class="sale-state" data-testid="sales-status">@SaleText.Status(order)</span>
+                            <strong>@order.TotalAmount.Pln()</strong>
+                        </div>
+                        <div class="sale-steps">
+                            @if (order is { Status: SaleOrderStatus.Paid, Delivery: SaleDelivery.Pickup })
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="busy" data-testid="sales-ready"
+                                           OnClick="@(() => StepAsync(order, new SaleStep.Ready(), "Klient dostał wiadomość, że zamówienie czeka."))">Gotowe do odbioru</MudButton>
+                            }
+                            @if (order is { Status: SaleOrderStatus.Paid, Delivery: SaleDelivery.Shipping })
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="busy" OnClick="() => OpenShipping(order)" data-testid="sales-ship">Nadałem paczkę</MudButton>
+                            }
+                            @if (order.Status is SaleOrderStatus.Shipped || order is { Status: SaleOrderStatus.Paid or SaleOrderStatus.Ready, Delivery: SaleDelivery.Pickup })
+                            {
+                                <MudButton Variant="@(order.Status == SaleOrderStatus.Paid ? Variant.Outlined : Variant.Filled)" Color="Color.Success" Disabled="busy" data-testid="sales-complete"
+                                           OnClick="@(() => StepAsync(order, new SaleStep.Complete(), "Zamówienie zakończone."))">
+                                    @(order.Delivery == SaleDelivery.Pickup ? "Wydane klientowi" : "Doręczone")
+                                </MudButton>
+                            }
+                            @if (order is { Status: SaleOrderStatus.Shipped, Delivery: SaleDelivery.Shipping })
+                            {
+                                <MudButton Variant="Variant.Text" Color="Color.Primary" Disabled="busy" OnClick="() => OpenShipping(order)" data-testid="sales-ship">Popraw numer paczki</MudButton>
+                            }
+                            @if (order.Status == SaleOrderStatus.Cancelled)
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Warning" Disabled="busy" OnClick="() => ResumeAsync(order)" data-testid="sales-refund-resume">
+                                    @(order.PendingRefund is null ? "Ponów zwrot pieniędzy" : "Sprawdź zwrot pieniędzy")
+                                </MudButton>
+                            }
                         </div>
                     </div>
-                    <ul class="mt-2 mb-2" style="padding-left: 20px;">
-                        @foreach (var line in order.Lines.OrderBy(l => l.Name))
-                        {
-                            <li>@line.Name × @line.Quantity, @line.Subtotal.Pln()</li>
-                        }
-                        @if (order.ShippingAmount > 0m)
-                        {
-                            <li>Wysyłka, @order.ShippingAmount.Pln()</li>
-                        }
-                    </ul>
-                    @if (order.BuyerName is not null)
+                    @if (row.Invoice is not null || order.Counts || order.RentalId is not null)
                     {
-                        <MudText Typo="Typo.body2">
-                            <strong>Klient:</strong> @string.Join(", ", new[] { order.BuyerName, order.BuyerPhone, order.BuyerEmail }.Where(v => !string.IsNullOrWhiteSpace(v)))
-                        </MudText>
-                    }
-                    @if (order.Delivery == SaleDelivery.Shipping)
-                    {
-                        <MudText Typo="Typo.body2"><strong>Wysyłka:</strong> @order.ShippingStreet, @order.ShippingPostalCode @order.ShippingCity</MudText>
-                    }
-                    else if (order.Source == SaleOrderSource.Online)
-                    {
-                        <MudText Typo="Typo.body2"><strong>Odbiór:</strong> @(order.RentalId is null ? "w wypożyczalni" : "razem ze sprzętem")</MudText>
-                    }
-                    @if (order.Carrier is not null || order.TrackingNumber is not null)
-                    {
-                        <MudText Typo="Typo.body2"><strong>Paczka:</strong> @string.Join(" ", new[] { order.Carrier, order.TrackingNumber }.Where(v => v is not null))</MudText>
-                    }
-                    @if (order.ClosedReason is not null)
-                    {
-                        <MudText Typo="Typo.body2"><strong>Powód:</strong> @order.ClosedReason</MudText>
-                    }
-                    @if (order.Notes is not null)
-                    {
-                        <MudText Typo="Typo.body2"><strong>Notatka:</strong> @order.Notes</MudText>
-                    }
-                    @if (row.Invoice is { Ksef: not KsefSubmissionStatus.NotSent } sent)
-                    {
-                        <MudText Typo="Typo.body2" data-testid="sales-ksef-status"><strong>KSeF:</strong> @KsefText(sent)</MudText>
-                    }
-                    <div class="d-flex flex-wrap gap-2 mt-3">
-                        @if (order is { Status: SaleOrderStatus.Paid, Delivery: SaleDelivery.Pickup })
-                        {
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="busy" data-testid="sales-ready"
-                                       OnClick="@(() => StepAsync(order, new SaleStep.Ready(), "Klient dostał wiadomość, że zamówienie czeka."))">Gotowe do odbioru</MudButton>
-                        }
-                        @if (order is { Status: SaleOrderStatus.Paid or SaleOrderStatus.Shipped, Delivery: SaleDelivery.Shipping })
-                        {
-                            <MudButton Variant="@(order.Status == SaleOrderStatus.Paid ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" Size="Size.Small"
-                                       Disabled="busy" OnClick="() => OpenShipping(order)" data-testid="sales-ship">
-                                @(order.Status == SaleOrderStatus.Paid ? "Nadałem paczkę" : "Popraw numer paczki")
-                            </MudButton>
-                        }
-                        @if (order.Status is SaleOrderStatus.Shipped || order is { Status: SaleOrderStatus.Paid or SaleOrderStatus.Ready, Delivery: SaleDelivery.Pickup })
-                        {
-                            <MudButton Variant="Variant.Outlined" Color="Color.Success" Size="Size.Small" Disabled="busy" data-testid="sales-complete"
-                                       OnClick="@(() => StepAsync(order, new SaleStep.Complete(), "Zamówienie zakończone."))">
-                                @(order.Delivery == SaleDelivery.Pickup ? "Wydane klientowi" : "Doręczone")
-                            </MudButton>
-                        }
-                        @if (order.Status == SaleOrderStatus.Cancelled)
-                        {
-                            <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Small" Disabled="busy" OnClick="() => ResumeAsync(order)" data-testid="sales-refund-resume">
-                                @(order.PendingRefund is null ? "Ponów zwrot pieniędzy" : "Sprawdź zwrot pieniędzy")
-                            </MudButton>
-                        }
-                        @if (row.Invoice is { } invoice)
-                        {
-                            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.PictureAsPdf" OnClick="() => OpenInvoiceAsync(invoice.Id)">@invoice.Number</MudButton>
-                            @if (invoice.Ksef is KsefSubmissionStatus.NotSent or KsefSubmissionStatus.Rejected or KsefSubmissionStatus.Error)
+                        <div class="sale-tools">
+                            @if (row.Invoice is { } invoice)
                             {
-                                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.CloudUpload" Disabled="busy"
-                                           OnClick="() => KsefAsync(order, invoice)" data-testid="sales-ksef">Wyślij do KSeF</MudButton>
+                                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.PictureAsPdf" OnClick="() => OpenInvoiceAsync(invoice.Id)">@invoice.Number</MudButton>
+                                @if (invoice.Ksef is KsefSubmissionStatus.NotSent or KsefSubmissionStatus.Rejected or KsefSubmissionStatus.Error)
+                                {
+                                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.CloudUpload" Disabled="busy"
+                                               OnClick="() => KsefAsync(order, invoice)" data-testid="sales-ksef">Wyślij do KSeF</MudButton>
+                                }
+                                else if (invoice.Ksef == KsefSubmissionStatus.Pending)
+                                {
+                                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Sync" Disabled="busy"
+                                               OnClick="() => KsefAsync(order, invoice)" data-testid="sales-ksef">Sprawdź w KSeF</MudButton>
+                                }
                             }
-                            else if (invoice.Ksef == KsefSubmissionStatus.Pending)
+                            else if (order.Counts && order.CustomerId is not null)
                             {
-                                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Sync" Disabled="busy"
-                                           OnClick="() => KsefAsync(order, invoice)" data-testid="sales-ksef">Sprawdź w KSeF</MudButton>
+                                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.ReceiptLong" Disabled="busy" OnClick="() => IssueInvoiceAsync(order)" data-testid="sales-invoice">Wystaw fakturę</MudButton>
                             }
-                        }
-                        else if (order.Counts && order.CustomerId is not null)
-                        {
-                            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.ReceiptLong" Disabled="busy" OnClick="() => IssueInvoiceAsync(order)" data-testid="sales-invoice">Wystaw fakturę</MudButton>
-                        }
-                        @if (order.RentalId is not null)
-                        {
-                            <MudButton Variant="Variant.Text" Size="Size.Small" Href="@($"/admin/rentals?focus={order.RentalId}")">Wynajem</MudButton>
-                        }
-                        @if (order.Counts)
-                        {
-                            <MudButton Variant="Variant.Text" Color="Color.Error" Size="Size.Small" Disabled="busy" OnClick="() => OpenRefund(order)" data-testid="sales-refund">Anuluj i zwróć pieniądze</MudButton>
-                        }
-                    </div>
-                </MudPaper>
+                            @if (order.RentalId is not null)
+                            {
+                                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Assignment" Href="@($"/admin/rentals?focus={order.RentalId}")">Wynajem</MudButton>
+                            }
+                            @if (order.Counts)
+                            {
+                                <MudButton Variant="Variant.Text" Color="Color.Error" Size="Size.Small" Class="sale-refund" Disabled="busy" OnClick="() => OpenRefund(order)" data-testid="sales-refund">Anuluj i zwróć pieniądze</MudButton>
+                            }
+                        </div>
+                    }
+                </article>
             }
-        </MudStack>
+        </div>
     }
 </MudContainer>
 
@@ -444,13 +451,12 @@
         }
     }
 
-    private static Color StatusColor(SaleOrder order) => order.Status switch
+    private static string Tone(SaleOrder order) => order.Status switch
     {
-        SaleOrderStatus.Paid => Color.Warning,
-        SaleOrderStatus.Ready or SaleOrderStatus.Shipped => Color.Info,
-        SaleOrderStatus.Completed => Color.Success,
-        SaleOrderStatus.Cancelled => Color.Error,
-        _ => Color.Default
+        SaleOrderStatus.Paid or SaleOrderStatus.Cancelled => "todo",
+        SaleOrderStatus.Ready or SaleOrderStatus.Shipped => "moving",
+        SaleOrderStatus.Completed => "done",
+        _ => "closed"
     };
 
     public void Dispose() => _load.Dispose();

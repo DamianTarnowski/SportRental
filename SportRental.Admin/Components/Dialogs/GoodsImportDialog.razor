@@ -11,14 +11,14 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3">
-            <MudText Typo="Typo.body2">
-                Dodaj zdjęcie półki, fakturę z hurtowni albo cennik (PDF, Excel, Word, CSV)@(Reader.HearsRecordings ? ", albo powiedz, co przyszło" : null).
-                Asystent przygotuje listę, a Ty ją sprawdzisz.
-            </MudText>
-            <div class="d-flex align-start flex-wrap gap-3">
+            <div class="import-start" data-filled="@(_lines.Count > 0 ? "true" : "false")">
+                <MudIcon Icon="@Icons.Material.Filled.AutoAwesome" aria-hidden="true" />
+                <h2>@(Reader.HearsRecordings ? "Pokaż albo powiedz, co przyszło" : "Pokaż, co przyszło")</h2>
+                <p>Zdjęcie półki, faktura z hurtowni albo cennik: JPEG, PNG, PDF, Excel, Word, CSV. Asystent przygotuje listę, a Ty ją sprawdzisz.</p>
+                <div class="d-flex justify-center flex-wrap gap-3">
                 <MudFileUpload T="IBrowserFile" FilesChanged="ReadFileAsync" Accept="@Accepted" Disabled="_busy || _recording">
                     <CustomContent>
-                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" Disabled="_busy || _recording"
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" Disabled="_busy || _recording"
                                    OnClick="context.OpenFilePickerAsync" data-testid="goods-import-file">Wybierz plik</MudButton>
                     </CustomContent>
                 </MudFileUpload>
@@ -29,6 +29,7 @@
                         @(_recording ? "Zakończ nagranie" : "Podyktuj")
                     </MudButton>
                 }
+                </div>
             </div>
             @if (_recording)
             {

@@ -3,42 +3,19 @@
 {
     <section class="purchases" aria-labelledby="purchases-heading" data-testid="purchases">
         <h2 id="purchases-heading">@Title</h2>
-        @foreach (var order in Purchases)
+        @foreach (var order in Purchases.Take(Shown))
         {
-            <article class="purchase" @key="order.Id" data-testid="purchase">
-                <header>
-                    <strong>@order.Number</strong>
-                    <span data-testid="purchase-status">@Status(order)</span>
-                </header>
-                <p>@order.ShopName · @PolishRentalTime.FromUtc(order.CreatedAtUtc).ToString("dd.MM.yyyy")</p>
-                <ul>
-                    @foreach (var line in order.Lines)
-                    {
-                        <li><span>@line.Name × @line.Quantity</span><span>@line.Subtotal.Pln()</span></li>
-                    }
-                    @if (order.ShippingAmount > 0m)
-                    {
-                        <li><span>Wysyłka</span><span>@order.ShippingAmount.Pln()</span></li>
-                    }
-                    <li><strong>Razem</strong><strong>@order.TotalAmount.Pln()</strong></li>
-                </ul>
-                @if (order.Status is PurchaseStatus.Cancelled or PurchaseStatus.Refunded)
+            @Card(order)
+        }
+        @if (Purchases.Count > Shown)
+        {
+            <details data-testid="older-purchases">
+                <summary>Starsze zakupy (@(Purchases.Count - Shown))</summary>
+                @foreach (var order in Purchases.Skip(Shown))
                 {
-                    <p>@order.ClosedReason @(order.Status == PurchaseStatus.Refunded ? "Pieniądze wróciły tą samą drogą, którą zapłacono." : "Zwrot pieniędzy jest w toku.")</p>
+                    @Card(order)
                 }
-                else if (order is { Shipping: true, Address: { } address })
-                {
-                    <p>Wysyłka: @address.Street, @address.PostalCode @address.City@(Parcel(order) is { } parcel ? $". Paczka: {parcel}" : "")</p>
-                }
-                else
-                {
-                    <p>Odbiór: @(order.ShopAddress ?? order.ShopName)</p>
-                }
-                @if (Contact(order) is { } contact)
-                {
-                    <p>Zwrot albo pytanie: @contact</p>
-                }
-            </article>
+            </details>
         }
     </section>
 }
@@ -46,6 +23,56 @@
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<PurchaseDto> Purchases { get; set; } = [];
     [Parameter] public string Title { get; set; } = "Moje zakupy";
+    private const int Shown = 2;
+
+    private RenderFragment Card(PurchaseDto order) => @<article class="purchase" @key="order.Id" data-testid="purchase">
+        <div class="purchase-info">
+            <header>
+                <span class="purchase-status" data-tone="@Tone(order.Status)" data-testid="purchase-status">@Status(order)</span>
+                <span class="purchase-number">@order.Number</span>
+            </header>
+            <h3>@order.ShopName</h3>
+            <p>@PolishRentalTime.FromUtc(order.CreatedAtUtc).ToString("dd.MM.yyyy")</p>
+            @if (order.Status is PurchaseStatus.Cancelled or PurchaseStatus.Refunded)
+            {
+                <p>@order.ClosedReason @(order.Status == PurchaseStatus.Refunded ? "Pieniądze wróciły tą samą drogą, którą zapłacono." : "Zwrot pieniędzy jest w toku.")</p>
+            }
+            else if (order is { Shipping: true, Address: { } address })
+            {
+                <p>Wysyłka: @address.Street, @address.PostalCode @address.City</p>
+                @if (Parcel(order) is { } parcel)
+                {
+                    <p>Paczka: <strong>@parcel</strong></p>
+                }
+            }
+            else
+            {
+                <p>Odbiór: @(order.ShopAddress ?? order.ShopName)</p>
+            }
+            @if (Contact(order) is { } contact)
+            {
+                <p>Zwrot albo pytanie: @contact</p>
+            }
+        </div>
+        <ul>
+            @foreach (var line in order.Lines)
+            {
+                <li><span>@line.Name × @line.Quantity</span><span>@line.Subtotal.Pln()</span></li>
+            }
+            @if (order.ShippingAmount > 0m)
+            {
+                <li><span>Wysyłka</span><span>@order.ShippingAmount.Pln()</span></li>
+            }
+            <li class="purchase-total"><span>Razem</span><strong>@order.TotalAmount.Pln()</strong></li>
+        </ul>
+    </article>;
+
+    private static string Tone(PurchaseStatus status) => status switch
+    {
+        PurchaseStatus.Ready or PurchaseStatus.Completed => "success",
+        PurchaseStatus.Paid or PurchaseStatus.Shipped => "info",
+        _ => "neutral"
+    };
 
     private static string? Parcel(PurchaseDto order) =>
         string.Join(" ", new[] { order.Carrier, order.TrackingNumber }.Where(v => !string.IsNullOrWhiteSpace(v))) is { Length: > 0 } text ? text : null;

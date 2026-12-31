@@ -20,6 +20,7 @@ public static class SportRentalZiarnoConfiguration
 {
     public const string OpenAiProviderName = "sportrental-openai";
     public const string RealtimeProviderName = "sportrental-realtime";
+    private const string HeardModel = "sportrental-realtime-heard";
 
     public const string ChatPrimaryTask = "sportrental-chat-sol";
     public const string ChatFastTask = "sportrental-chat-luna";
@@ -194,6 +195,9 @@ public static class SportRentalZiarnoConfiguration
             realtimeProvider.ApiKey = realtimeApiKey;
         realtimeProvider.TimeoutSeconds = 45;
 
+        // Model wbudowany w sesję głosową, więc nie wymaga osobnego wdrożenia. Bez niego w oknie rozmowy nie widać, co powiedział człowiek.
+        options.Models.TryAdd(HeardModel, new ModelOptions { Provider = RealtimeProviderName, Model = "whisper-1" });
+
         var configuredRealtime = NormalizeRealtimeDeployment(config["OpenAI:RealtimeDeployment"]);
         foreach (var deployment in new[] { configuredRealtime, "gpt-realtime-2.1", "gpt-realtime" }.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -211,6 +215,12 @@ public static class SportRentalZiarnoConfiguration
                 Language = "pl-PL",
                 InvokeTools = false,
                 MaxSessionSeconds = 330,
+                Transcription = new RealtimeTranscriptionOptions
+                {
+                    Model = HeardModel,
+                    Language = "pl",
+                    Prompt = "Wypożyczalnia sprzętu sportowego: narty, buty, kije, wosk Swix, Toko, Holmenkol, klister, skrobak, cyklina."
+                },
             });
         }
     }

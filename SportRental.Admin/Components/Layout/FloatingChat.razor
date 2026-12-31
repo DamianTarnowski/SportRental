@@ -84,17 +84,20 @@
                                     <MudIcon Icon="@Icons.Material.Filled.Chat" Size="Size.Large" Color="Color.Primary" />
                                 </div>
                                 <h3>Cześć!</h3>
-                                <p>Jestem asystentem RentSpot. Mogę wyjaśnić jak działa ta strona, przyjąć zgłoszenie błędu albo Twoją sugestię.</p>
+                                <p>Zapytaj o wynajmy, klientów i towary albo napisz, co mam zmienić. Pomogę też z tą stroną i przyjmę zgłoszenie błędu.</p>
 
                                 <div class="quick-actions">
+                                    <button type="button" class="quick-action-btn" @onclick='() => SendQuickMessage("Co mam dziś do wydania i odebrania?")'>
+                                        Co dziś wydaję i odbieram?
+                                    </button>
+                                    <button type="button" class="quick-action-btn" @onclick='() => SendQuickMessage("Których towarów na sprzedaż zostało mało?")'>
+                                        Czego zostało mało?
+                                    </button>
                                     <button type="button" class="quick-action-btn" @onclick='() => SendQuickMessage("Jak działa ta strona?")'>
                                         Jak działa ta strona?
                                     </button>
                                     <button type="button" class="quick-action-btn" @onclick='() => SendQuickMessage("Chcę zgłosić błąd")'>
                                         Zgłoś błąd
-                                    </button>
-                                    <button type="button" class="quick-action-btn" @onclick='() => SendQuickMessage("Mam sugestię")'>
-                                        Mam sugestię
                                     </button>
                                 </div>
                             </div>
@@ -169,7 +172,7 @@
                                 }
                                 @foreach (var change in _changes)
                                 {
-                                    <div class="chat-decision" role="group" aria-label="Zapisana zmiana" @key="change.Id" data-testid="ai-saved-change">
+                                    <div class="chat-decision saved" role="group" aria-label="Zapisana zmiana" @key="change.Id" data-testid="ai-saved-change">
                                         <p>@change.Summary</p>
                                         <button type="button" @onclick="() => UndoChange(change)" data-testid="ai-saved-undo">Cofnij</button>
                                     </div>
@@ -382,7 +385,7 @@
     [JSInvokable] public async Task OnUserTranscript(string transcript)
     {
         if (string.IsNullOrWhiteSpace(transcript)) return;
-        ChatService.AddUserMessage(transcript);
+        ChatService.AddHeardMessage(transcript.Trim(), _voiceTurnAt);
         await PersistVoiceMessage("user", transcript);
         await InvokeAsync(StateHasChanged);
     }
@@ -446,6 +449,8 @@
     {
         _proposals = ToolHandler.PendingProposals(ToolContext());
         _changes = [.. (await Changes.ReadRecentAsync(_tenantId, 10)).Where(c => c.UndoneAtUtc is null && c.AtUtc >= since && c.ActorUserId == Actor.UserId)];
+        if (_changes.Count > 0)
+            ChatService.NotifySaved();
     }
 
     private Task ConfirmProposals() => DecideAsync(async since =>
@@ -466,6 +471,7 @@
     {
         var result = await Changes.UndoAsync(_tenantId, change.Id, Actor);
         _changes = [.. _changes.Where(c => c != change)];
+        ChatService.NotifySaved();
         return result switch
         {
             AiUndone undone => $"Cofnięte: {undone.Summary}",

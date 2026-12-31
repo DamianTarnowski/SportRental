@@ -129,3 +129,11 @@ chromium › catalog-dates.spec.ts › Katalog i terminy › mapa i katalog zach
 chromium › catalog-dates.spec.ts › Katalog i terminy › wspólny znacznik pozwala wybrać drugi punkt z klawiatury także po przybliżeniu
 chromium › catalog-dates.spec.ts › Katalog i terminy › pozycja na mapie wraca po odświeżeniu i znika po wyczyszczeniu bez dodawania współrzędnych do odnośników
 chromium › catalog-dates.spec.ts › Katalog i terminy › podpowiedź wyszukiwania ma czytelny kontrast na telefonie i pulpicie w obu motywach
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Goods (/admin/goods)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Sales (/admin/sales)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerGoods (/goods)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerGoodsCheckout (/checkout/goods)
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on goods
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on sales
+chromium › goods-sales.spec.ts › Sprzedaż towarów › sprzedaż przy ladzie zdejmuje sztuki, a zamówienie trafia na listę
+chromium › goods-sales.spec.ts › Sprzedaż towarów › wypożyczalnia wystawia wosk, a klient zamawia go z wysyłką bez wynajmu

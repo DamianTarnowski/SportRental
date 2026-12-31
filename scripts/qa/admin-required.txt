@@ -962,3 +962,55 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractD
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_WithSmallImage_DoesNotEnlargeIt
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_WithSidewaysPhonePhoto_TurnsItAndRemovesMetadata
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveTenantLogoAsync_LargeLogo_IsMadeSmallerAndNonImageIsRefused
+SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.GuestOrderAccess_GoodsOrderHasItsOwnNumberAndOpensThePurchases
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.AnotherShopNeitherSeesNorUndoesTheChange
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.ConsentGivenInWordsAllowsOtherSpellingOfTheSameValues
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.CustomerNotesReturnToTheirPreviousText
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.DiscardedOrForeignProposalCannotBeSaved
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.GoodsChangedAfterThePreviewNeedANewDecision
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.GoodsChangedByHandSurviveUndoOfTheirCreation
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.InvoiceIsSavedWholeOrNotAtAll
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.MeaninglessNameNeverChangesTheOnlyProduct(goods: "a b ?")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.MeaninglessNameNeverChangesTheOnlyProduct(goods: "x")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.NewGoodsAreSavedOnlyAfterTheButtonAndUndoRemovesThem
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.NoteAddedByAColleagueNeedsANewDecision
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.OneRequestMayChangeSeveralThingsButAnOldCardSavesNothing
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.OwnPreviewIsNotTakenForAnAttackOnTheAssistant(tool: "add_goods", arguments: "{\"name\":\"Skrobak Toko\",\"price\":29.9,\"stock\"···)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.OwnPreviewIsNotTakenForAnAttackOnTheAssistant(tool: "change_goods", arguments: "{\"goods\":\"Swix PS7\",\"visible\":false}")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.OwnPreviewIsNotTakenForAnAttackOnTheAssistant(tool: "update_customer_notes", arguments: "{\"customer_id_or_email\":\"klient@example.test\","···)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.AiGoodsPostgresTests.UndoKeepsLaterSalesAndLaterManualPrices
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.CancelledOrderRestocksOnceAndResumesAnUnconfirmedRefund
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.CartWithALostProviderAnswerCanBePaidLater
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.CounterSaleChargesShelfPriceAndRefusesMoreThanTheStock
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.EditingStockKeepsPiecesSoldWhileTheFormWasOpen
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.GoodsInvoiceSharesTheSeriesAndNamesEveryItemInKsef
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.OneCartNeverHasTwoPayableSessions
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.PaidRentalWithWaxKeepsTheDepositSeparateAndTakesStockOnce
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.PaymentOfAnotherInstallationIsLeftAlone
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.PaymentThatDoesNotCoverRentalAndGoodsCreatesNothing(paid: 12001)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.PaymentThatDoesNotCoverRentalAndGoodsCreatesNothing(paid: 3000)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.PaymentWithoutGoodsKeepsThePayloadOfOlderSessions
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.PriceCheckReportsEveryReasonTheCartIsOutOfDate
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.ReportCountsGoodsApartFromRentalsAndSkipsReturns
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.TwoPaymentsForTheLastPieceGiveItToExactlyOneCustomer
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.UnfinishedRefundIsCompletedWithoutAnyone
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.WaxAloneShippedToTheCustomerCreatesNoRentalAndConfirmsOnce
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.WaxSoldOutDuringPaymentReturnsItsPriceAndKeepsTheRental
+SportRental.Admin.Tests › SportRental.Admin.Tests.Payments.StripeRefundReconciliationTests.PaymentAlreadyRefundedInStripeSettlesTheOrder
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.AbsurdTaxDoesNotInventAPurchasePrice(vat: -23)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.AbsurdTaxDoesNotInventAPurchasePrice(vat: 1000)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.BarcodeHasSharpBarsAndRoomForLongCodes(data: "NARTY-SNIEZKA-ROZMIAR-170-CZERWONE", width: 300, height: 80, expectedWidth: 429)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.BarcodeHasSharpBarsAndRoomForLongCodes(data: "SKU-1", width: 300, height: 80, expectedWidth: 300)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.BatchesOfTheSameGoodsBecomeOneLine
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.BrokenFileIsRefused(content: "")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.BrokenFileIsRefused(content: "%PDF-1.7 uszkodzony")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.BrokenFileIsRefused(content: "PK\x03\x04 uszkodzony")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.GivenPriceWinsAndEstimateIsMarked
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.InvoiceInPdfIsReadAsText
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.MissingNameAndNegativeNumbersAreErrors
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.PhotoIsMadeSmallerBeforeTheModelSeesIt
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.PurchasePriceNeverBecomesTheSalePrice
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.SilentRecordingIsRefusedBeforeItCostsAnything
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.SpreadsheetTextIsRead
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.CreateDocumentModel_BoughtGoods_AreListedWithoutChangingTheRentalValue
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Chat.FloatingChatServiceTests.HeardWordsLandBeforeTheAnswerTheyCaused
