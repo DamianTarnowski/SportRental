@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using SportRental.Infrastructure.Domain;
 using SportRental.Shared.Models;
 
 namespace SportRental.Admin.Payments;
@@ -18,6 +20,37 @@ internal sealed record CheckoutRentalPayload
     public List<Guid> HoldIds { get; init; } = new();
     public string AcceptedTermsVersion { get; init; } = string.Empty;
     public string AcknowledgedPrivacyVersion { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Towary kupione w tej samej płatności. Brak towarów nie zostawia śladu w JSON, bo wznowienie sesji porównuje jego treść,
+    /// a sesje rozpoczęte przed wdrożeniem sprzedaży nie znają tego pola.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<CheckoutSalePayload>? Sales { get; init; }
+
+    /// <summary>Wpłata online: kaucja za wynajem i pełna cena towarów z wysyłką.</summary>
+    [JsonIgnore]
+    public decimal ChargeAmount => DepositAmount + (Sales?.Sum(sale => sale.TotalAmount) ?? 0m);
+}
+
+internal sealed record CheckoutSalePayload
+{
+    public Guid TenantId { get; init; }
+    public string TenantName { get; init; } = string.Empty;
+    public SaleDelivery Delivery { get; init; }
+    public ShippingAddress? Address { get; init; }
+    public List<CheckoutSaleLinePayload> Lines { get; init; } = [];
+    public decimal ItemsAmount { get; init; }
+    public decimal ShippingAmount { get; init; }
+
+    [JsonIgnore]
+    public decimal TotalAmount => ItemsAmount + ShippingAmount;
+}
+
+internal sealed record CheckoutSaleLinePayload(Guid ProductId, string Name, int Quantity, decimal UnitPrice)
+{
+    [JsonIgnore]
+    public decimal Subtotal => UnitPrice * Quantity;
 }
 
 internal sealed record CheckoutTenantPayload

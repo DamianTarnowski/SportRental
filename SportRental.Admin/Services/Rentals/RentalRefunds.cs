@@ -24,7 +24,7 @@ internal static class RentalRefunds
     internal const string InProgress = "Trwa rozliczanie zwrotu. Sprawdź jego stan przed kolejną zmianą wynajmu.";
     internal const string Pending = "Czekamy na potwierdzenie zwrotu. Ponów tę samą czynność po 90 sekundach, aby sprawdzić wynik.";
     internal const string Reconcile = "Nie znamy wyniku zwrotu. Możemy już tylko sprawdzić jego stan. Wypożyczalnia powinna uzgodnić płatność z operatorem.";
-    private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(90);
+    internal static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(90);
     private sealed record Reserved(PendingRentalRefund Claim, bool First);
     private union Reservation(Reserved, RefundBlocked);
 
@@ -43,9 +43,6 @@ internal static class RentalRefunds
             return $"{summary} {Reconcile} Numer sprawy {pending.OperationId:N}.";
         return $"{summary} Czekamy na potwierdzenie operatora.";
     }
-
-    private static bool NeedsReconciliation(PendingRentalRefund pending) =>
-        pending.ProviderReference is null && DateTime.UtcNow - pending.StartedAtUtc >= StripePaymentGateway.ReplayLimit;
 
     internal static bool MayCommit(Rental rental, Guid? attemptId) => rental.PendingRefund?.AttemptId == attemptId;
 
@@ -95,30 +92,7 @@ internal static class RentalRefunds
         // No DbContext or database transaction is held across this call. The
         // persisted ticket protects recovery after a disconnect or process loss.
         var claim = reserved.Claim;
-        RefundAnswer reply;
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-            if (gateway is ITrackedRentalRefunds tracked)
-            {
-                reply = await tracked.SendOrCheckAsync(before.TenantId, claim, reserved.First, timeout.Token);
-            }
-            else if (claim.ProviderReference is not null || DateTime.UtcNow - claim.StartedAtUtc >= StripePaymentGateway.ReplayLimit)
-            {
-                reply = new RefundAnswer.Waiting(claim.ProviderReference);
-            }
-            else
-            {
-                var sent = await gateway.RefundPaymentAsync(before.TenantId, claim.PaymentId,
-                    claim.Amount, "requested_by_customer", claim.Key).WaitAsync(timeout.Token);
-                reply = sent ? new RefundAnswer.Approved(null) : new RefundAnswer.Rejected();
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Unconfirmed refund for rental {RentalId}; retaining the reservation", before.Id);
-            reply = new RefundAnswer.Waiting(claim.ProviderReference);
-        }
+        var reply = await TransferAsync(gateway, logger, before.TenantId, before.Id, claim, reserved.First);
 
         // Save a known refund id even before the business transaction so a
         // restart can check it by GET. Release only after an explicit rejection.
@@ -163,6 +137,32 @@ internal static class RentalRefunds
                 RentalOperationErrorKind.PaymentGatewayFailure)
         };
     }
+
+    /// <summary>Send a reserved refund to the provider. Anything short of a clear answer keeps the reservation.</summary>
+    internal static async Task<RefundAnswer> TransferAsync(
+        IPaymentGateway gateway, ILogger logger, Guid tenantId, Guid subjectId, PendingRentalRefund claim, bool first)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            if (gateway is ITrackedRentalRefunds tracked)
+                return await tracked.SendOrCheckAsync(tenantId, claim, first, timeout.Token);
+            if (claim.ProviderReference is not null || DateTime.UtcNow - claim.StartedAtUtc >= StripePaymentGateway.ReplayLimit)
+                return new RefundAnswer.Waiting(claim.ProviderReference);
+
+            var sent = await gateway.RefundPaymentAsync(tenantId, claim.PaymentId,
+                claim.Amount, "requested_by_customer", claim.Key).WaitAsync(timeout.Token);
+            return sent ? new RefundAnswer.Approved(null) : new RefundAnswer.Rejected();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Unconfirmed refund for {SubjectId}; retaining the reservation", subjectId);
+            return new RefundAnswer.Waiting(claim.ProviderReference);
+        }
+    }
+
+    internal static bool NeedsReconciliation(PendingRentalRefund pending) =>
+        pending.ProviderReference is null && DateTime.UtcNow - pending.StartedAtUtc >= StripePaymentGateway.ReplayLimit;
 
     private static bool Matches(Rental current, Rental before) =>
         current.CustomerId == before.CustomerId && current.MarketplaceOrderId == before.MarketplaceOrderId &&

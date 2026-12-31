@@ -1581,10 +1581,16 @@ namespace SportRental.Infrastructure.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.Property<Guid>("RentalId")
+                    b.Property<Guid?>("RentalId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("RentalSnapshot")
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid?>("SaleOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SaleSnapshot")
                         .HasColumnType("jsonb");
 
                     b.Property<string>("SellerAddress")
@@ -1636,6 +1642,8 @@ namespace SportRental.Infrastructure.Migrations
 
                     b.HasIndex("RentalId");
 
+                    b.HasIndex("SaleOrderId");
+
                     b.HasIndex("KsefStatus", "KsefSubmittedAtUtc");
 
                     b.HasIndex("TenantId", "KsefNumber");
@@ -1646,7 +1654,13 @@ namespace SportRental.Infrastructure.Migrations
                     b.HasIndex("TenantId", "RentalId")
                         .IsUnique();
 
-                    b.ToTable("Invoices", (string)null);
+                    b.HasIndex("TenantId", "SaleOrderId")
+                        .IsUnique();
+
+                    b.ToTable("Invoices", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Invoices_Subject", "(\"RentalId\" IS NULL) <> (\"SaleOrderId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("SportRental.Infrastructure.Domain.InvoiceCounter", b =>
@@ -2570,6 +2584,268 @@ namespace SportRental.Infrastructure.Migrations
                     b.ToTable("ReservationHolds");
                 });
 
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.SaleOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BuyerAddress")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("BuyerCompanyName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("BuyerEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("BuyerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("BuyerNip")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("BuyerPhone")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Carrier")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<Guid?>("CheckoutSessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClosedReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ConfirmationSentAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Delivery")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("ItemsAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("PaidAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaymentIntentId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("PendingRefund")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime?>("ReadyAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("RefundedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RentalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ShippedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("ShippingAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("ShippingCity")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ShippingPostalCode")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
+                    b.Property<string>("ShippingStreet")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("TrackingNumber")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CheckoutSessionId");
+
+                    b.HasIndex("RentalId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("CustomerId", "CreatedAtUtc");
+
+                    b.HasIndex("TenantId", "CheckoutSessionId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "CreatedAtUtc");
+
+                    b.HasIndex("TenantId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("SaleOrders", (string)null);
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.SaleOrderLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SaleOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SaleProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("StockTaken")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SaleOrderId");
+
+                    b.HasIndex("SaleProductId");
+
+                    b.ToTable("SaleOrderLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SaleOrderLines_Quantity", "\"Quantity\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.SaleProduct", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(5000)
+                        .HasColumnType("character varying(5000)");
+
+                    b.Property<string>("ImageBasePath")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ImageUrl")
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<int[]>("ImageVariantWidths")
+                        .HasColumnType("integer[]");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Producer")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("StockQuantity")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "IsDeleted", "Name");
+
+                    b.ToTable("SaleProducts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SaleProducts_Price", "\"Price\" >= 0");
+
+                            t.HasCheckConstraint("CK_SaleProducts_Stock", "\"StockQuantity\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("SportRental.Infrastructure.Domain.SmsConfirmation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2671,6 +2947,10 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<string>("PrimaryColorHex")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<decimal?>("SaleShippingPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<string>("SecondaryColorHex")
                         .HasMaxLength(16)
@@ -3185,8 +3465,12 @@ namespace SportRental.Infrastructure.Migrations
                     b.HasOne("SportRental.Infrastructure.Domain.Rental", "Rental")
                         .WithMany()
                         .HasForeignKey("RentalId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("SportRental.Infrastructure.Domain.SaleOrder", "SaleOrder")
+                        .WithMany()
+                        .HasForeignKey("SaleOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SportRental.Infrastructure.Domain.Tenant", "Tenant")
                         .WithMany()
@@ -3197,6 +3481,8 @@ namespace SportRental.Infrastructure.Migrations
                     b.Navigation("Customer");
 
                     b.Navigation("Rental");
+
+                    b.Navigation("SaleOrder");
 
                     b.Navigation("Tenant");
                 });
@@ -3412,6 +3698,42 @@ namespace SportRental.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.SaleOrder", b =>
+                {
+                    b.HasOne("SportRental.Infrastructure.Domain.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SportRental.Infrastructure.Domain.Rental", "Rental")
+                        .WithMany("SaleOrders")
+                        .HasForeignKey("RentalId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Rental");
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.SaleOrderLine", b =>
+                {
+                    b.HasOne("SportRental.Infrastructure.Domain.SaleOrder", "SaleOrder")
+                        .WithMany("Lines")
+                        .HasForeignKey("SaleOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SportRental.Infrastructure.Domain.SaleProduct", "SaleProduct")
+                        .WithMany()
+                        .HasForeignKey("SaleProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("SaleOrder");
+
+                    b.Navigation("SaleProduct");
+                });
+
             modelBuilder.Entity("SportRental.Infrastructure.Domain.SmsConfirmation", b =>
                 {
                     b.HasOne("SportRental.Infrastructure.Domain.Rental", "Rental")
@@ -3500,11 +3822,18 @@ namespace SportRental.Infrastructure.Migrations
             modelBuilder.Entity("SportRental.Infrastructure.Domain.Rental", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("SaleOrders");
                 });
 
             modelBuilder.Entity("SportRental.Infrastructure.Domain.RentalReview", b =>
                 {
                     b.Navigation("ItemReviews");
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.SaleOrder", b =>
+                {
+                    b.Navigation("Lines");
                 });
 #pragma warning restore 612, 618
         }

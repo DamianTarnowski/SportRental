@@ -245,7 +245,19 @@ public class DemoTenantCleanupService : BackgroundService
 
         await db.Invoices
             .IgnoreQueryFilters()
-            .Where(x => x.TenantId == tenantId || (demoRentalIds.Count > 0 && demoRentalIds.Contains(x.RentalId)))
+            .Where(x => x.TenantId == tenantId ||
+                (demoRentalIds.Count > 0 && x.RentalId != null && demoRentalIds.Contains(x.RentalId.Value)))
+            .ExecuteDeleteAsync(ct);
+
+        // Pozycje zamówień znikają kaskadowo, a towar dopiero po nich.
+        await db.SaleOrders
+            .IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId)
+            .ExecuteDeleteAsync(ct);
+
+        await db.SaleProducts
+            .IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId)
             .ExecuteDeleteAsync(ct);
 
         await db.InvoiceCounters

@@ -92,6 +92,11 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<ChatSettings> ChatSettings => Set<ChatSettings>();
 
+    // Sprzedaż towarów (np. wosków) obok wynajmu
+    public DbSet<SaleProduct> SaleProducts => Set<SaleProduct>();
+    public DbSet<SaleOrder> SaleOrders => Set<SaleOrder>();
+    public DbSet<SaleOrderLine> SaleOrderLines => Set<SaleOrderLine>();
+
     // Faza 8a — godziny pracy per tenant
     public DbSet<BusinessHoursSchedule> BusinessHoursSchedules => Set<BusinessHoursSchedule>();
     public DbSet<BusinessHoursDay> BusinessHoursDays => Set<BusinessHoursDay>();
@@ -141,6 +146,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.Property(t => t.StripeConnectedAccountId).HasMaxLength(64);
             entity.Property(t => t.PlatformFeePercent).HasPrecision(5, 2);
             entity.Property(t => t.IcalFeedVersion).HasDefaultValue(1);
+            entity.Property(t => t.SaleShippingPrice).HasPrecision(18, 2);
         });
 
         modelBuilder.Entity<Product>(entity =>
@@ -665,6 +671,15 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.HasIndex(i => new { i.TenantId, i.Number }).IsUnique();
             entity.HasIndex(i => new { i.TenantId, i.RentalId }).IsUnique();
             entity.HasIndex(i => i.RentalId);
+            entity.HasOne(i => i.Rental).WithMany().HasForeignKey(i => i.RentalId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(i => new { i.TenantId, i.SaleOrderId }).IsUnique();
+            entity.HasOne(i => i.SaleOrder).WithMany().HasForeignKey(i => i.SaleOrderId).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(t => t.HasCheckConstraint("CK_Invoices_Subject", "(\"RentalId\" IS NULL) <> (\"SaleOrderId\" IS NULL)"));
+            entity.Property(i => i.SaleSnapshot)
+                .HasConversion(
+                    snapshot => System.Text.Json.JsonSerializer.Serialize(snapshot, System.Text.Json.JsonSerializerOptions.Default),
+                    json => System.Text.Json.JsonSerializer.Deserialize<InvoiceSaleSnapshot>(json, System.Text.Json.JsonSerializerOptions.Default))
+                .HasColumnType("jsonb");
             entity.Property(i => i.Number).HasMaxLength(40).IsRequired();
             entity.Property(i => i.VatRate).HasMaxLength(10).IsRequired();
             entity.Property(i => i.NetAmount).HasPrecision(18, 2);
@@ -722,6 +737,56 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.HasKey(c => c.Id);
             entity.HasIndex(c => new { c.TenantId, c.Year }).IsUnique();
             entity.HasQueryFilter(c => TenantId == null || c.TenantId == TenantId);
+        });
+
+        modelBuilder.Entity<SaleProduct>(entity =>
+        {
+            entity.ToTable("SaleProducts", t =>
+            {
+                t.HasCheckConstraint("CK_SaleProducts_Stock", "\"StockQuantity\" >= 0");
+                t.HasCheckConstraint("CK_SaleProducts_Price", "\"Price\" >= 0");
+            });
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.Price).HasPrecision(18, 2);
+            entity.HasIndex(p => new { p.TenantId, p.IsDeleted, p.Name });
+            entity.HasQueryFilter(p => TenantId == null || p.TenantId == TenantId);
+        });
+
+        modelBuilder.Entity<SaleOrder>(entity =>
+        {
+            entity.ToTable("SaleOrders");
+            entity.HasKey(o => o.Id);
+            entity.Property(o => o.ItemsAmount).HasPrecision(18, 2);
+            entity.Property(o => o.ShippingAmount).HasPrecision(18, 2);
+            entity.Property(o => o.TotalAmount).HasPrecision(18, 2);
+            entity.Property(o => o.PendingRefund)
+                .HasConversion(
+                    claim => System.Text.Json.JsonSerializer.Serialize(claim, System.Text.Json.JsonSerializerOptions.Default),
+                    json => System.Text.Json.JsonSerializer.Deserialize<PendingRentalRefund>(json, System.Text.Json.JsonSerializerOptions.Default))
+                .HasColumnType("jsonb");
+            entity.Ignore(o => o.Counts);
+            entity.HasIndex(o => new { o.TenantId, o.Number }).IsUnique();
+            entity.HasIndex(o => new { o.TenantId, o.CheckoutSessionId }).IsUnique();
+            entity.HasIndex(o => new { o.TenantId, o.CreatedAtUtc });
+            entity.HasIndex(o => new { o.CustomerId, o.CreatedAtUtc });
+            entity.HasIndex(o => o.CheckoutSessionId);
+            entity.HasIndex(o => o.RentalId);
+            entity.HasIndex(o => o.Status);
+            entity.HasOne(o => o.Customer).WithMany().HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(o => o.Rental).WithMany(r => r.SaleOrders).HasForeignKey(o => o.RentalId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasMany(o => o.Lines).WithOne(l => l.SaleOrder).HasForeignKey(l => l.SaleOrderId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasQueryFilter(o => TenantId == null || o.TenantId == TenantId);
+        });
+
+        modelBuilder.Entity<SaleOrderLine>(entity =>
+        {
+            entity.ToTable("SaleOrderLines", t => t.HasCheckConstraint("CK_SaleOrderLines_Quantity", "\"Quantity\" > 0"));
+            entity.HasKey(l => l.Id);
+            entity.Property(l => l.UnitPrice).HasPrecision(18, 2);
+            entity.Property(l => l.Subtotal).HasPrecision(18, 2);
+            entity.HasIndex(l => l.SaleProductId);
+            entity.HasOne(l => l.SaleProduct).WithMany().HasForeignKey(l => l.SaleProductId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(l => TenantId == null || l.SaleOrder!.TenantId == TenantId);
         });
 
         // Faza 9a — kody rabatowe

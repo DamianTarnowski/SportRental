@@ -142,5 +142,9 @@ namespace SportRental.Infrastructure.Domain
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
         public List<RentalItem> Items { get; set; } = new();
+
+        /// <summary>Towary kupione razem z wynajmem. Ich kwoty nie wchodzą do <see cref="TotalAmount"/> ani do kaucji.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public List<SaleOrder> SaleOrders { get; set; } = new();
     }
 }

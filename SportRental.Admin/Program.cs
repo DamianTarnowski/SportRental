@@ -365,6 +365,8 @@ builder.Services.AddScoped<SportRental.Admin.Services.Chat.ChatSettingsService>(
 builder.Services.AddScoped<SportRental.Admin.Services.Rentals.IRentalLifecycleService, SportRental.Admin.Services.Rentals.RentalLifecycleService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Employees.IEmployeeOffboardingService, SportRental.Admin.Services.Employees.EmployeeOffboardingService>();
 builder.Services.AddScoped<SportRental.Admin.Payments.CheckoutFinalizationService>();
+builder.Services.AddScoped<SportRental.Admin.Services.Sales.SaleOrders>();
+builder.Services.AddScoped<SportRental.Admin.Services.Sales.SaleMail>();
 builder.Services.AddScoped<SportRental.Admin.Services.IBusinessHoursService, SportRental.Admin.Services.BusinessHoursService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IPriceCalculator, SportRental.Admin.Services.PriceCalculator>();
 builder.Services.AddScoped<SportRental.Admin.Services.IInvoiceService, SportRental.Admin.Services.InvoiceService>();

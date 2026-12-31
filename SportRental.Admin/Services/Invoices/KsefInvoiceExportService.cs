@@ -120,7 +120,8 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
         var issuedLocal = PolishTimeZone.FromUtc(invoice.IssuedAtUtc);
         var dueLocal = PolishTimeZone.FromUtc(invoice.DueAtUtc);
         var service = InvoiceRentalSnapshot.Read(invoice);
-        var serviceEndLocal = service is null ? issuedLocal : PolishTimeZone.FromUtc(service.EndDateUtc);
+        var serviceEndLocal = invoice.SaleSnapshot is { } sold ? PolishTimeZone.FromUtc(sold.SoldAtUtc)
+            : service is null ? issuedLocal : PolishTimeZone.FromUtc(service.EndDateUtc);
 
         var vatCode = NormalizeVatRateCode(invoice.VatRate);
 
@@ -197,7 +198,7 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
         var platnosc = new XElement(ns + "Platnosc");
         if (invoice.Status == InvoiceStatus.Paid)
         {
-            var paidDate = service?.PaidAtUtc is { } paidUtc
+            var paidDate = (invoice.SaleSnapshot?.PaidAtUtc ?? service?.PaidAtUtc) is { } paidUtc
                 ? PolishTimeZone.FromUtc(paidUtc)
                 : issuedLocal;
             platnosc.Add(
@@ -284,7 +285,7 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
             .Select(i => new
             {
                 i.Number, i.IssuedAtUtc, i.DueAtUtc, i.Status, i.RentalId, i.VatRate,
-                i.NetAmount, i.VatAmount, i.GrossAmount, i.RentalSnapshot,
+                i.NetAmount, i.VatAmount, i.GrossAmount, i.RentalSnapshot, i.SaleSnapshot,
                 Name = i.BuyerFullName ?? (i.Customer == null ? null : i.Customer.FullName),
                 Company = i.BuyerFullName != null ? i.BuyerCompanyName : i.Customer == null ? null : i.Customer.CompanyName,
                 Email = i.BuyerFullName != null ? i.BuyerEmail : i.Customer == null ? null : i.Customer.Email,
@@ -310,7 +311,8 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
             var buyerLabel = !string.IsNullOrWhiteSpace(inv.Company)
                 ? inv.Company
                 : (!string.IsNullOrWhiteSpace(inv.Name) ? inv.Name : "Nabywca detaliczny");
-            var method = inv.RentalSnapshot is { } history ? history.PaymentMethod : inv.PreviousMethod;
+            var method = inv.SaleSnapshot is { } sale ? sale.PaymentMethod
+                : inv.RentalSnapshot is { } history ? history.PaymentMethod : inv.PreviousMethod;
 
             sb.Append(EscapeCsvCell(inv.Number)).Append(';')
               .Append(EscapeCsvCell(issuedLocal)).Append(';')
@@ -323,7 +325,7 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
               .Append(FmtMoney(inv.VatAmount)).Append(';')
               .Append(FmtMoney(inv.GrossAmount)).Append(';')
               .Append(EscapeCsvCell(method ?? string.Empty)).Append(';')
-              .Append(inv.RentalId.ToString("D")).Append(';')
+              .Append(inv.RentalId?.ToString("D")).Append(';')
               .Append(EscapeCsvCell(NormalizeDigits(inv.Nip))).Append(';')
               .Append(EscapeCsvCell(inv.Company ?? string.Empty))
               .AppendLine();
@@ -347,15 +349,21 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
         InvoiceRentalSnapshot? service,
         string vatCode)
     {
-        var items = service?.Items ?? [];
-        var rawGrossSum = items.IsDefaultOrEmpty ? 0m : items.Sum(i => Math.Max(0m, i.Subtotal));
+        const string fallbackTitle = "Usługa wypożyczenia sprzętu sportowego";
+        // Towar trafia na fakturę pod własną nazwą. Najem i wysyłka są usługą.
+        var items = invoice.SaleSnapshot is { } sale
+            ? sale.Lines.Select(l => (Title: l.Name, l.Quantity, l.Subtotal, Unit: l.Service ? "usł." : "szt.")).ToArray()
+            : (service?.Items ?? []) is { IsDefaultOrEmpty: false } rented
+                ? rented.Select(i => (Title: string.IsNullOrWhiteSpace(i.Name) ? fallbackTitle : $"Najem: {i.Name}", i.Quantity, i.Subtotal, Unit: "szt.")).ToArray()
+                : [];
+        var rawGrossSum = items.Sum(i => Math.Max(0m, i.Subtotal));
         if (rawGrossSum <= 0m)
         {
             return
             [
                 new XElement(ns + "FaWiersz",
                     new XElement(ns + "NrWierszaFa", "1"),
-                    new XElement(ns + "P_7", "Usługa wypożyczenia sprzętu sportowego"),
+                    new XElement(ns + "P_7", fallbackTitle),
                     new XElement(ns + "P_8A", "usł."),
                     new XElement(ns + "P_8B", "1"),
                     new XElement(ns + "P_9B", FmtMoney(invoice.GrossAmount)),
@@ -391,9 +399,7 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
 
             var unitGross = Math.Round(lineGross / qty, 2, MidpointRounding.AwayFromZero);
             var exactUnitReconciles = unitGross * qty == lineGross;
-            var baseTitle = !string.IsNullOrWhiteSpace(item.Name)
-                ? $"Najem: {item.Name}"
-                : "Usługa wypożyczenia sprzętu sportowego";
+            var baseTitle = item.Title;
             var itemName = SanitizeXmlText(
                 !exactUnitReconciles && qty > 1
                     ? $"{baseTitle} ({qty.ToString(CultureInfo.InvariantCulture)} szt.)"
@@ -402,7 +408,7 @@ public sealed class KsefInvoiceExportService(IDbContextFactory<ApplicationDbCont
             lines.Add(new XElement(ns + "FaWiersz",
                 new XElement(ns + "NrWierszaFa", (idx + 1).ToString(CultureInfo.InvariantCulture)),
                 new XElement(ns + "P_7", itemName),
-                new XElement(ns + "P_8A", exactUnitReconciles ? "szt." : "usł."),
+                new XElement(ns + "P_8A", exactUnitReconciles ? item.Unit : "usł."),
                 new XElement(ns + "P_8B", exactUnitReconciles ? qty.ToString(CultureInfo.InvariantCulture) : "1"),
                 new XElement(ns + "P_9B", FmtMoney(exactUnitReconciles ? unitGross : lineGross)),
                 new XElement(ns + "P_11", FmtMoney(lineNet)),

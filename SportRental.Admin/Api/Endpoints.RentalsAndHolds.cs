@@ -34,6 +34,7 @@ namespace SportRental.Admin.Api
         {
             // Checkout endpoints for Stripe redirect flow
             MapCheckoutEndpoints(api);
+            MapGoods(api);
             
             if (app.ServiceProvider.GetRequiredService<IConfiguration>()
                 .GetValue<bool>(SmsRoutingSettings.LegacyReplyConfirmationEnabledKey))

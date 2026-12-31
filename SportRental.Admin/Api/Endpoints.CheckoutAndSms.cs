@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using SportRental.Admin.Services;
+using SportRental.Admin.Services.Sales;
 using SportRental.Admin.Services.Auth;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
@@ -328,6 +329,15 @@ namespace SportRental.Admin.Api
                         return Results.Conflict(new { code, error = message });
                     }
 
+                    SalePriced? goods = null;
+                    if (request.Sales is { Count: > 0 } wanted)
+                    {
+                        var pricing = await SaleCatalog.PriceAsync(db, wanted, ct);
+                        if (pricing is SaleProblem problem)
+                            return GoodsRefusal(problem, errorReporter);
+                        goods = pricing is SalePriced priced ? priced : null;
+                    }
+
                     var customer = await db.Customers
                         .IgnoreQueryFilters()
                         .AsNoTracking()
@@ -348,31 +358,8 @@ namespace SportRental.Admin.Api
                     }
 
                     var stripe = stripeOptions.Value;
-                    if (string.IsNullOrWhiteSpace(stripe.SecretKey))
-                    {
-                        return Results.BadRequest(new { error = "Stripe is not configured." });
-                    }
-
-                    Stripe.StripeConfiguration.ApiKey = stripe.SecretKey;
-
-                    // Redirecty płatności są linkami bezpieczeństwa: produkcja ufa wyłącznie
-                    // skonfigurowanym domenom (App:PublicBaseUrl / App:AllowedPublicHosts / WEBSITE_HOSTNAME).
-                    if (!ClientAppUrlResolver.TryResolveSecurityBaseUrl(
-                            configuration,
-                            environment,
-                            httpContext,
-                            out var clientBaseUrl))
-                    {
-                        loggerFactory.CreateLogger("Checkout")
-                            .LogError(
-                                "Nie utworzono checkoutu: ustaw poprawny HTTPS App:PublicBaseUrl, ClientApp:PublicBaseUrl lub Admin:PublicBaseUrl");
-                        return Results.Json(
-                            new { error = "Płatności online są chwilowo niedostępne z powodu konfiguracji adresu aplikacji." },
-                            statusCode: StatusCodes.Status503ServiceUnavailable);
-                    }
-                    
-                    var successUrl = stripe.SuccessUrl ?? configuration["Stripe:SuccessUrl"] ?? $"{clientBaseUrl}/checkout/success";
-                    var cancelUrl = stripe.CancelUrl ?? configuration["Stripe:CancelUrl"] ?? $"{clientBaseUrl}/checkout/cancel";
+                    if (ReadPaymentReturnUrls(stripe, configuration, environment, httpContext, loggerFactory, out var returnUrls) is { } unavailable)
+                        return unavailable;
 
                     // Ten sam zestaw holdów może mieć dokładnie jedną płatność. Klucz jest
                     // stabilny także przy równoległym dwukliku/retry po utracie odpowiedzi.
@@ -434,7 +421,8 @@ namespace SportRental.Admin.Api
                             : null,
                         HoldIds = holdIds,
                         AcceptedTermsVersion = LegalDocumentVersions.Terms,
-                        AcknowledgedPrivacyVersion = LegalDocumentVersions.Privacy
+                        AcknowledgedPrivacyVersion = LegalDocumentVersions.Privacy,
+                        Sales = goods?.Sales
                     };
 
                     if (checkoutPayload.Tenants.Count == 0)
@@ -478,6 +466,14 @@ namespace SportRental.Admin.Api
                         });
                     }
 
+                    var chargeUnitAmount = depositUnitAmount;
+                    if (goods is not null)
+                    {
+                        stripeLineItems.AddRange(GoodsLineItems(goods.Sales));
+                        chargeUnitAmount += goods.Sales.Sum(sale => ToMinorUnits(sale.TotalAmount));
+                        tenantIds = [.. tenantIds.Union(goods.Sales.Select(sale => sale.TenantId))];
+                    }
+
                     var connectRoutings = tenantIds
                         .Where(id => checkoutTenants.ContainsKey(id))
                         .Select(id =>
@@ -489,111 +485,28 @@ namespace SportRental.Admin.Api
                                 t.StripeConnectedAccountId,
                                 t.PlatformFeePercent);
                         })
+                        .Concat((goods?.Routings ?? []).Where(route => !checkoutTenants.ContainsKey(route.TenantId)))
                         .ToList();
 
-                    var claim = await Payments.CheckoutReservations.ClaimAsync(dbFactory, checkoutPayload, holds, accountId, ct);
-                    if (claim is SharedModels.ReservationRefused refusal)
-                        return Results.Conflict(new { error = refusal.Message });
-                    if (claim is not Infrastructure.Domain.CheckoutSession checkoutSession)
-                        throw new InvalidOperationException("Brak potwierdzenia rezerwacji.");
-
-                    idempotencyKey = checkoutSession.IdempotencyKey;
-                    // Provider I/O is outside the serializable reservation transaction.
-                    var metadata = new Dictionary<string, string>
-                    {
-                        ["tenant_ids"] = string.Join(",", tenantIds),
-                        ["customer_id"] = customer.Id.ToString(),
-                        ["rental_start"] = rentalGroups.Min(group => group.StartDateUtc).ToString("O"),
-                        ["rental_end"] = rentalGroups.Max(group => group.EndDateUtc).ToString("O"),
-                        ["items_count"] = checkoutItems.Count.ToString(),
-                        ["rentals_count"] = rentalGroups.Count.ToString(),
-                        ["idempotency_key"] = idempotencyKey,
-                        ["checkout_session_id"] = checkoutSession.Id.ToString()
-                    };
-
-                    var sessionService = new Stripe.Checkout.SessionService();
-                    if (!string.IsNullOrWhiteSpace(checkoutSession.StripeSessionId))
-                    {
-                        var existingStripeSession = await sessionService.GetAsync(
-                            checkoutSession.StripeSessionId,
-                            cancellationToken: ct);
-                        return CheckoutLinkResult(await Payments.CheckoutProviderState.RecordAsync(
-                            dbFactory, checkoutSession.Id, existingStripeSession));
-                    }
-
-                    var sessionOptions = Payments.StripeCheckoutOptionsBuilder.BuildSessionCreateOptions(
-                        successUrl: successUrl,
-                        cancelUrl: cancelUrl,
-                        customerEmail: customerEmail,
-                        currency: stripe.Currency,
-                        enablePolishPaymentMethods: stripe.EnablePolishPaymentMethods,
-                        lineItems: stripeLineItems,
-                        metadata: metadata,
-                        totalMinorUnits: depositUnitAmount,
-                        tenantRoutings: connectRoutings,
-                        expiresAtUtc: checkoutSession.CreatedAtUtc.AddMinutes(35));
-
-                    // Once the short claim has committed, a closed browser must not
-                    // interrupt persisting the provider response. Bound both phases.
-                    using var providerTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-                    Stripe.Checkout.Session session;
-                    try
-                    {
-                        try
+                    return await OpenPaymentAsync(new(
+                        dbFactory, stripe, returnUrls, checkoutPayload, holds, accountId, customerEmail, stripeLineItems, connectRoutings,
+                        chargeUnitAmount, new Dictionary<string, string>
                         {
-                            session = await sessionService.CreateAsync(sessionOptions,
-                                new Stripe.RequestOptions { IdempotencyKey = idempotencyKey }, providerTimeout.Token);
-                        }
-                        catch (Stripe.StripeException ex) when (
-                            Payments.StripeCheckoutOptionsBuilder.ShouldRetryCheckoutWithCardOnly(
-                                ex, sessionOptions.PaymentMethodTypes))
-                        {
-                            loggerFactory.CreateLogger("Checkout").LogWarning(
-                                "Stripe odrzucił rozszerzone metody płatności. Ponawiam utworzenie sesji z samą kartą.");
-                            sessionOptions.PaymentMethodTypes = ["card"];
-                            session = await sessionService.CreateAsync(sessionOptions,
-                                new Stripe.RequestOptions { IdempotencyKey = $"{idempotencyKey}:card" }, providerTimeout.Token);
-                        }
-                    }
-                    catch (Stripe.StripeException ex) when (
-                        ex.HttpStatusCode == System.Net.HttpStatusCode.BadRequest &&
-                        ex.StripeError?.Type == "invalid_request_error")
-                    {
-                        await Payments.CheckoutProviderState.RejectFirstAttemptAsync(dbFactory, checkoutSession.Id);
-                        throw;
-                    }
-                    catch (OperationCanceledException) when (providerTimeout.IsCancellationRequested)
-                    {
-                        return Results.Json(new { error = "Trwa sprawdzanie płatności. Spróbuj ponownie za chwilę." },
-                            statusCode: StatusCodes.Status504GatewayTimeout);
-                    }
-
-                    return CheckoutLinkResult(await Payments.CheckoutProviderState.RecordAsync(
-                        dbFactory, checkoutSession.Id, session));
+                            ["tenant_ids"] = string.Join(",", tenantIds),
+                            ["customer_id"] = customer.Id.ToString(),
+                            ["rental_start"] = rentalGroups.Min(group => group.StartDateUtc).ToString("O"),
+                            ["rental_end"] = rentalGroups.Max(group => group.EndDateUtc).ToString("O"),
+                            ["items_count"] = checkoutItems.Count.ToString(),
+                            ["rentals_count"] = rentalGroups.Count.ToString()
+                        }, loggerFactory), ct);
                 }
-                catch (InvalidOperationException ex)
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
-                    loggerFactory.CreateLogger("Checkout")
-                        .LogWarning(ex, "Odrzucono utworzenie sesji checkout");
-                    return Results.BadRequest(new { error = ex.Message });
-                }
-                catch (Stripe.StripeException ex)
-                {
-                    loggerFactory.CreateLogger("Checkout")
-                        .LogError(ex, "Stripe nie utworzył sesji checkout");
-                    return Results.Json(
-                        new { error = "Operator płatności jest chwilowo niedostępny. Spróbuj ponownie." },
-                        statusCode: StatusCodes.Status502BadGateway);
-                }
-                catch (Exception ex)
-                {
-                    loggerFactory.CreateLogger("Checkout")
-                        .LogError(ex, "Nieoczekiwany błąd tworzenia sesji checkout");
-                    return Results.Json(
-                        new { error = "Nie udało się rozpocząć płatności. Spróbuj ponownie." },
-                        statusCode: StatusCodes.Status500InternalServerError);
+                    return PaymentStartFailure(ex, loggerFactory);
                 }
             });
+
+            MapGoodsCheckout(checkout);
 
             // POST /api/checkout/finalize-session/{sessionId}
             // FALLBACK ścieżka — gdy klient wraca z Stripe redirectu. Logika identyczna jak

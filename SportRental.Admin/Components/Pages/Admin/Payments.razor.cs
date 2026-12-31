@@ -176,11 +176,11 @@ public partial class Payments : IDisposable
 
         var rentalIds = entries.Select(e => e.Rental.Id).ToArray();
         var invoices = await db.Invoices.AsNoTracking()
-            .Where(i => rentalIds.Contains(i.RentalId) && i.Status != InvoiceStatus.Cancelled)
+            .Where(i => i.RentalId != null && rentalIds.Contains(i.RentalId.Value) && i.Status != InvoiceStatus.Cancelled)
             .OrderByDescending(i => i.IssuedAtUtc).ThenBy(i => i.Id)
             .Select(i => new
             {
-                i.TenantId, i.RentalId, i.Id, i.Number, i.KsefStatus, i.KsefNumber, i.KsefLastError,
+                i.TenantId, RentalId = i.RentalId!.Value, i.Id, i.Number, i.KsefStatus, i.KsefNumber, i.KsefLastError,
                 HasUpo = i.KsefUpoStoragePath != null && i.KsefUpoStoragePath != ""
             })
             .ToListAsync(ct);

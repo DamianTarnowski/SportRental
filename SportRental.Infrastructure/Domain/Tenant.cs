@@ -63,5 +63,8 @@ namespace SportRental.Infrastructure.Domain
         /// Wersja klucza subskrypcji kalendarza iCal (.ics) — inkrementacja natychmiast unieważnia wcześniejsze linki.
         /// </summary>
         public int IcalFeedVersion { get; set; } = 1;
+
+        /// <summary>Stała cena wysyłki kupionych towarów. Null oznacza, że sklep nie wysyła i zostaje odbiór na miejscu.</summary>
+        public decimal? SaleShippingPrice { get; set; }
     }
 }

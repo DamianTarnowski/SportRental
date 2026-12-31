@@ -11,7 +11,9 @@ public class Invoice
     [Key]
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
-    public Guid RentalId { get; set; }
+    /// <summary>Faktura dotyczy albo wynajmu, albo zamówienia towarów, nigdy obu naraz.</summary>
+    public Guid? RentalId { get; set; }
+    public Guid? SaleOrderId { get; set; }
     public Guid CustomerId { get; set; }
 
     /// <summary>Format FV/{YYYY}/{NNNN} np. FV/2026/0042. Unique per tenant.</summary>
@@ -33,6 +35,9 @@ public class Invoice
 
     [System.Text.Json.Serialization.JsonIgnore]
     public InvoiceRentalSnapshot? RentalSnapshot { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public InvoiceSaleSnapshot? SaleSnapshot { get; set; }
 
     /// <summary>Blob storage path do PDF, jeśli wygenerowany.</summary>
     [MaxLength(512)]
@@ -114,6 +119,7 @@ public class Invoice
     public string? KsefLastError { get; set; }
 
     public Rental? Rental { get; set; }
+    public SaleOrder? SaleOrder { get; set; }
     public Customer? Customer { get; set; }
     public Tenant? Tenant { get; set; }
 }

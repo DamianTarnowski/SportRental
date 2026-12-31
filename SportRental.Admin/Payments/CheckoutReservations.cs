@@ -21,7 +21,8 @@ internal static class CheckoutReservations
         IReadOnlyCollection<ReservationHold> validated, Guid? accountId, CancellationToken ct)
     {
         var ids = payload.HoldIds.Distinct().Order().ToArray();
-        if (ids.Length == 0 || ids.Length != payload.HoldIds.Count || ids.Length != validated.Count ||
+        // Goods alone reserve nothing: their stock is taken when the payment is finalized.
+        if (ids.Length == 0 && payload.Tenants.Count > 0 || ids.Length != payload.HoldIds.Count || ids.Length != validated.Count ||
             !ids.SequenceEqual(validated.Select(h => h.Id).Order()))
             return new ReservationRefused("Sprawdź pozycje rezerwacji przed płatnością.");
 
@@ -40,19 +41,20 @@ internal static class CheckoutReservations
                     if (holds.Count != ids.Length || holds.Any(h => !Matches(expected[h.Id], h)))
                         return (new ReservationRefused("Rezerwacja zmieniła się lub wygasła. Odśwież koszyk."), false);
                     var owners = holds.Select(h => h.CheckoutSessionId).Distinct().ToArray();
-                    if (owners.Length != 1)
+                    if (owners.Length > 1)
                         return (new ReservationRefused("Trwa już płatność za część tej rezerwacji."), false);
+                    var owner = owners.FirstOrDefault();
 
                     // Existing claims always resume the same provider reference. A
                     // confirmed, unpaid, terminal session permits a fresh payment.
-                    var session = owners[0] is Guid current
+                    var session = owner is Guid current
                         ? await db.CheckoutSessions.SingleAsync(s => s.Id == current, token)
                         : await db.CheckoutSessions.SingleOrDefaultAsync(s => s.IdempotencyKey == payload.IdempotencyKey, token);
                     var newId = Guid.NewGuid();
                     var key = session?.IdempotencyKey ?? payload.IdempotencyKey;
                     if (session is { IsProcessed: true })
                     {
-                        if (owners[0].HasValue || !CheckoutProviderState.WasReleased(session))
+                        if (owner.HasValue || !CheckoutProviderState.WasReleased(session))
                             return (new ReservationRefused("Ta płatność została już rozliczona."), false);
                         key = CheckoutIdempotencyKey.Create(payload.Customer.CustomerId, [.. ids, newId]);
                         session = null;
@@ -115,6 +117,28 @@ internal static class CheckoutReservations
         {
             return new ReservationRefused("Płatność dla tego koszyka jest już inicjowana. Spróbuj ponownie za chwilę.");
         }
+    }
+
+    /// <summary>
+    /// A customer who came back from Stripe may change the goods, billing or notes without touching the reservation.
+    /// The open session then charges for the previous order and has to be closed before a new claim.
+    /// </summary>
+    public static async Task<CheckoutSession?> FindOutdatedAsync(
+        IDbContextFactory<ApplicationDbContext> factory, CheckoutRentalPayload payload,
+        IReadOnlyCollection<ReservationHold> validated, CancellationToken ct)
+    {
+        var owners = validated.Select(h => h.CheckoutSessionId).Distinct().ToArray();
+        if (owners.Length > 1)
+            return null;
+        await using var db = factory.CreateSystemDbContext();
+        var owner = owners.FirstOrDefault();
+        var session = await db.CheckoutSessions.AsNoTracking().SingleOrDefaultAsync(s =>
+            owner != null ? s.Id == owner : s.IdempotencyKey == payload.IdempotencyKey, ct);
+        if (session is null or { IsProcessed: true } or { StripeSessionId: null or "" })
+            return null;
+        var json = JsonSerializer.Serialize(payload with { IdempotencyKey = session.IdempotencyKey });
+        return session.ExpiresAtUtc <= DateTime.UtcNow || !string.Equals(session.PayloadJson, json, StringComparison.Ordinal)
+            ? session : null;
     }
 
     private static bool Matches(ReservationHold before, ReservationHold after) =>

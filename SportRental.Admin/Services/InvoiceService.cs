@@ -18,6 +18,8 @@ namespace SportRental.Admin.Services;
 public interface IInvoiceService
 {
     Task<Invoice> CreateForRentalAsync(Guid rentalId, Guid? tenantId = null, CancellationToken ct = default);
+    /// <summary>Osobna faktura za towary: są zapłacone z góry, a wynajem dopiero przy odbiorze.</summary>
+    Task<Invoice> CreateForSaleOrderAsync(Guid saleOrderId, Guid tenantId, CancellationToken ct = default);
     Task<byte[]> GeneratePdfAsync(Guid invoiceId, Guid? tenantId = null, CancellationToken ct = default);
     Task<Invoice?> GetByIdAsync(Guid invoiceId, Guid? tenantId = null, CancellationToken ct = default);
 }
@@ -165,6 +167,90 @@ public sealed class InvoiceService : IInvoiceService
         }
     }
 
+    public async Task<Invoice> CreateForSaleOrderAsync(Guid saleOrderId, Guid tenantId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateTenantDbContextAsync(tenantId, ct);
+        var postgres = db.Database.IsNpgsql();
+        if (!postgres)
+            await InMemoryCounterLock.WaitAsync(ct);
+        try
+        {
+            await using var tx = postgres ? await db.Database.BeginTransactionAsync(ct) : null;
+            if (postgres)
+            {
+                // Ta sama kolejność co przy wynajmie: najpierw blokada zamówienia, potem numer.
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT 1 FROM \"SaleOrders\" WHERE \"Id\" = {saleOrderId} AND \"TenantId\" = {tenantId} FOR UPDATE", ct);
+            }
+
+            var order = await db.SaleOrders.AsNoTracking().Include(o => o.Lines)
+                .SingleOrDefaultAsync(o => o.Id == saleOrderId, ct)
+                ?? throw new InvalidOperationException("Nie znaleziono zamówienia.");
+            if (order.CustomerId is not { } customerId)
+                throw new InvalidOperationException("Faktura wymaga klienta. Dopisz towar do jego wynajmu albo wystaw paragon.");
+
+            var existing = await db.Invoices.FirstOrDefaultAsync(i => i.SaleOrderId == saleOrderId, ct);
+            if (existing is not null)
+            {
+                if (tx is not null) await tx.CommitAsync(ct);
+                return existing;
+            }
+            if (!order.Counts || order.PendingRefund is not null)
+                throw new InvalidOperationException("Nie można wystawić faktury do zwróconego zamówienia.");
+
+            var seller = await db.CompanyInfos.AsNoTracking().FirstOrDefaultAsync(c => c.TenantId == tenantId, ct);
+            var shopName = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.Name).FirstOrDefaultAsync(ct);
+            var nowUtc = _clock.GetUtcNow().UtcDateTime;
+            var issuedLocal = PolishTimeZone.FromUtc(nowUtc);
+            var number = postgres
+                ? await AllocateNextNumberAsync(db, tenantId, issuedLocal.Year, ct)
+                : await AllocateNextNumberInlineInMemoryAsync(db, tenantId, issuedLocal.Year, ct);
+            var gross = order.TotalAmount;
+            var net = Math.Round(gross / (1 + VatRate), 2, MidpointRounding.AwayFromZero);
+            var address = order.BuyerAddress ??
+                (order.ShippingStreet is null ? null : $"{order.ShippingStreet}, {order.ShippingPostalCode} {order.ShippingCity}");
+            var invoice = new Invoice
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                SaleOrderId = saleOrderId,
+                CustomerId = customerId,
+                Number = FormattableString.Invariant($"FV/{issuedLocal.Year}/{number:D4}"),
+                IssuedAtUtc = nowUtc,
+                DueAtUtc = PolishTimeZone.ToUtc(issuedLocal),
+                NetAmount = net,
+                VatAmount = Math.Round(gross - net, 2, MidpointRounding.AwayFromZero),
+                GrossAmount = gross,
+                VatRate = VatLabel,
+                Status = InvoiceStatus.Paid,
+                SaleSnapshot = InvoiceSaleSnapshot.Capture(order),
+                BuyerFullName = Truncate(TrimOrNull(order.BuyerName) ?? "Nabywca detaliczny", 200),
+                BuyerCompanyName = Truncate(TrimOrNull(order.BuyerCompanyName), 256),
+                BuyerNip = Truncate(TrimOrNull(order.BuyerNip), 16),
+                BuyerAddress = Truncate(TrimOrNull(address), 512),
+                BuyerEmail = Truncate(TrimOrNull(order.BuyerEmail), 256),
+                BuyerPhoneNumber = Truncate(TrimOrNull(order.BuyerPhone), 64),
+                SellerName = !string.IsNullOrWhiteSpace(seller?.Name) ? seller.Name : shopName,
+                SellerNip = seller?.NIP,
+                SellerAddress = seller?.Address,
+                SellerPostalCode = seller?.PostalCode,
+                SellerCity = seller?.City,
+                SellerEmail = seller?.Email,
+                SellerPhoneNumber = seller?.PhoneNumber
+            };
+            db.Invoices.Add(invoice);
+            await db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
+            _logger.LogInformation("Created invoice {Number} for sale order {OrderId} in tenant {TenantId} (gross={Gross})",
+                invoice.Number, saleOrderId, tenantId, gross);
+            return invoice;
+        }
+        finally
+        {
+            if (!postgres) InMemoryCounterLock.Release();
+        }
+    }
+
     private static async Task<long> AllocateNextNumberAsync(
         ApplicationDbContext db, Guid tenantId, int year, CancellationToken ct)
     {
@@ -259,7 +345,13 @@ public sealed class InvoiceService : IInvoiceService
 
     internal static string BuildLineItemDescription(Invoice inv)
     {
-        var shortRentalId = inv.RentalId.ToString("N")[..8].ToUpperInvariant();
+        if (inv.SaleSnapshot is { } sale)
+        {
+            var goods = sale.Lines.Select(line => line.Service ? line.Name : $"{line.Name} ({line.Quantity} szt.)");
+            return $"Sprzedaż towarów: {string.Join(", ", goods)} — zamówienie {sale.OrderNumber}";
+        }
+
+        var shortRentalId = inv.RentalId.GetValueOrDefault().ToString("N")[..8].ToUpperInvariant();
         if (InvoiceRentalSnapshot.Read(inv) is not { } service)
             return $"Wynajem sprzętu sportowego (umowa #{shortRentalId})";
 

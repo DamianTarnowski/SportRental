@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using SportRental.Admin.Services;
 using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Guards;
+using SportRental.Admin.Services.Sales;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Shared.Time;
@@ -25,6 +26,7 @@ public sealed class CheckoutFinalizationService
     private readonly StripeOptions _stripe;
     private readonly ILogger<CheckoutFinalizationService> _logger;
     private readonly IGoogleCalendarService? _googleCalendar;
+    private readonly SaleOrders? _sales;
 
     public CheckoutFinalizationService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -33,7 +35,8 @@ public sealed class CheckoutFinalizationService
         IPaymentGateway paymentGateway,
         IOptions<StripeOptions> stripeOptions,
         ILogger<CheckoutFinalizationService> logger,
-        IGoogleCalendarService? googleCalendar = null)
+        IGoogleCalendarService? googleCalendar = null,
+        SaleOrders? sales = null)
     {
         _dbFactory = dbFactory;
         _contracts = contracts;
@@ -42,6 +45,7 @@ public sealed class CheckoutFinalizationService
         _stripe = stripeOptions.Value;
         _logger = logger;
         _googleCalendar = googleCalendar;
+        _sales = sales;
     }
 
     public async Task<SportRentalShared.FinalizeSessionResponse> FinalizeAsync(
@@ -131,14 +135,19 @@ public sealed class CheckoutFinalizationService
                     await EnsureRentalArtifactsAsync(rentalId, ct);
             }
 
+            // Zwrot za wyprzedany towar i potwierdzenie same pilnują, czy są już załatwione.
+            if (_sales is not null)
+                await _sales.FollowUpAsync(persisted.PurchaseIds, ct);
+
             return new SportRentalShared.FinalizeSessionResponse(
                 true,
                 persisted.AlreadyExisted ? "Rental already created." : "Rental created successfully.",
-                persisted.RentalIds.FirstOrDefault(),
+                persisted.RentalIds.Count == 0 ? null : persisted.RentalIds[0],
                 persisted.RentalIds,
                 MarketplaceOrderId: persisted.MarketplaceOrderId,
                 MarketplaceOrderNumber: persisted.MarketplaceOrderNumber,
-                CartReference: checkoutSessionId);
+                CartReference: checkoutSessionId,
+                PurchaseIds: persisted.PurchaseIds);
         }
         catch (Stripe.StripeException ex)
         {
@@ -206,17 +215,30 @@ public sealed class CheckoutFinalizationService
 
         var payload = System.Text.Json.JsonSerializer.Deserialize<CheckoutRentalPayload>(
             checkoutSession.PayloadJson);
-        if (payload is null || payload.Tenants.Count == 0)
+        if (payload is null || payload.Tenants.Count == 0 && payload.Sales is not { Count: > 0 })
             return PersistResult.Failed("Invalid checkout payload.", canAutoRefund: true);
+        if (SaleCheckout.Verify(payload) is { } goodsProblem)
+            return PersistResult.Failed(goodsProblem, canAutoRefund: true);
 
         var expectedPaidAmountMinor = (long)Math.Round(
-            payload.DepositAmount * 100m,
+            payload.ChargeAmount * 100m,
             MidpointRounding.AwayFromZero);
         if (string.IsNullOrWhiteSpace(paymentIntentId) ||
             paidAmountMinor != expectedPaidAmountMinor ||
             !string.Equals(paidCurrency, "pln", StringComparison.OrdinalIgnoreCase))
         {
             return PersistResult.Failed("Paid amount or currency does not match the checkout.", canAutoRefund: true);
+        }
+
+        if (payload.Tenants.Count == 0)
+        {
+            var paidBefore = checkoutSession.IsProcessed;
+            var goods = await SaleCheckout.AddAsync(
+                db, isPostgres, checkoutSession, payload, paymentIntentId, new Dictionary<Guid, Guid>(), DateTime.UtcNow, ct);
+            checkoutSession.IsProcessed = true;
+            checkoutSession.StripeSessionId = stripeSessionId;
+            await db.SaveChangesAsync(ct);
+            return PersistResult.Goods(goods, paidBefore);
         }
 
         var hasAnyDiscount = payload.Tenants.Any(t => t.DiscountAmount > 0m);
@@ -294,6 +316,7 @@ public sealed class CheckoutFinalizationService
 
         var existingByTenant = existingRentals.ToDictionary(r => r.TenantId);
         var rentalIds = existingRentals.Select(r => r.Id).ToList();
+        var rentalsByTenant = existingRentals.ToDictionary(r => r.TenantId, r => r.Id);
         var ownHoldIds = payload.HoldIds.Distinct().ToList();
 
         for (var tenantIndex = 0; tenantIndex < payload.Tenants.Count; tenantIndex++)
@@ -513,7 +536,11 @@ public sealed class CheckoutFinalizationService
 
             db.Rentals.Add(rental);
             rentalIds.Add(rental.Id);
+            rentalsByTenant[tenantPayload.TenantId] = rental.Id;
         }
+
+        var purchaseIds = await SaleCheckout.AddAsync(
+            db, isPostgres, checkoutSession, payload, paymentIntentId, rentalsByTenant, nowUtc, ct);
 
         if (ownHoldIds.Count > 0)
         {
@@ -531,7 +558,7 @@ public sealed class CheckoutFinalizationService
             rentalIds.Distinct().OrderBy(id => id).ToList(),
             existingRentals.Count == expectedTenantIds.Count,
             marketplaceOrder.Id,
-            marketplaceOrder.OrderNumber);
+            marketplaceOrder.OrderNumber) with { PurchaseIds = purchaseIds };
     }
 
     internal async Task EnsureRentalArtifactsAsync(Guid rentalId, CancellationToken ct)
@@ -756,6 +783,12 @@ public sealed class CheckoutFinalizationService
         Guid? MarketplaceOrderId,
         string? MarketplaceOrderNumber)
     {
+        public IReadOnlyList<Guid> PurchaseIds { get; init; } = [];
+
+        /// <summary>Zakup samych towarów nie ma wynajmu ani zamówienia marketplace.</summary>
+        public static PersistResult Goods(IReadOnlyList<Guid> purchaseIds, bool alreadyExisted) =>
+            new(true, [], alreadyExisted, null, false, false, null, null) { PurchaseIds = purchaseIds };
+
         public static PersistResult Failed(string error, bool canAutoRefund) =>
             new(false, Array.Empty<Guid>(), false, error, canAutoRefund, false, null, null);
 

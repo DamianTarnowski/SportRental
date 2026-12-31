@@ -16,7 +16,8 @@ public record CreateCheckoutSessionRequest(
     string? DiscountCode = null,
     string? VoucherCode = null,
     CheckoutPrice? ExpectedPrice = null,
-    CheckoutBilling? Billing = null);
+    CheckoutBilling? Billing = null,
+    IReadOnlyList<CheckoutSaleRequest>? Sales = null);
 
 /// <summary>Missing billing uses legacy profile defaults. An explicit choice applies only to this order.</summary>
 public sealed record CheckoutBilling(CheckoutCompany? Company);
@@ -56,4 +57,5 @@ public record FinalizeSessionResponse(
     bool Retryable = false,
     Guid? MarketplaceOrderId = null,
     string? MarketplaceOrderNumber = null,
-    Guid? CartReference = null);
+    Guid? CartReference = null,
+    IReadOnlyList<Guid>? PurchaseIds = null);
