@@ -4,6 +4,7 @@
 @inherits RentalHistoryPageBase
 @using SportRental.Client.Helpers
 @inject IApiService Api
+@inject IGoodsApi Goods
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject IDialogService DialogService
@@ -46,6 +47,8 @@
             </div>
         }
     }
+
+    <PurchaseList Purchases="_purchases" />
 
     <div aria-busy="@(Loading ? "true" : "false")">
         @if (Loading)

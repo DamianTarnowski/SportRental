@@ -1,0 +1,20 @@
+.goods-checkout { max-width: 42rem; margin-inline: auto; padding: 1rem 0 3rem; color: var(--text-display, #1b2350); font-family: var(--font-sans); line-height: 1.5; overflow-wrap: anywhere; }
+.goods-checkout h1 { margin: 0 0 .75rem; font: 700 clamp(1.5rem, 4vw, 2rem)/1.2 var(--font-sans); }
+.goods-checkout a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: .17em; }
+.goods-checkout ::deep form > fieldset { display: grid; gap: .35rem; min-width: 0; margin: 1rem 0; padding: .5rem 1.1rem 1.1rem; border: 1px solid var(--line, #dde2ec); border-radius: 14px; background: var(--surface-card, #fff); }
+.goods-checkout ::deep legend { padding: 0 .4rem; font: 700 1.05rem/1.4 var(--font-sans); }
+.goods-checkout ::deep fieldset > label { margin-top: .45rem; font-weight: 600; font-size: .9rem; }
+.goods-checkout ::deep fieldset > input { min-width: 0; min-height: 46px; padding: .5rem .85rem; border: 1px solid #8090ac; border-radius: 10px; background: transparent; color: inherit; font: inherit; }
+.goods-checkout ::deep .goods-check { display: flex; align-items: flex-start; gap: .7rem; padding: .5rem 0; font-weight: 500; cursor: pointer; }
+.goods-checkout ::deep .goods-check input { flex: none; width: 20px; height: 20px; margin-top: .1rem; accent-color: #c83645; }
+.goods-checkout ::deep .validation-message { color: #a72636; font-weight: 600; font-size: .875rem; }
+[data-theme="dark"] .goods-checkout ::deep .validation-message { color: #ffabb2; }
+.goods-sum { margin: 1rem 0; }
+.goods-sum div { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem 0; }
+.goods-sum dd { margin: 0; font-weight: 600; }
+.goods-sum .goods-due { border-top: 2px solid #c83645; font-size: 1.2rem; }
+.goods-problem { padding: .8rem 1rem; border-radius: 10px; background: #fdecee; color: #8f1f2d; font-weight: 600; }
+.goods-checkout .goods-pay { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; margin: .5rem 0; padding: .6rem 1.25rem; border: 0; border-radius: 12px; background: #c83645; color: #fff; font: 650 1.05rem/1.2 var(--font-sans); text-decoration: none; cursor: pointer; }
+.goods-checkout .goods-pay:hover:not(:disabled) { background: #a72636; }
+.goods-checkout .goods-pay:disabled { background: #5b6b82; cursor: progress; }
+.goods-checkout ::deep :is(a, button, input):focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }

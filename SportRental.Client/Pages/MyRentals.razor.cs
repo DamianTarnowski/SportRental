@@ -12,6 +12,7 @@ public partial class MyRentals
     private RentalHistoryRequest _filter = new();
     private RentalHistoryPage? _data;
     private List<Order> _orders = [];
+    private IReadOnlyList<PurchaseDto> _purchases = [];
     private MobileViewport<MyRentals>? _viewport;
     private string _text = "";
     private bool _isMobile;
@@ -40,10 +41,20 @@ public partial class MyRentals
         return LoadRentalsAsync();
     }
 
-    protected override ValueTask OnReadyAsync()
+    protected override async ValueTask OnReadyAsync()
     {
         _viewport = new MobileViewport<MyRentals>(JS, this);
-        return _viewport.StartAsync();
+        await _viewport.StartAsync();
+        try
+        {
+            _purchases = await Goods.ReadPurchasesAsync();
+            if (!Disposed && _purchases.Count > 0)
+                StateHasChanged();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or IOException)
+        {
+            // Lista wynajmów działa niezależnie od zakupów.
+        }
     }
 
     [JSInvokable]

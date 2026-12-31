@@ -13,6 +13,7 @@ namespace SportRental.Client.Layout;
 public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
 {
     [Inject] private ICartService Cart { get; set; } = null!;
+    [Inject] private IGoodsCart Goods { get; set; } = null!;
     [Inject] private ClientThemeService Theme { get; set; } = null!;
     [Inject] private AuthService Auth { get; set; } = null!;
     [Inject] private AuthenticationStateProvider AuthState { get; set; } = null!;
@@ -27,12 +28,13 @@ public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
     protected bool LoggingOut { get; private set; }
     protected bool IsAuthenticated { get; private set; }
     protected bool Dark => Theme.IsDarkMode;
-    protected int CartCount => Cart.GetCart().TotalItems;
+    protected int CartCount => Cart.GetCart().TotalItems + Goods.Count;
 
     protected override Task OnInitializedAsync()
     {
         Theme.OnChanged += Refresh;
         Cart.CartChanged += OnCartChanged;
+        Goods.Changed += Refresh;
         Navigation.LocationChanged += OnLocationChanged;
         AuthState.AuthenticationStateChanged += OnAccountChanged;
 
@@ -46,6 +48,7 @@ public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
         if (!firstRender || Disposed)
             return;
         await Cart.EnsureLoadedAsync();
+        await Goods.LoadAsync();
         if (Disposed)
             return;
         await Theme.InitializeAsync(JS);
@@ -149,6 +152,7 @@ public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
         Disposed = true;
         Theme.OnChanged -= Refresh;
         Cart.CartChanged -= OnCartChanged;
+        Goods.Changed -= Refresh;
         Navigation.LocationChanged -= OnLocationChanged;
         AuthState.AuthenticationStateChanged -= OnAccountChanged;
         await DetachAsync();

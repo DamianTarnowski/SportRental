@@ -14,12 +14,14 @@ public partial class CheckoutSuccess : IDisposable
     private sealed record Checking;
     private sealed record Unconfirmed(string Explanation, bool CanRetry);
     private sealed record Refunded;
-    private sealed record Receipt(FinalizeSessionResponse Order, List<MyRentalDto> Rentals, bool CartNeedsAttention)
+    private sealed record Receipt(FinalizeSessionResponse Order, List<MyRentalDto> Rentals, bool CartNeedsAttention, IReadOnlyList<PurchaseDto> Purchases)
     {
+        public bool GoodsOnly => Order.PurchaseIds is { Count: > 0 } && !HasSelection(Order);
         public string? Number => !string.IsNullOrWhiteSpace(Order.MarketplaceOrderNumber)
             ? Order.MarketplaceOrderNumber
             : Rentals.Select(rental => rental.MarketplaceOrderNumber).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
-        public bool CanRefresh => CartNeedsAttention || Rentals.Count == 0 && HasSelection(Order);
+        public bool CanRefresh => CartNeedsAttention || Rentals.Count == 0 && HasSelection(Order) ||
+            Order.PurchaseIds is { Count: > 0 } bought && Purchases.Count < bought.Count;
     }
 
     private union Confirmation(Checking, Unconfirmed, Refunded, Receipt);
@@ -34,6 +36,7 @@ public partial class CheckoutSuccess : IDisposable
         Checking => "Sprawdzamy płatność",
         Unconfirmed => "Brak potwierdzenia rezerwacji",
         Refunded => "Płatność zwrócona",
+        Receipt { GoodsOnly: true } => "Dziękujemy za zakup",
         Receipt => "Potwierdzenie rezerwacji",
         null => "Status płatności"
     };
@@ -130,6 +133,8 @@ public partial class CheckoutSuccess : IDisposable
             try
             {
                 cartNeedsAttention = await CartService.CompleteCheckoutAsync(reference) is not CartUpdated;
+                if (order.PurchaseIds is { Count: > 0 })
+                    await Goods.CompletePaymentAsync(reference);
             }
             catch (Exception ex) when (DetailsUnavailable(ex))
             {
@@ -157,8 +162,21 @@ public partial class CheckoutSuccess : IDisposable
             }
         }
 
+        var purchases = previous?.Purchases ?? [];
+        if (order.PurchaseIds is { Count: > 0 } bought && purchases.Count < bought.Count)
+        {
+            try
+            {
+                purchases = [.. (await GoodsApi.ReadPurchasesAsync(token)).Where(p => bought.Contains(p.Id))];
+            }
+            catch (Exception ex) when (DetailsUnavailable(ex))
+            {
+                // Potwierdzenie zakupu przyszło też mailem, a listę można odświeżyć.
+            }
+        }
+
         if (!token.IsCancellationRequested)
-            _confirmation = new Receipt(order, rentals, cartNeedsAttention);
+            _confirmation = new Receipt(order, rentals, cartNeedsAttention, purchases);
     }
 
     // An old link may have no identifiers. Never guess from the customer's

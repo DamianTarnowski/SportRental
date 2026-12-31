@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using SportRental.Client.Services;
 using SportRental.Shared.Models;
 using SportRental.Shared.Time;
 using CartModel = SportRental.Shared.Models.Cart;
@@ -23,6 +24,17 @@ public partial class Checkout
     private bool CheckoutBusy => _disposed || OrderLocked || _readingQuote || _checkingPromotion || _removingItem;
     private bool SubmitDisabled => CheckoutBusy || _isLookupInProgress || _profileNeedsReload.HasValue || !AllLegalAccepted ||
         _cart.Items.Count == 0 || _hasInvalidGroups || _displayedPrice is null || _quote is not { IsPreview: false } || _quoteError is not null;
+
+    private GoodsOrder _goods = null!;
+    private string? _goodsNotice;
+    private decimal DueNow => (_quote?.DepositAmount ?? 0m) + _goods.Total;
+
+    private void ClearGoodsNotice() => _goodsNotice = null;
+
+    private void OnGoodsChanged() => _ = InvokeAsync(() =>
+    {
+        if (!_disposed) StateHasChanged();
+    });
 
     private void OnCartChanged(object? sender, EventArgs e)
     {

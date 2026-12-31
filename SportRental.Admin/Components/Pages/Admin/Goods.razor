@@ -89,7 +89,7 @@
                         <div class="d-flex gap-3">
                             @if (string.IsNullOrWhiteSpace(product.ImageUrl))
                             {
-                                <MudAvatar Variant="Variant.Outlined" Rounded="true" Style="width: 84px; height: 84px;">
+                                <MudAvatar aria-hidden="true" Variant="Variant.Outlined" Rounded="true" Style="width: 84px; height: 84px;">
                                     <MudIcon Icon="@Icons.Material.Filled.Sell" />
                                 </MudAvatar>
                             }

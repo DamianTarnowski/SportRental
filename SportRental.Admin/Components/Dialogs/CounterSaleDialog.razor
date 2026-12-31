@@ -1,0 +1,137 @@
+@using SportRental.Admin.Services.Sales
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject SaleOrders Orders
+@inject ISnackbar Snackbar
+@inject ILogger<CounterSaleDialog> Logger
+
+<MudDialog>
+    <DialogContent>
+        @if (_stock is null)
+        {
+            <MudProgressLinear Indeterminate="true" aria-label="Wczytuję towary" />
+        }
+        else if (_stock.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info">Nie masz towarów na stanie. Dodaj je na stronie „Towary”.</MudAlert>
+        }
+        else
+        {
+            <MudStack Spacing="3">
+                <MudAutocomplete T="SaleProduct" Value="_picked" ValueChanged="Pick" SearchFunc="FindAsync" ToStringFunc="@(p => p is null ? "" : p.Name)"
+                                 Label="Dodaj towar" Placeholder="Wpisz nazwę" Variant="Variant.Outlined" ResetValueOnEmptyText="true" MaxItems="30"
+                                 data-testid="counter-product">
+                    <ItemTemplate Context="product">
+                        <span>@product.Name, @product.Price.Pln() (na stanie @product.StockQuantity)</span>
+                    </ItemTemplate>
+                </MudAutocomplete>
+                @foreach (var line in _lines)
+                {
+                    <div @key="line.Product.Id" class="d-flex align-center gap-2 flex-wrap" data-testid="counter-line">
+                        <span style="flex: 1 1 160px; overflow-wrap: anywhere;">@line.Product.Name</span>
+                        <MudNumericField T="int" @bind-Value="line.Quantity" Min="1" Max="line.Product.StockQuantity" Label="Sztuk" Variant="Variant.Outlined"
+                                         Margin="Margin.Dense" Style="max-width: 100px;" />
+                        <strong style="min-width: 90px; text-align: right;">@((line.Product.Price * line.Quantity).Pln())</strong>
+                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="@($"Usuń {line.Product.Name}")" title="Usuń"
+                                       OnClick="() => _lines.Remove(line)" />
+                    </div>
+                }
+                <MudSelect T="string" @bind-Value="_method" Label="Zapłata" Variant="Variant.Outlined" data-testid="counter-method">
+                    @foreach (var method in SaleOrders.CounterMethods)
+                    {
+                        <MudSelectItem Value="@method">@SaleText.Payment(method)</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudTextField @bind-Value="_notes" Label="Notatka (opcjonalnie)" MaxLength="1000" Variant="Variant.Outlined" />
+                @if (_problem is not null)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" role="alert">@_problem</MudAlert>
+                }
+                <MudText Typo="Typo.h6" data-testid="counter-total">Do zapłaty: @_lines.Sum(l => l.Product.Price * l.Quantity).Pln()</MudText>
+            </MudStack>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">Anuluj</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_saving || _lines.Count == 0" OnClick="SellAsync" data-testid="counter-sell">
+            @(_saving ? "Zapisuję..." : "Sprzedane")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private sealed class Line(SaleProduct product)
+    {
+        public SaleProduct Product { get; } = product;
+        public int Quantity { get; set; } = 1;
+    }
+
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public Guid TenantId { get; set; }
+    [Parameter] public Guid? RentalId { get; set; }
+    [Parameter] public EventCallback OnSold { get; set; }
+
+    private readonly List<Line> _lines = [];
+    private List<SaleProduct>? _stock;
+    private SaleProduct? _picked;
+    private string _method = SaleOrders.CounterMethods[0];
+    private string? _notes;
+    private string? _problem;
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await using var db = await DbFactory.CreateTenantDbContextAsync(TenantId);
+            // Ukryty towar też można sprzedać na miejscu.
+            _stock = await db.SaleProducts.AsNoTracking().Where(p => !p.IsDeleted && p.StockQuantity > 0).OrderBy(p => p.Name).ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się odczytać towarów do sprzedaży");
+            _stock = [];
+            Snackbar.Add("Nie udało się odczytać towarów. Zamknij okno i spróbuj ponownie.", Severity.Error);
+        }
+    }
+
+    private Task<IEnumerable<SaleProduct>> FindAsync(string? text, CancellationToken ct) => Task.FromResult(
+        (_stock ?? []).Where(p => _lines.TrueForAll(l => l.Product.Id != p.Id) &&
+            (string.IsNullOrWhiteSpace(text) || p.Name.Contains(text.Trim(), StringComparison.CurrentCultureIgnoreCase))));
+
+    private void Pick(SaleProduct? product)
+    {
+        if (product is not null)
+            _lines.Add(new(product));
+        _picked = null;
+    }
+
+    private async Task SellAsync()
+    {
+        if (_saving)
+            return;
+        _saving = true;
+        _problem = null;
+        try
+        {
+            var result = await Orders.SellAsync(new(TenantId, [.. _lines.Select(l => new CounterSaleLine(l.Product.Id, l.Quantity))], _method, RentalId, _notes));
+            if (result is SaleRefused refused)
+            {
+                _problem = refused.Message;
+                return;
+            }
+            if (result is SaleDone done)
+                Snackbar.Add($"Sprzedano za {done.Order.TotalAmount.Pln()}. Stan jest już pomniejszony.", Severity.Success);
+            Dialog.Close();
+            await OnSold.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Błąd sprzedaży przy ladzie");
+            _problem = "Nie udało się zapisać sprzedaży. Sprawdź listę zamówień, zanim spróbujesz ponownie.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

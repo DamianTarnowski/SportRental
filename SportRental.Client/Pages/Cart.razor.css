@@ -56,3 +56,7 @@
     outline-offset: 3px;
 }
 .cart-mobile-item-info { min-width: 0; overflow-wrap: anywhere; }
+.cart-goods { max-width: 46rem; margin: 1.5rem auto 3rem; padding-inline: 1rem; color: var(--text-display); }
+.cart-goods h1 { margin: 0 0 1rem; font-size: 1.6rem; font-weight: 700; }
+.cart-goods-total { margin: 1.25rem 0 0; font-size: 1.2rem; text-align: right; }
+.cart-goods .cart-checkout-btn, .cart-goods .cart-continue-btn { text-decoration: none; box-sizing: border-box; }

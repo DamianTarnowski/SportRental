@@ -12,6 +12,7 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @inject ICartService CartService
 @inject IApiService Api
+@inject IGoodsCart Goods
 @inject ICustomerSessionService Session
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
@@ -54,6 +55,16 @@ else if (!_cartReady || (_cart.Items.Count > 0 && _quote is null && _quoteError 
     <div class="success-container" role="status" data-testid="checkout-loading">
         <p>Wczytujemy koszyk i sprawdzamy ceny…</p>
     </div>
+}
+else if (_cart.Items.Count == 0 && _goods.Any)
+{
+    <section class="success-container">
+        <div class="success-card" data-testid="checkout-goods-only">
+            <h1 class="success-title">W koszyku są tylko towary</h1>
+            <a class="checkout-submit-btn" href="checkout/goods">Przejdź do płatności za towary</a>
+            <a href="cart">Wróć do koszyka</a>
+        </div>
+    </section>
 }
 else if (_lastQuoteWasPreview && _quoteError is not null)
 {
@@ -143,6 +154,13 @@ else if (_isMobile)
                             <dt>Depozyt teraz</dt>
                             <dd>@_quote.DepositAmount.Pln()</dd>
                         </div>
+                        @if (_goods.Any)
+                        {
+                            <div>
+                                <dt>Towary teraz</dt>
+                                <dd>@_goods.Total.Pln()</dd>
+                            </div>
+                        }
                         <div>
                             <dt>Przy odbiorze</dt>
                             <dd>@_quote.AmountDueAtPickup.Pln()</dd>
@@ -373,6 +391,8 @@ else if (_isMobile)
                 </div>
             }
 
+            <GoodsDelivery Order="_goods" Locked="OrderLocked" Notice="@_goodsNotice" OnChanged="ClearGoodsNotice" />
+
             <div class="checkout-mobile-summary">
                 <h2>Podsumowanie płatności</h2>
                 @if (_quoteError is not null)
@@ -394,6 +414,17 @@ else if (_isMobile)
                         <span>Depozyt płatny teraz</span>
                         <span class="summary-amount">@_quote.DepositAmount.Pln()</span>
                     </div>
+                    @if (_goods.Any)
+                    {
+                        <div class="checkout-mobile-summary-row">
+                            <span>Towary@(_goods.NeedsAddress ? " z wysyłką" : "")</span>
+                            <span>@_goods.Total.Pln()</span>
+                        </div>
+                        <div class="checkout-mobile-summary-row highlight" data-testid="checkout-pay-now">
+                            <span>Razem do zapłaty teraz</span>
+                            <span class="summary-amount">@DueNow.Pln()</span>
+                        </div>
+                    }
                     @if (_quote.DiscountAmount > 0m)
                     {
                         <div class="checkout-mobile-summary-row checkout-summary-discount" data-testid="checkout-summary-discount">
@@ -435,7 +466,7 @@ else if (_isMobile)
                     }
                     else
                     {
-                        <span>Zapłać depozyt @_quote?.DepositAmount.Pln()</span>
+                        <span>@(_goods.Any ? $"Kupuję i płacę {DueNow.Pln()}" : $"Zapłać depozyt {_quote?.DepositAmount.Pln()}")</span>
                     }
                 </button>
                 <p class="checkout-mobile-secure">Bezpieczna płatność Stripe · BLIK · Przelewy24 · Karta</p>
@@ -648,6 +679,8 @@ else
                         </fieldset>
                     </EditForm>
 
+                    <GoodsDelivery Order="_goods" Locked="OrderLocked" Notice="@_goodsNotice" OnChanged="ClearGoodsNotice" />
+
                     <!-- Payment Summary -->
                     <div class="checkout-summary">
                         <h3 class="font-semibold text-gray-800 mb-3">Podsumowanie płatności</h3>
@@ -671,6 +704,17 @@ else
                                 <span>Depozyt płatny teraz</span>
                                 <span class="text-xl text-blue-600">@_quote.DepositAmount.Pln()</span>
                             </div>
+                            @if (_goods.Any)
+                            {
+                                <div class="checkout-summary-row">
+                                    <span>Towary@(_goods.NeedsAddress ? " z wysyłką" : "")</span>
+                                    <span>@_goods.Total.Pln()</span>
+                                </div>
+                                <div class="checkout-summary-row checkout-summary-total" data-testid="checkout-pay-now">
+                                    <span>Razem do zapłaty teraz</span>
+                                    <span class="text-xl text-blue-600">@DueNow.Pln()</span>
+                                </div>
+                            }
                             @if (_quote.DiscountAmount > 0m)
                             {
                                 <div class="checkout-summary-row checkout-summary-discount" data-testid="checkout-summary-discount">
@@ -846,7 +890,7 @@ else
                         }
                         else
                         {
-                            <span>Zamawiam i płacę depozyt @_quote?.DepositAmount.Pln()</span>
+                            <span>@(_goods.Any ? $"Kupuję i płacę {DueNow.Pln()}" : $"Zamawiam i płacę depozyt {_quote?.DepositAmount.Pln()}")</span>
                         }
                     </button>
 
@@ -980,6 +1024,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        _goods = new(Goods);
         _customerEditContext = new EditContext(_customer);
         _cart = CartService.GetCart();
         _hasInvalidGroups = HasInvalidGroups(_cart);
@@ -994,9 +1039,12 @@ else
             if (_disposed) return;
             await CartService.RefreshHoldsIfNeededAsync();
             if (_disposed) return;
+            await Goods.RefreshAsync();
+            if (_disposed) return;
             ReloadCart();
             _cartReady = true;
             CartService.CartChanged += OnCartChanged;
+            Goods.Changed += OnGoodsChanged;
             _refreshLoop = new CartRefreshLoop(RefreshCheckoutAsync);
             _viewport = new MobileViewport<Checkout>(JS, this);
             await _viewport.StartAsync();
@@ -1227,6 +1275,12 @@ else
                 Snackbar.Add("Popraw oznaczone dane klienta.", Severity.Error);
                 return;
             }
+            if (_goods.Problem is { } goodsProblem)
+            {
+                _goodsNotice = goodsProblem;
+                Snackbar.Add(goodsProblem, Severity.Error);
+                return;
+            }
 
             foreach (var group in CartGroups)
             {
@@ -1439,7 +1493,8 @@ else
                             tenantQuote.RentalTerms.ContentHash,
                             tenantQuote.AppliedDiscountCode,
                             tenantQuote.AppliedVoucherCode);
-                    }).ToList()
+                    }).ToList(),
+                    Sales: _goods.ToRequest()
                 ));
 
                 switch (result)
@@ -1450,10 +1505,12 @@ else
                     case CheckoutPriceChanged:
                         _isPaymentInProgress = false;
                         _priceNotice = CheckoutPriceChanged.Message;
+                        await Goods.RefreshAsync();
                         await RefreshPaymentSummaryAsync();
                         return;
                     case ReservationRefused refusal:
                         _isPaymentInProgress = false;
+                        await Goods.RefreshAsync();
                         Snackbar.Add(refusal.Message, Severity.Warning);
                         return;
                     case null:
@@ -1480,6 +1537,7 @@ else
                     _pendingPaymentUrl = session.Url;
                     return;
                 }
+                await Goods.StartPaymentAsync(session.CartReference);
                 
                 Snackbar.Add("Przekierowanie do Stripe...", Severity.Info);
             }
@@ -1520,6 +1578,7 @@ else
     {
         _disposed = true;
         CartService.CartChanged -= OnCartChanged;
+        Goods.Changed -= OnGoodsChanged;
         ++_quoteVersion;
         if (_refreshLoop is not null)
             await _refreshLoop.DisposeAsync();

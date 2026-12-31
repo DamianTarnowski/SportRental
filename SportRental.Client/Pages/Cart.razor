@@ -4,6 +4,7 @@
 @using SportRental.Shared.Services
 @inject ICartService CartService
 @inject IApiService ApiService
+@inject IGoodsCart Goods
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -42,6 +43,17 @@
         }
         <a href="products">Wróć do katalogu</a>
     </section>
+}
+else if (_cart.Items.Count == 0 && Goods.Lines.Count > 0)
+{
+    <div class="cart-goods" data-testid="cart-goods-only">
+        <h1>Twój koszyk</h1>
+        <GoodsCartLines Locked="_updating" />
+        <p class="cart-goods-total">Razem: <strong>@Goods.Total.Pln()</strong></p>
+        <a class="cart-checkout-btn" href="checkout/goods" data-testid="cart-goods-pay">Przejdź do płatności</a>
+        <a class="cart-continue-btn" href="products">Dodaj sprzęt do wypożyczenia</a>
+        <GoodsShelf TenantId="Goods.Lines[0].Product.TenantId" Title="Więcej z tej wypożyczalni" />
+    </div>
 }
 else if (_isMobile)
 {
@@ -184,6 +196,7 @@ else if (_isMobile)
                     }
                     </section>
                 }
+                @GoodsOffer
             </div>
 
             <div class="cart-mobile-summary" aria-live="polite">
@@ -196,6 +209,13 @@ else if (_isMobile)
                     <div class="cart-mobile-summary-row cart-mobile-deposit-row">
                         <span>Depozyt płatny online</span>
                         <strong>@_quote.DepositAmount.Pln()</strong>
+                    </div>
+                }
+                @if (Goods.Count > 0)
+                {
+                    <div class="cart-mobile-summary-row cart-mobile-deposit-row" data-testid="cart-goods-total">
+                        <span>Towary płatne online</span>
+                        <strong>@Goods.Total.Pln()</strong>
                     </div>
                 }
                 @if (_quoteError is not null)
@@ -355,6 +375,7 @@ else
                         }
                         </section>
                     }
+                    @GoodsOffer
                 </div>
 
                 <!-- Summary -->
@@ -384,6 +405,13 @@ else
                                 <strong>@_quote.DepositAmount.Pln()</strong>
                             </div>
                         }
+                        @if (Goods.Count > 0)
+                        {
+                            <div class="cart-summary-row cart-summary-deposit" data-testid="cart-goods-total">
+                                <span>Towary płatne online</span>
+                                <strong>@Goods.Total.Pln()</strong>
+                            </div>
+                        }
 
                         @if (_quoteError is not null)
                         {
@@ -407,6 +435,15 @@ else
 } @* End of Desktop UI *@
 
 @code {
+    // Dodatki pochodzą z tych samych wypożyczalni, więc klient odbierze je razem ze sprzętem.
+    private RenderFragment GoodsOffer => @<text>
+        <GoodsCartLines Locked="_updating" />
+        @foreach (var shop in TenantGroups.Where(group => group.TenantId != Guid.Empty).Take(3))
+        {
+            <GoodsShelf @key="shop.TenantId" TenantId="shop.TenantId" Title="@($"Dokup w {shop.Name}")" />
+        }
+    </text>;
+
     private static string FormatPolishTime(DateTime? value, string format) =>
         value.HasValue ? PolishRentalTime.FromUtc(value.Value).ToString(format) : string.Empty;
 
@@ -486,6 +523,7 @@ else
             await _viewport.StartAsync();
             if (_disposed) return;
             await CartService.EnsureLoadedAsync();
+            await Goods.LoadAsync();
         }
         catch (Exception ex) when (ex is JSException or OperationCanceledException or HttpRequestException)
         {
@@ -503,6 +541,7 @@ else
             var refresh = CartService.RefreshHoldsIfNeededAsync();
             if (!refresh.IsCompleted && _cart.Items.Count > 0) StateHasChanged();
             await refresh;
+            await Goods.RefreshAsync();
         }
         catch (Exception ex) when (ex is JSException or OperationCanceledException or HttpRequestException)
         {
@@ -516,6 +555,7 @@ else
 
         _cart = CartService.GetCart();
         CartService.CartChanged += OnCartChanged;
+        Goods.Changed += OnGoodsChanged;
         _refreshLoop = new CartRefreshLoop(() => CartService.RefreshHoldsIfNeededAsync());
         await RefreshQuoteAsync();
         if (!_disposed) StateHasChanged();
@@ -545,6 +585,11 @@ else
             if (!_disposed) StateHasChanged();
         });
     }
+
+    private void OnGoodsChanged() => _ = InvokeAsync(() =>
+    {
+        if (!_disposed) StateHasChanged();
+    });
 
     private decimal CartTotal => _quote?.TotalAmount ?? _cart.TotalAmount;
     private string TotalLabel => _quote is null ? "Wartość orientacyjna" : "Wartość wynajmu";
@@ -857,6 +902,7 @@ else
     {
         _disposed = true;
         CartService.CartChanged -= OnCartChanged;
+        Goods.Changed -= OnGoodsChanged;
         ++_quoteVersion;
         if (_refreshLoop is not null)
             await _refreshLoop.DisposeAsync();

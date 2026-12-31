@@ -1,0 +1,112 @@
+@page "/goods"
+@rendermode InteractiveAuto
+@inject IGoodsApi Api
+@inject IGoodsCart Cart
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Do kupienia — RentSpot</PageTitle>
+<ClientMudProviders />
+
+<div class="goods-page">
+    <header class="goods-heading">
+        <div>
+            <h1>Do kupienia</h1>
+            <p>Towary z wypożyczalni. Odbierzesz je na miejscu, a gdzie sklep to oferuje, zamówisz wysyłkę.</p>
+        </div>
+        <a href="cart">Koszyk@(Cart.Count > 0 ? $" ({Cart.Count})" : "")</a>
+    </header>
+    <form role="search" class="goods-search" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+        <label for="goods-query">Szukaj towaru</label>
+        <div>
+            <input id="goods-query" type="search" maxlength="100" placeholder="np. wosk, smar, gogle" @bind="_text" @bind:event="oninput" />
+            <button type="submit">Szukaj</button>
+        </div>
+    </form>
+    @if (Shop is not null)
+    {
+        <p class="goods-filter">Oferta jednej wypożyczalni. <a href="goods">Pokaż wszystkie</a></p>
+    }
+
+    @if (_failed)
+    {
+        <div class="goods-state" role="alert">
+            <p>Nie udało się wczytać towarów.</p>
+            <button type="button" @onclick="LoadAsync">Spróbuj ponownie</button>
+        </div>
+    }
+    else if (_page is null)
+    {
+        <p class="goods-state" role="status">Wczytuję towary…</p>
+    }
+    else if (_page.Items.Count == 0)
+    {
+        <div class="goods-state" data-testid="goods-none">
+            <p>@(string.IsNullOrWhiteSpace(_shown) ? "Wypożyczalnie nie mają teraz nic na sprzedaż." : $"Nie ma towarów pasujących do „{_shown}”.")</p>
+            <a href="products">Zobacz sprzęt do wypożyczenia</a>
+        </div>
+    }
+    else
+    {
+        <div class="goods-list" data-testid="goods-list">
+            @foreach (var product in _page.Items)
+            {
+                <GoodsCard @key="product.Id" Product="product" Full="true" />
+            }
+        </div>
+        @if (_page.Total > _page.Items.Count)
+        {
+            <p class="goods-state">Pokazuję @_page.Items.Count z @_page.Total. Wpisz nazwę, aby zawęzić listę.</p>
+        }
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "shop")] public Guid? Shop { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+
+    private readonly LatestRead _load = new();
+    private SaleProductPage? _page;
+    private string _text = string.Empty;
+    private string? _shown;
+    private bool _failed;
+    private bool _ready;
+
+    protected override Task OnParametersSetAsync()
+    {
+        _text = Query ?? string.Empty;
+        return _ready ? LoadAsync() : Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        _ready = true;
+        Cart.Changed += OnCartChanged;
+        await Cart.LoadAsync();
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private Task LoadAsync()
+    {
+        _failed = false;
+        var query = Query;
+        return _load.RunAsync(ct => Api.ReadAsync(Shop, search: query, ct: ct), page => (_page, _shown) = (page, query), _ => _failed = true);
+    }
+
+    private Task SearchAsync()
+    {
+        Nav.NavigateTo(Nav.GetUriWithQueryParameter("q", string.IsNullOrWhiteSpace(_text) ? null : _text.Trim()));
+        return Task.CompletedTask;
+    }
+
+    private void OnCartChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Cart.Changed -= OnCartChanged;
+        _load.Dispose();
+    }
+}

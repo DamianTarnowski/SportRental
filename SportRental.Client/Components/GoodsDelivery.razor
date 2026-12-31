@@ -1,0 +1,68 @@
+@* Podsumowanie towarów i wybór dostawy, wspólne dla obu stron płatności. *@
+@if (Order.Any)
+{
+    <fieldset class="goods-delivery" disabled="@Locked" data-testid="goods-delivery">
+        <legend>Towary do kupienia</legend>
+        @foreach (var shop in Order.Shops)
+        {
+            <div class="delivery-shop" @key="shop.Id">
+                <strong>@shop.Name</strong>
+                <ul>
+                    @foreach (var line in shop.Lines)
+                    {
+                        <li>
+                            <span>@line.Product.Name × @line.Quantity</span><span>@line.Total.Pln()</span>
+                            @if (line.Problem is not null)
+                            {
+                                <em role="alert">@line.Problem <a href="cart">Popraw w koszyku</a></em>
+                            }
+                        </li>
+                    }
+                </ul>
+                <label class="delivery-option">
+                    <input type="radio" name="@($"delivery-{shop.Id:N}")" checked="@(!shop.Shipped)" @onchange="() => ChooseAsync(shop.Id, false)" data-testid="goods-pickup" />
+                    <span>Odbiór w wypożyczalni@(string.IsNullOrWhiteSpace(shop.City) ? "" : $", {shop.City}")</span><span>0,00 zł</span>
+                </label>
+                @if (shop.ShippingPrice is { } price)
+                {
+                    <label class="delivery-option">
+                        <input type="radio" name="@($"delivery-{shop.Id:N}")" checked="@shop.Shipped" @onchange="() => ChooseAsync(shop.Id, true)" data-testid="goods-shipping" />
+                        <span>Wysyłka na adres w Polsce</span><span>@price.Pln()</span>
+                    </label>
+                }
+            </div>
+        }
+        @if (Order.NeedsAddress)
+        {
+            <div class="delivery-address">
+                <label for="ship-street">Ulica i numer *</label>
+                <input id="ship-street" maxlength="200" autocomplete="shipping street-address" value="@Order.Street" @onchange="e => Set(() => Order.Street = Text(e))" data-testid="ship-street" />
+                <label for="ship-code">Kod pocztowy *</label>
+                <input id="ship-code" maxlength="6" inputmode="numeric" placeholder="00-000" autocomplete="shipping postal-code" value="@Order.PostalCode" @onchange="e => Set(() => Order.PostalCode = Text(e))" data-testid="ship-code" />
+                <label for="ship-city">Miejscowość *</label>
+                <input id="ship-city" maxlength="100" autocomplete="shipping address-level2" value="@Order.City" @onchange="e => Set(() => Order.City = Text(e))" data-testid="ship-city" />
+            </div>
+        }
+        @if (Notice is not null)
+        {
+            <p class="delivery-notice" role="alert" data-testid="goods-notice">@Notice</p>
+        }
+    </fieldset>
+}
+
+@code {
+    [Parameter, EditorRequired] public GoodsOrder Order { get; set; } = null!;
+    [Parameter] public bool Locked { get; set; }
+    [Parameter] public string? Notice { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? string.Empty;
+
+    private Task ChooseAsync(Guid shop, bool ship) => Set(() => Order.Ship(shop, ship));
+
+    private Task Set(Action change)
+    {
+        change();
+        return OnChanged.InvokeAsync();
+    }
+}

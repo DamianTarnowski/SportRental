@@ -1,0 +1,72 @@
+@inject IGoodsCart Cart
+@inject ISnackbar Snackbar
+
+<article class="goods-card" data-testid="goods-card">
+    <div class="goods-photo">
+        @if (_image.Length > 0)
+        {
+            <img src="@_image" data-fallback-src="@Product.ImageUrl" alt="@Product.Name" loading="lazy" decoding="async" onerror="srImg(this)" />
+        }
+        else
+        {
+            <Icon Name="cart" Size="36" />
+        }
+    </div>
+    <div class="goods-copy">
+        <h3>@Product.Name</h3>
+        <p class="goods-shop">@Product.TenantName@(string.IsNullOrWhiteSpace(Product.City) ? "" : $", {Product.City}")</p>
+        @if (Full && !string.IsNullOrWhiteSpace(Product.Description))
+        {
+            <details>
+                <summary>Opis</summary>
+                <p>@Product.Description</p>
+            </details>
+        }
+        <p class="goods-price">
+            <strong>@Product.Price.Pln()</strong>
+            @if (Product.Available <= 3)
+            {
+                <span>zostało @Product.Available szt.</span>
+            }
+        </p>
+        <p class="goods-delivery">@(Product.ShippingPrice is { } shipping ? $"Odbiór na miejscu lub wysyłka {shipping.Pln()}" : "Odbiór na miejscu")</p>
+        <button type="button" class="goods-add" disabled="@(_adding || InCart >= Product.Available)" @onclick="AddAsync"
+                aria-label="@($"Dodaj {Product.Name} do koszyka")" data-testid="goods-add-to-cart">
+            Do koszyka
+        </button>
+        @if (InCart > 0)
+        {
+            <a href="cart" data-testid="goods-in-cart">W koszyku: @InCart szt.</a>
+        }
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public SaleProductDto Product { get; set; } = null!;
+    [Parameter] public bool Full { get; set; }
+    private string _image = string.Empty;
+    private bool _adding;
+
+    private int InCart => Cart.Lines.FirstOrDefault(l => l.Product.Id == Product.Id)?.Quantity ?? 0;
+
+    protected override void OnParametersSet() => _image = new ProductDto
+    {
+        ImageUrl = Product.ImageUrl, ImageBasePath = Product.ImageBasePath, ImageVariantWidths = Product.ImageVariantWidths
+    }.GetImageUrl(400);
+
+    private async Task AddAsync()
+    {
+        _adding = true;
+        try
+        {
+            if (await Cart.AddAsync(Product) is { } problem)
+                Snackbar.Add(problem, Severity.Warning);
+            else
+                Snackbar.Add($"{Product.Name} jest w koszyku.", Severity.Success);
+        }
+        finally
+        {
+            _adding = false;
+        }
+    }
+}

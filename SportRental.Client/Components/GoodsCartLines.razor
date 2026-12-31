@@ -1,0 +1,33 @@
+@inject IGoodsCart Cart
+
+@if (Cart.Lines.Count > 0)
+{
+    <section class="goods-lines" aria-labelledby="@_id" data-testid="goods-lines">
+        <h2 id="@_id">Do kupienia</h2>
+        @foreach (var line in Cart.Lines)
+        {
+            <div class="goods-line" @key="line.Product.Id" data-testid="goods-line">
+                <div class="goods-line-name">
+                    <strong>@line.Product.Name</strong>
+                    <span>@line.Product.TenantName · @line.Product.Price.Pln() za sztukę</span>
+                    @if (line.Problem is not null)
+                    {
+                        <span class="goods-line-problem" role="alert">@line.Problem</span>
+                    }
+                </div>
+                <div class="goods-line-count">
+                    <button type="button" disabled="@Locked" aria-label="@($"Zmniejsz liczbę: {line.Product.Name}")" @onclick="() => Cart.SetQuantityAsync(line.Product.Id, line.Quantity - 1)">−</button>
+                    <span><span class="sr-only">Liczba sztuk: </span>@line.Quantity</span>
+                    <button type="button" disabled="@(Locked || line.Quantity >= line.Product.Available)" aria-label="@($"Zwiększ liczbę: {line.Product.Name}")" @onclick="() => Cart.SetQuantityAsync(line.Product.Id, line.Quantity + 1)">+</button>
+                </div>
+                <strong class="goods-line-total">@line.Total.Pln()</strong>
+                <button type="button" class="goods-line-remove" disabled="@Locked" aria-label="@($"Usuń {line.Product.Name} z koszyka")" @onclick="() => Cart.SetQuantityAsync(line.Product.Id, 0)">Usuń</button>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public bool Locked { get; set; }
+    private readonly string _id = $"goods-lines-{Guid.NewGuid():N}";
+}

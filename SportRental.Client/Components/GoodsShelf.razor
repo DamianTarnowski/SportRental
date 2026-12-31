@@ -1,0 +1,73 @@
+@inject IGoodsApi Api
+@inject IGoodsCart Cart
+@implements IDisposable
+
+@* Półka znika, gdy sklep niczego nie sprzedaje albo lista się nie wczyta. *@
+@if (_page.Items.Count > 0)
+{
+    <section class="goods-shelf" aria-labelledby="@_id" data-testid="goods-shelf">
+        <header>
+            <h2 id="@_id">@Title</h2>
+            @if (_page.Total > _page.Items.Count)
+            {
+                <a href="@(TenantId is { } shop ? $"goods?shop={shop:D}" : "goods")">Zobacz wszystkie (@_page.Total)</a>
+            }
+        </header>
+        <div class="goods-grid">
+            @foreach (var product in _page.Items)
+            {
+                <GoodsCard @key="product.Id" Product="product" />
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid? TenantId { get; set; }
+    [Parameter] public string Title { get; set; } = "Do kupienia";
+    [Parameter] public int Take { get; set; } = 4;
+
+    private readonly string _id = $"goods-shelf-{Guid.NewGuid():N}";
+    private readonly CancellationTokenSource _closing = new();
+    private SaleProductPage _page = new([], 0);
+    private Guid? _loadedFor;
+    private bool _ready;
+
+    protected override Task OnParametersSetAsync() => _ready && _loadedFor != TenantId ? LoadAsync() : Task.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        _ready = true;
+        Cart.Changed += OnCartChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var tenant = _loadedFor = TenantId;
+        try
+        {
+            await Cart.LoadAsync();
+            var page = await Api.ReadAsync(tenant, take: Take, ct: _closing.Token);
+            if (_closing.IsCancellationRequested || tenant != TenantId)
+                return;
+            _page = page;
+            StateHasChanged();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or IOException)
+        {
+            // Dodatek nie może zatrzymać wynajmu sprzętu.
+        }
+    }
+
+    private void OnCartChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Cart.Changed -= OnCartChanged;
+        _closing.Cancel();
+        _closing.Dispose();
+    }
+}

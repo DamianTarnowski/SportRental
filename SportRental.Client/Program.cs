@@ -45,6 +45,8 @@ builder.Services.AddScoped<IApiService>(sp =>
 });
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ICartService, CartService>();
+builder.Services.AddScoped<IGoodsApi, GoodsApi>();
+builder.Services.AddScoped<IGoodsCart, GoodsCart>();
 builder.Services.AddScoped<ICustomerSessionService, CustomerSessionService>();
 builder.Services.AddScoped<ClientThemeService>();
 

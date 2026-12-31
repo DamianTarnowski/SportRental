@@ -1,0 +1,260 @@
+@page "/checkout/goods"
+@rendermode InteractiveAuto
+@implements IDisposable
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Authorization
+@using SportRental.Shared.Legal
+@using SportRental.Shared.Validation
+@inject IGoodsCart Cart
+@inject IGoodsApi Goods
+@inject IApiService Api
+@inject ICustomerSessionService Session
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Płatność za towary — RentSpot</PageTitle>
+<ClientMudProviders />
+
+<div class="goods-checkout">
+    <h1>Zakup towarów</h1>
+    @if (_opening)
+    {
+        <p role="status" data-testid="goods-checkout-loading">Wczytuję koszyk i sprawdzam ceny…</p>
+    }
+    else if (_paymentUrl is not null)
+    {
+        <section role="alert">
+            <p>Płatność jest gotowa, ale przeglądarka nie zapisała koszyka. Po zapłacie sprawdź „Moje wynajmy”, zanim kupisz to samo ponownie.</p>
+            <a class="goods-pay" href="@_paymentUrl" data-enhance-nav="false">Przejdź do płatności</a>
+        </section>
+    }
+    else if (!_order.Any)
+    {
+        <section>
+            <p>W koszyku nie ma towarów do kupienia.</p>
+            <a href="goods">Zobacz towary</a>
+        </section>
+    }
+    else
+    {
+        <a href="cart">Wróć do koszyka</a>
+        <GoodsDelivery Order="_order" Locked="_paying" OnChanged="StateHasChanged" />
+
+        <EditForm Model="_buyer" OnValidSubmit="PayAsync" OnInvalidSubmit="@(() => _problem = "Popraw oznaczone dane.")">
+            <DataAnnotationsValidator />
+            <fieldset disabled="@_paying">
+                <legend>Twoje dane</legend>
+                @if (_profile is { } profile)
+                {
+                    <p data-testid="goods-buyer"><strong>@profile.FullName</strong><br />@profile.Email<br />@profile.PhoneNumber</p>
+                    <p>Chcesz kupić na inne dane? <a href="profile">Zmień je w profilu</a>.</p>
+                }
+                else
+                {
+                    <label for="buyer-name">Imię i nazwisko *</label>
+                    <InputText id="buyer-name" autocomplete="name" @bind-Value="_buyer.FullName" />
+                    <ValidationMessage For="@(() => _buyer.FullName)" />
+                    <label for="buyer-email">E-mail *</label>
+                    <InputText id="buyer-email" type="email" autocomplete="email" @bind-Value="_buyer.Email" />
+                    <ValidationMessage For="@(() => _buyer.Email)" />
+                    <PhoneInput @bind-Value="_buyer.PhoneNumber" Label="Numer telefonu *" Required="true" Variant="MudBlazor.Variant.Outlined" />
+                    <ValidationMessage For="@(() => _buyer.PhoneNumber)" />
+                }
+                <label class="goods-check">
+                    <InputCheckbox @bind-Value="_buyer.Invoice" data-testid="goods-invoice" />
+                    <span>Chcę fakturę VAT na firmę</span>
+                </label>
+                @if (_buyer.Invoice)
+                {
+                    <label for="buyer-company">Nazwa firmy *</label>
+                    <InputText id="buyer-company" autocomplete="organization" @bind-Value="_buyer.Company" />
+                    <ValidationMessage For="@(() => _buyer.Company)" />
+                    <label for="buyer-nip">NIP *</label>
+                    <InputText id="buyer-nip" inputmode="numeric" @bind-Value="_buyer.Nip" />
+                    <ValidationMessage For="@(() => _buyer.Nip)" />
+                }
+                <label class="goods-check">
+                    <InputCheckbox @bind-Value="_buyer.Accepted" data-testid="goods-terms" />
+                    <span>
+                        Akceptuję <a href="terms" target="_blank" rel="noopener">regulamin platformy</a> i potwierdzam zapoznanie się z
+                        <a href="privacy" target="_blank" rel="noopener">polityką prywatności</a>. *
+                    </span>
+                </label>
+                <ValidationMessage For="@(() => _buyer.Accepted)" />
+            </fieldset>
+
+            <dl class="goods-sum" aria-label="Do zapłaty">
+                <div><dt>Towary</dt><dd>@_order.ItemsTotal.Pln()</dd></div>
+                @if (_order.NeedsAddress)
+                {
+                    <div><dt>Wysyłka</dt><dd>@_order.ShippingTotal.Pln()</dd></div>
+                }
+                <div class="goods-due"><dt>Do zapłaty</dt><dd data-testid="goods-total">@_order.Total.Pln()</dd></div>
+            </dl>
+            <p>Masz 14 dni na zwrot nieużywanego towaru bez podania przyczyny. Szczegóły są w <a href="terms#zakupy" target="_blank" rel="noopener">regulaminie</a>.</p>
+            @if (_problem is not null)
+            {
+                <p class="goods-problem" role="alert" data-testid="goods-problem">@_problem</p>
+            }
+            <button type="submit" class="goods-pay" disabled="@_paying" data-testid="goods-pay">
+                @(_paying ? "Otwieram płatność…" : $"Kupuję i płacę {_order.Total.Pln()}")
+            </button>
+            <p>Bezpieczna płatność Stripe: BLIK, Przelewy24 albo karta.</p>
+        </EditForm>
+    }
+</div>
+
+@code {
+    private readonly Buyer _buyer = new();
+    private readonly CancellationTokenSource _closing = new();
+    private GoodsOrder _order = null!;
+    private CustomerDto? _profile;
+    private string? _problem;
+    private string? _paymentUrl;
+    private bool _opening = true;
+    private bool _paying;
+
+    protected override void OnInitialized() => _order = new(Cart);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        Cart.Changed += OnCartChanged;
+        try
+        {
+            if (!await Cart.RefreshAsync(_closing.Token))
+                _problem = "Nie udało się sprawdzić aktualnych cen. Serwer potwierdzi je przed płatnością.";
+            _profile = await ReadProfileAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JSException or OperationCanceledException or IOException)
+        {
+            _problem ??= "Nie udało się wczytać wszystkich danych. Odśwież stronę albo wpisz je ręcznie.";
+        }
+        if (_closing.IsCancellationRequested)
+            return;
+        _opening = false;
+        StateHasChanged();
+    }
+
+    private async Task<CustomerDto?> ReadProfileAsync()
+    {
+#pragma warning disable BL0013 // Jednorazowy odczyt przy otwarciu strony, jak w podsumowaniu wynajmu.
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+#pragma warning restore BL0013
+        if (user.Identity?.IsAuthenticated != true || !Guid.TryParse(user.FindFirst("customer-id")?.Value, out var id))
+            return null;
+        var profile = await Api.GetCustomerAsync(id);
+        // Nazwa firmy i NIP z profilu są tylko podpowiedzią, faktura dotyczy tego zakupu.
+        (_buyer.Company, _buyer.Nip) = (profile?.CompanyName, profile?.Nip);
+        _buyer.HasProfile = profile is not null;
+        return profile;
+    }
+
+    private async Task PayAsync()
+    {
+        if (_paying)
+            return;
+        if (_order.Problem is { } missing)
+        {
+            _problem = missing;
+            return;
+        }
+        (_paying, _problem) = (true, null);
+        try
+        {
+            if (_profile is null && !await StartGuestAsync())
+                return;
+            var billing = new CheckoutBilling(_buyer.Invoice && PolishNipValidator.TryNormalize(_buyer.Nip, out var nip)
+                ? new CheckoutCompany(_buyer.Company!.Trim(), nip!) : null);
+            var result = await Goods.StartCheckoutAsync(new(Cart.PurchaseId, _order.ToRequest() ?? [],
+                LegalDocumentVersions.Terms, LegalDocumentVersions.Privacy, billing), _closing.Token);
+            switch (result)
+            {
+                case CheckoutSessionResponse session:
+                    if (!await Cart.StartPaymentAsync(session.CartReference))
+                    {
+                        _paymentUrl = session.Url;
+                        return;
+                    }
+                    Nav.NavigateTo(session.Url, forceLoad: true);
+                    return;
+                case CheckoutPriceChanged:
+                    await Cart.RefreshAsync(_closing.Token);
+                    _problem = "Cena się zmieniła. Sprawdź nową kwotę i potwierdź zakup jeszcze raz.";
+                    return;
+                case ReservationRefused refusal:
+                    await Cart.RefreshAsync(_closing.Token);
+                    _problem = refusal.Message;
+                    return;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JSException or IOException or InvalidOperationException or System.Text.Json.JsonException || ex is OperationCanceledException && !_closing.IsCancellationRequested)
+        {
+            _problem = "Nie udało się rozpocząć płatności. Nic nie zostało pobrane. Spróbuj ponownie za chwilę.";
+        }
+        finally
+        {
+            _paying = false;
+        }
+    }
+
+    private async Task<bool> StartGuestAsync()
+    {
+        var guest = await Api.CreateGuestSessionAsync(new GuestSessionPayload
+        {
+            FullName = _buyer.FullName.Trim(), Email = _buyer.Email.Trim(), PhoneNumber = _buyer.PhoneNumber.Trim()
+        });
+        if (guest is null)
+        {
+            _problem = "Nie udało się zapisać danych. Jeśli masz już konto z tym adresem, zaloguj się.";
+            return false;
+        }
+        if (AuthState is IClientAuthStateNotifier notifier)
+            await notifier.MarkUserAsAuthenticatedAsync(guest.CustomerId.ToString(), guest.Email);
+        _profile = new() { Id = guest.CustomerId, FullName = guest.FullName, Email = guest.Email, PhoneNumber = _buyer.PhoneNumber };
+        _buyer.HasProfile = true;
+        await Session.SetCustomerAsync(_profile);
+        return true;
+    }
+
+    private void OnCartChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Cart.Changed -= OnCartChanged;
+        _closing.Cancel();
+        _closing.Dispose();
+    }
+
+    private sealed class Buyer : IValidatableObject
+    {
+        public bool HasProfile { get; set; }
+        public string FullName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string PhoneNumber { get; set; } = string.Empty;
+        public bool Invoice { get; set; }
+        public string? Company { get; set; }
+        public string? Nip { get; set; }
+        public bool Accepted { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext context)
+        {
+            if (!HasProfile)
+            {
+                if (FullName.Trim().Length is < 3 or > 100)
+                    yield return new("Podaj imię i nazwisko.", [nameof(FullName)]);
+                if (!new EmailAddressAttribute().IsValid(Email.Trim()) || string.IsNullOrWhiteSpace(Email))
+                    yield return new("Podaj poprawny adres e-mail.", [nameof(Email)]);
+                if (new ValidContactPhoneAttribute().GetValidationResult(PhoneNumber, context) is { } phone || string.IsNullOrWhiteSpace(PhoneNumber))
+                    yield return new("Podaj poprawny numer telefonu.", [nameof(PhoneNumber)]);
+            }
+            if (Invoice && string.IsNullOrWhiteSpace(Company))
+                yield return new("Podaj nazwę firmy.", [nameof(Company)]);
+            if (Invoice && !PolishNipValidator.TryNormalize(Nip, out _))
+                yield return new("Podaj poprawny NIP (10 cyfr).", [nameof(Nip)]);
+            if (!Accepted)
+                yield return new("Zaakceptuj regulamin, aby kupić.", [nameof(Accepted)]);
+        }
+    }
+}

@@ -165,6 +165,7 @@
                     </a>
                 }
             </div>
+            <GoodsShelf TenantId="product.TenantId" Title="Dokup w tej wypożyczalni" />
         }
     </div>
 }
@@ -358,6 +359,7 @@ else
             {
                 <ProductAlternatives Product="product" Catalog="_catalog" Period="offeredPeriod" Hourly="@(selectedRentalType == 1)" />
             }
+            <GoodsShelf TenantId="product.TenantId" Title="Dokup w tej wypożyczalni" />
         }
     </div>
 </div>

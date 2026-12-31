@@ -315,6 +315,8 @@ builder.Services.AddScoped<SportRental.Shared.Services.IApiService>(sp =>
 });
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<SportRental.Shared.Services.ICartService, SportRental.Shared.Services.CartService>();
+builder.Services.AddScoped<SportRental.Shared.Services.IGoodsApi, SportRental.Shared.Services.GoodsApi>();
+builder.Services.AddScoped<SportRental.Shared.Services.IGoodsCart, SportRental.Shared.Services.GoodsCart>();
 builder.Services.AddScoped<SportRental.Client.Services.ICustomerSessionService, SportRental.Client.Services.CustomerSessionService>();
 builder.Services.AddScoped<SportRental.Client.Services.TenantService>();
 builder.Services.AddScoped<SportRental.Client.Services.AuthService>();
