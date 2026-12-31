@@ -1,0 +1,110 @@
+@using SportRental.Admin.Services.Sales
+@inject SaleProducts Products
+@inject ISnackbar Snackbar
+@inject ILogger<SaleProductDialog> Logger
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @if (_photo is null && !string.IsNullOrWhiteSpace(Draft.ImageUrl))
+            {
+                <div class="d-flex align-center gap-3">
+                    <MudImage Src="@Draft.ImageUrl" Alt="@Draft.Name" Width="96" Height="96" ObjectFit="ObjectFit.Cover" Style="border-radius: 8px;" />
+                    <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="() => Draft.ImageUrl = null">
+                        Usuń zdjęcie
+                    </MudButton>
+                </div>
+            }
+            <ImageCropper MaxSizeMB="8" OnBase64ImageReady="PhotoReady" />
+
+            <MudTextField @bind-Value="Draft.Name" Label="Nazwa" Placeholder="np. Wosk Swix PS7 60 g" Required="true" RequiredError="Podaj nazwę"
+                          Immediate="true" MaxLength="200" Variant="Variant.Outlined" data-testid="goods-name" />
+            <MudGrid Spacing="3">
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Draft.Category" Label="Kategoria" Placeholder="np. Woski" MaxLength="100" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Draft.Producer" Label="Producent" Placeholder="np. Swix" MaxLength="100" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="6">
+                    <MudNumericField T="decimal" @bind-Value="Draft.Price" Label="Cena brutto" Min="0" Format="0.00" Culture="Polish" Adornment="Adornment.End"
+                                     AdornmentText="zł" Variant="Variant.Outlined" HideSpinButtons="true" data-testid="goods-price" />
+                </MudItem>
+                <MudItem xs="6">
+                    <MudNumericField T="int" @bind-Value="Draft.Stock" Label="Sztuk na stanie" Min="0" Variant="Variant.Outlined" data-testid="goods-stock" />
+                </MudItem>
+            </MudGrid>
+            <MudTextField @bind-Value="Draft.Description" Label="Opis" Placeholder="Do czego służy, na jaką temperaturę, ile wystarcza"
+                          Lines="4" MaxLength="5000" Variant="Variant.Outlined" />
+            <MudSwitch T="bool" @bind-Value="Draft.IsActive" Color="Color.Success" data-testid="goods-active"
+                       Label="@(Draft.IsActive ? "Widoczny dla klientów" : "Ukryty przed klientami")" />
+            @if (_problem is not null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" role="alert">@_problem</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">Anuluj</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving" data-testid="goods-save">
+            @(_saving ? "Zapisuję..." : Draft.Id is null ? "Dodaj towar" : "Zapisz zmiany")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Polish = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public SaleProductDraft Draft { get; set; } = default!;
+    [Parameter, EditorRequired] public Guid TenantId { get; set; }
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private byte[]? _photo;
+    private string? _problem;
+    private bool _saving;
+
+    private void PhotoReady(string image)
+    {
+        try
+        {
+            _photo = Convert.FromBase64String(image[(image.IndexOf(',') + 1)..]);
+        }
+        catch (FormatException)
+        {
+            _photo = null;
+            Snackbar.Add("Nie udało się odczytać zdjęcia. Wybierz je ponownie.", Severity.Warning);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving)
+            return;
+        _saving = true;
+        _problem = null;
+        try
+        {
+            switch (await Products.SaveAsync(TenantId, Draft, _photo))
+            {
+                case SaleRefused refused:
+                    _problem = refused.Message;
+                    return;
+                case SaleProductSaved saved:
+                    Snackbar.Add(saved.Warning ?? "Towar zapisany.", saved.Warning is null ? Severity.Success : Severity.Warning);
+                    break;
+            }
+            Dialog.Close();
+            await OnSaved.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Błąd zapisu towaru");
+            _problem = "Nie udało się zapisać towaru. Spróbuj ponownie.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

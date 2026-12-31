@@ -1,0 +1,194 @@
+using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Services.Logging;
+using SportRental.Admin.Services.Search;
+using SportRental.Admin.Services.Storage;
+using SportRental.Infrastructure.Data;
+using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Formatting;
+
+namespace SportRental.Admin.Services.Sales;
+
+/// <summary>Formularz towaru. <see cref="StockSeen"/> to stan z chwili otwarcia, żeby zapis nie cofnął sprzedaży z tej minuty.</summary>
+public sealed record SaleProductDraft
+{
+    public Guid? Id { get; init; }
+    public string Name { get; set; } = string.Empty;
+    public string? Category { get; set; }
+    public string? Producer { get; set; }
+    public string? Description { get; set; }
+    public decimal Price { get; set; }
+    public int Stock { get; set; }
+    public int StockSeen { get; init; }
+    public bool IsActive { get; set; }
+    public string? ImageUrl { get; set; }
+
+    public static SaleProductDraft From(SaleProduct product) => new()
+    {
+        Id = product.Id, Name = product.Name, Category = product.Category, Producer = product.Producer, Description = product.Description,
+        Price = product.Price, Stock = product.StockQuantity, StockSeen = product.StockQuantity, IsActive = product.IsActive, ImageUrl = product.ImageUrl
+    };
+}
+
+public sealed record SaleProductSaved(SaleProduct Product, string? Warning = null);
+public union SaleProductResult(SaleProductSaved, SaleRefused);
+
+public sealed record SaleProductList(IReadOnlyList<SaleProduct> Items, int Page, int Total)
+{
+    public const int Size = 24;
+    public int Pages => Math.Max(1, (int)Math.Ceiling((double)Total / Size));
+}
+
+/// <summary>Towary sklepu od strony obsługi: lista, zapis, ukrycie i usunięcie.</summary>
+public sealed class SaleProducts(
+    IDbContextFactory<ApplicationDbContext> factory, ImageVariantService images, IAuditLogger audit, ILogger<SaleProducts> logger)
+{
+    public async Task<SaleProductList> ReadAsync(Guid tenantId, string? search, int page, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateTenantDbContextAsync(tenantId, ct);
+        var query = db.SaleProducts.AsNoTracking().Where(p => !p.IsDeleted);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = $"%{SearchService.EscapeLikePattern(search.Trim())}%";
+            query = query.Where(p => EF.Functions.ILike(p.Name, pattern, "\\")
+                || (p.Category != null && EF.Functions.ILike(p.Category, pattern, "\\"))
+                || (p.Producer != null && EF.Functions.ILike(p.Producer, pattern, "\\")));
+        }
+
+        var total = await query.CountAsync(ct);
+        var number = Math.Clamp(page, 1, new SaleProductList([], 1, total).Pages);
+        var items = await query.OrderBy(p => p.Name).ThenBy(p => p.Id)
+            .Skip((number - 1) * SaleProductList.Size).Take(SaleProductList.Size).ToListAsync(ct);
+        return new(items, number, total);
+    }
+
+    public async Task<SaleProductResult> SaveAsync(Guid tenantId, SaleProductDraft draft, byte[]? photo = null, CancellationToken ct = default)
+    {
+        if (Problem(draft) is { } problem)
+            return new SaleRefused(problem);
+
+        var result = await PostgresSerializationRetry.ExecuteConditionalAsync<SaleProductResult>(factory, async (db, postgres, token) =>
+        {
+            SaleProduct? product;
+            if (draft.Id is { } id)
+            {
+                product = (await SaleOrders.LockStockAsync(db, postgres, tenantId, [id], token)).GetValueOrDefault(id);
+                if (product is null or { IsDeleted: true })
+                    return (new SaleRefused("Towar został usunięty. Odśwież listę."), false);
+                // Zmieniamy stan o różnicę wpisaną w formularzu. Sztuki sprzedane w międzyczasie pozostają odjęte.
+                var stock = product.StockQuantity + draft.Stock - draft.StockSeen;
+                if (stock < 0)
+                    return (new SaleRefused($"W międzyczasie sprzedano ten towar i na stanie jest {product.StockQuantity} szt. Wpisz stan ponownie."), false);
+                product.StockQuantity = stock;
+            }
+            else
+            {
+                product = new SaleProduct { Id = Guid.NewGuid(), TenantId = tenantId, CreatedAtUtc = DateTime.UtcNow, StockQuantity = draft.Stock };
+                db.SaleProducts.Add(product);
+            }
+
+            product.Name = draft.Name.Trim();
+            product.Category = SaleOrders.Clean(draft.Category, 100);
+            product.Producer = SaleOrders.Clean(draft.Producer, 100);
+            product.Description = SaleOrders.Clean(draft.Description, 5000);
+            product.Price = draft.Price;
+            product.IsActive = draft.IsActive;
+            product.UpdatedAtUtc = DateTime.UtcNow;
+            var url = SaleOrders.Clean(draft.ImageUrl, 2000);
+            if (!string.Equals(product.ImageUrl, url, StringComparison.Ordinal))
+            {
+                // Obok ręcznie podanego adresu nie ma wariantów rozmiaru.
+                (product.ImageUrl, product.ImageBasePath, product.ImageVariantWidths) = (url, null, null);
+            }
+            await db.SaveChangesAsync(token);
+            return (new SaleProductSaved(product), true);
+        }, tenantId, cancellationToken: ct);
+
+        if (result is not SaleProductSaved saved)
+            return result;
+        if (photo is { Length: > 0 })
+            saved = await SavePhotoAsync(saved.Product, photo, ct);
+        await audit.LogTenantActionAsync(tenantId, draft.Id is null ? "SaleProductCreate" : "SaleProductUpdate", nameof(SaleProduct),
+            saved.Product.Id, $"{(draft.Id is null ? "Dodano" : "Zmieniono")} towar „{saved.Product.Name}”: {saved.Product.Price.Pln()}, stan {saved.Product.StockQuantity} szt.",
+            cancellationToken: ct);
+        return saved;
+    }
+
+    public async Task<SaleProductResult> SetActiveAsync(Guid tenantId, Guid id, bool active, CancellationToken ct = default) =>
+        await ChangeAsync(tenantId, id, product => product.IsActive = active, active ? "Pokazano klientom" : "Ukryto przed klientami", ct);
+
+    /// <summary>Usuwa z oferty. Stare zamówienia i faktury dalej mają swój towar.</summary>
+    public async Task<SaleProductResult> DeleteAsync(Guid tenantId, Guid id, CancellationToken ct = default) =>
+        await ChangeAsync(tenantId, id, product => (product.IsDeleted, product.IsActive) = (true, false), "Usunięto", ct);
+
+    public async Task<decimal?> ReadShippingPriceAsync(Guid tenantId, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateTenantDbContextAsync(tenantId, ct);
+        return await db.Tenants.AsNoTracking().Where(t => t.Id == tenantId).Select(t => t.SaleShippingPrice).SingleOrDefaultAsync(ct);
+    }
+
+    /// <summary>Null wyłącza wysyłkę.</summary>
+    public async Task<SaleRefused?> SetShippingPriceAsync(Guid tenantId, decimal? price, CancellationToken ct = default)
+    {
+        if (price is < 0m or > 1000m || price is { } value && value != decimal.Round(value, 2))
+            return new("Cena wysyłki musi mieścić się między 0 a 1000 zł.");
+        await using var db = await factory.CreateTenantDbContextAsync(tenantId, ct);
+        var tenant = await db.Tenants.SingleOrDefaultAsync(t => t.Id == tenantId, ct);
+        if (tenant is null)
+            return new("Nie znaleziono wypożyczalni.");
+        tenant.SaleShippingPrice = price;
+        await db.SaveChangesAsync(ct);
+        await audit.LogTenantActionAsync(tenantId, "SaleShippingPrice", nameof(Tenant), tenantId,
+            price is null ? "Wyłączono wysyłkę towarów" : $"Cena wysyłki towarów: {price.Pln()}", cancellationToken: ct);
+        return null;
+    }
+
+    internal static string? Problem(SaleProductDraft draft)
+    {
+        if (draft.Name.Trim().Length is < 2 or > 200)
+            return "Podaj nazwę towaru od 2 do 200 znaków.";
+        if (draft.Price is <= 0m or > 100_000m || draft.Price != decimal.Round(draft.Price, 2))
+            return "Podaj cenę większą od zera, z dokładnością do grosza.";
+        return draft.Stock is < 0 or > 100_000 ? "Podaj stan od 0 do 100 000 sztuk." : null;
+    }
+
+    private async Task<SaleProductResult> ChangeAsync(Guid tenantId, Guid id, Action<SaleProduct> change, string verb, CancellationToken ct)
+    {
+        var result = await PostgresSerializationRetry.ExecuteConditionalAsync<SaleProductResult>(factory, async (db, postgres, token) =>
+        {
+            var product = (await SaleOrders.LockStockAsync(db, postgres, tenantId, [id], token)).GetValueOrDefault(id);
+            if (product is null or { IsDeleted: true })
+                return (new SaleRefused("Towar został już usunięty. Odśwież listę."), false);
+            change(product);
+            product.UpdatedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(token);
+            return (new SaleProductSaved(product), true);
+        }, tenantId, cancellationToken: ct);
+        if (result is SaleProductSaved saved)
+            await audit.LogTenantActionAsync(tenantId, "SaleProductUpdate", nameof(SaleProduct), id, $"{verb} towar „{saved.Product.Name}”", cancellationToken: ct);
+        return result;
+    }
+
+    private async Task<SaleProductSaved> SavePhotoAsync(SaleProduct product, byte[] photo, CancellationToken ct)
+    {
+        try
+        {
+            using var content = new MemoryStream(photo);
+            var (basePath, url, variants) = await images.SaveProductImageAsync(product.TenantId, product.Id, "image.jpg", content, ct);
+            await using var db = await factory.CreateTenantDbContextAsync(product.TenantId, ct);
+            var current = await db.SaleProducts.SingleAsync(p => p.Id == product.Id, ct);
+            (current.ImageBasePath, current.ImageUrl, current.ImageVariantWidths) = (basePath, url, [.. variants.Keys.Order()]);
+            current.UpdatedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return new(current);
+        }
+        catch (InvalidDataException ex)
+        {
+            return new(product, $"Towar zapisany, ale bez zdjęcia. {ex.Message}");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Błąd zapisu zdjęcia towaru {ProductId}", product.Id);
+            return new(product, "Towar zapisany, ale nie udało się zapisać zdjęcia. Wgraj je ponownie.");
+        }
+    }
+}

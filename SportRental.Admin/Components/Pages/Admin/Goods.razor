@@ -1,0 +1,271 @@
+@page "/admin/goods"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Owner,SuperAdmin,Employee")]
+@using SportRental.Admin.Services.Sales
+@implements IDisposable
+
+@inject SaleProducts Products
+@inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject ILogger<Goods> Logger
+
+<PageTitle>Towary — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.goods"
+                   Title="Towary na sprzedaż"
+                   Summary="@($"Towary, które sklep sprzedaje: {_list.Total}. Na tej stronie: {string.Join("; ", _list.Items.Take(12).Select(p => $"{p.Name}, {p.Price.Pln()}, stan {p.StockQuantity} szt., {(p.IsActive ? "widoczny" : "ukryty")}"))}.")"
+                   EntityType="sale-product" />
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
+            <MudStack Row="true" Class="mud-align-center" Spacing="3">
+                <MudIcon Icon="@Icons.Material.Filled.Sell" Size="Size.Large" />
+                <div>
+                    <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Towary</MudText>
+                    <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Rzeczy na sprzedaż, np. woski i smary</MudText>
+                </div>
+            </MudStack>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="AddAsync" Class="rounded-lg px-5" data-testid="goods-add">
+                Dodaj towar
+            </MudButton>
+        </MudStack>
+    </MudPaper>
+
+    <AuthorizeView Roles="Owner,SuperAdmin">
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4 mb-4" Style="border-radius: 12px;">
+            <div class="d-flex align-center flex-wrap gap-4">
+                <MudSwitch T="bool" Value="_ships" ValueChanged="ToggleShipping" Color="Color.Primary" data-testid="goods-shipping-switch"
+                           Label="Wysyłam towary do klientów" />
+                @if (_ships)
+                {
+                    <MudNumericField T="decimal" @bind-Value="_shippingPrice" Label="Cena wysyłki zamówienia" Min="0" Max="1000" Format="0.00"
+                                     Culture="Polish" Adornment="Adornment.End" AdornmentText="zł" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     Style="max-width: 220px;" data-testid="goods-shipping-price" />
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_savingShipping" OnClick="() => SaveShippingAsync(_shippingPrice)"
+                               data-testid="goods-shipping-save">
+                        Zapisz cenę
+                    </MudButton>
+                }
+            </div>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1">
+                @(_savedShipping is { } saved
+                    ? $"Klient może wybrać wysyłkę za {saved.Pln()} albo odbiór na miejscu."
+                    : _ships ? "Wpisz cenę i zapisz ją, żeby klienci mogli wybrać wysyłkę." : "Klienci odbierają towar na miejscu.")
+            </MudText>
+        </MudPaper>
+    </AuthorizeView>
+
+    <MudTextField T="string" Value="_search" ValueChanged="SearchAsync" Placeholder="Szukaj towaru..." aria-label="Szukaj towaru"
+                  Immediate="true" Clearable="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                  Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" data-testid="goods-search" />
+
+    @if (_load.IsBusy)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Wczytuję towary" />
+    }
+    else if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error">@_error <MudButton OnClick="ReloadAsync">Spróbuj ponownie</MudButton></MudAlert>
+    }
+    else if (_list.Total == 0)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" data-testid="goods-empty">
+            @(string.IsNullOrWhiteSpace(_search)
+                ? "Nie masz jeszcze towarów. Dodaj pierwszy, a po włączeniu widoczności klienci będą mogli go kupić."
+                : "Żaden towar nie pasuje do wyszukiwania.")
+        </MudAlert>
+    }
+    else
+    {
+        <SportRental.Admin.Components.Shared.RegisterPager Label="Liczba towarów:" TestId="goods-count"
+            Total="_list.Total" Page="_list.Page" Pages="_list.Pages" PageChanged="LoadAsync" />
+        <MudGrid Spacing="3">
+            @foreach (var product in _list.Items)
+            {
+                <MudItem xs="12" sm="6" md="4" @key="product.Id">
+                    <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 12px; height: 100%;" data-testid="goods-card">
+                        <div class="d-flex gap-3">
+                            @if (string.IsNullOrWhiteSpace(product.ImageUrl))
+                            {
+                                <MudAvatar Variant="Variant.Outlined" Rounded="true" Style="width: 84px; height: 84px;">
+                                    <MudIcon Icon="@Icons.Material.Filled.Sell" />
+                                </MudAvatar>
+                            }
+                            else
+                            {
+                                <MudImage Src="@product.ImageUrl" Alt="@product.Name" Width="84" Height="84" ObjectFit="ObjectFit.Cover" Style="border-radius: 8px;" />
+                            }
+                            <div style="min-width: 0; flex: 1;">
+                                <MudText Typo="Typo.subtitle1" HtmlTag="h2" Style="font-weight: 600; overflow-wrap: anywhere;">@product.Name</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                    @string.Join(" · ", new[] { product.Producer, product.Category }.Where(v => !string.IsNullOrWhiteSpace(v)))
+                                </MudText>
+                                <MudText Typo="Typo.h6">@product.Price.Pln()</MudText>
+                            </div>
+                        </div>
+                        <div class="d-flex align-center justify-space-between flex-wrap gap-2 mt-2">
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                     Color="@(product.StockQuantity == 0 ? Color.Error : product.StockQuantity <= 3 ? Color.Warning : Color.Default)">
+                                Na stanie: @product.StockQuantity szt.
+                            </MudChip>
+                            <MudSwitch T="bool" Value="product.IsActive" ValueChanged="active => SetActiveAsync(product, active)" Color="Color.Success"
+                                       Size="Size.Small" Label="@(product.IsActive ? "Widoczny" : "Ukryty")"
+                                       aria-label="@($"Widoczność towaru {product.Name}")" />
+                            <div>
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" title="Edytuj" aria-label="@($"Edytuj {product.Name}")"
+                                               OnClick="() => EditAsync(SaleProductDraft.From(product))" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" title="Usuń" aria-label="@($"Usuń {product.Name}")"
+                                               OnClick="() => DeleteAsync(product)" />
+                            </div>
+                        </div>
+                    </MudPaper>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+</MudContainer>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Polish = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+    private readonly SportRental.Shared.Services.LatestRead _load = new();
+    private SaleProductList _list = new([], 1, 0);
+    private string? _search;
+    private string? _error;
+    private bool _ships;
+    private bool _savingShipping;
+    private decimal _shippingPrice = 15m;
+    private decimal? _savedShipping;
+
+    private Guid Tenant => TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync(1);
+        if (Tenant == Guid.Empty)
+            return;
+        try
+        {
+            ShowShipping(await Products.ReadShippingPriceAsync(Tenant));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się odczytać ceny wysyłki");
+        }
+    }
+
+    private void ShowShipping(decimal? price)
+    {
+        _savedShipping = price;
+        _ships = price is not null;
+        _shippingPrice = price ?? _shippingPrice;
+    }
+
+    private Task ReloadAsync() => LoadAsync(_list.Page);
+
+    private Task SearchAsync(string? value)
+    {
+        _search = value;
+        return LoadAsync(1, debounce: !string.IsNullOrWhiteSpace(value));
+    }
+
+    private Task LoadAsync(int page) => LoadAsync(page, debounce: false);
+
+    private Task LoadAsync(int page, bool debounce)
+    {
+        _error = null;
+        return _load.RunAsync(async ct => Tenant == Guid.Empty ? new SaleProductList([], 1, 0) : await Products.ReadAsync(Tenant, _search, page, ct),
+            result => _list = result,
+            ex =>
+            {
+                Logger.LogError(ex, "Nie udało się odczytać towarów");
+                _error = "Nie udało się odczytać towarów.";
+            }, debounce);
+    }
+
+    private Task AddAsync() => EditAsync(new SaleProductDraft { Stock = 1, IsActive = true });
+
+    private Task EditAsync(SaleProductDraft draft)
+    {
+        if (Tenant == Guid.Empty)
+        {
+            Snackbar.Add("Wybierz wypożyczalnię, zanim dodasz towar.", Severity.Warning);
+            return Task.CompletedTask;
+        }
+
+        return DialogService.ShowAsync<SaleProductDialog>(draft.Id is null ? "Nowy towar" : "Edycja towaru", new DialogParameters<SaleProductDialog>
+        {
+            { d => d.Draft, draft },
+            { d => d.TenantId, Tenant },
+            { d => d.OnSaved, EventCallback.Factory.Create(this, ReloadAsync) }
+        }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+    }
+
+    private async Task SetActiveAsync(SaleProduct product, bool active)
+    {
+        if (active && string.IsNullOrWhiteSpace(product.ImageUrl))
+            Snackbar.Add("Towar będzie widoczny bez zdjęcia. Klienci chętniej kupują, gdy je widzą.", Severity.Info);
+        await RunAsync(() => Products.SetActiveAsync(Tenant, product.Id, active),
+            active ? $"Klienci widzą „{product.Name}”." : $"„{product.Name}” jest ukryty przed klientami.");
+    }
+
+    private Task DeleteAsync(SaleProduct product) => DialogService.ShowConfirmDialogAsync(
+        title: "Usuń towar",
+        message: $"Usunąć „{product.Name}” z oferty? Stare zamówienia zostaną bez zmian.",
+        onConfirmAsync: () => RunAsync(() => Products.DeleteAsync(Tenant, product.Id), $"Usunięto „{product.Name}”."),
+        confirmText: "Usuń", cancelText: "Anuluj", confirmColor: Color.Error);
+
+    private async Task RunAsync(Func<Task<SaleProductResult>> action, string success)
+    {
+        try
+        {
+            var result = await action();
+            if (result is SaleRefused refused)
+                Snackbar.Add(refused.Message, Severity.Warning);
+            else
+                Snackbar.Add(success, Severity.Success);
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się zmienić towaru");
+            Snackbar.Add("Nie udało się zapisać zmiany. Spróbuj ponownie.", Severity.Error);
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // Włączenie samo nic nie zapisuje: sklep najpierw podaje cenę. Wyłączenie działa od razu.
+    private async Task ToggleShipping(bool on)
+    {
+        _ships = on;
+        if (!on && _savedShipping is not null)
+            await SaveShippingAsync(null);
+    }
+
+    private async Task SaveShippingAsync(decimal? price)
+    {
+        _savingShipping = true;
+        try
+        {
+            if (await Products.SetShippingPriceAsync(Tenant, price) is { } refused)
+            {
+                Snackbar.Add(refused.Message, Severity.Warning);
+                return;
+            }
+            ShowShipping(price);
+            Snackbar.Add(price is null ? "Wysyłka wyłączona." : "Cena wysyłki zapisana.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się zapisać ceny wysyłki");
+            Snackbar.Add("Nie udało się zapisać ceny wysyłki. Spróbuj ponownie.", Severity.Error);
+        }
+        finally
+        {
+            _savingShipping = false;
+        }
+    }
+
+    public void Dispose() => _load.Dispose();
+}

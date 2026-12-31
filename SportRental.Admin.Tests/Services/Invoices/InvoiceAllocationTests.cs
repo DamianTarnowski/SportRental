@@ -42,7 +42,7 @@ public sealed class InvoiceAllocationTests
     public void HistoricalInvoiceFallsBackToItsRentalAndMissingNavigationHasAnExplicitDescription()
     {
         var invoice = new Invoice { RentalId = Guid.NewGuid(), GrossAmount = 123m, NetAmount = 100m, VatAmount = 23m };
-        InvoiceService.BuildLineItemDescription(invoice).Should().Contain(invoice.RentalId.ToString("N")[..8].ToUpperInvariant());
+        InvoiceService.BuildLineItemDescription(invoice).Should().Contain(invoice.RentalId!.Value.ToString("N")[..8].ToUpperInvariant());
         var generic = KsefInvoiceExportService.BuildLineElements(Ns, invoice, null, "23");
         generic.Should().ContainSingle().Which.Element(Ns + "P_7")!.Value.Should().Contain("sprzętu sportowego");
         invoice.Rental = new Rental
