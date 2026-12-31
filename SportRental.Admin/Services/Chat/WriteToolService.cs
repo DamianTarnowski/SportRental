@@ -86,7 +86,7 @@ public sealed class WriteToolService
             : $"Do notatki klienta {customer.FullName} dopiszę: „{notes.Trim()}”";
         var proposal = new AiProposal("update_customer_notes", customer.Id.ToString("N"), summary,
             new JsonObject { ["customer_id_or_email"] = customer.Id.ToString(), ["notes"] = notes, ["mode"] = actualMode },
-            $"{actualMode}\n{notes.Trim()}", NormalizeRequestId(requestId));
+            $"{actualMode}\n{notes.Trim()}\n{customer.Notes}", NormalizeRequestId(requestId));
         if (_proposals.MustAsk(aiMode, confirm, tenantId, actor, proposal))
         {
             await _auditLogger.LogTenantActionAsync(
@@ -109,8 +109,8 @@ public sealed class WriteToolService
             });
         }
 
-        await AiChanges.AddAsync(db, tenantId, actor, $"Notatka klienta {customer.FullName}: „{notes.Trim()}”",
-            [new CustomerNotesStep(customer.Id, customer.Notes, newNotes)], ct);
+        AiChanges.Add(db, tenantId, actor, $"Notatka klienta {customer.FullName}: „{notes.Trim()}”",
+            [new CustomerNotesStep(customer.Id, customer.Notes, newNotes)]);
         customer.Notes = newNotes;
         await db.SaveChangesAsync(ct);
 

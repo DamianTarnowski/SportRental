@@ -53,8 +53,8 @@ public sealed record ShippingAddress(string Street, string PostalCode, string Ci
 }
 
 /// <summary>
-/// Zakup samych towarów. <paramref name="PurchaseId"/> powstaje w koszyku i zmienia się razem z jego zawartością,
-/// więc podwójne kliknięcie wraca do tej samej płatności, a nowy zakup dostaje nową.
+/// Zakup samych towarów. <paramref name="PurchaseId"/> powstaje w koszyku i zmienia się dopiero po zapłacie,
+/// więc serwer zna wszystkie próby zapłaty za ten koszyk i nie przyjmie dwóch.
 /// </summary>
 public sealed record CreateGoodsCheckoutRequest(
     Guid PurchaseId,

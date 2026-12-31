@@ -105,7 +105,7 @@ public static class ChatEndpoints
                 currentPage: safeRoute,
                 chatHistory: session.BuildHistoryForPrompt(10),
                 screenContext: screenContext,
-                pendingProposal: toolHandler.PendingProposal(context));
+                pendingProposals: toolHandler.PendingProposals(context));
 
             var turnDispatcher = toolHandler.CreateTurnDispatcher(context, guard: injectionGuard, ct);
 

@@ -15,7 +15,7 @@
     --rs-gold: #F9E795;
     --rs-text-helper: #5B6B82;
     --rs-surface-bg: #F4F6FA;
-    --rs-font-display: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+    --rs-font-display: var(--font-sans);
 
     /* Legacy admin-* aliases mapped to DS v2 tokens */
     --admin-primary: var(--rs-navy);
@@ -48,7 +48,7 @@
 
 /* Base styles */
 html, body {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--font-sans);
     background: var(--admin-bg);
     color: var(--admin-text);
 }

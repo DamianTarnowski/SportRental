@@ -21,7 +21,7 @@ public interface IGoodsCart
 {
     event Action? Changed;
     IReadOnlyList<GoodsLine> Lines { get; }
-    /// <summary>Zmienia się z każdą zmianą zawartości, więc podwójne kliknięcie nie otwiera drugiej płatności.</summary>
+    /// <summary>Zmienia się dopiero po zapłacie. Serwer po nim poznaje poprzednie próby i zamyka je przed otwarciem nowej.</summary>
     Guid PurchaseId { get; }
     int Count => Lines.Sum(line => line.Quantity);
     decimal Total => Lines.Sum(line => line.Total);
@@ -35,6 +35,8 @@ public interface IGoodsCart
     /// <summary>False oznacza, że przeglądarka nie zapisała, które pozycje są właśnie opłacane.</summary>
     Task<bool> StartPaymentAsync(Guid? payment);
     Task CompletePaymentAsync(Guid payment);
+    /// <summary>Zaczyna nowy zakup z tą samą zawartością, bo poprzedni jest już opłacony.</summary>
+    Task RenewAsync();
 }
 
 public sealed class GoodsCart(IJSRuntime js, IGoodsApi api) : IGoodsCart
@@ -149,12 +151,22 @@ public sealed class GoodsCart(IJSRuntime js, IGoodsApi api) : IGoodsCart
         await ReadAsync();
         // Pozycja zmieniona po rozpoczęciu płatności nie ma już jej znacznika, więc zostaje w koszyku.
         if (Lines.Any(l => l.Payment == payment))
+        {
+            PurchaseId = Guid.NewGuid();
             await SaveAsync([.. Lines.Where(l => l.Payment != payment)]);
+        }
+    }
+
+    public async Task RenewAsync()
+    {
+        await ReadAsync();
+        PurchaseId = Guid.NewGuid();
+        await SaveAsync(Lines);
     }
 
     private async Task<bool> SaveAsync(IReadOnlyList<GoodsLine> lines)
     {
-        (Lines, PurchaseId) = (lines, Guid.NewGuid());
+        Lines = lines;
         var saved = await WriteAsync();
         Changed?.Invoke();
         return saved;

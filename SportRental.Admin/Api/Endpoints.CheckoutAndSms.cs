@@ -422,7 +422,8 @@ namespace SportRental.Admin.Api
                         HoldIds = holdIds,
                         AcceptedTermsVersion = LegalDocumentVersions.Terms,
                         AcknowledgedPrivacyVersion = LegalDocumentVersions.Privacy,
-                        Sales = goods?.Sales
+                        Sales = goods?.Sales,
+                        PurchaseId = goods is null ? null : request.PurchaseId
                     };
 
                     if (checkoutPayload.Tenants.Count == 0)
@@ -498,7 +499,7 @@ namespace SportRental.Admin.Api
                             ["rental_end"] = rentalGroups.Max(group => group.EndDateUtc).ToString("O"),
                             ["items_count"] = checkoutItems.Count.ToString(),
                             ["rentals_count"] = rentalGroups.Count.ToString()
-                        }, loggerFactory), ct);
+                        }, loggerFactory), errorReporter, ct);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {

@@ -91,15 +91,29 @@ public sealed class ChatToolHandler
         CancellationToken ct = default) =>
         CreateTurnDispatcher(context, guard, ct)(functionName, argsJson);
 
-    public AiProposal? PendingProposal(ChatToolContext context) => _proposals.Latest(context.TenantId, Actor(context));
+    public IReadOnlyList<AiProposal> PendingProposals(ChatToolContext context) => _proposals.Waiting(context.TenantId, Actor(context));
 
-    public void DiscardProposal(ChatToolContext context) => _proposals.Discard(context.TenantId, Actor(context));
+    public void DiscardProposals(ChatToolContext context) => _proposals.Discard(context.TenantId, Actor(context));
 
-    /// <summary>Wykonuje pokazaną propozycję po kliknięciu człowieka. Model nie bierze w tym udziału.</summary>
-    public async Task<string> ConfirmProposalAsync(ChatToolContext context, CancellationToken ct = default)
+    /// <summary>
+    /// Wykonuje propozycje, które człowiek widział i zatwierdził kliknięciem. Model nie bierze w tym udziału,
+    /// a propozycja z innej karty albo z rozmowy głosowej nie przejdzie przy okazji.
+    /// </summary>
+    public async Task<string> ConfirmProposalsAsync(ChatToolContext context, IReadOnlyList<AiProposal> shown, CancellationToken ct = default)
     {
-        if (PendingProposal(context) is not { } proposal)
-            return "Ta propozycja wygasła. Napisz jeszcze raz, co zmienić.";
+        List<string> results = [];
+        foreach (var proposal in shown)
+        {
+            var result = PendingProposals(context).Contains(proposal)
+                ? await ConfirmAsync(context, proposal, ct) : "Ta propozycja wygasła. Napisz jeszcze raz, co zmienić.";
+            if (!results.Contains(result))
+                results.Add(result);
+        }
+        return string.Join('\n', results);
+    }
+
+    private async Task<string> ConfirmAsync(ChatToolContext context, AiProposal proposal, CancellationToken ct)
+    {
         using var answer = JsonDocument.Parse(await HandleAsync(proposal.Tool, proposal.ConfirmedArguments(), context, ct));
         var root = answer.RootElement;
         if (root.TryGetProperty("saved", out _))

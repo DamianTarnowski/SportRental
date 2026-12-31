@@ -125,6 +125,10 @@
                     {
                         <MudText Typo="Typo.body2"><strong>Notatka:</strong> @order.Notes</MudText>
                     }
+                    @if (row.Invoice is { Ksef: not KsefSubmissionStatus.NotSent } sent)
+                    {
+                        <MudText Typo="Typo.body2" data-testid="sales-ksef-status"><strong>KSeF:</strong> @KsefText(sent)</MudText>
+                    }
                     <div class="d-flex flex-wrap gap-2 mt-3">
                         @if (order is { Status: SaleOrderStatus.Paid, Delivery: SaleDelivery.Pickup })
                         {
@@ -151,9 +155,19 @@
                                 @(order.PendingRefund is null ? "Ponów zwrot pieniędzy" : "Sprawdź zwrot pieniędzy")
                             </MudButton>
                         }
-                        @if (row.InvoiceId is not null)
+                        @if (row.Invoice is { } invoice)
                         {
-                            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.PictureAsPdf" OnClick="() => OpenInvoiceAsync(row.InvoiceId.Value)">@row.InvoiceNumber</MudButton>
+                            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.PictureAsPdf" OnClick="() => OpenInvoiceAsync(invoice.Id)">@invoice.Number</MudButton>
+                            @if (invoice.Ksef is KsefSubmissionStatus.NotSent or KsefSubmissionStatus.Rejected or KsefSubmissionStatus.Error)
+                            {
+                                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.CloudUpload" Disabled="busy"
+                                           OnClick="() => KsefAsync(order, invoice)" data-testid="sales-ksef">Wyślij do KSeF</MudButton>
+                            }
+                            else if (invoice.Ksef == KsefSubmissionStatus.Pending)
+                            {
+                                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Sync" Disabled="busy"
+                                           OnClick="() => KsefAsync(order, invoice)" data-testid="sales-ksef">Sprawdź w KSeF</MudButton>
+                            }
                         }
                         else if (order.Counts && order.CustomerId is not null)
                         {
@@ -335,21 +349,59 @@
         await ReloadAsync();
     }
 
+    private static string KsefText(SaleInvoice invoice) => invoice.Ksef switch
+    {
+        KsefSubmissionStatus.Accepted => $"przyjęta{(invoice.KsefNumber is { } number ? $", numer {number}" : string.Empty)}",
+        KsefSubmissionStatus.Rejected => $"odrzucona. {invoice.KsefError}",
+        KsefSubmissionStatus.Error => $"nie dotarła. {invoice.KsefError}",
+        _ => "wysłana, czeka na potwierdzenie"
+    };
+
+    private async Task<(Guid? Id, string? Name)> ActorAsync()
+    {
+#pragma warning disable BL0013 // Jednorazowy odczyt wykonawcy do dziennika.
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+#pragma warning restore BL0013
+        return (Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null, user.Identity?.Name);
+    }
+
+    private async Task KsefAsync(SaleOrder order, SaleInvoice invoice)
+    {
+        if (!_busy.Add(order.Id))
+            return;
+        try
+        {
+            var (id, name) = await ActorAsync();
+            var answer = invoice.Ksef == KsefSubmissionStatus.Pending
+                ? await Ksef.RefreshInvoiceStatusAsync(invoice.Id, Tenant, id, name)
+                : await Ksef.SubmitInvoiceAsync(invoice.Id, Tenant, id, name);
+            Snackbar.Add(answer.KsefNumber is { Length: > 0 } number
+                ? $"KSeF przyjął fakturę {invoice.Number}: {number}." : $"Faktura {invoice.Number} czeka na potwierdzenie z KSeF.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "KSeF nie przyjął faktury {InvoiceId}", invoice.Id);
+            Snackbar.Add($"KSeF: {ex.Message}", Severity.Warning);
+        }
+        finally
+        {
+            _busy.Remove(order.Id);
+        }
+        await ReloadAsync();
+    }
+
     private async Task SendToKsefAsync(Invoice invoice)
     {
         try
         {
-#pragma warning disable BL0013 // Jednorazowy odczyt wykonawcy do dziennika.
-            var user = (await AuthState.GetAuthenticationStateAsync()).User;
-#pragma warning restore BL0013
-            Guid? actor = Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
-            if (await Ksef.TryAutoSendIfEnabledAsync(invoice.Id, Tenant, actor, user.Identity?.Name) is not null)
+            var (actor, name) = await ActorAsync();
+            if (await Ksef.TryAutoSendIfEnabledAsync(invoice.Id, Tenant, actor, name) is not null)
                 Snackbar.Add($"Faktura {invoice.Number} wysłana do KSeF.", Severity.Info);
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Automatyczna wysyłka faktury {InvoiceId} do KSeF nie powiodła się", invoice.Id);
-            Snackbar.Add("Faktura jest wystawiona, ale nie dotarła do KSeF. Wyślij ją ze strony „Płatności”.", Severity.Warning);
+            Snackbar.Add("Faktura jest wystawiona, ale nie dotarła do KSeF. Kliknij „Wyślij do KSeF” przy tym zamówieniu.", Severity.Warning);
         }
     }
 

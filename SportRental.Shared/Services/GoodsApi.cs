@@ -39,6 +39,8 @@ public sealed class GoodsApi(HttpClient http) : IGoodsApi
             var refusal = await response.Content.ReadFromJsonAsync<Refusal>(ct);
             if (refusal?.Code == CheckoutPriceChanged.Code)
                 return new CheckoutPriceChanged();
+            if (refusal?.Code == PurchaseSettled.Code)
+                return new PurchaseSettled();
             return new ReservationRefused(refusal?.Error is { Length: > 0 and <= 300 } reason
                 ? reason : "Nie można rozpocząć płatności. Sprawdź koszyk i spróbuj ponownie.");
         }

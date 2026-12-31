@@ -217,6 +217,8 @@ public class ApiService : IApiService
             var refusal = await response.Content.ReadFromJsonAsync<CheckoutConflict>();
             if (refusal?.Code == CheckoutPriceChanged.Code)
                 return new CheckoutPriceChanged();
+            if (refusal?.Code == PurchaseSettled.Code)
+                return new PurchaseSettled();
 
             return new ReservationRefused(refusal?.Error is { Length: > 0 and <= 300 } reason
                 ? reason : "Rezerwacja się zmieniła. Sprawdź koszyk przed płatnością.");

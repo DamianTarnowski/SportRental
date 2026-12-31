@@ -28,6 +28,10 @@ internal sealed record CheckoutRentalPayload
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<CheckoutSalePayload>? Sales { get; init; }
 
+    /// <summary>Numer zakupu z koszyka towarów. Dzięki niemu widać poprzednie próby zapłaty, także te razem ze sprzętem.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PurchaseId { get; init; }
+
     /// <summary>Wpłata online: kaucja za wynajem i pełna cena towarów z wysyłką.</summary>
     [JsonIgnore]
     public decimal ChargeAmount => DepositAmount + (Sales?.Sum(sale => sale.TotalAmount) ?? 0m);

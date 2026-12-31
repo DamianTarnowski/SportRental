@@ -152,22 +152,28 @@
                                     </div>
                                 </div>
                             }
-                            else if (_proposal is not null)
+                            else
                             {
-                                <div class="chat-decision" role="group" aria-label="Propozycja zmiany" data-testid="ai-proposal">
-                                    <p>@_proposal.Summary</p>
-                                    <button type="button" class="chat-decision-yes" @onclick="ConfirmProposal" data-testid="ai-proposal-save">
-                                        @(_proposal.Tool == "send_reminder_sms" ? "Wyślij" : "Zapisz")
-                                    </button>
-                                    <button type="button" @onclick="DiscardProposal" data-testid="ai-proposal-discard">Odrzuć</button>
-                                </div>
-                            }
-                            else if (_change is not null)
-                            {
-                                <div class="chat-decision" role="group" aria-label="Zapisana zmiana" data-testid="ai-saved-change">
-                                    <p>@_change.Summary</p>
-                                    <button type="button" @onclick="UndoChange" data-testid="ai-saved-undo">Cofnij</button>
-                                </div>
+                                @if (_proposals.Count > 0)
+                                {
+                                    <div class="chat-decision" role="group" aria-label="Propozycja zmiany" data-testid="ai-proposal">
+                                        @foreach (var proposal in _proposals)
+                                        {
+                                            <p @key="proposal">@proposal.Summary</p>
+                                        }
+                                        <button type="button" class="chat-decision-yes" @onclick="ConfirmProposals" data-testid="ai-proposal-save">
+                                            @(_proposals.All(p => p.Tool == "send_reminder_sms") ? "Wyślij" : _proposals.Count > 1 ? "Zapisz wszystko" : "Zapisz")
+                                        </button>
+                                        <button type="button" @onclick="DiscardProposals" data-testid="ai-proposal-discard">Odrzuć</button>
+                                    </div>
+                                }
+                                @foreach (var change in _changes)
+                                {
+                                    <div class="chat-decision" role="group" aria-label="Zapisana zmiana" @key="change.Id" data-testid="ai-saved-change">
+                                        <p>@change.Summary</p>
+                                        <button type="button" @onclick="() => UndoChange(change)" data-testid="ai-saved-undo">Cofnij</button>
+                                    </div>
+                                }
                             }
                         }
                     </div>
@@ -224,8 +230,9 @@
     private Guid _conversationId;
     private string _selectedModel = OpenAiChatService.PrimaryModel;
     private bool _allowUserModelChoice = true;
-    private AiProposal? _proposal;
-    private AiChange? _change;
+    private IReadOnlyList<AiProposal> _proposals = [];
+    private IReadOnlyList<AiChange> _changes = [];
+    private DateTime _voiceTurnAt = DateTime.UtcNow;
 
     protected override async Task OnInitializedAsync()
     {
@@ -360,6 +367,8 @@
     [JSInvokable] public Task OnVoiceStatusChanged(string status)
     {
         _voiceStatus = status;
+        if (status == "listening")
+            _voiceTurnAt = DateTime.UtcNow;
         return InvokeAsync(StateHasChanged);
     }
 
@@ -391,6 +400,7 @@
         if (string.IsNullOrWhiteSpace(finalText)) return;
         ChatService.AddAssistantMessage(finalText);
         await PersistVoiceMessage("assistant", finalText);
+        await ShowOutcomeAsync(_voiceTurnAt);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -414,8 +424,8 @@
 
     private void ClearChat()
     {
-        ToolHandler.DiscardProposal(ToolContext());
-        (_proposal, _change) = (null, null);
+        ToolHandler.DiscardProposals(ToolContext());
+        (_proposals, _changes) = ([], []);
         ChatService.Clear();
     }
 
@@ -434,29 +444,28 @@
     /// <summary>Po każdej turze pokazuje pod rozmową to, co czeka na zgodę, albo to, co właśnie zapisano i można cofnąć.</summary>
     private async Task ShowOutcomeAsync(DateTime since)
     {
-        _proposal = ToolHandler.PendingProposal(ToolContext());
-        var latest = (await Changes.ReadRecentAsync(_tenantId, 1)).FirstOrDefault();
-        _change = latest is { UndoneAtUtc: null } && latest.AtUtc >= since && latest.ActorUserId == Actor.UserId ? latest : null;
+        _proposals = ToolHandler.PendingProposals(ToolContext());
+        _changes = [.. (await Changes.ReadRecentAsync(_tenantId, 10)).Where(c => c.UndoneAtUtc is null && c.AtUtc >= since && c.ActorUserId == Actor.UserId)];
     }
 
-    private Task ConfirmProposal() => DecideAsync(async since =>
+    private Task ConfirmProposals() => DecideAsync(async since =>
     {
-        var answer = await ToolHandler.ConfirmProposalAsync(ToolContext());
+        var answer = await ToolHandler.ConfirmProposalsAsync(ToolContext(), _proposals);
         await ShowOutcomeAsync(since);
         return answer;
     });
 
-    private Task DiscardProposal() => DecideAsync(_ =>
+    private Task DiscardProposals() => DecideAsync(_ =>
     {
-        ToolHandler.DiscardProposal(ToolContext());
-        _proposal = null;
+        ToolHandler.DiscardProposals(ToolContext());
+        _proposals = [];
         return Task.FromResult("Odrzucone. Nic się nie zmieniło.");
     });
 
-    private Task UndoChange() => DecideAsync(async _ =>
+    private Task UndoChange(AiChange change) => DecideAsync(async _ =>
     {
-        var result = await Changes.UndoAsync(_tenantId, _change!.Id, Actor);
-        _change = null;
+        var result = await Changes.UndoAsync(_tenantId, change.Id, Actor);
+        _changes = [.. _changes.Where(c => c != change)];
         return result switch
         {
             AiUndone undone => $"Cofnięte: {undone.Summary}",
@@ -506,7 +515,7 @@
         var text = _userInput.Trim();
         _userInput = string.Empty;
         _isThinking = true;
-        _change = null;
+        _changes = [];
         var startedAt = DateTime.UtcNow;
         ChatService.AddUserMessage(text);
         await ScrollToBottom();
@@ -539,7 +548,7 @@
                 chatHistory: ChatService.BuildHistoryForPrompt(10),
                 crossSessionHistory: crossHistory,
                 screenContext: screenContext,
-                pendingProposal: ToolHandler.PendingProposal(ctx));
+                pendingProposals: ToolHandler.PendingProposals(ctx));
 
             var turns = ChatService.Messages
                 .Take(ChatService.Messages.Count - 1)

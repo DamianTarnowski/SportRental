@@ -16,7 +16,9 @@ public closed record class SaleFilter
 
 public sealed record SaleCounts(int All = 0, int ToDo = 0, int Shipped = 0, int Done = 0, int Returns = 0);
 
-public sealed record SaleRow(SaleOrder Order, Guid? InvoiceId, string? InvoiceNumber);
+public sealed record SaleInvoice(Guid Id, string Number, KsefSubmissionStatus Ksef, string? KsefNumber, string? KsefError);
+
+public sealed record SaleRow(SaleOrder Order, SaleInvoice? Invoice);
 
 public sealed record SaleRegisterPage(IReadOnlyList<SaleRow> Rows, SaleCounts Counts, int Page, int Total)
 {
@@ -58,8 +60,7 @@ internal static class SaleRegister
             .Skip((number - 1) * SaleRegisterPage.Size).Take(SaleRegisterPage.Size).AsSplitQuery().ToListAsync(ct);
         var ids = orders.Select(o => (Guid?)o.Id).ToList();
         var invoices = await db.Invoices.AsNoTracking().Where(i => ids.Contains(i.SaleOrderId) && i.Status != InvoiceStatus.Cancelled)
-            .Select(i => new { i.SaleOrderId, i.Id, i.Number }).ToListAsync(ct);
-        return new([.. orders.Select(order => invoices.FirstOrDefault(i => i.SaleOrderId == order.Id) is { } invoice
-            ? new SaleRow(order, invoice.Id, invoice.Number) : new SaleRow(order, null, null))], counts, number, total);
+            .Select(i => new { i.SaleOrderId, Invoice = new SaleInvoice(i.Id, i.Number, i.KsefStatus, i.KsefNumber, i.KsefLastError) }).ToListAsync(ct);
+        return new([.. orders.Select(order => new SaleRow(order, invoices.FirstOrDefault(i => i.SaleOrderId == order.Id)?.Invoice))], counts, number, total);
     }
 }

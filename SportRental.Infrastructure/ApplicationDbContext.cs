@@ -558,6 +558,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             entity.HasKey(cs => cs.Id);
             entity.HasIndex(cs => cs.IdempotencyKey).IsUnique();
             entity.HasIndex(cs => cs.StripeSessionId);
+            entity.HasIndex(cs => cs.PurchaseId);
             entity.HasIndex(cs => cs.ExpiresAtUtc);
             entity.Property(cs => cs.IdempotencyKey).HasMaxLength(100).IsRequired();
             entity.Property(cs => cs.StripeSessionId).HasMaxLength(200);

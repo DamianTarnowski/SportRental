@@ -196,7 +196,8 @@ public static class RealtimeEndpoints
                 UserEmail = email,
                 UserRole = role,
                 CurrentPage = pageCtx.CurrentRoute,
-                RequestId = Guid.NewGuid().ToString("N")
+                // Model woła narzędzia kilka razy między wypowiedziami człowieka. Bez numeru tury mógłby sam zatwierdzić swoją propozycję.
+                RequestId = Guid.TryParse(request.Headers["X-Voice-Turn"], out var turn) ? turn.ToString("N") : "voice"
             };
 
             try

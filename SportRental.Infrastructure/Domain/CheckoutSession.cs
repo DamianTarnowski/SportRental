@@ -5,6 +5,9 @@ public class CheckoutSession
     public Guid Id { get; set; }
     public string IdempotencyKey { get; set; } = string.Empty;
     public string PayloadJson { get; set; } = string.Empty;
+
+    /// <summary>Koszyk towarów, którego dotyczy płatność. Wszystkie próby zapłaty za ten sam koszyk mają ten sam numer.</summary>
+    public Guid? PurchaseId { get; set; }
     public string? StripeSessionId { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? ProviderAttemptAtUtc { get; set; }

@@ -20,6 +20,9 @@ public sealed record SaleProductDraft
     public decimal Price { get; set; }
     public int Stock { get; set; }
     public int StockSeen { get; init; }
+
+    /// <summary>Zmienia tylko stan. Cena, opis i widoczność zostają takie, jakie są w chwili zapisu.</summary>
+    public bool StockOnly { get; init; }
     public bool IsActive { get; set; }
     public string? ImageUrl { get; set; }
 
@@ -103,6 +106,8 @@ public sealed class SaleProducts(
             if (Problem(draft) is { } problem)
                 return new SaleRefused(drafts.Count == 1 ? problem : $"„{draft.Name.Trim()}”: {problem}");
         }
+        if (drafts.GroupBy(d => d.Name.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(same => same.Count() > 1) is { } twice)
+            return new SaleRefused($"„{twice.Key}” jest na liście dwa razy. Zostaw jedną pozycję i popraw liczbę sztuk.");
 
         var result = await PostgresSerializationRetry.ExecuteConditionalAsync<GoodsBatchResult>(factory, async (db, postgres, token) =>
         {
@@ -119,7 +124,7 @@ public sealed class SaleProducts(
                     before.Price, product.Price, before.IsActive, product.IsActive));
             }
 
-            var change = await AiChanges.AddAsync(db, tenantId, actor, summary, steps, token);
+            var change = AiChanges.Add(db, tenantId, actor, summary, steps);
             await db.SaveChangesAsync(token);
             return (new GoodsBatchSaved(change, products), true);
         }, tenantId, cancellationToken: ct);
@@ -172,6 +177,11 @@ public sealed class SaleProducts(
             if (stock < 0)
                 return new($"W międzyczasie sprzedano ten towar i na stanie jest {product.StockQuantity} szt. Wpisz stan ponownie.");
             product.StockQuantity = stock;
+            if (draft.StockOnly)
+            {
+                product.UpdatedAtUtc = DateTime.UtcNow;
+                return null;
+            }
         }
         else
         {

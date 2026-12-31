@@ -183,6 +183,11 @@
                     await Cart.RefreshAsync(_closing.Token);
                     _problem = "Cena się zmieniła. Sprawdź nową kwotę i potwierdź zakup jeszcze raz.";
                     return;
+                case PurchaseSettled:
+                    await Cart.RenewAsync();
+                    await Cart.RefreshAsync(_closing.Token);
+                    _problem = PurchaseSettled.Message;
+                    return;
                 case ReservationRefused refusal:
                     await Cart.RefreshAsync(_closing.Token);
                     _problem = refusal.Message;

@@ -8,7 +8,7 @@ using SportRental.Shared.Models;
 
 namespace SportRental.Admin.Payments;
 
-internal union CheckoutClaim(CheckoutSession, ReservationRefused);
+internal union CheckoutClaim(CheckoutSession, ReservationRefused, PurchaseSettled);
 
 /// <summary>
 /// Bind exactly the previously validated holds to an immutable quote before calling Stripe.
@@ -45,11 +45,23 @@ internal static class CheckoutReservations
                         return (new ReservationRefused("Trwa już płatność za część tej rezerwacji."), false);
                     var owner = owners.FirstOrDefault();
 
+                    // Goods reserve nothing, so only the purchase id shows that this cart was paid or is being paid elsewhere.
+                    List<CheckoutSession> attempts = payload.PurchaseId is Guid purchase
+                        ? await db.CheckoutSessions.Where(s => s.PurchaseId == purchase).ToListAsync(token) : [];
+                    if (attempts.Any(s => s.IsProcessed && !CheckoutProviderState.WasReleased(s)))
+                        return (new PurchaseSettled(), false);
+                    // The provider's answer was lost and nobody ever saw the payment link, so an expired attempt cannot be paid.
+                    foreach (var lost in attempts.Where(s => !s.IsProcessed && string.IsNullOrEmpty(s.StripeSessionId) && s.ExpiresAtUtc <= now))
+                        (lost.IsProcessed, lost.FailureReason) = (true, CheckoutProviderState.Expired);
+
                     // Existing claims always resume the same provider reference. A
                     // confirmed, unpaid, terminal session permits a fresh payment.
+                    var open = attempts.Where(s => !s.IsProcessed).ToList();
                     var session = owner is Guid current
                         ? await db.CheckoutSessions.SingleAsync(s => s.Id == current, token)
-                        : await db.CheckoutSessions.SingleOrDefaultAsync(s => s.IdempotencyKey == payload.IdempotencyKey, token);
+                        : open.FirstOrDefault() ?? await db.CheckoutSessions.SingleOrDefaultAsync(s => s.IdempotencyKey == payload.IdempotencyKey, token);
+                    if (open.Exists(s => s.Id != session?.Id))
+                        return (new ReservationRefused("Trwa poprzednia płatność za te towary. Spróbuj ponownie za chwilę."), false);
                     var newId = Guid.NewGuid();
                     var key = session?.IdempotencyKey ?? payload.IdempotencyKey;
                     if (session is { IsProcessed: true })
@@ -65,7 +77,7 @@ internal static class CheckoutReservations
                     {
                         session = new CheckoutSession
                         {
-                            Id = newId, IdempotencyKey = key, PayloadJson = json,
+                            Id = newId, IdempotencyKey = key, PayloadJson = json, PurchaseId = payload.PurchaseId,
                             CreatedAtUtc = now, ExpiresAtUtc = now.AddMinutes(40),
                             AcceptedTermsVersion = LegalDocumentVersions.Terms,
                             AcknowledgedPrivacyVersion = LegalDocumentVersions.Privacy,
@@ -121,24 +133,21 @@ internal static class CheckoutReservations
 
     /// <summary>
     /// A customer who came back from Stripe may change the goods, billing or notes without touching the reservation.
-    /// The open session then charges for the previous order and has to be closed before a new claim.
+    /// Every open session then charges for the previous order and has to be closed before a new claim.
     /// </summary>
-    public static async Task<CheckoutSession?> FindOutdatedAsync(
+    public static async Task<IReadOnlyList<CheckoutSession>> FindOutdatedAsync(
         IDbContextFactory<ApplicationDbContext> factory, CheckoutRentalPayload payload,
         IReadOnlyCollection<ReservationHold> validated, CancellationToken ct)
     {
         var owners = validated.Select(h => h.CheckoutSessionId).Distinct().ToArray();
         if (owners.Length > 1)
-            return null;
+            return [];
         await using var db = factory.CreateSystemDbContext();
-        var owner = owners.FirstOrDefault();
-        var session = await db.CheckoutSessions.AsNoTracking().SingleOrDefaultAsync(s =>
-            owner != null ? s.Id == owner : s.IdempotencyKey == payload.IdempotencyKey, ct);
-        if (session is null or { IsProcessed: true } or { StripeSessionId: null or "" })
-            return null;
-        var json = JsonSerializer.Serialize(payload with { IdempotencyKey = session.IdempotencyKey });
-        return session.ExpiresAtUtc <= DateTime.UtcNow || !string.Equals(session.PayloadJson, json, StringComparison.Ordinal)
-            ? session : null;
+        var (owner, purchase) = (owners.FirstOrDefault(), payload.PurchaseId);
+        var open = await db.CheckoutSessions.AsNoTracking().Where(s => !s.IsProcessed && s.StripeSessionId != null && s.StripeSessionId != "" &&
+            (s.Id == owner || owner == null && s.IdempotencyKey == payload.IdempotencyKey || purchase != null && s.PurchaseId == purchase)).ToListAsync(ct);
+        return [.. open.Where(s => s.ExpiresAtUtc <= DateTime.UtcNow ||
+            !string.Equals(s.PayloadJson, JsonSerializer.Serialize(payload with { IdempotencyKey = s.IdempotencyKey }), StringComparison.Ordinal))];
     }
 
     private static bool Matches(ReservationHold before, ReservationHold after) =>

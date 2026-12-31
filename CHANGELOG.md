@@ -12,11 +12,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-koszyka-i-rozpoczęcie-płatności) podczas tworzenia sesji. Starszą kartę aplikacji należy odświeżyć. Przed aktualizacją bazy wykonaj kopię zapasową i sprawdź migrację na osobnej kopii zgodnie z [przewodnikiem testowania](doc/TESTING_GUIDE.md#pełna-bramka).
 
+### Sprzedaż towarów
+
+- Wypożyczalnia może sprzedawać rzeczy, których się nie zwraca, np. woski i smary. Na stronie „Towary” ustawia cenę, stan, widoczność i cenę wysyłki.
+- Klient kupuje towar razem ze sprzętem albo osobno, z odbiorem na miejscu lub wysyłką. Płaci raz: za towary, wysyłkę i kaucję. Kaucja, rabaty i vouchery liczą się tylko od wynajmu.
+- Sztuki schodzą ze stanu po zapłacie. Gdy towar skończy się w trakcie płatności, klient dostaje zwrot za towary, a rezerwacja sprzętu zostaje.
+- Strona „Zamówienia” prowadzi przez przygotowanie, nadanie paczki, wydanie, fakturę i zwrot pieniędzy. Klient dostaje mail o każdym etapie. Sprzedaż przy ladzie działa w panelu i w szczegółach wynajmu.
+- Towary są na umowie i w raportach, a faktura za nie jest osobnym dokumentem, także w KSeF. Regulamin ma nową część o zakupach i 14 dniach na zwrot.
+
+### Asystent
+
+- Zapis proponowany w czacie zatwierdza się przyciskiem. Wcześniej asystent potrafił w kółko prosić o potwierdzenie i niczego nie zapisać.
+- Zmianę notatki klienta lub towaru można cofnąć jednym kliknięciem przez 30 dni. Cofnięcie nie nadpisuje późniejszych ręcznych poprawek ani sprzedaży.
+- „Dodaj z pliku” czyta zdjęcie, fakturę z hurtowni albo cennik (PDF, Excel, Word, CSV) i dyktowaną listę. Cena zakupu nigdy nie staje się ceną sprzedaży.
+- Czat zna stan towarów i zamówienia, a także najczęściej wypożyczany sprzęt.
+
 ### Dokumenty PDF i zdjęcia
 
 - Umowy, faktury i arkusze etykiet składa biblioteka [Druk](https://github.com/DamianTarnowski/druk) zamiast QuestPDF. Treść się nie zmieniła. Pliki są w formacie archiwalnym PDF/A-2b i zajmują kilka razy mniej miejsca.
 - Umowa pokazuje także logo wgrane jako WebP, a nazwiska zapisane cyrylicą lub greką drukują się w całości.
-- Kod kreskowy zajmuje całą szerokość etykiety, więc ma grubsze kreski i łatwiej go odczytać skanerem.
+- Kod kreskowy zajmuje całą szerokość etykiety, więc ma grubsze kreski i łatwiej go odczytać skanerem. Podgląd na ekranie też rysuje Druk, więc aplikacja nie potrzebuje już BarcodeLib ani SkiaSharp.
 - Zdjęcia produktów i loga przetwarza biblioteka Kadr zamiast SkiaSharp. Zdjęcie z telefonu trafia do katalogu obrócone we właściwą stronę i bez metadanych, a małego zdjęcia aplikacja nie powiększa.
 
 ### Katalog i konto klienta

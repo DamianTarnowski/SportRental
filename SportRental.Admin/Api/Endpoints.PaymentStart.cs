@@ -15,6 +15,9 @@ namespace SportRental.Admin.Api
     /// <summary>Wspólne otwarcie płatności Stripe dla wynajmu, wynajmu z towarem i samego towaru.</summary>
     public static partial class Endpoints
     {
+        /// <summary>Dwa złote w groszach: mniejszej płatności w złotówkach Stripe nie przyjmuje.</summary>
+        private const long SmallestPayment = 200;
+
         private sealed record PaymentReturnUrls(string Success, string Cancel);
 
         private sealed record PaymentStart(
@@ -74,13 +77,17 @@ namespace SportRental.Admin.Api
                     if (ReadPaymentReturnUrls(stripe, configuration, environment, httpContext, loggerFactory, out var urls) is { } unavailable)
                         return unavailable;
 
-                    var content = System.Text.Json.JsonSerializer.Serialize(goods.Sales);
+                    var amount = goods.Sales.Sum(sale => ToMinorUnits(sale.TotalAmount));
+                    if (amount < SmallestPayment)
+                        return GoodsRefusal(new("checkout.amount_too_small", "Online można zapłacić od 2 zł. Dodaj coś jeszcze albo kup na miejscu."), errorReporter);
+
                     var payload = new CheckoutRentalPayload
                     {
                         SchemaVersion = 3,
                         Customer = buyer,
                         Sales = goods.Sales,
-                        IdempotencyKey = CheckoutIdempotencyKey.ForGoods(customerId, request.PurchaseId, content),
+                        IdempotencyKey = CheckoutIdempotencyKey.ForGoods(customerId, request.PurchaseId),
+                        PurchaseId = request.PurchaseId,
                         AcceptedTermsVersion = LegalDocumentVersions.Terms,
                         AcknowledgedPrivacyVersion = LegalDocumentVersions.Privacy
                     };
@@ -88,12 +95,12 @@ namespace SportRental.Admin.Api
                         Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
                     return await OpenPaymentAsync(new(
                         dbFactory, stripe, urls, payload, [], accountId, customer.Email, GoodsLineItems(goods.Sales), goods.Routings,
-                        goods.Sales.Sum(sale => ToMinorUnits(sale.TotalAmount)), new Dictionary<string, string>
+                        amount, new Dictionary<string, string>
                         {
                             ["tenant_ids"] = string.Join(",", goods.Sales.Select(sale => sale.TenantId)),
                             ["customer_id"] = customer.Id.ToString(),
                             ["items_count"] = goods.Sales.Sum(sale => sale.Lines.Count).ToString()
-                        }, loggerFactory), ct);
+                        }, loggerFactory), errorReporter, ct);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
@@ -162,13 +169,14 @@ namespace SportRental.Admin.Api
             return null;
         }
 
-        private static async Task<IResult> OpenPaymentAsync(PaymentStart start, CancellationToken ct)
+        private static async Task<IResult> OpenPaymentAsync(
+            PaymentStart start, Kombajn.AspNetCore.KombajnErrorReporter errorReporter, CancellationToken ct)
         {
             var sessions = new Stripe.Checkout.SessionService();
-            if (await CheckoutReservations.FindOutdatedAsync(start.Factory, start.Payload, start.Holds, ct) is { } outdated)
+            foreach (var outdated in await CheckoutReservations.FindOutdatedAsync(start.Factory, start.Payload, start.Holds, ct))
             {
-                // Klient wrócił ze Stripe i zmienił zamówienie. Starą sesję trzeba zamknąć u operatora,
-                // zanim powstanie nowa, inaczej dałoby się zapłacić za obie.
+                // Klient wrócił ze Stripe i zmienił zamówienie. Poprzednie sesje trzeba zamknąć u operatora,
+                // zanim powstanie nowa, inaczej dałoby się zapłacić dwa razy.
                 var state = await CloseSessionAsync(sessions, outdated.StripeSessionId!, ct);
                 var link = await CheckoutProviderState.RecordAsync(start.Factory, outdated.Id, state);
                 if (state.Status != "expired")
@@ -181,6 +189,8 @@ namespace SportRental.Admin.Api
             var claim = await CheckoutReservations.ClaimAsync(start.Factory, start.Payload, start.Holds, start.AccountId, ct);
             if (claim is SharedModels.ReservationRefused refusal)
                 return Results.Conflict(new { error = refusal.Message });
+            if (claim is SharedModels.PurchaseSettled)
+                return GoodsRefusal(new(SharedModels.PurchaseSettled.Code, SharedModels.PurchaseSettled.Message), errorReporter);
             if (claim is not CheckoutSession checkoutSession)
                 throw new InvalidOperationException("Brak potwierdzenia rezerwacji.");
 

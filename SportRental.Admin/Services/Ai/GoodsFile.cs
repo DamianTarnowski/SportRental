@@ -24,7 +24,7 @@ internal static class GoodsFile
 
     private static readonly PhotoLimits Photos = new() { MaxBytes = GoodsReader.MaxBytes, MaxSide = 12_000, MaxPixels = 60_000_000 };
     private static readonly ReadLimits Documents = new() { MaxBytes = GoodsReader.MaxBytes, MaxPages = 500 };
-    private static readonly RecordingLimits Recordings = new() { MaxBytes = GoodsReader.MaxBytes, MaxDuration = TimeSpan.FromMinutes(10) };
+    private static readonly RecordingLimits Recordings = new() { MaxBytes = GoodsReader.MaxBytes, MaxDuration = TimeSpan.FromMinutes(5) };
 
     public static GoodsMaterial Open(byte[] file, string? fileName, CancellationToken ct)
     {
@@ -50,7 +50,7 @@ internal static class GoodsFile
         {
             RecordingResult.Done { MayHoldSpeech: true } done => new GoodsRecording(done.Bytes),
             RecordingResult.Done => new SaleRefused("Nie słychać w tym nagraniu słów. Spróbuj jeszcze raz, bliżej mikrofonu."),
-            _ => new SaleRefused("Nie da się odtworzyć tego nagrania albo trwa ponad 10 minut.")
+            _ => new SaleRefused("Nie da się odtworzyć tego nagrania albo trwa ponad 5 minut.")
         };
 
     private static GoodsMaterial OpenDocument(byte[] file, string? fileName, CancellationToken ct)
@@ -60,7 +60,9 @@ internal static class GoodsFile
             case ReadResult.Done { Document: var document }:
                 var text = document.ToMarkdown();
                 int[] scanned = [.. document.Pages.Where(page => page.NeedsOcr).Select(page => page.Number).Take(MaxScannedPages)];
-                // Faktura ze skanera nie ma w pliku tekstu. Takie strony model czyta jak zdjęcie.
+                // Faktura ze skanera nie ma w pliku tekstu. Takie strony model czyta jak zdjęcie, a krótki dokument dostaje w całości.
+                if (scanned.Length > 0 && document.Pages.Count <= MaxScannedPages)
+                    return new GoodsImage(file, "application/pdf");
                 if (scanned.Length > 0 && text.Length < TooLittleText * scanned.Length
                     && PdfPages.Take(file, scanned, limits: Documents, cancellationToken: ct) is PagesResult.Done pages)
                     return new GoodsImage(pages.Data.ToArray(), "application/pdf");

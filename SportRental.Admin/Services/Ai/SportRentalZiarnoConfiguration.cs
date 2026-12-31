@@ -20,24 +20,17 @@ public static class SportRentalZiarnoConfiguration
 {
     public const string OpenAiProviderName = "sportrental-openai";
     public const string RealtimeProviderName = "sportrental-realtime";
-    public const string SpeechProviderName = "sportrental-speech";
 
     public const string ChatPrimaryTask = "sportrental-chat-sol";
     public const string ChatFastTask = "sportrental-chat-luna";
     public const string ProductVisionTask = "sportrental-product-vision";
     public const string ProductVisionSecondOpinionTask = "sportrental-product-vision-luna";
-    public const string GoodsVoiceTask = "sportrental-goods-voice";
 
     public static string RealtimeTask(string deployment) =>
         "sportrental-realtime-" + NormalizeRealtimeDeployment(deployment).ToLowerInvariant();
 
     public static string NormalizeRealtimeDeployment(string? configured) =>
         string.IsNullOrWhiteSpace(configured) ? "gpt-realtime-2.1" : configured.Trim();
-
-    internal static (string? Endpoint, string? Key) SpeechAccess(IConfiguration config) =>
-        string.IsNullOrWhiteSpace(config["OpenAI:SpeechEndpoint"])
-            ? (config["OpenAI:RealtimeEndpoint"]?.Trim(), config["OpenAI:RealtimeApiKey"]?.Trim())
-            : (config["OpenAI:SpeechEndpoint"]!.Trim(), config["OpenAI:SpeechApiKey"]?.Trim());
 
     public static string ResolveChatTask(string? deployment)
     {
@@ -201,28 +194,6 @@ public static class SportRentalZiarnoConfiguration
             realtimeProvider.ApiKey = realtimeApiKey;
         realtimeProvider.TimeoutSeconds = 45;
 
-        // Osobny zasób do nagrań jest opcjonalny. Bez niego transkrypcja działa na zasobie rozmów głosowych.
-        var (speechEndpoint, speechKey) = SpeechAccess(config);
-        if (!string.IsNullOrWhiteSpace(speechEndpoint))
-        {
-            var speechProvider = GetOrAddProvider(options, SpeechProviderName);
-            speechProvider.Type = ResolveProviderType(null, speechEndpoint);
-            speechProvider.Endpoint = NormalizeEndpointOrDefault(speechEndpoint);
-            speechProvider.ApiKey = speechKey;
-            speechProvider.TimeoutSeconds = 60;
-            options.Models.TryAdd("sportrental-speech-model", new ModelOptions
-            {
-                Provider = SpeechProviderName,
-                Model = config["OpenAI:SpeechDeployment"]?.Trim() is { Length: > 0 } deployment ? deployment : "gpt-transcribe",
-            });
-            options.Speech.SpeechToText.TryAdd(GoodsVoiceTask, new SpeechToTextTaskOptions
-            {
-                Model = "sportrental-speech-model",
-                Language = "pl",
-                Prompt = "Lista towarów w wypożyczalni sportowej: woski i smary narciarskie, skrobaki, gogle, rękawiczki. Marki: Swix, Toko, Vola, Holmenkol, Uvex.",
-            });
-        }
-
         var configuredRealtime = NormalizeRealtimeDeployment(config["OpenAI:RealtimeDeployment"]);
         foreach (var deployment in new[] { configuredRealtime, "gpt-realtime-2.1", "gpt-realtime" }.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -289,7 +260,6 @@ public sealed class ZiarnoAiAvailability
 {
     public bool IsConfigured { get; }
     public bool IsRealtimeConfigured { get; }
-    public bool IsSpeechConfigured { get; }
 
     public ZiarnoAiAvailability(
         IConfiguration configuration,
@@ -304,8 +274,6 @@ public sealed class ZiarnoAiAvailability
         var rtEndpoint = configuration["OpenAI:RealtimeEndpoint"] ?? configuration["OpenAI:Endpoint"];
         var rtKey = configuration["OpenAI:RealtimeApiKey"] ?? configuration["OpenAI:ApiKey"];
         IsRealtimeConfigured = HasValidCredentials(rtEndpoint, rtKey, null, "Ziarno Realtime");
-        var (speechEndpoint, speechKey) = SportRentalZiarnoConfiguration.SpeechAccess(configuration);
-        IsSpeechConfigured = HasValidCredentials(speechEndpoint, speechKey, null, "Ziarno Speech");
     }
 
     private static bool HasValidCredentials(

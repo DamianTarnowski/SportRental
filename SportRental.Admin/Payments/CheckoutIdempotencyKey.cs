@@ -9,10 +9,9 @@ internal static class CheckoutIdempotencyKey
         => Hash($"{customerId:N}|{string.Join('|', holdIds.Order().Select(id => id.ToString("N")))}");
 
     /// <summary>
-    /// Goods have no holds to identify the attempt. The purchase id comes from the cart, and its content is part of the key,
-    /// so an edited cart can never resume a payment for different goods.
+    /// Goods have no holds to identify the attempt, so the first one is identified by the purchase id from the cart.
     /// </summary>
-    public static string ForGoods(Guid customerId, Guid purchaseId, string content) => Hash($"goods|{customerId:N}|{purchaseId:N}|{content}");
+    public static string ForGoods(Guid customerId, Guid purchaseId) => Hash($"goods|{customerId:N}|{purchaseId:N}");
 
     private static string Hash(string canonical)
     {

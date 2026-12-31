@@ -5,11 +5,13 @@ using System.Xml.Linq;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using SportRental.Admin.Payments;
 using SportRental.Admin.Services;
+using SportRental.Admin.Services.Concurrency;
 using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Email;
 using SportRental.Admin.Services.Invoices;
@@ -320,30 +322,101 @@ public sealed class GoodsSalesPostgresTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task ChangedGoodsMarkOnlyTheOpenSessionAsOutdated()
+    public async Task OneCartNeverHasTwoPayableSessions()
     {
         await SeedAsync(stock: 5);
         var factory = new Factory(pg);
-        var payload = Payload(null, Sale(1));
-        var claim = await CheckoutReservations.ClaimAsync(factory, payload, [], null, default);
-        var session = claim is CheckoutSession opened ? opened : throw new InvalidOperationException();
-        (await CheckoutReservations.FindOutdatedAsync(factory, payload, [], default)).Should().BeNull("nie ma jeszcze sesji u operatora");
+        var one = Payload(null, Sale(1)) with { PurchaseId = Guid.NewGuid() };
+        var two = one with { Sales = [Sale(2)] };
+        var first = await OpenAsync(factory, one, "cs_one");
+        (await CheckoutReservations.FindOutdatedAsync(factory, one, [], default)).Should().BeEmpty("ten sam koszyk wraca do swojej płatności");
+        (await CheckoutReservations.FindOutdatedAsync(factory, two, [], default)).Should().ContainSingle().Which.StripeSessionId.Should().Be("cs_one");
+        Assert.True(await CheckoutReservations.ClaimAsync(factory, two, [], null, default) is ReservationRefused);
+
+        // Zamknięta pierwsza próba nie może przesłonić drugiej, która jest nadal otwarta.
+        await CheckoutProviderState.EndUnpaidAsync(factory, "cs_one", CheckoutProviderState.Expired, default);
+        var second = await OpenAsync(factory, two, "cs_two");
+        second.Id.Should().NotBe(first.Id);
+        Assert.True(await CheckoutReservations.ClaimAsync(factory, two, [], null, default) is CheckoutSession { StripeSessionId: "cs_two" });
+        (await CheckoutReservations.FindOutdatedAsync(factory, one, [], default)).Should().ContainSingle().Which.StripeSessionId.Should().Be("cs_two");
+
+        // Po zapłacie ten sam koszyk nie da się opłacić ponownie, także razem ze sprzętem.
+        (await Finalizer().PersistRentalsAsync(second.Id, "cs_two", "pi_two", 9_000, "pln", default)).Success.Should().BeTrue();
+        Assert.True(await CheckoutReservations.ClaimAsync(factory, two, [], null, default) is PurchaseSettled);
+        Assert.True(await CheckoutReservations.ClaimAsync(factory, one, [], null, default) is PurchaseSettled);
+        Assert.True(await CheckoutReservations.ClaimAsync(factory, one with { PurchaseId = Guid.NewGuid(), IdempotencyKey = "nowy-zakup" }, [], null, default) is CheckoutSession);
+    }
+
+    [Fact]
+    public async Task CartWithALostProviderAnswerCanBePaidLater()
+    {
+        await SeedAsync(stock: 5);
+        var factory = new Factory(pg);
+        var payload = Payload(null, Sale(1)) with { PurchaseId = Guid.NewGuid() };
+        var lost = await CheckoutReservations.ClaimAsync(factory, payload, [], null, default) is CheckoutSession claimed ? claimed : throw new InvalidOperationException();
+        await using (var db = pg.CreateDbContext())
+        {
+            var session = await db.CheckoutSessions.SingleAsync();
+            (session.CreatedAtUtc, session.ProviderAttemptAtUtc, session.ExpiresAtUtc) = (DateTime.UtcNow.AddMinutes(-41), DateTime.UtcNow.AddMinutes(-41), DateTime.UtcNow.AddMinutes(-1));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.True(await CheckoutReservations.ClaimAsync(factory, payload, [], null, default) is CheckoutSession fresh && fresh.Id != lost.Id);
+    }
+
+    [Fact]
+    public async Task UnfinishedRefundIsCompletedWithoutAnyone()
+    {
+        await SeedAsync(stock: 1);
+        var session = await CheckoutAsync(null, Sale(2));
+        var result = await Finalizer().PersistRentalsAsync(session.Id, "cs_1", "pi_1", 9_000, "pln", default);
+        var orders = Orders();
+        _gateway.Answer = new RefundAnswer.Waiting("re_wait");
+        await orders.FollowUpAsync(result.PurchaseIds, default);
+        await using (var db = pg.CreateDbContext())
+        {
+            var order = await db.SaleOrders.SingleAsync();
+            order.Status.Should().Be(SaleOrderStatus.Cancelled);
+            // Operator potrzebuje 90 sekund, zanim wolno spytać go ponownie.
+            order.PendingRefund = order.PendingRefund! with { AttemptedAtUtc = DateTime.UtcNow.AddMinutes(-10) };
+            db.AiChanges.AddRange(
+                new AiChange { Id = Guid.NewGuid(), TenantId = _shop, AtUtc = DateTime.UtcNow.AddDays(-31), Summary = "stara" },
+                new AiChange { Id = Guid.NewGuid(), TenantId = _shop, AtUtc = DateTime.UtcNow.AddDays(-1), Summary = "nowa" });
+            await db.SaveChangesAsync();
+        }
+
+        _gateway.Answer = new RefundAnswer.Approved("re_wait");
+        var jobLock = new Mock<IPostgresJobLock>();
+        jobLock.Setup(l => l.TryAcquireAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(Mock.Of<IAsyncDisposable>());
+        await using var services = new ServiceCollection().AddSingleton(jobLock.Object).AddSingleton(orders)
+            .AddSingleton<IDbContextFactory<ApplicationDbContext>>(new Factory(pg)).BuildServiceProvider();
+        using var upkeep = new SaleUpkeep(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<SaleUpkeep>.Instance);
+        await upkeep.RunOnceAsync(DateTime.UtcNow, default);
+        _gateway.Sent.Should().ContainSingle("na odpowiedź operatora czekamy kilka minut");
+        await upkeep.RunOnceAsync(DateTime.UtcNow.AddMinutes(6), default);
+
+        await using (var db = pg.CreateDbContext())
+        {
+            (await db.SaleOrders.SingleAsync()).Status.Should().Be(SaleOrderStatus.Refunded);
+            (await db.AiChanges.Select(c => c.Summary).ToListAsync()).Should().Equal("nowa");
+        }
+        _gateway.Sent.Should().HaveCount(2);
+    }
+
+    private static async Task<CheckoutSession> OpenAsync(Factory factory, CheckoutRentalPayload payload, string id)
+    {
+        var session = await CheckoutReservations.ClaimAsync(factory, payload, [], null, default) is CheckoutSession claimed ? claimed : throw new InvalidOperationException();
         await CheckoutProviderState.RecordAsync(factory, session.Id, new Stripe.Checkout.Session
         {
-            Id = "cs_open", Url = "https://checkout.example.test/open", Status = "open", PaymentStatus = "unpaid", ExpiresAt = DateTime.UtcNow.AddMinutes(35)
+            Id = id, Url = $"https://checkout.example.test/{id}", Status = "open", PaymentStatus = "unpaid", ExpiresAt = DateTime.UtcNow.AddMinutes(35)
         });
-
-        (await CheckoutReservations.FindOutdatedAsync(factory, payload, [], default)).Should().BeNull();
-        var edited = Payload(null, Sale(2)) with { IdempotencyKey = payload.IdempotencyKey };
-        (await CheckoutReservations.FindOutdatedAsync(factory, edited, [], default))!.StripeSessionId.Should().Be("cs_open");
-        await CheckoutProviderState.EndUnpaidAsync(factory, "cs_open", CheckoutProviderState.Expired, default);
-        Assert.True(await CheckoutReservations.ClaimAsync(factory, edited, [], null, default) is CheckoutSession fresh && fresh.Id != session.Id);
+        return session;
     }
 
     [Fact]
     public void PaymentWithoutGoodsKeepsThePayloadOfOlderSessions()
     {
-        JsonSerializer.Serialize(Payload(Rental(), null)).Should().NotContain("Sales").And.NotContain("ChargeAmount");
+        JsonSerializer.Serialize(Payload(Rental(), null)).Should().NotContain("Sales").And.NotContain("ChargeAmount").And.NotContain("PurchaseId");
         JsonSerializer.Serialize(Payload(Rental(), Sale(1))).Should().Contain("\"Sales\"").And.NotContain("TotalAmount\":45");
     }
 

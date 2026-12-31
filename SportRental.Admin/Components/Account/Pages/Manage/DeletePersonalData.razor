@@ -122,6 +122,13 @@
                     message = "Błąd: nie można usunąć konta podczas trwającego lub oczekującego wypożyczenia. Najpierw zwróć sprzęt lub anuluj otwarte rezerwacje.";
                     return;
                 }
+
+                if (await db.SaleOrders.IgnoreQueryFilters().AnyAsync(o => o.CustomerId == customerId
+                    && o.Status != SportRental.Infrastructure.Domain.SaleOrderStatus.Completed && o.Status != SportRental.Infrastructure.Domain.SaleOrderStatus.Refunded))
+                {
+                    message = "Błąd: masz zamówienie towarów w realizacji. Usuń konto po jego odebraniu albo anulowaniu.";
+                    return;
+                }
             }
 
             var isIdentityOwner = await UserManager.IsInRoleAsync(user, RoleNames.Owner);
@@ -199,6 +206,26 @@
                         .SetProperty(c => c.Tags, (string?)null)
                         .SetProperty(c => c.TrustLevelManualReason, (string?)null)
                         .SetProperty(c => c.ReviewEmailsOptOut, true));
+
+                // Faktura ma własną kopię danych nabywcy, więc zamówienie nie musi ich pamiętać.
+                await db.SaleOrders
+                    .IgnoreQueryFilters()
+                    .Where(o => o.CustomerId == customerId)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(o => o.BuyerName, "Konto usunięte (RODO)")
+                        .SetProperty(o => o.BuyerEmail, (string?)null)
+                        .SetProperty(o => o.BuyerPhone, (string?)null)
+                        .SetProperty(o => o.BuyerCompanyName, (string?)null)
+                        .SetProperty(o => o.BuyerNip, (string?)null)
+                        .SetProperty(o => o.BuyerAddress, (string?)null)
+                        .SetProperty(o => o.ShippingStreet, (string?)null)
+                        .SetProperty(o => o.ShippingPostalCode, (string?)null)
+                        .SetProperty(o => o.ShippingCity, (string?)null)
+                        .SetProperty(o => o.Notes, (string?)null));
+
+                // Historia asystenta trzyma poprzednie notatki o kliencie.
+                var mentioned = $"%{customerId:D}%";
+                await db.Database.ExecuteSqlAsync($"DELETE FROM \"AiChanges\" WHERE \"Steps\"::text LIKE {mentioned}");
             }
 
             if (soleOwnedEmptyTenantIds.Count > 0)

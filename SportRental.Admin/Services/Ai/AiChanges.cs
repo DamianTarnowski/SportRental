@@ -23,18 +23,14 @@ public union AiUndoResult(AiUndone, AiUndoRefused);
 public sealed class AiChanges(IDbContextFactory<ApplicationDbContext> factory, IAuditLogger audit)
 {
     /// <summary>Wpis trzyma poprzednią treść notatek o kliencie, dlatego nie leży w bazie bez końca.</summary>
-    private static readonly TimeSpan Kept = TimeSpan.FromDays(30);
+    internal static readonly TimeSpan Kept = TimeSpan.FromDays(30);
 
     /// <summary>Dopisuje zmianę do kontekstu, który ją zapisuje, więc jedno nie powstanie bez drugiego.</summary>
-    internal static async Task<AiChange> AddAsync(
-        ApplicationDbContext db, Guid tenantId, AiActor actor, string summary, IEnumerable<AiChangeStep> steps, CancellationToken ct)
+    internal static AiChange Add(ApplicationDbContext db, Guid tenantId, AiActor actor, string summary, IEnumerable<AiChangeStep> steps)
     {
-        var now = DateTime.UtcNow;
-        db.AiChanges.RemoveRange(await db.AiChanges.Where(c => c.TenantId == tenantId && c.AtUtc < now - Kept)
-            .OrderBy(c => c.AtUtc).Take(200).ToListAsync(ct));
         var change = new AiChange
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, AtUtc = now, ActorUserId = actor.UserId, ActorName = SaleOrders.Clean(actor.Name, 256),
+            Id = Guid.NewGuid(), TenantId = tenantId, AtUtc = DateTime.UtcNow, ActorUserId = actor.UserId, ActorName = SaleOrders.Clean(actor.Name, 256),
             Summary = SaleOrders.Clean(summary, 500) ?? "Zmiana asystenta", Steps = [.. steps]
         };
         db.AiChanges.Add(change);
@@ -98,10 +94,11 @@ public sealed class AiChanges(IDbContextFactory<ApplicationDbContext> factory, I
     {
         if (product is null or { IsDeleted: true })
             return step.Created ? null : "Ten towar został w międzyczasie usunięty.";
-        product.UpdatedAtUtc = now;
         if (step.Created)
         {
-            (product.IsDeleted, product.IsActive) = (true, false);
+            if ((product.StockQuantity, product.Price, product.IsActive) != (step.StockDelta, step.PriceAfter, step.ActiveAfter))
+                return $"Towar „{product.Name}” zmienił się później. Jeśli chcesz, usuń go ręcznie.";
+            (product.IsDeleted, product.IsActive, product.UpdatedAtUtc) = (true, false, now);
             return null;
         }
 
@@ -109,6 +106,9 @@ public sealed class AiChanges(IDbContextFactory<ApplicationDbContext> factory, I
             return $"Część sztuk towaru „{product.Name}” jest już sprzedana. Popraw stan ręcznie.";
         if (step.PriceBefore != step.PriceAfter && product.Price != step.PriceAfter)
             return $"Cena towaru „{product.Name}” zmieniła się później. Popraw ją ręcznie.";
+        if (step.ActiveBefore != step.ActiveAfter && product.IsActive != step.ActiveAfter)
+            return $"Widoczność towaru „{product.Name}” zmieniła się później. Popraw ją ręcznie.";
+        product.UpdatedAtUtc = now;
         product.StockQuantity -= step.StockDelta;
         if (step.PriceBefore != step.PriceAfter)
             product.Price = step.PriceBefore;

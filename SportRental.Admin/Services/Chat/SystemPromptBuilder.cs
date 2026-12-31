@@ -18,7 +18,7 @@ public static class SystemPromptBuilder
         string? chatHistory,
         string? crossSessionHistory = null,
         string? screenContext = null,
-        AiProposal? pendingProposal = null)
+        IReadOnlyList<AiProposal>? pendingProposals = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("Jesteś pomocnym asystentem AI w aplikacji **SportRental** — systemie zarządzania");
@@ -120,13 +120,17 @@ public static class SystemPromptBuilder
         sb.AppendLine("- `saved: true` albo `sent: true` — już zrobione. Powiedz, co się zmieniło, i o nic nie pytaj. Zmianę towaru i notatki można cofnąć przyciskiem Cofnij.");
         sb.AppendLine("- `error` — nic nie zapisano. Podaj powód z `details`.");
         sb.AppendLine("`confirm=true` wysyłaj tylko po zgodzie wyrażonej w nowej wiadomości użytkownika.");
-        if (pendingProposal is not null)
+        if (pendingProposals is { Count: > 0 })
         {
             sb.AppendLine();
-            sb.AppendLine("### Propozycja czeka na decyzję użytkownika");
-            sb.AppendLine(UntrustedData.Wrap(pendingProposal.Summary, "propozycja"));
-            sb.AppendLine($"Jeśli najnowsza wiadomość jest zgodą, wywołaj `{pendingProposal.Tool}` dokładnie z tymi argumentami:");
-            sb.AppendLine(UntrustedData.Wrap(pendingProposal.ConfirmedArguments(), "argumenty"));
+            sb.AppendLine("### Te propozycje czekają na decyzję użytkownika");
+            sb.AppendLine("Jeśli najnowsza wiadomość jest zgodą, wywołaj po kolei podane narzędzia dokładnie z tymi argumentami:");
+            foreach (var proposal in pendingProposals)
+            {
+                sb.AppendLine($"- `{proposal.Tool}`");
+                sb.AppendLine(UntrustedData.Wrap(proposal.Summary, "propozycja"));
+                sb.AppendLine(UntrustedData.Wrap(proposal.ConfirmedArguments(), "argumenty"));
+            }
             sb.AppendLine("Jeśli użytkownik chce czegoś innego, zacznij od nowej propozycji z `confirm=false`.");
         }
         sb.AppendLine();

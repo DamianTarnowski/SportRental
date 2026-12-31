@@ -44,4 +44,11 @@ public sealed record CheckoutPriceChanged
     public const string Message = "Wycena się zmieniła. Sprawdź aktualne kwoty przed płatnością.";
 }
 
-public union CheckoutStartResult(CheckoutSessionResponse, CheckoutPriceChanged, ReservationRefused);
+/// <summary>Ten koszyk towarów jest już opłacony. To samo można kupić jeszcze raz, ale jako nowy zakup i po nowym potwierdzeniu.</summary>
+public sealed record PurchaseSettled
+{
+    public const string Code = "checkout.purchase_settled";
+    public const string Message = "Płatność za te towary jest już rozliczona. Sprawdź ją w historii. Jeśli chcesz kupić je jeszcze raz, potwierdź zakup ponownie.";
+}
+
+public union CheckoutStartResult(CheckoutSessionResponse, CheckoutPriceChanged, PurchaseSettled, ReservationRefused);

@@ -19,6 +19,8 @@ public sealed class SaleMail(
     {
         if (!await MarkConfirmedAsync(order, DateTime.UtcNow, ct))
             return;
+        // Od tej chwili nikt inny nie wyśle tej wiadomości, więc zamknięta karta klienta nie może jej przerwać.
+        ct = CancellationToken.None;
         if (await ShopAsync(order.TenantId, ct) is not { IsDemo: false } shop)
             return;
 

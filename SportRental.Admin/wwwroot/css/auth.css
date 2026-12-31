@@ -35,7 +35,7 @@
         radial-gradient(ellipse at 85% 100%, rgba(224, 72, 80, 0.16) 0%, transparent 52%);
     position: relative;
     overflow-x: hidden;
-    font-family: var(--rs-font-sans, 'Inter', system-ui, -apple-system, sans-serif);
+    font-family: var(--font-sans);
 }
 
 /* === Auth Card === */
@@ -90,7 +90,7 @@
 }
 
 .auth-title {
-    font-family: var(--rs-font-display, 'Outfit', 'Inter', system-ui, sans-serif);
+    font-family: var(--font-sans);
     font-size: 1.65rem;
     font-weight: 700;
     color: var(--auth-text);

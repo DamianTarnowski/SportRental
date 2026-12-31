@@ -80,7 +80,7 @@ internal static class SaleCatalog
     internal static async Task<SalePricing> PriceAsync(
         ApplicationDbContext db, IReadOnlyList<CheckoutSaleRequest> requests, CancellationToken ct)
     {
-        if (requests.Count == 0 || requests.Any(r => r?.Items is not { Count: > 0 }) ||
+        if (requests.Count == 0 || requests.Any(r => r?.Items is not { Count: > 0 } || r.Items.Any(i => i is null)) ||
             requests.Select(r => r.TenantId).Distinct().Count() != requests.Count ||
             requests.Sum(r => r.Items.Count) > MaxLines)
             return new SaleProblem(Invalid, "Sprawdź towary w koszyku i spróbuj ponownie.");

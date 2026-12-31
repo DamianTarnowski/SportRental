@@ -659,6 +659,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<DateTime?>("ProviderAttemptAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("PurchaseId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("RefundedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -672,6 +675,8 @@ namespace SportRental.Infrastructure.Migrations
 
                     b.HasIndex("IdempotencyKey")
                         .IsUnique();
+
+                    b.HasIndex("PurchaseId");
 
                     b.HasIndex("StripeSessionId");
 

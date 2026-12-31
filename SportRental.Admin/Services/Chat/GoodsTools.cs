@@ -109,7 +109,8 @@ public sealed class GoodsTools(
 
         var summary = $"Nowy towar: {draft.Name}, {draft.Price.Pln()}, {draft.Stock} szt., {(draft.IsActive ? "widoczny dla klientów" : "ukryty przed klientami")}";
         return await SaveAsync(db, tenantId, draft, actor, goods.Confirm ?? false, new AiProposal("add_goods", name, summary,
-            JsonSerializer.SerializeToNode(goods)!.AsObject(), JsonSerializer.Serialize(goods with { Confirm = null }), requestId), ct);
+            JsonSerializer.SerializeToNode(goods)!.AsObject(),
+            string.Join('\n', summary, draft.Producer?.Trim(), draft.Category?.Trim(), draft.Description?.Trim()), requestId), ct);
     }
 
     public async Task<string> ChangeAsync(Guid tenantId, GoodsEdit edit, AiActor actor, string requestId, CancellationToken ct)
@@ -179,7 +180,10 @@ public sealed class GoodsTools(
         var lower = text.ToLower();
         if (await goods.Where(p => p.Name.ToLower() == lower).Take(2).ToListAsync(ct) is { Count: > 0 } exact)
             return exact;
-        foreach (var word in lower.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 1).Take(8))
+        string[] words = [.. lower.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 1).Take(8)];
+        if (words.Length == 0)
+            return [];
+        foreach (var word in words)
         {
             var stem = word.Length <= 4 || word.Any(char.IsDigit) ? word : word[..Math.Max(4, word.Length - 2)];
             var pattern = $"%{SearchService.EscapeLikePattern(stem)}%";

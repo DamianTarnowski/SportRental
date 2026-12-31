@@ -10,7 +10,7 @@ Opis przetwarzania obrazów, kadrowania po stronie przeglądarki, bezpiecznego p
 - **Przetwarzanie obrazów (`Kadr`, Apache-2.0, bez bibliotek natywnych):** Serwis `ImageVariantService` automatycznie generuje zoptymalizowane warianty responsywne (`w400`, `w800`, `w1280` + oryginał) bez komercyjnych ograniczeń licencyjnych `SixLabors.ImageSharp`.
 - **Responsywne obrazy (`srcset` / `sizes`) i pamięć podręczna:** Publiczne warianty zdjęć otrzymują nagłówek `Cache-Control: public, max-age=604800`, co minimalizuje transfer na urządzeniach mobilnych.
 - **Odizolowane dokumenty prywatne (`_private` + podpisane tokeny):** Umowy najmu i faktury VAT nigdy nie są wystawiane jako publiczne pliki statyczne — dostęp odbywa się przez czasowo ograniczone tokeny kryptograficzne (`/api/private-files/{token}`).
-- **Kody kreskowe Code 128 (`BarcodeGenerator`):** Etykiety sprzętowe i dokumenty wydania używają standardu **Code 128** (`BarcodeLib 3.0.2`). Kody QR są celowo wyłączone w interfejsie użytkownika ze względów bezpieczeństwa (ochrona przed phishingiem quishingowym).
+- **Kody kreskowe Code 128 (`BarcodeGenerator`):** Etykiety sprzętowe i dokumenty wydania używają standardu **Code 128** (biblioteka Druk). Kody QR są celowo wyłączone w interfejsie użytkownika ze względów bezpieczeństwa (ochrona przed phishingiem quishingowym).
 
 ---
 

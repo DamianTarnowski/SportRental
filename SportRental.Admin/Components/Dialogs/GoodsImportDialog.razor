@@ -126,7 +126,7 @@
         public decimal? Price { get; set; } = found.Price;
 
         public SaleProductDraft Draft(bool visible) => Found.Existing is { } existing
-            ? SaleProductDraft.From(existing) with { Stock = existing.StockQuantity + Quantity }
+            ? SaleProductDraft.From(existing) with { Stock = Quantity, StockSeen = 0, StockOnly = true }
             : new()
             {
                 Name = Name, Producer = Found.Producer, Category = Found.Category, Description = Found.Description,
@@ -230,6 +230,8 @@
                     _lines = [.. reading.Items.Select(item => new Line(item))];
                     if (reading.Mode == AiWriteMode.AutoExecute)
                         await SaveReadyAsync();
+                    if (reading.Shortened)
+                        _problem ??= "To tylko początek listy, bo plik jest długi. Resztę dodaj w osobnym pliku.";
                     break;
             }
         }

@@ -11,6 +11,8 @@ window.realtimeVoice = (function () {
     let isConnected = false;
     let dotNetRef = null;
     let currentPageHeader = '';
+    // Zmienia się dopiero wtedy, gdy człowiek coś powie. Zgoda na zapis liczy się tylko w nowej turze.
+    let userTurn = crypto.randomUUID();
 
     async function connect(dotNet, currentPage) {
         dotNetRef = dotNet;
@@ -122,6 +124,10 @@ window.realtimeVoice = (function () {
                 dotNetRef.invokeMethodAsync('OnVoiceStatusChanged', 'listening');
                 break;
 
+            case 'input_audio_buffer.committed':
+                userTurn = crypto.randomUUID();
+                break;
+
             case 'input_audio_buffer.speech_stopped':
                 dotNetRef.invokeMethodAsync('OnVoiceStatusChanged', 'thinking');
                 break;
@@ -139,12 +145,14 @@ window.realtimeVoice = (function () {
 
     async function handleFunctionCall(name, argsJson, callId) {
         try {
+            const turn = userTurn;
             const resp = await fetch('/api/realtime/function/' + encodeURIComponent(name), {
                 method: 'POST',
                 credentials: 'include',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-Current-Page': currentPageHeader
+                    'X-Current-Page': currentPageHeader,
+                    'X-Voice-Turn': turn
                 },
                 body: argsJson || '{}'
             });

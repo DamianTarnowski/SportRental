@@ -1494,7 +1494,8 @@ else
                             tenantQuote.AppliedDiscountCode,
                             tenantQuote.AppliedVoucherCode);
                     }).ToList(),
-                    Sales: _goods.ToRequest()
+                    Sales: _goods.ToRequest(),
+                    PurchaseId: _goods.Any ? Goods.PurchaseId : null
                 ));
 
                 switch (result)
@@ -1507,6 +1508,12 @@ else
                         _priceNotice = CheckoutPriceChanged.Message;
                         await Goods.RefreshAsync();
                         await RefreshPaymentSummaryAsync();
+                        return;
+                    case PurchaseSettled:
+                        _isPaymentInProgress = false;
+                        await Goods.RenewAsync();
+                        await Goods.RefreshAsync();
+                        Snackbar.Add(PurchaseSettled.Message, Severity.Warning);
                         return;
                     case ReservationRefused refusal:
                         _isPaymentInProgress = false;

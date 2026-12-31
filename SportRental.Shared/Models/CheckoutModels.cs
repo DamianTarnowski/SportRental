@@ -17,7 +17,8 @@ public record CreateCheckoutSessionRequest(
     string? VoucherCode = null,
     CheckoutPrice? ExpectedPrice = null,
     CheckoutBilling? Billing = null,
-    IReadOnlyList<CheckoutSaleRequest>? Sales = null);
+    IReadOnlyList<CheckoutSaleRequest>? Sales = null,
+    Guid? PurchaseId = null);
 
 /// <summary>Missing billing uses legacy profile defaults. An explicit choice applies only to this order.</summary>
 public sealed record CheckoutBilling(CheckoutCompany? Company);

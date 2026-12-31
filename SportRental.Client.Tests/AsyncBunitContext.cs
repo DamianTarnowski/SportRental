@@ -36,5 +36,6 @@ public abstract class AsyncBunitContext : BunitContext, Xunit.IAsyncLifetime
         public Task<bool> RefreshAsync(CancellationToken ct) => Task.FromResult(true);
         public Task<bool> StartPaymentAsync(Guid? payment) => Task.FromResult(true);
         public Task CompletePaymentAsync(Guid payment) => Task.CompletedTask;
+        public Task RenewAsync() => Task.CompletedTask;
     }
 }

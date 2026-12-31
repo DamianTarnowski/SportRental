@@ -32,7 +32,8 @@ public sealed record GoodsFound(string Name, string? Producer, string? Category,
 
 /// <param name="Items">Odczytane towary.</param>
 /// <param name="Mode">Czy sklep chce najpierw zobaczyć propozycję, czy zapisu od razu.</param>
-public sealed record GoodsReading(IReadOnlyList<GoodsFound> Items, AiWriteMode Mode);
+/// <param name="Shortened">Dokument był za długi na jeden raz i lista pokazuje tylko początek.</param>
+public sealed record GoodsReading(IReadOnlyList<GoodsFound> Items, AiWriteMode Mode, bool Shortened = false);
 public union GoodsReadResult(GoodsReading, SaleRefused);
 
 internal sealed record GoodsReadingPayload
@@ -61,12 +62,16 @@ internal sealed partial class GoodsReadingJsonContext : JsonSerializerContext;
 
 /// <summary>Czyta towary na sprzedaż ze zdjęcia, faktury z hurtowni, cennika albo dyktowanej listy. Niczego nie zapisuje.</summary>
 public sealed class GoodsReader(
-    IZiarno ziarno, ZiarnoAiAvailability availability, IDbContextFactory<ApplicationDbContext> factory, ILogger<GoodsReader> logger)
+    IZiarno ziarno, ZiarnoAiAvailability availability, RecordingTranscriber transcriber,
+    IDbContextFactory<ApplicationDbContext> factory, ILogger<GoodsReader> logger)
 {
     public const int MaxBytes = 20 * 1024 * 1024;
 
     /// <summary>Kilkadziesiąt stron cennika. Dłuższy dokument i tak nie zmieści się w jednym zapisie.</summary>
     private const int MaxText = 120_000;
+    private const int MaxHints = 300;
+
+    private static readonly string[] Brands = ["Swix", "Toko", "Vola", "Holmenkol", "Uvex", "Reusch", "klister", "skrobak", "cyklina"];
 
     private static readonly string Instructions = """
         Pomagasz właścicielowi wypożyczalni sprzętu sportowego w Polsce, który sprzedaje też drobne towary: woski, smary, skrobaki, rękawiczki.
@@ -81,6 +86,8 @@ public sealed class GoodsReader(
         - salePrice: cena dla klienta brutto za sztukę, tylko gdy właściciel ją podał albo widać ją na cenniku detalicznym lub metce.
           Cena z faktury zakupu nigdy nie jest ceną sprzedaży.
         - marketPrice: orientacyjna cena brutto w polskich sklepach, gdy znasz ten towar. W razie wątpliwości null.
+        - Gdy to towar z listy sklepu, w tej samej wersji i wielkości, użyj dokładnie nazwy z listy. Inaczej to nowy towar.
+        - Tekst z nagrania może mieć przekręcone marki, np. "fips siedem" to Swix PS7. Popraw oczywiste pomyłki.
         - Pomiń transport, opakowania, rabaty, kaucje i usługi.
         - Jeśli w materiale nie ma towarów, zwróć pustą listę items.
 
@@ -89,7 +96,7 @@ public sealed class GoodsReader(
 
     public bool IsAvailable => availability.IsConfigured;
 
-    public bool HearsRecordings => availability is { IsConfigured: true, IsSpeechConfigured: true };
+    public bool HearsRecordings => availability.IsConfigured && transcriber.IsConfigured;
 
     /// <param name="tenantId">Sklep, na którego koszt i do którego towarów trafia odczyt.</param>
     /// <param name="actor">Kto o niego prosi.</param>
@@ -105,9 +112,11 @@ public sealed class GoodsReader(
         if (shop is null or { IsDemo: true })
             return new SaleRefused("W wersji demonstracyjnej asystent AI jest wyłączony.");
 
+        var known = await db.SaleProducts.AsNoTracking().Where(p => !p.IsDeleted).OrderBy(p => p.Name).ThenBy(p => p.Id).Take(2000).ToListAsync(ct);
         using var budget = LlmBudget.For(new BudgetSubject(tenantId.ToString("D"), actor.UserId?.ToString("D")));
         using var operation = AiOperationScope.Begin("goods-reader", version: "ziarno-50-v1");
         ExtractionResult<GoodsReadingPayload> answer;
+        var shortened = false;
         try
         {
             AIContent material;
@@ -118,9 +127,10 @@ public sealed class GoodsReader(
                     break;
                 case GoodsText text:
                     material = Text(text.Text);
+                    shortened = text.Text.Length > MaxText;
                     break;
-                case GoodsRecording recording when availability.IsSpeechConfigured:
-                    if (await ListenAsync(recording, ct) is not { Length: > 0 } words)
+                case GoodsRecording recording when transcriber.IsConfigured:
+                    if (await transcriber.TranscribeAsync(recording.Wav, [.. Brands, .. known.Select(p => p.Name)], ct) is not { Length: > 0 } words)
                         return new SaleRefused("Nie słychać w tym nagraniu słów. Spróbuj jeszcze raz, bliżej mikrofonu.");
                     material = Text(words);
                     break;
@@ -131,7 +141,7 @@ public sealed class GoodsReader(
             }
 
             answer = await ziarno.ExtractAsync<GoodsReadingPayload>(
-                [new AiChatMessage(ChatRole.System, Instructions), new AiChatMessage(ChatRole.User, [new TextContent("Wypisz towary z tego materiału."), material])],
+                [new AiChatMessage(ChatRole.System, Instructions), new AiChatMessage(ChatRole.User, Request(material, known))],
                 Check, GoodsReadingJsonContext.Default.Options, new ExtractionOptions
                 {
                     Tasks = [SportRentalZiarnoConfiguration.ProductVisionTask, SportRentalZiarnoConfiguration.ProductVisionSecondOpinionTask],
@@ -148,6 +158,11 @@ public sealed class GoodsReader(
             logger.LogError(ex, "Błąd modelu przy odczycie towarów ({Kind})", ex.Kind);
             return new SaleRefused("Asystent AI chwilowo nie odpowiada. Spróbuj za chwilę albo dodaj towar ręcznie.");
         }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException || ex is TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Nie udało się spisać nagrania");
+            return new SaleRefused("Nie udało się odsłuchać nagrania. Spróbuj za chwilę albo dodaj plik.");
+        }
 
         if (answer.Value is null || answer.HasErrors)
         {
@@ -155,27 +170,27 @@ public sealed class GoodsReader(
             return new SaleRefused("Nie udało się pewnie odczytać towarów. Spróbuj wyraźniejszego zdjęcia lub innego pliku.");
         }
 
-        GoodsFound[] items = [.. (answer.Value.Items ?? []).Where(i => !string.IsNullOrWhiteSpace(i.Name)).Take(SaleProducts.MaxBatch).Select(Map)];
-        return items.Length == 0 ? new SaleRefused("Nie widzę tu towarów na sprzedaż.") : new GoodsReading(await MatchAsync(db, items, ct), shop.AiWriteMode);
+        var items = Merge((answer.Value.Items ?? []).Where(i => !string.IsNullOrWhiteSpace(i.Name)).Select(Map));
+        if (items.Count == 0)
+            return new SaleRefused("Nie widzę tu towarów na sprzedaż.");
+        return new GoodsReading(
+            [.. items.Take(SaleProducts.MaxBatch).Select(item => item with { Existing = known.Find(p => string.Equals(p.Name, item.Name, StringComparison.OrdinalIgnoreCase)) })],
+            shop.AiWriteMode, shortened || items.Count > SaleProducts.MaxBatch);
     }
+
+    /// <summary>Faktura bywa rozbita na partie tego samego towaru. To jedna pozycja z sumą sztuk.</summary>
+    internal static IReadOnlyList<GoodsFound> Merge(IEnumerable<GoodsFound> items) =>
+        [.. items.GroupBy(item => item.Name, StringComparer.OrdinalIgnoreCase).Select(same => same.First() with { Quantity = Math.Min(same.Sum(i => i.Quantity), 10_000) })];
 
     private static TextContent Text(string text) => new(UntrustedData.Wrap(text.Length <= MaxText ? text : text[..MaxText], "dokument"));
 
-    private async Task<string> ListenAsync(GoodsRecording recording, CancellationToken ct)
+    /// <summary>Nazwy sklepu idą jako podpowiedź: model pisze wtedy znany towar tak samo, a z nagrania poprawia przekręcone marki.</summary>
+    private static List<AIContent> Request(AIContent material, IReadOnlyCollection<SaleProduct> known)
     {
-        using var sound = new MemoryStream(recording.Wav);
-#pragma warning disable MEAI001 // ISpeechToTextClient jest jeszcze oznaczony jako eksperymentalny
-        var heard = await ziarno.SpeechToText(SportRentalZiarnoConfiguration.GoodsVoiceTask).GetTextAsync(sound, cancellationToken: ct);
-#pragma warning restore MEAI001
-        return heard.Text.Trim();
-    }
-
-    private static async Task<IReadOnlyList<GoodsFound>> MatchAsync(ApplicationDbContext db, GoodsFound[] items, CancellationToken ct)
-    {
-        List<string> names = [.. items.Select(i => i.Name.ToLower()).Distinct()];
-        var existing = (await db.SaleProducts.AsNoTracking().Where(p => !p.IsDeleted && names.Contains(p.Name.ToLower())).ToListAsync(ct))
-            .GroupBy(p => p.Name.ToLower()).ToDictionary(g => g.Key, g => g.First());
-        return [.. items.Select(item => item with { Existing = existing.GetValueOrDefault(item.Name.ToLower()) })];
+        List<AIContent> request = [new TextContent("Wypisz towary z tego materiału."), material];
+        if (known.Count > 0)
+            request.Add(new TextContent("Towary, które sklep już ma:\n" + UntrustedData.Wrap(string.Join('\n', known.Take(MaxHints).Select(p => p.Name)), "towary")));
+        return request;
     }
 
     internal static IReadOnlyList<ExtractionIssue> Check(GoodsReadingPayload payload) =>
@@ -187,7 +202,8 @@ public sealed class GoodsReader(
 
     internal static GoodsFound Map(GoodsReadingItem item)
     {
-        var purchase = Price(item.PurchaseGross) ?? (item.PurchaseNet is { } net && item.VatPercent is { } vat ? Price(net * (1m + vat / 100m)) : null);
+        var purchase = Price(item.PurchaseGross)
+            ?? (Price(item.PurchaseNet) is { } net && item.VatPercent is >= 0m and <= 100m ? Price(net * (1m + item.VatPercent.Value / 100m)) : null);
         var (price, source) = (Price(item.SalePrice), Price(item.MarketPrice)) switch
         {
             ({ } given, _) => ((decimal?)given, GoodsPriceSource.Given),
@@ -195,7 +211,7 @@ public sealed class GoodsReader(
             _ => (null, GoodsPriceSource.None)
         };
         return new(SaleOrders.Clean(item.Name, 200)!, SaleOrders.Clean(item.Producer, 100), SaleOrders.Clean(item.Category, 100),
-            SaleOrders.Clean(item.Description, 5000), (int)Math.Clamp(Math.Floor(item.Quantity ?? 1m), 0m, 10_000m), price, source, purchase);
+            SaleOrders.Clean(item.Description, 5000), (int)Math.Clamp(item.Quantity is > 0m and < 1m ? 1m : Math.Floor(item.Quantity ?? 1m), 0m, 10_000m), price, source, purchase);
     }
 
     private static decimal? Price(decimal? value) =>

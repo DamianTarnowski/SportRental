@@ -55,8 +55,30 @@ public sealed class GoodsPurchaseTests : AsyncBunitContext
         reopened.Lines.Should().ContainSingle().Which.Quantity.Should().Be(2);
         reopened.PurchaseId.Should().Be(first);
 
-        await reopened.SetQuantityAsync(_wax.Id, 3);
+        // Zmieniony koszyk to nadal ten sam zakup, więc serwer zamknie jego poprzednią płatność.
+        await reopened.SetQuantityAsync(_wax.Id, 1);
+        reopened.PurchaseId.Should().Be(first);
+        var payment = Guid.NewGuid();
+        await reopened.StartPaymentAsync(payment);
+        await reopened.CompletePaymentAsync(payment);
         reopened.PurchaseId.Should().NotBe(first);
+    }
+
+    [Fact]
+    public async Task PaidCartAsksAgainBeforeTheSecondPurchase()
+    {
+        await Cart.AddAsync(_wax, 1);
+        var first = Cart.PurchaseId;
+        _api.Setup(a => a.CreateGuestSessionAsync(It.IsAny<GuestSessionPayload>()))
+            .ReturnsAsync(new GuestSessionResult { CustomerId = Guid.NewGuid(), Email = "ala@example.test", FullName = "Ala Testowa", ExpiresIn = 60 });
+        _shop.Answer = new PurchaseSettled();
+        var page = Open();
+        FillBuyer(page);
+        await page.Find("form").SubmitAsync();
+
+        page.WaitForAssertion(() => page.Markup.Should().Contain("Płatność za te towary jest już rozliczona"));
+        Cart.Lines.Should().ContainSingle();
+        Cart.PurchaseId.Should().NotBe(first);
     }
 
     [Fact]

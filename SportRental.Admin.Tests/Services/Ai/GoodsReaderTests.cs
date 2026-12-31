@@ -34,6 +34,22 @@ public sealed class GoodsReaderTests
     }
 
     [Fact]
+    public void BatchesOfTheSameGoodsBecomeOneLine()
+    {
+        var merged = GoodsReader.Merge(new[] { ("Wosk Swix PS7", 10m), ("Gogle", 1m), ("wosk swix ps7", 2m) }
+            .Select(item => GoodsReader.Map(new() { Name = item.Item1, Quantity = item.Item2 })));
+
+        merged.Select(item => (item.Name, item.Quantity)).Should().Equal(("Wosk Swix PS7", 12), ("Gogle", 1));
+    }
+
+    [Theory]
+    [InlineData(-23)]
+    [InlineData(1000)]
+    public void AbsurdTaxDoesNotInventAPurchasePrice(int vat) =>
+        GoodsReader.Map(new() { Name = "Wosk", PurchaseNet = 1e27m, VatPercent = vat, Quantity = 0.5m })
+            .Should().Match<GoodsFound>(found => found.PurchasePrice == null && found.Quantity == 1);
+
+    [Fact]
     public void MissingNameAndNegativeNumbersAreErrors()
     {
         GoodsReader.Check(new() { Items = [new() { Name = "Wosk", Quantity = 2 }] }).Should().BeEmpty();
