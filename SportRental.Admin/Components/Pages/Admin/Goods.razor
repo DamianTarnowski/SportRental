@@ -253,7 +253,12 @@
         if (active && string.IsNullOrWhiteSpace(product.ImageUrl))
             Snackbar.Add("Towar będzie widoczny bez zdjęcia. Klienci chętniej kupują, gdy je widzą.", Severity.Info);
         await RunAsync(() => Products.SetActiveAsync(Tenant, product.Id, active),
-            active ? $"Klienci widzą „{product.Name}”." : $"„{product.Name}” jest ukryty przed klientami.");
+            (active, product.StockQuantity) switch
+            {
+                (false, _) => $"„{product.Name}” jest ukryty przed klientami.",
+                (true, 0) => $"„{product.Name}” jest widoczny, ale ma stan 0. Wpisz liczbę sztuk, żeby dało się go kupić.",
+                _ => $"Klienci widzą „{product.Name}”."
+            });
     }
 
     private Task DeleteAsync(SaleProduct product) => DialogService.ShowConfirmDialogAsync(
