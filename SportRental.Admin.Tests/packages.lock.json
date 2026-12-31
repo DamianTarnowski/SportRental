@@ -1099,7 +1099,7 @@
           "Druk": "[0.1.0-preview.2, 0.1.0-preview.2]",
           "Druk.Fonts.Liberation": "[0.1.0-preview.2, 0.1.0-preview.2]",
           "Heron.MudCalendar": "[4.1.0, )",
-          "Kadr": "[0.1.0-preview.1, 0.1.0-preview.1]",
+          "Kadr": "[0.1.0-preview.6, 0.1.0-preview.6]",
           "Kombajn.AI": "[0.1.0-dev.560.gcefe707, )",
           "Kombajn.AspNetCore": "[0.1.0-dev.560.gcefe707, )",
           "Kombajn.Blazor": "[0.1.0-dev.560.gcefe707, )",
@@ -1257,9 +1257,9 @@
       },
       "Kadr": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-preview.1, 0.1.0-preview.1]",
-        "resolved": "0.1.0-preview.1",
-        "contentHash": "Sbobi/09TUBgLA8P7BPb41v3KbNA7ixbNCYlCnt9gtazJgm9tEuQbFqh2AbL6QVlrmctSrbXgM83wccUQ9Yubw=="
+        "requested": "[0.1.0-preview.6, 0.1.0-preview.6]",
+        "resolved": "0.1.0-preview.6",
+        "contentHash": "gVBdu2nTciw4UkukOD9+/lLja99MPmsuqTsOf7RlO4vmhJTO8fVNK884sHCKiRTnj/Yla5D6rdpabpUhkmsqxA=="
       },
       "Kombajn.AI": {
         "type": "CentralTransitive",
