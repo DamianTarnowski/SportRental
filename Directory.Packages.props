@@ -55,7 +55,7 @@
     <PackageVersion Include="Druk" Version="[0.1.0-preview.2]" />
     <PackageVersion Include="Druk.Fonts.Liberation" Version="[0.1.0-preview.2]" />
     <!-- Kadr: zdjęcia i loga od użytkowników w czystym C# -->
-    <PackageVersion Include="Kadr" Version="[0.1.0-preview.1]" />
+    <PackageVersion Include="Kadr" Version="[0.1.0-preview.6]" />
     <!-- SkiaSharp zostaje tylko dla podglądu kodów Code 128 (BarcodeLib) -->
     <PackageVersion Include="SkiaSharp" Version="2.88.9" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="2.88.9" />
