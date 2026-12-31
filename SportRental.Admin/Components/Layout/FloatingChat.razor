@@ -18,6 +18,7 @@
 @inject OpenAiChatService OpenAi
 @inject ChatToolHandler ToolHandler
 @inject AiChanges Changes
+@inject VoiceSpend VoiceSpend
 @inject IInjectionGuard InjectionGuard
 @inject FeedbackService Feedback
 @inject ChatPersistenceService ChatPersistence
@@ -378,8 +379,25 @@
     [JSInvokable] public Task OnVoiceError(string message)
     {
         _voiceStatus = "error";
-        ChatService.AddAssistantMessage($"Błąd trybu głosowego: {message}");
+        ChatService.AddAssistantMessage(message);
         return InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable] public async Task OnVoiceUsage(System.Text.Json.JsonElement usage)
+    {
+        try
+        {
+            if (await VoiceSpend.AddAsync(_tenantId, _userId, VoiceUsage.Read(usage)) is not { } limitReached)
+                return;
+            ErrorReporter.ReportRefusal("ai.budget.exceeded", limitReached);
+            ChatService.AddAssistantMessage(limitReached);
+            await JS.InvokeVoidAsync("realtimeVoice.disconnect");
+        }
+        catch (Exception ex) when (ex is not (JSDisconnectedException or OperationCanceledException))
+        {
+            Logger.LogError(ex, "Nie udało się zapisać kosztu rozmowy głosowej");
+        }
+        await InvokeAsync(StateHasChanged);
     }
 
     [JSInvokable] public async Task OnUserTranscript(string transcript)

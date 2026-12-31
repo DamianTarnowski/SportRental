@@ -164,13 +164,37 @@
 
             <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true" Style="border-radius: 16px;">
                 <MudText Typo="Typo.h6" Style="font-weight: 700;" Class="mb-3">
-                    Koszty według modelu i zadania z ostatnich 30 dni
+                    @(_isSuperAdmin ? "Koszty według modelu i zadania z ostatnich 30 dni" : "Na co poszły środki w ostatnich 30 dniach")
                 </MudText>
                 @if (_byModelRows.Count == 0)
                 {
                     <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
                         Po pierwszym użyciu asystenta pojawi się tu zestawienie kosztów.
                     </MudAlert>
+                }
+                else if (!_isSuperAdmin)
+                {
+                    <MudSimpleTable Dense="true" Hover="true" Bordered="false" Style="overflow-x: auto;" data-testid="ai-usage-by-task">
+                        <thead>
+                            <tr>
+                                <th>Do czego</th>
+                                <th>Użycia</th>
+                                <th>Nieudane</th>
+                                <th>Koszt</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var task in _byModelRows.GroupBy(row => TaskName(row.Key)))
+                            {
+                                <tr>
+                                    <td>@task.Key</td>
+                                    <td>@task.Sum(row => row.Calls)</td>
+                                    <td>@task.Sum(row => row.Failures)</td>
+                                    <td><strong>@Money(task.Sum(row => row.CostIn("USD")))</strong></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
                 }
                 else
                 {
@@ -311,6 +335,16 @@
     private decimal _spentMonthUsd;
 
     private IReadOnlyList<UsageTotals> _byModelRows = [];
+
+    /// <summary>Właściciel sklepu widzi, do czego użył asystenta. Techniczne nazwy modeli zostają dla administratora platformy.</summary>
+    internal static string TaskName(string key) => key switch
+    {
+        _ when key.Contains("goods-voice", StringComparison.Ordinal) => "Dyktowanie listy towarów",
+        _ when key.Contains("product-vision", StringComparison.Ordinal) => "Sprzęt i towary ze zdjęcia lub pliku",
+        _ when key.Contains("realtime", StringComparison.Ordinal) => "Rozmowa głosowa",
+        _ when key.Contains("chat", StringComparison.Ordinal) => "Rozmowa na czacie",
+        _ => "Pozostałe"
+    };
     private IReadOnlyList<ModelStatus> _modelStatuses = [];
     private UsageAggregateSnapshot _processSnapshot = default!;
 

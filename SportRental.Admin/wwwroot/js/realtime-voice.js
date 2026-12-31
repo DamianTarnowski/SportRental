@@ -14,6 +14,21 @@ window.realtimeVoice = (function () {
     // Zmienia się dopiero wtedy, gdy człowiek coś powie. Zgoda na zapis liczy się tylko w nowej turze.
     let userTurn = crypto.randomUUID();
 
+    const TRY_AGAIN = 'Nie udało się połączyć z asystentem głosowym. Spróbuj ponownie za chwilę.';
+
+    /** Błąd z treścią dla człowieka. Szczegóły techniczne zostają w konsoli. */
+    function refusal(message, details) {
+        if (details) console.error('[Voice]', details);
+        return Object.assign(new Error(message), { forUser: true });
+    }
+
+    function explain(err) {
+        if (err?.forUser) return err.message;
+        if (err?.name === 'NotAllowedError') return 'Przeglądarka nie dała dostępu do mikrofonu. Zezwól na niego i spróbuj ponownie.';
+        if (err?.name === 'NotFoundError') return 'Nie widzę mikrofonu.';
+        return TRY_AGAIN;
+    }
+
     async function connect(dotNet, currentPage) {
         dotNetRef = dotNet;
         currentPageHeader = currentPage || '/';
@@ -34,7 +49,10 @@ window.realtimeVoice = (function () {
 
             if (!sessionResp.ok) {
                 const txt = await sessionResp.text();
-                throw new Error(`Session create failed: ${sessionResp.status} ${txt.slice(0, 200)}`);
+                let reason = null;
+                // Przy wyczerpanym limicie serwer podaje powód po polsku. Inne odpowiedzi są techniczne.
+                if (sessionResp.status === 429) { try { reason = JSON.parse(txt).detail; } catch { } }
+                throw refusal(reason || TRY_AGAIN, `Session create failed: ${sessionResp.status} ${txt.slice(0, 200)}`);
             }
 
             const sessionData = await sessionResp.json();
@@ -91,7 +109,7 @@ window.realtimeVoice = (function () {
         } catch (err) {
             console.error('[Voice] Connection error:', err);
             try { await dotNet.invokeMethodAsync('OnVoiceStatusChanged', 'error'); } catch { }
-            try { await dotNet.invokeMethodAsync('OnVoiceError', err.message); } catch { }
+            try { await dotNet.invokeMethodAsync('OnVoiceError', explain(err)); } catch { }
             disconnect();
         }
     }
@@ -121,6 +139,7 @@ window.realtimeVoice = (function () {
 
             case 'response.done':
                 dotNetRef.invokeMethodAsync('OnVoiceStatusChanged', 'connected');
+                if (event.response?.usage) dotNetRef.invokeMethodAsync('OnVoiceUsage', event.response.usage);
                 break;
 
             case 'input_audio_buffer.speech_started':
@@ -141,7 +160,11 @@ window.realtimeVoice = (function () {
 
             case 'error':
                 console.error('[Voice] Realtime error:', event.error);
-                dotNetRef.invokeMethodAsync('OnVoiceError', event.error?.message || 'Unknown error');
+                // Większość tych błędów nie przerywa rozmowy, a opisy są po angielsku. Człowiek musi wiedzieć tylko o jej końcu.
+                if (event.error?.code === 'session_expired') {
+                    dotNetRef.invokeMethodAsync('OnVoiceError', 'Rozmowa trwała zbyt długo i została zakończona. Możesz zacząć nową.');
+                    disconnect();
+                }
                 break;
         }
     }

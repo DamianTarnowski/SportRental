@@ -66,6 +66,7 @@ public static class SportRentalZiarnoConfiguration
             sp.GetService<IHostEnvironment>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ILlmUsageSink, SportRentalPostgresUsageSinkAdapter>());
         services.TryAddSingleton<ILlmBudget, SportRentalBudgetAdapter>();
+        services.TryAddSingleton<VoiceSpend>();
         services.TryAddSingleton(new BudgetOptions { RequireSubject = false });
 
         // Audyt wywołań narzędzi, strażnik prompt injection oraz zestaw Toolbox (Ziarno.Generators + UntrustedData)

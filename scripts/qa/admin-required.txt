@@ -1015,3 +1015,5 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.SpreadsheetTextIsRead
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractDocumentRegressionTests.CreateDocumentModel_BoughtGoods_AreListedWithoutChangingTheRentalValue
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Chat.FloatingChatServiceTests.HeardWordsLandBeforeTheAnswerTheyCaused
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.VoiceSpendPostgresTests.VoiceUsage_SeparatesCacheFromTextAndAudio
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.VoiceSpendPostgresTests.VoiceConversationCountsTowardsTheShopLimit_AndEndsWhenItIsUsedUp
