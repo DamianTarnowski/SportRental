@@ -433,25 +433,27 @@ public sealed class SportRentalToolAuditSink(IServiceScopeFactory scopeFactory) 
 /// </summary>
 public static class ZiarnoBudgetMessages
 {
+    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
+
     public static string FormatPolishMessage(LlmException exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
 
         if (exception.Budget is not { } details)
         {
-            return "Wyczerpano budżet zapytań AI dla tej wypożyczalni. Spróbuj później lub poproś właściciela o zwiększenie limitu w Ustawieniach AI.";
+            return "Wyczerpano budżet zapytań AI dla tej wypożyczalni. Spróbuj później lub poproś właściciela o zwiększenie limitu w Ustawieniach asystenta.";
         }
 
-        var spent = details.Spent.ToString("0.00##", CultureInfo.InvariantCulture);
-        var limit = details.Limit.ToString("0.00##", CultureInfo.InvariantCulture);
+        var spent = details.Spent.ToString("0.00##", Polish);
+        var limit = details.Limit.ToString("0.00##", Polish);
         var currency = string.IsNullOrWhiteSpace(details.Currency) ? "USD" : details.Currency;
 
         return details.Counter switch
         {
             BudgetCounter.TenantDaily =>
-                $"Wyczerpano dzienny limit kosztów AI wypożyczalni ({spent} z {limit} {currency}; odnowienie o północy czasu polskiego). Właściciel może zmienić limit w Ustawieniach AI.",
+                $"Wyczerpano dzienny limit kosztów AI wypożyczalni ({spent} z {limit} {currency}; odnowienie o północy czasu polskiego). Właściciel może zmienić limit w Ustawieniach asystenta.",
             BudgetCounter.TenantMonthly =>
-                $"Wyczerpano miesięczny limit kosztów AI wypożyczalni ({spent} z {limit} {currency}). Właściciel może zwiększyć budżet miesięczny w Ustawieniach AI.",
+                $"Wyczerpano miesięczny limit kosztów AI wypożyczalni ({spent} z {limit} {currency}). Właściciel może zwiększyć budżet miesięczny w Ustawieniach asystenta.",
             BudgetCounter.UserDaily =>
                 $"Wyczerpano Twój dzienny limit zapytań AI ({spent} z {limit} {currency}; odnowienie o północy czasu polskiego).",
             BudgetCounter.UserMonthly =>
