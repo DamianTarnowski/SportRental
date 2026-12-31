@@ -72,6 +72,8 @@ test.describe('Accessibility scans (axe-core WCAG 2.1 AA)', () => {
     { url: '/admin/payments', name: 'Payments' },
     { url: '/admin/contracts', name: 'Contracts' },
     { url: '/admin/products', name: 'Products' },
+    { url: '/admin/goods', name: 'Goods' },
+    { url: '/admin/sales', name: 'Sales' },
     { url: '/admin/customers', name: 'Customers' },
     { url: '/admin/business-hours', name: 'BusinessHours' },
     { url: '/admin/employees', name: 'Employees' },
@@ -105,6 +107,8 @@ test.describe('Accessibility scans (axe-core WCAG 2.1 AA)', () => {
 
   const customerPages: { url: string; name: string }[] = [
     { url: '/products', name: 'CustomerCatalog' },
+    { url: '/goods', name: 'CustomerGoods' },
+    { url: '/checkout/goods', name: 'CustomerGoodsCheckout' },
     { url: '/select-tenant', name: 'CustomerSelectTenant' },
     { url: '/map', name: 'CustomerMap' },
     { url: '/contact', name: 'CustomerContact' },

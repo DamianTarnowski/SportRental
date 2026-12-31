@@ -41,23 +41,27 @@ public sealed class GoodsTools(
     IDbContextFactory<ApplicationDbContext> factory, SaleProducts products, IAuditLogger audit, IMemoryCache cache)
 {
     private const int LowStock = 3;
+
+    /// <summary>Tyle towarów model dostaje w całości. Sam lepiej pozna, że klister to też wosk, niż wyszukiwanie po słowach.</summary>
+    private const int WholeList = 40;
     private readonly AiProposals _proposals = new(cache);
 
     public async Task<string> ReadStatusAsync(Guid tenantId, string? query, CancellationToken ct)
     {
         await using var db = await factory.CreateTenantDbContextAsync(tenantId, ct);
         var goods = db.SaleProducts.AsNoTracking().Where(p => !p.IsDeleted);
-        var found = await FindAsync(goods, query, ct);
-        var exact = found.Count > 0;
-        if (!exact)
-            found = await goods.OrderBy(p => p.Name).ThenBy(p => p.Id).Take(30).ToListAsync(ct);
+        var total = await goods.CountAsync(ct);
+        var found = total <= WholeList ? [] : await FindAsync(goods, query, ct);
+        var matched = found.Count > 0;
+        if (!matched)
+            found = await goods.OrderBy(p => p.Name).ThenBy(p => p.Id).Take(WholeList).ToListAsync(ct);
         return JsonSerializer.Serialize(new
         {
-            total = await goods.CountAsync(ct),
+            total,
             outOfStock = await goods.CountAsync(p => p.StockQuantity == 0, ct),
             lowStock = await goods.CountAsync(p => p.StockQuantity > 0 && p.StockQuantity <= LowStock, ct),
             shippingPrice = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.SaleShippingPrice).SingleOrDefaultAsync(ct),
-            note = exact || string.IsNullOrWhiteSpace(query) ? null : "Nic nie pasuje do pytania. To początek całej listy towarów.",
+            note = matched ? null : total <= WholeList ? "To wszystkie towary sklepu. Wybierz te, o które chodzi." : "Nic nie pasuje do pytania. To początek listy towarów.",
             goods = found.Select(Describe)
         });
     }

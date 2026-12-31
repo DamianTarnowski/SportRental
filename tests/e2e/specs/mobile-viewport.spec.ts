@@ -16,6 +16,8 @@ test.describe('Mobile viewport — iPhone 14', () => {
     { path: '/admin/contracts', key: 'contracts' },
     { path: '/admin/customers', key: 'customers' },
     { path: '/admin/products', key: 'products' },
+    { path: '/admin/goods', key: 'goods' },
+    { path: '/admin/sales', key: 'sales' },
     { path: '/admin/equipment-handling', key: 'equipment-handling' },
     { path: '/admin/schedule', key: 'schedule' },
     { path: '/admin/company-settings', key: 'company-settings' },

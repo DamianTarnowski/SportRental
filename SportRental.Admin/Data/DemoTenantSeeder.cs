@@ -59,6 +59,7 @@ public class DemoTenantSeeder
             SecondaryColorHex = "#1B2350",
             CreatedAtUtc = sessionStarted,
             IsDemo = true,
+            SaleShippingPrice = 15m,
             DemoExpiresAtUtc = sessionStarted.Add(DemoTtl)
         };
         db.Tenants.Add(tenant);
@@ -99,6 +100,7 @@ public class DemoTenantSeeder
         // 4. PRODUKTY — 48 sztuk z lokalnymi ilustracjami SVG kategorii (0 zewnętrznych żądań CDN)
         var products = BuildProducts(tenant.Id, now);
         db.Products.AddRange(products);
+        db.SaleProducts.AddRange(BuildGoods(tenant.Id, now));
 
         // 5. KLIENCI — 28 osób z różnymi trust levels
         var customers = BuildCustomers(tenant.Id, now);
@@ -261,6 +263,24 @@ public class DemoTenantSeeder
     }
 
     // ==================== PRODUKTY ====================
+
+    /// <summary>Towary na sprzedaż: różne stany i jeden ukryty, żeby było widać, jak wyglądają w panelu.</summary>
+    private static IEnumerable<SaleProduct> BuildGoods(Guid tenantId, DateTime now)
+    {
+        (string Name, string Producer, string Category, decimal Price, int Stock, bool Visible, string Description)[] goods =
+        [
+            ("Wosk uniwersalny 180 g", "Swix", "Woski", 59m, 14, true, "Do nart i snowboardu na typowe zimowe warunki. Nakładany na gorąco, wystarcza na kilkanaście smarowań."),
+            ("Wosk na zimny śnieg 60 g", "Swix", "Woski", 49m, 3, true, "Twardszy wosk na mróz i suchy śnieg. Po ostygnięciu zeskrob nadmiar i wyszczotkuj ślizg."),
+            ("Smar w sprayu 100 ml", "Toko", "Woski", 45m, 8, true, "Szybkie smarowanie bez żelazka. Spryskaj ślizg, odczekaj chwilę i rozprowadź korkiem."),
+            ("Skrobak do wosku", "Toko", "Akcesoria", 25m, 11, true, "Do zdejmowania nadmiaru wosku z nart i desek."),
+            ("Rękawice narciarskie rozm. 9", "Reusch", "Odzież", 149m, 0, false, "Ciepłe rękawice z membraną, z regulacją w nadgarstku.")
+        ];
+        return goods.Select(g => new SaleProduct
+        {
+            Id = Guid.NewGuid(), TenantId = tenantId, Name = g.Name, Producer = g.Producer, Category = g.Category, Price = g.Price,
+            StockQuantity = g.Stock, IsActive = g.Visible, Description = g.Description, CreatedAtUtc = now, UpdatedAtUtc = now
+        });
+    }
 
     private static Product[] BuildProducts(Guid tenantId, DateTime now)
     {

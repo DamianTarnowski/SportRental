@@ -65,6 +65,8 @@ test.describe('dark-mode', () => {
       { url: '/admin/payments', file: 'payments-dark.png' },
       { url: '/admin/contracts', file: 'contracts-dark.png' },
       { url: '/admin/customers', file: 'customers-dark.png' },
+      { url: '/admin/goods', file: 'goods-dark.png' },
+      { url: '/admin/sales', file: 'sales-dark.png' },
     ];
 
     for (const p of pages) {

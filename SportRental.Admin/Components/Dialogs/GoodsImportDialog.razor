@@ -15,7 +15,7 @@
                 Dodaj zdjęcie półki, fakturę z hurtowni albo cennik (PDF, Excel, Word, CSV)@(Reader.HearsRecordings ? ", albo powiedz, co przyszło" : null).
                 Asystent przygotuje listę, a Ty ją sprawdzisz.
             </MudText>
-            <div class="d-flex align-center flex-wrap gap-3">
+            <div class="d-flex align-start flex-wrap gap-3">
                 <MudFileUpload T="IBrowserFile" FilesChanged="ReadFileAsync" Accept="@Accepted" Disabled="_busy || _recording">
                     <CustomContent>
                         <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" Disabled="_busy || _recording"
@@ -62,13 +62,16 @@
                                 <MudTextField @bind-Value="line.Name" Label="Nazwa" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" />
                             }
                             <div class="d-flex flex-wrap gap-3">
-                                <MudNumericField T="int" @bind-Value="line.Quantity" Label="Sztuk" Min="0" Max="10000" Variant="Variant.Outlined"
-                                                 Margin="Margin.Dense" Style="width: 110px;" />
+                                <div style="width: 110px;">
+                                    <MudNumericField T="int" @bind-Value="line.Quantity" Label="Sztuk" Min="0" Max="10000" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                </div>
                                 @if (line.Found.Existing is null)
                                 {
-                                    <MudNumericField T="decimal?" @bind-Value="line.Price" Label="Cena dla klienta" Min="0" Format="0.00" Culture="Polish"
-                                                     Adornment="Adornment.End" AdornmentText="zł" HideSpinButtons="true" Immediate="true"
-                                                     Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 170px;" data-testid="goods-import-price" />
+                                    <div style="width: 180px;">
+                                        <MudNumericField T="decimal?" @bind-Value="line.Price" Label="Cena dla klienta" Min="0" Format="0.00" Culture="Polish"
+                                                         Adornment="Adornment.End" AdornmentText="zł" HideSpinButtons="true" Immediate="true"
+                                                         Variant="Variant.Outlined" Margin="Margin.Dense" data-testid="goods-import-price" />
+                                    </div>
                                 }
                             </div>
                             @if (Hint(line) is { } hint)
