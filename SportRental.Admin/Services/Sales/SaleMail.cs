@@ -103,45 +103,47 @@ public sealed class SaleMail(
         }
     }
 
-    internal static string BodyFor(SaleOrder order, string shopName, string title, string text) =>
-        Body(order, new(shopName, false, null, null, null, null), title, text, string.Empty);
-
     private static string Body(SaleOrder order, Shop shop, string title, string text, string link)
     {
         var rows = new StringBuilder();
-        foreach (var line in order.Lines)
+        foreach (var line in order.Lines.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase))
             rows.Append(Row($"{line.Name} × {line.Quantity}", line.Subtotal.Pln()));
         if (order.ShippingAmount > 0m)
             rows.Append(Row("Wysyłka", order.ShippingAmount.Pln()));
         rows.Append(Row("Razem", order.TotalAmount.Pln(), strong: true));
 
         var address = order.Delivery == SaleDelivery.Shipping
-            ? $"<p><strong>Adres wysyłki:</strong> {Encode(order.ShippingStreet)}, {Encode(order.ShippingPostalCode)} {Encode(order.ShippingCity)}</p>"
-            : shop.Address is null ? string.Empty : $"<p><strong>Odbiór:</strong> {Encode(shop.Address)}</p>";
+            ? $"<p style=\"margin:16px 0 0;\"><strong>Adres wysyłki:</strong> {Encode(order.ShippingStreet)}, {Encode(order.ShippingPostalCode)} {Encode(order.ShippingCity)}</p>"
+            : shop.Address is null ? string.Empty : $"<p style=\"margin:16px 0 0;\"><strong>Odbiór:</strong> {Encode(shop.Address)}</p>";
         var contact = string.Join(", ", new[] { shop.Phone, shop.Email }.Where(c => !string.IsNullOrWhiteSpace(c)).Select(Encode));
         return $"""
-            <div style="font-family:Arial,sans-serif;color:#1B2350;max-width:600px;">
-                <h2 style="color:#1B2350;">{Encode(title)}</h2>
-                <p>{Encode(text)}</p>
-                <p><strong>Zamówienie:</strong> {Encode(order.Number)}<br /><strong>Sklep:</strong> {Encode(shop.Name)}</p>
-                <table style="border-collapse:collapse;width:100%;">{rows}</table>
-                {address}
-                {link}
-                {(contact.Length == 0 ? string.Empty : $"<p style=\"font-size:13px;color:#595959;\">Pytania o zamówienie: {contact}</p>")}
+            <div style="background:#F4F6FA;padding:24px 12px;font-family:Outfit,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:1.55;color:#1B2350;">
+              <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #DDE2EC;border-radius:16px;overflow:hidden;">
+                <div style="padding:16px 24px;background:#1B2350;color:#FFFFFF;font-size:17px;font-weight:bold;">{Encode(shop.Name)}</div>
+                <div style="padding:24px;">
+                  <h2 style="margin:0 0 8px;font-size:22px;line-height:1.3;color:#1B2350;">{Encode(title)}</h2>
+                  <p style="margin:0 0 16px;">{Encode(text)}</p>
+                  <p style="margin:0 0 8px;font-size:13px;color:#5B6B82;">Numer zamówienia: {Encode(order.Number)}</p>
+                  <table role="presentation" style="border-collapse:collapse;width:100%;">{rows}</table>
+                  {address}
+                  {link}
+                </div>
+                {(contact.Length == 0 ? string.Empty : $"<div style=\"padding:14px 24px;border-top:1px solid #DDE2EC;background:#FAFBFD;font-size:13px;color:#5B6B82;\">Pytania o zamówienie: {contact}</div>")}
+              </div>
             </div>
             """;
 
         static string Row(string name, string amount, bool strong = false)
         {
-            var weight = strong ? "font-weight:bold;" : string.Empty;
-            return $"<tr><td style=\"padding:6px 0;border-top:1px solid #e3e6ef;{weight}\">{Encode(name)}</td>"
-                + $"<td style=\"padding:6px 0;border-top:1px solid #e3e6ef;text-align:right;white-space:nowrap;{weight}\">{Encode(amount)}</td></tr>";
+            var look = strong ? "font-weight:bold;font-size:17px;" : string.Empty;
+            return $"<tr><td style=\"padding:9px 0;border-top:1px solid #E3E6EF;{look}\">{Encode(name)}</td>"
+                + $"<td style=\"padding:9px 0;border-top:1px solid #E3E6EF;text-align:right;white-space:nowrap;{look}\">{Encode(amount)}</td></tr>";
         }
     }
 
     private string Link(string path, string label) =>
         ClientAppUrlResolver.Resolve(configuration, configuration["Admin:PublicBaseUrl"]) is { Length: > 0 } root
-            ? $"<p><a href=\"{Encode(root.TrimEnd('/') + path)}\" style=\"display:inline-block;padding:10px 18px;background:#C83645;color:#fff;text-decoration:none;border-radius:6px;\">{Encode(label)}</a></p>"
+            ? $"<p style=\"margin:20px 0 0;\"><a href=\"{Encode(root.TrimEnd('/') + path)}\" style=\"display:inline-block;padding:12px 22px;background:#C83645;color:#FFFFFF;font-weight:bold;text-decoration:none;border-radius:10px;\">{Encode(label)}</a></p>"
             : string.Empty;
 
     private static string Encode(string? value) => WebUtility.HtmlEncode(value?.Trim() ?? string.Empty);
