@@ -123,7 +123,7 @@ namespace SportRental.Admin.Api
             var items = new List<Stripe.Checkout.SessionLineItemOptions>();
             foreach (var sale in sales)
             {
-                items.AddRange(sale.Lines.Select(line => Line(line.Name, $"Zakup w {sale.TenantName}", line.UnitPrice, line.Quantity)));
+                items.AddRange(sale.Lines.Select(line => Line(line.Name, $"Sprzedaje {sale.TenantName}", line.UnitPrice, line.Quantity)));
                 if (sale.ShippingAmount > 0m)
                     items.Add(Line("Wysyłka", $"Nadaje {sale.TenantName}", sale.ShippingAmount, 1));
             }

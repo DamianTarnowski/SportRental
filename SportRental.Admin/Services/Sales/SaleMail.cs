@@ -156,7 +156,7 @@ public sealed class SaleMail(
             return null;
         var place = string.Join(", ", new[] { row.Company?.Address, $"{row.Company?.PostalCode} {row.Company?.City}".Trim() }
             .Where(part => !string.IsNullOrWhiteSpace(part)));
-        return new(row.Name, row.IsDemo, place.Length == 0 ? null : place, row.Company?.PhoneNumber, row.Company?.Email, row.Company?.AdminEmail);
+        return new(SaleCatalog.ShopName(row.Company?.Name, row.Name), row.IsDemo, place.Length == 0 ? null : place, row.Company?.PhoneNumber, row.Company?.Email, row.Company?.AdminEmail);
     }
 
     private Task<bool> MarkConfirmedAsync(SaleOrder order, DateTime? at, CancellationToken ct) =>

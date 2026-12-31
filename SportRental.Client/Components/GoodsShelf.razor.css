@@ -5,3 +5,4 @@
 .goods-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
 @container (max-width: 21rem) { .goods-grid { grid-template-columns: minmax(0, 1fr); } }
 @container (min-width: 46rem) { .goods-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; } }
+.goods-shelf ::deep .goods-photo { aspect-ratio: 8 / 5; }

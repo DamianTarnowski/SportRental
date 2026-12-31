@@ -63,5 +63,7 @@ public static class ClientMudTheme
             LinesInputs = "rgba(255,255,255,0.24)",
             Divider = "rgba(255,255,255,0.10)",
         },
+        // Bez tego pola MudBlazora, np. numer telefonu, wracają do Arialu.
+        Typography = new Typography { Default = new DefaultTypography { FontFamily = ["Outfit", "Segoe UI", "sans-serif"] } },
     };
 }

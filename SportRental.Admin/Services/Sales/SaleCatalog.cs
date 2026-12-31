@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Api;
 using SportRental.Admin.Data;
 using SportRental.Admin.Payments;
 using SportRental.Admin.Services.Search;
@@ -54,15 +55,15 @@ internal static class SaleCatalog
                 Product = p,
                 Shop = db.Tenants.IgnoreQueryFilters().Where(t => t.Id == p.TenantId)
                     .Select(t => new { t.Name, t.SaleShippingPrice }).FirstOrDefault(),
-                City = db.CompanyInfos.IgnoreQueryFilters().Where(c => c.TenantId == p.TenantId).Select(c => c.City).FirstOrDefault()
+                Company = db.CompanyInfos.IgnoreQueryFilters().Where(c => c.TenantId == p.TenantId).Select(c => new { c.Name, c.City }).FirstOrDefault()
             })
             .ToListAsync(ct);
         return new([.. rows.Select(row => new SaleProductDto
         {
             Id = row.Product.Id,
             TenantId = row.Product.TenantId,
-            TenantName = row.Shop?.Name ?? "Wypożyczalnia",
-            City = row.City,
+            TenantName = ShopName(row.Company?.Name, row.Shop?.Name),
+            City = row.Company?.City,
             Name = row.Product.Name,
             Category = row.Product.Category,
             Producer = row.Product.Producer,
@@ -77,6 +78,10 @@ internal static class SaleCatalog
     }
 
     /// <summary>Liczy zamówienie z aktualnych cen i stanów. Oczekiwane ceny służą tylko do wykrycia, że klient widział inne.</summary>
+    /// <summary>Nazwa, pod którą klient widzi tę wypożyczalnię także przy sprzęcie w katalogu.</summary>
+    internal static string ShopName(string? company, string? tenant) =>
+        LegacyPublicTextNormalizer.Normalize(string.IsNullOrWhiteSpace(company) ? tenant : company.Trim()) ?? "Wypożyczalnia";
+
     internal static async Task<SalePricing> PriceAsync(
         ApplicationDbContext db, IReadOnlyList<CheckoutSaleRequest> requests, CancellationToken ct)
     {
@@ -97,7 +102,11 @@ internal static class SaleCatalog
             .ToDictionaryAsync(p => p.Id, ct);
         var tenantIds = requests.Select(r => r.TenantId).ToList();
         var shops = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => tenantIds.Contains(t.Id))
-            .Select(t => new { t.Id, t.Name, t.IsDemo, t.SaleShippingPrice, t.StripeConnectedAccountId, t.PlatformFeePercent })
+            .Select(t => new
+            {
+                t.Id, t.Name, t.IsDemo, t.SaleShippingPrice, t.StripeConnectedAccountId, t.PlatformFeePercent,
+                Company = db.CompanyInfos.IgnoreQueryFilters().Where(c => c.TenantId == t.Id).Select(c => c.Name).FirstOrDefault()
+            })
             .ToDictionaryAsync(t => t.Id, ct);
 
         var sales = new List<CheckoutSalePayload>();
@@ -125,7 +134,7 @@ internal static class SaleCatalog
             if (request.Shipping is { } shipping)
             {
                 if (shop.SaleShippingPrice is not { } price)
-                    return new SaleProblem(NoShipping, $"{shop.Name} nie wysyła towarów. Wybierz odbiór na miejscu.");
+                    return new SaleProblem(NoShipping, $"{ShopName(shop.Company, shop.Name)} nie wysyła towarów. Wybierz odbiór na miejscu.");
                 if (price != shipping.ExpectedPrice)
                     return new SaleProblem(CheckoutPriceChanged.Code, CheckoutPriceChanged.Message);
                 if (shipping.Address is not { } entered)
@@ -142,7 +151,7 @@ internal static class SaleCatalog
             sales.Add(new()
             {
                 TenantId = shop.Id,
-                TenantName = shop.Name,
+                TenantName = ShopName(shop.Company, shop.Name),
                 Delivery = address is null ? SaleDelivery.Pickup : SaleDelivery.Shipping,
                 Address = address,
                 Lines = lines,

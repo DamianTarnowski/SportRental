@@ -45,7 +45,7 @@ public static partial class Endpoints
                     .Select(l => new PurchaseLineDto(l.SaleProductId, l.Name, l.Quantity, l.UnitPrice, l.Subtotal)).ToList(),
                 Shop = db.Tenants.IgnoreQueryFilters().Where(t => t.Id == o.TenantId).Select(t => t.Name).FirstOrDefault(),
                 Company = db.CompanyInfos.IgnoreQueryFilters().Where(c => c.TenantId == o.TenantId)
-                    .Select(c => new { c.Address, c.PostalCode, c.City, c.PhoneNumber, c.Email }).FirstOrDefault()
+                    .Select(c => new { c.Name, c.Address, c.PostalCode, c.City, c.PhoneNumber, c.Email }).FirstOrDefault()
             })
             .ToListAsync(ct);
         return [.. rows.Select(row => new PurchaseDto
@@ -53,7 +53,7 @@ public static partial class Endpoints
             Id = row.Order.Id,
             Number = row.Order.Number,
             TenantId = row.Order.TenantId,
-            ShopName = row.Shop ?? "Wypożyczalnia",
+            ShopName = SaleCatalog.ShopName(row.Company?.Name, row.Shop),
             ShopAddress = string.Join(", ", new[] { row.Company?.Address, $"{row.Company?.PostalCode} {row.Company?.City}".Trim() }
                 .Where(part => !string.IsNullOrWhiteSpace(part))) is { Length: > 0 } place ? place : null,
             ShopPhone = row.Company?.PhoneNumber,

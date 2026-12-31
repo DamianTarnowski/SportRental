@@ -440,7 +440,7 @@ else
         <GoodsCartLines Locked="_updating" />
         @foreach (var shop in TenantGroups.Where(group => group.TenantId != Guid.Empty).Take(3))
         {
-            <GoodsShelf @key="shop.TenantId" TenantId="shop.TenantId" Title="@($"Dokup w {shop.Name}")" SkipChosen="true" />
+            <GoodsShelf @key="shop.TenantId" TenantId="shop.TenantId" Title="@(TenantGroups.Count > 1 ? $"{shop.Name}: dokup przy okazji" : "Dokup w tej wypożyczalni")" SkipChosen="true" />
         }
     </text>;
 
