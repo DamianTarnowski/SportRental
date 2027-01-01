@@ -276,6 +276,47 @@ test.describe('Panel wypożyczalni', () => {
     await expect(page.getByRole('list', { name: 'Etapy wynajmu' })).toBeVisible();
   });
 
+  test('obsługa przyjmuje zapłatę przy wydaniu i może od razu wydać sprzęt', async ({ page }) => {
+    await signInAsDemo(page);
+    const shop = await demoId(page);
+    const [{ Id: id, TotalAmount: price }] = await queryOracleJson<{ Id: string; TotalAmount: number }>(`
+      SELECT "Id", "TotalAmount" FROM "Rentals"
+      WHERE "TenantId" = '${shop}' AND "Status" = 1 AND "PaidAmount" = 0 AND "IssuedAtUtc" IS NULL
+      ORDER BY "StartDateUtc", "Id"`);
+    await page.setViewportSize({ width: 320, height: 800 });
+    const pickup = `/admin/equipment-handling?rentalId=${id}&action=issue`;
+    await page.goto(pickup, { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    const card = page.locator(`[data-handling-id="${id}"]`);
+    await expect(card).toContainText('Brak płatności za wynajem');
+    await expect(card.getByRole('button', { name: 'Wydaj sprzęt' })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await act(page, () => card.getByTestId('collect-at-pickup').click());
+    const dialog = page.locator('.mud-dialog');
+    await act(page, () => dialog.getByText('Karta (terminal)').click());
+    await act(page, () => dialog.getByRole('button', { name: 'Zatwierdź płatność' }).click());
+    await expect(dialog).toBeHidden();
+    await expect(card.getByTestId('collect-at-pickup')).toHaveCount(0);
+    expect(await queryOracleJson(`
+      SELECT "Status", "PaidAmount", "PaymentMethod", (SELECT count(*) FROM "AuditLogs" WHERE "TenantId" = '${shop}'
+        AND "EntityId" = '${id}' AND "Action" = 'PaymentMarkedPaid') AS "Logged"
+      FROM "Rentals" WHERE "Id" = '${id}'`)).toEqual([{ Status: 2, PaidAmount: price, PaymentMethod: 'Card', Logged: 1 }]);
+
+    // Rezerwacje z bazy demonstracyjnej nie mają jeszcze umowy. Z tej samej karty da się do niej dojść.
+    await expect(card).toContainText('wygeneruj umowę przed wydaniem');
+    await card.getByRole('link', { name: 'Otwórz wynajem' }).click();
+    await waitForBlazorReady(page);
+    const rental = page.locator(`[data-rental-id="${id}"]`);
+    const [contract] = await Promise.all([
+      page.waitForEvent('popup'),
+      act(page, () => rental.getByRole('button', { name: 'Wygeneruj umowę' }).click()),
+    ]);
+    await contract.close();
+    await page.goto(pickup, { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    await expect(card.getByRole('button', { name: 'Wydaj sprzęt' })).toBeEnabled();
+  });
+
   test('rozliczenie szkody zachowuje opłatę za wynajem i cofa wyłącznie dopłatę', async ({ page }) => {
     await signInAsDemo(page);
     const shop = await demoId(page);
@@ -468,7 +509,6 @@ test.describe('Panel wypożyczalni', () => {
     await page.goto(`/admin/rentals?focus=${id}`, { waitUntil: 'domcontentloaded' });
     await waitForBlazorReady(page);
     const card = page.locator(`[data-rental-id="${id}"]`);
-    await act(page, () => card.locator('button[aria-controls^=rental-info-]').click());
     await act(page, () => card.getByTestId('rental-cancel').click());
     const dialog = page.locator('.mud-dialog').filter({ hasText: 'Anuluj rezerwację' });
     await expect(dialog.getByTestId('rental-cancel-effects')).toContainText('Sprzęt od razu wraca do oferty.');

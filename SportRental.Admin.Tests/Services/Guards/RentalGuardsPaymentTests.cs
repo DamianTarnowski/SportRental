@@ -14,7 +14,8 @@ public class RentalGuardsPaymentTests
         Assert.False(RentalGuards.HasAnyPayment(rental));
         Assert.True(RentalGuards.IsDepositCollected(rental));
         Assert.Equal(500m, RentalGuards.GetOutstandingAmount(rental));
-        Assert.Contains("Brak płatności", RentalGuards.GetIssueBlockReason(rental));
+        Assert.Equal("Brak płatności za wynajem: 500,00 zł. Kaucja 150,00 zł jest wpłacona.", RentalGuards.GetIssueBlockReason(rental));
+        Assert.Equal(500m, RentalGuards.DueAtPickup(rental));
     }
 
     [Fact]
@@ -25,6 +26,7 @@ public class RentalGuardsPaymentTests
         Assert.True(RentalGuards.IsRentalPaid(rental));
         Assert.Equal(0m, RentalGuards.GetOutstandingAmount(rental));
         Assert.Null(RentalGuards.GetIssueBlockReason(rental));
+        Assert.Equal(0m, RentalGuards.DueAtPickup(rental));
     }
 
     [Fact]

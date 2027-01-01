@@ -18,6 +18,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject UserManager<ApplicationUser> UserManager
 @inject NavigationManager Navigation
+@inject PaymentDesk PaymentDesk
 
 <PageTitle>Obsługa sprzętu — RentSpot</PageTitle>
 <ZiarnoPageContext Screen="admin.equipment-handling"
@@ -74,7 +75,7 @@
                     <MudStack Spacing="1">
                         @foreach (var rental in _toIssueRentals)
                         {
-                            var mobileBlockReason = SportRental.Admin.Services.Guards.RentalGuards.GetIssueBlockReason(rental);
+                            var canIssue = SportRental.Admin.Services.Guards.RentalGuards.CanIssue(rental);
                             <MudCard @key="rental.Id" data-handling-id="@rental.Id" Elevation="0" Outlined="true" Style="border-radius: 10px; border-left: 3px solid #D97706;">
                                 <MudCardContent Class="pa-2">
                                     <div class="d-flex align-center gap-2">
@@ -94,19 +95,19 @@
                                                 @string.Join(", ", rental.Items.Select(i => $"{i.Product?.Name} x{i.Quantity}").Take(2))
                                                 @if (rental.Items.Count > 2) { <text>...</text> }
                                             </MudText>
-                                            @if (mobileBlockReason is not null)
+                                            @if (!canIssue)
                                             {
-                                                <MudText Typo="Typo.caption" Color="Color.Warning" Class="d-block mt-1">
-                                                    @mobileBlockReason
-                                                </MudText>
+                                                @BeforeIssue(rental)
                                             }
                                         </div>
-                                        <MudIconButton Icon="@Icons.Material.Filled.Output" 
-                                                       Color="Color.Success" 
-                                                       Disabled="@(mobileBlockReason is not null)"
-                                                       title="@(mobileBlockReason ?? "Wydaj sprzęt")"
-                                                       aria-label="Wydaj sprzęt"
-                                                       OnClick="() => IssueEquipment(rental)" />
+                                        @if (canIssue)
+                                        {
+                                            <MudIconButton Icon="@Icons.Material.Filled.Output" 
+                                                           Color="Color.Success" 
+                                                           title="Wydaj sprzęt"
+                                                           aria-label="Wydaj sprzęt"
+                                                           OnClick="() => IssueEquipment(rental)" />
+                                        }
                                     </div>
                                 </MudCardContent>
                             </MudCard>
@@ -340,27 +341,22 @@ else
                                         </MudItem>
                                         
                                         <MudItem xs="12" md="3">
-                                            @{
-                                                var desktopBlockReason = SportRental.Admin.Services.Guards.RentalGuards.GetIssueBlockReason(rental);
-                                            }
-                                            <MudStack Spacing="1">
+                                            @if (SportRental.Admin.Services.Guards.RentalGuards.CanIssue(rental))
+                                            {
                                                 <MudButton Variant="Variant.Filled" 
                                                            Color="Color.Success" 
                                                            StartIcon="@Icons.Material.Filled.Output"
-                                                           Disabled="@(desktopBlockReason is not null)"
                                                            OnClick="() => IssueEquipment(rental)"
                                                            FullWidth="true"
                                                            Size="Size.Large"
                                                            Class="rounded-lg">
                                                     Wydaj sprzęt
                                                 </MudButton>
-                                                @if (desktopBlockReason is not null)
-                                                {
-                                                    <MudText Typo="Typo.caption" Color="Color.Warning">
-                                                        @desktopBlockReason
-                                                    </MudText>
-                                                }
-                                            </MudStack>
+                                            }
+                                            else
+                                            {
+                                                @BeforeIssue(rental)
+                                            }
                                         </MudItem>
                                     </MudGrid>
                                 </MudCardContent>
@@ -640,6 +636,17 @@ else
             </div>
         }
     </text>;
+
+    /// Czego brakuje do wydania i przycisk, który to załatwia. Sam szary „Wydaj sprzęt” zostawiał obsługę bez następnego kroku.
+    private RenderFragment<Rental> BeforeIssue => rental => @<div class="handling-before-issue">
+        @if (SportRental.Admin.Services.Guards.RentalGuards.DueAtPickup(rental) is > 0m and var due)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" data-testid="collect-at-pickup"
+                       StartIcon="@Icons.Material.Filled.Paid" OnClick="() => PaymentDesk.OpenAsync(rental, RefreshAsync)">Przyjmij @due.Pln()</MudButton>
+        }
+        <span>@SportRental.Admin.Services.Guards.RentalGuards.GetIssueBlockReason(rental)</span>
+        <a href="@($"/admin/rentals?focus={rental.Id}")">Otwórz wynajem</a>
+    </div>;
 
     private RenderFragment<Rental> HistoryDetails => rental => @<div class="history-details">
         <div class="history-equipment">

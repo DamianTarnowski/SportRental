@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Rentals;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Formatting;
 
 namespace SportRental.Admin.Services.Guards;
 
@@ -14,15 +15,11 @@ public static class RentalGuards
     {
         if (rental.PendingRefund is not null)
             return RentalRefunds.InProgress;
+        if (!IsRentalPaid(rental))
+            return (HasAnyPayment(rental) ? "Pozostało do zapłaty " : "Brak płatności za wynajem: ") + GetOutstandingAmount(rental).Pln() + "." +
+                (IsDepositCollected(rental) ? $" Kaucja {rental.DepositAmount.Pln()} jest wpłacona." : string.Empty);
         if (string.IsNullOrEmpty(rental.ContractUrl))
             return "Brak wygenerowanej umowy — wygeneruj umowę przed wydaniem.";
-        if (!IsRentalPaid(rental))
-        {
-            var paidAmount = GetPaidAmount(rental);
-            return paidAmount > 0m
-                ? $"Pozostało do zapłaty {GetOutstandingAmount(rental):0.00} zł."
-                : $"Brak płatności — status: {(string.IsNullOrEmpty(rental.PaymentStatus) ? "nie pobrano" : rental.PaymentStatus)}.";
-        }
         if (rental.Status == RentalStatus.Cancelled)
             return "Wynajem jest anulowany.";
         if (rental.Status == RentalStatus.Completed || rental.IssuedAtUtc.HasValue)
@@ -31,6 +28,10 @@ public static class RentalGuards
     }
 
     public static bool CanIssue(Rental rental) => GetIssueBlockReason(rental) is null;
+
+    /// <summary>Kwota do przyjęcia przy odbiorze. Zero, gdy rezerwacji nie da się teraz opłacić przy ladzie.</summary>
+    public static decimal DueAtPickup(Rental rental) =>
+        rental.PendingRefund is null && IsOpenBooking(rental) && !IsRentalPaid(rental) ? GetOutstandingAmount(rental) : 0m;
 
     /// Zwraca faktycznie zaksięgowaną kwotę. PaidAmount jest źródłem prawdy dla nowych
     /// rekordów; fallback utrzymuje poprawny odczyt danych sprzed migracji.

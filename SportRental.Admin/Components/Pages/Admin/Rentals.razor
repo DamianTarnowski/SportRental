@@ -20,6 +20,7 @@
 @inject SportRental.Admin.Hubs.IRentalNotificationService RentalNotifications
 @inject ILogger<Rentals> Logger
 @inject TimeProvider Clock
+@inject SportRental.Admin.Services.Rentals.PaymentDesk PaymentDesk
 @inject NavigationManager NavigationManager
 @inject AuthenticationStateProvider AuthStateProvider
 
@@ -2068,59 +2069,11 @@
             ? $"Przypomnienie wysłane: {SportRental.Admin.Services.Time.PolishTimeZone.FromUtc(rental.ReminderSmsSentAtUtc.Value):dd.MM HH:mm} — kliknij, aby wysłać ponownie"
             : "Wyślij przypomnienie SMS o zwrocie";
 
-    private async Task MarkAsPaid(Rental rental)
+    private Task MarkAsPaid(Rental rental) => PaymentDesk.OpenAsync(rental, async () =>
     {
-        var fee = FeeToCollect.Capture(rental);
-        var parameters = new DialogParameters<MarkAsPaidDialog>
-        {
-            { x => x.Rental, new Rental { Id = rental.Id, TotalAmount = fee.Due } },
-            { x => x.OnConfirmAsync, method => ApplyMarkAsPaidAsync(fee, method) }
-        };
-        await DialogService.ShowAsync<MarkAsPaidDialog>("Płatność", parameters,
-            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
-    }
-
-    private async Task ApplyMarkAsPaidAsync(FeeToCollect fee, string method)
-    {
-        var recorded = false;
-        try
-        {
-            var tenantId = CurrentTenantId();
-            if (tenantId == Guid.Empty) return;
-
-            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-            var outcome = await CounterPayment.RecordAsync(db, fee, method, Clock.GetUtcNow().UtcDateTime);
-            if (outcome is PaymentNotRecorded refused)
-            {
-                Snackbar.Add(refused.Reason, Severity.Warning);
-                return;
-            }
-
-            recorded = true;
-            var actor = AuthStateTask is null ? null : (await AuthStateTask).User;
-            var identifier = actor?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-            var audit = ServiceProvider.GetRequiredService<SportRental.Admin.Services.Logging.IAuditLogger>();
-            await audit.LogTenantActionAsync(tenantId, "PaymentMarkedPaid", nameof(Rental), fee.RentalId,
-                $"Oznaczono wypożyczenie {fee.RentalId} jako opłacone ({method})",
-                Guid.TryParse(identifier, out var userId) ? userId : null, actor?.Identity?.Name);
-            if (!await db.Tenants.AnyAsync(t => t.Id == tenantId && t.IsDemo))
-                await TrySyncGoogleCalendarAsync(fee.RentalId);
-
-            Snackbar.Add($"Zapisano wpłatę {fee.Due.Pln()}.", Severity.Success);
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Unable to complete payment processing for {RentalId}", fee.RentalId);
-            Snackbar.Add(recorded ? "Wpłata zapisana. Nie udało się odświeżyć wszystkich danych."
-                                  : "Nie udało się potwierdzić wpłaty. Sprawdź saldo przed kolejną próbą.",
-                Severity.Warning);
-        }
-        finally
-        {
-            await LoadRentalsAsync();
-            if (!_disposed) await InvokeAsync(StateHasChanged);
-        }
-    }
+        await LoadRentalsAsync();
+        if (!_disposed) await InvokeAsync(StateHasChanged);
+    });
 
     private async Task GenerateContract(Rental rental)
     {

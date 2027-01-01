@@ -89,6 +89,13 @@ public partial class EquipmentHandling : IDisposable
             _expandedRows.Remove(id);
     }
 
+    private async Task RefreshAsync()
+    {
+        if (_disposed) return;
+        await LoadData();
+        if (!_disposed) await InvokeAsync(StateHasChanged);
+    }
+
     private Task LoadData() => ReadPageAsync(_page?.Number ?? 1);
     private Task ChangePageAsync(int number) => ReadPageAsync(number);
 

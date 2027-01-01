@@ -16,7 +16,14 @@
     color: var(--text-secondary);
 }
 .equipment-pager ::deep .mud-pagination { flex-wrap: wrap; }
-.equipment-reference, .history-details a {
+.handling-before-issue {
+    display: grid;
+    gap: .35rem;
+    margin-top: .35rem;
+    font-size: .85rem;
+    color: var(--text-secondary);
+}
+.equipment-reference, .handling-before-issue a, .history-details a {
     color: var(--text-link);
     font-weight: 600;
     text-decoration: underline;
