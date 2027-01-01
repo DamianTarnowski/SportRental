@@ -403,6 +403,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var api = new SportRental.Shared.Services.ApiService(client);
         var selectedPeriod = RentalPeriod.FromLocal(pickup, dropoff) is RentalPeriod period
             ? period : throw new InvalidOperationException("Niepoprawny termin testu.");
+        Assert.Equal(RentalPeriod.Usual(PolishRentalTime.TodayLocal), await api.GetFirstPeriodAsync(chosen.Id));
+        Assert.Null(await api.GetFirstPeriodAsync(Guid.NewGuid()));
         var hourly = await api.GetProductForPeriodAsync(chosen.Id, selectedPeriod, RentalTypeDto.Hourly);
         var hourlyOffers = Assert.IsType<List<ProductDto>>(hourly!.Alternatives);
         Assert.Equal(new[] { nearby.Id, localBike.Id, helmet.Id, bag.Id }, hourlyOffers.Select(p => p.Id));

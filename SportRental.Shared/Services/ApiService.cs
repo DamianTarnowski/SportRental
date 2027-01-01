@@ -119,6 +119,21 @@ public class ApiService : IApiService
         ReadProductAsync($"{_baseUrl}/api/products/{id}?{period.ToQueryString()}&alternatives=true" +
             (tariff == RentalTypeDto.Hourly ? "&hourly=true" : ""), ct);
 
+    public async Task<RentalPeriod?> GetFirstPeriodAsync(Guid productId, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await _httpClient.GetAsync($"{_baseUrl}/api/products/{productId}/first-period", ct);
+            return response.IsSuccessStatusCode && await response.Content.ReadFromJsonAsync<FirstPeriodDto>(_jsonOptions, ct) is { } first
+                && RentalPeriod.FromLocal(RentalPeriod.Parse(first.Pickup), RentalPeriod.Parse(first.ReturnAt)) is RentalPeriod period ? period : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            // To tylko podpowiedź. Bez niej klient zaczyna od zwykłego terminu i sam go zmienia.
+            return null;
+        }
+    }
+
     private async Task<ProductDto?> ReadProductAsync(string url, CancellationToken ct)
     {
         using var response = await _httpClient.GetAsync(url, ct);

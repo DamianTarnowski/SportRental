@@ -87,6 +87,9 @@ namespace SportRental.Shared.Models
     /// <summary>A later pickup and return for one unit at the selected tariff. No hold is created.</summary>
     public sealed record NextRentalOffer(DateTime StartUtc, DateTime EndUtc, int AvailableQuantity, decimal Amount);
 
+    /// <summary>Podpowiedź terminu w czasie polskim, format RRRR-MM-DDTGG:MM.</summary>
+    public sealed record FirstPeriodDto(string Pickup, string ReturnAt);
+
     public class ProductDto
     {
         public Guid Id { get; set; }

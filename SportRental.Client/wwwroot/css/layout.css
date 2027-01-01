@@ -485,7 +485,7 @@
     }
 
     /* Both catalog layouts already provide their own mobile gutters. */
-    .sr-main-content:has(> .products-mobile, > .catalog-wide) {
+    .sr-main-content:has(> .products-mobile, > .catalog-wide, > .product-mobile) {
         padding: 0;
     }
 }

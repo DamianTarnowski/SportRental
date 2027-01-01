@@ -86,6 +86,9 @@ namespace SportRental.Admin.Api
                 CancellationToken ct) =>
                 GetProductByIdResultAsync(request, dbFactory, id, ct, pickup, returnAt, alternatives == true, hourly == true));
 
+            api.MapGet("/products/{id:guid}/first-period", [AllowAnonymous] (
+                IDbContextFactory<ApplicationDbContext> dbFactory, Guid id, CancellationToken ct) => GetFirstPeriodResultAsync(dbFactory, id, ct));
+
             api.MapGet("/tenants", [AllowAnonymous] (
                 IDbContextFactory<ApplicationDbContext> dbFactory,
                 CancellationToken ct) =>
@@ -287,6 +290,17 @@ namespace SportRental.Admin.Api
             pickup is null && returnAt is null
                 ? default
                 : RentalPeriod.ForBooking(RentalPeriod.Parse(pickup), RentalPeriod.Parse(returnAt), DateTime.UtcNow);
+
+        internal static async Task<IResult> GetFirstPeriodResultAsync(IDbContextFactory<ApplicationDbContext> dbFactory, Guid id, CancellationToken ct)
+        {
+            await using var db = await dbFactory.CreateSystemDbContextAsync(ct);
+            if (await PublicListings(db, null).Where(p => p.Id == id).Select(p => (Guid?)p.TenantId).FirstOrDefaultAsync(ct) is not { } shop)
+                return Results.NotFound();
+            var today = PolishRentalTime.TodayLocal;
+            var calendar = await ShopCalendar.LoadDatesAsync(db, [shop], ShopCalendar.UpcomingDates(today), ct);
+            return calendar.FirstPeriod(shop, today) is { } first
+                ? Results.Ok(new FirstPeriodDto(RentalPeriod.Format(first.PickupLocal), RentalPeriod.Format(first.ReturnLocal))) : Results.NoContent();
+        }
 
         internal static async Task<IResult> GetProductByIdResultAsync(
             HttpRequest request,

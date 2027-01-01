@@ -40,6 +40,13 @@ public sealed record RentalPeriod
                duration <= TimeSpan.FromHours(24) && hours == (int)Math.Ceiling(duration.TotalHours);
     }
 
+    public static readonly TimeOnly UsualPickup = new(9, 0);
+    public static readonly TimeOnly UsualReturn = new(17, 0);
+
+    /// <summary>Od jutra rano do pojutrza po południu. Używane, gdy nie znamy godzin sklepu.</summary>
+    public static RentalPeriod? Usual(DateTime today) =>
+        FromLocal(today.Date.AddDays(1) + UsualPickup.ToTimeSpan(), today.Date.AddDays(2) + UsualReturn.ToTimeSpan()) is RentalPeriod period ? period : null;
+
     public static RentalPeriodResult FromLocal(DateTime? pickup, DateTime? dropoff, bool hourly = false)
     {
         if (pickup is null || dropoff is null)

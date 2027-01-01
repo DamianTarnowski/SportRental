@@ -118,9 +118,13 @@ public partial class Products
                 return;
             }
 
-            var today = PolishRentalTime.FromUtc(_stock.UtcNow).Date;
-            var pickup = existing?.StartDate ?? period?.PickupLocal ?? today.AddDays(1).AddHours(9);
-            var dropoff = existing?.EndDate ?? period?.ReturnLocal ?? today.AddDays(2).AddHours(17);
+            if (existing is null && period is null)
+            {
+                period = await ApiService.GetFirstPeriodAsync(product.Id) ?? RentalPeriod.Usual(PolishRentalTime.FromUtc(_stock.UtcNow));
+                if (_disposed || view != _lastPath) return;
+            }
+            var pickup = existing?.StartDate ?? period?.PickupLocal;
+            var dropoff = existing?.EndDate ?? period?.ReturnLocal;
             if (RentalPeriod.ForBooking(pickup, dropoff, _stock.UtcNow) is RentalPeriodError error)
             {
                 Snackbar.Add(error.Message, Severity.Warning);

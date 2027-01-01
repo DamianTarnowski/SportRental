@@ -593,9 +593,11 @@ else
         _period = _catalog.Period;
         if (_period is null && _periodError is null)
         {
-            var today = PolishRentalTime.TodayLocal;
-            if (RentalPeriod.FromLocal(today.AddDays(1).AddHours(9), today.AddDays(2).AddHours(17)) is RentalPeriod initial)
-                _period = initial;
+            _period = InitialState is { ProductId: var known, Pickup: { } pickup, ReturnAt: { } returnAt } && known == Id
+                && RentalPeriod.FromLocal(pickup, returnAt) is RentalPeriod rendered ? rendered : await ApiService.GetFirstPeriodAsync(Id);
+            if (version != _loadVersion)
+                return;
+            _period ??= RentalPeriod.Usual(PolishRentalTime.TodayLocal);
         }
         startDate = _period?.PickupLocal;
         endDate = _period?.ReturnLocal;
@@ -642,7 +644,7 @@ else
                 {
                     InitialState = new ProductDetailsInitialSnapshot
                     {
-                        ProductId = Id, PeriodKey = key, Product = current, NotFound = notFound,
+                        ProductId = Id, PeriodKey = key, Product = current, NotFound = notFound, Pickup = _period?.PickupLocal, ReturnAt = _period?.ReturnLocal,
                         TenantLocation = _tenantLocation, TenantReviewSummary = _tenantReviewSummary
                     };
                 }
@@ -800,6 +802,8 @@ else
     {
         public Guid ProductId { get; set; }
         public string? PeriodKey { get; set; }
+        public DateTime? Pickup { get; set; }
+        public DateTime? ReturnAt { get; set; }
         public ProductDto? Product { get; set; }
         public bool NotFound { get; set; }
         public TenantLocationDto? TenantLocation { get; set; }

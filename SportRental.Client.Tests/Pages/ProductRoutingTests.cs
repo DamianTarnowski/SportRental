@@ -642,6 +642,26 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     }
 
     [Fact]
+    public void Details_WithoutAChosenTermStartsWhenTheShopIsOpen()
+    {
+        var pickup = PolishRentalTime.TodayLocal.AddDays(3).AddHours(10);
+        var open = RentalPeriod.FromLocal(pickup, pickup.AddHours(6)) is RentalPeriod period ? period : throw new InvalidOperationException();
+        var product = new ProductDto
+        {
+            Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), Name = "Narty zjazdowe", DailyPrice = 70m, PeriodPrice = 70m, AvailableQuantity = 2
+        };
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"products/{product.Id:D}");
+        _apiService.Setup(s => s.GetFirstPeriodAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(open);
+        _apiService.Setup(s => s.GetProductForPeriodAsync(product.Id, open, RentalTypeDto.Daily, It.IsAny<CancellationToken>())).ReturnsAsync(product);
+
+        var component = Render<ProductDetails>(p => p.Add(c => c.Id, product.Id));
+
+        component.Find("[data-testid=product-pickup]").GetAttribute("value").Should().Be(RentalPeriod.Format(pickup));
+        component.Find("[data-testid=product-return]").GetAttribute("value").Should().Be(RentalPeriod.Format(pickup.AddHours(6)));
+        component.Find(".product-details-add-btn").HasAttribute("disabled").Should().BeFalse();
+    }
+
+    [Fact]
     public void Details_UsesPeriodFromListAndRepricesWhenHourlyDurationChanges()
     {
         var navigation = Services.GetRequiredService<NavigationManager>();

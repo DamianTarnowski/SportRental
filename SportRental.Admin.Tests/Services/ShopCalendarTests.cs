@@ -32,6 +32,41 @@ public sealed class ShopCalendarTests
         firstHourly.Hours.Should().Be(3);
     }
 
+    [Theory]
+    [InlineData(null, "2027-01-02T09:00", "2027-01-03T17:00")]                              // bez godzin sklepu termin jak dotąd
+    [InlineData("1-6 08:00-20:00", "2027-01-02T09:00", "2027-01-02T17:00")]                 // niedziela zamknięta: zwrot w sobotę
+    [InlineData("1-5 09:00-17:00;6-6 09:00-11:00", "2027-01-02T09:00", "2027-01-04T16:00")] // krótka sobota: zwrot w poniedziałek
+    [InlineData("1-5 10:00-18:00", "2027-01-04T10:00", "2027-01-05T17:00")]                 // weekend zamknięty
+    [InlineData("3-3 09:00-17:00", "2027-01-13T09:00", "2027-01-13T16:00")]                 // święto w jedyny dzień otwarcia
+    public void FirstPeriodFallsWhenTheShopCanHandOverAndTakeBack(string? hours, string pickup, string dropoff)
+    {
+        var shop = Guid.NewGuid();
+        var schedule = new BusinessHoursSchedule { TenantId = shop };
+        foreach (var part in hours?.Split(';') ?? [])
+        {
+            for (var day = part[0] - '0'; day <= part[2] - '0'; day++)
+                schedule.Days.Add(new() { DayOfWeek = (DayOfWeek)(day % 7), OpenFrom = TimeOnly.Parse(part[4..9]), OpenTo = TimeOnly.Parse(part[10..15]) });
+        }
+        var holiday = new DateOnly(2027, 1, 6);
+        var calendar = new ShopCalendar(hours is null ? [] : new() { [shop] = schedule },
+            new() { [(shop, holiday)] = new BusinessHoursException { TenantId = shop, Date = holiday, IsClosed = true } });
+
+        var first = calendar.FirstPeriod(shop, new DateTime(2027, 1, 1))!;
+
+        RentalPeriod.Format(first.PickupLocal).Should().Be(pickup);
+        RentalPeriod.Format(first.ReturnLocal).Should().Be(dropoff);
+        calendar.ClosedReason(shop, first.StartUtc, first.EndUtc).Should().BeNull();
+    }
+
+    [Fact]
+    public void ClosedShopGetsNoSuggestion()
+    {
+        var shop = Guid.NewGuid();
+        var schedule = new BusinessHoursSchedule { TenantId = shop, Days = [new() { DayOfWeek = DayOfWeek.Monday, IsClosed = true }] };
+
+        new ShopCalendar(new() { [shop] = schedule }, []).FirstPeriod(shop, new DateTime(2027, 1, 1)).Should().BeNull();
+    }
+
     [Fact]
     public void DescribeWeek_CombinesMatchingNeighborsAndKeepsClosedDaysAndBreaks()
     {

@@ -69,17 +69,49 @@ internal sealed class ShopCalendar(
     {
         var local = PolishRentalTime.FromUtc(utc);
         var time = TimeOnly.FromDateTime(local);
-        if (exceptions.TryGetValue((tenantId, DateOnly.FromDateTime(local)), out var exception))
-        {
-            if (exception.IsClosed)
-                return false;
-            if (exception.CustomOpen is { } open && exception.CustomClose is { } close)
-                return time >= open && time < close;
-            return true;
-        }
+        return HoursOn(tenantId, DateOnly.FromDateTime(local)) is { } hours && time >= hours.Open && time < hours.Close;
+    }
 
-        var hours = RegularHours(schedules.GetValueOrDefault(tenantId), local.DayOfWeek);
-        return hours is { } period && time >= period.Open && time < period.Close;
+    private (TimeOnly Open, TimeOnly Close)? HoursOn(Guid tenantId, DateOnly date) =>
+        exceptions.TryGetValue((tenantId, date), out var exception) ? exception switch
+        {
+            { IsClosed: true } => null,
+            { CustomOpen: { } open, CustomClose: { } close } => (open, close),
+            _ => (TimeOnly.MinValue, TimeOnly.MaxValue)
+        } : RegularHours(schedules.GetValueOrDefault(tenantId), date.DayOfWeek);
+
+    internal static DateOnly[] UpcomingDates(DateTime today) =>
+        [.. Enumerable.Range(1, LookAheadDays).Select(DateOnly.FromDateTime(today).AddDays)];
+
+    private const int LookAheadDays = 15;
+
+    /// <summary>
+    /// Termin, od którego klient zaczyna wybór: najbliższe godziny, w których sklep naprawdę wyda i przyjmie sprzęt.
+    /// Przy zamkniętym następnym dniu proponuje zwrot jeszcze tego samego dnia, a gdy się nie zmieści, w kolejnym otwartym.
+    /// </summary>
+    public RentalPeriod? FirstPeriod(Guid tenantId, DateTime today)
+    {
+        var open = UpcomingDates(today).Select(date => (Date: date, Hours: HoursOn(tenantId, date))).Where(day => day.Hours is not null)
+            .Select(day => (day.Date, day.Hours!.Value.Open, day.Hours.Value.Close)).ToList();
+        foreach (var day in open)
+        {
+            var pickup = day.Open > RentalPeriod.UsualPickup || day.Close <= RentalPeriod.UsualPickup ? day.Open : RentalPeriod.UsualPickup;
+            var sameDay = Latest(day.Open, day.Close);
+            var back = open.FirstOrDefault(next => next.Date == day.Date.AddDays(1)) is { Date: var tomorrow } following && tomorrow != default ? following
+                : sameDay - pickup >= TimeSpan.FromHours(3) && sameDay > pickup ? day
+                : open.FirstOrDefault(next => next.Date > day.Date);
+            if (back.Date != default && RentalPeriod.FromLocal(day.Date.ToDateTime(pickup), back.Date.ToDateTime(Latest(back.Open, back.Close))) is RentalPeriod period
+                && ClosedReason(tenantId, period.StartUtc, period.EndUtc) is null)
+                return period;
+        }
+        return null;
+    }
+
+    /// <summary>Godzina zwrotu: 17:00 albo godzina przed zamknięciem.</summary>
+    private static TimeOnly Latest(TimeOnly open, TimeOnly close)
+    {
+        var wanted = close > RentalPeriod.UsualReturn ? RentalPeriod.UsualReturn : close.AddHours(-1);
+        return wanted < open ? open : wanted;
     }
 
     public string? ClosedReason(Guid tenantId, DateTime pickupUtc, DateTime returnUtc)

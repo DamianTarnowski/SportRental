@@ -276,6 +276,11 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
                 ReadString(query, "returnAt"),
                 ct);
         }
+        else if (path.Split('/') is ["", var api, var products, var hinted, var hint] && Guid.TryParse(hinted, out var hintedId)
+                 && $"/{api}/{products}".Equals("/api/products", StringComparison.OrdinalIgnoreCase) && hint.Equals("first-period", StringComparison.OrdinalIgnoreCase))
+        {
+            result = await Endpoints.GetFirstPeriodResultAsync(dbFactory, hintedId, ct);
+        }
         else if (path.StartsWith("/api/products/", StringComparison.OrdinalIgnoreCase) &&
                  Guid.TryParse(path["/api/products/".Length..], out var productId))
         {
