@@ -280,7 +280,7 @@ public sealed class AiGoodsPostgresTests(PostgresFixture pg)
         var factory = new Factory(pg);
         var writes = new WriteToolService(factory, Mock.Of<IRentalLifecycleService>(), Mock.Of<ISmsSender>(), Mock.Of<IAuditLogger>(), _cache,
             NullLogger<WriteToolService>.Instance);
-        return new(null!, null!, writes, new GoodsTools(factory, Products(), Mock.Of<IAuditLogger>(), _cache), _cache, NullLogger<ChatToolHandler>.Instance);
+        return new(null!, null!, writes, new GoodsTools(factory, Products(), Mock.Of<IAuditLogger>(), _cache), null!, _cache, NullLogger<ChatToolHandler>.Instance);
     }
 
     private SaleProducts Products() => new(new Factory(pg),
