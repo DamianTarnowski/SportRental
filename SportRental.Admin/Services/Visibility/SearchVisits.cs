@@ -79,7 +79,9 @@ public sealed class SearchVisits(IDbContextFactory<ApplicationDbContext> factory
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         await base.StopAsync(cancellationToken);
-        await TrySaveAsync(cancellationToken);
+        // Własny, krótki limit: przy zamykaniu aplikacji tamten token bywa już anulowany, a sumy z ostatniej minuty warto dopisać.
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await TrySaveAsync(limit.Token);
     }
 
     private async Task TrySaveAsync(CancellationToken ct)
@@ -90,7 +92,7 @@ public sealed class SearchVisits(IDbContextFactory<ApplicationDbContext> factory
         {
             await SaveAsync(ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             // Liczniki zostają w pamięci i pójdą za minutę.
             logger.LogWarning(ex, "Nie udało się zapisać liczby wejść");

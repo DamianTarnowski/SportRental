@@ -44,10 +44,9 @@ internal static class CustomerEditor
         return copy;
     }
 
-    internal static async Task<bool> IsSharedAsync(
+    internal static Task<bool> IsSharedAsync(
         ApplicationDbContext db, Guid customerId, Guid tenantId, CancellationToken ct = default) =>
-        await db.MarketplaceOrders.IgnoreQueryFilters().AnyAsync(o => o.CustomerId == customerId, ct)
-        || await db.Rentals.IgnoreQueryFilters().AnyAsync(r => r.CustomerId == customerId && r.TenantId != tenantId, ct);
+        db.IsSharedCustomerAsync(tenantId, customerId, ct);
 
     internal static async Task<CustomerEditResult> SaveAsync(
         IDbContextFactory<ApplicationDbContext> factory, Guid tenantId, Customer draft, Customer? original,

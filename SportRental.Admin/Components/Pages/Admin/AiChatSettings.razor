@@ -433,6 +433,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Błąd zapisu");
             Snackbar.Add(ex.Because("Błąd zapisu"), Severity.Error);
         }
         finally

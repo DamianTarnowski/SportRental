@@ -6,6 +6,7 @@
 
 <MudDialog>
     <DialogContent>
+        <NumberCheck @ref="_numbers">
         @if (_stock is null)
         {
             <MudProgressLinear Indeterminate="true" aria-label="Wczytuję towary" />
@@ -49,6 +50,7 @@
                 <MudText Typo="Typo.h6" data-testid="counter-total">Do zapłaty: @_lines.Sum(l => l.Product.Price * l.Quantity).Pln()</MudText>
             </MudStack>
         }
+        </NumberCheck>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">Anuluj</MudButton>
@@ -108,12 +110,16 @@
         _round++;
     }
 
+    private NumberCheck? _numbers;
+
     private async Task SellAsync()
     {
         if (_saving)
             return;
+        _problem = _numbers?.Problem;
+        if (_problem is not null)
+            return;
         _saving = true;
-        _problem = null;
         try
         {
             var result = await Orders.SellAsync(new(TenantId, [.. _lines.Select(l => new CounterSaleLine(l.Product.Id, l.Quantity))], _method, RentalId, _notes));

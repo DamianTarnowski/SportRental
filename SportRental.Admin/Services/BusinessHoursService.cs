@@ -13,7 +13,8 @@ public interface IBusinessHoursService
     Task<bool> IsOpenAtAsync(Guid tenantId, DateTime utc, CancellationToken ct = default);
     Task<BusinessHoursValidationResult> ValidateRentalWindowAsync(
         Guid tenantId, DateTime startUtc, DateTime endUtc, CancellationToken ct = default);
-    Task<BusinessHoursSchedule> GetOrCreateScheduleAsync(Guid tenantId, CancellationToken ct = default);
+    /// <summary>Zapisane godziny albo propozycja 8:00–20:00. Propozycji nie zapisuje, bo właściciel jeszcze jej nie potwierdził.</summary>
+    Task<BusinessHoursSchedule> ReadScheduleAsync(Guid tenantId, CancellationToken ct = default);
     Task SaveScheduleAsync(Guid tenantId, IEnumerable<BusinessHoursDay> days, CancellationToken ct = default);
     Task<List<BusinessHoursException>> ListExceptionsAsync(Guid tenantId, CancellationToken ct = default);
     Task<BusinessHoursException> UpsertExceptionAsync(BusinessHoursException exception, CancellationToken ct = default);
@@ -53,18 +54,14 @@ public sealed class BusinessHoursService : IBusinessHoursService
         return new BusinessHoursValidationResult(reason is null, reason);
     }
 
-    public async Task<BusinessHoursSchedule> GetOrCreateScheduleAsync(Guid tenantId, CancellationToken ct = default)
+    public async Task<BusinessHoursSchedule> ReadScheduleAsync(Guid tenantId, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         db.RequireTenant(tenantId);
 
-        var schedule = await db.BusinessHoursSchedules
+        return await db.BusinessHoursSchedules.AsNoTracking()
             .Include(s => s.Days)
-            .FirstOrDefaultAsync(s => s.TenantId == tenantId, ct);
-
-        if (schedule != null) return schedule;
-
-        schedule = new BusinessHoursSchedule
+            .FirstOrDefaultAsync(s => s.TenantId == tenantId, ct) ?? new BusinessHoursSchedule
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
@@ -79,11 +76,6 @@ public sealed class BusinessHoursService : IBusinessHoursService
                 OpenTo = new TimeOnly(20, 0)
             }).ToList()
         };
-
-        db.BusinessHoursSchedules.Add(schedule);
-        await db.SaveChangesAsync(ct);
-        _logger.LogInformation("Created default 8-20 schedule for tenant {TenantId}", tenantId);
-        return schedule;
     }
 
     public async Task SaveScheduleAsync(Guid tenantId, IEnumerable<BusinessHoursDay> days, CancellationToken ct = default)

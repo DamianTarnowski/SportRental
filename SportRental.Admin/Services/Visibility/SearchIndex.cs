@@ -22,7 +22,8 @@ internal static class SearchIndex
             .LeftJoin(db.CompanyInfos.AsNoTracking(), t => t.Id, c => c.TenantId, (t, c) => new
             {
                 t.Id, t.Name, t.SearchVisible, t.CreatedAtUtc, t.LogoUrl, t.SaleShippingPrice,
-                Company = c == null ? null : new { c.Name, c.Address, c.City, c.PostalCode, c.PhoneNumber, c.Email, c.Description, c.UpdatedAtUtc }
+                Company = c == null ? null : new { c.Name, c.Address, c.City, c.PostalCode, c.PhoneNumber, c.Email, c.Description, c.UpdatedAtUtc },
+                HoursAtUtc = db.BusinessHoursSchedules.Where(h => h.TenantId == t.Id).Max(h => (DateTime?)h.UpdatedAtUtc)
             })
             .ToListAsync(ct);
         var known = shops.Where(s => !SampleCatalog.IsSample(s.Id)).DistinctBy(s => s.Id).ToDictionary(s => s.Id);
@@ -31,12 +32,12 @@ internal static class SearchIndex
         var gear = await db.Products.AsNoTracking()
             .Where(p => ids.Contains(p.TenantId) && p.IsActive && !p.Disabled && !p.IsDeleted)
             .OrderByDescending(p => p.CreatedAtUtc).ThenBy(p => p.Id).Take(Limit)
-            .Select(p => new { p.Id, p.TenantId, p.Name, p.Description, p.ImageUrl, p.DailyPrice, p.HourlyPrice, p.CreatedAtUtc, p.UpdatedAtUtc })
+            .Select(p => new { p.Id, p.TenantId, p.Name, p.Description, p.City, ImageUrl = p.ImageUrl != null && p.ImageUrl.StartsWith("data:") ? null : p.ImageUrl, p.DailyPrice, p.HourlyPrice, p.CreatedAtUtc, p.UpdatedAtUtc })
             .ToListAsync(ct);
         var goods = await db.SaleProducts.AsNoTracking()
             .Where(p => ids.Contains(p.TenantId) && p.IsActive && !p.IsDeleted && p.Price > 0m && p.StockQuantity > 0)
             .OrderByDescending(p => p.CreatedAtUtc).ThenBy(p => p.Id).Take(Limit)
-            .Select(p => new { p.Id, p.TenantId, p.Name, p.Description, p.ImageUrl, p.Price, p.CreatedAtUtc, p.UpdatedAtUtc })
+            .Select(p => new { p.Id, p.TenantId, p.Name, p.Description, ImageUrl = p.ImageUrl != null && p.ImageUrl.StartsWith("data:") ? null : p.ImageUrl, p.Price, p.CreatedAtUtc, p.UpdatedAtUtc })
             .ToListAsync(ct);
 
         var pages = new List<SearchPage>();
@@ -45,9 +46,10 @@ internal static class SearchIndex
             var offer = gear.Where(p => p.TenantId == shop.Id).Select(p => $"{p.Name}{p.DailyPrice}")
                 .Concat(goods.Where(p => p.TenantId == shop.Id).Select(p => $"{p.Name}{p.Price}")).Order(StringComparer.Ordinal);
             var company = shop.Company;
-            pages.Add(new($"/{ShopLink.Path(shop.Id, Sales.SaleCatalog.ShopName(company?.Name, shop.Name), company?.City)}",
-                company?.UpdatedAtUtc ?? shop.CreatedAtUtc,
-                Print([shop.Name, company?.Name, company?.Address, company?.City, company?.PostalCode, company?.PhoneNumber, company?.Email, company?.Description, shop.LogoUrl, .. offer]), true));
+            pages.Add(new($"/{ShopLink.Path(shop.Id, Sales.SaleCatalog.ShopName(company?.Name, shop.Name),
+                    PublicShops.CityOf(company?.City, gear.Where(p => p.TenantId == shop.Id).Select(p => p.City)))}",
+                new[] { company?.UpdatedAtUtc, shop.HoursAtUtc }.Max() ?? shop.CreatedAtUtc,
+                Print([shop.Name, company?.Name, company?.Address, company?.City, company?.PostalCode, company?.PhoneNumber, company?.Email, company?.Description, shop.LogoUrl, shop.HoursAtUtc?.ToString("O"), .. offer]), true));
         }
 
         pages.AddRange(gear.Select(p => new SearchPage($"/products/{p.Id:D}", p.UpdatedAtUtc ?? p.CreatedAtUtc,

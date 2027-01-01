@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 using SportRental.Shared.Formatting;
@@ -9,8 +10,13 @@ namespace SportRental.Shared.Components;
 /// Pole liczbowe, które przyjmuje przecinek i kropkę. Zły wpis zostaje na ekranie z komunikatem,
 /// a wartość się nie zmienia. Zwykłe pole MudBlazor zamieniało „15.50” na 0, a „2,5” na 25.
 /// </summary>
-public class NumberField<T> : MudNumericField<T>
+public class NumberField<T> : MudNumericField<T>, ICheckedNumber
 {
+    [CascadingParameter] private NumberCheck? Check { get; set; }
+
+    string? ICheckedNumber.Wrong => !ConversionError ? null
+        : $"{Label ?? (UserAttributes.TryGetValue("aria-label", out var name) ? name as string : null) ?? "Pole z liczbą"}: {char.ToLower(ConversionErrorMessage![0])}{ConversionErrorMessage[1..]}.";
+
     private static readonly Type Kind = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
     private bool _leaving;
 
@@ -20,6 +26,18 @@ public class NumberField<T> : MudNumericField<T>
     {
         var value = base.ConvertGet(input);
         return ConversionError ? ReadValue : value;
+    }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Check?.Add(this);
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        Check?.Remove(this);
+        await base.DisposeAsyncCore();
     }
 
     protected override async Task OnBlurredAsync(FocusEventArgs obj)
@@ -44,6 +62,8 @@ public class NumberField<T> : MudNumericField<T>
             var whole = Kind == typeof(int);
             if (PolishNumber.Read(input) is not { } value)
                 throw new FormatException(whole ? "Wpisz liczbę całkowitą" : "Wpisz liczbę, np. 49,90");
+            if (Kind == typeof(decimal) && PolishNumber.MayMeanThousands(input))
+                throw new FormatException($"Wpisz {value * 1000m:0} albo {value.ToString("0.00", field.GetCulture())}");
             if (whole && value != decimal.Truncate(value))
                 throw new FormatException("Wpisz liczbę całkowitą");
             if (value < 0m && Comparer<T>.Default.Compare(field.Min, (T)System.Convert.ChangeType(0, Kind, CultureInfo.InvariantCulture)) >= 0)

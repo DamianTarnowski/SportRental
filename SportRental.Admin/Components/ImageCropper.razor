@@ -1,6 +1,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject ISnackbar Snackbar
+@inject ILogger<ImageCropper> Logger
 
 <MudStack Spacing="3">
     @if (!_imageSelected)
@@ -218,6 +219,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Błąd podczas obracania");
             Snackbar.Add(ex.Because("Błąd podczas obracania"), Severity.Error);
         }
     }
@@ -243,6 +245,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Nie udało się przetworzyć zdjęcia");
             Snackbar.Add(ex.Because("Błąd"), Severity.Error);
         }
         finally
@@ -263,6 +266,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Nie udało się przetworzyć zdjęcia");
             Snackbar.Add(ex.Because("Błąd"), Severity.Error);
         }
     }

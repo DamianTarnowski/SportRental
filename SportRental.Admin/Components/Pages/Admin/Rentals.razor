@@ -342,6 +342,7 @@
         </MudStack>
     </TitleContent>
     <DialogContent>
+        <NumberCheck @ref="_numbers">
         <MudStack Spacing="4" Class="pa-2 rs-rental-sections" inert="@_saving">
             @* SEKCJA: KLIENT I DATY — flat outlined zamiast pink gradient *@
             <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-radius: 16px;">
@@ -849,6 +850,7 @@
                 </MudAlert>
             }
         </MudStack>
+        </NumberCheck>
     </DialogContent>
     <DialogActions>
         <MudStack Row="true" Class="mud-width-full mud-justify-space-between pa-3"
@@ -1215,6 +1217,8 @@
         rental.PendingRefund is null && !rental.MarketplaceOrderId.HasValue && RentalInventoryAvailability.BlocksInventory(rental);
 
     private bool HasCustody => editModel.IssuedAtUtc.HasValue || editModel.Status == RentalStatus.Active;
+
+    private NumberCheck? _numbers;
 
     private bool CanSave => dialogOpen && !_saving && !_choosing && _inventory is not null && editModel.CustomerId != Guid.Empty
         && editItems.Count > 0 && !MissingHourlyRate && StockWarning is null;
@@ -1674,6 +1678,11 @@
     {
         if (!CanSave)
             return;
+        if (_numbers?.Problem is { } wrong)
+        {
+            Snackbar.Add(wrong, Severity.Warning);
+            return;
+        }
         _saving = true;
         Guid? committedId = null;
         try
@@ -1747,7 +1756,7 @@
             catch (Exception contractEx)
             {
                 Logger.LogError(contractEx, "Failed to generate contract for rental {RentalId}", rentalToSave.Id);
-                Snackbar.Add($"Wynajem zapisany, ale błąd generowania umowy: {contractEx.Message}", MudBlazor.Severity.Warning);
+                Snackbar.Add(contractEx.Because("Wynajem jest zapisany, ale umowa nie powstała"), MudBlazor.Severity.Warning);
             }
             
             if (!demo && !string.IsNullOrWhiteSpace(customer.Email))
@@ -1764,7 +1773,7 @@
                 catch (Exception emailEx)
                 {
                     Logger.LogError(emailEx, "Failed to send email for rental {RentalId}", rentalToSave.Id);
-                    Snackbar.Add($"Błąd wysyłania emaila: {emailEx.Message}", MudBlazor.Severity.Warning);
+                    Snackbar.Add(emailEx.Because("Nie udało się wysłać e-maila"), MudBlazor.Severity.Warning);
                 }
             }
             
@@ -1799,7 +1808,7 @@
                 catch (Exception smsEx)
                 {
                     Logger.LogError(smsEx, "Failed to send confirmation link for rental {RentalId}", rentalToSave.Id);
-                    Snackbar.Add($"Błąd wysyłania linku: {smsEx.Message}", MudBlazor.Severity.Warning);
+                    Snackbar.Add(smsEx.Because("Nie udało się wysłać linku"), MudBlazor.Severity.Warning);
                 }
             }
             
@@ -2123,6 +2132,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Błąd podczas generowania umowy");
             Snackbar.Add(ex.Because("Błąd podczas generowania umowy"), MudBlazor.Severity.Error);
         }
     }
@@ -2182,6 +2192,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Błąd podczas wysyłania emaila");
             Snackbar.Add(ex.Because("Błąd podczas wysyłania emaila"), MudBlazor.Severity.Error);
         }
     }
@@ -2251,6 +2262,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Błąd podczas kończenia wynajmu");
             Snackbar.Add(ex.Because("Błąd podczas kończenia wynajmu"), MudBlazor.Severity.Error);
         }
     }
@@ -2386,6 +2398,7 @@
                 }
                 catch (Exception ex)
                 {
+                    Logger.LogError(ex, "Błąd podczas usuwania wynajmu");
                     Snackbar.Add(ex.Because("Błąd podczas usuwania wynajmu"), MudBlazor.Severity.Error);
                 }
             },
@@ -2548,7 +2561,7 @@
                 catch (Exception ksefEx)
                 {
                     Logger.LogWarning(ksefEx, "Auto-wysyłka faktury {InvoiceId} do KSeF nie powiodła się.", invoice.Id);
-                    Snackbar.Add($"Faktura wystawiona lokalnie, ale automatyczna wysyłka do KSeF nie powiodła się: {ksefEx.Message}", MudBlazor.Severity.Warning);
+                    Snackbar.Add(ksefEx.Because("Faktura jest wystawiona, ale nie dotarła do KSeF"), MudBlazor.Severity.Warning);
                 }
             }
 

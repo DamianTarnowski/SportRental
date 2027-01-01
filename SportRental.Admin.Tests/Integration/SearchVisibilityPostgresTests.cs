@@ -11,6 +11,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
 using SportRental.Admin.Services.Ai;
 using SportRental.Admin.Services.Concurrency;
 using SportRental.Admin.Services.Visibility;
@@ -255,6 +257,94 @@ public sealed class SearchVisibilityPostgresTests(PostgresFixture pg)
         await announcer.RunOnceAsync(default);
         receiver.Sent[2].Should().BeEquivalentTo([$"{Site}{ShopPath}", $"{Site}/goods/{_wax}"], "zniknął towar i zmieniła się oferta sklepu");
     }
+
+    [Fact]
+    public async Task OutsideAssistantFindsFreeGearWithThePriceForThePeriodAndALinkToBookIt()
+    {
+        await SeedAsync(visible: true);
+        using var app = new App(pg.ConnectionString);
+        using var web = app.Browser();
+        await using var assistant = await AssistantAsync(web);
+        var day = NextWorkingDay();
+
+        var tools = await assistant.ListToolsAsync();
+        var gear = await AskAsync(assistant, "find_gear", new()
+        {
+            ["query"] = "narty REDSTER", ["city"] = "wicie", ["pickup"] = $"{day:yyyy-MM-dd}T10:00", ["returnAt"] = $"{day.AddDays(1):yyyy-MM-dd}T10:00"
+        });
+        var goods = await AskAsync(assistant, "find_goods", new() { ["query"] = "wosk" });
+        var shops = await AskAsync(assistant, "find_shops", new() { ["place"] = "Zachodniopomorskie" });
+        var shop = await AskAsync(assistant, "get_shop", new() { ["url"] = (string?)shops["items"]![0]!["url"] });
+
+        tools.Should().HaveCount(4).And.OnlyContain(tool => tool.ProtocolTool.Annotations!.ReadOnlyHint == true);
+        var found = gear["items"]!.AsArray().Should().ContainSingle().Which!;
+        ((bool)found["available"]!).Should().BeTrue();
+        ((int)found["freeUnits"]!).Should().Be(2);
+        ((decimal)found["priceForPeriod"]!).Should().Be(60m);
+        ((string?)found["url"]).Should().StartWith($"{Site}/products/{_skis:D}?pickup=");
+        ((decimal)goods["items"]!.AsArray().Should().ContainSingle().Which!["price"]!).Should().Be(59.9m);
+        ((string?)shop["phone"]).Should().Be("+48 600 700 800");
+        ((string?)shop["url"]).Should().Be($"{Site}{ShopPath}");
+        shop.ToJsonString().Should().NotContain("anna@example.test").And.NotContain("Testowa");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    public async Task OutsideAssistantDoesNotKnowAShopWhoseOwnerDidNotAgree(bool? visible)
+    {
+        await SeedAsync(visible);
+        using var app = new App(pg.ConnectionString);
+        using var web = app.Browser();
+        await using var assistant = await AssistantAsync(web);
+
+        foreach (var tool in new[] { "find_gear", "find_goods", "find_shops" })
+            (await AskAsync(assistant, tool, []))["items"]!.AsArray().Should().BeEmpty(tool);
+        var hidden = await assistant.CallToolAsync("get_shop", new Dictionary<string, object?> { ["url"] = $"{Site}{ShopPath}" });
+        hidden.IsError.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task OutsideAssistantLearnsWhatToCorrectInsteadOfGettingAnEmptyAnswer()
+    {
+        await SeedAsync(visible: true);
+        using var app = new App(pg.ConnectionString);
+        using var web = app.Browser();
+        await using var assistant = await AssistantAsync(web);
+
+        var city = await AskAsync(assistant, "find_gear", new() { ["query"] = "narty", ["city"] = "Gdańsk" });
+        var date = await assistant.CallToolAsync("find_gear", new Dictionary<string, object?> { ["pickup"] = "jutro", ["returnAt"] = "pojutrze" });
+        var past = await assistant.CallToolAsync("find_gear", new Dictionary<string, object?> { ["pickup"] = "2020-01-01T10:00", ["returnAt"] = "2020-01-02T10:00" });
+        var broad = await AskAsync(assistant, "find_gear", []);
+
+        ((string?)city["hint"]).Should().Contain("Wicie").And.NotContain("Zakopane", "sklep demo nie jest częścią oferty");
+        date.IsError.Should().BeTrue();
+        Text(date).Should().Contain("RRRR-MM-DDTGG:MM");
+        past.IsError.Should().BeTrue();
+        Text(past).Should().Contain("Zaplanuj odbiór");
+        broad["items"]!.AsArray().Should().ContainSingle().Which!["available"].Should().BeNull("bez terminu nie obiecujemy wolnych sztuk");
+        ((string?)broad["hint"]).Should().Contain("termin");
+    }
+
+    private static DateTime NextWorkingDay()
+    {
+        var day = PolishRentalTime.TodayLocal.AddDays(3);
+        while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+            day = day.AddDays(1);
+        return day;
+    }
+
+    private static Task<McpClient> AssistantAsync(HttpClient web) =>
+        McpClient.CreateAsync(new HttpClientTransport(new() { Endpoint = new Uri($"{Site}/mcp"), TransportMode = HttpTransportMode.StreamableHttp }, web));
+
+    private static async Task<JsonNode> AskAsync(McpClient assistant, string tool, Dictionary<string, object?> question)
+    {
+        var answer = await assistant.CallToolAsync(tool, question);
+        answer.IsError.Should().NotBe(true, Text(answer));
+        return JsonNode.Parse(answer.StructuredContent!.Value.GetRawText())!;
+    }
+
+    private static string Text(CallToolResult answer) => string.Join('\n', answer.Content.OfType<TextContentBlock>().Select(part => part.Text));
 
     private string ShopPath => $"/{ShopLink.Path(_shop, "Narty Wicie", "Wicie")}";
 

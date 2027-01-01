@@ -591,6 +591,7 @@
         }
         catch (InvalidOperationException ex)
         {
+            Logger.LogWarning(ex, "Nie udało się wystawić faktury");
             Snackbar.Add(ex.Because("Nie udało się wystawić faktury"), Severity.Warning);
         }
         catch (Exception ex)

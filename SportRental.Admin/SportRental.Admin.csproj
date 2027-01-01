@@ -37,6 +37,7 @@
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.AI" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <PackageReference Include="MudBlazor" />
     <PackageReference Include="QRCoder" />
     <PackageReference Include="Skan" />

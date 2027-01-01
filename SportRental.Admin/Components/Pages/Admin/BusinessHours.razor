@@ -268,7 +268,7 @@
                 return;
             }
 
-            var schedule = await HoursService.GetOrCreateScheduleAsync(tenantId.Value);
+            var schedule = await HoursService.ReadScheduleAsync(tenantId.Value);
             _days = WeekOrder.Select(dow =>
             {
                 var d = schedule.Days.FirstOrDefault(x => x.DayOfWeek == dow);

@@ -396,6 +396,12 @@ builder.Services.AddScoped<SportRental.Admin.Services.IVoucherService, SportRent
 builder.Services.AddScoped<SportRental.Admin.Services.IGoogleCalendarService, SportRental.Admin.Services.GoogleCalendarService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Visibility.PublicShops>();
 builder.Services.AddScoped<SportRental.Admin.Services.Visibility.PageSummaries>();
+// Publiczny serwer MCP pod /mcp: asystenci AI szukają w nim sprzętu i towarów. Bez stanu, więc działa na wielu instancjach.
+builder.Services.AddMcpServer(options =>
+{
+    options.ServerInfo = new() { Name = "rentspot", Title = "RentSpot", Version = "1.0.0" };
+    options.ServerInstructions = SportRental.Admin.Services.Visibility.AssistantTools.Instructions;
+}).WithHttpTransport().WithTools<SportRental.Admin.Services.Visibility.AssistantTools>();
 builder.Services.AddScoped<SportRental.Admin.Services.Visibility.ShopVisibility>();
 builder.Services.AddSingleton<SportRental.Admin.Services.Visibility.SearchVisits>();
 builder.Services.AddScoped<SportRental.Admin.Data.DemoTenantSeeder>();
@@ -1060,6 +1066,7 @@ app.MapLegacyClientRouteRedirects();
 
 // REST API
 app.MapSportRentalApi();
+app.MapMcp("/mcp").AllowAnonymous().RequireRateLimiting("api").WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(64 * 1024));
 app.MapSmsApiCallbacks(); // SMSAPI delivery report callbacks
 app.MapConfirmationEndpoints(); // Public rental confirmation page
 app.MapChatEndpoints(); // Floating chat asystent — /api/chat/send, /api/chat/feedback

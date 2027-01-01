@@ -9,6 +9,7 @@
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject AuthenticationStateProvider AuthStateProvider
 @inject ISnackbar Snackbar
+@inject ILogger<Reports> Logger
 
 <PageTitle>Raporty i analityka — RentSpot</PageTitle>
 <ZiarnoPageContext Screen="admin.reports"
@@ -393,6 +394,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Błąd podczas generowania raportów");
             Snackbar.Add(ex.Because("Błąd podczas generowania raportów"), Severity.Error);
         }
         finally

@@ -10,6 +10,7 @@
 @* Asystent czyta towary z pliku, zdjęcia albo nagrania, a człowiek zatwierdza listę. *@
 <MudDialog>
     <DialogContent>
+        <NumberCheck @ref="_numbers">
         <MudStack Spacing="3">
             <div class="import-start" data-filled="@(_lines.Count > 0 ? "true" : "false")">
                 <MudIcon Icon="@Icons.Material.Filled.AutoAwesome" aria-hidden="true" />
@@ -88,6 +89,7 @@
                 <MudCheckBox T="bool" @bind-Value="_visible" Color="Color.Primary" Label="Pokaż nowe towary klientom od razu" data-testid="goods-import-visible" />
             }
         </MudStack>
+        </NumberCheck>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">@(_lines.Count == 0 ? "Zamknij" : "Anuluj")</MudButton>
@@ -258,10 +260,17 @@
             _problem = "Resztę zapiszę po sprawdzeniu cen.";
     }
 
+    private NumberCheck? _numbers;
+
     private async Task SaveSelectedAsync()
     {
         if (_saving)
             return;
+        if (_numbers?.Problem is { } wrong)
+        {
+            _problem = wrong;
+            return;
+        }
         List<Line> chosen = [.. _lines.Where(l => l.Take)];
         if (chosen.FirstOrDefault(l => l.Found.Existing is null && l.Price is null or <= 0m) is { } missing)
         {

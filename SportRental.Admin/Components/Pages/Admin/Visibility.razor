@@ -53,6 +53,10 @@
             <MudSwitch T="bool" Value="@(shop.SearchVisible == true)" ValueChanged="SetAsync" Disabled="@(_saving || _report.IsDemo)" Color="Color.Primary"
                        Label="Pokazuj moją wypożyczalnię w Google i asystentach AI" data-testid="visibility-switch" />
             <p data-testid="visibility-state">@State(_report)</p>
+            @if (Contact(shop) is { } contact)
+            {
+                <p data-testid="visibility-contact">Na stronie każdy zobaczy: @contact. <a href="/admin/company-settings">Zmień dane</a></p>
+            }
             @if (!_report.IsDemo)
             {
                 <div class="link">
@@ -222,13 +226,18 @@
 
     private async Task RefreshAsync() => _report = await Service.ReadAsync(Tenant);
 
-    private async Task WriteTextsAsync()
+    private static string? Contact(PublicShop shop) =>
+        string.Join(", ", new[] { shop.Phone, shop.Email }.OfType<string>()) is { Length: > 0 } text ? text : null;
+
+    private Task WriteTextsAsync() => DialogService.ShowAsync<Dialogs.GearTextsDialog>("Opisy sprzętu", new DialogParameters<Dialogs.GearTextsDialog>
     {
-        var parameters = new DialogParameters<Dialogs.GearTextsDialog> { { d => d.TenantId, Tenant }, { d => d.Actor, _actor } };
-        var dialog = await DialogService.ShowAsync<Dialogs.GearTextsDialog>("Opisy sprzętu", parameters,
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true, BackdropClick = false });
-        if (await dialog.Result is not { Canceled: false })
-            return;
+        { d => d.TenantId, Tenant },
+        { d => d.Actor, _actor },
+        { d => d.OnSaved, EventCallback.Factory.Create(this, AfterTextsAsync) }
+    }, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true, BackdropClick = false });
+
+    private async Task AfterTextsAsync()
+    {
         try
         {
             await RefreshAsync();

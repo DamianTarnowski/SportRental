@@ -83,8 +83,9 @@ public sealed class ReadToolService
             return JsonSerializer.Serialize(new { error = "skuOrName required" });
 
         var query = skuOrName.Trim().ToLowerInvariant();
+        var name = PolishSearch.Pattern(skuOrName);
         var products = await CurrentInventory.Query(db, tenantId, DateTime.UtcNow)
-            .Where(s => s.Product.Sku.ToLower().Contains(query) || s.Product.Name.ToLower().Contains(query))
+            .Where(s => s.Product.Sku.ToLower().Contains(query) || EF.Functions.Like(PolishSearch.Plain(s.Product.Name), name, "\\"))
             .OrderBy(s => s.Product.Sku.ToLower() == query ? 0 : (s.Product.Sku.ToLower().StartsWith(query) ? 1 : 2))
             .ThenBy(s => s.Product.Id)
             .Take(5)
@@ -170,7 +171,8 @@ public sealed class ReadToolService
             return JsonSerializer.Serialize(new { error = "query required" });
 
         var trimmed = emailOrPhoneOrName.Trim();
-        var q = trimmed.ToLowerInvariant();
+        var plain = PolishSearch.Plain(trimmed);
+        var plainPattern = PolishSearch.Pattern(trimmed);
         var escaped = EscapeLikePattern(trimmed);
         var pattern = $"%{escaped}%";
         var phoneKey = PolishNames.PhoneKey(trimmed);
@@ -183,7 +185,7 @@ public sealed class ReadToolService
         var candidates = await db.Customers
             .AsNoTracking()
             .Where(c => (c.Email != null && EF.Functions.ILike(c.Email, pattern, "\\"))
-                || EF.Functions.ILike(c.FullName, pattern, "\\")
+                || EF.Functions.Like(PolishSearch.Plain(c.FullName), plainPattern, "\\")
                 || (prefilterPattern != null && EF.Functions.ILike(c.FullName, prefilterPattern, "\\"))
                 || (c.PhoneNumber != null && EF.Functions.ILike(c.PhoneNumber, pattern, "\\")))
             .OrderBy(c => c.FullName)
@@ -263,7 +265,7 @@ public sealed class ReadToolService
             .Where(c =>
                 (c.email != null && string.Equals(c.email, trimmed, StringComparison.OrdinalIgnoreCase)) ||
                 (c.phone != null && (c.phone == trimmed || (phoneKey.Length >= 7 && PolishNames.PhoneKey(c.phone) == phoneKey))) ||
-                c.fullName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                PolishSearch.Plain(c.fullName).Contains(plain, StringComparison.Ordinal) ||
                 (terms.Count > 0 && PolishNames.Matches(c.fullName, terms)))
             .Take(3)
             .ToList();
@@ -294,6 +296,7 @@ public sealed class ReadToolService
         {
             var cqTrimmed = customerQuery.Trim();
             var cqPattern = $"%{EscapeLikePattern(cqTrimmed)}%";
+            var cqPlain = PolishSearch.Pattern(cqTrimmed);
             var cqTerms = PolishNames.Terms(cqTrimmed);
             var cqPrefilter = PolishNames.Prefilter(cqTerms);
             var cqPrefilterPattern = !string.IsNullOrWhiteSpace(cqPrefilter) && cqPrefilter.All(static c => c < 128)
@@ -301,7 +304,7 @@ public sealed class ReadToolService
                 : null;
 
             q = q.Where(r => r.Customer != null &&
-                (EF.Functions.ILike(r.Customer.FullName, cqPattern, "\\") ||
+                (EF.Functions.Like(PolishSearch.Plain(r.Customer.FullName), cqPlain, "\\") ||
                  (cqPrefilterPattern != null && EF.Functions.ILike(r.Customer.FullName, cqPrefilterPattern, "\\")) ||
                  (r.Customer.Email != null && EF.Functions.ILike(r.Customer.Email, cqPattern, "\\")) ||
                  (r.Customer.PhoneNumber != null && EF.Functions.ILike(r.Customer.PhoneNumber, cqPattern, "\\"))));
@@ -488,6 +491,7 @@ public sealed class ReadToolService
 
         var trimmed = emailOrPhoneOrName.Trim();
         var qLower = trimmed.ToLowerInvariant();
+        var plainName = PolishSearch.Pattern(trimmed);
         var phoneKey = PolishNames.PhoneKey(trimmed);
         var terms = PolishNames.Terms(trimmed);
 
@@ -495,7 +499,7 @@ public sealed class ReadToolService
             .Where(c =>
                 (c.Email != null && c.Email.ToLower() == qLower) ||
                 (c.PhoneNumber != null && c.PhoneNumber == trimmed) ||
-                c.FullName.ToLower().Contains(qLower))
+                EF.Functions.Like(PolishSearch.Plain(c.FullName), plainName, "\\"))
             .FirstOrDefaultAsync(ct);
 
         if (customer is null)
@@ -701,9 +705,10 @@ public sealed class ReadToolService
         if (!string.IsNullOrWhiteSpace(productQuery))
         {
             var q = productQuery.Trim().ToLowerInvariant();
+            var name = PolishSearch.Pattern(productQuery);
             baseQuery = baseQuery.Where(r => r.Items.Any(i =>
                 db.Products.Any(p => p.Id == i.ProductId
-                    && (p.Name.ToLower().Contains(q) || p.Sku.ToLower().Contains(q)))));
+                    && (EF.Functions.Like(PolishSearch.Plain(p.Name), name, "\\") || p.Sku.ToLower().Contains(q)))));
         }
 
         var recent = await baseQuery.Where(r => r.StartDateUtc >= sinceA).CountAsync(ct);

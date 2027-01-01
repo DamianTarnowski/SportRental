@@ -20,7 +20,7 @@ public static partial class Endpoints
         public string RegisteredName { get; init; } = string.Empty;
     }
 
-    private static IQueryable<Listing> PublicListings(ApplicationDbContext db, Guid? shopId)
+    private static IQueryable<Listing> PublicListings(ApplicationDbContext db, Guid? shopId, bool listedOnly = false)
     {
         var products = db.Products.IgnoreQueryFilters().AsNoTracking()
             .Where(p => p.IsActive && !p.Disabled && !p.IsDeleted);
@@ -28,7 +28,7 @@ public static partial class Endpoints
             products = products.Where(p => p.TenantId == shop);
 
         return products
-            .Join(db.Tenants.Where(t => !t.IsDemo), p => p.TenantId, t => t.Id, (p, t) => new { Product = p, t.Name })
+            .Join(db.Tenants.Where(t => !t.IsDemo && (!listedOnly || t.SearchVisible == true)), p => p.TenantId, t => t.Id, (p, t) => new { Product = p, t.Name })
             .LeftJoin(db.CompanyInfos, row => row.Product.TenantId, c => c.TenantId,
                 (row, info) => new Listing
                 {

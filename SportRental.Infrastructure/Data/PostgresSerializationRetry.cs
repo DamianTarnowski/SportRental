@@ -86,9 +86,8 @@ public static class PostgresSerializationRetry
                     try { await tx.RollbackAsync(CancellationToken.None); } catch { /* connection may already be aborted */ }
                 }
 
-                var baseDelayMs = Math.Min(250, 15 * (1 << (attempt - 1)));
-                var jitterMs = Random.Shared.Next(5, 25);
-                await Task.Delay(baseDelayMs + jitterMs, cancellationToken);
+                // Losowy odstęp z całego, rosnącego przedziału. Przy prawie równych odstępach te same zapisy zderzałyby się za każdym razem.
+                await Task.Delay(Random.Shared.Next(10, Math.Min(1_000, 40 << Math.Min(attempt, 5))), cancellationToken);
             }
             finally
             {

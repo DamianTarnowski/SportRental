@@ -25,6 +25,7 @@
 {
     @* ==================== MOBILE UI ==================== *@
     <MudContainer MaxWidth="MaxWidth.Large" Class="mt-2 px-2">
+    <NumberCheck @ref="_numbers">
         @* Nagłówek mobilny *@
         <MudPaper Class="rs-page-banner-sm pa-3 mb-2" Elevation="0">
             <div class="d-flex align-center justify-space-between">
@@ -260,12 +261,14 @@
                 </MudStack>
             </MudStack>
         }
+    </NumberCheck>
     </MudContainer>
 }
 else
 {
     @* ==================== DESKTOP UI ==================== *@
     <MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    <NumberCheck @ref="_numbers">
         <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
             <MudStack Row="true" Class="mud-align-center" Spacing="3">
                 <MudIcon Icon="@Icons.Material.Filled.Settings" Size="Size.Large" />
@@ -735,6 +738,7 @@ else
                 </MudItem>
             </MudGrid>
         }
+    </NumberCheck>
     </MudContainer>
 }
 
@@ -1033,9 +1037,16 @@ else
 
     private bool SmsReady => Services.GetRequiredService<SportRental.Admin.Services.Sms.SmsSenderRouter>().IsReady && tenant is { IsDemo: false };
 
+    private NumberCheck? _numbers;
+
     private async Task Save()
     {
         if (tenant == null || companyInfo == null) return;
+        if (_numbers?.Problem is { } wrong)
+        {
+            Snackbar.Add(wrong, Severity.Warning);
+            return;
+        }
 
         var normalizedPrimary = BrandColor.NormalizeHex(tenant.PrimaryColorHex);
         if (!string.IsNullOrWhiteSpace(tenant.PrimaryColorHex) && normalizedPrimary is null)

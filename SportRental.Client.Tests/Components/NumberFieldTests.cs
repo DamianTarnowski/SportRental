@@ -35,7 +35,9 @@ public sealed class NumberFieldTests : AsyncBunitContext
     [InlineData("15,5", 15.50, null)]
     [InlineData("-5", 20, "Liczba nie może być ujemna")]
     [InlineData("abc", 20, "Wpisz liczbę, np. 49,90")]
-    public async Task WrongPriceStaysVisibleAndDoesNotReplaceTheOldOne(string text, double value, string? problem)
+    [InlineData("1.200", 20, "Wpisz 1200 albo 1,20")]
+    [InlineData("0.125", 0.125, null, "0,13")]
+    public async Task WrongPriceStaysVisibleAndDoesNotReplaceTheOldOne(string text, double value, string? problem, string shown = "15,50")
     {
         decimal? price = 20m;
         var field = Render<NumberField<decimal?>>(p => p.Add(f => f.Value, price).Add(f => f.Min, 0m).Add(f => f.Format, "0.00")
@@ -54,8 +56,25 @@ public sealed class NumberFieldTests : AsyncBunitContext
         }
         else
         {
-            field.Find("input").GetAttribute("value").Should().Be("15,50");
+            field.Find("input").GetAttribute("value").Should().Be(shown);
         }
+    }
+
+    [Fact]
+    public async Task FormRefusesToSaveWhileAnyNumberIsUnreadable()
+    {
+        decimal? price = 20m;
+        var form = Render<NumberCheck>(p => p.AddChildContent<NumberField<decimal?>>(f => f.Add(x => x.Label, "Cena dla klienta").Add(x => x.Value, price)
+            .Add(x => x.ValueChanged, EventCallback.Factory.Create<decimal?>(this, v => price = v))));
+        form.Instance.Problem.Should().BeNull();
+
+        await form.Find("input").ChangeAsync("12o");
+        form.Instance.Problem.Should().Be("Cena dla klienta: wpisz liczbę, np. 49,90.");
+        price.Should().Be(20m);
+
+        await form.Find("input").ChangeAsync("12");
+        form.Instance.Problem.Should().BeNull();
+        price.Should().Be(12m);
     }
 
     [Theory]

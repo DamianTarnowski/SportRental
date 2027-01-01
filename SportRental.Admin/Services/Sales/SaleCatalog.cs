@@ -164,7 +164,7 @@ internal static class SaleCatalog
             .Select(shop => new TenantStripeConnectRouting(shop.Id, shop.IsDemo, shop.StripeConnectedAccountId, shop.PlatformFeePercent))]);
     }
 
-    private static IQueryable<SaleProduct> Offered(ApplicationDbContext db) =>
+    internal static IQueryable<SaleProduct> Offered(ApplicationDbContext db) =>
         db.SaleProducts.IgnoreQueryFilters().AsNoTracking().Where(p => p.IsActive && !p.IsDeleted && p.Price > 0m
             && db.Tenants.IgnoreQueryFilters().Any(t => t.Id == p.TenantId && !t.IsDemo));
 }

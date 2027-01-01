@@ -11,6 +11,7 @@ using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Sms;
 using SportRental.Admin.Services.Storage;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.AspNetCore.Authentication;
 using System.Data;
 using System.Security.Cryptography;
@@ -304,14 +305,6 @@ namespace SportRental.Admin.Api
 
         private static void MapSitemapEndpoint(IEndpointRouteBuilder app)
         {
-            static (string BaseUrl, bool IsTrustedCanonical) ResolvePublicSeoBaseUrl(
-                HttpContext httpContext,
-                IConfiguration configuration,
-                IHostEnvironment environment) =>
-                ClientAppUrlResolver.TryResolveSecurityBaseUrl(configuration, environment, out var configured)
-                    ? (configured.TrimEnd('/'), true)
-                    : ($"{httpContext.Request.Scheme}://{httpContext.Request.Host.Value}".TrimEnd('/'), false);
-
             app.MapGet("/robots.txt", [AllowAnonymous] (
                 HttpContext httpContext,
                 IConfiguration configuration,
@@ -365,9 +358,17 @@ namespace SportRental.Admin.Api
                 IConfiguration configuration,
                 IHostEnvironment environment,
                 IDbContextFactory<ApplicationDbContext> dbFactory,
+                IMemoryCache cache,
                 CancellationToken ct) =>
             {
                 var (baseUrl, isTrusted) = ResolvePublicSeoBaseUrl(httpContext, configuration, environment);
+                httpContext.Response.Headers.CacheControl = isTrusted
+                    ? "public, max-age=3600"
+                    : "private, no-store";
+                // Mapę czytają głównie roboty, a składa się z całej oferty. Adres spoza konfiguracji podaje klient, więc go nie zapamiętujemy.
+                const string cacheKey = "sitemap";
+                if (isTrusted && cache.TryGetValue(cacheKey, out string? ready))
+                    return Results.Content(ready, "application/xml; charset=utf-8");
 
                 var staticPaths = new[]
                 {
@@ -409,9 +410,8 @@ namespace SportRental.Admin.Api
                 }
 
                 sb.AppendLine("</urlset>");
-                httpContext.Response.Headers.CacheControl = isTrusted
-                    ? "public, max-age=3600"
-                    : "private, no-store";
+                if (isTrusted)
+                    cache.Set(cacheKey, sb.ToString(), TimeSpan.FromMinutes(10));
                 return Results.Content(sb.ToString(), "application/xml; charset=utf-8");
             }).RequireRateLimiting("api");
         }

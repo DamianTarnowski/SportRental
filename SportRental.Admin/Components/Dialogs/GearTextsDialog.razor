@@ -26,7 +26,9 @@
             {
                 <div class="d-flex align-start gap-2" @key="line" data-testid="gear-text">
                     <MudCheckBox T="bool" @bind-Value="line.Take" Color="Color.Primary" Dense="true" aria-label="@($"Zapisz opis: {line.Source.Name}")" />
-                    <MudTextField @bind-Value="line.Text" Label="@line.Source.Name" Lines="3" Sizing="InputSizing.Auto" MaxLength="5000" Variant="Variant.Outlined" Style="flex: 1; min-width: 0;" />
+                    <div style="flex: 1; min-width: 0;">
+                        <MudTextField @bind-Value="line.Text" Label="@line.Source.Name" Lines="3" Sizing="InputSizing.Auto" MaxLength="5000" Variant="Variant.Outlined" />
+                    </div>
                 </div>
             }
         </MudStack>
@@ -50,6 +52,7 @@
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
     [Parameter, EditorRequired] public Guid TenantId { get; set; }
     [Parameter, EditorRequired] public AiActor Actor { get; set; } = default!;
+    [Parameter] public EventCallback OnSaved { get; set; }
 
     private readonly CancellationTokenSource _closed = new();
     private List<Line> _lines = [];
@@ -111,6 +114,7 @@
                 : $"Zapisane opisy: {saved}.{(left > 0 ? $" Bez opisu zostało: {left}." : null)} Zmianę możesz cofnąć na tej stronie.",
                 saved == 0 ? Severity.Info : Severity.Success);
             Dialog.Close();
+            await OnSaved.InvokeAsync();
         }
         catch (Exception ex)
         {

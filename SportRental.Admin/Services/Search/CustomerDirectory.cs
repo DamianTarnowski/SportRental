@@ -61,20 +61,21 @@ internal sealed record CustomerDirectory(string? Search, Guid? Highlight)
         // These are only eligibility checks for the already visible IDs. Never
         // widen the tenant-scoped customer query with an unfiltered join.
         var ids = customers.Select(c => c.Id).ToArray();
-        var marketplaceIds = db.MarketplaceOrders.IgnoreQueryFilters().AsNoTracking()
-            .Where(o => ids.Contains(o.CustomerId)).Select(o => o.CustomerId);
-        var sharedIds = db.Rentals.IgnoreQueryFilters().AsNoTracking()
-            .Where(r => r.TenantId != tenantId && ids.Contains(r.CustomerId)).Select(r => r.CustomerId);
-        var shared = await marketplaceIds.Union(sharedIds).ToHashSetAsync(ct);
+        var shared = await db.SharedCustomers(tenantId, ids).ToHashSetAsync(ct);
+        var served = await db.CustomersServedBy(tenantId).Where(c => ids.Contains(c.Id)).Select(c => c.Id).ToHashSetAsync(ct);
+        foreach (var buyer in customers.Where(c => !served.Contains(c.Id)))
+            (buyer.DocumentNumber, buyer.Address, buyer.Notes, buyer.Tags) = (null, null, null, null);
         return new CustomerPage(customers, shared, number, count);
     }
 
     internal async Task<int> WriteCsvAsync(
         ApplicationDbContext db, Guid tenantId, Stream destination, CancellationToken ct = default)
     {
-        var contacts = Query(db, tenantId).Select(c => new
+        // Bez CustomersServedBy: jego IgnoreQueryFilters zdjęłoby filtr sklepu z całego zapytania. Wynajmy są tu już tylko z tego sklepu.
+        var contacts = Query(db, tenantId).Select(c => new { Customer = c, Served = c.TenantId == tenantId || db.Rentals.Any(r => r.CustomerId == c.Id) }).Select(row => new
         {
-            c.FullName, c.Email, c.PhoneNumber, c.Address, c.Tags, c.CreatedAtUtc, c.CompanyName, c.Nip
+            row.Customer.FullName, row.Customer.Email, row.Customer.PhoneNumber, Address = row.Served ? row.Customer.Address : null,
+            Tags = row.Served ? row.Customer.Tags : null, row.Customer.CreatedAtUtc, row.Customer.CompanyName, row.Customer.Nip
         });
         await using var writer = new StreamWriter(destination, new UTF8Encoding(true), 16384, leaveOpen: true)
         {

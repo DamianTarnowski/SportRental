@@ -74,7 +74,14 @@
                                     @item.Name
                                 </span>
                                 <span class="price">
-                                    <strong>@item.Price.PlnCompact()</strong> za dzień
+                                    @if (item.Price > 0m)
+                                    {
+                                        <strong>@item.Price.PlnCompact()</strong> @:za dzień
+                                    }
+                                    else
+                                    {
+                                        @:Zapytaj o cenę
+                                    }
                                     @if (item.HourlyPrice is { } hourly)
                                     {
                                         <small>@hourly.PlnCompact() za godzinę</small>
@@ -205,10 +212,17 @@
         if (_shop is null)
             return;
         _state = _shop.StateAt(PolishRentalTime.NowLocal);
-        // Po zmianie nazwy albo miasta stary link prowadzi na nowy, a wyszukiwarka zna tylko jeden.
-        if (HttpContext is { Response.HasStarted: false } && !string.Equals($"{ShopLink.Root}/{Slug}", _shop.Path, StringComparison.Ordinal))
+        // Po zmianie nazwy albo miasta stary link prowadzi na nowy, a wyszukiwarka zna tylko jeden. Stałe przekierowanie
+        // liczymy ze świeżych danych, bo zapamiętany przed minutą opis odsyłałby nowy adres z powrotem na stary.
+        if (HttpContext is { Response.HasStarted: false } && !IsOwnPath(_shop) && await Shops.ReadNowAsync(_shop.Id) is { } fresh && !IsOwnPath(_shop = fresh))
+        {
+            // Przeglądarka zapamiętuje takie przekierowanie na stałe. Po powrocie do starej nazwy krążyłaby między dwoma adresami.
+            HttpContext.Response.Headers.CacheControl = "public, max-age=600";
             HttpContext.Response.Redirect($"/{_shop.Path}{HttpContext.Request.QueryString}", permanent: true);
+        }
     }
+
+    private bool IsOwnPath(PublicShop shop) => string.Equals($"{ShopLink.Root}/{Slug}", shop.Path, StringComparison.Ordinal);
 
     private static string Dial(string phone) => string.Concat(phone.Where(c => char.IsAsciiDigit(c) || c == '+'));
 

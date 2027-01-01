@@ -1,5 +1,6 @@
 @using Microsoft.JSInterop
 @inject IJSRuntime JS
+@inject ILogger<QrScanner> Logger
 @implements IAsyncDisposable
 
 <div class="qr-scanner-container">
@@ -196,6 +197,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Nie udało się uruchomić skanera");
             _error = ex.Because("Błąd");
         }
         finally

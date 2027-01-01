@@ -387,16 +387,8 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
                     if (!isSuperAdmin && tenantId == Guid.Empty)
                         return new HttpResponseMessage(HttpStatusCode.Forbidden);
 
-                    var adminQuery = db.Customers.IgnoreQueryFilters().AsNoTracking()
-                        .Where(c => c.Email != null && c.Email.ToLower() == lower);
-                    if (tenantId != Guid.Empty)
-                    {
-                        adminQuery = adminQuery.Where(c => c.TenantId == tenantId ||
-                            db.Rentals.IgnoreQueryFilters()
-                                .Any(r => r.CustomerId == c.Id && r.TenantId == tenantId));
-                    }
-
-                    entity = await adminQuery.FirstOrDefaultAsync(ct);
+                    entity = await (tenantId == Guid.Empty ? db.Customers.IgnoreQueryFilters() : db.CustomersServedBy(tenantId)).AsNoTracking()
+                        .FirstOrDefaultAsync(c => c.Email != null && c.Email.ToLower() == lower, ct);
                 }
             }
             else if (Guid.TryParse(path["/api/customers/".Length..], out var requestedCustomerId))
@@ -409,16 +401,8 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
                 if (isAdmin && !isSuperAdmin && tenantId == Guid.Empty)
                     return new HttpResponseMessage(HttpStatusCode.Forbidden);
 
-                var idQuery = db.Customers.IgnoreQueryFilters().AsNoTracking()
-                    .Where(c => c.Id == requestedCustomerId);
-                if (isAdmin && !isSuperAdmin)
-                {
-                    idQuery = idQuery.Where(c => c.TenantId == tenantId ||
-                        db.Rentals.IgnoreQueryFilters()
-                            .Any(r => r.CustomerId == c.Id && r.TenantId == tenantId));
-                }
-
-                entity = await idQuery.FirstOrDefaultAsync(ct);
+                entity = await (isAdmin && !isSuperAdmin ? db.CustomersServedBy(tenantId) : db.Customers.IgnoreQueryFilters()).AsNoTracking()
+                    .FirstOrDefaultAsync(c => c.Id == requestedCustomerId, ct);
             }
 
             if (entity is null)

@@ -71,14 +71,8 @@ namespace SportRental.Admin.Api
                     if (!isSuperAdmin && tenantId == Guid.Empty)
                         return Results.Forbid();
 
-                    query = db.Customers.IgnoreQueryFilters()
+                    query = (tenantId == Guid.Empty ? db.Customers.IgnoreQueryFilters() : db.CustomersServedBy(tenantId))
                         .Where(c => c.Email != null && c.Email.ToLower() == normalizedEmail);
-                    if (tenantId != Guid.Empty)
-                    {
-                        query = query.Where(c => c.TenantId == tenantId ||
-                            db.Rentals.IgnoreQueryFilters()
-                                .Any(r => r.CustomerId == c.Id && r.TenantId == tenantId));
-                    }
                 }
 
                 var customer = await query.AsNoTracking().FirstOrDefaultAsync(ct);
@@ -107,13 +101,8 @@ namespace SportRental.Admin.Api
                 if (user.IsAdmin() && !isSuperAdmin && tenantId == Guid.Empty)
                     return Results.Forbid();
 
-                var query = db.Customers.IgnoreQueryFilters().Where(c => c.Id == id);
-                if (user.IsAdmin() && !isSuperAdmin)
-                {
-                    query = query.Where(c => c.TenantId == tenantId ||
-                        db.Rentals.IgnoreQueryFilters()
-                            .Any(r => r.CustomerId == c.Id && r.TenantId == tenantId));
-                }
+                var query = (user.IsAdmin() && !isSuperAdmin ? db.CustomersServedBy(tenantId) : db.Customers.IgnoreQueryFilters())
+                    .Where(c => c.Id == id);
 
                 var customer = await query.AsNoTracking().FirstOrDefaultAsync(ct);
                 return customer is null
@@ -253,11 +242,7 @@ namespace SportRental.Admin.Api
                     if (customer.TenantId != tenantId)
                         return Results.NotFound();
 
-                    var isSharedIdentity = await db.MarketplaceOrders.IgnoreQueryFilters()
-                        .AnyAsync(order => order.CustomerId == customer.Id, ct) ||
-                        await db.Rentals.IgnoreQueryFilters()
-                            .AnyAsync(rental => rental.CustomerId == customer.Id && rental.TenantId != tenantId, ct);
-                    if (isSharedIdentity)
+                    if (await db.IsSharedCustomerAsync(tenantId, customer.Id, ct))
                         return Results.NotFound();
                 }
 
@@ -1021,10 +1006,7 @@ namespace SportRental.Admin.Api
                 if (!isSuperAdmin)
                 {
                     if (tenantId == Guid.Empty) return Results.Forbid();
-                    var hasRelationship = await db.Customers.IgnoreQueryFilters()
-                        .AnyAsync(c => c.Id == id &&
-                            (c.TenantId == tenantId || db.Rentals.IgnoreQueryFilters()
-                                .Any(r => r.CustomerId == c.Id && r.TenantId == tenantId)), ct);
+                    var hasRelationship = await db.CustomersServedBy(tenantId).AnyAsync(c => c.Id == id, ct);
                     if (!hasRelationship) return Results.NotFound();
                 }
 

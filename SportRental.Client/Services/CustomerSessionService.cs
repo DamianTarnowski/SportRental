@@ -61,6 +61,7 @@ public class CustomerSessionService : ICustomerSessionService
         {
             await _jsRuntime.InvokeVoidAsync("sessionStorage.removeItem", SessionStorageKey);
             await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", SessionStorageKey);
+            await _jsRuntime.InvokeVoidAsync("sessionStorage.removeItem", GoodsOrder.Key);
         }
         catch (Exception ex) when (ex is InvalidOperationException or JSException or JSDisconnectedException or OperationCanceledException)
         {

@@ -1013,6 +1013,7 @@ else
     private bool dialogOpen;
     private readonly DialogOptions productDialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
     private Product model = new();
+    private Product _opened = new();
     private string? _currentProductBarcodePreview;
     private string? _currentProductBarcodeData;
 
@@ -1026,6 +1027,7 @@ else
 
     private async Task Edit(Product p)
     {
+        _opened = p;
         model = new Product
         {
             Id = p.Id,
@@ -1127,19 +1129,21 @@ else
                     Snackbar.Add("Produkt nie istnieje (mógł zostać usunięty). Odśwież listę.", Severity.Warning);
                     return;
                 }
-                existing.Name = model.Name;
-                existing.Sku = model.Sku;
-                existing.Category = model.Category;
-                existing.DailyPrice = model.DailyPrice;
-                existing.HourlyPrice = model.HourlyPrice;
-                existing.IsActive = model.IsActive;
+                // Zapisujemy tylko pola zmienione w tym oknie. Resztę mogła w międzyczasie zmienić druga karta, pracownik albo asystent.
+                static T Keep<T>(T mine, T opened, T current) => EqualityComparer<T>.Default.Equals(mine, opened) ? current : mine;
+                existing.Name = Keep(model.Name, _opened.Name, existing.Name);
+                existing.Sku = Keep(model.Sku, _opened.Sku, existing.Sku);
+                existing.Category = Keep(model.Category, _opened.Category, existing.Category);
+                existing.DailyPrice = Keep(model.DailyPrice, _opened.DailyPrice, existing.DailyPrice);
+                existing.HourlyPrice = Keep(model.HourlyPrice, _opened.HourlyPrice, existing.HourlyPrice);
+                existing.IsActive = Keep(model.IsActive, _opened.IsActive, existing.IsActive);
                 var imageUrlChanged = !string.Equals(
-                    existing.ImageUrl?.Trim(),
+                    _opened.ImageUrl?.Trim(),
                     model.ImageUrl?.Trim(),
                     StringComparison.Ordinal);
-                existing.ImageUrl = model.ImageUrl;
                 if (imageUrlChanged)
                 {
+                    existing.ImageUrl = model.ImageUrl;
                     // URL wpisany ręcznie nie niesie gwarancji, że obok niego istnieją
                     // warianty w400/w800/w1280 ani plik original.
                     existing.ImageBasePath = null;
@@ -1149,17 +1153,11 @@ else
                     model.ImageVariantWidths = null;
                     model.HasOriginalImage = null;
                 }
-                else
-                {
-                    existing.ImageBasePath = model.ImageBasePath;
-                    existing.ImageVariantWidths = model.ImageVariantWidths?.ToArray();
-                    existing.HasOriginalImage = model.HasOriginalImage;
-                }
-                existing.AvailableQuantity = model.AvailableQuantity;
-                existing.Description = model.Description;
-                existing.SerialNumber = model.SerialNumber;
-                existing.Producer = model.Producer;
-                existing.Model = model.Model;
+                existing.AvailableQuantity = Keep(model.AvailableQuantity, _opened.AvailableQuantity, existing.AvailableQuantity);
+                existing.Description = Keep(model.Description, _opened.Description, existing.Description);
+                existing.SerialNumber = Keep(model.SerialNumber, _opened.SerialNumber, existing.SerialNumber);
+                existing.Producer = Keep(model.Producer, _opened.Producer, existing.Producer);
+                existing.Model = Keep(model.Model, _opened.Model, existing.Model);
                 existing.UpdatedAtUtc = DateTime.UtcNow;
             }
             await Db.SaveChangesAsync();

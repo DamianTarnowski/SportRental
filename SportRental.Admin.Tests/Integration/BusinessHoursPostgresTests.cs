@@ -23,8 +23,7 @@ public sealed class BusinessHoursPostgresTests(PostgresFixture pg)
             await db.SaveChangesAsync();
         }
         var service = new BusinessHoursService(new Factory(pg), NullLogger<BusinessHoursService>.Instance);
-        await service.GetOrCreateScheduleAsync(other);
-        await service.GetOrCreateScheduleAsync(shop);
+        await service.SaveScheduleAsync(other, Week(new(8, 0), new(20, 0)));
 
         await service.SaveScheduleAsync(shop, Week(new(9, 0), new(17, 0)));
         await service.SaveScheduleAsync(shop, Week(new(10, 0), new(18, 30)));
@@ -35,7 +34,25 @@ public sealed class BusinessHoursPostgresTests(PostgresFixture pg)
         days.Single(d => d.DayOfWeek == DayOfWeek.Sunday).Should().Match<BusinessHoursDay>(d => d.IsClosed && d.OpenFrom == null && d.OpenTo == null);
         days.Where(d => d.DayOfWeek != DayOfWeek.Sunday).Should().OnlyContain(d => d.OpenFrom == new TimeOnly(10, 0) && d.OpenTo == new TimeOnly(18, 30));
         (await check.BusinessHoursDays.Where(d => d.Schedule!.TenantId == other).ToListAsync())
-            .Should().HaveCount(7).And.OnlyContain(d => d.OpenFrom == new TimeOnly(8, 0));
+            .Should().HaveCount(7).And.OnlyContain(d => d.IsClosed || d.OpenFrom == new TimeOnly(8, 0));
+    }
+
+    [Fact]
+    public async Task OpeningTheHoursPageSuggestsAWeekButPublishesNothing()
+    {
+        await pg.ResetDataAsync();
+        var shop = Guid.NewGuid();
+        await using (var db = pg.CreateDbContext())
+        {
+            db.Tenants.Add(new Tenant { Id = shop, Name = "Narty" });
+            await db.SaveChangesAsync();
+        }
+
+        var suggested = await new BusinessHoursService(new Factory(pg), NullLogger<BusinessHoursService>.Instance).ReadScheduleAsync(shop);
+
+        suggested.Days.Should().HaveCount(7).And.OnlyContain(d => d.OpenFrom == new TimeOnly(8, 0) && d.OpenTo == new TimeOnly(20, 0));
+        await using var check = pg.CreateDbContext();
+        (await check.BusinessHoursSchedules.AnyAsync()).Should().BeFalse("strona sklepu podałaby te godziny klientom i Google jako fakt");
     }
 
     [Fact]

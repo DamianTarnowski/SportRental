@@ -18,4 +18,12 @@ public static class PolishNumber
         return decimal.TryParse(digits, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
             ? value : null;
     }
+
+    /// <summary>„1.200” to dla jednych tysiąc dwieście, a dla innych jeden i dwie dziesiąte. Przy cenie nie zgadujemy.</summary>
+    public static bool MayMeanThousands(string? text)
+    {
+        var digits = string.Concat((text ?? string.Empty).Where(c => char.IsAsciiDigit(c) || c is ',' or '.'));
+        var mark = digits.IndexOfAny([',', '.']);
+        return mark is >= 1 and <= 3 && digits[0] != '0' && digits.Length == mark + 4 && digits.LastIndexOfAny([',', '.']) == mark;
+    }
 }

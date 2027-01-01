@@ -10,6 +10,7 @@
 @inject NavigationManager Navigation
 @inject IConfiguration Configuration
 @inject IJSRuntime JS
+@inject ILogger<SuperAdmin> Logger
 
 <PageTitle>SuperAdmin — RentSpot</PageTitle>
 <ZiarnoPageContext Screen="admin.superadmin"
@@ -18,6 +19,7 @@
                    EntityType="platform" />
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+<NumberCheck @ref="_numbers">
     <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
         <MudStack Row="true" Class="mud-space-between mud-align-center">
             <MudStack Row="true" Class="mud-align-center" Spacing="3">
@@ -364,6 +366,7 @@
             </MudPaper>
         </MudTabPanel>
     </MudTabs>
+</NumberCheck>
 </MudContainer>
 
 @code {
@@ -450,8 +453,15 @@
     private void SetDraftFeePercent(Guid tenantId, decimal? value) =>
         _feePercentDrafts[tenantId] = value;
 
+    private NumberCheck? _numbers;
+
     private async Task SaveTenantConnectSettings(Guid tenantId)
     {
+        if (_numbers?.Problem is { } wrong)
+        {
+            Snackbar.Add(wrong, Severity.Warning);
+            return;
+        }
         var rawAcct = _connectAccountDrafts.GetValueOrDefault(tenantId);
         var normalizedAcct = string.IsNullOrWhiteSpace(rawAcct) ? null : rawAcct.Trim();
         if (normalizedAcct is not null &&
@@ -567,6 +577,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Nie udało się zapisać zmiany");
             Snackbar.Add(ex.Because("Błąd"), Severity.Error);
         }
         finally
@@ -634,6 +645,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Zaproszenie utworzone, ale email nie został wysłany");
             Snackbar.Add(ex.Because("Zaproszenie utworzone, ale email nie został wysłany"), Severity.Warning);
         }
     }

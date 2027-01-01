@@ -10,6 +10,7 @@
 @inject FeedbackService FeedbackService
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
+@inject ILogger<FeedbackList> Logger
 
 <PageTitle>Zgłoszenia — RentSpot</PageTitle>
 <ZiarnoPageContext Screen="admin.feedback"
@@ -192,6 +193,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Błąd pobierania zgłoszeń");
             Snackbar.Add(ex.Because("Błąd pobierania zgłoszeń"), Severity.Error);
         }
         finally
@@ -212,6 +214,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Nie udało się");
             Snackbar.Add(ex.Because("Nie udało się"), Severity.Error);
         }
     }

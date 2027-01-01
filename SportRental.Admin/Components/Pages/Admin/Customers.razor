@@ -622,11 +622,7 @@ else
                     Snackbar.Add("Nie można usunąć wspólnego konta klienta marketplace.", Severity.Error);
                     return;
                 }
-                var isSharedIdentity = await Db.MarketplaceOrders.IgnoreQueryFilters()
-                    .AnyAsync(order => order.CustomerId == existing.Id) ||
-                    await Db.Rentals.IgnoreQueryFilters()
-                        .AnyAsync(rental => rental.CustomerId == existing.Id && rental.TenantId != tenantId);
-                if (isSharedIdentity)
+                if (await Db.IsSharedCustomerAsync(tenantId, existing.Id))
                 {
                     Snackbar.Add("Nie można usunąć wspólnej tożsamości klienta używanej w marketplace lub innej wypożyczalni.", Severity.Error);
                     return;
@@ -636,6 +632,11 @@ else
                 if (hasRentals)
                 {
                     Snackbar.Add("Nie można usunąć klienta, który ma wypożyczenia. Usuń najpierw jego wypożyczenia.", Severity.Error);
+                    return;
+                }
+                if (await Db.SaleOrders.AnyAsync(o => o.CustomerId == c.Id))
+                {
+                    Snackbar.Add("Nie można usunąć klienta, który coś kupił. Jego zamówienie i faktura muszą mieć nabywcę.", Severity.Error);
                     return;
                 }
 
@@ -649,6 +650,7 @@ else
                 }
                 catch (Exception ex)
                 {
+                    Logger.LogError(ex, "Błąd usuwania klienta");
                     Snackbar.Add(ex.Because("Błąd usuwania klienta"), Severity.Error);
                 }
             },

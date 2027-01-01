@@ -97,7 +97,7 @@ public class SearchService
 
         var customers = customerRows
             .Where(c =>
-                c.FullName.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
+                PolishSearch.Plain(c.FullName).Contains(plain, StringComparison.Ordinal) ||
                 (c.Email != null && c.Email.Contains(trimmed, StringComparison.OrdinalIgnoreCase)) ||
                 (c.PhoneNumber != null && c.PhoneNumber.Contains(trimmed, StringComparison.OrdinalIgnoreCase)) ||
                 (phoneKey.Length >= 6 && PolishNames.PhoneKey(c.PhoneNumber).Contains(phoneKey, StringComparison.Ordinal)) ||

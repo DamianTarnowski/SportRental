@@ -103,7 +103,7 @@ internal sealed class CustomerRentalHistory(
         if (Guid.TryParse(code, out var id))
             return Mine.Where(r => r.Id == id || r.MarketplaceOrderId == id);
 
-        var pattern = $"%{SearchService.EscapeLikePattern(search)}%";
+        var pattern = PolishSearch.Pattern(search);
         var orderPattern = code.Length == 0 ? pattern : $"%{SearchService.EscapeLikePattern(code)}%";
         var prefix = code is { Length: > 0 and <= 8 } && code.All(char.IsAsciiHexDigit)
             ? code.ToLowerInvariant() : null;
@@ -111,12 +111,12 @@ internal sealed class CustomerRentalHistory(
             (prefix != null && r.Id.ToString().StartsWith(prefix)) ||
             (r.MarketplaceOrder != null && r.MarketplaceOrder.CustomerId == customerId &&
                 EF.Functions.ILike(r.MarketplaceOrder.OrderNumber, orderPattern, "\\")) ||
-            db.Tenants.Any(t => t.Id == r.TenantId && EF.Functions.ILike(t.Name, pattern, "\\")) ||
+            db.Tenants.Any(t => t.Id == r.TenantId && EF.Functions.Like(PolishSearch.Plain(t.Name), pattern, "\\")) ||
             db.CompanyInfos.IgnoreQueryFilters().Any(c => c.TenantId == r.TenantId &&
-                ((c.City != null && EF.Functions.ILike(c.City, pattern, "\\")) ||
-                 (c.Address != null && EF.Functions.ILike(c.Address, pattern, "\\")))) ||
+                ((c.City != null && EF.Functions.Like(PolishSearch.Plain(c.City), pattern, "\\")) ||
+                 (c.Address != null && EF.Functions.Like(PolishSearch.Plain(c.Address), pattern, "\\")))) ||
             r.Items.Any(i => i.Product != null && i.Product.TenantId == r.TenantId &&
-                EF.Functions.ILike(i.Product.Name, pattern, "\\")));
+                EF.Functions.Like(PolishSearch.Plain(i.Product.Name), pattern, "\\")));
     }
 
     private async Task<List<MyRentalDto>> ReadRowsAsync(IQueryable<Rental> rentals, CancellationToken ct)

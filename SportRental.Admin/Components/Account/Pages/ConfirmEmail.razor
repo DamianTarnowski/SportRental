@@ -64,7 +64,7 @@
         var user = await UserManager.FindByIdAsync(UserId);
         if (user is null)
         {
-            HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+            HttpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
             statusMessage = "Błąd: link potwierdzający jest nieprawidłowy.";
         }
         else

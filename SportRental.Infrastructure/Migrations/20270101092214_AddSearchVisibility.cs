@@ -43,6 +43,15 @@ namespace SportRental.Infrastructure.Migrations
                 {
                     table.PrimaryKey("PK_SearchVisits", x => new { x.TenantId, x.Day, x.Source });
                 });
+
+            // Samo otwarcie strony „Godziny pracy” zapisywało dotąd 8:00–20:00 na cały tydzień. Właściciel tego nie potwierdził,
+            // więc nie możemy podać tych godzin wyszukiwarkom. Rezerwacje działają bez zmian, bo brak wpisu też znaczy 8:00–20:00.
+            migrationBuilder.Sql("""
+                DELETE FROM "BusinessHoursSchedules" s
+                WHERE s."UpdatedAtUtc" - s."CreatedAtUtc" < interval '1 second'
+                  AND (SELECT count(*) FROM "BusinessHoursDays" d WHERE d."ScheduleId" = s."Id"
+                       AND NOT d."IsClosed" AND d."OpenFrom" = time '08:00' AND d."OpenTo" = time '20:00') = 7;
+                """);
         }
 
         /// <inheritdoc />

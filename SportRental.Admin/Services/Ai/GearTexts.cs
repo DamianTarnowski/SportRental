@@ -123,8 +123,11 @@ public sealed partial class GearTexts(
     public async Task<int> SaveAsync(Guid tenantId, IReadOnlyList<GearText> texts, AiActor actor, CancellationToken ct = default)
     {
         await using var db = await factory.CreateTenantDbContextAsync(tenantId, ct);
-        List<Guid> ids = [.. texts.Select(t => t.ProductId)];
-        var products = await db.Products.Where(p => p.TenantId == tenantId && !p.IsDeleted && ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        Guid[] ids = [.. texts.Select(t => t.ProductId)];
+        // Blokada wierszy, żeby opis poprawiony ręcznie w tej samej chwili nie zginął.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var products = await db.Products.FromSql($"SELECT * FROM \"Products\" WHERE \"Id\" = ANY({ids}) ORDER BY \"Id\" FOR UPDATE")
+            .Where(p => p.TenantId == tenantId && !p.IsDeleted).ToDictionaryAsync(p => p.Id, ct);
         List<(Product Product, GearTextStep Step)> changes = [];
         foreach (var text in texts.DistinctBy(t => t.ProductId))
         {
@@ -139,6 +142,7 @@ public sealed partial class GearTexts(
         var names = string.Join(", ", changes.Take(3).Select(c => c.Product.Name));
         var change = AiChanges.Add(db, tenantId, actor, $"Opisy sprzętu: {names}{(changes.Count > 3 ? $" i jeszcze {changes.Count - 3}" : null)}", changes.Select(c => c.Step));
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         await audit.LogTenantActionAsync(tenantId, "AiWrite.GearTexts", nameof(AiChange), change.Id, change.Summary, actor.UserId, actor.Name, cancellationToken: ct);
         return changes.Count;
     }

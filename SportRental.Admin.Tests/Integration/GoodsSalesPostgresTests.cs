@@ -317,6 +317,45 @@ public sealed class GoodsSalesPostgresTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task ShopSeesTheContactOfABuyerButNotTheDocumentOrNotesFromElsewhere()
+    {
+        await SeedAsync(stock: 5);
+        var home = Guid.NewGuid();
+        await using (var db = pg.CreateDbContext())
+        {
+            db.Tenants.Add(new Tenant { Id = home, Name = "Inny sklep" });
+            await db.SaveChangesAsync();
+            await db.Customers.ExecuteUpdateAsync(s => s.SetProperty(c => c.TenantId, home).SetProperty(c => c.DocumentNumber, "ABC123456")
+                .SetProperty(c => c.Notes, "Notatka innego sklepu").SetProperty(c => c.Tags, "vip").SetProperty(c => c.Address, "Domowa 5").SetProperty(c => c.PhoneNumber, "600100200"));
+        }
+        var session = await CheckoutAsync(null, Sale(1));
+        await Finalizer().PersistRentalsAsync(session.Id, "cs_1", "pi_1", 4_500, "pln", default);
+        var directory = new SportRental.Admin.Services.Search.CustomerDirectory(null, null);
+
+        await using var selling = pg.CreateDbContext();
+        var buyer = (await directory.ReadAsync(selling, _shop, 1)).Rows.Should().ContainSingle().Which;
+        await using var file = new MemoryStream();
+        await directory.WriteCsvAsync(selling, _shop, file);
+        await using var owning = pg.CreateDbContext();
+        var own = await directory.ReadAsync(owning, home, 1);
+
+        buyer.PhoneNumber.Should().Be("600100200");
+        new[] { buyer.DocumentNumber, buyer.Notes, buyer.Tags, buyer.Address }.Should().OnlyContain(value => value == null);
+        Encoding.UTF8.GetString(file.ToArray()).Should().Contain("600100200").And.NotContain("Domowa").And.NotContain("vip");
+        own.Rows.Should().ContainSingle().Which.Notes.Should().Be("Notatka innego sklepu");
+        own.Shared.Should().Contain(_customer, "po usunięciu klienta drugi sklep nie wystawiłby faktury");
+
+        using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+        var assistant = new SportRental.Admin.Services.Chat.WriteToolService(new Factory(pg), null!, Mock.Of<SportRental.Admin.Services.Sms.ISmsSender>(),
+            Mock.Of<SportRental.Admin.Services.Logging.IAuditLogger>(), cache, NullLogger<SportRental.Admin.Services.Chat.WriteToolService>.Instance);
+        foreach (var shop in new[] { _shop, home })
+        {
+            var answer = await assistant.UpdateCustomerNotesAsync(shop, _customer.ToString(), "Nowa notatka", "replace", confirm: false, actorUserId: null, actorName: null);
+            answer.Should().Contain("shared_customer").And.NotContain("Notatka innego sklepu");
+        }
+    }
+
+    [Fact]
     public async Task InvoiceWithoutTheSellersDataIsRefusedAndKeepsTheNumberFree()
     {
         await SeedAsync(stock: 5);

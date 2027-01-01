@@ -13,7 +13,7 @@
     </header>
     @if (_shops.Count == 0)
     {
-        <p class="empty">Nie ma jeszcze żadnej wypożyczalni z ofertą. <a href="products">Zobacz katalog sprzętu</a></p>
+        <p class="empty">Żadna wypożyczalnia nie dodała się jeszcze do tej listy. Sprzęt ze wszystkich wypożyczalni jest w <a href="products">katalogu</a>.</p>
     }
     @foreach (var city in _shops.GroupBy(shop => shop.City, StringComparer.CurrentCultureIgnoreCase))
     {

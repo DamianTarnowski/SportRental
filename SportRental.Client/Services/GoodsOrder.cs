@@ -31,16 +31,16 @@ public sealed class GoodsOrder(IGoodsCart cart)
     public decimal Total => ItemsTotal + ShippingTotal;
     public bool NeedsAddress => Shops.Any(s => s.Shipped);
 
-    private const string Key = "sport-rental-goods-delivery";
-    private sealed record Choice(Guid[] Shipped, string Street, string PostalCode, string City);
+    internal const string Key = "sport-rental-goods-delivery";
+    private sealed record Choice(Guid Purchase, Guid[] Shipped, string Street, string PostalCode, string City);
 
-    /// <summary>Wybór z tej karty przeglądarki, żeby odświeżenie strony nie kasowało adresu.</summary>
+    /// <summary>Wybór z tej karty przeglądarki, żeby odświeżenie strony nie kasowało adresu. Po zapłacie zakup ma nowy numer, więc stary adres już nie wraca.</summary>
     public async Task<bool> RestoreAsync(IJSRuntime js)
     {
         try
         {
             if (await js.InvokeAsync<string?>("sessionStorage.getItem", Key) is not { Length: > 0 } json ||
-                JsonSerializer.Deserialize<Choice>(json) is not { Shipped: { } shipped } choice)
+                JsonSerializer.Deserialize<Choice>(json) is not { Shipped: { } shipped } choice || choice.Purchase != cart.PurchaseId)
                 return false;
             _shipped.UnionWith(shipped);
             (Street, PostalCode, City) = (choice.Street, choice.PostalCode, choice.City);
@@ -56,7 +56,7 @@ public sealed class GoodsOrder(IGoodsCart cart)
     {
         try
         {
-            await js.InvokeVoidAsync("sessionStorage.setItem", Key, JsonSerializer.Serialize(new Choice([.. _shipped], Street, PostalCode, City)));
+            await js.InvokeVoidAsync("sessionStorage.setItem", Key, JsonSerializer.Serialize(new Choice(cart.PurchaseId, [.. _shipped], Street, PostalCode, City)));
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
         {

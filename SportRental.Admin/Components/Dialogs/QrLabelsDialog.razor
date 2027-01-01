@@ -15,6 +15,7 @@
         </MudStack>
     </TitleContent>
     <DialogContent>
+        <NumberCheck @ref="_numbers">
         <MudStack Spacing="3">
             <!-- Label Size Selection -->
             <MudSelect T="LabelSize" @bind-Value="_selectedSize" Label="Rozmiar etykiet" Variant="Variant.Outlined">
@@ -128,6 +129,7 @@
                 </MudExpansionPanels>
             }
         </MudStack>
+        </NumberCheck>
     </DialogContent>
     <DialogActions>
         <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_isGenerating">Anuluj</MudButton>
@@ -259,10 +261,17 @@
         await RefreshPreviewAsync();
     }
 
+    private NumberCheck? _numbers;
+
     private async Task GenerateLabels()
     {
         if (!_selectedProducts.Any() || Products == null)
             return;
+        if (_numbers?.Problem is { } wrong)
+        {
+            Snackbar.Add(wrong, Severity.Warning);
+            return;
+        }
 
         _isGenerating = true;
 

@@ -824,7 +824,7 @@ public sealed class Etap12SecurityAndWorkersPostgresTests(PostgresFixture pg)
         using (var scope = appFactory.Services.CreateScope())
         {
             var hours = scope.ServiceProvider.GetRequiredService<IBusinessHoursService>();
-            await hours.GetOrCreateScheduleAsync(tenantId);
+            await hours.ReadScheduleAsync(tenantId);
 
             // Domyślnie 12:00 czasu polskiego jest otwarte
             var pickupUtc = PolishTimeZone.ToUtc(holidayLocal.Date.AddHours(12));

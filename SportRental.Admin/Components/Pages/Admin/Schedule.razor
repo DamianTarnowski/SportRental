@@ -894,6 +894,7 @@ else
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Nie udało się zrotować klucza iCal");
             Snackbar.Add(ex.Because("Nie udało się zrotować klucza iCal"), Severity.Warning);
         }
         finally

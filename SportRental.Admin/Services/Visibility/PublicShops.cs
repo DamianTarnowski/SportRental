@@ -1,6 +1,8 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using SportRental.Admin.Api;
+using SportRental.Admin.Data;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using SportRental.Shared.Models;
@@ -120,11 +122,14 @@ public sealed class PublicShops(IDbContextFactory<ApplicationDbContext> factory,
 
     private static string CacheKey(Guid id) => $"public-shop:{id:N}";
 
-    /// <summary>Wypożyczalnie z ofertą i podanym miastem. Resztę da się znaleźć przez katalog i mapę.</summary>
+    /// <summary>
+    /// Wypożyczalnie z ofertą i podanym miastem, których właściciel włączył widoczność. Tę listę czytają też wyszukiwarki
+    /// i asystenci AI. Resztę da się znaleźć przez katalog i mapę.
+    /// </summary>
     public async Task<IReadOnlyList<ShopCard>> ListAsync(CancellationToken ct = default)
     {
         await using var db = await factory.CreateSystemDbContextAsync(ct);
-        var rows = await db.Tenants.AsNoTracking().Where(t => !t.IsDemo && t.SearchVisible != false)
+        var rows = await db.Tenants.AsNoTracking().Where(t => !t.IsDemo && t.SearchVisible == true)
             .Join(db.CompanyInfos.AsNoTracking().Where(c => c.City != null && c.City != ""), t => t.Id, c => c.TenantId, (t, c) => new
             {
                 t.Id, t.Name, t.LogoUrl, t.SearchVisible, CompanyName = c.Name, c.City, c.Voivodeship, c.Address,
@@ -133,7 +138,7 @@ public sealed class PublicShops(IDbContextFactory<ApplicationDbContext> factory,
                 Goods = db.SaleProducts.Count(p => p.TenantId == t.Id && p.IsActive && !p.IsDeleted && p.Price > 0m && p.StockQuantity > 0)
             })
             .Where(row => row.Gear + row.Goods > 0).ToListAsync(ct);
-        return [.. rows.DistinctBy(row => row.Id).Select(row => new ShopCard(row.Id, Sales.SaleCatalog.ShopName(row.CompanyName, row.Name), Text(row.City), Text(row.Voivodeship),
+        return [.. rows.DistinctBy(row => row.Id).Where(row => !SampleCatalog.IsSample(row.Id)).Select(row => new ShopCard(row.Id, Sales.SaleCatalog.ShopName(row.CompanyName, row.Name), Text(row.City), Text(row.Voivodeship),
                 StreetOnly(Text(row.Address), Text(row.City)), Text(row.LogoUrl), row.Gear, row.Goods, row.From))
             .OrderBy(card => card.City, StringComparer.CurrentCultureIgnoreCase).ThenBy(card => card.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
@@ -150,11 +155,11 @@ public sealed class PublicShops(IDbContextFactory<ApplicationDbContext> factory,
         var gear = await db.Products.AsNoTracking()
             .Where(p => p.TenantId == id && p.IsActive && !p.Disabled && !p.IsDeleted)
             .OrderBy(p => p.Category).ThenBy(p => p.Name).ThenBy(p => p.Id).Take(ItemLimit)
-            .ToListAsync(ct);
+            .Select(GearRow).ToListAsync(ct);
         var goods = await db.SaleProducts.AsNoTracking()
             .Where(p => p.TenantId == id && p.IsActive && !p.IsDeleted && p.Price > 0m && p.StockQuantity > 0)
             .OrderBy(p => p.Name).ThenBy(p => p.Id).Take(ItemLimit)
-            .ToListAsync(ct);
+            .Select(GoodRow).ToListAsync(ct);
         var schedule = await db.BusinessHoursSchedules.AsNoTracking().Include(s => s.Days).FirstOrDefaultAsync(s => s.TenantId == id, ct);
         var today = DateOnly.FromDateTime(PolishRentalTime.TodayLocal);
         var until = today.AddDays(90);
@@ -178,7 +183,7 @@ public sealed class PublicShops(IDbContextFactory<ApplicationDbContext> factory,
             SearchVisible = shop.SearchVisible,
             Address = Text(company?.Address),
             PostalCode = Text(company?.PostalCode),
-            City = Text(company?.City) ?? Text(gear.Select(p => p.City).FirstOrDefault(city => !string.IsNullOrWhiteSpace(city))),
+            City = CityOf(company?.City, gear.Select(p => p.City)),
             Region = Text(company?.Voivodeship),
             Phone = Text(company?.PhoneNumber),
             Email = Text(company?.Email),
@@ -193,8 +198,8 @@ public sealed class PublicShops(IDbContextFactory<ApplicationDbContext> factory,
             WeekText = week is null ? null : ShopCalendar.DescribeWeek(schedule),
             SpecialDays = [.. special.Where(e => e.IsClosed || e is { CustomOpen: not null, CustomClose: not null })
                 .Select(e => new ShopSpecialDay(e.Date, e.IsClosed ? null : e.CustomOpen, e.IsClosed ? null : e.CustomClose, Text(e.Reason)))],
-            Gear = [.. gear.Select(Gear)],
-            Goods = [.. goods.Select(Good)],
+            Gear = [.. gear.Select(Item)],
+            Goods = [.. goods.Select(Item)],
             ReviewCount = score?.Count ?? 0,
             ReviewAverage = score is null ? 0 : Math.Round(score.Average, 1),
             Opinions = [.. opinions.Select(o => new ShopOpinion(
@@ -206,23 +211,38 @@ public sealed class PublicShops(IDbContextFactory<ApplicationDbContext> factory,
     {
         await using var db = await factory.CreateSystemDbContextAsync(ct);
         var product = await db.Products.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == id && p.IsActive && !p.Disabled && !p.IsDeleted && db.Tenants.Any(t => t.Id == p.TenantId && !t.IsDemo), ct);
-        return product is not null && await ReadAsync(product.TenantId, ct) is { } shop ? (shop, Gear(product)) : null;
+            .Where(p => p.Id == id && p.IsActive && !p.Disabled && !p.IsDeleted && db.Tenants.Any(t => t.Id == p.TenantId && !t.IsDemo))
+            .Select(GearRow).FirstOrDefaultAsync(ct);
+        return product is not null && await ReadAsync(product.TenantId, ct) is { } shop ? (shop, Item(product)) : null;
     }
 
     public async Task<(PublicShop Shop, ShopItem Item)?> ReadGoodAsync(Guid id, CancellationToken ct = default)
     {
         await using var db = await factory.CreateSystemDbContextAsync(ct);
         var product = await db.SaleProducts.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == id && p.IsActive && !p.IsDeleted && p.Price > 0m && db.Tenants.Any(t => t.Id == p.TenantId && !t.IsDemo), ct);
-        return product is not null && await ReadAsync(product.TenantId, ct) is { } shop ? (shop, Good(product)) : null;
+            .Where(p => p.Id == id && p.IsActive && !p.IsDeleted && p.Price > 0m && db.Tenants.Any(t => t.Id == p.TenantId && !t.IsDemo))
+            .Select(GoodRow).FirstOrDefaultAsync(ct);
+        return product is not null && await ReadAsync(product.TenantId, ct) is { } shop ? (shop, Item(product)) : null;
     }
 
-    private static ShopItem Gear(Product p) => new(p.Id, Text(p.Name) ?? p.Name, Text(p.Category), Text(p.Producer), Text(p.Description),
-        Picture(p.ImageUrl, p.ImageBasePath, p.ImageVariantWidths), p.DailyPrice, p.HourlyPrice is > 0m ? p.HourlyPrice : null, p.Available ? p.AvailableQuantity : 0);
+    private sealed record Row(Guid Id, Guid TenantId, string Name, string? Category, string? Producer, string? Description, string? City,
+        string? ImageUrl, string? ImageBasePath, int[]? ImageVariantWidths, decimal Price, decimal? HourlyPrice, int Quantity);
 
-    private static ShopItem Good(SaleProduct p) => new(p.Id, p.Name, Text(p.Category), Text(p.Producer), Text(p.Description),
-        Picture(p.ImageUrl, p.ImageBasePath, p.ImageVariantWidths), p.Price, null, p.StockQuantity);
+    // Starsze zdjęcie bywa zapisane jako tekst „data:…” do 2 MB. Strona z 200 takimi ważyłaby setki megabajtów, więc ich nie czytamy.
+    private static readonly Expression<Func<Product, Row>> GearRow = p => new(p.Id, p.TenantId, p.Name, p.Category, p.Producer, p.Description, p.City,
+        p.ImageUrl != null && p.ImageUrl.StartsWith("data:") ? null : p.ImageUrl, p.ImageBasePath, p.ImageVariantWidths,
+        p.DailyPrice, p.HourlyPrice, p.Available ? p.AvailableQuantity : 0);
+
+    private static readonly Expression<Func<SaleProduct, Row>> GoodRow = p => new(p.Id, p.TenantId, p.Name, p.Category, p.Producer, p.Description, null,
+        p.ImageUrl != null && p.ImageUrl.StartsWith("data:") ? null : p.ImageUrl, p.ImageBasePath, p.ImageVariantWidths,
+        p.Price, null, p.StockQuantity);
+
+    private static ShopItem Item(Row p) => new(p.Id, Text(p.Name) ?? p.Name, Text(p.Category), Text(p.Producer), Text(p.Description),
+        Picture(p.ImageUrl, p.ImageBasePath, p.ImageVariantWidths), p.Price, p.HourlyPrice is > 0m ? p.HourlyPrice : null, p.Quantity);
+
+    /// <summary>Miasto z danych firmy, a gdy go brak, ze sprzętu. Wchodzi do adresu strony, więc każda lista musi liczyć je tak samo.</summary>
+    internal static string? CityOf(string? company, IEnumerable<string?> gear) =>
+        Text(company) ?? gear.Select(Text).OfType<string>().Order(StringComparer.Ordinal).FirstOrDefault();
 
     private static string? Picture(string? url, string? basePath, int[]? widths) =>
         new ProductDto { ImageUrl = url, ImageBasePath = basePath, ImageVariantWidths = widths }.GetImageUrl(800) is { Length: > 0 } image ? image : null;
