@@ -252,7 +252,7 @@ public sealed class PublicShops(IDbContextFactory<ApplicationDbContext> factory,
     private static string? Picture(string? url, string? basePath, int[]? widths) =>
         new ProductDto { ImageUrl = url, ImageBasePath = basePath, ImageVariantWidths = widths }.GetImageUrl(800) is { Length: > 0 } image ? image : null;
 
-    private static List<ShopDay>? Week(BusinessHoursSchedule? schedule) => schedule is not { Days.Count: > 0 } ? null :
+    private static List<ShopDay>? Week(BusinessHoursSchedule? schedule) => schedule is not { Days.Count: > 0, IsUnconfirmedDefault: false } ? null :
         [.. schedule.Days.Where(d => d is { IsClosed: false, OpenFrom: not null, OpenTo: not null } && d.OpenFrom < d.OpenTo)
             .OrderBy(d => ((int)d.DayOfWeek + 6) % 7).Select(d => new ShopDay(d.DayOfWeek, d.OpenFrom!.Value, d.OpenTo!.Value))];
 

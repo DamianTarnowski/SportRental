@@ -13,6 +13,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using SportRental.Admin.Services;
 using SportRental.Admin.Services.Ai;
 using SportRental.Admin.Services.Chat;
 using SportRental.Admin.Services.Concurrency;
@@ -346,6 +347,35 @@ public sealed class SearchVisibilityPostgresTests(PostgresFixture pg)
         await using var db = pg.CreateDbContext();
         db.EnableSystemCrossTenantAccess();
         (await db.Tenants.Where(t => t.Id == _shop).Select(t => t.SearchVisible).SingleAsync()).Should().Be(visible, "asystent tylko radzi, włącza właściciel");
+    }
+
+    [Fact]
+    public async Task HoursWrittenByAnOlderVersionAreNotAFactUntilTheOwnerSavesThem()
+    {
+        await SeedAsync(visible: true);
+        var opened = new DateTime(2026, 6, 17, 11, 51, 26, DateTimeKind.Utc);
+        await using (var db = pg.CreateDbContext())
+        {
+            db.EnableSystemCrossTenantAccess();
+            var schedule = await db.BusinessHoursSchedules.Include(s => s.Days).SingleAsync(s => s.TenantId == _shop);
+            (schedule.CreatedAtUtc, schedule.UpdatedAtUtc) = (opened, opened);
+            foreach (var day in schedule.Days)
+                (day.IsClosed, day.OpenFrom, day.OpenTo) = (false, new TimeOnly(8, 0), new TimeOnly(20, 0));
+            await db.SaveChangesAsync();
+        }
+        using var app = new App(pg.ConnectionString);
+        using var scope = app.Services.CreateScope();
+        var visibility = scope.ServiceProvider.GetRequiredService<ShopVisibility>();
+        var hours = scope.ServiceProvider.GetRequiredService<IBusinessHoursService>();
+        using var web = app.Browser();
+
+        (await visibility.ReadAsync(_shop, default))!.Checks.Single(check => check.Key == "hours").Done.Should().BeFalse();
+        (await web.GetStringAsync(ShopPath)).Should().NotContain("openingHoursSpecification");
+
+        await hours.SaveScheduleAsync(_shop, (await hours.ReadScheduleAsync(_shop)).Days);
+
+        (await visibility.ReadAsync(_shop, default))!.Checks.Single(check => check.Key == "hours").Done.Should().BeTrue();
+        (await web.GetStringAsync(ShopPath)).Should().Contain("openingHoursSpecification");
     }
 
     private static DateTime NextWorkingDay()
