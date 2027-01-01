@@ -35,7 +35,7 @@ public sealed class PageSummaries(PublicShops shops)
                 return new()
                 {
                     Path = "/", Title = "RentSpot — system dla wypożyczalni sprzętu sportowego", Data = [StructuredData.Platform(site)],
-                    Description = "Panel wypożyczalni sprzętu sportowego. Prowadź kalendarz rezerwacji, wydawaj sprzęt, rozliczaj zwroty i wystawiaj faktury. Wypróbuj demo RentSpot."
+                    Description = "Program dla wypożyczalni sprzętu sportowego: kalendarz, rezerwacje online, umowy, faktury i sprzedaż towarów. Wypróbuj demo bez zakładania konta."
                 };
             case ["home"]:
                 return new()
