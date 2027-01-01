@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using AwesomeAssertions;
 using Bunit;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +18,7 @@ using SportRental.Admin.Services.Dashboard;
 using SportRental.Admin.Services.Email;
 using SportRental.Admin.Services.Logging;
 using SportRental.Admin.Services.Rentals;
+using SportRental.Admin.Services.Sms;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
@@ -268,6 +270,31 @@ public sealed class ShopAlertsPostgresTests(PostgresFixture pg)
         (await setup.ReadAsync(_shop)).Should().BeNull();
     }
 
+    [Fact]
+    public async Task ReturnedEquipmentEarnsAThankYouMailAndTheSmsTheShopSwitchedOn()
+    {
+        await SeedAsync();
+        var id = await BookAsync(r => r.Status = RentalStatus.Completed);
+        var sms = new Mock<ISmsSender>();
+        var thanks = new ReturnThanks(new Factory(pg), _inbox, sms.Object, Mock.Of<IReviewSurveyTokenService>(s => s.Generate(id) == "abc"),
+            new EphemeralDataProtectionProvider(), new ConfigurationBuilder().Build(), NullLogger<ReturnThanks>.Instance);
+        await using var db = pg.CreateDbContext();
+        var rental = await db.Rentals.Include(r => r.Customer).Include(r => r.Items).SingleAsync();
+
+        await thanks.SendAsync(_shop, rental, "https://sklep.example.test/", DateTime.UtcNow);
+
+        _inbox.Sent.Should().ContainSingle().Which.Should().Be(new Message("klient@example.test", "Narty i spółka", $"https://sklep.example.test/ankieta/{id}?t=abc", null));
+        sms.VerifyNoOtherCalls();
+        await db.Entry(rental).ReloadAsync();
+        rental.ReviewRequestCount.Should().Be(1);
+
+        await db.CompanyInfos.ExecuteUpdateAsync(set => set.SetProperty(c => c.SmsThanksEnabled, true).SetProperty(c => c.SmsThanksText, "Dzieki {imie}! {firma}"));
+        _inbox.Broken = true;
+        await thanks.SendAsync(_shop, rental, "https://sklep.example.test/", DateTime.UtcNow);
+
+        sms.Verify(s => s.SendThanksMessageAsync("600700800", "Klient Testowy", "Dzieki Klient Testowy! Narty i spółka", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private static void Deposit(Rental rental) =>
         (rental.DepositPaidAtUtc, rental.PaymentStatus, rental.PaymentIntentId) = (DateTime.UtcNow, "DepositPaid", "pi_test");
 
@@ -351,6 +378,6 @@ public sealed class ShopAlertsPostgresTests(PostgresFixture pg)
         public Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath = null) => throw new NotSupportedException();
         public Task SendRentalContractAsync(string email, string customerName, byte[] contractPdf) => throw new NotSupportedException();
         public Task SendReminderAsync(string email, string customerName, string reminderText, SportRental.Admin.Services.Email.ReturnReminder? about = null) => throw new NotSupportedException();
-        public Task SendReturnThankYouAsync(string email, string customerName, string? reviewUrl, string? optOutUrl, string? companyName) => throw new NotSupportedException();
+        public Task SendReturnThankYouAsync(string email, string customerName, string? reviewUrl, string? optOutUrl, string? companyName) => SendEmailAsync(email, companyName!, reviewUrl!);
     }
 }

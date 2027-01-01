@@ -12,6 +12,7 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgr
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.SetupListDisappearsWhenTheShopIsReady
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.SetupListShowsOnlyWhatIsMissingAndCanBeHidden
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.ShopLearnsAboutAnOnlineBookingExactlyOnce
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.ReturnedEquipmentEarnsAThankYouMailAndTheSmsTheShopSwitchedOn
 SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPrice_WithVariousInputs_ShouldReturnCorrectResult(price: -1, expected: False)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveClient_RequiresClientPathBoundary(input: "/products", expected: "/products")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.ResolveTermsContent_TermsOnlyTemplate_PreservesCustomizedTerms
@@ -1140,3 +1141,8 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibility
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.FirstPictureHasTheLayoutOfThisDeviceAndTheSameLinks(mobile: "?0", card: "product-card", title: "product-details-title")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.FirstPictureHasTheLayoutOfThisDeviceAndTheSameLinks(mobile: "?1", card: "product-mobile-card", title: "product-mobile-title")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Chat.SystemPromptBuilderTests.AssistantKnowsEveryPageFromTheMenu
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ProductSkuTests.CodeComesFromTheNameAndTheNextFreeNumber(name: "Narty Atomic Redster", taken: "", expected: "NAR-001")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ProductSkuTests.CodeComesFromTheNameAndTheNextFreeNumber(name: "Łyżwy Bauer", taken: "", expected: "LYZ-001")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ProductSkuTests.CodeComesFromTheNameAndTheNextFreeNumber(name: "Żel 27 do butów", taken: "", expected: "ZEL-001")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ProductSkuTests.CodeComesFromTheNameAndTheNextFreeNumber(name: "27 cm", taken: "", expected: "SPR-001")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ProductSkuTests.CodeComesFromTheNameAndTheNextFreeNumber(name: "narty dziecięce", taken: "NAR-001,nar-007,NAR-XL,KIJ-099", expected: "NAR-008")

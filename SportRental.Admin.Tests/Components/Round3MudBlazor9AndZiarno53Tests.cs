@@ -39,6 +39,8 @@ public sealed class Round3MudBlazor9AndZiarno53Tests : AsyncBunitContext
         Services.AddSingleton(Mock.Of<ITenantProvider>());
         Services.AddSingleton(Mock.Of<IEmailSender>());
         Services.AddSingleton(Mock.Of<IReviewSurveyTokenService>());
+        Services.AddSingleton(Mock.Of<SportRental.Admin.Services.Sms.ISmsSender>());
+        Services.AddScoped<ReturnThanks>();
     }
     [Fact]
     public void Ziarno53_LoadedAssemblyMatchesD327Commit_AndSupportsModelTransportAttempts()

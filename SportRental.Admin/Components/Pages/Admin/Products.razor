@@ -126,7 +126,7 @@
         else if (products.Count == 0)
         {
             <SportRental.Admin.Components.Shared.EmptyRegister Filtered="@IsFiltered" Icon="@Icons.Material.Filled.Inventory"
-                Title="Dodaj pierwszy sprzęt" Text="Wystarczą nazwa, liczba sztuk i cena. Resztę asystent podpowie ze zdjęcia."
+                Title="Dodaj pierwszy sprzęt" Text="Potrzebne są zdjęcie, cena i liczba sztuk. Nazwę i opis asystent podpowie ze zdjęcia."
                 Action="Dodaj sprzęt" OnAction="CreateNew" />
         }
         else
@@ -364,7 +364,7 @@ else
         else if (products.Count == 0)
         {
             <SportRental.Admin.Components.Shared.EmptyRegister Filtered="@IsFiltered" Icon="@Icons.Material.Filled.Inventory"
-                Title="Dodaj pierwszy sprzęt" Text="Wystarczą nazwa, liczba sztuk i cena. Resztę asystent podpowie ze zdjęcia."
+                Title="Dodaj pierwszy sprzęt" Text="Potrzebne są zdjęcie, cena i liczba sztuk. Nazwę i opis asystent podpowie ze zdjęcia."
                 Action="Dodaj sprzęt" OnAction="CreateNew" />
         }
         else
@@ -695,7 +695,7 @@ else
                             <MudTextField @bind-Value="model.Sku" 
                                           Label="Kod SKU" 
                                           Placeholder="np. NAR-001"
-                                          Required="true"
+                                          HelperText="Nie masz własnych kodów? Zostaw puste, nadamy go sami."
                                           Immediate="true"
                                           Variant="Variant.Outlined"
                                           Adornment="Adornment.Start"
@@ -954,7 +954,7 @@ else
                 <MudButton Variant="Variant.Filled" 
                            Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.Save"
-                           Disabled="@(_savingProduct || string.IsNullOrWhiteSpace(model.Name) || string.IsNullOrWhiteSpace(model.Sku))"
+                           Disabled="@(_savingProduct || string.IsNullOrWhiteSpace(model.Name))"
                            OnClick="Save"
                            Class="rounded-lg px-6">
                     @(model.Id == Guid.Empty ? "Dodaj produkt" : "Zapisz zmiany")
@@ -1108,6 +1108,8 @@ else
 
             await using var Db = await DbFactory.CreateDbContextAsync();
             Db.RequireTenant(currentTenantId);
+            if (string.IsNullOrWhiteSpace(model.Sku))
+                model.Sku = SportRental.Admin.Services.ProductSku.Next(model.Name, await Db.Products.Select(p => p.Sku).ToListAsync());
             if (isNew)
             {
                 model.Id = Guid.NewGuid();

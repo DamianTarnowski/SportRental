@@ -3,21 +3,16 @@
 @using SportRental.Infrastructure.Domain
 @using SportRental.Infrastructure.Tenancy
 @using Microsoft.EntityFrameworkCore
-@using Microsoft.AspNetCore.DataProtection
 @using SportRental.Admin.Services
 @using SportRental.Admin.Services.Email
 @using SportRental.Admin.Services.Guards
 @using SportRental.Admin.Services.Rentals
 
-@inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject IRentalLifecycleService RentalLifecycle
 @inject ITenantProvider TenantProvider
 @inject ISnackbar Snackbar
-@inject IEmailSender EmailSender
-@inject IDataProtectionProvider ProtectorProvider
-@inject IConfiguration Config
+@inject ReturnThanks Thanks
 @inject ILogger<ReturnEquipmentDialog> Logger
-@inject SportRental.Admin.Services.IReviewSurveyTokenService SurveyTokenService
 @inject NavigationManager NavigationManager
 
 <MudDialog>
@@ -300,25 +295,7 @@
             var snapshot = result.RentalSnapshot ?? Rental;
             var now = result.TimestampUtc ?? DateTime.UtcNow;
 
-            try
-            {
-                var mailSent = await TrySendReturnThankYouAsync(tenantId.Value, snapshot, now);
-                if (mailSent)
-                {
-                    await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId.Value);
-                    var tracked = await db.Rentals.FirstOrDefaultAsync(r => r.Id == snapshot.Id);
-                    if (tracked is not null)
-                    {
-                        tracked.ReviewRequestCount = 1;
-                        tracked.LastReviewRequestSentAtUtc = now;
-                        await db.SaveChangesAsync();
-                    }
-                }
-            }
-            catch (Exception followUpEx)
-            {
-                Logger.LogWarning(followUpEx, "Zwrot wynajmu {RentalId} został zapisany, ale nie udało się zapisać statusu prośby o opinię.", snapshot.Id);
-            }
+            await Thanks.SendAsync(tenantId.Value, snapshot, NavigationManager.BaseUri, now);
 
             if (OnCompletedAsync is not null)
             {
@@ -336,44 +313,6 @@
         finally
         {
             _isProcessing = false;
-        }
-    }
-
-    private async Task<bool> TrySendReturnThankYouAsync(Guid tenantId, Rental rental, DateTime now)
-    {
-        if (rental.Customer?.Email is null) return false;
-        if (rental.Customer.ReviewEmailsOptOut) return false;
-
-        try
-        {
-            var adminBaseUrl = new Uri(NavigationManager.BaseUri).GetLeftPart(UriPartial.Authority);
-            var surveyToken = SurveyTokenService.Generate(rental.Id);
-            var reviewUrl = $"{adminBaseUrl}/ankieta/{rental.Id:D}?t={Uri.EscapeDataString(surveyToken)}";
-
-            var clientBaseUrl = ClientAppUrlResolver.Resolve(Config, adminBaseUrl);
-            var optOutProtector = ProtectorProvider.CreateProtector("ReviewOptOut");
-            var optOutToken = optOutProtector.Protect(rental.Customer.Id.ToString("N"));
-            var optOutUrl = $"{clientBaseUrl}/reviews/opt-out?token={Uri.EscapeDataString(optOutToken)}";
-
-            await using var db = await DbFactory.CreateTenantDbContextAsync(tenantId);
-            var companyName = await db.CompanyInfos.AsNoTracking()
-                .Where(c => c.TenantId == tenantId)
-                .Select(c => c.Name)
-                .FirstOrDefaultAsync();
-
-            await EmailSender.SendReturnThankYouAsync(
-                rental.Customer.Email,
-                rental.Customer.FullName,
-                reviewUrl,
-                optOutUrl,
-                companyName);
-
-            return true;
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Nie udało się wysłać thank-you maila po zwrocie dla wynajmu {RentalId}", rental.Id);
-            return false;
         }
     }
 }

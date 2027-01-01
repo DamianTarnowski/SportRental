@@ -326,7 +326,7 @@ namespace SportRental.Admin.Services.Email
                 template = "Witaj {imie}! Wynajem sprzetu ({sprzet}) konczy sie {data_konca}. Prosimy o zwrot lub kontakt ws. przedluzenia. {firma}";
             }
 
-            return BuildConfiguredReminderText(template, rental, company, products);
+            return FillTemplate(template, rental, company, products);
         }
 
         private async Task<bool> SendReminderEmail(
@@ -350,7 +350,7 @@ namespace SportRental.Admin.Services.Email
 
                     W razie pytań prosimy o kontakt.";
                 var reminderText = MessageOrNull(company.EmailReminderText) is { } template
-                    ? BuildConfiguredReminderText(template, rental, company, products)
+                    ? FillTemplate(template, rental, company, products)
                     : defaultText;
 
                 await emailService.SendReminderAsync(
@@ -430,7 +430,7 @@ namespace SportRental.Admin.Services.Email
             {
                 try
                 {
-                    var text = BuildConfiguredReminderText(emailTemplate, rental, company, products);
+                    var text = FillTemplate(emailTemplate, rental, company, products);
                     await emailService.SendReminderAsync(
                         rental.Customer.Email,
                         rental.Customer.FullName,
@@ -453,7 +453,7 @@ namespace SportRental.Admin.Services.Email
             {
                 try
                 {
-                    var text = BuildConfiguredReminderText(smsTemplate, rental, company, products);
+                    var text = FillTemplate(smsTemplate, rental, company, products);
                     await smsSender.SendReminderAsync(
                         rental.Customer.PhoneNumber,
                         rental.Customer.FullName,
@@ -481,7 +481,8 @@ namespace SportRental.Admin.Services.Email
 
         private static string ShopName(CompanyInfo company) => string.IsNullOrWhiteSpace(company.Name) ? "RentSpot" : company.Name.Trim();
 
-        private static string BuildConfiguredReminderText(
+        /// <summary>Treść napisana przez sklep, z wstawionym imieniem, sprzętem i terminem.</summary>
+        internal static string FillTemplate(
             string template,
             Rental rental,
             CompanyInfo company,
