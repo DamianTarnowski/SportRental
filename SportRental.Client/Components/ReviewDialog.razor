@@ -77,9 +77,8 @@
     [Parameter] public List<MyRentalItemDto>? Items { get; set; }
     [Parameter] public Func<Task>? OnSubmittedAsync { get; set; }
 
-    private int _quality = 8;
-    private int _price = 8;
-    private int _service = 8;
+    // Puste, dopóki klient sam nie oceni. Ustawione z góry 8/10 trafiało do katalogu jako czyjaś opinia.
+    private int? _quality, _price, _service;
     private string _comment = string.Empty;
     private List<ItemRatingDraft> _itemRatings = new();
     private bool _submitting;
@@ -94,8 +93,7 @@
                 {
                     RentalItemId = i.RentalItemId,
                     ProductName = string.IsNullOrWhiteSpace(i.ProductName) ? "Sprzęt" : i.ProductName,
-                    IncludeRating = false,
-                    Rating = 8
+                    IncludeRating = false
                 })
                 .ToList();
         }
@@ -113,6 +111,17 @@
             return;
         }
 
+        if ((_quality, _price, _service) is not ({ } quality, { } price, { } service))
+        {
+            Snackbar.Add("Oceń jakość sprzętu, cenę i obsługę.", Severity.Warning);
+            return;
+        }
+        if (_itemRatings.FirstOrDefault(i => i.IncludeRating && i.Rating is null) is { } unrated)
+        {
+            Snackbar.Add($"Oceń „{unrated.ProductName}” albo odznacz ten sprzęt.", Severity.Warning);
+            return;
+        }
+
         _submitting = true;
         try
         {
@@ -121,7 +130,7 @@
                 .Select(i => new CreateRentalItemReviewRequest
                 {
                     RentalItemId = i.RentalItemId,
-                    Rating = Math.Clamp(i.Rating, 0, 10),
+                    Rating = Math.Clamp(i.Rating!.Value, 0, 10),
                     Comment = string.IsNullOrWhiteSpace(i.Comment) ? null : i.Comment.Trim()
                 })
                 .ToList();
@@ -129,9 +138,9 @@
             var result = await Api.PostRentalReviewAsync(new CreateRentalReviewRequest
             {
                 RentalId = RentalId,
-                QualityScore = _quality,
-                PriceScore = _price,
-                ServiceScore = _service,
+                QualityScore = quality,
+                PriceScore = price,
+                ServiceScore = service,
                 Comment = string.IsNullOrWhiteSpace(_comment) ? null : _comment.Trim(),
                 ItemReviews = itemReviews
             });
@@ -165,7 +174,7 @@
         public Guid RentalItemId { get; set; }
         public string ProductName { get; set; } = string.Empty;
         public bool IncludeRating { get; set; }
-        public int Rating { get; set; } = 8;
+        public int? Rating { get; set; }
         public string? Comment { get; set; }
     }
 }

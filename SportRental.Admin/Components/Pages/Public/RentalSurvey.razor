@@ -177,9 +177,8 @@
     private DateTime? _existingReviewDate;
     private double? _existingReviewAverage;
 
-    private int _quality = 8;
-    private int _price = 8;
-    private int _service = 8;
+    // Puste, dopóki klient sam nie oceni. Zaznaczone z góry 8/10 trafiało do katalogu jako czyjaś opinia.
+    private int? _quality, _price, _service;
     private string? _comment;
 
     private bool _isSubmitting;
@@ -235,8 +234,7 @@
             {
                 RentalItemId = i.Id,
                 ProductName = i.Product?.Name ?? "Sprzęt",
-                IncludeRating = false,
-                Rating = 8
+                IncludeRating = false
             })
             .ToList();
 
@@ -260,9 +258,9 @@
     private async Task SubmitAsync()
     {
         _errorMessage = null;
-        if (_quality < 0 || _quality > 10 || _price < 0 || _price > 10 || _service < 0 || _service > 10)
+        if ((_quality, _price, _service) is not ({ } quality, { } price, { } service))
         {
-            _errorMessage = "Oceny muszą być w zakresie 0-10.";
+            _errorMessage = "Zaznacz gwiazdki przy jakości, cenie i obsłudze.";
             return;
         }
 
@@ -270,6 +268,12 @@
         if (missingItemRating is not null)
         {
             _errorMessage = $"Zaznacz ocenę dla sprzętu „{missingItemRating.ProductName}”, do którego dodano uwagi.";
+            return;
+        }
+
+        if (_items.FirstOrDefault(i => i.IncludeRating && i.Rating is null) is { } unrated)
+        {
+            _errorMessage = $"Zaznacz gwiazdki przy „{unrated.ProductName}” albo odznacz ten sprzęt.";
             return;
         }
 
@@ -303,9 +307,9 @@
                 TenantId = _tenantId,
                 RentalId = RentalId,
                 CustomerId = _customerId,
-                QualityScore = _quality,
-                PriceScore = _price,
-                ServiceScore = _service,
+                QualityScore = quality,
+                PriceScore = price,
+                ServiceScore = service,
                 Comment = string.IsNullOrWhiteSpace(_comment) ? null : _comment.Trim(),
                 IsHidden = false,
                 CreatedAtUtc = DateTime.UtcNow
@@ -325,7 +329,7 @@
                     RentalReviewId = review.Id,
                     RentalItemId = rentalItem.Id,
                     ProductId = rentalItem.ProductId,
-                    Rating = Math.Clamp(item.Rating, 0, 10),
+                    Rating = Math.Clamp(item.Rating!.Value, 0, 10),
                     Comment = string.IsNullOrWhiteSpace(item.Comment) ? null : item.Comment.Trim(),
                     CreatedAtUtc = DateTime.UtcNow
                 });
@@ -353,7 +357,7 @@
         public Guid RentalItemId { get; set; }
         public string ProductName { get; set; } = string.Empty;
         public bool IncludeRating { get; set; }
-        public int Rating { get; set; } = 8;
+        public int? Rating { get; set; }
         public string? Comment { get; set; }
     }
 }

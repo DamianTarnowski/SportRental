@@ -312,6 +312,12 @@ public sealed class Etap19CustomerExperiencePostgresTests(PostgresFixture pg)
                 var submitButton = validCut.FindAll("button")
                     .Single(b => b.TextContent.Contains("Wystaw opinię", StringComparison.Ordinal));
                 await validCut.InvokeAsync(() => submitButton.Click());
+                validCut.WaitForAssertion(() => validCut.Markup.Should().Contain("Zaznacz gwiazdki przy jakości, cenie i obsłudze."));
+
+                foreach (var row in validCut.FindComponents<RatingRow>())
+                    await validCut.InvokeAsync(() => row.Instance.ValueChanged.InvokeAsync(8));
+                await validCut.InvokeAsync(() => validCut.FindAll("button")
+                    .Single(b => b.TextContent.Contains("Wystaw opinię", StringComparison.Ordinal)).Click());
 
                 validCut.WaitForAssertion(() =>
                 {

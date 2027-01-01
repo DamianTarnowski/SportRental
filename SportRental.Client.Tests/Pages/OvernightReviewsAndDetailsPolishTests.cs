@@ -220,6 +220,14 @@ public sealed class OvernightReviewsAndDetailsPolishTests : AsyncBunitContext
         submitBtn.Click();
         api.Verify(x => x.PostRentalReviewAsync(It.IsAny<CreateRentalReviewRequest>()), Times.Never);
 
+        // Bez własnych ocen klienta nic nie wychodzi, nawet z samym komentarzem.
+        await dialogProvider.InvokeAsync(() => itemCommentField.Instance.ValueChanged.InvokeAsync(""));
+        dialogProvider.FindAll("button").First(b => b.TextContent.Contains("Wyślij opinię", StringComparison.Ordinal)).Click();
+        api.Verify(x => x.PostRentalReviewAsync(It.IsAny<CreateRentalReviewRequest>()), Times.Never);
+        await dialogProvider.InvokeAsync(() => itemCommentField.Instance.ValueChanged.InvokeAsync("Pęknięte pióro wiosła."));
+        foreach (var (slider, score) in dialogProvider.FindComponents<ReviewScoreSlider>().Zip([6, 7, 9]))
+            await dialogProvider.InvokeAsync(() => slider.Instance.ValueChanged.InvokeAsync(score));
+
         // 2. Zaznaczenie "Oceń: Wiosło Carbon" i ustawienie suwaka na jawne 0/10 wysyła dokładnie Rating == 0
         var checkbox = dialogProvider.FindComponent<MudCheckBox<bool>>();
         await dialogProvider.InvokeAsync(() => checkbox.Instance.ValueChanged.InvokeAsync(true));
@@ -234,7 +242,8 @@ public sealed class OvernightReviewsAndDetailsPolishTests : AsyncBunitContext
         dialogProvider.WaitForAssertion(() =>
         {
             captured.Should().NotBeNull();
-            captured!.ItemReviews.Should().ContainSingle();
+            (captured!.QualityScore, captured.PriceScore, captured.ServiceScore).Should().Be((6, 7, 9));
+            captured.ItemReviews.Should().ContainSingle();
             captured.ItemReviews[0].RentalItemId.Should().Be(itemId);
             captured.ItemReviews[0].Rating.Should().Be(0);
             captured.ItemReviews[0].Comment.Should().Be("Pęknięte pióro wiosła.");

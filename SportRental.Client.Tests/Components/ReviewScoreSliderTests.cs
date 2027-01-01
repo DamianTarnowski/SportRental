@@ -20,7 +20,7 @@ public sealed class ReviewScoreSliderTests : AsyncBunitContext
             .Add(component => component.Label, "Stan sprzętu")
             .Add(component => component.Value, 6)
             .Add(component => component.ValueChanged,
-                EventCallback.Factory.Create<int>(this, val => notifiedValue = val)));
+                EventCallback.Factory.Create<int?>(this, val => notifiedValue = val ?? -1)));
 
         cut.Markup.Should().Contain("Stan sprzętu");
         cut.Markup.Should().Contain("6 / 10");
@@ -29,7 +29,7 @@ public sealed class ReviewScoreSliderTests : AsyncBunitContext
             .Add(component => component.Label, "Stan sprzętu")
             .Add(component => component.Value, 9)
             .Add(component => component.ValueChanged,
-                EventCallback.Factory.Create<int>(this, val => notifiedValue = val)));
+                EventCallback.Factory.Create<int?>(this, val => notifiedValue = val ?? -1)));
 
         cut.Markup.Should().Contain("9 / 10");
 
