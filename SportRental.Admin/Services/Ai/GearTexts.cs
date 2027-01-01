@@ -99,8 +99,8 @@ public sealed partial class GearTexts(
         Guid[] ids = [.. texts.Select(t => t.ProductId)];
         // Blokada wierszy, żeby opis poprawiony ręcznie w tej samej chwili nie zginął.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var products = await db.Products.FromSql($"SELECT * FROM \"Products\" WHERE \"Id\" = ANY({ids}) ORDER BY \"Id\" FOR UPDATE")
-            .Where(p => p.TenantId == tenantId && !p.IsDeleted).ToDictionaryAsync(p => p.Id, ct);
+        var products = await db.Products.FromSql($"SELECT * FROM \"Products\" WHERE \"TenantId\" = {tenantId} AND \"Id\" = ANY({ids}) ORDER BY \"Id\" FOR UPDATE")
+            .Where(p => !p.IsDeleted).ToDictionaryAsync(p => p.Id, ct);
         List<(Product Product, GearTextStep Step)> changes = [];
         foreach (var text in texts.DistinctBy(t => t.ProductId))
         {

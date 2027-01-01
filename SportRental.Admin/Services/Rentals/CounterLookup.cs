@@ -45,7 +45,7 @@ internal static class CounterLookup
 
     internal static Task<List<Customer>> CustomersAsync(ApplicationDbContext db, string? text, CancellationToken ct)
     {
-        var query = CustomerDirectory.Match(db.Customers.AsNoTracking(), text);
+        var query = CustomerDirectory.Match(db, db.Customers.AsNoTracking(), text);
         return Cards(query.OrderBy(c => c.FullName).ThenBy(c => c.Id).Take(Limit)).ToListAsync(ct);
     }
 

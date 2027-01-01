@@ -72,7 +72,7 @@ public sealed class WriteToolService
         if (customer is null)
             return JsonSerializer.Serialize(new { error = "customer_not_found", query = customerIdOrEmail });
         // Notatka jest jedna na całe konto. Zapis na wspólnym koncie zobaczyłyby też inne wypożyczalnie.
-        if (customer.TenantId != tenantId || await db.IsSharedCustomerAsync(tenantId, customer.Id, ct))
+        if (await db.IsSharedCustomerAsync(tenantId, customer.Id, ct))
             return JsonSerializer.Serialize(new { error = "shared_customer", message = Customers.CustomerEditor.SharedMessage });
 
         var actualMode = (mode ?? "append").ToLowerInvariant();

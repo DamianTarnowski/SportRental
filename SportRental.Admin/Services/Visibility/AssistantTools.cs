@@ -11,16 +11,17 @@ using SportRental.Shared.Time;
 namespace SportRental.Admin.Services.Visibility;
 
 /// <summary>Sprzęt dla asystenta. Pola o dostępności są puste, dopóki rozmówca nie poda terminu.</summary>
-public sealed record GearOffer(string Name, string? Category, string Shop, string? City, decimal PricePerDay, decimal? PricePerHour,
+public sealed record GearOffer(string Name, string? Category, string Shop, string? City, decimal? PricePerDay, decimal? PricePerHour,
     bool? Available, int? FreeUnits, decimal? PriceForPeriod, string? Note, string Url);
 public sealed record FoundGear(int Total, IReadOnlyList<GearOffer> Items, string? Hint);
 public sealed record GoodsOffer(string Name, string? Producer, string Shop, string? City, decimal Price, int InStock, decimal? ShippingPrice, string Url);
 public sealed record FoundGoods(int Total, IReadOnlyList<GoodsOffer> Items, string? Hint);
 public sealed record ShopSummary(string Name, string? City, string? Address, int Gear, int Goods, decimal? PricePerDayFrom, string Url);
 public sealed record FoundShops(IReadOnlyList<ShopSummary> Items, string? Hint);
-public sealed record PriceLine(string Name, string? Category, decimal Price);
+public sealed record GearPrice(string Name, string? Category, decimal? PricePerDay, decimal? PricePerHour);
+public sealed record GoodsPrice(string Name, string? Category, decimal Price);
 public sealed record ShopDetails(string Name, string? Address, string? Phone, string? Description, string? OpeningHours, string? OpenNow,
-    int Reviews, double? Rating, IReadOnlyList<PriceLine> GearPerDay, IReadOnlyList<PriceLine> Goods, string Url);
+    int Reviews, double? Rating, IReadOnlyList<GearPrice> Gear, IReadOnlyList<GoodsPrice> Goods, string Url);
 
 /// <summary>
 /// Publiczny serwer MCP: ChatGPT, Claude i inni asystenci szukają w nim sprzętu na termin. Tylko czyta i zna wyłącznie sklepy,
@@ -90,13 +91,13 @@ internal sealed class AssistantTools(
         [Description("Adres strony wypożyczalni z pola url narzędzia find_shops.")] string url, CancellationToken ct = default)
     {
         Check(url);
-        var slug = url.Split('?', '#')[0].TrimEnd('/').Split('/')[^1];
+        var slug = (url ?? "").Split('?', '#')[0].TrimEnd('/').Split('/')[^1];
         if (await shops.FindAsync(slug, ct) is not { SearchVisible: true } shop || SampleCatalog.IsSample(shop.Id))
             throw new McpException("Nie ma takiej wypożyczalni. Podaj pole url z narzędzia find_shops.");
         return new(shop.Name, shop.PlaceText, shop.Phone, shop.Description, shop.WeekText, shop.StateAt(PolishRentalTime.NowLocal)?.Text,
             shop.ReviewCount, shop.ReviewCount > 0 ? shop.ReviewAverage : null,
-            [.. shop.Gear.Take(MaxLines).Select(item => new PriceLine(item.Name, item.Category, item.Price))],
-            [.. shop.Goods.Take(MaxLines).Select(item => new PriceLine(item.Name, item.Category, item.Price))], $"{BaseUrl}/{shop.Path}");
+            [.. shop.Gear.Take(MaxLines).Select(item => new GearPrice(item.Name, item.Category, item.Price > 0m ? item.Price : null, item.HourlyPrice))],
+            [.. shop.Goods.Take(MaxLines).Select(item => new GoodsPrice(item.Name, item.Category, item.Price))], $"{BaseUrl}/{shop.Path}");
     }
 
     private static bool Same(string? place, string wanted) => place is not null && PolishSearch.Plain(place.Trim()) == PolishSearch.Plain(wanted.Trim());

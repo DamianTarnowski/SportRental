@@ -22,21 +22,22 @@ internal sealed record CustomerDirectory(string? Search, Guid? Highlight)
         if (Highlight is { } id)
             query = query.Where(c => c.Id == id);
 
-        return Match(query, Search).OrderByDescending(c => c.CreatedAtUtc).ThenBy(c => c.Id);
+        return Match(db, query, Search).OrderByDescending(c => c.CreatedAtUtc).ThenBy(c => c.Id);
     }
 
-    internal static IQueryable<Customer> Match(IQueryable<Customer> query, string? search)
+    internal static IQueryable<Customer> Match(ApplicationDbContext db, IQueryable<Customer> query, string? search)
     {
         if (!string.IsNullOrWhiteSpace(search))
         {
             var text = search.Trim();
+            var shop = db.TenantId;
             var pattern = PolishSearch.Pattern(text);
             var digits = text.All(c => char.IsAsciiDigit(c) || c is '+' or '(' or ')' or '-' or ' ')
                 ? string.Concat(text.Where(char.IsAsciiDigit)) : "";
             query = query.Where(c => EF.Functions.Like(PolishSearch.Plain(c.FullName), pattern, "\\")
                 || (c.Email != null && EF.Functions.Like(PolishSearch.Plain(c.Email), pattern, "\\"))
                 || (c.CompanyName != null && EF.Functions.Like(PolishSearch.Plain(c.CompanyName), pattern, "\\"))
-                || (c.Tags != null && EF.Functions.Like(PolishSearch.Plain(c.Tags), pattern, "\\"))
+                || (c.Tags != null && (c.TenantId == shop || db.Rentals.Any(r => r.CustomerId == c.Id && r.TenantId == shop)) && EF.Functions.Like(PolishSearch.Plain(c.Tags), pattern, "\\"))
                 || (c.PhoneNumber != null && (EF.Functions.Like(PolishSearch.Plain(c.PhoneNumber), pattern, "\\")
                     || (digits != "" && c.PhoneNumber.Replace(" ", "").Replace("-", "")
                         .Replace("(", "").Replace(")", "").Contains(digits))))
@@ -72,7 +73,7 @@ internal sealed record CustomerDirectory(string? Search, Guid? Highlight)
         ApplicationDbContext db, Guid tenantId, Stream destination, CancellationToken ct = default)
     {
         // Bez CustomersServedBy: jego IgnoreQueryFilters zdjęłoby filtr sklepu z całego zapytania. Wynajmy są tu już tylko z tego sklepu.
-        var contacts = Query(db, tenantId).Select(c => new { Customer = c, Served = c.TenantId == tenantId || db.Rentals.Any(r => r.CustomerId == c.Id) }).Select(row => new
+        var contacts = Query(db, tenantId).Select(c => new { Customer = c, Served = c.TenantId == tenantId || db.Rentals.Any(r => r.CustomerId == c.Id && r.TenantId == tenantId) }).Select(row => new
         {
             row.Customer.FullName, row.Customer.Email, row.Customer.PhoneNumber, Address = row.Served ? row.Customer.Address : null,
             Tags = row.Served ? row.Customer.Tags : null, row.Customer.CreatedAtUtc, row.Customer.CompanyName, row.Customer.Nip

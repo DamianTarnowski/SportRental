@@ -340,6 +340,7 @@ public sealed class GoodsSalesPostgresTests(PostgresFixture pg)
         var own = await directory.ReadAsync(owning, home, 1);
 
         buyer.PhoneNumber.Should().Be("600100200");
+        (await new SportRental.Admin.Services.Search.CustomerDirectory("vip", null).ReadAsync(selling, _shop, 1)).Rows.Should().BeEmpty("etykietę nadał inny sklep");
         new[] { buyer.DocumentNumber, buyer.Notes, buyer.Tags, buyer.Address }.Should().OnlyContain(value => value == null);
         Encoding.UTF8.GetString(file.ToArray()).Should().Contain("600100200").And.NotContain("Domowa").And.NotContain("vip");
         own.Rows.Should().ContainSingle().Which.Notes.Should().Be("Notatka innego sklepu");

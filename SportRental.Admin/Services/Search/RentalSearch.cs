@@ -31,8 +31,8 @@ internal static class RentalSearch
             return query.Where(r => r.Id == rentalId);
 
         var pattern = PolishSearch.Pattern(term);
-        var idPattern = term.StartsWith('#') && reference.Length > 0
-            ? $"%{SearchService.EscapeLikePattern(reference)}%" : pattern;
+        // Numer porównujemy z tym, co wpisano. „ć” bez ogonka jest cyfrą szesnastkową i pasowałoby do prawie każdego numeru.
+        var idPattern = $"%{SearchService.EscapeLikePattern(reference.Length > 0 ? reference : term)}%";
 
         return query.Where(r =>
             EF.Functions.ILike(r.Id.ToString(), idPattern, "\\")

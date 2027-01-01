@@ -26,6 +26,9 @@ public sealed class PageSummaries(PublicShops shops)
     public async Task<PageSummary?> ForAsync(string path, string site, CancellationToken ct = default)
     {
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        // Routing nie patrzy na wielkość liter, więc „/Products/…” to ta sama strona i te same zasady widoczności.
+        if (parts.Length > 0)
+            parts[0] = parts[0].ToLowerInvariant();
         switch (parts)
         {
             case []:

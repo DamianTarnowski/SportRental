@@ -17,11 +17,12 @@ public static class CustomerLinks
         db.Customers.IgnoreQueryFilters().Where(c => c.TenantId == tenantId ||
             db.Rentals.IgnoreQueryFilters().Any(r => r.CustomerId == c.Id && r.TenantId == tenantId));
 
-    /// <summary>Klienci, których używa też katalog albo inny sklep. Ich danych jeden sklep nie zmienia ani nie usuwa.</summary>
+    /// <summary>Klienci z własnym kontem oraz tacy, których używa też katalog albo inny sklep. Ich danych jeden sklep nie zmienia ani nie usuwa.</summary>
     public static IQueryable<Guid> SharedCustomers(this ApplicationDbContext db, Guid tenantId, IReadOnlyCollection<Guid> customerIds)
     {
         var ids = customerIds.ToArray();
-        return db.MarketplaceOrders.IgnoreQueryFilters().Where(o => ids.Contains(o.CustomerId)).Select(o => o.CustomerId)
+        return db.Customers.IgnoreQueryFilters().Where(c => c.TenantId != tenantId && ids.Contains(c.Id)).Select(c => c.Id)
+            .Union(db.MarketplaceOrders.IgnoreQueryFilters().Where(o => ids.Contains(o.CustomerId)).Select(o => o.CustomerId))
             .Union(db.Rentals.IgnoreQueryFilters().Where(r => r.TenantId != tenantId && ids.Contains(r.CustomerId)).Select(r => r.CustomerId))
             .Union(db.SaleOrders.IgnoreQueryFilters().Where(o => o.TenantId != tenantId && o.CustomerId != null && ids.Contains(o.CustomerId.Value)).Select(o => o.CustomerId!.Value));
     }

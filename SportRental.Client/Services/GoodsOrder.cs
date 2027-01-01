@@ -32,7 +32,7 @@ public sealed class GoodsOrder(IGoodsCart cart)
     public bool NeedsAddress => Shops.Any(s => s.Shipped);
 
     internal const string Key = "sport-rental-goods-delivery";
-    private sealed record Choice(Guid Purchase, Guid[] Shipped, string Street, string PostalCode, string City);
+    private sealed record Choice(Guid Purchase, Guid[] Shipped, string? Street, string? PostalCode, string? City);
 
     /// <summary>Wybór z tej karty przeglądarki, żeby odświeżenie strony nie kasowało adresu. Po zapłacie zakup ma nowy numer, więc stary adres już nie wraca.</summary>
     public async Task<bool> RestoreAsync(IJSRuntime js)
@@ -43,7 +43,7 @@ public sealed class GoodsOrder(IGoodsCart cart)
                 JsonSerializer.Deserialize<Choice>(json) is not { Shipped: { } shipped } choice || choice.Purchase != cart.PurchaseId)
                 return false;
             _shipped.UnionWith(shipped);
-            (Street, PostalCode, City) = (choice.Street, choice.PostalCode, choice.City);
+            (Street, PostalCode, City) = (choice.Street ?? "", choice.PostalCode ?? "", choice.City ?? "");
             return true;
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or JsonException)

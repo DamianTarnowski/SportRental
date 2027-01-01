@@ -64,8 +64,8 @@ public class NumberField<T> : MudNumericField<T>, ICheckedNumber
                 throw new FormatException(whole ? "Wpisz liczbę całkowitą" : "Wpisz liczbę, np. 49,90");
             if (Kind == typeof(decimal) && PolishNumber.MayMeanThousands(input))
                 throw new FormatException($"Wpisz {value * 1000m:0} albo {value.ToString("0.00", field.GetCulture())}");
-            if (whole && value != decimal.Truncate(value))
-                throw new FormatException("Wpisz liczbę całkowitą");
+            if (whole && (value != decimal.Truncate(value) || PolishNumber.MayMeanThousands(input)))
+                throw new FormatException("Wpisz liczbę całkowitą, bez kropki i przecinka");
             if (value < 0m && Comparer<T>.Default.Compare(field.Min, (T)System.Convert.ChangeType(0, Kind, CultureInfo.InvariantCulture)) >= 0)
                 throw new FormatException("Liczba nie może być ujemna");
             try { return (T)System.Convert.ChangeType(value, Kind, CultureInfo.InvariantCulture); }

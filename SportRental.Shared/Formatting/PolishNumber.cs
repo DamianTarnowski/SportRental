@@ -12,7 +12,16 @@ public static class PolishNumber
         var mark = digits.LastIndexOfAny([',', '.']);
         if (mark >= 0)
         {
-            var whole = digits[..mark].Replace(digits[mark] == ',' ? "." : ",", "", StringComparison.Ordinal);
+            var whole = digits[..mark];
+            var other = digits[mark] == ',' ? '.' : ',';
+            if (whole.Contains(other))
+            {
+                // Inaczej „15,50.” z kropką kończącą zdanie znaczyłoby 1550.
+                var groups = whole.TrimStart('+', '-').Split(other);
+                if (groups[0].Length is 0 or > 3 || groups.Skip(1).Any(group => group.Length != 3))
+                    return null;
+                whole = string.Concat(whole.Where(c => c != other));
+            }
             digits = $"{whole}.{digits[(mark + 1)..]}";
         }
         return decimal.TryParse(digits, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)

@@ -46,10 +46,10 @@ public static partial class Endpoints
                 || (p.Description != null && EF.Functions.Like(PolishSearch.Plain(p.Description), pattern, "\\")));
         }
         if (maxPrice is { } limit)
-            listings = listings.Where(p => p.DailyPrice <= limit);
+            listings = listings.Where(p => p.DailyPrice > 0m && p.DailyPrice <= limit);
 
         var total = await listings.CountAsync(ct);
-        var rows = await listings.OrderByDescending(p => p.IsAvailable).ThenBy(p => p.DailyPrice).ThenBy(p => p.Id)
+        var rows = await listings.OrderByDescending(p => p.IsAvailable).ThenBy(p => p.DailyPrice == 0m).ThenBy(p => p.DailyPrice).ThenBy(p => p.Id)
             .Take(period is null ? take : AssistantCandidates).ToListAsync(ct);
         if (rows.Count == 0)
             return new(0, [], "Nic nie pasuje. Spróbuj jednego ogólnego słowa, np. „narty”, albo pomiń miasto.");
@@ -66,7 +66,7 @@ public static partial class Endpoints
             shown = [.. shown.OrderByDescending(p => p.IsAvailable).ThenBy(p => p.PeriodPrice ?? p.DailyPrice).ThenBy(p => p.Id)];
         var when = period is null ? "" : $"?{period.ToQueryString()}";
         return new(total,
-            [.. shown.Take(take).Select(p => new GearOffer(p.Name, p.Category, p.TenantName ?? "", p.City, p.DailyPrice, p.HourlyPrice is > 0m ? p.HourlyPrice : null,
+            [.. shown.Take(take).Select(p => new GearOffer(p.Name, p.Category, p.TenantName ?? "", p.City, p.DailyPrice > 0m ? p.DailyPrice : null, p.HourlyPrice is > 0m ? p.HourlyPrice : null,
                 period is null ? null : p.IsAvailable, period is null ? null : p.AvailableQuantity, p.PeriodPrice, period is null ? null : p.AvailabilityMessage,
                 $"{baseUrl}/products/{p.Id:D}{when}"))],
             period is null ? "Podaj termin odbioru i zwrotu, żeby sprawdzić wolne sztuki i cenę za cały okres."

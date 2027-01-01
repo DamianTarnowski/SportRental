@@ -23,6 +23,10 @@ public sealed class NumberFieldTests : AsyncBunitContext
     [InlineData("1.200,50", 1200.50)]
     [InlineData("1,200.50", 1200.50)]
     [InlineData("-5", -5.0)]
+    [InlineData("1.200.300,50", 1200300.50)]
+    [InlineData("15,50.", null)]
+    [InlineData("15.50 zł,", null)]
+    [InlineData("1.5,00", null)]
     [InlineData("12a", null)]
     [InlineData("1,2,3", null)]
     [InlineData(",", null)]
@@ -80,6 +84,7 @@ public sealed class NumberFieldTests : AsyncBunitContext
     [Theory]
     [InlineData("2,5")]
     [InlineData("2.5")]
+    [InlineData("1.000")]
     public async Task HalfAPieceIsNotTwentyFive(string text)
     {
         var stock = 7;
