@@ -59,6 +59,9 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - „Dodaj z pliku” przyjmuje też fakturę w XML z KSeF. Zeskanowaną fakturę z dopisaną stopką, np. z portalu hurtowni, asystent czyta jak zdjęcie. Wcześniej widział tylko stopkę.
 - Czat zna stan towarów i zamówienia, a także najczęściej wypożyczany sprzęt. Kilka zmian z jednej prośby zapisuje się jednym przyciskiem, a otwarta strona „Towary” od razu je pokazuje.
 - Koszt rozmowy głosowej wlicza się do limitu wypożyczalni. Po jego wyczerpaniu rozmowa się kończy, a asystent podaje powód. Wcześniej limit jej nie obejmował.
+- Na pytanie „czy jutro od 9 do 13 mam wolne narty?” asystent podaje sztuki wolne przez cały ten czas i cenę. Wcześniej znał tylko stan z tej chwili.
+- Zapytany o Google, ChatGPT lub reklamę asystent sprawdza stronę tego sklepu: mówi, czy jest widoczna, czego brakuje, skąd przychodzą klienci i gdzie to zmienić.
+- Okno asystenta mieści się pod górnym paskiem także na telefonie i niskim ekranie.
 - W „Ustawieniach asystenta” właściciel widzi, na co poszły środki (np. „Rozmowa na czacie”), zamiast technicznych nazw modeli.
 - W rozmowie głosowej widać, co powiedziały obie strony, i można zatwierdzić zmianę słowami. Wcześniej w oknie czatu nie pojawiał się żaden tekst.
 

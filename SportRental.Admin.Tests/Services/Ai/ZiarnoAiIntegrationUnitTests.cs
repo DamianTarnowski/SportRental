@@ -130,7 +130,7 @@ public sealed class ZiarnoAiIntegrationUnitTests
 
         var options = OpenAiChatService.BuildChatOptions(ChatToolDefinitions.All);
         options.Temperature.Should().BeNull();
-        options.Tools.Should().HaveCount(26);
+        options.Tools.Should().HaveCount(27);
     }
 
     [Fact]

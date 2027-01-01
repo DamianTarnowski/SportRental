@@ -1096,3 +1096,5 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopCalendarTests.F
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopCalendarTests.FirstPeriodFallsWhenTheShopCanHandOverAndTakeBack(hours: null, pickup: "2027-01-02T09:00", dropoff: "2027-01-03T17:00")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "https://chatgpt.com/", query: "?utm_source=reklama-chatgpt&utm_medium=cpc", agent: "", expected: "reklama-chatgpt")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "https://www.google.com/", query: "?gclid=abc", agent: "", expected: "reklama-google")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.OwnersAssistantKnowsThisShopInsteadOfGivingGeneralAdvice(visible: null, status: "nie włączył")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.OwnersAssistantKnowsThisShopInsteadOfGivingGeneralAdvice(visible: True, status: "jest włączona")
