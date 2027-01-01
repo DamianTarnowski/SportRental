@@ -46,7 +46,8 @@
     right: 0;
     width: 396px;
     height: 580px;
-    max-height: calc(100vh - 110px);
+    /* 90 px zajmuje przycisk pod oknem, 64 px górny pasek, który leży nad oknem. */
+    max-height: calc(100dvh - 162px);
     background: var(--mud-palette-surface, #FFFFFF);
     color: var(--mud-palette-text-primary, #1C2438);
     border-radius: 16px;
@@ -61,7 +62,7 @@
     .chat-window {
         width: calc(100vw - 40px);
         max-width: calc(100vw - 40px);
-        height: calc(100vh - 110px);
+        height: calc(100dvh - 162px);
     }
 }
 
