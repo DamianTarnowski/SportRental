@@ -32,6 +32,14 @@
     {
         <RentalSignIn ReturnPath="profile" />
     }
+    else if (_newCustomer)
+    {
+        <section class="profile-state" data-testid="profile-empty">
+            <h2>Nie masz jeszcze żadnej rezerwacji</h2>
+            <p>Dane kontaktowe i do faktury podasz przy pierwszej rezerwacji. Potem zmienisz je tutaj.</p>
+            <a class="profile-save-btn" href="products">Zobacz sprzęt</a>
+        </section>
+    }
     else if (_model is null || _edit is null)
     {
         <section class="profile-state" role="alert">

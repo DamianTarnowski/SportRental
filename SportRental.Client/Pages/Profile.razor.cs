@@ -25,6 +25,7 @@ public partial class Profile : IDisposable
     private bool _disposed;
     private bool _stale;
     private bool _signIn;
+    private bool _newCustomer;
     private bool _saveSuccess;
     private bool _focusError;
     private string? _saveError;
@@ -55,7 +56,7 @@ public partial class Profile : IDisposable
         if (_disposed || _saving)
             return;
         _loading = true;
-        _signIn = false;
+        _signIn = _newCustomer = false;
         try
         {
 #pragma warning disable BL0013 // Standalone interactive roots may not have a cascading state.
@@ -76,7 +77,7 @@ public partial class Profile : IDisposable
             if (_disposed) return;
             if (profile is null)
             {
-                _signIn = true;
+                _newCustomer = true;
                 return;
             }
             AcceptProfile(profile);

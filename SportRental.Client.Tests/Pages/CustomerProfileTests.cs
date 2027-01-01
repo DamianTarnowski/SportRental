@@ -56,6 +56,19 @@ public sealed class CustomerProfileTests : AsyncBunitContext
     }
 
     [Fact]
+    public void SignedInPersonWithoutABookingIsNotAskedToSignInAgain()
+    {
+        _api.Setup(a => a.GetCustomerAsync(_customer.Id)).ReturnsAsync((CustomerDto?)null);
+
+        var page = Render<Profile>();
+
+        var empty = page.WaitForElement("[data-testid=profile-empty]");
+        empty.TextContent.Should().Contain("Nie masz jeszcze żadnej rezerwacji");
+        empty.QuerySelector("a")!.GetAttribute("href").Should().Be("products");
+        page.FindAll("[data-testid=rental-sign-in]").Should().BeEmpty();
+    }
+
+    [Fact]
     public void IncompletePhone_NeverWritesAndDiscardRestoresAllTheOriginalValues()
     {
         var page = Render<Profile>();

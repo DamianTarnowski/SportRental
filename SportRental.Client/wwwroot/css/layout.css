@@ -521,6 +521,10 @@
     text-decoration: underline;
 }
 
+[data-theme="dark"] .sr-owner-banner { background: #2a2750; color: #f8fafc; }
+[data-theme="dark"] .sr-owner-banner-link { color: #ff9aa2; }
+[data-theme="dark"] .sr-owner-banner-link:hover { color: #ffc4c8; }
+
 .sr-sidebar-owner-link {
     background: rgba(249, 97, 103, 0.12);
     border: 1px solid rgba(249, 97, 103, 0.35);
