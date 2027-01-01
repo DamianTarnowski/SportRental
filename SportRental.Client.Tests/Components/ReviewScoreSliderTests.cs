@@ -38,5 +38,10 @@ public sealed class ReviewScoreSliderTests : AsyncBunitContext
 
         notifiedValue.Should().Be(4);
         cut.Markup.Should().Contain("4 / 10");
+
+        // Bez oceny suwak ma być widoczny i nie może udawać, że ktoś dał 0.
+        var empty = Render<ReviewScoreSlider>(parameters => parameters.Add(component => component.Label, "Cena"));
+        empty.Markup.Should().Contain("przesuń, żeby ocenić").And.NotContain("/ 10");
+        empty.FindComponent<MudSlider<int>>().Instance.Color.Should().Be(Color.Primary);
     }
 }
