@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using SportRental.Admin.Services.Ai;
+using SportRental.Admin.Services.Chat;
 using SportRental.Admin.Services.Concurrency;
 using SportRental.Admin.Services.Visibility;
 using SportRental.Admin.Tests.Integration.Infrastructure;
