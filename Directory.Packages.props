@@ -55,7 +55,7 @@
     <PackageVersion Include="Druk.Fonts.Liberation" Version="[0.2.0-preview.3]" />
     <PackageVersion Include="Druk.Images" Version="[0.2.0-preview.3]" />
     <!-- Kadr: zdjęcia i loga od użytkowników w czystym C# -->
-    <PackageVersion Include="Kadr" Version="[0.1.0-preview.6]" />
+    <PackageVersion Include="Kadr" Version="[1.0.0]" />
     <!-- Skan czyta dokumenty, Takt nagrania. Paczki z own-packages, przypięte sumą w nuget/pakiety.props -->
     <PackageVersion Include="Skan" Version="[0.1.0-preview.2]" />
     <PackageVersion Include="Takt" Version="[0.1.0-preview.6]" />

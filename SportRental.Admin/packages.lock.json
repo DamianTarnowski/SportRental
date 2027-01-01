@@ -82,9 +82,9 @@
       },
       "Kadr": {
         "type": "Direct",
-        "requested": "[0.1.0-preview.6, 0.1.0-preview.6]",
-        "resolved": "0.1.0-preview.6",
-        "contentHash": "gVBdu2nTciw4UkukOD9+/lLja99MPmsuqTsOf7RlO4vmhJTO8fVNK884sHCKiRTnj/Yla5D6rdpabpUhkmsqxA=="
+        "requested": "[1.0.0, 1.0.0]",
+        "resolved": "1.0.0",
+        "contentHash": "Sxg4TSWc0cgL9kWuLyB3njW+cC+282LOgmi7YJ5/7uJGNEg3W38SBQvMYYoVxYDYCXjsn2AWK9mrPQd9D2Ox6w=="
       },
       "Kombajn.AI": {
         "type": "Direct",

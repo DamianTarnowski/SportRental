@@ -15,7 +15,7 @@ public sealed class ImageVariantService(IFileStorage storage, ILogger<ImageVaria
 
     private static readonly int[] ImageWidths = [400, DefaultWidth, 1280];
 
-    private static readonly HashSet<PhotoFormat> AllowedFormats = [PhotoFormat.Jpeg, PhotoFormat.Png, PhotoFormat.WebP];
+    private const PhotoFormats AllowedFormats = PhotoFormats.Jpeg | PhotoFormats.Png | PhotoFormats.WebP;
 
     private static readonly PhotoLimits ProductLimits = new() { MaxSide = 8192, MaxPixels = 40_000_000, Formats = AllowedFormats };
 

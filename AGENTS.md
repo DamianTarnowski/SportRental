@@ -45,7 +45,7 @@ tenants (rental shops); each tenant is isolated via EF Core global query filters
   **KSeF 2.0 API (`v2.10.0`)** client/submission/polling/private UPO archive + KSeF FA(3) XML & UTF-8 BOM CSV export),
   signed revocable iCal `.ics` (RFC 5545) calendar feeds, SMSAPI.pl `2.2.1` (SMS), MailKit `4.16.0` (SMTP email), Azure.Identity
   `1.16.0` + Azure.Storage.Blobs `12.25.1` + Key Vault config provider `1.4.0`, Kadr
-  `0.1.0-preview.6` (product photos & logos: EXIF, sRGB, metadata removal, WebP), Skan `0.1.0-preview.2` (reads PDF, Office and CSV files) and Takt `0.1.0-preview.6` (reads recordings),
+  `1.0.0` (product photos & logos: EXIF, sRGB, metadata removal, WebP), Skan `0.1.0-preview.2` (reads PDF, Office and CSV files) and Takt `0.1.0-preview.6` (reads recordings),
   both from `own-packages/` with SHA-256 pins in `nuget/pakiety.props`. SkiaSharp is a test dependency only. Native `.NET 11` **Zstandard (`zstd`)** response
   compression + request decompression + `System.Threading.Lock` enabled in host.
 - **Tests:** xUnit `2.9.3` + bUnit `2.15.2` + AwesomeAssertions `9.6.0` + Testcontainers.PostgreSql `4.16.0` +

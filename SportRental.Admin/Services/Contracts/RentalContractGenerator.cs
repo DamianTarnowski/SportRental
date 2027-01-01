@@ -19,7 +19,7 @@ namespace SportRental.Admin.Services.Contracts
             MaxBytes = 5 * 1024 * 1024,
             MaxSide = 8192,
             MaxPixels = 20_000_000,
-            Formats = new HashSet<PhotoFormat> { PhotoFormat.Jpeg, PhotoFormat.Png, PhotoFormat.WebP },
+            Formats = PhotoFormats.Jpeg | PhotoFormats.Png | PhotoFormats.WebP,
         };
 
         public RentalContractGenerator(IFileStorage fileStorage, IEmailSender emailSender, ILogger<RentalContractGenerator> logger)
