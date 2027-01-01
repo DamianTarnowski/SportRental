@@ -27,7 +27,7 @@ public class RentalReminderSmsTimezoneTests
         var company = new CompanyInfo
         {
             TenantId = rental.TenantId,
-            Name = "MCB SPORTS",
+            Name = "FALA SPORT",
             PhoneNumber = "+48 500 100 200"
         };
 
@@ -39,7 +39,7 @@ public class RentalReminderSmsTimezoneTests
         sms.Should().NotContain("10:00", "nie wolno wyświetlać czasu UTC jakby był lokalnym");
         sms.Should().Contain("22.04.2026");
         sms.Should().Contain("Maciej Czaronek");
-        sms.Should().Contain("MCB SPORTS");
+        sms.Should().Contain("FALA SPORT");
     }
 
     [Fact]
