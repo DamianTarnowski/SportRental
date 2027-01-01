@@ -326,6 +326,27 @@ public sealed class SearchVisibilityPostgresTests(PostgresFixture pg)
         ((string?)broad["hint"]).Should().Contain("termin");
     }
 
+    [Theory]
+    [InlineData(null, "nie włączył")]
+    [InlineData(true, "jest włączona")]
+    public async Task OwnersAssistantKnowsThisShopInsteadOfGivingGeneralAdvice(bool? visible, string status)
+    {
+        await SeedAsync(visible);
+        using var app = new App(pg.ConnectionString);
+        using var scope = app.Services.CreateScope();
+
+        var answer = JsonNode.Parse(await scope.ServiceProvider.GetRequiredService<ChatToolHandler>()
+            .HandleAsync("get_visibility", "{}", new ChatToolContext { TenantId = _shop, UserId = Guid.NewGuid().ToString(), UserEmail = "wlasciciel@example.test" }))!;
+
+        ((string?)answer["shopPage"]).Should().Be($"{Site}{ShopPath}");
+        ((string?)answer["status"]).Should().Contain(status);
+        answer["missing"]!.AsArray().Select(item => (string?)item!["title"]).Should().Contain(["Zdjęcia sprzętu", "Opisy sprzętu"]).And.NotContain("Telefon");
+        answer["ready"]!.AsArray().Select(item => (string?)item).Should().Contain("Godziny otwarcia");
+        await using var db = pg.CreateDbContext();
+        db.EnableSystemCrossTenantAccess();
+        (await db.Tenants.Where(t => t.Id == _shop).Select(t => t.SearchVisible).SingleAsync()).Should().Be(visible, "asystent tylko radzi, włącza właściciel");
+    }
+
     private static DateTime NextWorkingDay()
     {
         var day = PolishRentalTime.TodayLocal.AddDays(3);

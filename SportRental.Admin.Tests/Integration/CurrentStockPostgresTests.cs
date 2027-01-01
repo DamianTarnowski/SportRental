@@ -10,6 +10,7 @@ using SportRental.Admin.Services.Search;
 using SportRental.Admin.Tests.Integration.Infrastructure;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Time;
 
 namespace SportRental.Admin.Tests.Integration;
 
@@ -87,6 +88,19 @@ public sealed class CurrentStockPostgresTests(PostgresFixture pg)
         answer.GetProperty("totalQuantity").GetInt32().Should().Be(5);
         answer.GetProperty("issuedQuantity").GetInt32().Should().Be(2);
         answer.GetProperty("reservedQuantity").GetInt32().Should().Be(2);
+        answer.GetProperty("inPeriod").ValueKind.Should().Be(JsonValueKind.Null, "bez terminu asystent nie zgaduje, na kiedy jest pytanie");
+
+        // Za tydzień nikt nie ma roweru, a dziś większość sztuk jest zajęta. Właściciel pyta o termin, nie o teraz.
+        var day = PolishRentalTime.TodayLocal.AddDays(7);
+        using var later = JsonDocument.Parse(await tools.GetProductStatusAsync(
+            tenant, "bike", pickup: RentalPeriod.Format(day.AddHours(9)), returnAt: RentalPeriod.Format(day.AddHours(13))));
+        var free = later.RootElement.GetProperty("products")[0].GetProperty("inPeriod");
+        free.GetProperty("freeUnits").GetInt32().Should().Be(5);
+        free.GetProperty("priceByDay").GetDecimal().Should().Be(bike.DailyPrice);
+        later.RootElement.GetProperty("period").GetProperty("hours").GetInt32().Should().Be(4);
+        later.RootElement.GetProperty("period").GetProperty("shopClosed").ValueKind.Should().Be(JsonValueKind.Null);
+        using var wrong = JsonDocument.Parse(await tools.GetProductStatusAsync(tenant, "bike", pickup: "jutro", returnAt: "pojutrze"));
+        wrong.RootElement.GetProperty("error").GetString().Should().Contain("RRRR-MM-DDTGG:MM");
     }
 
     [Fact]

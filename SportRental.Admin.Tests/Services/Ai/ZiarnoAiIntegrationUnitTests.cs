@@ -107,11 +107,11 @@ public sealed class ZiarnoAiIntegrationUnitTests
     public void ChatToolDefinitions_ExposesUniqueValidFunctionDeclarations()
     {
         ChatToolDefinitions.Phase1Tools.Should().HaveCount(2);
-        ChatToolDefinitions.Phase2Tools.Should().HaveCount(21);
-        ChatToolDefinitions.BaseTools.Should().HaveCount(23);
+        ChatToolDefinitions.Phase2Tools.Should().HaveCount(22);
+        ChatToolDefinitions.BaseTools.Should().HaveCount(24);
         ChatToolDefinitions.GeneratedTools.Should().HaveCount(3);
-        ChatToolDefinitions.All.Should().HaveCount(26);
-        ChatToolDefinitions.AllDeclarations.Should().HaveCount(26);
+        ChatToolDefinitions.All.Should().HaveCount(27);
+        ChatToolDefinitions.AllDeclarations.Should().HaveCount(27);
 
         var names = ChatToolDefinitions.All.Select(t => t.Name).ToList();
         names.Should().OnlyHaveUniqueItems();

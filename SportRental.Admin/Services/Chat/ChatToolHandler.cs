@@ -19,6 +19,7 @@ public sealed class ChatToolHandler
     private readonly ReadToolService _read;
     private readonly WriteToolService _write;
     private readonly GoodsTools _goods;
+    private readonly VisibilityTools _visibility;
     private readonly AiProposals _proposals;
     private readonly SportRentalZiarnoToolbox? _toolbox;
     private readonly IInjectionGuard? _defaultGuard;
@@ -29,6 +30,7 @@ public sealed class ChatToolHandler
         ReadToolService read,
         WriteToolService write,
         GoodsTools goods,
+        VisibilityTools visibility,
         IMemoryCache cache,
         ILogger<ChatToolHandler> logger,
         SportRentalZiarnoToolbox? toolbox = null,
@@ -38,6 +40,7 @@ public sealed class ChatToolHandler
         _read = read;
         _write = write;
         _goods = goods;
+        _visibility = visibility;
         _proposals = new AiProposals(cache);
         _toolbox = toolbox;
         _defaultGuard = defaultGuard;
@@ -163,6 +166,7 @@ public sealed class ChatToolHandler
                 // Towary na sprzedaż
                 "get_goods_status" => await _goods.ReadStatusAsync(context.TenantId, Read<GoodsQueryArgs>(argsJson).Query, ct),
                 "get_goods_orders" => await _goods.ReadOrdersAsync(context.TenantId, Read<GoodsOrdersArgs>(argsJson).OnlyOpen ?? true, ct),
+                "get_visibility" => await _visibility.ReadAsync(context.TenantId, ct),
                 "add_goods" => await _goods.AddAsync(context.TenantId, Read<NewGoods>(argsJson), Actor(context), context.RequestId, ct),
                 "change_goods" => await _goods.ChangeAsync(context.TenantId, Read<GoodsEdit>(argsJson), Actor(context), context.RequestId, ct),
                 "get_employee_list" => await _read.GetEmployeeListAsync(context.TenantId, ct),
@@ -187,7 +191,7 @@ public sealed class ChatToolHandler
     private async Task<string> HandleGetProduct(string argsJson, ChatToolContext ctx, CancellationToken ct)
     {
         var args = JsonSerializer.Deserialize<GetProductArgs>(argsJson) ?? new GetProductArgs();
-        return await _read.GetProductStatusAsync(ctx.TenantId, args.SkuOrName ?? string.Empty, ct);
+        return await _read.GetProductStatusAsync(ctx.TenantId, args.SkuOrName ?? string.Empty, ct, args.Pickup, args.ReturnAt);
     }
 
     private async Task<string> HandleGetCustomer(string argsJson, ChatToolContext ctx, CancellationToken ct)
@@ -223,6 +227,8 @@ public sealed class ChatToolHandler
     private sealed class GetProductArgs
     {
         [System.Text.Json.Serialization.JsonPropertyName("sku_or_name")] public string? SkuOrName { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("pickup")] public string? Pickup { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("return_at")] public string? ReturnAt { get; set; }
     }
 
     private sealed class GetCustomerArgs

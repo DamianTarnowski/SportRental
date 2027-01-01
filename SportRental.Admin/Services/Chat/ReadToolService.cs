@@ -4,6 +4,7 @@ using SportRental.Admin.Services.Time;
 using SportRental.Admin.Services.Guards;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
+using SportRental.Shared.Time;
 using Ziarno.Polish;
 
 namespace SportRental.Admin.Services.Chat;
@@ -73,14 +74,24 @@ public sealed class ReadToolService
 
     /// <summary>
     /// Status produktu po SKU lub nazwie (case-insensitive contains). Pierwsze 5 trafień.
+    /// Z terminem podaje też sztuki wolne przez cały okres i cenę za ten okres.
     /// </summary>
-    public async Task<string> GetProductStatusAsync(Guid tenantId, string skuOrName, CancellationToken ct = default)
+    public async Task<string> GetProductStatusAsync(
+        Guid tenantId, string skuOrName, CancellationToken ct = default, string? pickup = null, string? returnAt = null)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         db.RequireTenant(tenantId);
 
         if (string.IsNullOrWhiteSpace(skuOrName))
             return JsonSerializer.Serialize(new { error = "skuOrName required" });
+
+        RentalPeriod? period = null;
+        if (!string.IsNullOrWhiteSpace(pickup) || !string.IsNullOrWhiteSpace(returnAt))
+        {
+            if (RentalPeriod.FromLocal(RentalPeriod.ParseInput(pickup?.Trim()), RentalPeriod.ParseInput(returnAt?.Trim())) is not RentalPeriod asked)
+                return JsonSerializer.Serialize(new { error = "Podaj odbiór i późniejszy zwrot w formacie RRRR-MM-DDTGG:MM, czas polski." });
+            period = asked;
+        }
 
         var query = skuOrName.Trim().ToLowerInvariant();
         var name = PolishSearch.Pattern(skuOrName);
@@ -118,9 +129,20 @@ public sealed class ReadToolService
             .ThenBy(r => r.Id)
             .ToListAsync(ct);
 
+        var stock = period is null ? null : await InventoryAvailability.ForTenantAsync(
+            db, tenantId, [.. productIds], period.StartUtc, period.EndUtc, DateTime.UtcNow, ct);
+        var closed = period is null ? null
+            : (await ShopCalendar.LoadAsync(db, [tenantId], period.StartUtc, period.EndUtc, ct)).ClosedReason(tenantId, period.StartUtc, period.EndUtc);
+
         var enriched = new List<object>(products.Count);
         foreach (var p in products)
         {
+            var inPeriod = period is null || stock is null ? null : new
+            {
+                freeUnits = stock.Free(p.id, p.totalQuantity),
+                priceByDay = PriceCalculator.CalculateDailySubtotal(p.dailyPrice, 1, DateOnly.FromDateTime(period.PickupLocal), period.Days, activeRules.Where(r => r.ProductId == p.id)),
+                priceByHour = period.Hours <= 24 && p.hourlyPrice is > 0m ? p.hourlyPrice * period.Hours : null
+            };
             var todayRule = activeRules
                 .FirstOrDefault(r => r.ProductId == p.id && r.FromDate <= todayDate && r.ToDate >= todayDate);
             var effectiveToday = PriceCalculator.ResolveDailyPrice(p.dailyPrice, todayRule);
@@ -151,11 +173,17 @@ public sealed class ReadToolService
                 effectiveDailyPriceToday = effectiveToday,
                 p.hourlyPrice,
                 p.category,
-                seasonalRules = rulesForProduct
+                seasonalRules = rulesForProduct,
+                inPeriod
             });
         }
 
-        return JsonSerializer.Serialize(new { count = enriched.Count, products = enriched });
+        return JsonSerializer.Serialize(new
+        {
+            count = enriched.Count,
+            period = period is null ? null : new { pickup = RentalPeriod.Format(period.PickupLocal), returnAt = RentalPeriod.Format(period.ReturnLocal), days = period.Days, hours = period.Hours, shopClosed = closed },
+            products = enriched
+        });
     }
 
     /// <summary>

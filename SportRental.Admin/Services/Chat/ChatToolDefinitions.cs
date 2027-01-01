@@ -87,7 +87,8 @@ public static class ChatToolDefinitions
             "Sprawdza dostępność i szczegóły produktu (sprzętu) w katalogu. Akceptuje SKU " +
             "(dokładny kod kreskowy sprzętu) ALBO fragment nazwy produktu. Zwraca max 5 dopasowań " +
             "z liczbą dostępnych sztuk, ceną, kategorią. Używaj gdy user pyta 'czy jest rower X?', " +
-            "'ile mam sztuk SKU ROW-001?', 'pokaż mi narty'.",
+            "'ile mam sztuk SKU ROW-001?', 'pokaż mi narty'. Gdy pada termin ('czy jutro mam wolne narty?'), " +
+            "podaj pickup i return_at: pole inPeriod zawiera wtedy sztuki wolne przez cały okres i cenę za sztukę w taryfie dziennej i godzinowej, a shopClosed mówi, że sklep jest wtedy zamknięty.",
             """
             {
               "type": "object",
@@ -95,7 +96,9 @@ public static class ChatToolDefinitions
                 "sku_or_name": {
                   "type": "string",
                   "description": "SKU produktu albo fragment nazwy do wyszukania."
-                }
+                },
+                "pickup": { "type": "string", "description": "Odbiór, czas polski, RRRR-MM-DDTGG:MM (opcjonalnie, razem z return_at)." },
+                "return_at": { "type": "string", "description": "Zwrot, czas polski, RRRR-MM-DDTGG:MM." }
               },
               "required": ["sku_or_name"]
             }
@@ -256,6 +259,19 @@ public static class ChatToolDefinitions
                 "days": { "type": "integer", "description": "Okno dni (default 30, max 365)." },
                 "limit": { "type": "integer", "description": "Max ile zwrócić (default 10, max 30)." }
               },
+              "required": []
+            }
+            """),
+
+        Create(
+            "get_visibility",
+            "Jak klienci znajdują ten sklep: adres publicznej strony, czy jest pokazywana w Google, ChatGPT i innych asystentach, " +
+            "czego brakuje w ofercie, ile osób weszło z wyszukiwarek, AI i reklam oraz co da się zrobić w panelu. " +
+            "Używaj zawsze, gdy user pyta o Google, ChatGPT, pozycjonowanie, reklamę, stronę sklepu albo 'czemu nikt mnie nie znajduje?'.",
+            """
+            {
+              "type": "object",
+              "properties": {},
               "required": []
             }
             """),
