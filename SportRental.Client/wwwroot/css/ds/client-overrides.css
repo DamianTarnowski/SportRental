@@ -546,6 +546,11 @@ body.mud-theme-dark {
     color: #F8FAFC !important;
     border-color: rgba(255, 255, 255, 0.22) !important;
 }
+/* Pola MudBlazor mają własną ramkę z ikoną. Tło samego inputa rysowało w niej ciemniejszy prostokąt. */
+:is([data-theme="dark"], .mud-theme-dark) .sr-main .mud-input input.mud-input-slot:not([type="checkbox"], [type="radio"]) {
+    background-color: transparent !important;
+}
+
 [data-theme="dark"] .sr-main input::placeholder,
 [data-theme="dark"] .sr-main textarea::placeholder,
 .mud-theme-dark .sr-main input::placeholder,

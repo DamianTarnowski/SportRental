@@ -41,6 +41,7 @@ Middleware `UseRateLimiter` partycjonuje ruch po docelowym adresie IP klienta (z
 | `GET` | `/api/products/lookup` | Publiczny | Do 50 identyfikatorów w parametrze `ids` rozdzielonych przecinkiem. Zwraca stan oferty i dane odbioru bez opisów oraz zdjęć. W tym odczycie `availableQuantity` oznacza pojemność magazynu przed odjęciem blokad, także własnych blokad klienta. |
 | `GET` | `/api/products/facets` | Publiczny | Agregaty filtrów katalogowych (kategorie, miasta, województwa, zakresy cen). |
 | `GET` | `/api/products/{id:guid}` | Publiczny | Szczegóły pojedynczego produktu wraz ze specyfikacją i stanem magazynowym. |
+| `GET` | `/api/products/{id:guid}/first-period` | Publiczny | Najbliższy termin (`pickup`, `returnAt`, czas polski), w którym wypożyczalnia jest otwarta przy odbiorze i zwrocie. `204`, gdy takiego nie ma w ciągu 15 dni. |
 | `GET` | `/api/tenants` | Publiczny | Lista aktywnych wypożyczalni w marketplace. |
 | `GET` | `/api/tenants/locations` | Publiczny | Lista wypożyczalni z koordynatami GPS (`lat`, `lon`), miastem, województwem, godzinami otwarcia i logo do kontaktu i szczegółów produktu. |
 | `GET/POST` | `/api/contact` | Publiczny | Dane kontaktowe wypożyczalni oraz formularz kontaktowy. |

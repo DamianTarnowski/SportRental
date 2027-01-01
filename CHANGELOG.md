@@ -37,6 +37,8 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 
 ### Poprawki
 
+- Karta sprzętu i „Do koszyka” zaczynają od najbliższego terminu, w którym sklep naprawdę wyda i przyjmie sprzęt. Wcześniej przy zamkniętej niedzieli klient od razu widział „Niedostępny”.
+- Kasa i „Moje wynajmy” pokazują tę samą nazwę wypożyczalni co katalog.
 - Da się zapisać godziny otwarcia. Wcześniej zapis kończył się błędem. Godziny 8–20, których nikt nie ustawił, nie są już podawane klientom jako prawdziwe.
 - Okna z cenami i ilościami nie zapisują, dopóki któraś liczba jest nieczytelna. `1.200` wymaga doprecyzowania, czy chodzi o 1200, czy o 1,20.
 - Gdy KSeF odrzuci fakturę, widać powód.

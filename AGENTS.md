@@ -76,8 +76,8 @@ dotnet run --project SportRental.Admin --urls http://localhost:5001  # unified B
 dotnet test SportRental.Client.Tests                                 # Client bUnit & contract tests
 dotnet test SportRental.Admin.Tests --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"  # Admin/API/Postgres
 ```
-- The 2 in-sln xUnit projects total **1355 required tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
-  and the Kombajn quality gate enforces **1498 required cases** (`280` Client + `1075` Admin/Postgres + `143`
+- The 2 in-sln xUnit projects total **1387 required tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
+  and the Kombajn quality gate enforces **1530 required cases** (`289` Client + `1098` Admin/Postgres + `143`
   Playwright E2E + `@axe-core/playwright` WCAG AA in `tests/e2e`, defined in `kombajn.toml`).
 - **Environment for tests/dev (never hardcode these):**
   - `SR_TEST_DB` — test PostgreSQL cluster connection for a disposable database (requires CREATEDB).
@@ -94,7 +94,7 @@ dotnet test SportRental.Admin.Tests --filter "Category!=RequiresLiveServices&Cat
   `.github/workflows`, `act`, `husky`, or similar — this is a deliberate choice.
 - **No Docker by default.** Use native service installs (or Azure managed services); do not add
   Dockerfiles / docker-compose without asking.
-- **Search visibility** is the shop owner's decision (`Tenant.SearchVisible`: `null` = reachable by link but `noindex`, `true` = listed in
+- **Search visibility** is the shop owner's decision (`Tenant.SearchVisible`: `null` = shop page reachable by link but `noindex`, its gear pages indexed as before, `true` = listed in
   `/sitemap.xml`, IndexNow and schema.org data, `false` = `noindex` everywhere). Never enable it for a shop, never invent data for structured
   markup, and keep demo tenants out. Every new public read on an SSR page must also be handled in `ServerClientHttpHandler`.
 - **Public MCP server** (`/mcp`, `AssistantTools`) is anonymous and read-only, and sees only shops with `SearchVisible == true`. Never add a tool
