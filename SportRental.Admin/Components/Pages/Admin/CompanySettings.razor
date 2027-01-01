@@ -925,6 +925,15 @@ else
         }
     }
 
+    /// <summary>Odmowy i błędy KSeF mają treść dla właściciela. Każdy inny wyjątek idzie tylko do dziennika.</summary>
+    private string KsefProblem(Exception ex, string otherwise)
+    {
+        if (ex is SportRental.Admin.Services.Invoices.Ksef.KsefBusinessRefusalException or SportRental.Admin.Services.Invoices.Ksef.KsefApiException)
+            return ex.Message;
+        Logger.LogError(ex, "Operacja KSeF nie powiodła się dla tenanta {TenantId}", _tenantId);
+        return otherwise;
+    }
+
     private async Task SaveKsefConfig()
     {
         var ksefSvc = Services.GetService<SportRental.Admin.Services.Invoices.Ksef.IKsefSubmissionService>();
@@ -948,7 +957,7 @@ else
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Warning);
+            Snackbar.Add(KsefProblem(ex, "Nie udało się zapisać konfiguracji KSeF. Spróbuj ponownie."), Severity.Warning);
         }
         finally
         {
@@ -990,8 +999,8 @@ else
         catch (Exception ex)
         {
             _ksefStatusOk = false;
-            _ksefStatusMessage = ex.Message;
-            Snackbar.Add(ex.Message, Severity.Warning);
+            _ksefStatusMessage = KsefProblem(ex, "Nie udało się połączyć z KSeF. Spróbuj ponownie za chwilę.");
+            Snackbar.Add(_ksefStatusMessage, Severity.Warning);
         }
         finally
         {

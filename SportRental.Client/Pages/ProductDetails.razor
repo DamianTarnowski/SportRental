@@ -593,11 +593,11 @@ else
         _period = _catalog.Period;
         if (_period is null && _periodError is null)
         {
-            _period = InitialState is { ProductId: var known, Pickup: { } pickup, ReturnAt: { } returnAt } && known == Id
+            var suggested = InitialState is { ProductId: var known, Pickup: { } pickup, ReturnAt: { } returnAt } && known == Id
                 && RentalPeriod.FromLocal(pickup, returnAt) is RentalPeriod rendered ? rendered : await ApiService.GetFirstPeriodAsync(Id);
             if (version != _loadVersion)
                 return;
-            _period ??= RentalPeriod.Usual(PolishRentalTime.TodayLocal);
+            _period = suggested ?? RentalPeriod.Usual(PolishRentalTime.TodayLocal);
         }
         startDate = _period?.PickupLocal;
         endDate = _period?.ReturnLocal;

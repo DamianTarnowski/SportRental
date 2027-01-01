@@ -124,7 +124,7 @@ public class ApiService : IApiService
         try
         {
             using var response = await _httpClient.GetAsync($"{_baseUrl}/api/products/{productId}/first-period", ct);
-            return response.IsSuccessStatusCode && await response.Content.ReadFromJsonAsync<FirstPeriodDto>(_jsonOptions, ct) is { } first
+            return response.StatusCode == HttpStatusCode.OK && await response.Content.ReadFromJsonAsync<FirstPeriodDto>(_jsonOptions, ct) is { } first
                 && RentalPeriod.FromLocal(RentalPeriod.Parse(first.Pickup), RentalPeriod.Parse(first.ReturnAt)) is RentalPeriod period ? period : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException && !ct.IsCancellationRequested)

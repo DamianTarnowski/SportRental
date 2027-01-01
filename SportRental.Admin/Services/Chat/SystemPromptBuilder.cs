@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using SportRental.Admin.Services.Time;
+using SportRental.Shared.Time;
 using Ziarno.Polish;
 using Ziarno.Tools;
 
@@ -30,7 +30,7 @@ public static class SystemPromptBuilder
         sb.AppendLine($"- Email: {userEmail ?? "(nieznany)"}");
         sb.AppendLine($"- Rola: {userRole ?? "(nieznana)"}");
         sb.AppendLine($"- Aktualna strona: {currentPage ?? "/"}");
-        sb.AppendLine($"- Dzisiaj: {PolishTimeZone.Today.ToString("dddd, yyyy-MM-dd", CultureInfo.GetCultureInfo("pl-PL"))} (czas polski). Od tej daty licz „jutro” i „w sobotę”.");
+        sb.AppendLine($"- Teraz: {PolishRentalTime.FromUtc(DateTime.UtcNow).ToString("dddd, yyyy-MM-dd HH:mm", CultureInfo.GetCultureInfo("pl-PL"))} (czas polski). Od tej daty licz „jutro” i „w sobotę”.");
         sb.AppendLine();
         sb.AppendLine($"### Co użytkownik widzi na tej stronie:");
         sb.AppendLine(GetPageDescription(currentPage));
@@ -77,7 +77,7 @@ public static class SystemPromptBuilder
         sb.AppendLine("  Używaj gdy user pyta 'co mam dziś?', 'kto przychodzi po sprzęt?', 'jakie wynajmy są w toku?'.");
         sb.AppendLine("- `get_product_status(sku_or_name)` — sprawdza dostępność produktu po SKU lub nazwie.");
         sb.AppendLine("  Używaj gdy user pyta 'czy jest rower X?', 'ile sztuk SKU ROW-001?', 'pokaż mi narty'.");
-        sb.AppendLine("  Pytanie o termin ('wolne jutro od 9 do 13?') wymaga `pickup` i `return_at`. Odpowiadaj wtedy z pola `inPeriod`.");
+        sb.AppendLine("  Pytanie o termin ('wolne jutro od 9 do 13?') wymaga `pickup` i `return_at`. Odpowiadaj wtedy z pola `inPeriod`. Gdy `shopClosed` podaje powód, zacznij od niego, bo klient nie odbierze lub nie odda wtedy sprzętu.");
         sb.AppendLine("- `get_visibility()` — czy sklep widać w Google i ChatGPT, czego brakuje, skąd przychodzą klienci i co zrobić w panelu.");
         sb.AppendLine("  Używaj przy pytaniach o pozycjonowanie, AI, reklamę i stronę sklepu. Nie dawaj ogólnych porad, zanim nie sprawdzisz.");
         sb.AppendLine("- `get_customer_trust(query)` — trust level klienta po email/telefonie/imieniu.");

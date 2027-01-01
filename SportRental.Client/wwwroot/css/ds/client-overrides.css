@@ -547,7 +547,7 @@ body.mud-theme-dark {
     border-color: rgba(255, 255, 255, 0.22) !important;
 }
 /* Pola MudBlazor mają własną ramkę z ikoną. Tło samego inputa rysowało w niej ciemniejszy prostokąt. */
-:is([data-theme="dark"], .mud-theme-dark) .sr-main .mud-input input.mud-input-slot:not([type="checkbox"], [type="radio"]) {
+:is([data-theme="dark"], .mud-theme-dark) .sr-main .mud-input :is(input:not([type="checkbox"], [type="radio"]), textarea).mud-input-slot {
     background-color: transparent !important;
 }
 
@@ -895,14 +895,14 @@ body.mud-theme-dark {
 [data-theme="dark"] .cart-mobile select,
 [data-theme="dark"] .checkout-mobile input:not([type="checkbox"], [type="radio"], .mud-input-slot),
 [data-theme="dark"] .checkout-mobile select,
-[data-theme="dark"] .checkout-mobile textarea,
+[data-theme="dark"] .checkout-mobile textarea:not(.mud-input-slot),
 .mud-theme-dark .product-mobile input,
 .mud-theme-dark .product-mobile select,
 .mud-theme-dark .cart-mobile input,
 .mud-theme-dark .cart-mobile select,
 .mud-theme-dark .checkout-mobile input:not([type="checkbox"], [type="radio"], .mud-input-slot),
 .mud-theme-dark .checkout-mobile select,
-.mud-theme-dark .checkout-mobile textarea {
+.mud-theme-dark .checkout-mobile textarea:not(.mud-input-slot) {
     background-color: #141B3D !important;
     color: #F8FAFC !important;
     border-color: rgba(255, 255, 255, 0.22) !important;

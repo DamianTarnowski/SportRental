@@ -101,6 +101,8 @@ public sealed class CurrentStockPostgresTests(PostgresFixture pg)
         later.RootElement.GetProperty("period").GetProperty("shopClosed").ValueKind.Should().Be(JsonValueKind.Null);
         using var wrong = JsonDocument.Parse(await tools.GetProductStatusAsync(tenant, "bike", pickup: "jutro", returnAt: "pojutrze"));
         wrong.RootElement.GetProperty("error").GetString().Should().Contain("RRRR-MM-DDTGG:MM");
+        using var past = JsonDocument.Parse(await tools.GetProductStatusAsync(tenant, "bike", pickup: "2020-01-01T09:00", returnAt: "2020-01-01T13:00"));
+        past.RootElement.GetProperty("error").GetString().Should().Contain("już minął");
     }
 
     [Fact]

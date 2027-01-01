@@ -38,6 +38,8 @@ public sealed class ShopCalendarTests
     [InlineData("1-5 09:00-17:00;6-6 09:00-11:00", "2027-01-02T09:00", "2027-01-04T16:00")] // krótka sobota: zwrot w poniedziałek
     [InlineData("1-5 10:00-18:00", "2027-01-04T10:00", "2027-01-05T17:00")]                 // weekend zamknięty
     [InlineData("3-3 09:00-17:00", "2027-01-13T09:00", "2027-01-13T16:00")]                 // święto w jedyny dzień otwarcia
+    [InlineData("6-6 15:00-21:00", "2027-01-02T15:00", "2027-01-02T20:00")]                 // tylko sobotnie popołudnia
+    [InlineData("3-3 10:00-12:30", "2027-01-13T10:00", "2027-01-13T11:30")]                 // jeden krótki dzień w całym oknie
     public void FirstPeriodFallsWhenTheShopCanHandOverAndTakeBack(string? hours, string pickup, string dropoff)
     {
         var shop = Guid.NewGuid();

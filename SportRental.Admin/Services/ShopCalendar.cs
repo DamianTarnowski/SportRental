@@ -96,11 +96,13 @@ internal sealed class ShopCalendar(
         foreach (var day in open)
         {
             var pickup = day.Open > RentalPeriod.UsualPickup || day.Close <= RentalPeriod.UsualPickup ? day.Open : RentalPeriod.UsualPickup;
-            var sameDay = Latest(day.Open, day.Close);
-            var back = open.FirstOrDefault(next => next.Date == day.Date.AddDays(1)) is { Date: var tomorrow } following && tomorrow != default ? following
-                : sameDay - pickup >= TimeSpan.FromHours(3) && sameDay > pickup ? day
-                : open.FirstOrDefault(next => next.Date > day.Date);
-            if (back.Date != default && RentalPeriod.FromLocal(day.Date.ToDateTime(pickup), back.Date.ToDateTime(Latest(back.Open, back.Close))) is RentalPeriod period
+            var sameDay = Latest(pickup, day.Close);
+            if (sameDay < pickup.AddHours(3) && day.Close - pickup > TimeSpan.FromHours(1))
+                sameDay = day.Close.AddHours(-1);
+            var next = open.FirstOrDefault(later => later.Date > day.Date);
+            var (date, time) = next.Date != default && (next.Date == day.Date.AddDays(1) || sameDay - pickup < TimeSpan.FromHours(3))
+                ? (next.Date, Latest(next.Open, next.Close)) : (day.Date, sameDay);
+            if (RentalPeriod.FromLocal(day.Date.ToDateTime(pickup), date.ToDateTime(time)) is RentalPeriod period
                 && ClosedReason(tenantId, period.StartUtc, period.EndUtc) is null)
                 return period;
         }

@@ -90,6 +90,8 @@ public sealed class ReadToolService
         {
             if (RentalPeriod.FromLocal(RentalPeriod.ParseInput(pickup?.Trim()), RentalPeriod.ParseInput(returnAt?.Trim())) is not RentalPeriod asked)
                 return JsonSerializer.Serialize(new { error = "Podaj odbiór i późniejszy zwrot w formacie RRRR-MM-DDTGG:MM, czas polski." });
+            if (asked.EndUtc <= DateTime.UtcNow)
+                return JsonSerializer.Serialize(new { error = $"Ten termin już minął. W Polsce jest {RentalPeriod.Format(PolishRentalTime.FromUtc(DateTime.UtcNow))}." });
             period = asked;
         }
 
