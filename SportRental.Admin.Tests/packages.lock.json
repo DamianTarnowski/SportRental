@@ -1114,11 +1114,11 @@
           "Azure.Storage.Blobs": "[12.25.1, )",
           "Blazored.LocalStorage": "[4.5.0, )",
           "CodeBeam.MudBlazor.Extensions": "[9.14.0, )",
-          "Druk": "[0.2.0-preview.3, 0.2.0-preview.3]",
-          "Druk.Fonts.Liberation": "[0.2.0-preview.3, 0.2.0-preview.3]",
-          "Druk.Images": "[0.2.0-preview.3, 0.2.0-preview.3]",
+          "Druk": "[0.2.0-preview.4, 0.2.0-preview.4]",
+          "Druk.Fonts.Liberation": "[0.2.0-preview.4, 0.2.0-preview.4]",
+          "Druk.Images": "[0.2.0-preview.4, 0.2.0-preview.4]",
           "Heron.MudCalendar": "[4.1.0, )",
-          "Kadr": "[0.1.0-preview.6, 0.1.0-preview.6]",
+          "Kadr": "[1.0.0, 1.0.0]",
           "Kombajn.AI": "[0.1.0-dev.560.gcefe707, )",
           "Kombajn.AspNetCore": "[0.1.0-dev.560.gcefe707, )",
           "Kombajn.Blazor": "[0.1.0-dev.560.gcefe707, )",
@@ -1136,13 +1136,13 @@
           "MudBlazor": "[9.14.0, )",
           "QRCoder": "[1.6.0, )",
           "SMSAPI.pl": "[2.2.1, )",
-          "Skan": "[0.1.0-preview.2, 0.1.0-preview.2]",
+          "Skan": "[1.0.0, 1.0.0]",
           "SportRental.Client": "[1.0.0, )",
           "SportRental.Infrastructure": "[1.0.0, )",
           "SportRental.Shared": "[1.0.0, )",
           "Stripe.net": "[49.0.0, )",
           "Swashbuckle.AspNetCore": "[9.0.6, )",
-          "Takt": "[0.1.0-preview.6, 0.1.0-preview.6]",
+          "Takt": "[0.1.0-preview.7, 0.1.0-preview.7]",
           "Ziarno": "[0.1.0-eduedu.55, )",
           "Ziarno.Anthropic": "[0.1.0-eduedu.55, )",
           "Ziarno.Blazor": "[0.1.0-eduedu.55, )",
@@ -1238,26 +1238,26 @@
       },
       "Druk": {
         "type": "CentralTransitive",
-        "requested": "[0.2.0-preview.3, 0.2.0-preview.3]",
-        "resolved": "0.2.0-preview.3",
-        "contentHash": "/Ry9GYygE3NFkWqyyFoIFXIbHXEQRlkbOZsQ9rnCh8W7xVdo+1XM763dHvdXWMcoZR+i/6dGXoxZI/rMPUD0Vg=="
+        "requested": "[0.2.0-preview.4, 0.2.0-preview.4]",
+        "resolved": "0.2.0-preview.4",
+        "contentHash": "PqKb3lBzVoQHYF+10Z+3ZOVP5rx0w7TS5czGj6bb1ukU4VoFISHdkWSrS6RmMrfNCvbKvLHTr2rdXEPYBH44tQ=="
       },
       "Druk.Fonts.Liberation": {
         "type": "CentralTransitive",
-        "requested": "[0.2.0-preview.3, 0.2.0-preview.3]",
-        "resolved": "0.2.0-preview.3",
-        "contentHash": "T8ogCER6VOBYa3rvvumll8Rm0DvdV7bRF8MAQ9XdfznW6IpWw6hlQSby5ZsG6YMZsLJfku9Tk9UKDTx+N6g7LA==",
+        "requested": "[0.2.0-preview.4, 0.2.0-preview.4]",
+        "resolved": "0.2.0-preview.4",
+        "contentHash": "hviDwMNaBjZm4Cnt8S3oEQ6ZZ+ecgtmcoL7/5WFh6BFL3AVZlqCgHe9SKoeuhMAfrkSIU4R6YA7uqEJzN4g9KQ==",
         "dependencies": {
-          "Druk": "0.2.0-preview.3"
+          "Druk": "0.2.0-preview.4"
         }
       },
       "Druk.Images": {
         "type": "CentralTransitive",
-        "requested": "[0.2.0-preview.3, 0.2.0-preview.3]",
-        "resolved": "0.2.0-preview.3",
-        "contentHash": "qsaFzZCCDggZanD6y+InpJu7aGNyfYGE9sEO/Fb8XFZSSDE43ZhzCe5gfYs2SgG1GgZD/k7o8rHIT+mY6OF3eQ==",
+        "requested": "[0.2.0-preview.4, 0.2.0-preview.4]",
+        "resolved": "0.2.0-preview.4",
+        "contentHash": "h6eBRS6pDsgrPYGEfrUT+LElsi2bTP0Op8JkBqcqei1zqYC93n8tmLeIXSnGWQRENyQPfVSV8ki+yW3LAp8HtQ==",
         "dependencies": {
-          "Druk": "[0.2.0-preview.3]"
+          "Druk": "[0.2.0-preview.4]"
         }
       },
       "Heron.MudCalendar": {
@@ -1274,9 +1274,9 @@
       },
       "Kadr": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-preview.6, 0.1.0-preview.6]",
-        "resolved": "0.1.0-preview.6",
-        "contentHash": "gVBdu2nTciw4UkukOD9+/lLja99MPmsuqTsOf7RlO4vmhJTO8fVNK884sHCKiRTnj/Yla5D6rdpabpUhkmsqxA=="
+        "requested": "[1.0.0, 1.0.0]",
+        "resolved": "1.0.0",
+        "contentHash": "Sxg4TSWc0cgL9kWuLyB3njW+cC+282LOgmi7YJ5/7uJGNEg3W38SBQvMYYoVxYDYCXjsn2AWK9mrPQd9D2Ox6w=="
       },
       "Kombajn.AI": {
         "type": "CentralTransitive",
@@ -1530,9 +1530,9 @@
       },
       "Skan": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-preview.2, 0.1.0-preview.2]",
-        "resolved": "0.1.0-preview.2",
-        "contentHash": "h+Z5vddrbyIZ/CtGVcuUQMuzSHBSaMf67w0fQbQzQVMLIZbVNdolhaQEHv2g25W0UWdA3S7VBM1nHLVfW7WcNg=="
+        "requested": "[1.0.0, 1.0.0]",
+        "resolved": "1.0.0",
+        "contentHash": "XvdWFhKRN1UXfK32Enq2hDFG1OC7/mMTQQklBOGTcaBdh3dqfFmdtUbuGyRmC84rg77vjQ1XADacmu9txiccJQ=="
       },
       "Stripe.net": {
         "type": "CentralTransitive",
@@ -1558,9 +1558,9 @@
       },
       "Takt": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-preview.6, 0.1.0-preview.6]",
-        "resolved": "0.1.0-preview.6",
-        "contentHash": "EEohDWHONC0pnpPuC8wnV2jdwIwCfBoxZif07FpgoYCmn084nlklo1Ru1tqBj0xobjrZW7BgHD6IQV2RFmRZtw==",
+        "requested": "[0.1.0-preview.7, 0.1.0-preview.7]",
+        "resolved": "0.1.0-preview.7",
+        "contentHash": "GXArgbVY1OFAiVTLy50WUDMqFsfbVnjNYEvqRIzfO3FLOKW8+0ZRpd9DKFrUoUuk9GHPCsgWPiK6xQ+83LZvRg==",
         "dependencies": {
           "RecursiveAI.OneAudio": "1.11.1"
         }

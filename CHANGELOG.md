@@ -45,6 +45,7 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Umowa pokazuje także logo wgrane jako WebP, a nazwiska zapisane cyrylicą lub greką drukują się w całości.
 - Kod kreskowy zajmuje całą szerokość etykiety, więc ma grubsze kreski i łatwiej go odczytać skanerem. Podgląd na ekranie też rysuje Druk, więc aplikacja nie potrzebuje już BarcodeLib ani SkiaSharp.
 - Zdjęcia produktów i loga przetwarza biblioteka Kadr zamiast SkiaSharp. Zdjęcie z telefonu trafia do katalogu obrócone we właściwą stronę i bez metadanych, a małego zdjęcia aplikacja nie powiększa.
+- Gdy pionowe zdjęcie z telefonu jest za duże, komunikat podaje wymiary tak, jak je widać. Wcześniej zamieniał szerokość z wysokością.
 
 ### Katalog i konto klienta
 
