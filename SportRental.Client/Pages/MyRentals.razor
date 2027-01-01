@@ -58,11 +58,11 @@
                 <p>Wczytujemy wynajmy…</p>
             </div>
         }
-        else if (SignInRequired)
+        else if (SignInRequired && !NeverBooked)
         {
             <RentalSignIn ReturnPath="@HistoryUrl(_filter)" />
         }
-        else if (Failed)
+        else if (Failed && !NeverBooked)
         {
             <div class="history-state" role="alert">
                 <h2>Nie udało się pobrać wypożyczeń</h2>
@@ -70,10 +70,10 @@
                 <button class="history-action primary" type="button" @onclick="LoadRentalsAsync">Spróbuj ponownie</button>
             </div>
         }
-        else if (_orders.Count == 0)
+        else if (NeverBooked || _orders.Count == 0)
         {
             <div class="history-state">
-                @if (_filter.Search.Length > 0 || _filter.Status != "all")
+                @if (!NeverBooked && (_filter.Search.Length > 0 || _filter.Status != "all"))
                 {
                     <h2>Brak wypożyczeń w wybranym filtrze</h2>
                     <p>Sprawdź numer, nazwę sprzętu lub wybierz inny status.</p>

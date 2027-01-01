@@ -410,6 +410,20 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
     }
 
     [Fact]
+    public void SignedInOwnerWithoutBookingsSeesTheEmptyHistoryInsteadOfALogin()
+    {
+        _api.Setup(a => a.GetRentalHistoryAsync(It.IsAny<RentalHistoryRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("not a customer", null, System.Net.HttpStatusCode.Forbidden));
+
+        var page = Render<MyRentals>();
+
+        page.WaitForAssertion(() => page.Find(".history-state h2").TextContent.Should().Be("Nie masz jeszcze żadnych wypożyczeń"));
+        page.Find(".history-state a").GetAttribute("href").Should().Be("products");
+        page.FindAll("[data-testid=rental-sign-in]").Should().BeEmpty();
+        page.Markup.Should().NotContain("Spróbuj ponownie");
+    }
+
+    [Fact]
     public void CompletedBooking_LinksOnlyToPublishedEquipmentWithoutCopyingHistoricalDates()
     {
         var rental = CreateHourlyRental();

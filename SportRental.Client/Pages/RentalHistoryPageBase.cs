@@ -16,6 +16,8 @@ public abstract class RentalHistoryPageBase : ComponentBase, IAsyncDisposable
     protected bool Disposed { get; private set; }
     protected bool Loading => !_interactive || _load.IsBusy;
     protected bool SignInRequired { get; private set; }
+    /// <summary>Konto jest zalogowane, ale nigdy nic nie zarezerwowało, np. właściciel wypożyczalni.</summary>
+    protected bool NeverBooked { get; private set; }
     protected bool Failed { get; private set; }
 
     // Keep the initial route inside AuthorizeRouteView on the server. Only
@@ -41,9 +43,10 @@ public abstract class RentalHistoryPageBase : ComponentBase, IAsyncDisposable
 
     protected Task ReadAsync<T>(Func<CancellationToken, Task<T>> read, Action<T> publish)
     {
-        Failed = SignInRequired = false;
+        Failed = SignInRequired = NeverBooked = false;
         return _load.RunAsync(read, publish, ex =>
         {
+            NeverBooked = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden };
             SignInRequired = ex is HttpRequestException
                 { StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden };
             Failed = true;
