@@ -28,6 +28,12 @@ public sealed record GoodsFound(string Name, string? Producer, string? Category,
 {
     /// <summary>Towar o tej samej nazwie, który sklep już ma. Wtedy zapis dodaje mu sztuki.</summary>
     public SaleProduct? Existing { get; init; }
+
+    /// <summary>Cena dla klienta z narzutem na cenę zakupu, w górę do pełnych złotych. Null, gdy nie znamy ceny zakupu.</summary>
+    public decimal? WithMarkup(decimal percent) =>
+        PurchasePrice is > 0m and { } cost && percent is >= 0m and <= MaxMarkup ? decimal.Ceiling(cost * (100m + percent) / 100m) : null;
+
+    public const decimal MaxMarkup = 500m;
 }
 
 /// <param name="Items">Odczytane towary.</param>

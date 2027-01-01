@@ -1019,6 +1019,13 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.VoiceSpendPostgr
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.VoiceSpendPostgresTests.VoiceConversationCountsTowardsTheShopLimit_AndEndsWhenItIsUsedUp
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderDeliveryTests.ReminderWithOnlyAnAddressInTheTemplate_SendsTheReadyText
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.KsefInvoiceIsReadAsRowsWithoutTags
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.MarkupGivesAFullZlotyPriceAboveTheCost(cost: "0", percent: "40", price: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.MarkupGivesAFullZlotyPriceAboveTheCost(cost: "18.33", percent: "-1", price: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.MarkupGivesAFullZlotyPriceAboveTheCost(cost: "18.33", percent: "0", price: "19")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.MarkupGivesAFullZlotyPriceAboveTheCost(cost: "18.33", percent: "501", price: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.MarkupGivesAFullZlotyPriceAboveTheCost(cost: "50.00", percent: "100", price: "100")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.MarkupGivesAFullZlotyPriceAboveTheCost(cost: "77.00", percent: "40", price: "108")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.MarkupGivesAFullZlotyPriceAboveTheCost(cost: null, percent: "40", price: null)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.ScannedInvoiceWithPrintedFooterIsShownToTheModelAsPicture
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_WithIphonePhotoNamedJpg_SaysWhichFormatsWork
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.ShopAddressIsReadableAndKeepsTheKey(name: "FALA SPORT", city: "Wicie", path: "wypozyczalnie/fala-sport-wicie-b7d412fa")

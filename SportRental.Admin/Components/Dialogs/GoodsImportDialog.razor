@@ -46,6 +46,17 @@
                 <MudAlert Severity="Severity.Warning" Dense="true" role="alert">@_problem</MudAlert>
             }
 
+            @if (_lines.Any(CanMarkUp))
+            {
+                <div class="import-markup" data-testid="goods-import-markup">
+                    <NumberField T="decimal?" @bind-Value="_markup" Label="Narzut" Min="0" Max="GoodsFound.MaxMarkup" Format="0.##" Culture="Polish"
+                                 Adornment="Adornment.End" AdornmentText="%" HideSpinButtons="true" Immediate="true"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="MarkUp" Disabled="_saving || _markup is null">Wylicz ceny</MudButton>
+                    <p>Doliczę go do ceny zakupu i zaokrąglę w górę do pełnych złotych. Cen wpisanych ręcznie nie zmienię.</p>
+                </div>
+            }
+
             @foreach (var line in _lines)
             {
                 <MudPaper Elevation="0" Outlined="true" Class="pa-3" Style="border-radius: 12px;" @key="line" data-testid="goods-import-line">
@@ -119,6 +130,7 @@
     private bool _recording;
     private bool _saving;
     private bool _visible;
+    private decimal? _markup;
 
     private sealed class Line(GoodsFound found)
     {
@@ -127,6 +139,8 @@
         public string Name { get; set; } = found.Name;
         public int Quantity { get; set; } = found.Quantity;
         public decimal? Price { get; set; } = found.Price;
+        /// <summary>Cena wyliczona z narzutu. Dopóki nikt jej nie poprawi, nowy narzut może ją zmienić.</summary>
+        public decimal? MarkedUp { get; set; }
 
         public SaleProductDraft Draft(bool visible) => Found.Existing is { } existing
             ? SaleProductDraft.From(existing) with { Stock = Quantity, StockSeen = 0, StockOnly = true }
@@ -135,6 +149,18 @@
                 Name = Name, Producer = Found.Producer, Category = Found.Category, Description = Found.Description,
                 Price = Price ?? 0m, Stock = Quantity, IsActive = visible
             };
+    }
+
+    private static bool CanMarkUp(Line line) =>
+        line.Found is { Existing: null, PurchasePrice: > 0m } && (line.Price is null || line.Price == line.MarkedUp);
+
+    private void MarkUp()
+    {
+        _problem = _numbers?.Problem;
+        if (_problem is not null || _markup is not { } percent)
+            return;
+        foreach (var line in _lines.Where(CanMarkUp))
+            line.Price = line.MarkedUp = line.Found.WithMarkup(percent);
     }
 
     private static string? Hint(Line line)

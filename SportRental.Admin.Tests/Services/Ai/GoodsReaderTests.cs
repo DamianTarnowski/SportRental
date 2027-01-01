@@ -33,6 +33,19 @@ public sealed class GoodsReaderTests
         (estimated.Price, estimated.PriceSource, estimated.Quantity).Should().Be((60m, GoodsPriceSource.Estimated, 1));
     }
 
+    [Theory]
+    [InlineData("77.00", "40", "108")]
+    [InlineData("50.00", "100", "100")]
+    [InlineData("18.33", "0", "19")]
+    [InlineData("18.33", "-1", null)]
+    [InlineData("18.33", "501", null)]
+    [InlineData("0", "40", null)]
+    [InlineData(null, "40", null)]
+    public void MarkupGivesAFullZlotyPriceAboveTheCost(string? cost, string percent, string? price) =>
+        new GoodsFound("Wosk", null, null, null, 1, null, GoodsPriceSource.None, Number(cost)).WithMarkup(Number(percent)!.Value).Should().Be(Number(price));
+
+    private static decimal? Number(string? text) => text is null ? null : decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+
     [Fact]
     public void BatchesOfTheSameGoodsBecomeOneLine()
     {

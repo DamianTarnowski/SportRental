@@ -57,6 +57,7 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Zmianę notatki klienta lub towaru można cofnąć jednym kliknięciem przez 30 dni. Cofnięcie nie nadpisuje późniejszych ręcznych poprawek ani sprzedaży.
 - „Dodaj z pliku” czyta zdjęcie, fakturę z hurtowni albo cennik (PDF, Excel, Word, CSV) i dyktowaną listę. Cena zakupu nigdy nie staje się ceną sprzedaży.
 - „Dodaj z pliku” przyjmuje też fakturę w XML z KSeF. Zeskanowaną fakturę z dopisaną stopką, np. z portalu hurtowni, asystent czyta jak zdjęcie. Wcześniej widział tylko stopkę.
+- Po odczytaniu faktury z hurtowni właściciel wpisuje jeden narzut, a okno wylicza ceny dla klienta wszystkich nowych towarów.
 - Czat zna stan towarów i zamówienia, a także najczęściej wypożyczany sprzęt. Kilka zmian z jednej prośby zapisuje się jednym przyciskiem, a otwarta strona „Towary” od razu je pokazuje.
 - Koszt rozmowy głosowej wlicza się do limitu wypożyczalni. Po jego wyczerpaniu rozmowa się kończy, a asystent podaje powód. Wcześniej limit jej nie obejmował.
 - Na pytanie „czy jutro od 9 do 13 mam wolne narty?” asystent podaje sztuki wolne przez cały ten czas i cenę. Wcześniej znał tylko stan z tej chwili.
