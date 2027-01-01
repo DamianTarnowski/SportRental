@@ -159,7 +159,7 @@ internal sealed class CustomerRentalHistory(
                 },
                 View = new MyRentalDto
                 {
-                    TenantName = row.Shop == null ? "" : row.Shop.Name,
+                    TenantName = row.Info != null && row.Info.Name != null && row.Info.Name.Trim() != "" ? row.Info.Name.Trim() : row.Shop == null ? "" : row.Shop.Name,
                     PickupAddress = row.Info == null ? null : row.Info.Address,
                     PickupCity = row.Info == null ? null : row.Info.City,
                     TenantPhoneNumber = row.Info == null ? null : row.Info.PhoneNumber,

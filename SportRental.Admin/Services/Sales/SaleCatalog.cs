@@ -77,11 +77,11 @@ internal static class SaleCatalog
         })], total);
     }
 
-    /// <summary>Liczy zamówienie z aktualnych cen i stanów. Oczekiwane ceny służą tylko do wykrycia, że klient widział inne.</summary>
     /// <summary>Nazwa, pod którą klient widzi tę wypożyczalnię także przy sprzęcie w katalogu.</summary>
     internal static string ShopName(string? company, string? tenant) =>
         LegacyPublicTextNormalizer.Normalize(string.IsNullOrWhiteSpace(company) ? tenant : company.Trim()) ?? "Wypożyczalnia";
 
+    /// <summary>Liczy zamówienie z aktualnych cen i stanów. Oczekiwane ceny służą tylko do wykrycia, że klient widział inne.</summary>
     internal static async Task<SalePricing> PriceAsync(
         ApplicationDbContext db, IReadOnlyList<CheckoutSaleRequest> requests, CancellationToken ct)
     {

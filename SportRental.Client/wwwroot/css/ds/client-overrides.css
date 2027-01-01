@@ -888,14 +888,14 @@ body.mud-theme-dark {
 [data-theme="dark"] .product-mobile select,
 [data-theme="dark"] .cart-mobile input,
 [data-theme="dark"] .cart-mobile select,
-[data-theme="dark"] .checkout-mobile input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="dark"] .checkout-mobile input:not([type="checkbox"], [type="radio"], .mud-input-slot),
 [data-theme="dark"] .checkout-mobile select,
 [data-theme="dark"] .checkout-mobile textarea,
 .mud-theme-dark .product-mobile input,
 .mud-theme-dark .product-mobile select,
 .mud-theme-dark .cart-mobile input,
 .mud-theme-dark .cart-mobile select,
-.mud-theme-dark .checkout-mobile input:not([type="checkbox"]):not([type="radio"]),
+.mud-theme-dark .checkout-mobile input:not([type="checkbox"], [type="radio"], .mud-input-slot),
 .mud-theme-dark .checkout-mobile select,
 .mud-theme-dark .checkout-mobile textarea {
     background-color: #141B3D !important;

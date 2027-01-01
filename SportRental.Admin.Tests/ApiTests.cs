@@ -1395,7 +1395,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     {
         var client = await CreateClientAsync(authenticated: false);
         var dailyTenantId = await SeedTenantAsync("Alpine Rent");
-        var hourlyTenantId = await SeedTenantAsync("Bike Point");
+        var hourlyTenantId = await SeedTenantAsync("Konto 14");
         var dailyProductId = await SeedQuoteProductAsync(dailyTenantId, dailyPrice: 100m);
         var hourlyProductId = await SeedQuoteProductAsync(
             hourlyTenantId,
@@ -1464,6 +1464,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(RentalTypeDto.Hourly, hourly.RentalType);
         Assert.Equal(3, hourly.HoursRented);
         Assert.Equal("Kraków", hourly.PickupCity);
+        // Klient akceptuje regulamin sklepu, który widział w katalogu, a nie nazwy konta.
+        Assert.Equal(("Bike Point", "Alpine Rent"), (hourly.TenantName, daily.TenantName));
         Assert.False(hourly.RentalTerms.UsesPlatformDefault);
         Assert.Equal("Własny regulamin Bike Point", hourly.RentalTerms.Content);
     }

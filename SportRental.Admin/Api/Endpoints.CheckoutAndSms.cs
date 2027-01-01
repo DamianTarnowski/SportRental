@@ -385,7 +385,7 @@ namespace SportRental.Admin.Api
                                 {
                                     Sequence = index + 1,
                                     TenantId = group.TenantId,
-                                    TenantName = checkoutTenantNames.GetValueOrDefault(group.TenantId) ?? "Wypożyczalnia",
+                                    TenantName = Services.Sales.SaleCatalog.ShopName(checkoutCompanyInfos.GetValueOrDefault(group.TenantId)?.Name, checkoutTenantNames.GetValueOrDefault(group.TenantId)),
                                     StartDateUtc = group.StartDateUtc,
                                     EndDateUtc = group.EndDateUtc,
                                     RentalType = group.RentalType,

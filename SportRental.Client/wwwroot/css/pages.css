@@ -1729,6 +1729,8 @@ html.dark .checkout-promo-feedback,
     overflow: hidden;
 }
 
+.checkout-mobile fieldset.goods-delivery { margin: .75rem; }
+
 .checkout-mobile-section-header {
     width: 100%;
     display: flex;

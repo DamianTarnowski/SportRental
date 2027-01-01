@@ -548,7 +548,7 @@ namespace SportRental.Admin.Api
                 return new
                 {
                     TenantId = t.Id,
-                    TenantName = t.Name,
+                    TenantName = Services.Sales.SaleCatalog.ShopName(ci?.Name, t.Name),
                     LogoUrl = t.LogoUrl,
                     Address = LegacyPublicTextNormalizer.Normalize(ci?.Address),
                     City = LegacyPublicTextNormalizer.Normalize(ci?.City),
@@ -759,7 +759,7 @@ namespace SportRental.Admin.Api
                                 {
                                     IsPreview = SportRental.Admin.Data.SampleCatalog.IsSample(group.TenantId),
                                     TenantId = group.TenantId,
-                                    TenantName = tenantNames.GetValueOrDefault(group.TenantId) ?? "Wypożyczalnia",
+                                    TenantName = Services.Sales.SaleCatalog.ShopName(company?.Name, tenantNames.GetValueOrDefault(group.TenantId)),
                                     PickupAddress = company?.Address,
                                     PickupCity = company?.City,
                                     PhoneNumber = company?.PhoneNumber,
