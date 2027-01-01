@@ -32,6 +32,7 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Gdy klient wpłacił online tylko kaucję, strona wydań pokazuje, ile dopłaca, i pozwala od razu przyjąć zapłatę. Wcześniej był tam nieaktywny przycisk z technicznym opisem.
 - Ankieta po zwrocie startuje bez zaznaczonych ocen. Wcześniej samo kliknięcie „Wystaw opinię” zapisywało 8/10.
 - Okno opinii w „Moich wypożyczeniach” mieści się na telefonie i ma jeden tytuł.
+- Okno „Dodaj produkt” mieści się na wąskim telefonie.
 - Kwoty w polach panelu mają wszędzie przecinek. Okno zwrotu zamyka się od razu i nie czeka na wysłanie maila.
 - SMS z podziękowaniem po zwrocie, który można było włączyć w ustawieniach, jest teraz naprawdę wysyłany.
 - Gdy serwer zatrzyma się tuż po zapłacie albo poczta chwilowo nie działa, umowa i maile o rezerwacji wychodzą same przy następnym sprawdzeniu.
