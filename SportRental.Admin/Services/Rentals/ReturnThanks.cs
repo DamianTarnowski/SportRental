@@ -20,7 +20,7 @@ public sealed class ReturnThanks(
             return;
         // Zwrot jest już zapisany. Kłopot z pocztą nie może zabrać klientowi SMS-a ani odwrotnie.
         await TryAsync(rental.Id, () => MailAsync(tenantId, rental, customer, adminUrl, now));
-        await TryAsync(rental.Id, () => SmsAsync(tenantId, rental, customer));
+        await TryAsync(rental.Id, () => SmsAsync(tenantId, rental.Id, customer));
     }
 
     private async Task MailAsync(Guid tenantId, Rental rental, Customer customer, string adminUrl, DateTime now)
@@ -40,17 +40,19 @@ public sealed class ReturnThanks(
             .SetProperty(r => r.ReviewRequestCount, 1).SetProperty(r => r.LastReviewRequestSentAtUtc, now));
     }
 
-    private async Task SmsAsync(Guid tenantId, Rental rental, Customer customer)
+    private async Task SmsAsync(Guid tenantId, Guid rentalId, Customer customer)
     {
         if (string.IsNullOrWhiteSpace(customer.PhoneNumber))
             return;
         await using var db = await factory.CreateTenantDbContextAsync(tenantId);
         if (await db.CompanyInfos.AsNoTracking().FirstOrDefaultAsync(c => c.TenantId == tenantId) is not { SmsThanksEnabled: true } company)
             return;
+        // Okno zwrotu zna wynajem bez listy sprzętu, a sklep może ją mieć w treści.
+        var rental = await db.Rentals.AsNoTracking().Include(r => r.Customer).Include(r => r.Items).SingleAsync(r => r.Id == rentalId);
         var ids = rental.Items.Select(item => item.ProductId).ToList();
         var names = await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name);
         // Bez polskich znaków, bo z nimi SMS kosztuje więcej.
-        var text = string.IsNullOrWhiteSpace(company.SmsThanksText) ? "Dziekujemy za wypozyczenie! Do zobaczenia. {firma}" : company.SmsThanksText;
+        var text = RentalReminderService.MessageOrNull(company.SmsThanksText) ?? "Dziekujemy za wypozyczenie! Do zobaczenia. {firma}";
         await sms.SendThanksMessageAsync(customer.PhoneNumber, customer.FullName,
             RentalReminderService.FillTemplate(text, rental, company, names));
     }

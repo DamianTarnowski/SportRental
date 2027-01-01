@@ -428,7 +428,8 @@ else
                                               Label="Treść SMS - podziękowanie" 
                                               Lines="2"
                                               Variant="Variant.Outlined"
-                                              HelperText="Zostaw puste dla domyślnej wiadomości. Możesz wstawić {imie} i {firma}." />
+                                              Validation="_checkReminder"
+                                              HelperText="Zostaw puste dla domyślnej wiadomości. Możesz wstawić {imie}, {sprzet} i {firma}." />
                             }
                             @if (companyInfo.SmsReminderEnabled)
                             {

@@ -16,6 +16,10 @@ public class RentalGuardsPaymentTests
         Assert.Equal(500m, RentalGuards.GetOutstandingAmount(rental));
         Assert.Equal("Brak płatności za wynajem: 500,00 zł. Kaucja 150,00 zł jest wpłacona.", RentalGuards.GetIssueBlockReason(rental));
         Assert.Equal(500m, RentalGuards.DueAtPickup(rental));
+
+        rental.Status = RentalStatus.Cancelled;
+        Assert.Equal("Wynajem jest anulowany.", RentalGuards.GetIssueBlockReason(rental));
+        Assert.Equal(0m, RentalGuards.DueAtPickup(rental));
     }
 
     [Fact]

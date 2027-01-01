@@ -1220,6 +1220,8 @@ else
         {
             if (isNew && !persisted)
                 model.Id = Guid.Empty;
+            if (givenSku && !persisted)
+                model.Sku = string.Empty;
             Logger.LogError(ex, "Błąd zapisu produktu {ProductId}", model.Id);
             Snackbar.Add("Nie udało się zapisać produktu. Sprawdź dane i spróbuj ponownie.", Severity.Error);
         }

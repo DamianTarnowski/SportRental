@@ -15,15 +15,15 @@ public static class RentalGuards
     {
         if (rental.PendingRefund is not null)
             return RentalRefunds.InProgress;
+        if (rental.Status == RentalStatus.Cancelled)
+            return "Wynajem jest anulowany.";
+        if (rental.Status == RentalStatus.Completed || rental.IssuedAtUtc.HasValue)
+            return "Wynajem był już wydany.";
         if (!IsRentalPaid(rental))
             return (HasAnyPayment(rental) ? "Pozostało do zapłaty " : "Brak płatności za wynajem: ") + GetOutstandingAmount(rental).Pln() + "." +
                 (IsDepositCollected(rental) ? $" Kaucja {rental.DepositAmount.Pln()} jest wpłacona." : string.Empty);
         if (string.IsNullOrEmpty(rental.ContractUrl))
             return "Brak wygenerowanej umowy — wygeneruj umowę przed wydaniem.";
-        if (rental.Status == RentalStatus.Cancelled)
-            return "Wynajem jest anulowany.";
-        if (rental.Status == RentalStatus.Completed || rental.IssuedAtUtc.HasValue)
-            return "Wynajem był już wydany.";
         return null;
     }
 

@@ -279,7 +279,7 @@ public sealed class ShopAlertsPostgresTests(PostgresFixture pg)
         var thanks = new ReturnThanks(new Factory(pg), _inbox, sms.Object, Mock.Of<IReviewSurveyTokenService>(s => s.Generate(id) == "abc"),
             new EphemeralDataProtectionProvider(), new ConfigurationBuilder().Build(), NullLogger<ReturnThanks>.Instance);
         await using var db = pg.CreateDbContext();
-        var rental = await db.Rentals.Include(r => r.Customer).Include(r => r.Items).SingleAsync();
+        var rental = await db.Rentals.Include(r => r.Customer).SingleAsync();
 
         await thanks.SendAsync(_shop, rental, "https://sklep.example.test/", DateTime.UtcNow);
 
@@ -288,11 +288,11 @@ public sealed class ShopAlertsPostgresTests(PostgresFixture pg)
         await db.Entry(rental).ReloadAsync();
         rental.ReviewRequestCount.Should().Be(1);
 
-        await db.CompanyInfos.ExecuteUpdateAsync(set => set.SetProperty(c => c.SmsThanksEnabled, true).SetProperty(c => c.SmsThanksText, "Dzieki {imie}! {firma}"));
+        await db.CompanyInfos.ExecuteUpdateAsync(set => set.SetProperty(c => c.SmsThanksEnabled, true).SetProperty(c => c.SmsThanksText, "Dzieki {imie} za {sprzet}! {firma}"));
         _inbox.Broken = true;
         await thanks.SendAsync(_shop, rental, "https://sklep.example.test/", DateTime.UtcNow);
 
-        sms.Verify(s => s.SendThanksMessageAsync("600700800", "Klient Testowy", "Dzieki Klient Testowy! Narty i spółka", It.IsAny<CancellationToken>()), Times.Once);
+        sms.Verify(s => s.SendThanksMessageAsync("600700800", "Klient Testowy", "Dzieki Klient Testowy za Narty! Narty i spółka", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static void Deposit(Rental rental) =>
