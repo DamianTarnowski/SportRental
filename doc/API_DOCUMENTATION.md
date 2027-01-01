@@ -236,6 +236,26 @@ Odpowiedź na utworzenie sesji zawiera `cartReference` oraz czas ważności blok
 
 ---
 
+### 6. Serwer MCP dla asystentów AI (`Endpoints.Assistants.cs`, `AssistantTools.cs`)
+
+`/mcp` to publiczny serwer [Model Context Protocol](https://modelcontextprotocol.io/) (Streamable HTTP, bez sesji i logowania). ChatGPT, Claude albo inny asystent znajduje w nim ofertę i podaje link, a rezerwację i płatność robi człowiek na stronie.
+
+| Narzędzie | Co zwraca |
+|---|---|
+| `find_gear` | Sprzęt według nazwy, miasta i ceny. Z terminem (`pickup`, `returnAt`, czas polski) także wolne sztuki i cenę za cały okres. |
+| `find_goods` | Towary na sprzedaż: cenę, stan i koszt wysyłki. |
+| `find_shops` | Wypożyczalnie w mieście lub województwie, z liczbą sprzętu i najniższą ceną za dzień. |
+| `get_shop` | Adres, telefon, godziny, opinie i cennik jednej wypożyczalni. |
+
+Zasady:
+
+- Serwer tylko czyta. Każde narzędzie ma `readOnlyHint: true`.
+- Zna wyłącznie sklepy, których właściciel włączył „Widoczność”. Pozostałe nie istnieją także wtedy, gdy ktoś poda ich adres.
+- Obowiązuje ogólny limit zapytań API i treść żądania do 64 KB. Jedna odpowiedź ma najwyżej 20 pozycji, a cennik sklepu 60.
+- Zły termin albo za długie pytanie wraca jako błąd narzędzia z podpowiedzią, co poprawić.
+
+Podłączenie w Claude Code: `claude mcp add --transport http rentspot https://<domena>/mcp`.
+
 ## Format błędów (`ProblemDetails`)
 
 Wszystkie nieobsłużone wyjątki oraz błędy walidacji dla ścieżek `/api/*` zwracają ustrukturyzowany obiekt JSON (nigdy stronę HTML `/Error` ani ślad stosu w środowisku produkcyjnym):

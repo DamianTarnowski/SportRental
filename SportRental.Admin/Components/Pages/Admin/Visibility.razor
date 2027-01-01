@@ -8,6 +8,7 @@
 @inject ShopVisibility Service
 @inject SearchVisits Visits
 @inject GearTexts Texts
+@inject ShopAds Ads
 @inject IDialogService DialogService
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject IConfiguration Configuration
@@ -166,6 +167,21 @@
                 <p>Podobną wizytówkę ma <a href="https://www.bingplaces.com/" target="_blank" rel="noopener">Bing Places</a>. Z Binga korzysta też Copilot.</p>
             </section>
         </div>
+
+        <section class="panel" aria-labelledby="ads">
+            <h2 id="ads">Reklama w ChatGPT i Google</h2>
+            <p>Wizytówka i dobre opisy działają bez opłat, więc zacznij od nich. Reklamę możesz dołożyć przed sezonem, na własnym koncie reklamowym.</p>
+            <ul class="options">
+                <li><strong>ChatGPT.</strong> Reklama pojawia się pod odpowiedzią, oddzielona od niej. Najniższy budżet to 65 zł dziennie (stan na styczeń 2027).
+                    <a href="https://openai.com/ads/" target="_blank" rel="noopener">Reklamy w ChatGPT</a></li>
+                <li><strong>Google.</strong> Reklama pokazuje się, gdy ktoś szuka np. wypożyczalni w Twojej okolicy.
+                    <a href="https://ads.google.com/" target="_blank" rel="noopener">Google Ads</a></li>
+            </ul>
+            @if (Ads.IsAvailable && !_report.IsDemo && shop.Gear.Count + shop.Goods.Count > 0)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AutoAwesome" OnClick="WriteAdsAsync" data-testid="shop-ads-write">Napisz teksty reklam</MudButton>
+            }
+        </section>
     }
 </MudContainer>
 
@@ -235,6 +251,13 @@
         { d => d.Actor, _actor },
         { d => d.OnSaved, EventCallback.Factory.Create(this, AfterTextsAsync) }
     }, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true, BackdropClick = false });
+
+    private Task WriteAdsAsync() => DialogService.ShowAsync<Dialogs.ShopAdsDialog>("Teksty reklam", new DialogParameters<Dialogs.ShopAdsDialog>
+    {
+        { d => d.TenantId, Tenant },
+        { d => d.Actor, _actor },
+        { d => d.Url, _url }
+    }, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true });
 
     private async Task AfterTextsAsync()
     {

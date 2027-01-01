@@ -1,0 +1,42 @@
+.ads {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.ads p {
+    margin: 0;
+}
+
+.ads h3 {
+    margin: 0 0 .5rem;
+    font-size: 1.2rem;
+}
+
+.ads h4 {
+    margin: 1rem 0 .25rem;
+    font-size: 1rem;
+}
+
+.ad {
+    margin-bottom: .75rem;
+    padding: .25rem .25rem .25rem .875rem;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 12px;
+}
+
+.line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+
+.line > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.line small {
+    display: block;
+    color: var(--mud-palette-text-secondary);
+}

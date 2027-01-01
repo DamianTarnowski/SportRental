@@ -33,6 +33,8 @@ public sealed class ShopPageRulesTests
     [InlineData("https://gemini.google.com/app", "", "", "gemini")]
     [InlineData("https://chatgpt.com/", "", "", "chatgpt")]
     [InlineData("", "?utm_source=chatgpt.com", "", "chatgpt")]
+    [InlineData("https://chatgpt.com/", "?utm_source=reklama-chatgpt&utm_medium=cpc", "", "reklama-chatgpt")]
+    [InlineData("https://www.google.com/", "?gclid=abc", "", "reklama-google")]
     [InlineData("https://copilot.microsoft.com/", "", "", "copilot")]
     [InlineData("https://nie-chatgpt.com/", "", "", "other")]
     [InlineData("https://rentspot.test/home", "", "", null)]

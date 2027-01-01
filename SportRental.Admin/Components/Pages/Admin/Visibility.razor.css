@@ -36,3 +36,4 @@ progress::-moz-progress-bar { border-radius: 999px; background: #1f8a5b; }
 .question a { display: inline-flex; align-items: center; min-height: 32px; }
 .panel ol { list-style: decimal; padding-left: 1.2rem; margin-top: .6rem; }
 .panel ol li { padding: .2rem 0; line-height: 1.5; }
+.options { display: grid; gap: .5rem; margin: .6rem 0 1rem !important; padding: 0; list-style: none; line-height: 1.5; }

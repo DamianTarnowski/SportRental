@@ -24,15 +24,26 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 
 - Każda wypożyczalnia ma swoją stronę z cennikiem, towarami, godzinami, opiniami i dojazdem, np. `/wypozyczalnie/nazwa-miasto-klucz`. Lista jest pod `/wypozyczalnie`, a każdy towar ma własny adres. Strony działają też bez JavaScriptu, więc czytają je wyszukiwarki i asystenci AI.
 - O pokazywaniu sklepu w wyszukiwarkach decyduje właściciel na nowej stronie „Widoczność”. Widzi tam, czego brakuje w ofercie, jak może wyglądać wynik w Google i skąd przychodzą klienci, także z ChatGPT, Perplexity i Gemini.
+- ChatGPT, Claude i inni asystenci mogą szukać w ofercie przez publiczny serwer MCP pod [`/mcp`](doc/API_DOCUMENTATION.md#6-serwer-mcp-dla-asystentów-ai-endpointsassistantscs-assistanttoolscs): sprzęt wolny w podanym terminie, towary, wypożyczalnie i ceny. Serwer tylko czyta i zna wyłącznie sklepy z włączoną widocznością. Rezerwuje i płaci człowiek na stronie.
+- „Napisz teksty reklam” przygotowuje z oferty gotowe reklamy do ChatGPT i Google Ads, w dozwolonej długości i bez zmyślonych cen. Wejścia z reklam są policzone osobno.
 - „Napisz z AI” przygotowuje brakujące opisy sprzętu z nazwy, kategorii i producenta. Opis z liczbą, której nie ma w danych sklepu, jest odrzucany. Zapis czeka na zgodę albo dzieje się od razu, zależnie od ustawień asystenta, i można go cofnąć.
 - Strony mają opis, obrazek do podglądu linku i dane schema.org, a zmiany oferty trafiają do Binga przez IndexNow (po ustawieniu `Search:IndexNowKey`).
 
+### Prywatność
+
+- Sklep, który sprzedał komuś tylko towar, widzi jego kontakt i dane do faktury. Numeru dokumentu, notatek i etykiet z innych sklepów już nie.
+- Notatki klienta, z którego korzysta kilka wypożyczalni, nie zmieni ani nie pokaże asystent AI.
+- Adres dostawy znika z przeglądarki po zapłacie i po wylogowaniu.
+
 ### Poprawki
 
-- Da się zapisać godziny otwarcia. Wcześniej zapis kończył się błędem.
+- Da się zapisać godziny otwarcia. Wcześniej zapis kończył się błędem. Godziny 8–20, których nikt nie ustawił, nie są już podawane klientom jako prawdziwe.
+- Okna z cenami i ilościami nie zapisują, dopóki któraś liczba jest nieczytelna. `1.200` wymaga doprecyzowania, czy chodzi o 1200, czy o 1,20.
+- Gdy KSeF odrzuci fakturę, widać powód.
+- Kilka rezerwacji tego samego sprzętu w jednej chwili rzadziej kończy się błędem.
 - Faktura za sam towar ma PDF, plik dla KSeF i miejsce w rejestrze, także gdy klient niczego nie wypożyczał. Bez NIP-u i adresu firmy faktura nie powstaje, a aplikacja mówi, co uzupełnić.
 - Cena wpisana z kropką, np. `15.50`, to 15,50 zł. Nieczytelna liczba zostaje w polu z komunikatem i nie zmienia się już w zero.
-- Dwie otwarte karty tego samego towaru nie cofają sobie nawzajem zmian.
+- Dwie otwarte karty tego samego towaru lub sprzętu nie cofają sobie nawzajem zmian.
 - Wyszukiwarki w panelu i w katalogu znajdują „rękawice” także po wpisaniu „rekawice”. Wyszukiwarka w nagłówku zna towary i zamówienia.
 - Zły adres pokazuje stronę z drogą powrotną zamiast pustego ekranu.
 - Przy zakupie towaru adres dostawy przetrwa odświeżenie strony, a po błędzie kursor trafia do pierwszego pola do poprawy. Koszyk z brakującym towarem nie prowadzi do płatności.

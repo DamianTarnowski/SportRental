@@ -1,0 +1,142 @@
+@using SportRental.Admin.Services.Ai
+@using SportRental.Admin.Services.Sales
+@using SportRental.Admin.Services.Visibility
+@implements IAsyncDisposable
+@inject ShopAds Ads
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+@inject ILogger<ShopAdsDialog> Logger
+
+@* Gotowe teksty reklam do skopiowania. Nic stąd nie trafia samo do ChatGPT ani Google. *@
+<MudDialog>
+    <DialogContent>
+        @if (_busy)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Piszę teksty reklam" Class="mb-3" />
+            <MudText Typo="Typo.body1" role="status">Piszę teksty z Twojej oferty. Trwa to zwykle kilkanaście sekund.</MudText>
+        }
+        else if (_problem is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" role="alert">@_problem</MudAlert>
+        }
+        else if (_texts is { } texts)
+        {
+            <div class="ads" data-testid="shop-ads">
+                <p>Przeczytaj teksty przed wklejeniem. Mają się zgadzać z tym, co naprawdę oferujesz.</p>
+
+                <section aria-labelledby="ads-chat">
+                    <h3 id="ads-chat">ChatGPT</h3>
+                    @foreach (var ad in texts.Chat)
+                    {
+                        <div class="ad">
+                            @Row("Tytuł", ad.Title!)
+                            @Row("Tekst", ad.Text!)
+                        </div>
+                    }
+                    <h4>Kiedy pokazać reklamę</h4>
+                    <p>Wklej w grupie reklam jako „context hints”.</p>
+                    @foreach (var moment in texts.Moments)
+                    {
+                        @Row(null, moment)
+                    }
+                    <h4>Link do reklamy</h4>
+                    @Row(null, AdLink(SearchSources.ChatAds))
+                </section>
+
+                <section aria-labelledby="ads-google">
+                    <h3 id="ads-google">Google Ads</h3>
+                    <h4>Nagłówki</h4>
+                    @foreach (var headline in texts.Headlines)
+                    {
+                        @Row(null, headline)
+                    }
+                    <h4>Opisy</h4>
+                    @foreach (var description in texts.Descriptions)
+                    {
+                        @Row(null, description)
+                    }
+                    <h4>Link do reklamy</h4>
+                    @Row(null, AdLink(SearchSources.GoogleAds))
+                </section>
+                <p>Używaj tych linków, a wejścia z reklam policzymy osobno na stronie „Widoczność”.</p>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Zamknij</MudButton>
+        @if (!_busy)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="WriteAsync">@(_texts is null ? "Spróbuj ponownie" : "Napisz inne")</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public Guid TenantId { get; set; }
+    [Parameter, EditorRequired] public AiActor Actor { get; set; } = default!;
+    /// <summary>Publiczny adres strony sklepu, na którą prowadzi reklama.</summary>
+    [Parameter, EditorRequired] public string Url { get; set; } = string.Empty;
+
+    private readonly CancellationTokenSource _closed = new();
+    private ShopAdTexts? _texts;
+    private string? _problem;
+    private bool _busy;
+
+    private string AdLink(SearchSource source) => $"{Url}?utm_source={source.Key}&utm_medium=cpc";
+
+    protected override Task OnInitializedAsync() => WriteAsync();
+
+    private async Task WriteAsync()
+    {
+        if (_busy)
+            return;
+        (_busy, _problem) = (true, null);
+        try
+        {
+            switch (await Ads.WriteAsync(TenantId, Actor, _closed.Token))
+            {
+                case SaleRefused refused:
+                    _problem = refused.Message;
+                    break;
+                case ShopAdTexts texts:
+                    _texts = texts;
+                    break;
+            }
+        }
+        catch (OperationCanceledException) when (_closed.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się przygotować tekstów reklam");
+            _problem = "Nie udało się przygotować tekstów. Spróbuj ponownie.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private RenderFragment Row(string? label, string text) =>
+        @<div class="line">
+            <span>@if (label is not null){<small>@label</small>}@text</span>
+            <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" aria-label="@($"Kopiuj: {text}")" OnClick="() => CopyAsync(text)" />
+        </div>;
+
+    private async Task CopyAsync(string text)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            Snackbar.Add("Skopiowane.", Severity.Success);
+        }
+        catch (JSException)
+        {
+            Snackbar.Add("Przeglądarka nie pozwoliła skopiować. Zaznacz tekst i skopiuj go ręcznie.", Severity.Warning);
+        }
+    }
+
+    // Bez Dispose: trwające pisanie może jeszcze sięgnąć po Token.
+    public async ValueTask DisposeAsync() => await _closed.CancelAsync();
+}

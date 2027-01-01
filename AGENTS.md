@@ -97,6 +97,10 @@ dotnet test SportRental.Admin.Tests --filter "Category!=RequiresLiveServices&Cat
 - **Search visibility** is the shop owner's decision (`Tenant.SearchVisible`: `null` = reachable by link but `noindex`, `true` = listed in
   `/sitemap.xml`, IndexNow and schema.org data, `false` = `noindex` everywhere). Never enable it for a shop, never invent data for structured
   markup, and keep demo tenants out. Every new public read on an SSR page must also be handled in `ServerClientHttpHandler`.
+- **Public MCP server** (`/mcp`, `AssistantTools`) is anonymous and read-only, and sees only shops with `SearchVisible == true`. Never add a tool
+  that writes, books, pays, or returns customer data.
+- **Customers shared between shops:** decide access with `CustomerLinks` (`CustomersServedBy`, `IsSharedCustomerAsync`). Buying goods gives a shop only
+  contact and invoice data. `IgnoreQueryFilters()` lifts the tenant filter from the *whole* query, so never embed such a query in a filtered one.
 - **Number inputs** use `NumberField<T>` (`SportRental.Shared`), never `MudNumericField`, which silently turns an unreadable entry into `0`.
   Text search goes through `PolishSearch`, so it matches with and without Polish diacritics.
 - **QR codes are disabled in the UI** (security, since 2026-04) and replaced by **Code 128 barcodes**

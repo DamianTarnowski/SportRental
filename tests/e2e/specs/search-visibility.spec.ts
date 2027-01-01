@@ -55,6 +55,14 @@ test.describe('Widoczność wypożyczalni', () => {
     const address = new URL((await page.getByTestId('visibility-url').innerText()).trim()).pathname;
     await page.screenshot({ path: e2eShotPath('visibility/panel.png'), fullPage: true });
 
+    // Od tej chwili ofertę zna też asystent AI podłączony do publicznego serwera MCP.
+    const answer = await page.request.post('/mcp', {
+      headers: { Accept: 'application/json, text/event-stream' },
+      data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'find_goods', arguments: { query: `wosk ${suffix}` } } },
+    });
+    expect(answer.status()).toBe(200);
+    expect(await answer.text()).toContain(wax);
+
     const customer = await newTrackedContext(browser, testInfo, { viewport: { width: 390, height: 844 } });
     try {
       const visitor = await customer.newPage();

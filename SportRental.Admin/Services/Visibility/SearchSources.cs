@@ -41,7 +41,11 @@ public static class SearchSources
         ("instagram.com", new("instagram", "Instagram", SearchSourceKind.Visit))
     ];
 
-    public static IReadOnlyList<SearchSource> All { get; } = [Google, .. Pages.Select(p => p.Source), Other, .. Agents.Select(a => a.Source)];
+    /// <summary>Wejścia z płatnych reklam liczymy osobno, bo właściciel porównuje je z wydatkiem. Klucz jest też wartością utm_source w linku reklamy.</summary>
+    public static SearchSource ChatAds { get; } = new("reklama-chatgpt", "Reklama w ChatGPT", SearchSourceKind.Visit);
+    public static SearchSource GoogleAds { get; } = new("reklama-google", "Reklama w Google", SearchSourceKind.Visit);
+
+    public static IReadOnlyList<SearchSource> All { get; } = [Google, .. Pages.Select(p => p.Source), ChatAds, GoogleAds, Other, .. Agents.Select(a => a.Source)];
 
     public static SearchSource? Read(HttpRequest request)
     {
@@ -55,7 +59,13 @@ public static class SearchSources
             return null;
 
         // ChatGPT dopisuje utm_source do linków, bo z aplikacji na telefonie nagłówek Referer nie przychodzi.
-        if (request.Query["utm_source"].ToString() is { Length: > 0 and < 100 } campaign && FromHost(campaign) is { } tagged && tagged != Other)
+        var campaign = request.Query["utm_source"].ToString();
+        if (campaign == ChatAds.Key)
+            return ChatAds;
+        // gclid dopisuje Google do każdego kliknięcia reklamy.
+        if (campaign == GoogleAds.Key || request.Query.ContainsKey("gclid"))
+            return GoogleAds;
+        if (campaign is { Length: > 0 and < 100 } && FromHost(campaign) is { } tagged && tagged != Other)
             return tagged;
         return Uri.TryCreate(request.Headers.Referer.ToString(), UriKind.Absolute, out var from) && from.Scheme is ("http" or "https")
             && !from.Host.Equals(request.Host.Host, StringComparison.OrdinalIgnoreCase) ? FromHost(from.Host) : null;

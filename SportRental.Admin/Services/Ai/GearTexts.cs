@@ -1,17 +1,12 @@
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.AI;
 using SportRental.Admin.Services.Logging;
 using SportRental.Admin.Services.Sales;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 using Ziarno;
-using Ziarno.Budgets;
 using Ziarno.Extraction;
-using Ziarno.Polish;
-using Ziarno.Tools;
-using AiChatMessage = Microsoft.Extensions.AI.ChatMessage;
 
 namespace SportRental.Admin.Services.Ai;
 
@@ -52,7 +47,7 @@ public sealed partial class GearTexts(
     public const int MaxBatch = 20;
     private const int MaxLength = 700;
 
-    private static readonly string Instructions = """
+    private const string Instructions = """
         Piszesz opisy sprzętu do katalogu wypożyczalni sportowej w Polsce. Czyta je osoba, która wybiera sprzęt na wyjazd.
         Dla każdej pozycji napisz 2 albo 3 zdania, razem od 120 do 350 znaków.
 
@@ -64,7 +59,7 @@ public sealed partial class GearTexts(
         - Opisy mają się od siebie różnić także wtedy, gdy sprzęt jest podobny.
 
         Zwróć WYŁĄCZNIE JSON: {"items": [{"no": numer pozycji, "text": "opis"}]}.
-        """ + "\n\n" + PolishStyle.GenderNeutral + "\n\n" + UntrustedData.Instructions;
+        """;
 
     public bool IsAvailable => availability.IsConfigured;
 
@@ -85,37 +80,15 @@ public sealed partial class GearTexts(
         if (gear.Count == 0)
             return new SaleRefused("Cały sprzęt ma już opisy.");
 
-        using var budget = LlmBudget.For(new BudgetSubject(tenantId.ToString("D"), actor.UserId?.ToString("D")));
-        using var operation = AiOperationScope.Begin("gear-texts", version: "ziarno-50-v1");
-        ExtractionResult<GearTextPayload> answer;
-        try
-        {
-            answer = await ziarno.ExtractAsync<GearTextPayload>(
-                [new AiChatMessage(ChatRole.System, Instructions), new AiChatMessage(ChatRole.User, UntrustedData.Wrap(List(gear), "sprzet"))],
-                payload => Check(payload, gear), GearTextJsonContext.Default.Options, new ExtractionOptions
-                {
-                    Tasks = [SportRentalZiarnoConfiguration.ProductVisionTask, SportRentalZiarnoConfiguration.ProductVisionSecondOpinionTask],
-                    ChatOptions = new ChatOptions { Temperature = null },
-                    MaxOutputTokensAfterTruncation = 16_000
-                }, ct);
-        }
-        catch (LlmException ex) when (ex.Kind == LlmErrorKind.BudgetExceeded)
-        {
-            return new SaleRefused(ZiarnoBudgetMessages.FormatPolishMessage(ex));
-        }
-        catch (LlmException ex)
-        {
-            logger.LogError(ex, "Błąd modelu przy pisaniu opisów sprzętu ({Kind})", ex.Kind);
-            return new SaleRefused("Asystent AI chwilowo nie odpowiada. Spróbuj za chwilę.");
-        }
+        var answer = await ziarno.AskAsync("gear-texts", Instructions, List(gear), "sprzet", (GearTextPayload payload) => Check(payload, gear),
+            GearTextJsonContext.Default.Options, tenantId, actor, logger, ct);
+        if (answer.Refused is { } refused)
+            return refused;
 
         // Jedna zła pozycja nie przekreśla pozostałych. Ta bez dobrego opisu wróci w następnej partii.
         var items = Good(answer.Value, gear);
         if (items.Count == 0)
-        {
-            logger.LogWarning("Opisy sprzętu odrzucone: {Issues}", string.Join("; ", answer.Issues.Select(i => i.Message)));
             return new SaleRefused("Nie udało się przygotować dobrych opisów. Spróbuj ponownie.");
-        }
         return new GearTextBatch(items, shop.AiWriteMode, total - items.Count);
     }
 
