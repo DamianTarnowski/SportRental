@@ -9,6 +9,7 @@
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
+@inject ScreenHint Screen
 @implements IAsyncDisposable
 
 <PageTitle>@(product?.Name ?? "Szczegóły produktu") — RentSpot</PageTitle>
@@ -51,7 +52,7 @@
             <div class="product-mobile-image">
                 @if (!string.IsNullOrWhiteSpace(mobileImageUrl))
                 {
-                    <img src="@mobileImageUrl" srcset="@product.GetImageSrcSet()" sizes="100vw"
+                    <img src="@mobileImageUrl" srcset="@product.GetImageSrcSet()" sizes="100vw" fetchpriority="high"
                          data-fallback-src="@product.ImageUrl"
                          alt="@product.Name"
                          onerror="srImg(this)" />
@@ -401,7 +402,7 @@ else
     private int? selectedHours = 1;
 
     // Mobile state
-    private bool _isMobile = false;
+    private bool _isMobile => Screen.Phone;
     private bool _bookingReady;
     private MobileViewport<ProductDetails>? _viewport;
 
@@ -830,7 +831,7 @@ else
     {
         if (_isMobile != isMobile)
         {
-            _isMobile = isMobile;
+            Screen.Phone = isMobile;
             InvokeAsync(StateHasChanged);
         }
     }

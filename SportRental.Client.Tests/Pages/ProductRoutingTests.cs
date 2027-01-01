@@ -54,6 +54,19 @@ public sealed class ProductRoutingTests : AsyncBunitContext
     }
 
     [Fact]
+    public async Task PhoneGetsItsLayoutFromTheFirstPictureAndTheNextPageKnowsTheScreen()
+    {
+        Services.GetRequiredService<ScreenHint>().Phone = true;
+        var page = Render<Products>();
+        page.FindAll(".products-mobile-filter-btn").Should().ContainSingle();
+
+        await page.InvokeAsync(() => page.Instance.OnScreenResize(false));
+
+        page.FindAll(".products-mobile-filter-btn").Should().BeEmpty("okno poszerzono");
+        Services.GetRequiredService<ScreenHint>().Phone.Should().BeFalse("następna strona zacznie od tego układu");
+    }
+
+    [Fact]
     public async Task PeriodSummary_ShowsTheCheapestBookableTotalOnBothLayouts()
     {
         var pickup = PolishRentalTime.TodayLocal.AddDays(5).AddHours(9);

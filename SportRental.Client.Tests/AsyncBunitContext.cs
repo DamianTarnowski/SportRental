@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using SportRental.Client.Services;
 using SportRental.Shared.Models;
 using SportRental.Shared.Services;
 
@@ -10,6 +11,7 @@ public abstract class AsyncBunitContext : BunitContext, Xunit.IAsyncLifetime
     {
         Services.AddSingleton<IGoodsApi>(new NothingForSale());
         Services.AddSingleton<IGoodsCart>(new EmptyGoodsCart());
+        Services.AddScoped<ScreenHint>();
     }
 
     public virtual Task InitializeAsync() => Task.CompletedTask;

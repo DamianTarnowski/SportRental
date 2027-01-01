@@ -20,7 +20,7 @@ public partial class Products
     private string searchText = string.Empty;
     private bool isLoading = true;
     private bool _adding;
-    private bool _isMobile;
+    private bool _isMobile => Screen.Phone;
     private bool _showMobileFilters;
     private ElementReference _mobileResults;
     private bool _focusResults;
@@ -384,7 +384,7 @@ public partial class Products
     {
         if (_isMobile == isMobile || _disposed)
             return;
-        _isMobile = isMobile;
+        Screen.Phone = isMobile;
         _ = InvokeAsync(StateHasChanged);
     }
 

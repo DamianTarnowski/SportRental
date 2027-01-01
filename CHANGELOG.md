@@ -60,6 +60,7 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Po odczytaniu faktury z hurtowni właściciel wpisuje jeden narzut, a okno wylicza ceny dla klienta wszystkich nowych towarów.
 - Pomyłki obcych programów w publicznym serwerze MCP i znak NUL w adresie dostają czytelną odmowę. Nie trafiają już do dziennika awarii.
 - Strona główna mówi wyszukiwarkom, że RentSpot to program dla wypożyczalni. Wcześniej tytuł opisywał tylko wynajem.
+- Telefon dostaje swój układ od pierwszego obrazu. Wcześniej katalog, karta sprzętu, koszyk i zamówienie pokazywały najpierw wersję na komputer i przeskakiwały po uruchomieniu strony. Na wolnym łączu główne zdjęcie w katalogu pojawia się po ok. 3 s zamiast 10 s.
 - Czat zna stan towarów i zamówienia, a także najczęściej wypożyczany sprzęt. Kilka zmian z jednej prośby zapisuje się jednym przyciskiem, a otwarta strona „Towary” od razu je pokazuje.
 - Koszt rozmowy głosowej wlicza się do limitu wypożyczalni. Po jego wyczerpaniu rozmowa się kończy, a asystent podaje powód. Wcześniej limit jej nie obejmował.
 - Na pytanie „czy jutro od 9 do 13 mam wolne narty?” asystent podaje sztuki wolne przez cały ten czas i cenę. Wcześniej znał tylko stan z tej chwili.

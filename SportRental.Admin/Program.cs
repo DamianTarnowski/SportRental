@@ -89,7 +89,8 @@ builder.AddKombajn(options =>
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents()
-    .AddInteractiveWebAssemblyComponents();
+    .AddInteractiveWebAssemblyComponents()
+    .RegisterPersistentService<SportRental.Client.Services.ScreenHint>(Microsoft.AspNetCore.Components.Web.RenderMode.InteractiveAuto);
 
 builder.AddKombajnBlazor();
 builder.AddKombajnAi();
@@ -321,6 +322,14 @@ builder.Services.AddScoped<SportRental.Client.Services.ICustomerSessionService, 
 builder.Services.AddScoped<SportRental.Client.Services.TenantService>();
 builder.Services.AddScoped<SportRental.Client.Services.AuthService>();
 builder.Services.AddScoped<SportRental.Client.Services.ClientThemeService>();
+builder.Services.AddScoped(sp =>
+{
+    var headers = sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Headers;
+    return new SportRental.Client.Services.ScreenHint
+    {
+        Phone = SportRental.Client.Services.ScreenHint.IsPhone(headers?["Sec-CH-UA-Mobile"], headers?.UserAgent)
+    };
+});
 
 // SerwerSMS.pl Configuration - integracja z SerwerSMS.pl
 // Dokumentacja: https://dev.serwersms.pl/https-api-v2/wprowadzenie

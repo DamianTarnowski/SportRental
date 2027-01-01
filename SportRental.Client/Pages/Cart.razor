@@ -8,6 +8,7 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject ScreenHint Screen
 @implements IAsyncDisposable
 
 <PageTitle>Koszyk — RentSpot</PageTitle>
@@ -463,7 +464,7 @@ else
     private bool _openError;
     private bool _checkingHolds;
     private bool _refreshFailed;
-    private bool _isMobile;
+    private bool _isMobile => Screen.Phone;
     private DateTime EarliestStartLocal => PolishRentalTime.EarliestStartLocal();
     private MobileViewport<Cart>? _viewport;
 
@@ -573,7 +574,7 @@ else
     {
         if (!_disposed && _isMobile != isMobile)
         {
-            _isMobile = isMobile;
+            Screen.Phone = isMobile;
             if (_ready) InvokeAsync(StateHasChanged);
         }
     }

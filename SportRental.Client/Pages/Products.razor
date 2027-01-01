@@ -11,6 +11,7 @@
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
+@inject ScreenHint Screen
 @inject TenantService TenantService
 @implements IAsyncDisposable
 
@@ -231,8 +232,10 @@
         else
         {
             <div class="products-mobile-grid">
+                @{ var shown = 0; }
                 @foreach (var product in filteredProducts)
                 {
+                    var onFirstScreen = shown++ < 3;
                     var imageUrl = product.GetImageUrl(400);
 
                     <article class="product-mobile-card" @key="product.Id">
@@ -242,7 +245,7 @@
                                 <img src="@imageUrl" srcset="@product.GetImageSrcSet()" sizes="145px"
                                      data-fallback-src="@product.ImageUrl"
                                      alt="@product.Name"
-                                     loading="lazy"
+                                     loading="@(onFirstScreen ? "eager" : "lazy")"
                                      onerror="srImg(this)" />
                             }
                             else

@@ -1117,3 +1117,5 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibility
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.NulCharacterInTheAddressIsAWrongQuestionNotAFailure(path: "/api/goods?search=%00")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.NulCharacterInTheAddressIsAWrongQuestionNotAFailure(path: "/api/products?search=narty%00")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.NulCharacterInTheAddressIsAWrongQuestionNotAFailure(path: "/products?search=%00")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.FirstPictureHasTheLayoutOfThisDeviceAndTheSameLinks(mobile: "?0", card: "product-card", title: "product-details-title")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.FirstPictureHasTheLayoutOfThisDeviceAndTheSameLinks(mobile: "?1", card: "product-mobile-card", title: "product-mobile-title")

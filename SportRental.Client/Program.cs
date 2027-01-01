@@ -49,5 +49,6 @@ builder.Services.AddScoped<IGoodsApi, GoodsApi>();
 builder.Services.AddScoped<IGoodsCart, GoodsCart>();
 builder.Services.AddScoped<ICustomerSessionService, CustomerSessionService>();
 builder.Services.AddScoped<ClientThemeService>();
+builder.Services.AddScoped<ScreenHint>();
 
 await builder.Build().RunAsync();

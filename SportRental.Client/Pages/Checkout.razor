@@ -15,6 +15,7 @@
 @inject IGoodsCart Goods
 @inject ICustomerSessionService Session
 @inject NavigationManager Nav
+@inject ScreenHint Screen
 @inject ISnackbar Snackbar
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IJSRuntime JS
@@ -985,7 +986,7 @@ else
     private readonly Dictionary<Guid, string?> _promoFeedback = new();
     
     // Mobile state
-    private bool _isMobile = false;
+    private bool _isMobile => Screen.Phone;
     private bool _showMobileItems = true;
     private MobileViewport<Checkout>? _viewport;
 
@@ -1070,7 +1071,7 @@ else
     {
         if (!_disposed && _isMobile != isMobile)
         {
-            _isMobile = isMobile;
+            Screen.Phone = isMobile;
             InvokeAsync(StateHasChanged);
         }
     }

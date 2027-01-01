@@ -119,6 +119,23 @@ public sealed class SearchVisibilityPostgresTests(PostgresFixture pg)
         sitemap.Should().NotContain("/wypozyczalnie/").And.Contain($"/products/{_skis}</loc>", "katalog działa jak dotąd");
     }
 
+    [Theory]
+    [InlineData("?1", "product-mobile-card", "product-mobile-title")]
+    [InlineData("?0", "product-card", "product-details-title")]
+    public async Task FirstPictureHasTheLayoutOfThisDeviceAndTheSameLinks(string mobile, string card, string title)
+    {
+        await SeedAsync(visible: true);
+        using var app = new App(pg.ConnectionString);
+        using var client = app.Browser();
+        client.DefaultRequestHeaders.Add("Sec-CH-UA-Mobile", mobile);
+
+        var catalog = await client.GetStringAsync("/products?search=Redster");
+        var details = await client.GetStringAsync($"/products/{_skis}");
+
+        catalog.Should().Contain($"class=\"{card}\"").And.Contain($"href=\"products/{_skis}");
+        details.Should().Contain($"class=\"{title}\"").And.Contain($"href=\"{ShopPath[1..]}\"");
+    }
+
     [Fact]
     public async Task HiddenShopLeavesTheSitemapTogetherWithItsWholeOffer()
     {

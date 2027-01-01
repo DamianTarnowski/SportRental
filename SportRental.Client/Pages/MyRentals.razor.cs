@@ -15,7 +15,7 @@ public partial class MyRentals
     private IReadOnlyList<PurchaseDto> _purchases = [];
     private MobileViewport<MyRentals>? _viewport;
     private string _text = "";
-    private bool _isMobile;
+    private bool _isMobile => Screen.Phone;
 
     private sealed record Order(Guid Id, List<MyRentalDto> Rentals)
     {
@@ -64,7 +64,7 @@ public partial class MyRentals
     {
         if (!Disposed && _isMobile != isMobile)
         {
-            _isMobile = isMobile;
+            Screen.Phone = isMobile;
             _ = InvokeAsync(StateHasChanged);
         }
     }
