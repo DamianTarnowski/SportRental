@@ -137,3 +137,8 @@ chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no ho
 chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on sales
 chromium › goods-sales.spec.ts › Sprzedaż towarów › sprzedaż przy ladzie zdejmuje sztuki, a zamówienie trafia na listę
 chromium › goods-sales.spec.ts › Sprzedaż towarów › wypożyczalnia wystawia wosk, a klient zamawia go z wysyłką bez wynajmu
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: Visibility (/admin/visibility)
+chromium › a11y.spec.ts › Accessibility scans (axe-core WCAG 2.1 AA) › a11y scan: CustomerShops (/wypozyczalnie)
+chromium › mobile-viewport.spec.ts › Mobile viewport — iPhone 14 › no horizontal scroll on visibility
+chromium › search-visibility.spec.ts › Widoczność wypożyczalni › właściciel ustawia godziny i widoczność, a klient trafia z linku na stronę sklepu
+chromium › search-visibility.spec.ts › Widoczność wypożyczalni › zły adres pokazuje stronę z drogą powrotną

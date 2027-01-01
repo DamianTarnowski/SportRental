@@ -5,7 +5,7 @@
 .panel p { margin-top: .4rem; line-height: 1.55; }
 .panel a { color: var(--text-brand); font-weight: 600; text-underline-offset: .18em; }
 .link { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .9rem; }
-.link code { flex: 1 1 18rem; padding: .7rem .85rem; border-radius: 10px; background: var(--surface-sunken); color: var(--text-display); font-size: .92rem; }
+.address { flex: 1 1 14rem; min-width: 0; padding: .7rem .85rem; border-radius: 10px; background: var(--surface-sunken); color: var(--text-display); font-weight: 600; overflow-wrap: anywhere; }
 .link ::deep a { color: #fff; }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 0 1rem; align-items: start; }
 progress { width: 100%; height: .6rem; margin-top: .6rem; border: 0; border-radius: 999px; background: var(--surface-sunken); overflow: hidden; accent-color: #1f8a5b; }
@@ -34,5 +34,5 @@ progress::-moz-progress-bar { border-radius: 999px; background: #1f8a5b; }
 .question q { flex: 1 1 14rem; color: var(--text-display); font-weight: 600; line-height: 1.45; }
 .question span { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 .question a { display: inline-flex; align-items: center; min-height: 32px; }
-.panel ol { padding-left: 1.2rem; margin-top: .6rem; }
+.panel ol { list-style: decimal; padding-left: 1.2rem; margin-top: .6rem; }
 .panel ol li { padding: .2rem 0; line-height: 1.5; }

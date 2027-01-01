@@ -1021,3 +1021,55 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminde
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.KsefInvoiceIsReadAsRowsWithoutTags
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.ScannedInvoiceWithPrintedFooterIsShownToTheModelAsPicture
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_WithIphonePhotoNamedJpg_SaysWhichFormatsWork
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.ShopAddressIsReadableAndKeepsTheKey(name: "FALA SPORT", city: "Wicie", path: "wypozyczalnie/fala-sport-wicie-b7d412fa")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.ShopAddressIsReadableAndKeepsTheKey(name: "Żółw & Łódź, Łódź", city: "Łódź", path: "wypozyczalnie/zolw-lodz-lodz-b7d412fa")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.ShopAddressIsReadableAndKeepsTheKey(name: "  ", city: null, path: "wypozyczalnie/b7d412fa")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.ShopAddressIsReadableAndKeepsTheKey(name: "日本", city: "Gdańsk", path: "wypozyczalnie/gdansk-b7d412fa")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.ForeignAddressHasNoShopKey(slug: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.ForeignAddressHasNoShopKey(slug: "abc")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.ForeignAddressHasNoShopKey(slug: "sklep-bez-klucza")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.ForeignAddressHasNoShopKey(slug: "sklepb7d412fa")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.ForeignAddressHasNoShopKey(slug: "sklep-f7dd12f%")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "https://www.google.pl/", query: "", agent: "", expected: "google")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "https://gemini.google.com/app", query: "", agent: "", expected: "gemini")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "https://chatgpt.com/", query: "", agent: "", expected: "chatgpt")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "", query: "?utm_source=chatgpt.com", agent: "", expected: "chatgpt")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "https://copilot.microsoft.com/", query: "", agent: "", expected: "copilot")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "https://nie-chatgpt.com/", query: "", agent: "", expected: "other")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "https://rentspot.test/home", query: "", agent: "", expected: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "https://www.google.com/", query: "", agent: "Mozilla/5.0 (compatible; Googlebot/2.1)", expected: "bot-google")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "", query: "", agent: "Mozilla/5.0; compatible; OAI-SearchBot/1.0", expected: "bot-chatgpt")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "", query: "", agent: "Claude-User/1.0", expected: "ai-claude")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.VisitSourceComesFromTheReferrerCampaignOrRobotName(referer: "https://www.google.com/", query: "", agent: "AhrefsBot/7.0", expected: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.OpenStateFollowsSpecialDaysAndNeverGuessesMissingHours
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.StreetIsSeparatedFromTheRestOfAPickedAddress(address: "Słoneczna 5, Wicie, gmina Darłowo", city: "Wicie", street: "Słoneczna 5")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.StreetIsSeparatedFromTheRestOfAPickedAddress(address: "Rynek 1, 31-042 Kraków", city: "Kraków", street: "Rynek 1")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.StreetIsSeparatedFromTheRestOfAPickedAddress(address: "Wicie", city: "Wicie", street: "Wicie")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ShopPageRulesTests.StreetIsSeparatedFromTheRestOfAPickedAddress(address: "Krakowska 7", city: "Kraków", street: "Krakowska 7")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GearTextsTests.TextWithANumberTheShopNeverGaveIsRejected(text: "Narty zjazdowe na przygotowane trasy, dla osób jeż"···, good: True)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GearTextsTests.TextWithANumberTheShopNeverGaveIsRejected(text: "Narty zjazdowe na przygotowane trasy, dla osób jeż"···, good: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GearTextsTests.TextWithANumberTheShopNeverGaveIsRejected(text: "Dobre narty.", good: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GearTextsTests.TextWithANumberTheShopNeverGaveIsRejected(text: null, good: False)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GearTextsTests.OneBadTextLeavesTheOthersAndNumbersMayComeFromTheOldDescription
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BusinessHoursPostgresTests.OwnerCanSaveTheWeekRepeatedlyAndOnlyOwnHoursChange
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.BusinessHoursPostgresTests.FirstSaveWorksWithoutDefaultHours
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GearTextsPostgresTests.SavedTextsSkipNewerOnesAndUndoBringsBackThePreviousState
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GearTextsPostgresTests.UndoKeepsATextImprovedByHand
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.BuyerWithoutARentalHasAnInvoiceAndIsVisibleOnlyToTheSellingShop
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.InvoiceWithoutTheSellersDataIsRefusedAndKeepsTheNumberFree
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.SecondOpenFormChangesOnlyItsOwnFields
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.SearchWorksWithoutPolishLetters(text: "rekawice")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.SearchWorksWithoutPolishLetters(text: "RĘKAWICE zolte")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.GoodsSalesPostgresTests.SearchWorksWithoutPolishLetters(text: "żółte")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.WrongAddressShowsAPageToPeopleAndOnlyTheCodeToPrograms(path: "/nie-ma-takiej-strony")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.WrongAddressShowsAPageToPeopleAndOnlyTheCodeToPrograms(path: "/wypozyczalnie/nie-ma-00000000")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.VisibleShopPageShowsTheOfferAndDescribesTheSameFactsForSearchEngines
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.ShopWithoutTheOwnersDecisionWorksFromALinkButIsNotOfferedToSearchEngines
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.HiddenShopLeavesTheSitemapTogetherWithItsWholeOffer
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.SitemapListsTheVisibleShopItsGearAndGoodsButNeverADemo
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.OldShopAddressRedirectsPermanentlyAndUnknownPagesAre404
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.GoodsAreReadableWithoutRunningScriptsAndCarryThePrice
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.TextTypedByAShopCannotBreakOutOfTheStructuredData
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.VisitsAreCountedPerShopAndSourceWithoutAnythingAboutThePerson
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.OwnerSwitchesVisibilityAndADemoShopCannotChangeIt
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.ChangesAreAnnouncedOnceAndRepeatedOnlyAfterTheSearchEngineAcceptsThem

@@ -26,9 +26,13 @@ public class AiChange
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(CustomerNotesStep), "customer-notes")]
 [JsonDerivedType(typeof(GoodsStep), "goods")]
+[JsonDerivedType(typeof(GearTextStep), "gear-text")]
 public abstract record AiChangeStep;
 
 public sealed record CustomerNotesStep(Guid CustomerId, string? Before, string? After) : AiChangeStep;
+
+/// <summary>Opis sprzętu do wypożyczenia.</summary>
+public sealed record GearTextStep(Guid ProductId, string? Before, string? After) : AiChangeStep;
 
 /// <summary>Stan zapisujemy jako różnicę, bo między zmianą a cofnięciem towar może się sprzedać.</summary>
 public sealed record GoodsStep(

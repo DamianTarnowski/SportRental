@@ -19,7 +19,7 @@
             <MudStack Spacing="3">
                 <MudAutocomplete @key="_round" T="SaleProduct" Value="_picked" ValueChanged="Pick" SearchFunc="FindAsync" ToStringFunc="@(p => p is null ? "" : p.Name)"
                                  Label="Dodaj towar" Placeholder="Wpisz nazwę" Variant="Variant.Outlined" ResetValueOnEmptyText="true" MaxItems="30"
-                                 data-testid="counter-product">
+                                 AdornmentAriaLabel="Rozwiń listę towarów" data-testid="counter-product">
                     <ItemTemplate Context="product">
                         <span>@product.Name, @product.Price.Pln() (na stanie @product.StockQuantity)</span>
                     </ItemTemplate>

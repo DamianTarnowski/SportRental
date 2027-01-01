@@ -136,7 +136,7 @@
     @if (Tenant != Guid.Empty)
     {
         <div class="mt-4">
-            <SportRental.Admin.Components.Shared.AiChangeList @ref="_changes" TenantId="Tenant" Actor="_actor" Title="Co zapisał asystent" Count="5" GoodsOnly="true"
+            <SportRental.Admin.Components.Shared.AiChangeList @ref="_changes" TenantId="Tenant" Actor="_actor" Title="Co zapisał asystent" Count="5" Only="typeof(GoodsStep)"
                                                               OnUndone="ReloadAsync" />
         </div>
     }

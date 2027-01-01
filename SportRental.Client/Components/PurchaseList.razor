@@ -47,11 +47,21 @@
             }
             else
             {
-                <p>Odbiór: @(order.ShopAddress ?? order.ShopName)</p>
+                <p>Odbiór: @(order.ShopAddress ?? order.ShopName). <a href="@ShopLink.Path(order.TenantId, order.ShopName, null)">Godziny i dojazd</a></p>
             }
-            @if (Contact(order) is { } contact)
+            @if (order.ShopPhone is { Length: > 0 } || order.ShopEmail is { Length: > 0 })
             {
-                <p>Zwrot albo pytanie: @contact</p>
+                <p>
+                    Zwrot albo pytanie:
+                    @if (order.ShopPhone is { Length: > 0 } phone)
+                    {
+                        <a href="tel:@phone.Replace(" ", "")">@phone</a>
+                    }
+                    @if (order.ShopEmail is { Length: > 0 } email)
+                    {
+                        <a href="mailto:@email">@email</a>
+                    }
+                </p>
             }
         </div>
         <ul>
@@ -76,9 +86,6 @@
 
     private static string? Parcel(PurchaseDto order) =>
         string.Join(" ", new[] { order.Carrier, order.TrackingNumber }.Where(v => !string.IsNullOrWhiteSpace(v))) is { Length: > 0 } text ? text : null;
-
-    private static string? Contact(PurchaseDto order) =>
-        string.Join(", ", new[] { order.ShopPhone, order.ShopEmail }.Where(v => !string.IsNullOrWhiteSpace(v))) is { Length: > 0 } text ? text : null;
 
     private static string Status(PurchaseDto order) => order.Status switch
     {

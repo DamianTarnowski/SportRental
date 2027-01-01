@@ -1,0 +1,128 @@
+@using SportRental.Admin.Services.Ai
+@using SportRental.Admin.Services.Sales
+@implements IAsyncDisposable
+@inject GearTexts Texts
+@inject ISnackbar Snackbar
+@inject ILogger<GearTextsDialog> Logger
+
+@* Asystent pisze brakujące opisy sprzętu, a właściciel je poprawia i zatwierdza. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @if (_busy)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Piszę opisy" />
+                <MudText Typo="Typo.body1" role="status">Piszę opisy na podstawie nazw i kategorii. Trwa to zwykle kilkanaście sekund.</MudText>
+            }
+            else if (_lines.Count > 0)
+            {
+                <MudText Typo="Typo.body1">Sprawdź, czy wszystko się zgadza. Najwięcej dadzą szczegóły, które znasz tylko Ty: rozmiary, rocznik, co jest w zestawie.</MudText>
+            }
+            @if (_problem is not null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" role="alert">@_problem</MudAlert>
+            }
+            @foreach (var line in _lines)
+            {
+                <div class="d-flex align-start gap-2" @key="line" data-testid="gear-text">
+                    <MudCheckBox T="bool" @bind-Value="line.Take" Color="Color.Primary" Dense="true" aria-label="@($"Zapisz opis: {line.Source.Name}")" />
+                    <MudTextField @bind-Value="line.Text" Label="@line.Source.Name" Lines="3" Sizing="InputSizing.Auto" MaxLength="5000" Variant="Variant.Outlined" Style="flex: 1; min-width: 0;" />
+                </div>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">@(_lines.Count == 0 ? "Zamknij" : "Anuluj")</MudButton>
+        @if (_lines.Count > 0)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving || _lines.All(l => !l.Take)" data-testid="gear-texts-save">
+                @(_saving ? "Zapisuję..." : $"Zapisz opisy ({_lines.Count(l => l.Take)})")
+            </MudButton>
+        }
+        else if (!_busy && _problem is not null)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="WriteAsync">Spróbuj ponownie</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public Guid TenantId { get; set; }
+    [Parameter, EditorRequired] public AiActor Actor { get; set; } = default!;
+
+    private readonly CancellationTokenSource _closed = new();
+    private List<Line> _lines = [];
+    private string? _problem;
+    private bool _busy, _saving;
+    private int _left;
+
+    private sealed class Line(GearText source)
+    {
+        public GearText Source { get; } = source;
+        public bool Take { get; set; } = true;
+        public string Text { get; set; } = source.Text;
+    }
+
+    protected override Task OnInitializedAsync() => WriteAsync();
+
+    private async Task WriteAsync()
+    {
+        (_busy, _problem, _lines) = (true, null, []);
+        try
+        {
+            switch (await Texts.WriteAsync(TenantId, Actor, _closed.Token))
+            {
+                case SaleRefused refused:
+                    _problem = refused.Message;
+                    break;
+                case GearTextBatch batch:
+                    (_lines, _left) = ([.. batch.Items.Select(item => new Line(item))], batch.Left);
+                    if (batch.Mode == AiWriteMode.AutoExecute)
+                        await SaveAsync();
+                    break;
+            }
+        }
+        catch (OperationCanceledException) when (_closed.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się przygotować opisów sprzętu");
+            _problem = "Nie udało się przygotować opisów. Spróbuj ponownie.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving)
+            return;
+        (_saving, _problem) = (true, null);
+        try
+        {
+            List<GearText> chosen = [.. _lines.Where(l => l.Take).Select(l => l.Source with { Text = l.Text })];
+            var saved = await Texts.SaveAsync(TenantId, chosen, Actor);
+            var left = _left + _lines.Count - saved;
+            Snackbar.Add(saved == 0 ? "Te opisy ktoś już w międzyczasie uzupełnił."
+                : $"Zapisane opisy: {saved}.{(left > 0 ? $" Bez opisu zostało: {left}." : null)} Zmianę możesz cofnąć na tej stronie.",
+                saved == 0 ? Severity.Info : Severity.Success);
+            Dialog.Close();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się zapisać opisów sprzętu");
+            _problem = "Nie udało się zapisać opisów. Spróbuj ponownie.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    // Bez Dispose: trwające pisanie może jeszcze sięgnąć po Token.
+    public async ValueTask DisposeAsync() => await _closed.CancelAsync();
+}

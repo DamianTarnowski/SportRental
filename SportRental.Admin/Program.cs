@@ -365,6 +365,7 @@ builder.Services.AddScoped<SportRental.Admin.Services.Chat.WriteToolService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.GoodsTools>();
 builder.Services.AddScoped<SportRental.Admin.Services.Ai.AiChanges>();
 builder.Services.AddScoped<SportRental.Admin.Services.Ai.GoodsReader>();
+builder.Services.AddScoped<SportRental.Admin.Services.Ai.GearTexts>();
 builder.Services.AddHttpClient<SportRental.Admin.Services.Ai.RecordingTranscriber>(http => http.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.ChatPersistenceService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Chat.ChatSettingsService>();

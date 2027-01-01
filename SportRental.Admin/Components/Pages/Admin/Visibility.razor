@@ -7,6 +7,8 @@
 
 @inject ShopVisibility Service
 @inject SearchVisits Visits
+@inject GearTexts Texts
+@inject IDialogService DialogService
 @inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
 @inject IConfiguration Configuration
 @inject IWebHostEnvironment HostEnvironment
@@ -54,7 +56,7 @@
             @if (!_report.IsDemo)
             {
                 <div class="link">
-                    <code data-testid="visibility-url">@_url</code>
+                    <span class="address" data-testid="visibility-url">@_url</span>
                     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="CopyAsync">Kopiuj</MudButton>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="@($"/{shop.Path}")" Target="_blank" StartIcon="@Icons.Material.Filled.OpenInNew">Otwórz stronę</MudButton>
                 </div>
@@ -78,6 +80,11 @@
                                     <span>@check.Reason</span>
                                 }
                             </div>
+                            @if (!check.Done && check.Key == "texts" && _report.Shop.Gear.Count > 0 && Texts.IsAvailable && !_report.IsDemo)
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.AutoAwesome"
+                                           OnClick="WriteTextsAsync" data-testid="gear-texts">Napisz z AI</MudButton>
+                            }
                             @if (!check.Done)
                             {
                                 <a href="@check.Link">@check.Action</a>
@@ -88,6 +95,8 @@
             </section>
 
             <div>
+                <SportRental.Admin.Components.Shared.AiChangeList @ref="_changes" TenantId="Tenant" Actor="_actor" Title="Opisy od asystenta" Count="3" Only="typeof(GearTextStep)"
+                                                                  OnUndone="RefreshAsync" />
                 <section class="panel" aria-labelledby="preview">
                     <h2 id="preview">Tak może wyglądać wynik w Google</h2>
                     <div class="result" data-testid="visibility-preview">
@@ -167,6 +176,7 @@
     private VisibilityReport? _report;
     private IReadOnlyList<SearchVisitTotal> _visits = [];
     private AiActor _actor = new(null, null);
+    private SportRental.Admin.Components.Shared.AiChangeList? _changes;
     private string _url = string.Empty;
     private string _host = string.Empty;
     private bool _loading = true, _failed, _saving;
@@ -207,6 +217,27 @@
         finally
         {
             _loading = false;
+        }
+    }
+
+    private async Task RefreshAsync() => _report = await Service.ReadAsync(Tenant);
+
+    private async Task WriteTextsAsync()
+    {
+        var parameters = new DialogParameters<Dialogs.GearTextsDialog> { { d => d.TenantId, Tenant }, { d => d.Actor, _actor } };
+        var dialog = await DialogService.ShowAsync<Dialogs.GearTextsDialog>("Opisy sprzętu", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true, BackdropClick = false });
+        if (await dialog.Result is not { Canceled: false })
+            return;
+        try
+        {
+            await RefreshAsync();
+            if (_changes is not null)
+                await _changes.ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się odświeżyć widoczności po zapisie opisów");
         }
     }
 

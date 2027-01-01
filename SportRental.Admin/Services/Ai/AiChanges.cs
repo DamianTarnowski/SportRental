@@ -61,6 +61,7 @@ public sealed class AiChanges(IDbContextFactory<ApplicationDbContext> factory, I
                 var problem = step switch
                 {
                     CustomerNotesStep notes => await RevertNotesAsync(db, notes, token),
+                    GearTextStep text => await RevertGearTextAsync(db, text, now, token),
                     GoodsStep product => RevertGoods(goods.GetValueOrDefault(product.ProductId), product, now),
                     _ => "Tej zmiany nie da się cofnąć."
                 };
@@ -87,6 +88,18 @@ public sealed class AiChanges(IDbContextFactory<ApplicationDbContext> factory, I
         if (customer.Notes != step.After)
             return $"Notatka klienta {customer.FullName} zmieniła się później. Popraw ją ręcznie.";
         customer.Notes = step.Before;
+        return null;
+    }
+
+    private static async Task<string?> RevertGearTextAsync(ApplicationDbContext db, GearTextStep step, DateTime now, CancellationToken ct)
+    {
+        var product = await db.Products.SingleOrDefaultAsync(p => p.Id == step.ProductId && !p.IsDeleted, ct);
+        // Usunięty sprzęt nie ma już opisu do cofnięcia, więc nie blokuje pozostałych.
+        if (product is null)
+            return null;
+        if (product.Description != step.After)
+            return $"Opis sprzętu „{product.Name}” zmienił się później. Popraw go ręcznie.";
+        (product.Description, product.UpdatedAtUtc) = (step.Before, now);
         return null;
     }
 

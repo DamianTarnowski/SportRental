@@ -36,8 +36,8 @@
     [Parameter, EditorRequired] public AiActor Actor { get; set; } = default!;
     [Parameter] public string Title { get; set; } = "Ostatnie zmiany asystenta";
     [Parameter] public int Count { get; set; } = 10;
-    /// <summary>Tylko zmiany towarów.</summary>
-    [Parameter] public bool GoodsOnly { get; set; }
+    /// <summary>Tylko zmiany jednego rodzaju, np. <see cref="GoodsStep"/>.</summary>
+    [Parameter] public Type? Only { get; set; }
     [Parameter] public EventCallback OnUndone { get; set; }
 
     private IReadOnlyList<AiChange> _changes = [];
@@ -51,8 +51,8 @@
             return;
         try
         {
-            var recent = await Changes.ReadRecentAsync(TenantId, GoodsOnly ? 50 : Count);
-            _changes = GoodsOnly ? [.. recent.Where(c => c.Steps.All(s => s is GoodsStep)).Take(Count)] : recent;
+            var recent = await Changes.ReadRecentAsync(TenantId, Only is null ? Count : 50);
+            _changes = Only is null ? recent : [.. recent.Where(c => c.Steps.All(Only.IsInstanceOfType)).Take(Count)];
         }
         catch (Exception ex)
         {

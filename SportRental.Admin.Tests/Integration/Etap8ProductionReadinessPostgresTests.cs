@@ -92,6 +92,10 @@ public sealed class Etap8ProductionReadinessPostgresTests(PostgresFixture pg)
                     CreatedAtUtc = DateTime.UtcNow,
                     UpdatedAtUtc = DateTime.UtcNow
                 });
+                seed.CompanyInfos.Add(new CompanyInfo
+                {
+                    Id = Guid.NewGuid(), TenantId = tenantB, Name = "Mazury Kayak Pro Sp. z o.o.", NIP = "8450003344", Address = "ul. Portowa 3"
+                });
                 seed.Customers.AddRange(
                     new Customer { Id = customerA, TenantId = tenantA, FullName = "Piotr Nowak", Email = "piotr@example.test", DocumentNumber = "ABC123456" },
                     new Customer { Id = customerB, TenantId = tenantB, FullName = "Ewa Lis", Email = "ewa@example.test" });

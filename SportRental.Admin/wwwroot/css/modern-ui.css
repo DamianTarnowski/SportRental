@@ -30,6 +30,13 @@
     .mud-grid .mud-grid-item {
         padding: 4px !important;
     }
+
+    /* Ten sam odstęp co w polach. Domyślny, większy margines siatki nasuwał treść na nagłówek nad nią. */
+    .mud-grid {
+        margin-top: -4px !important;
+        margin-inline: -4px !important;
+        width: calc(100% + 8px) !important;
+    }
 }
 
 @media (max-width: 576px) {

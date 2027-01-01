@@ -46,7 +46,7 @@ public sealed class ShopVisibility(IDbContextFactory<ApplicationDbContext> facto
     {
         const string company = "admin/company-settings";
         var withoutPhoto = shop.Gear.Count(item => item.ImageUrl is null);
-        var withoutText = shop.Gear.Count(item => item.Description is not { Length: >= 40 });
+        var withoutText = shop.Gear.Count(item => item.Description is not { Length: >= GearTexts.ShortText });
         return
         [
             new("address", "Adres i miasto", shop.HasPlace, "Bez nich nie trafisz do odpowiedzi na pytania o wypożyczalnię w okolicy.", company, "Dodaj adres"),

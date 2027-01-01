@@ -215,10 +215,17 @@
             <div class="products-mobile-empty">
                 <span class="empty-icon"><Icon Name="search" Size="44" /></span>
                 <h2>@(MovedToCart is null ? "Brak produktów" : "Brak kolejnych ofert na ten termin")</h2>
-                <p>Zmień kryteria wyszukiwania</p>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ClearFilters">
-                    Resetuj filtry
-                </MudButton>
+                @if (HasActiveFilters() || MovedToCart is not null)
+                {
+                    <p>Zmień kryteria wyszukiwania</p>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ClearFilters">
+                        Resetuj filtry
+                    </MudButton>
+                }
+                else
+                {
+                    <p>Żadna wypożyczalnia nie ma teraz wolnego sprzętu.</p>
+                }
             </div>
         }
         else

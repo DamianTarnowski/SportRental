@@ -20,6 +20,24 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Strona „Zamówienia” prowadzi przez przygotowanie, nadanie paczki, wydanie, fakturę i zwrot pieniędzy. Klient dostaje mail o każdym etapie. Sprzedaż przy ladzie działa w panelu i w szczegółach wynajmu.
 - Towary są na umowie i w raportach, a faktura za nie jest osobnym dokumentem, także w KSeF. Regulamin ma nową część o zakupach i 14 dniach na zwrot.
 
+### Widoczność w Google i asystentach AI
+
+- Każda wypożyczalnia ma swoją stronę z cennikiem, towarami, godzinami, opiniami i dojazdem, np. `/wypozyczalnie/nazwa-miasto-klucz`. Lista jest pod `/wypozyczalnie`, a każdy towar ma własny adres. Strony działają też bez JavaScriptu, więc czytają je wyszukiwarki i asystenci AI.
+- O pokazywaniu sklepu w wyszukiwarkach decyduje właściciel na nowej stronie „Widoczność”. Widzi tam, czego brakuje w ofercie, jak może wyglądać wynik w Google i skąd przychodzą klienci, także z ChatGPT, Perplexity i Gemini.
+- „Napisz z AI” przygotowuje brakujące opisy sprzętu z nazwy, kategorii i producenta. Opis z liczbą, której nie ma w danych sklepu, jest odrzucany. Zapis czeka na zgodę albo dzieje się od razu, zależnie od ustawień asystenta, i można go cofnąć.
+- Strony mają opis, obrazek do podglądu linku i dane schema.org, a zmiany oferty trafiają do Binga przez IndexNow (po ustawieniu `Search:IndexNowKey`).
+
+### Poprawki
+
+- Da się zapisać godziny otwarcia. Wcześniej zapis kończył się błędem.
+- Faktura za sam towar ma PDF, plik dla KSeF i miejsce w rejestrze, także gdy klient niczego nie wypożyczał. Bez NIP-u i adresu firmy faktura nie powstaje, a aplikacja mówi, co uzupełnić.
+- Cena wpisana z kropką, np. `15.50`, to 15,50 zł. Nieczytelna liczba zostaje w polu z komunikatem i nie zmienia się już w zero.
+- Dwie otwarte karty tego samego towaru nie cofają sobie nawzajem zmian.
+- Wyszukiwarki w panelu i w katalogu znajdują „rękawice” także po wpisaniu „rekawice”. Wyszukiwarka w nagłówku zna towary i zamówienia.
+- Zły adres pokazuje stronę z drogą powrotną zamiast pustego ekranu.
+- Przy zakupie towaru adres dostawy przetrwa odświeżenie strony, a po błędzie kursor trafia do pierwszego pola do poprawy. Koszyk z brakującym towarem nie prowadzi do płatności.
+- Na telefonie liczby w raportach nie nachodzą na nagłówki.
+
 ### Asystent
 
 - Zapis proponowany w czacie zatwierdza się przyciskiem. Wcześniej asystent potrafił w kółko prosić o potwierdzenie i niczego nie zapisać.

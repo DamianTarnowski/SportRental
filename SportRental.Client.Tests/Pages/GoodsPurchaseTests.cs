@@ -31,7 +31,6 @@ public sealed class GoodsPurchaseTests : AsyncBunitContext
     public GoodsPurchaseTests()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
-        SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         _shop.Items.Add(_wax);
         Services.AddMudServices();
         Services.AddSingleton<IGoodsApi>(_shop);
@@ -153,6 +152,7 @@ public sealed class GoodsPurchaseTests : AsyncBunitContext
     public void ShelfAddsToTheCartAndStopsAtTheStock()
     {
         _shop.Items[0] = _wax with { Available = 1 };
+        SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         var shelf = Render<GoodsShelf>();
         shelf.WaitForElement("[data-testid=goods-add-to-cart]").Click();
 
@@ -166,6 +166,7 @@ public sealed class GoodsPurchaseTests : AsyncBunitContext
         _shop.Items.Add(_wax with { Id = Guid.NewGuid(), Name = "Skrobak" });
         await Cart.AddAsync(_wax, 1);
 
+        SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         var shelf = Render<GoodsShelf>(p => p.Add(s => s.SkipChosen, true));
 
         shelf.WaitForAssertion(() => shelf.FindAll("[data-testid=goods-card]").Should().ContainSingle().Which.TextContent.Should().Contain("Skrobak"));

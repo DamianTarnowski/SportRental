@@ -18,13 +18,14 @@ section { margin-top: 2.25rem; }
 h2 { color: inherit; font: 700 1.35rem/1.3 var(--font-sans); }
 .text { margin-top: .6rem; max-width: 46rem; line-height: 1.65; white-space: pre-line; }
 section > p { margin-top: .7rem; line-height: 1.5; }
-section > p a, .others a, address a, .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr)); gap: .9rem; margin-top: .6rem; padding: 0; list-style: none; }
+section > p a, .others a, address a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: .17em; }
+.items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr)); gap: .9rem; margin-top: .6rem; padding: 0; list-style: none; }
 .items a { display: grid; grid-template-rows: auto 1fr auto; gap: .5rem; height: 100%; padding-bottom: .9rem; overflow: hidden; border: 1px solid var(--line, #dde2ec); border-radius: 14px; background: var(--surface-card, #fff); color: inherit; text-decoration: none; }
 .items a:hover { border-color: #c83645; }
 .items img, .blank { width: 100%; aspect-ratio: 4 / 3; background: #fff; object-fit: contain; }
 .blank { display: grid; place-items: center; background: var(--surface-sunken, #eef1f9); color: #5b6aab; }
 .title, .price { padding-inline: .9rem; }
-.title { font-weight: 650; line-height: 1.35; }
+.title { font-weight: 650; line-height: 1.35; text-wrap: pretty; }
 .title small { display: block; margin-bottom: .1rem; color: var(--text-secondary, #384967); font-size: .82rem; font-weight: 500; }
 .price { color: var(--text-secondary, #384967); font-size: .92rem; }
 .price strong { color: #ae2939; font-size: 1.2rem; }

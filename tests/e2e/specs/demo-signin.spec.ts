@@ -54,7 +54,7 @@ test.describe('demo signin flow', () => {
     await signInAsDemo(page);
 
     const labels = [
-      'Dashboard',
+      'Pulpit',
       'Raporty',
       'Płatności',
       'Umowy',
