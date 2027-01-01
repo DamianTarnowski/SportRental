@@ -61,6 +61,9 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Koszt rozmowy głosowej wlicza się do limitu wypożyczalni. Po jego wyczerpaniu rozmowa się kończy, a asystent podaje powód. Wcześniej limit jej nie obejmował.
 - Na pytanie „czy jutro od 9 do 13 mam wolne narty?” asystent podaje sztuki wolne przez cały ten czas i cenę. Wcześniej znał tylko stan z tej chwili.
 - Zapytany o Google, ChatGPT lub reklamę asystent sprawdza stronę tego sklepu: mówi, czy jest widoczna, czego brakuje, skąd przychodzą klienci i gdzie to zmienić.
+- Zalogowany właściciel, który sam nic nie wypożyczył, widzi na stronach „Moje dane” i „Moje wynajmy” pustą historię zamiast prośby o ponowne logowanie.
+- Szybkie wyjście ze strony z towarami nie zrywa już połączenia.
+- Pasek „Przeglądasz aplikację klienta jako właściciel” jest czytelny w ciemnym motywie.
 - Strona z opiniami nie pokazuje oceny „0,0”, dopóki nikt nie wystawił opinii.
 - Gdy konfiguracja KSeF się nie zapisze, właściciel widzi zrozumiały komunikat zamiast technicznego błędu.
 - Okno asystenta mieści się pod górnym paskiem także na telefonie i niskim ekranie.

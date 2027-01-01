@@ -55,6 +55,9 @@
         try
         {
             await Cart.LoadAsync();
+            // Ktoś wyszedł ze strony, zanim koszyk się wczytał. Klient HTTP tej strony już nie istnieje.
+            if (_closing.IsCancellationRequested)
+                return;
             var page = await Api.ReadAsync(tenant, take: SkipChosen ? Take + Cart.Lines.Count : Take, ct: _closing.Token);
             if (_closing.IsCancellationRequested || tenant != TenantId)
                 return;

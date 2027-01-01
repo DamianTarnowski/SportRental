@@ -45,6 +45,8 @@ public partial class MyRentals
     {
         _viewport = new MobileViewport<MyRentals>(JS, this);
         await _viewport.StartAsync();
+        if (Disposed)
+            return;
         try
         {
             _purchases = await Goods.ReadPurchasesAsync();

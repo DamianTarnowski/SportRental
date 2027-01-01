@@ -272,7 +272,7 @@ test.describe('Public marketplace, SEO & security boundaries', () => {
       await prodDialog.getByLabel(/Cena za dzień/i).fill(daily);
       await prodDialog.getByLabel(/Cena za godzinę/i).fill(hourly);
       await prodDialog.getByLabel(/Dostępna ilość/i).fill('4');
-      await prodDialog.getByLabel(/URL zdjęcia/i).fill('/images/map-tile-offline.svg');
+      await prodDialog.getByLabel(/Adres zdjęcia w internecie/i).fill('/images/map-tile-offline.svg');
       await settle(page);
 
       const saveProductBtn = prodDialog.getByRole('button', { name: /Dodaj produkt/i }).first();

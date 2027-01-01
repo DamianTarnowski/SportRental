@@ -187,6 +187,7 @@ public sealed class GoodsPurchaseTests : AsyncBunitContext
         await Renderer.Dispatcher.InvokeAsync(() => { });
 
         Renderer.UnhandledException.IsCompleted.Should().BeFalse();
+        _shop.Reads.Should().Be(0, "klient HTTP zamkniętej strony już nie istnieje");
     }
 
     [Fact]
@@ -295,9 +296,11 @@ public sealed class GoodsPurchaseTests : AsyncBunitContext
         internal List<PurchaseDto> Purchases { get; } = [];
         internal List<CreateGoodsCheckoutRequest> Requests { get; } = [];
         internal CheckoutStartResult? Answer { get; set; }
+        internal int Reads { get; private set; }
 
         public Task<SaleProductPage> ReadAsync(Guid? tenantId, IReadOnlyCollection<Guid>? ids, string? search, int take, CancellationToken ct)
         {
+            Reads++;
             SaleProductDto[] found = [.. Items.Where(p => ids is null || ids.Contains(p.Id))];
             return Task.FromResult(new SaleProductPage(found, found.Length));
         }
