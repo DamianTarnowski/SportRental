@@ -31,7 +31,7 @@ public sealed class ReturnThanks(
         var survey = $"{root}/ankieta/{rental.Id:D}?t={Uri.EscapeDataString(surveys.Generate(rental.Id))}";
         var optOut = protection.CreateProtector("ReviewOptOut").Protect(customer.Id.ToString("N"));
         await using var db = await factory.CreateTenantDbContextAsync(tenantId);
-        var shop = await db.CompanyInfos.AsNoTracking().Where(c => c.TenantId == tenantId).Select(c => c.Name).FirstOrDefaultAsync();
+        var shop = (await MailShop.ReadAsync(db, tenantId, CancellationToken.None))?.Name;
 
         await mail.SendReturnThankYouAsync(customer.Email, customer.FullName, survey,
             $"{ClientAppUrlResolver.Resolve(configuration, root)}/reviews/opt-out?token={Uri.EscapeDataString(optOut)}", shop);

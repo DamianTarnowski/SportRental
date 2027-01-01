@@ -191,7 +191,7 @@ namespace SportRental.Admin.Services.Email
                     var shop = (await MailShop.ReadAsync(db, rental.TenantId, CancellationToken.None))?.Name ?? "RentSpot";
                     await emailSender.SendEmailAsync(
                         rental.Customer.Email!,
-                        $"Jak było w wypożyczalni {shop}?",
+                        $"Jak było? Prośba o opinię: {shop}",
                         MailFrame.Html(shop, "Jak było?",
                             $"Dzień dobry, {rental.Customer.FullName}! Oceń sprzęt, cenę i obsługę. To trzy kliknięcia, a innym ułatwi wybór.",
                             MailFrame.Link(surveyUrl, "Wystaw opinię"), MailFrame.OptOut(optOutUrl)));

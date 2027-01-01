@@ -65,6 +65,13 @@ public sealed class NumberFieldTests : AsyncBunitContext
     }
 
     [Fact]
+    public void MoneyHasACommaAndCoordinatesKeepTheDot()
+    {
+        Render<NumberField<decimal>>(p => p.Add(f => f.Value, 6.50m)).Find("input").GetAttribute("value").Should().Be("6,50");
+        Render<NumberField<double?>>(p => p.Add(f => f.Value, 49.2992)).Find("input").GetAttribute("value").Should().Be("49.2992");
+    }
+
+    [Fact]
     public async Task FormRefusesToSaveWhileAnyNumberIsUnreadable()
     {
         decimal? price = 20m;

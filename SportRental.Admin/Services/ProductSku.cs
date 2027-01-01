@@ -12,8 +12,8 @@ internal static class ProductSku
             .Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(word => string.Concat(word.Where(char.IsAsciiLetterUpper)));
         var prefix = words.FirstOrDefault(word => word.Length >= 3) is { } first ? first[..3] : "SPR";
         var last = taken.Where(code => code?.StartsWith(prefix + "-", StringComparison.OrdinalIgnoreCase) == true)
-            .Select(code => int.TryParse(code!.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 0)
+            .Select(code => int.TryParse(code!.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number < 1_000_000 ? number : 0) // dłuższe to daty i numery seryjne
             .DefaultIfEmpty().Max();
-        return $"{prefix}-{(last == int.MaxValue ? 1 : last + 1).ToString("D3", CultureInfo.InvariantCulture)}";
+        return $"{prefix}-{(last + 1).ToString("D3", CultureInfo.InvariantCulture)}";
     }
 }

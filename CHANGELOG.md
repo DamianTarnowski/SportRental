@@ -29,6 +29,7 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Po kliknięciu linku potwierdzającego strona logowania mówi, że adres jest już potwierdzony.
 - Asystent zna wszystkie strony z menu i wie, jak odwołać rezerwację. Przyciski „Zapisz” i „Odrzuć” są od razu widoczne pod odpowiedzią.
 - Dodając sprzęt, nie trzeba wymyślać kodu SKU. Puste pole dostaje kolejny kod z nazwy, np. `NAR-001`. Pusta lista sprzętu i klientów podpowiada pierwszy krok.
+- Kwoty w polach panelu mają wszędzie przecinek. Okno zwrotu zamyka się od razu i nie czeka na wysłanie maila.
 - SMS z podziękowaniem po zwrocie, który można było włączyć w ustawieniach, jest teraz naprawdę wysyłany.
 - Gdy serwer zatrzyma się tuż po zapłacie albo poczta chwilowo nie działa, umowa i maile o rezerwacji wychodzą same przy następnym sprawdzeniu.
 - Rezerwacji z wpłaconym depozytem nie da się usunąć bez oddania pieniędzy. Panel prosi, żeby najpierw ją anulować.

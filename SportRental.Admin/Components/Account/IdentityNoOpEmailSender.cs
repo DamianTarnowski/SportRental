@@ -17,8 +17,8 @@ namespace SportRental.Admin.Components.Account
 
         public Task SendConfirmationLinkAsync(ApplicationUser user, string email, string confirmationLink) =>
             _emailSender.SendEmailAsync(email, "Potwierdź adres e-mail w RentSpot", Body("Potwierdź adres e-mail",
-                "To ostatni krok zakładania konta. Kliknij przycisk, a potem się zaloguj.",
-                Link(confirmationLink, "Potwierdzam adres"), "Jeśli to nie Ty zakładasz konto, zignoruj tę wiadomość."));
+                "Kliknij przycisk, a potem zaloguj się tym adresem.",
+                Link(confirmationLink, "Potwierdzam adres"), "Jeśli ten adres podał ktoś inny, zignoruj tę wiadomość."));
 
         public Task SendPasswordResetLinkAsync(ApplicationUser user, string email, string resetLink) =>
             _emailSender.SendEmailAsync(email, "Nowe hasło do RentSpot", Body("Ustaw nowe hasło",

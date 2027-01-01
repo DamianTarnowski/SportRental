@@ -148,15 +148,17 @@ public sealed class SmtpEmailSenderTests
 
         await CreateSender(smtp.Port).SendReminderAsync("customer@test.local", "Jan Kowalski", "Hej Jan Kowalski!\nCzekamy do 17.", about);
         await CreateSender(smtp.Port).SendReminderAsync("customer@test.local", "Jan Kowalski", "Oddaj sprzęt.", about with { EndUtc = DateTime.UtcNow.AddDays(-1) });
+        await CreateSender(smtp.Port).SendReminderAsync("customer@test.local", "Jan Kowalski", "Cześć! Pamiętaj o nartach.", about with { Email = null });
 
         var mails = smtp.ReceivedPayloads.Select(Parse).ToList();
-        var mail = mails.Single(m => m.Subject.StartsWith("Zwrot sprzętu", StringComparison.Ordinal));
+        var mail = mails.Single(m => m.Subject.StartsWith("Zwrot sprzętu", StringComparison.Ordinal) && m.ReplyTo.Count > 0);
         mail.Subject.Should().EndWith("Narty <b>Test</b>");
         mail.ReplyTo.Mailboxes.Single().Address.Should().Be("sklep@test.local");
         mail.HtmlBody.Should().Contain("Narty &lt;b&gt;Test&lt;/b&gt;").And.Contain("Kask testowy").And.Contain("ul. Stokowa 1, 34-500 Zakopane")
             .And.Contain("Czekamy do 17.").And.NotContain("Dzień dobry", "sklep sam się przywitał").And.NotContain("SportRental");
         mail.TextBody.Should().Contain("2 szt.").And.Contain("+48 600 100 200");
-        mails.Single(m => m != mail).Should().Match<MimeMessage>(late =>
+        mails.Single(m => m.HtmlBody.Contains("Pamiętaj o nartach")).HtmlBody.Should().NotContain("Dzień dobry");
+        mails.Single(m => m.Subject.StartsWith("Sprzęt miał wrócić", StringComparison.Ordinal)).Should().Match<MimeMessage>(late =>
             late.Subject.StartsWith("Sprzęt miał wrócić") && late.HtmlBody.Contains("Dzień dobry, Jan Kowalski! Oddaj sprzęt."));
     }
 

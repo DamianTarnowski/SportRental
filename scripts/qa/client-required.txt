@@ -286,6 +286,7 @@ SportRental.Client.Tests › SportRental.Client.Tests.Components.NumberFieldTest
 SportRental.Client.Tests › SportRental.Client.Tests.Components.NumberFieldTests.WrongPriceStaysVisibleAndDoesNotReplaceTheOldOne(text: "15,5", value: 15.5, problem: null, shown: "15,50")
 SportRental.Client.Tests › SportRental.Client.Tests.Components.NumberFieldTests.WrongPriceStaysVisibleAndDoesNotReplaceTheOldOne(text: "15.50", value: 15.5, problem: null, shown: "15,50")
 SportRental.Client.Tests › SportRental.Client.Tests.Components.NumberFieldTests.WrongPriceStaysVisibleAndDoesNotReplaceTheOldOne(text: "abc", value: 20, problem: "Wpisz liczbę, np. 49,90", shown: "15,50")
+SportRental.Client.Tests › SportRental.Client.Tests.Components.NumberFieldTests.MoneyHasACommaAndCoordinatesKeepTheDot
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.ProductRoutingTests.Details_WithoutAChosenTermStartsWhenTheShopIsOpen
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.CustomerProfileTests.SignedInPersonWithoutABookingIsNotAskedToSignInAgain
 SportRental.Client.Tests › SportRental.Client.Tests.Pages.MyRentalsFlowTests.SignedInOwnerWithoutBookingsSeesTheEmptyHistoryInsteadOfALogin

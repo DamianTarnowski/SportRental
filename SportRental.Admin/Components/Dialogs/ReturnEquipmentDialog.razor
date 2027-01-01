@@ -295,14 +295,14 @@
             var snapshot = result.RentalSnapshot ?? Rental;
             var now = result.TimestampUtc ?? DateTime.UtcNow;
 
-            await Thanks.SendAsync(tenantId.Value, snapshot, NavigationManager.BaseUri, now);
-
             if (OnCompletedAsync is not null)
             {
                 await OnCompletedAsync();
             }
 
             MudDialog?.Close(DialogResult.Ok(true));
+            // Na końcu, żeby przy ladzie nikt nie czekał na serwer poczty.
+            await Thanks.SendAsync(tenantId.Value, snapshot, NavigationManager.BaseUri, now);
         }
         catch (Exception ex)
         {

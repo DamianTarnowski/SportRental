@@ -1145,4 +1145,4 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ProductSkuTests.Cod
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ProductSkuTests.CodeComesFromTheNameAndTheNextFreeNumber(name: "Łyżwy Bauer", taken: "", expected: "LYZ-001")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ProductSkuTests.CodeComesFromTheNameAndTheNextFreeNumber(name: "Żel 27 do butów", taken: "", expected: "ZEL-001")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ProductSkuTests.CodeComesFromTheNameAndTheNextFreeNumber(name: "27 cm", taken: "", expected: "SPR-001")
-SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ProductSkuTests.CodeComesFromTheNameAndTheNextFreeNumber(name: "narty dziecięce", taken: "NAR-001,nar-007,NAR-XL,KIJ-099", expected: "NAR-008")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ProductSkuTests.CodeComesFromTheNameAndTheNextFreeNumber(name: "narty dziecięce", taken: "NAR-001,nar-007,NAR-XL,KIJ-099,NAR-2147483647", expected: "NAR-008")

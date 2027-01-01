@@ -1086,6 +1086,7 @@ else
 
         var isNew = model.Id == Guid.Empty;
         var persisted = false;
+        var givenSku = false;
         _savingProduct = true;
         try
         {
@@ -1108,7 +1109,7 @@ else
 
             await using var Db = await DbFactory.CreateDbContextAsync();
             Db.RequireTenant(currentTenantId);
-            if (string.IsNullOrWhiteSpace(model.Sku))
+            if (givenSku = string.IsNullOrWhiteSpace(model.Sku))
                 model.Sku = SportRental.Admin.Services.ProductSku.Next(model.Name, await Db.Products.Select(p => p.Sku).ToListAsync());
             if (isNew)
             {
@@ -1209,7 +1210,11 @@ else
         {
             if (isNew)
                 model.Id = Guid.Empty;
-            Snackbar.Add("Produkt o takim kodzie SKU już istnieje w Twoim katalogu. Zmień kod SKU i spróbuj ponownie.", Severity.Warning);
+            // Ten sam kod dostał w tej chwili sprzęt zapisany w drugim oknie. Następny zapis nada kolejny.
+            if (givenSku)
+                model.Sku = string.Empty;
+            Snackbar.Add(givenSku ? "Ktoś właśnie dodał podobny sprzęt. Zapisz jeszcze raz."
+                : "Produkt o takim kodzie SKU już istnieje w Twoim katalogu. Zmień kod SKU i spróbuj ponownie.", Severity.Warning);
         }
         catch (Exception ex)
         {

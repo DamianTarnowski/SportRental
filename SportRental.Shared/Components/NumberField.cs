@@ -18,9 +18,13 @@ public class NumberField<T> : MudNumericField<T>, ICheckedNumber
         : $"{Label ?? (UserAttributes.TryGetValue("aria-label", out var name) ? name as string : null) ?? "Pole z liczbą"}: {char.ToLower(ConversionErrorMessage![0])}{ConversionErrorMessage[1..]}.";
 
     private static readonly Type Kind = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
+    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
     private bool _leaving;
 
     protected override IConverter<T?, string?> GetDefaultConverter() => new Typed(this);
+
+    // Kwoty zawsze z przecinkiem. Współrzędne (double) zostają z kropką, bo tak kopiuje się je do map i z map.
+    protected override CultureInfo GetCulture() => Kind == typeof(double) ? CultureInfo.InvariantCulture : Polish;
 
     protected override T? ConvertGet(string? input)
     {

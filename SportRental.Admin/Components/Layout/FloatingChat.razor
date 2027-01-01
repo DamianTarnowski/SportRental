@@ -441,8 +441,11 @@
     {
         _isOpen = !_isOpen;
         ChatService.IsOpen = _isOpen;
-        if (_isOpen)
-            await ScrollToBottom();
+        if (!_isOpen)
+            return;
+        // Okno powstaje dopiero po oddaniu sterowania. Bez tego nie byłoby czego przewinąć.
+        await Task.Yield();
+        await ScrollToBottom();
     }
 
     private void ClearChat()

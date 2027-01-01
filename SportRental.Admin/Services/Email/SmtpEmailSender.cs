@@ -13,6 +13,7 @@ namespace SportRental.Admin.Services.Email
     {
         // Domyślne dwie minuty zatrzymałyby stronę, na której ktoś właśnie anuluje rezerwację.
         private const int TimeoutMs = 20_000;
+        private static readonly string[] Greetings = ["Dzień dobry", "Dzien dobry", "Cześć", "Czesc", "Hej", "Witaj", "Witam", "Szanown"];
 
         private readonly IConfiguration _configuration;
         private readonly ILogger<SmtpEmailSender> _logger;
@@ -173,7 +174,8 @@ namespace SportRental.Admin.Services.Email
 
             // Sklep pisze własną treść, często z powitaniem i w kilku akapitach.
             var lines = reminderText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var greeting = reminderText.Contains(customerName, StringComparison.OrdinalIgnoreCase) ? string.Empty : $"Dzień dobry, {customerName}! ";
+            var greets = Greetings.Any(word => reminderText.TrimStart().StartsWith(word, StringComparison.OrdinalIgnoreCase));
+            var greeting = greets || reminderText.Contains(customerName, StringComparison.OrdinalIgnoreCase) ? string.Empty : $"Dzień dobry, {customerName}! ";
             var content = string.Concat(lines.Skip(1).Select(MailFrame.Paragraph));
             var subject = "Przypomnienie o zwrocie sprzętu";
             if (about is not null)
