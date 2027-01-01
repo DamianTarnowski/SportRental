@@ -391,7 +391,9 @@ namespace SportRental.Admin.Api
                 sb.AppendLine(@"<?xml version=""1.0"" encoding=""UTF-8""?>");
                 sb.AppendLine(@"<urlset xmlns=""http://www.sitemaps.org/schemas/sitemap/0.9"">");
 
-                foreach (var path in staticPaths)
+                // Bez żadnego zgłoszonego sklepu lista wypożyczalni jest pusta i ma noindex.
+                var anyShop = pages.Any(page => page.Path.StartsWith("/wypozyczalnie/", StringComparison.Ordinal));
+                foreach (var path in staticPaths.Where(path => anyShop || path != "/wypozyczalnie"))
                 {
                     var escapedLoc = System.Security.SecurityElement.Escape($"{baseUrl}{path}");
                     sb.AppendLine("  <url>");

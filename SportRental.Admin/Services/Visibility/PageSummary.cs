@@ -65,6 +65,8 @@ public sealed class PageSummaries(PublicShops shops)
                 return new()
                 {
                     Path = $"/{ShopLink.Root}", Title = "Wypożyczalnie sprzętu sportowego — RentSpot",
+                    // Pusta lista nie mówi wyszukiwarce nic, a obniża ocenę całej witryny.
+                    Hidden = (await shops.ListAsync(ct)).Count == 0,
                     Description = "Wypożyczalnie nart, rowerów i desek SUP w Polsce: adresy, godziny otwarcia, cennik i wolny sprzęt na wybrany termin."
                 };
             case [ShopLink.Root, var slug]:

@@ -117,16 +117,21 @@ public sealed class PublicShops(IDbContextFactory<ApplicationDbContext> factory,
     public Task<PublicShop?> ReadNowAsync(Guid id, CancellationToken ct = default)
     {
         cache.Remove(CacheKey(id));
+        cache.Remove(ListKey);
         return ReadAsync(id, ct);
     }
 
+    private const string ListKey = "public-shops";
     private static string CacheKey(Guid id) => $"public-shop:{id:N}";
 
     /// <summary>
     /// Wypożyczalnie z ofertą i podanym miastem, których właściciel włączył widoczność. Tę listę czytają też wyszukiwarki
     /// i asystenci AI. Resztę da się znaleźć przez katalog i mapę.
     /// </summary>
-    public async Task<IReadOnlyList<ShopCard>> ListAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<ShopCard>> ListAsync(CancellationToken ct = default) =>
+        cache.TryGetValue<IReadOnlyList<ShopCard>>(ListKey, out var known) && known is not null ? known : cache.Set(ListKey, await LoadListAsync(ct), Kept);
+
+    private async Task<IReadOnlyList<ShopCard>> LoadListAsync(CancellationToken ct)
     {
         await using var db = await factory.CreateSystemDbContextAsync(ct);
         var rows = await db.Tenants.AsNoTracking().Where(t => !t.IsDemo && t.SearchVisible == true)

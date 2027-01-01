@@ -1130,9 +1130,9 @@
           "Azure.Storage.Blobs": "[12.25.1, )",
           "Blazored.LocalStorage": "[4.5.0, )",
           "CodeBeam.MudBlazor.Extensions": "[9.14.0, )",
-          "Druk": "[0.2.0-preview.4, 0.2.0-preview.4]",
-          "Druk.Fonts.Liberation": "[0.2.0-preview.4, 0.2.0-preview.4]",
-          "Druk.Images": "[0.2.0-preview.4, 0.2.0-preview.4]",
+          "Druk": "[1.0.0, 1.0.0]",
+          "Druk.Fonts.Liberation": "[1.0.0, 1.0.0]",
+          "Druk.Images": "[1.0.0, 1.0.0]",
           "Heron.MudCalendar": "[4.1.0, )",
           "Kadr": "[1.0.0, 1.0.0]",
           "Kombajn.AI": "[0.1.0-dev.560.gcefe707, )",
@@ -1255,26 +1255,26 @@
       },
       "Druk": {
         "type": "CentralTransitive",
-        "requested": "[0.2.0-preview.4, 0.2.0-preview.4]",
-        "resolved": "0.2.0-preview.4",
-        "contentHash": "PqKb3lBzVoQHYF+10Z+3ZOVP5rx0w7TS5czGj6bb1ukU4VoFISHdkWSrS6RmMrfNCvbKvLHTr2rdXEPYBH44tQ=="
+        "requested": "[1.0.0, 1.0.0]",
+        "resolved": "1.0.0",
+        "contentHash": "HPPFAJXFEkeNARIBwGqK1OikPenfyz9PFvQ9OT28WhyGnDzx7v/lEd/oj0OAgBP1QO4ecFDSy4N3rfLpL3ay/A=="
       },
       "Druk.Fonts.Liberation": {
         "type": "CentralTransitive",
-        "requested": "[0.2.0-preview.4, 0.2.0-preview.4]",
-        "resolved": "0.2.0-preview.4",
-        "contentHash": "hviDwMNaBjZm4Cnt8S3oEQ6ZZ+ecgtmcoL7/5WFh6BFL3AVZlqCgHe9SKoeuhMAfrkSIU4R6YA7uqEJzN4g9KQ==",
+        "requested": "[1.0.0, 1.0.0]",
+        "resolved": "1.0.0",
+        "contentHash": "WTBDc3/+APKCp65D8ODVY+AVS3s7NDQbdnRFh+R2IY8d00FS9opDupeQSgN8mXHm1oP5lKg2c8bfhrj1KeVgPg==",
         "dependencies": {
-          "Druk": "0.2.0-preview.4"
+          "Druk": "1.0.0"
         }
       },
       "Druk.Images": {
         "type": "CentralTransitive",
-        "requested": "[0.2.0-preview.4, 0.2.0-preview.4]",
-        "resolved": "0.2.0-preview.4",
-        "contentHash": "h6eBRS6pDsgrPYGEfrUT+LElsi2bTP0Op8JkBqcqei1zqYC93n8tmLeIXSnGWQRENyQPfVSV8ki+yW3LAp8HtQ==",
+        "requested": "[1.0.0, 1.0.0]",
+        "resolved": "1.0.0",
+        "contentHash": "Z9azu4juFcH2paexRHqwcZVYnzTRKKoKaCm38awbFkAmSBeI7HsD6KtOrbSVGUhNc0wVG4obt1oHYeXhKFqngA==",
         "dependencies": {
-          "Druk": "[0.2.0-preview.4]"
+          "Druk": "[1.0.0]"
         }
       },
       "Heron.MudCalendar": {
