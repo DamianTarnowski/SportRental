@@ -65,7 +65,8 @@ internal static class GoodsFile
             case ReadResult.Done { Document: var document }:
                 var text = document.ToMarkdown();
                 int[] scanned = [.. document.Pages.Where(page => page.NeedsOcr).Select(page => page.Number).Take(MaxScannedPages)];
-                // Faktura ze skanera nie ma w pliku tekstu. Takie strony model czyta jak zdjęcie, a krótki dokument dostaje w całości.
+                // Faktura ze skanera nie ma w pliku tekstu, a w cenniku tabela bywa obrazkiem obok tekstu.
+                // Takie strony model czyta jak zdjęcie, a krótki dokument dostaje w całości.
                 if (scanned.Length > 0 && document.Pages.Count <= MaxScannedPages)
                     return new GoodsImage(file, "application/pdf");
                 if (scanned.Length > 0 && text.Length < TooLittleText * scanned.Length
@@ -77,7 +78,7 @@ internal static class GoodsFile
             case ReadResult.Rejected { Reason: ReadRejection.TooManyBytes or ReadRejection.TooLarge }:
                 return new SaleRefused("Ten plik jest za duży. Limit to 20 MB.");
             default:
-                return new SaleRefused("Nie umiem otworzyć tego pliku. Użyj zdjęcia, PDF, Excela, Worda albo CSV.");
+                return new SaleRefused("Nie umiem otworzyć tego pliku. Użyj zdjęcia, PDF, Excela, Worda, CSV albo XML z KSeF.");
         }
     }
 }

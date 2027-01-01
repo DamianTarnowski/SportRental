@@ -126,7 +126,7 @@ public sealed class ImageVariantService(IFileStorage storage, ILogger<ImageVaria
         PhotoRejection.TooManyBytes => $"Plik obrazu jest za duży. Limit to {limits.MaxBytes / (1024 * 1024)} MB.",
         PhotoRejection.TooLarge when rejected.Source is { } header =>
             $"Obraz ma {header.Width}x{header.Height} pikseli, a najdłuższy bok może mieć {limits.MaxSide}, przy najwyżej {limits.MaxPixels / 1_000_000} mln pikseli.",
-        PhotoRejection.UnknownFormat or PhotoRejection.FormatNotAllowed => "Nieobsługiwany format obrazu. Wgraj plik JPG, PNG lub WebP.",
+        PhotoRejection.UnknownFormat or PhotoRejection.NotSupported or PhotoRejection.FormatNotAllowed => "Nieobsługiwany format obrazu. Wgraj plik JPG, PNG lub WebP.",
         _ => "Plik obrazu jest uszkodzony.",
     };
 }

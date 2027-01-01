@@ -25,6 +25,7 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Zapis proponowany w czacie zatwierdza się przyciskiem. Wcześniej asystent potrafił w kółko prosić o potwierdzenie i niczego nie zapisać.
 - Zmianę notatki klienta lub towaru można cofnąć jednym kliknięciem przez 30 dni. Cofnięcie nie nadpisuje późniejszych ręcznych poprawek ani sprzedaży.
 - „Dodaj z pliku” czyta zdjęcie, fakturę z hurtowni albo cennik (PDF, Excel, Word, CSV) i dyktowaną listę. Cena zakupu nigdy nie staje się ceną sprzedaży.
+- „Dodaj z pliku” przyjmuje też fakturę w XML z KSeF. Zeskanowaną fakturę z dopisaną stopką, np. z portalu hurtowni, asystent czyta jak zdjęcie. Wcześniej widział tylko stopkę.
 - Czat zna stan towarów i zamówienia, a także najczęściej wypożyczany sprzęt. Kilka zmian z jednej prośby zapisuje się jednym przyciskiem, a otwarta strona „Towary” od razu je pokazuje.
 - Koszt rozmowy głosowej wlicza się do limitu wypożyczalni. Po jego wyczerpaniu rozmowa się kończy, a asystent podaje powód. Wcześniej limit jej nie obejmował.
 - W „Ustawieniach asystenta” właściciel widzi, na co poszły środki (np. „Rozmowa na czacie”), zamiast technicznych nazw modeli.
@@ -46,6 +47,7 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Kod kreskowy zajmuje całą szerokość etykiety, więc ma grubsze kreski i łatwiej go odczytać skanerem. Podgląd na ekranie też rysuje Druk, więc aplikacja nie potrzebuje już BarcodeLib ani SkiaSharp.
 - Zdjęcia produktów i loga przetwarza biblioteka Kadr zamiast SkiaSharp. Zdjęcie z telefonu trafia do katalogu obrócone we właściwą stronę i bez metadanych, a małego zdjęcia aplikacja nie powiększa.
 - Gdy pionowe zdjęcie z telefonu jest za duże, komunikat podaje wymiary tak, jak je widać. Wcześniej zamieniał szerokość z wysokością.
+- Zdjęcie z iPhone’a w formacie HEIC z nazwą zmienioną na .jpg dostaje radę, jakie formaty działają. Wcześniej aplikacja pisała, że plik jest uszkodzony.
 
 ### Katalog i konto klienta
 

@@ -197,6 +197,17 @@ public sealed class ImageVariantServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveProductImageAsync_WithIphonePhotoNamedJpg_SaysWhichFormatsWork()
+    {
+        // iPhone zapisuje HEIC. Po zmianie samej nazwy na .jpg plik nie jest uszkodzony, tylko w formacie, którego nie czytamy.
+        byte[] heic = [0, 0, 0, 24, .. "ftypheic"u8, 0, 0, 0, 0, .. "mif1heic"u8, .. new byte[64]];
+
+        var act = () => _service.SaveProductImageAsync(_tenantId, _productId, "IMG_0001.jpg", new MemoryStream(heic));
+
+        await act.Should().ThrowAsync<InvalidDataException>().WithMessage("Nieobsługiwany format obrazu. Wgraj plik JPG, PNG lub WebP.");
+    }
+
+    [Fact]
     public async Task SaveProductImageAsync_WithOversizedDimensionsHeader_RejectsBeforeBitmapAllocation()
     {
         await using var oversizedPng = CreateOversizedHeaderPngStream(width: 16384, height: 16384);

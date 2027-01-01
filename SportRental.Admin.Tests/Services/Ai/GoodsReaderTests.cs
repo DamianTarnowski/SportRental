@@ -67,6 +67,50 @@ public sealed class GoodsReaderTests
     }
 
     [Fact]
+    public void KsefInvoiceIsReadAsRowsWithoutTags()
+    {
+        const string invoice = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+              <Fa>
+                <P_2>FV/12/2027</P_2>
+                <FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>Wosk Swix PS7 60 g</P_7><P_8A>szt.</P_8A><P_8B>10</P_8B><P_9A>28.50</P_9A><P_11>285.00</P_11><P_12>23</P_12></FaWiersz>
+                <FaWiersz><NrWierszaFa>2</NrWierszaFa><P_7>Gogle Uvex</P_7><P_8A>szt.</P_8A><P_8B>3</P_8B><P_9A>120.00</P_9A><P_11>360.00</P_11><P_12>23</P_12></FaWiersz>
+              </Fa>
+            </Faktura>
+            """;
+
+        var text = Open(Encoding.UTF8.GetBytes(invoice), "faktura.xml").Should().BeOfType<GoodsText>().Subject.Text;
+
+        text.Should().ContainAll("Wosk Swix PS7 60 g", "28.50", "Gogle Uvex", "120.00", "P_9A").And.NotContain("</P_7>");
+    }
+
+    [Fact]
+    public void ScannedInvoiceWithPrintedFooterIsShownToTheModelAsPicture()
+    {
+        // Portal dopisuje pod skanem stopkę. Jest w niej dość liter, żeby strona uchodziła za tekst, ale towary są tylko na obrazku.
+        var paper = new Document
+        {
+            Font = Liberation.Sans,
+            Body = [.. Enumerable.Range(1, 30).Select(row => (Block)$"{row}. Wosk Swix PS{row}, 10 szt., {row},50 zł netto")],
+        };
+        var scan = paper.ToImages(new() { Width = 1240, Pages = ..1 }).Should().BeOfType<ImageResult.Done>().Subject.Pages[0].Png;
+        var invoice = new Document
+        {
+            Font = Liberation.Sans,
+            Page = new() { Margins = 30 },
+            Body =
+            [
+                new Image(Picture.Load(scan)) { Width = 520 },
+                new Paragraph("Wydrukowano z portalu hurtowni przez Jana Testowego, 4 stycznia 2027, strona 1 z 1, zamówienie 1234/27") { Style = new() { Size = 8 } },
+            ],
+        };
+        var pdf = invoice.ToPdf().Should().BeOfType<PdfResult.Done>().Subject.Bytes;
+
+        Open(pdf, "faktura.pdf").Should().BeOfType<GoodsImage>().Which.ContentType.Should().Be("application/pdf");
+    }
+
+    [Fact]
     public void SpreadsheetTextIsRead() =>
         Open(Encoding.UTF8.GetBytes("nazwa;sztuk;cena\nWosk Swix PS7;10;45,00\n"), "cennik.csv").Should().BeOfType<GoodsText>().Which.Text.Should().Contain("Swix PS7");
 
