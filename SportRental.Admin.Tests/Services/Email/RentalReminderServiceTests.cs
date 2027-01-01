@@ -139,7 +139,7 @@ public class RentalReminderServiceTests : IDisposable
             x => x.SendReminderAsync(
                 "jan.kowalski@test.com",
                 "Jan Kowalski",
-                It.Is<string>(msg => msg.Contains("przypominamy", StringComparison.OrdinalIgnoreCase))),
+                It.Is<string>(msg => msg.Contains("przypominamy", StringComparison.OrdinalIgnoreCase)), It.IsAny<ReturnReminder>()),
             Times.AtLeastOnce);
     }
 
@@ -153,7 +153,7 @@ public class RentalReminderServiceTests : IDisposable
         await TriggerReminderAsync();
 
         _emailSenderMock.Verify(
-            x => x.SendReminderAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()),
+            x => x.SendReminderAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<ReturnReminder>()),
             Times.Never);
     }
 
@@ -161,14 +161,14 @@ public class RentalReminderServiceTests : IDisposable
     public async Task ExecuteAsync_WithEmailSenderException_ShouldContinueProcessing()
     {
         _emailSenderMock
-            .Setup(x => x.SendReminderAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .Setup(x => x.SendReminderAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<ReturnReminder>()))
             .ThrowsAsync(new InvalidOperationException("Email service unavailable"));
 
         Func<Task> act = () => TriggerReminderAsync();
         await act.Should().NotThrowAsync();
 
         _emailSenderMock.Verify(
-            x => x.SendReminderAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()),
+            x => x.SendReminderAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<ReturnReminder>()),
             Times.AtLeastOnce);
     }
 

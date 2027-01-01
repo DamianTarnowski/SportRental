@@ -437,10 +437,12 @@
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
         => InvokeAsync(StateHasChanged);
 
-    private void ToggleChat()
+    private async Task ToggleChat()
     {
         _isOpen = !_isOpen;
         ChatService.IsOpen = _isOpen;
+        if (_isOpen)
+            await ScrollToBottom();
     }
 
     private void ClearChat()
@@ -652,6 +654,8 @@
 
     private async Task ScrollToBottom()
     {
+        // Najpierw rysujemy nową odpowiedź z przyciskami. Inaczej przewinięcie zatrzymałoby się nad nimi.
+        StateHasChanged();
         try
         {
             await JS.InvokeVoidAsync("rsScrollChatToBottom", _messagesContainer);

@@ -350,7 +350,7 @@ public sealed class ShopAlertsPostgresTests(PostgresFixture pg)
         }
         public Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath = null) => throw new NotSupportedException();
         public Task SendRentalContractAsync(string email, string customerName, byte[] contractPdf) => throw new NotSupportedException();
-        public Task SendReminderAsync(string email, string customerName, string reminderText) => throw new NotSupportedException();
+        public Task SendReminderAsync(string email, string customerName, string reminderText, SportRental.Admin.Services.Email.ReturnReminder? about = null) => throw new NotSupportedException();
         public Task SendReturnThankYouAsync(string email, string customerName, string? reviewUrl, string? optOutUrl, string? companyName) => throw new NotSupportedException();
     }
 }

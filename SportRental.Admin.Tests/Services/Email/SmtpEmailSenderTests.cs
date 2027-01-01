@@ -5,6 +5,8 @@ using System.Text;
 using AwesomeAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using MimeKit;
+using SportRental.Admin.Components.Account;
 using SportRental.Admin.Services.Email;
 
 namespace SportRental.Admin.Tests.Services.Email;
@@ -137,6 +139,48 @@ public sealed class SmtpEmailSenderTests
         smtp.ReceivedPayloads.Single().Should().Contain("customer@test.local");
     }
 
+    [Fact]
+    public async Task ReminderSaysWhichShopWritesWhatToReturnAndWhere()
+    {
+        await using var smtp = new LoopbackSmtpServer();
+        var about = new ReturnReminder("Narty <b>Test</b>", "ul. Stokowa 1, 34-500 Zakopane", "+48 600 100 200", "sklep@test.local",
+            DateTime.UtcNow.AddHours(5), [("Kask testowy", 2)]);
+
+        await CreateSender(smtp.Port).SendReminderAsync("customer@test.local", "Jan Kowalski", "Hej Jan Kowalski!\nCzekamy do 17.", about);
+        await CreateSender(smtp.Port).SendReminderAsync("customer@test.local", "Jan Kowalski", "Oddaj sprzęt.", about with { EndUtc = DateTime.UtcNow.AddDays(-1) });
+
+        var mails = smtp.ReceivedPayloads.Select(Parse).ToList();
+        var mail = mails.Single(m => m.Subject.StartsWith("Zwrot sprzętu", StringComparison.Ordinal));
+        mail.Subject.Should().EndWith("Narty <b>Test</b>");
+        mail.ReplyTo.Mailboxes.Single().Address.Should().Be("sklep@test.local");
+        mail.HtmlBody.Should().Contain("Narty &lt;b&gt;Test&lt;/b&gt;").And.Contain("Kask testowy").And.Contain("ul. Stokowa 1, 34-500 Zakopane")
+            .And.Contain("Czekamy do 17.").And.NotContain("Dzień dobry", "sklep sam się przywitał").And.NotContain("SportRental");
+        mail.TextBody.Should().Contain("2 szt.").And.Contain("+48 600 100 200");
+        mails.Single(m => m != mail).Should().Match<MimeMessage>(late =>
+            late.Subject.StartsWith("Sprzęt miał wrócić") && late.HtmlBody.Contains("Dzień dobry, Jan Kowalski! Oddaj sprzęt."));
+    }
+
+    [Fact]
+    public async Task AccountMailsKeepTheSecurityLinkIntact()
+    {
+        await using var smtp = new LoopbackSmtpServer();
+        var sender = new IdentityNoOpEmailSender(CreateSender(smtp.Port));
+        const string link = "https://rentspot.test/Account/ConfirmEmail?userId=1&code=a+b%2Fc&returnUrl=%2Fdashboard";
+
+        await sender.SendConfirmationLinkAsync(new(), "owner@test.local", System.Text.Encodings.Web.HtmlEncoder.Default.Encode(link));
+        await sender.SendPasswordResetLinkAsync(new(), "owner@test.local", System.Text.Encodings.Web.HtmlEncoder.Default.Encode(link));
+
+        foreach (var mail in smtp.ReceivedPayloads.Select(Parse))
+        {
+            WebUtility.HtmlDecode(mail.HtmlBody).Should().Contain($"href=\"{link}\"").And.NotContain("SportRental");
+            mail.TextBody.Should().Contain($"({link})");
+            mail.Subject.Should().EndWith("RentSpot");
+        }
+        smtp.ReceivedPayloads.Should().HaveCount(2);
+    }
+
+    private static MimeMessage Parse(string payload) => MimeMessage.Load(new MemoryStream(Encoding.UTF8.GetBytes(payload)));
+
     [Theory]
     [InlineData("", "Jan Kowalski", "reminder")]
     [InlineData(null, "Jan Kowalski", "reminder")]
@@ -182,7 +226,7 @@ public sealed class SmtpEmailSenderTests
     [Fact]
     public void HtmlToPlainText_KeepsTableCellsApart()
     {
-        const string html = "<table><tr><td>Skrobak × 1</td><td>19,90 zł</td></tr><tr><td>Razem</td> <td>96,90 zł</td></tr></table>";
+        const string html = "<table><tr><td>Skrobak × 1</td><td>19,90 zł</td></tr><tr><td><strong>Razem:</strong></td> <td>96,90 zł</td></tr></table>";
 
         SmtpEmailSender.HtmlToPlainText(html).Should().Be("Skrobak × 1: 19,90 zł\nRazem: 96,90 zł");
     }

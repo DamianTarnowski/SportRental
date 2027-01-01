@@ -188,11 +188,13 @@ namespace SportRental.Admin.Services.Email
                         ? string.Empty
                         : $"{adminBaseUrl}/ankieta/{rental.Id:D}?t={Uri.EscapeDataString(surveyToken)}";
 
-                    var body = BuildBody(rental, surveyUrl, optOutUrl);
+                    var shop = (await MailShop.ReadAsync(db, rental.TenantId, CancellationToken.None))?.Name ?? "RentSpot";
                     await emailSender.SendEmailAsync(
                         rental.Customer.Email!,
-                        "Podziel się opinią o wypożyczeniu",
-                        body);
+                        $"Jak było w wypożyczalni {shop}?",
+                        MailFrame.Html(shop, "Jak było?",
+                            $"Dzień dobry, {rental.Customer.FullName}! Oceń sprzęt, cenę i obsługę. To trzy kliknięcia, a innym ułatwi wybór.",
+                            MailFrame.Link(surveyUrl, "Wystaw opinię"), MailFrame.OptOut(optOutUrl)));
 
                     rental.ReviewRequestCount++;
                     rental.LastReviewRequestSentAtUtc = now;
@@ -211,24 +213,6 @@ namespace SportRental.Admin.Services.Email
             {
                 _logger.LogInformation("Wysłano {Count} prośby o opinie", sent);
             }
-        }
-
-        private static string BuildBody(Rental rental, string surveyUrl, string optOutUrl)
-        {
-            var ctaBlock = string.IsNullOrEmpty(surveyUrl)
-                ? string.Empty
-                : $"<p><a href=\"{surveyUrl}\" style=\"display:inline-block;padding:10px 18px;background:#C83645;color:#fff;text-decoration:none;border-radius:6px;font-weight:600;\">Wystaw opinię</a></p>";
-
-            var optOutBlock = string.IsNullOrEmpty(optOutUrl)
-                ? string.Empty
-                : $"<p style=\"font-size:12px;color:#595959;\">Jeśli nie chcesz otrzymywać takich wiadomości, <a href=\"{optOutUrl}\">zrezygnuj</a>.</p>";
-
-            return $@"
-                <p>Dzień dobry,</p>
-                <p>dziękujemy za skorzystanie z naszego wypożyczenia. Twoja opinia pomaga nam i innym klientom.</p>
-                {ctaBlock}
-                <p>Pozdrawiamy,<br/>Zespół RentSpot</p>
-                {optOutBlock}";
         }
 
         public void Dispose()

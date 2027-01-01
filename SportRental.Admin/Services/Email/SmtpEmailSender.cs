@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Mail;
 using System.Text.RegularExpressions;
 using MimeKit;
 using MailKit.Net.Smtp;
+using SportRental.Admin.Services.Time;
 using SmtpClient = MailKit.Net.Smtp.SmtpClient;
 
 namespace SportRental.Admin.Services.Email
@@ -132,17 +134,11 @@ namespace SportRental.Admin.Services.Email
                 var message = new MimeMessage();
                 message.From.Add(new MailboxAddress(smtpSettings.SenderName, smtpSettings.SenderEmail));
                 message.To.Add(new MailboxAddress(customerName, email));
-                message.Subject = "Nowa umowa wypożyczenia SportRental";
+                message.Subject = "Umowa wypożyczenia sprzętu";
 
-                var encodedCustomer = WebUtility.HtmlEncode(customerName);
                 var bodyBuilder = new BodyBuilder();
-                bodyBuilder.HtmlBody = $@"
-                    <div style=""font-family:Arial,sans-serif;color:#1B2350;max-width:560px;margin:0 auto;"">
-                        <h2 style=""color:#1B2350;"">Dzień dobry {encodedCustomer}!</h2>
-                        <p>W załączniku znajduje się umowa wypożyczenia sprzętu sportowego.</p>
-                        <p>Prosimy o zapoznanie się z treścią umowy.</p>
-                        <p style=""margin-top:24px;"">Pozdrawiamy,<br>Zespół RentSpot</p>
-                    </div>";
+                bodyBuilder.HtmlBody = MailFrame.Html("RentSpot", "Umowa wypożyczenia",
+                    $"Dzień dobry, {customerName}! Umowa wypożyczenia sprzętu jest w załączniku. Przeczytaj ją przed odbiorem.", string.Empty);
                 bodyBuilder.TextBody = HtmlToPlainText(bodyBuilder.HtmlBody);
                 bodyBuilder.Attachments.Add("umowa_najmu.pdf", contractPdf, ContentType.Parse("application/pdf"));
 
@@ -166,7 +162,7 @@ namespace SportRental.Admin.Services.Email
             }
         }
 
-        public async Task SendReminderAsync(string email, string customerName, string reminderText)
+        public async Task SendReminderAsync(string email, string customerName, string reminderText, ReturnReminder? about = null)
         {
             if (string.IsNullOrWhiteSpace(email))
                 throw new ArgumentException("Email address cannot be null or empty.", nameof(email));
@@ -175,15 +171,26 @@ namespace SportRental.Admin.Services.Email
             if (string.IsNullOrWhiteSpace(reminderText))
                 throw new ArgumentException("Reminder text cannot be null or empty.", nameof(reminderText));
 
-            var subject = "Przypomnienie o zwrocie sprzętu - SportRental";
-            var htmlBody = $@"
-                <h2>Dzień dobry {customerName}!</h2>
-                <p>{reminderText}</p>
-                <br>
-                <p>Pozdrawiamy,<br>
-                Zespół SportRental</p>";
+            // Sklep pisze własną treść, często z powitaniem i w kilku akapitach.
+            var lines = reminderText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var greeting = reminderText.Contains(customerName, StringComparison.OrdinalIgnoreCase) ? string.Empty : $"Dzień dobry, {customerName}! ";
+            var content = string.Concat(lines.Skip(1).Select(MailFrame.Paragraph));
+            var subject = "Przypomnienie o zwrocie sprzętu";
+            if (about is not null)
+            {
+                var end = PolishTimeZone.FromUtc(about.EndUtc).ToString("ddd d MMM, HH:mm", CultureInfo.GetCultureInfo("pl-PL"));
+                subject = $"{(about.EndUtc < DateTime.UtcNow ? "Sprzęt miał wrócić" : "Zwrot sprzętu")} {end}: {about.ShopName}";
+                content += "<div style=\"height:16px;\"></div>" + MailFrame.Table([
+                    MailFrame.Row("Termin zwrotu", end, strong: true),
+                    .. about.Equipment.Select(item => MailFrame.Row(item.Name, $"{item.Quantity} szt."))]);
+                if (about.Address is not null)
+                    content += MailFrame.Paragraph($"Miejsce zwrotu: {about.Address}");
+            }
 
-            await SendEmailAsync(email, subject, htmlBody);
+            await SendEmailAsync(email, subject,
+                MailFrame.Html(about?.ShopName ?? "RentSpot", "Przypomnienie o zwrocie", greeting + lines.FirstOrDefault(), content,
+                    about is null ? string.Empty : MailFrame.Contact("Chcesz przedłużyć albo masz pytanie", about.Phone, about.Email)),
+                MailFrame.ReplyTo(about?.Email));
         }
 
         public async Task SendReturnThankYouAsync(string email, string customerName, string? reviewUrl, string? optOutUrl, string? companyName)
@@ -192,37 +199,10 @@ namespace SportRental.Admin.Services.Email
             if (string.IsNullOrWhiteSpace(customerName)) throw new ArgumentException("Customer name cannot be null or empty.", nameof(customerName));
 
             var company = string.IsNullOrWhiteSpace(companyName) ? "RentSpot" : companyName;
-            var encodedCustomer = WebUtility.HtmlEncode(customerName);
-            var encodedCompany = WebUtility.HtmlEncode(company);
-            var subject = $"Dziękujemy za skorzystanie z naszych usług — {company}";
-
-            var reviewCta = string.IsNullOrEmpty(reviewUrl)
-                ? string.Empty
-                : $@"<p style=""margin:24px 0;"">
-                        <a href=""{reviewUrl}""
-                           style=""display:inline-block;padding:14px 26px;background:#C83645;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:16px;"">
-                            Wystaw opinię
-                        </a>
-                     </p>";
-
-            var optOutBlock = string.IsNullOrEmpty(optOutUrl)
-                ? string.Empty
-                : $@"<p style=""font-size:12px;color:#595959;margin-top:24px;"">
-                        Jeśli nie chcesz otrzymywać od nas maili z prośbą o opinię,
-                        <a href=""{optOutUrl}"" style=""color:#595959;"">zrezygnuj tutaj</a>.
-                     </p>";
-
-            var htmlBody = $@"
-                <div style=""font-family:Arial,sans-serif;color:#1B2350;max-width:560px;margin:0 auto;"">
-                    <h2 style=""color:#1B2350;"">Dzień dobry {encodedCustomer}!</h2>
-                    <p>Potwierdzamy przyjęcie zwrotu sprzętu. <strong>Dziękujemy, że wybrałeś/aś {encodedCompany}</strong> — mamy nadzieję, że wypożyczenie spełniło Twoje oczekiwania.</p>
-                    <p>Jeśli masz chwilę, prosimy o krótką opinię — 3 oceny (jakość sprzętu, cena, obsługa) i opcjonalny komentarz. Twoja opinia pomaga nam się rozwijać i innym klientom wybrać dobrze.</p>
-                    {reviewCta}
-                    <p>Pozdrawiamy,<br/>Zespół {encodedCompany}</p>
-                    {optOutBlock}
-                </div>";
-
-            await SendEmailAsync(email, subject, htmlBody);
+            await SendEmailAsync(email, $"Dziękujemy za wypożyczenie: {company}",
+                MailFrame.Html(company, "Dziękujemy za zwrot sprzętu",
+                    $"Dzień dobry, {customerName}! Sprzęt jest już u nas. Jak było? Oceń sprzęt, cenę i obsługę. To trzy kliknięcia, a innym ułatwi wybór.",
+                    MailFrame.Link(reviewUrl, "Wystaw opinię"), MailFrame.OptOut(optOutUrl)));
         }
 
         private static MailKit.Security.SecureSocketOptions ResolveSecureSocketOptions(SmtpSettings smtpSettings)
@@ -288,7 +268,8 @@ namespace SportRental.Admin.Services.Email
                 "\n",
                 RegexOptions.IgnoreCase);
             var stripped = Regex.Replace(withBreaks, @"<[^>]+>", string.Empty);
-            var decoded = WebUtility.HtmlDecode(stripped);
+            // Etykieta bywa już zakończona dwukropkiem.
+            var decoded = WebUtility.HtmlDecode(stripped).Replace(":: ", ": ", StringComparison.Ordinal);
             var lines = decoded
                 .Split('\n', StringSplitOptions.TrimEntries)
                 .Where(static l => l.Length > 0);

@@ -16,6 +16,7 @@ public partial class Products : IDisposable
     private readonly LatestRead _load = new();
     private (Guid? Highlight, string? Tab)? _context;
     private string? _catalogError;
+    private bool IsFiltered => !string.IsNullOrWhiteSpace(search) || _selectedCategories.Any() || !cbAvailable || !cbRented || IsAvailableTab;
     private bool IsAvailableTab => string.Equals(TabQuery, "available", StringComparison.OrdinalIgnoreCase);
     private IReadOnlyList<Product> products => _catalog.Products;
     private IReadOnlyList<string> AvailableCategories => _catalog.Categories;

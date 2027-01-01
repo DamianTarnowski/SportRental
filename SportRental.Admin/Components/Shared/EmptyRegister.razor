@@ -1,0 +1,19 @@
+@* Pusta lista. Po wyszukiwaniu mówi o filtrach, a na początku pracy podpowiada pierwszy krok. *@
+<MudPaper Elevation="0" Outlined="true" Class="text-center pa-8 rounded-lg" role="status" data-testid="empty-register">
+    <MudIcon Icon="@(Filtered ? Icons.Material.Filled.SearchOff : Icon)" Size="Size.Large" Color="Color.Default" Class="mb-3" />
+    <MudText Typo="Typo.h6" HtmlTag="h2" Color="Color.Default">@(Filtered ? "Nic nie pasuje do wyszukiwania" : Title)</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Default">@(Filtered ? "Zmień szukany tekst albo filtry." : Text)</MudText>
+    @if (!Filtered)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Class="mt-4" OnClick="OnAction">@Action</MudButton>
+    }
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired] public bool Filtered { get; set; }
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter, EditorRequired] public string Action { get; set; } = "";
+    [Parameter, EditorRequired] public EventCallback OnAction { get; set; }
+}

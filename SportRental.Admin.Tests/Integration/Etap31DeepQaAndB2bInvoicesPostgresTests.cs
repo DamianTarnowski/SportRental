@@ -69,6 +69,20 @@ public sealed class Etap31DeepQaAndB2bInvoicesPostgresTests(PostgresFixture pg)
         var badEmailChangeResp = await client.GetAsync($"/Account/ConfirmEmailChange?userId={userId:D}&email=nowy@rentspot.test&code=!!!NOT_VALID_BASE64!!!");
         ((int)badEmailChangeResp.StatusCode).Should().BeLessThan(500);
 
+        // Link z maila prowadzi do logowania, na którym widać, że adres jest potwierdzony.
+        string confirmationCode;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            confirmationCode = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(System.Text.Encoding.UTF8.GetBytes(
+                await users.GenerateEmailConfirmationTokenAsync((await users.FindByEmailAsync(email))!)));
+        }
+        var confirmed = await client.GetAsync($"/Account/ConfirmEmail?userId={userId:D}&code={confirmationCode}&returnUrl=%2Fdashboard");
+        confirmed.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var signIn = confirmed.Headers.Location!.ToString();
+        signIn.Should().EndWith("/Account/Login?emailConfirmed=true&ReturnUrl=%2Fdashboard");
+        (await client.GetStringAsync(signIn)).Should().Contain("Adres e-mail jest potwierdzony");
+
         // 3. Logowanie formularzem Static SSR /Account/Login
         var loginGet = await client.GetAsync("/Account/Login");
         loginGet.StatusCode.Should().Be(HttpStatusCode.OK);

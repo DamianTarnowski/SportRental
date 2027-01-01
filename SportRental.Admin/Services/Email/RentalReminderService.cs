@@ -184,7 +184,7 @@ namespace SportRental.Admin.Services.Email
 
                     if (emailApplicable
                         && !HasDelivery(deliveries, rental.Id, RentalReminderStage.Final, RentalReminderChannel.Email)
-                        && await SendFinalReminderEmail(rental, emailService))
+                        && await SendFinalReminderEmail(rental, company, products, emailService))
                     {
                         await RecordDeliveryAsync(db, deliveries, rental, RentalReminderStage.Final, RentalReminderChannel.Email);
                         emailCount++;
@@ -263,7 +263,7 @@ namespace SportRental.Admin.Services.Email
                 var equipment = string.Join(", ",
                     rental.Items.Select(i => products.GetValueOrDefault(i.ProductId, "sprzet")));
                 if (string.IsNullOrEmpty(equipment)) equipment = "sprzet sportowy";
-                var companyName = company.Name ?? "SportRental";
+                var companyName = ShopName(company);
                 var message = $"{companyName}: zostalo ok. {minutes} min do zwrotu sprzetu ({equipment}). Prosimy o przygotowanie do zwrotu lub kontakt ws. przedluzenia.";
 
                 await smsSender.SendReminderAsync(
@@ -356,7 +356,8 @@ namespace SportRental.Admin.Services.Email
                 await emailService.SendReminderAsync(
                     rental.Customer.Email,
                     rental.Customer.FullName,
-                    reminderText);
+                    reminderText,
+                    About(rental, company, products));
 
                 rental.IsReminderEmailSent = true;
                 rental.ReminderEmailSentAtUtc = DateTime.UtcNow;
@@ -374,7 +375,8 @@ namespace SportRental.Admin.Services.Email
             }
         }
 
-        private async Task<bool> SendFinalReminderEmail(Rental rental, IEmailSender emailService)
+        private async Task<bool> SendFinalReminderEmail(
+            Rental rental, CompanyInfo company, Dictionary<Guid, string> products, IEmailSender emailService)
         {
             if (rental.Customer?.Email == null) return false;
 
@@ -391,7 +393,8 @@ namespace SportRental.Admin.Services.Email
                 await emailService.SendReminderAsync(
                     rental.Customer.Email,
                     rental.Customer.FullName,
-                    reminderText);
+                    reminderText,
+                    About(rental, company, products));
 
                 _logger.LogInformation("Final reminder wysłany do {Email} dla wynajmu {RentalId}",
                     rental.Customer.Email, rental.Id);
@@ -431,7 +434,8 @@ namespace SportRental.Admin.Services.Email
                     await emailService.SendReminderAsync(
                         rental.Customer.Email,
                         rental.Customer.FullName,
-                        text);
+                        text,
+                        About(rental, company, products));
                     await RecordDeliveryAsync(db, deliveries, rental, stage, RentalReminderChannel.Email);
                     emailCount++;
                 }
@@ -471,6 +475,12 @@ namespace SportRental.Admin.Services.Email
         internal static string? MessageOrNull(string? template) =>
             string.IsNullOrWhiteSpace(template) || (template.Contains('@') && !template.Trim().Any(char.IsWhiteSpace)) ? null : template;
 
+        private static ReturnReminder About(Rental rental, CompanyInfo company, Dictionary<Guid, string> products) => new(
+            ShopName(company), MailShop.Place(company), company.PhoneNumber, company.Email, rental.EndDateUtc,
+            [.. rental.Items.Select(item => (products.GetValueOrDefault(item.ProductId, "Sprzęt"), item.Quantity))]);
+
+        private static string ShopName(CompanyInfo company) => string.IsNullOrWhiteSpace(company.Name) ? "RentSpot" : company.Name.Trim();
+
         private static string BuildConfiguredReminderText(
             string template,
             Rental rental,
@@ -487,7 +497,7 @@ namespace SportRental.Admin.Services.Email
                 .Replace("{imie}", customerName)
                 .Replace("{data_konca}", endDate)
                 .Replace("{sprzet}", equipmentList)
-                .Replace("{firma}", company.Name ?? "SportRental")
+                .Replace("{firma}", ShopName(company))
                 .Replace("{telefon}", company.PhoneNumber ?? "");
         }
 

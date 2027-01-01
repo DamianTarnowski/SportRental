@@ -442,7 +442,7 @@ public sealed class Etap3ZiarnoKombajnPostgresTests(PostgresFixture pg)
         public Task SendRentalContractAsync(string email, string customerName, byte[] contractPdf) =>
             SendEmailAsync(email, "contract", string.Empty);
 
-        public Task SendReminderAsync(string email, string customerName, string reminderText) =>
+        public Task SendReminderAsync(string email, string customerName, string reminderText, SportRental.Admin.Services.Email.ReturnReminder? about = null) =>
             SendEmailAsync(email, "reminder", reminderText);
 
         public Task SendReturnThankYouAsync(string email, string customerName, string? reviewUrl, string? optOutUrl, string? companyName) =>

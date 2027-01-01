@@ -41,7 +41,7 @@ namespace SportRental.Admin.Services.Email
             return Task.CompletedTask;
         }
 
-        public Task SendReminderAsync(string email, string customerName, string reminderText)
+        public Task SendReminderAsync(string email, string customerName, string reminderText, ReturnReminder? about = null)
         {
             if (string.IsNullOrWhiteSpace(customerName)) throw new ArgumentException("Customer name cannot be null or empty.", nameof(customerName));
             if (string.IsNullOrWhiteSpace(reminderText)) throw new ArgumentException("Reminder text cannot be null or empty.", nameof(reminderText));

@@ -876,6 +876,8 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Api.WebhookAndCustomDomainRe
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.ResolveApplicationBaseUrl_SupportsUnifiedPublicBaseUrlAndCanonicalHost
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ClientAppUrlResolverTests.TryResolveSecurityBaseUrl_MultiDomainAllowedHosts_PreservesTrustedRequestHostAndRejectsUntrustedHostHeader
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithReplyTo_EmitsReplyToHeaderOnLoopbackSmtpServerAndRejectsInvalidReplyTo
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.AccountMailsKeepTheSecurityLinkIntact
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.ReminderSaysWhichShopWritesWhatToReturnAndWhere
 SportRental.Admin.Tests › SportRental.Admin.Tests.Security.PublicRepositoryHygieneAndDocsIntegrityTests.AllMarkdownDocumentationFiles_HaveZeroBrokenRelativeLinksOrImages
 SportRental.Admin.Tests › SportRental.Admin.Tests.Security.PublicRepositoryHygieneAndDocsIntegrityTests.DashboardMetricsService_SplitsCrossDayDepositsIdenticallyToPaymentsView_AndLockoutPolicyMatchesAsvs
 SportRental.Admin.Tests › SportRental.Admin.Tests.Security.PublicRepositoryHygieneAndDocsIntegrityTests.KsefInvoiceExportService_GeneratesXmlValidAgainstOfficialMinistryOfFinanceFa3Xsd_AcrossB2bB2cAndExemptRates
@@ -1137,3 +1139,4 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibility
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.NulCharacterInTheAddressIsAWrongQuestionNotAFailure(path: "/products?search=%00")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.FirstPictureHasTheLayoutOfThisDeviceAndTheSameLinks(mobile: "?0", card: "product-card", title: "product-details-title")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.SearchVisibilityPostgresTests.FirstPictureHasTheLayoutOfThisDeviceAndTheSameLinks(mobile: "?1", card: "product-mobile-card", title: "product-mobile-title")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Chat.SystemPromptBuilderTests.AssistantKnowsEveryPageFromTheMenu

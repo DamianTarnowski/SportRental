@@ -25,6 +25,9 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Wypożyczalnia dostaje mail o nowej rezerwacji z internetu i o tym, że klient ją anulował. Odpowiedź na mail trafia prosto do klienta. Sklep demonstracyjny nadal niczego nie wysyła.
 - Obsługa może anulować rezerwację w szczegółach wynajmu i podać powód. Klient dostaje o tym mail, a depozyt wpłacony przez internet wraca automatycznie.
 - Mail z potwierdzeniem wynajmu mówi, co jest już zapłacone i ile zostało do zapłaty. Ma numer zamówienia, godzinę odbioru i pełny adres, a odpowiedź trafia do wypożyczalni.
+- Przypomnienie o zwrocie mówi, która wypożyczalnia pisze, co trzeba oddać, do kiedy i gdzie. Odpowiedź trafia do wypożyczalni. Maile o potwierdzeniu adresu, nowym haśle i prośba o opinię mają ten sam wygląd i nazwę RentSpot.
+- Po kliknięciu linku potwierdzającego strona logowania mówi, że adres jest już potwierdzony.
+- Asystent zna wszystkie strony z menu i wie, jak odwołać rezerwację. Przyciski „Zapisz” i „Odrzuć” są od razu widoczne pod odpowiedzią.
 - Gdy serwer zatrzyma się tuż po zapłacie albo poczta chwilowo nie działa, umowa i maile o rezerwacji wychodzą same przy następnym sprawdzeniu.
 - Rezerwacji z wpłaconym depozytem nie da się usunąć bez oddania pieniędzy. Panel prosi, żeby najpierw ją anulować.
 - Karta „Przygotuj wypożyczalnię” na pulpicie pokazuje właścicielowi, czego brakuje, żeby zacząć przyjmować rezerwacje. Można ją ukryć.

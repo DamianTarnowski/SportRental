@@ -87,7 +87,9 @@
         }
         else if (_page.Rows.Count == 0)
         {
-            <MudAlert Severity="Severity.Info" Dense="true">Brak klientów</MudAlert>
+            <SportRental.Admin.Components.Shared.EmptyRegister Filtered="@(!string.IsNullOrWhiteSpace(search) || SelectedCustomer is not null)" Icon="@Icons.Material.Filled.Groups"
+                Title="Nie masz jeszcze klientów" Text="Klient z internetu pojawi się tu sam po pierwszej rezerwacji. Osobę przy ladzie dodasz ręcznie."
+                Action="Dodaj klienta" OnAction="OpenCreateDialog" />
         }
         else
         {
@@ -239,13 +241,9 @@ else
         }
         else if (_page.Rows.Count == 0)
         {
-            <MudCard Elevation="0" Outlined="true" Class="text-center pa-8" Style="border-radius: 12px;">
-                <MudCardContent>
-                    <MudIcon Icon="@Icons.Material.Filled.SearchOff" Size="Size.Large" Color="Color.Default" Class="mb-3" />
-                    <MudText Typo="Typo.h6" HtmlTag="h2" Color="Color.Default">Brak klientów do wyświetlenia</MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Default">Zmień filtry lub dodaj nowego klienta</MudText>
-                </MudCardContent>
-            </MudCard>
+            <SportRental.Admin.Components.Shared.EmptyRegister Filtered="@(!string.IsNullOrWhiteSpace(search) || SelectedCustomer is not null)" Icon="@Icons.Material.Filled.Groups"
+                Title="Nie masz jeszcze klientów" Text="Klient z internetu pojawi się tu sam po pierwszej rezerwacji. Osobę przy ladzie dodasz ręcznie."
+                Action="Dodaj klienta" OnAction="OpenCreateDialog" />
         }
         else
         {

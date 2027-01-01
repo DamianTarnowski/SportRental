@@ -88,7 +88,13 @@
 
             var safeReturnUrl = SafeReturnUrl.ResolveLocal(ReturnUrl, string.Empty);
             if (result.Succeeded && !string.IsNullOrEmpty(safeReturnUrl))
-                NavigationManager.NavigateTo(safeReturnUrl, forceLoad: true);
+            {
+                // Bez sesji panel i tak odsyła do logowania. Niech będzie tam widać, że link zadziałał.
+                var target = HttpContext.User.Identity?.IsAuthenticated == true || safeReturnUrl.StartsWith("/login", StringComparison.OrdinalIgnoreCase)
+                    ? safeReturnUrl
+                    : QueryHelpers.AddQueryString("/Account/Login", new Dictionary<string, string?> { ["emailConfirmed"] = "true", ["ReturnUrl"] = safeReturnUrl });
+                NavigationManager.NavigateTo(target, forceLoad: true);
+            }
         }
     }
 }

@@ -313,7 +313,7 @@ public sealed class ContactApiTests : IClassFixture<WebApplicationFactory<Progra
         public Task SendReminderAsync(
             string email,
             string customerName,
-            string reminderText) => Task.CompletedTask;
+            string reminderText, SportRental.Admin.Services.Email.ReturnReminder? about = null) => Task.CompletedTask;
 
         public Task SendReturnThankYouAsync(
             string email,

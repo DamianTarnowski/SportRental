@@ -59,14 +59,14 @@ public class DemoAwareEmailSender : IEmailSender
         await _inner.SendRentalContractAsync(email, customerName, contractPdf);
     }
 
-    public async Task SendReminderAsync(string email, string customerName, string reminderText)
+    public async Task SendReminderAsync(string email, string customerName, string reminderText, ReturnReminder? about = null)
     {
         if (await IsDemoAsync())
         {
             _logger.LogInformation("DEMO SANDBOX: reminder to {Email} ({Name})", email, customerName);
             return;
         }
-        await _inner.SendReminderAsync(email, customerName, reminderText);
+        await _inner.SendReminderAsync(email, customerName, reminderText, about);
     }
 
     public async Task SendReturnThankYouAsync(string email, string customerName, string? reviewUrl, string? optOutUrl, string? companyName)

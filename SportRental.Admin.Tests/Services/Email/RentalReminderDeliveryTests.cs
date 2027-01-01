@@ -29,7 +29,9 @@ public class RentalReminderDeliveryTests
             "Jan Kowalski",
             It.Is<string>(text => text.Contains("Hej Jan Kowalski")
                 && text.Contains("Rower testowy")
-                && text.Contains("Test Rental"))), Times.Once);
+                && text.Contains("Test Rental")),
+            It.Is<ReturnReminder>(about => about.ShopName == "Test Rental" && about.Equipment.Single().Name == "Rower testowy"
+                && about.Equipment.Single().Quantity == 1 && about.EndUtc > DateTime.UtcNow)), Times.Once);
     }
 
     [Fact]
@@ -44,7 +46,7 @@ public class RentalReminderDeliveryTests
         fixture.Email.Verify(x => x.SendReminderAsync(
             "jan@example.test",
             "Jan Kowalski",
-            It.Is<string>(text => text.Contains("Przypominamy, że Twój wynajem") && !text.Contains("sklep@example.test"))), Times.Once);
+            It.Is<string>(text => text.Contains("Przypominamy, że Twój wynajem") && !text.Contains("sklep@example.test")), It.IsAny<ReturnReminder>()), Times.Once);
         RentalReminderService.MessageOrNull("Pytania: sklep@example.test").Should().NotBeNull();
     }
 
@@ -66,7 +68,7 @@ public class RentalReminderDeliveryTests
         fixture.Email.Verify(x => x.SendReminderAsync(
             "jan@example.test",
             "Jan Kowalski",
-            It.Is<string>(text => text.StartsWith("EMAIL2"))), Times.Once);
+            It.Is<string>(text => text.StartsWith("EMAIL2")), It.IsAny<ReturnReminder>()), Times.Once);
         fixture.Sms.Verify(x => x.SendReminderAsync(
             "+48123456789",
             "Jan Kowalski",
@@ -128,7 +130,7 @@ public class RentalReminderDeliveryTests
 
         fixture.Email.Verify(x => x.SendReminderAsync(
             It.IsAny<string>(), It.IsAny<string>(),
-            It.Is<string>(text => text.Contains("Ostatnie przypomnienie"))), Times.Once);
+            It.Is<string>(text => text.Contains("Ostatnie przypomnienie")), It.IsAny<ReturnReminder>()), Times.Once);
     }
 
     [Fact]
@@ -143,9 +145,9 @@ public class RentalReminderDeliveryTests
         fixture.Email.Verify(x => x.SendReminderAsync(
             "jan@example.test",
             "Jan Kowalski",
-            It.Is<string>(text => text.Contains("Ostatnie przypomnienie"))), Times.Once);
+            It.Is<string>(text => text.Contains("Ostatnie przypomnienie")), It.IsAny<ReturnReminder>()), Times.Once);
         fixture.Email.Verify(x => x.SendReminderAsync(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<ReturnReminder>()), Times.Once);
         fixture.Sms.Verify(x => x.SendReminderAsync(
             "+48123456789",
             "Jan Kowalski",
@@ -249,7 +251,7 @@ public class RentalReminderDeliveryTests
 
             var email = new Mock<IEmailSender>();
             email.Setup(x => x.SendReminderAsync(
-                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<ReturnReminder>()))
                 .Returns(Task.CompletedTask);
             var sms = new Mock<ISmsSender>();
             sms.Setup(x => x.SendReminderAsync(

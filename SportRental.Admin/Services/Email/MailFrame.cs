@@ -29,9 +29,11 @@ internal static class MailFrame
     internal static string Paragraph(string text) => $"<p style=\"margin:16px 0 0;\">{Encode(text)}</p>";
 
     /// <summary>Stopka z telefonem i adresem sklepu. Pusta, gdy sklep ich nie podał.</summary>
-    internal static string Contact(string label, MailShop shop)
+    internal static string Contact(string label, MailShop shop) => Contact(label, shop.Phone, shop.Email);
+
+    internal static string Contact(string label, string? phone, string? email)
     {
-        var contact = string.Join(", ", new[] { shop.Phone, shop.Email }.Where(part => !string.IsNullOrWhiteSpace(part)).Select(Encode));
+        var contact = string.Join(", ", new[] { phone, email }.Where(part => !string.IsNullOrWhiteSpace(part)).Select(Encode));
         return contact.Length == 0 ? string.Empty : $"{Encode(label)}: {contact}";
     }
 
@@ -48,8 +50,15 @@ internal static class MailFrame
     /// <summary>Przycisk do strony aplikacji. Bez ustawionego adresu publicznego nie ma dokąd prowadzić, więc znika.</summary>
     internal static string Button(IConfiguration configuration, string path, string label) =>
         ClientAppUrlResolver.Resolve(configuration, configuration["Admin:PublicBaseUrl"]) is { Length: > 0 } root
-            ? $"<p style=\"margin:20px 0 0;\"><a href=\"{Encode(root.TrimEnd('/') + path)}\" style=\"display:inline-block;padding:12px 22px;background:#C83645;color:#FFFFFF;font-weight:bold;text-decoration:none;border-radius:10px;\">{Encode(label)}</a></p>"
+            ? Link(root.TrimEnd('/') + path, label)
             : string.Empty;
+
+    internal static string Link(string? url, string label) => string.IsNullOrWhiteSpace(url) ? string.Empty
+        : $"<p style=\"margin:20px 0 0;\"><a href=\"{Encode(url)}\" style=\"display:inline-block;padding:12px 22px;background:#C83645;color:#FFFFFF;font-weight:bold;text-decoration:none;border-radius:10px;\">{Encode(label)}</a></p>";
+
+    /// <summary>Stopka maila z prośbą o opinię. Rezygnacja musi być pod ręką.</summary>
+    internal static string OptOut(string? url) => string.IsNullOrWhiteSpace(url) ? string.Empty
+        : $"Nie chcesz dostawać próśb o opinię? <a href=\"{Encode(url)}\" style=\"color:#5B6B82;\">Zrezygnuj</a>.";
 
     internal static string Encode(string? value) => WebUtility.HtmlEncode(value?.Trim() ?? string.Empty);
 }
