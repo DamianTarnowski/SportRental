@@ -403,7 +403,8 @@ builder.Services.AddMcpServer(options =>
 {
     options.ServerInfo = new() { Name = "rentspot", Title = "RentSpot", Version = "1.0.0" };
     options.ServerInstructions = SportRental.Admin.Services.Visibility.AssistantTools.Instructions;
-}).WithHttpTransport().WithTools<SportRental.Admin.Services.Visibility.AssistantTools>();
+}).WithHttpTransport().WithTools<SportRental.Admin.Services.Visibility.AssistantTools>()
+    .WithRequestFilters(filters => filters.AddCallToolFilter(SportRental.Admin.Services.Visibility.AssistantMistakes.Answer));
 builder.Services.AddScoped<SportRental.Admin.Services.Visibility.ShopVisibility>();
 builder.Services.AddSingleton<SportRental.Admin.Services.Visibility.SearchVisits>();
 builder.Services.AddScoped<SportRental.Admin.Data.DemoTenantSeeder>();
@@ -831,6 +832,15 @@ if (args.Contains("--kombajn-migrate", StringComparer.Ordinal))
 // Kombajn zaraz po Build(), przed innymi middleware — licznik SQL i przypisanie przypadku obejmują całe żądanie,
 // a endpointy /kombajn/qa/* nie dostają nagłówków X-Original-* z ForwardedHeaders.
 app.UseKombajn();
+
+// PostgreSQL nie przyjmuje znaku NUL, a skanery sieciowe chętnie go wysyłają. To złe pytanie, nie awaria aplikacji.
+app.Use((context, next) =>
+{
+    if (!context.Request.QueryString.Value!.Contains("%00", StringComparison.Ordinal))
+        return next(context);
+    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+    return Task.CompletedTask;
+});
 
 app.UseWhen(
     ctx => ctx.Connection.RemoteIpAddress is not null && !ctx.Request.Path.StartsWithSegments("/kombajn"),

@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -36,6 +37,22 @@ public sealed class SearchVisibilityPostgresTests(PostgresFixture pg)
     private readonly Guid _wax = Guid.NewGuid();
     private readonly Guid _demo = Guid.NewGuid();
     private readonly Guid _demoSkis = Guid.NewGuid();
+
+    [Theory]
+    [InlineData("/api/goods?search=%00")]
+    [InlineData("/api/products?search=narty%00")]
+    [InlineData("/products?search=%00")]
+    public async Task NulCharacterInTheAddressIsAWrongQuestionNotAFailure(string path)
+    {
+        using var errors = new ErrorLog();
+        using var app = new App(pg.ConnectionString, errors: errors);
+        using var web = app.Browser();
+
+        using var answer = await web.GetAsync(path);
+
+        answer.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        errors.Seen.Should().BeEmpty();
+    }
 
     [Theory]
     [InlineData("/nie-ma-takiej-strony")]
@@ -329,6 +346,27 @@ public sealed class SearchVisibilityPostgresTests(PostgresFixture pg)
     }
 
     [Theory]
+    [InlineData("get_shop", "{}", "„url”")]
+    [InlineData("get_shop", """{"url":"nie-ma-takiej"}""", "Nie ma takiej wypożyczalni")]
+    [InlineData("find_gear", """{"limit":"dużo"}""", "zły typ")]
+    [InlineData("find_gear", """{"pickup":"jutro","returnAt":"pojutrze"}""", "RRRR-MM-DDTGG:MM")]
+    [InlineData("find_goods", """{"query":"wosk\u0000"}""", "niedozwolony znak")]
+    [InlineData("usun_wszystko", "{}", "usun_wszystko")]
+    public async Task MistakeOfAnOutsideProgramIsAnsweredAndIsNotReportedAsAFailureOfTheApp(string tool, string question, string answer)
+    {
+        using var errors = new ErrorLog();
+        using var app = new App(pg.ConnectionString, errors: errors);
+        using var web = app.Browser();
+        await using var assistant = await AssistantAsync(web);
+
+        var result = await assistant.CallToolAsync(tool, JsonSerializer.Deserialize<Dictionary<string, object?>>(question));
+
+        result.IsError.Should().BeTrue();
+        Text(result).Should().Contain(answer);
+        errors.Seen.Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData(null, "nie włączył")]
     [InlineData(true, "jest włączona")]
     public async Task OwnersAssistantKnowsThisShopInsteadOfGivingGeneralAdvice(bool? visible, string status)
@@ -467,13 +505,29 @@ public sealed class SearchVisibilityPostgresTests(PostgresFixture pg)
         }
     }
 
-    private sealed class App(string connectionString, Dictionary<string, string?>? extra = null) : WebApplicationFactory<Program>
+    private sealed class ErrorLog : ILoggerProvider, ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Seen { get; } = [];
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel))
+                Seen.Enqueue(formatter(state, exception));
+        }
+        public void Dispose() { }
+    }
+
+    private sealed class App(string connectionString, Dictionary<string, string?>? extra = null, ILoggerProvider? errors = null) : WebApplicationFactory<Program>
     {
         public HttpClient Browser() => CreateClient(new() { BaseAddress = new Uri(Site), AllowAutoRedirect = false });
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
+            if (errors is not null)
+                builder.ConfigureLogging(logging => logging.AddProvider(errors));
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>(extra ?? [])
             {
                 ["ConnectionStrings:DefaultConnection"] = connectionString,

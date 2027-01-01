@@ -106,6 +106,8 @@ internal sealed class AssistantTools(
     {
         if (text is { Length: > 200 })
             throw new McpException("Zapytanie jest za długie. Użyj najwyżej 200 znaków.");
+        if (text?.Contains('\0') == true)
+            throw new McpException("W zapytaniu jest niedozwolony znak.");
     }
 
     private static RentalPeriod? Period(string? pickup, string? returnAt)
