@@ -299,7 +299,7 @@ namespace SportRental.Admin.Api
             var today = PolishRentalTime.TodayLocal;
             var calendar = await ShopCalendar.LoadDatesAsync(db, [shop], ShopCalendar.UpcomingDates(today), ct);
             return calendar.FirstPeriod(shop, today) is { } first
-                ? Results.Ok(new FirstPeriodDto(RentalPeriod.Format(first.PickupLocal), RentalPeriod.Format(first.ReturnLocal))) : Results.NoContent();
+                ? Results.Ok(new SportRental.Shared.Models.FirstPeriodDto(RentalPeriod.Format(first.PickupLocal), RentalPeriod.Format(first.ReturnLocal))) : Results.NoContent();
         }
 
         internal static async Task<IResult> GetProductByIdResultAsync(
