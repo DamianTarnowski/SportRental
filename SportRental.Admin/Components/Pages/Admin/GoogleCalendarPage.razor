@@ -192,7 +192,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Disconnect failed");
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd"), Severity.Error);
         }
     }
 }

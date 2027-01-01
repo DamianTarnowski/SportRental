@@ -1,0 +1,218 @@
+@page "/wypozyczalnie/{Slug}"
+@layout SportRental.Client.Layout.MainLayout
+@using System.Globalization
+@using SportRental.Admin.Services.Visibility
+@using SportRental.Client.Components
+@using SportRental.Shared.Services
+@inject PublicShops Shops
+
+@* Brak sklepu ustawia kod 404 w SearchHead, a przeglądarka dostaje wspólną stronę „Nie znaleziono”. *@
+@if (_shop is not null)
+{
+    <PageTitle>@PageSummaries.ShopTitle(_shop)</PageTitle>
+    <article class="shop" data-testid="shop-page">
+        <header>
+            @if (_shop.LogoUrl is { } logo)
+            {
+                <img class="logo" src="@logo" alt="" width="84" height="84" />
+            }
+            <div class="name">
+                <h1>@_shop.Name</h1>
+                <p>
+                    @string.Join(" · ", new[] { _shop.PlaceText, _shop.Region is { } region ? $"woj. {region.ToLower(Polish)}" : null }.OfType<string>())
+                </p>
+                <p class="facts">
+                    @if (_shop.ReviewCount > 0)
+                    {
+                        <span>★ @_shop.ReviewAverage.ToString("0.0", Polish) na 10 (opinie: @_shop.ReviewCount)</span>
+                    }
+                    @if (_state is { } state)
+                    {
+                        <span class="@(state.Open ? "open" : "closed")">@state.Text</span>
+                    }
+                </p>
+            </div>
+            <div class="actions">
+                @if (_shop.Gear.Count > 0)
+                {
+                    <a class="main" href="@Catalog">Sprawdź wolny termin</a>
+                }
+                @if (_shop.Phone is { } phone)
+                {
+                    <a href="tel:@Dial(phone)">@phone</a>
+                }
+                @if (Route is { } route)
+                {
+                    <a href="@route" target="_blank" rel="noopener">Trasa dojazdu</a>
+                }
+            </div>
+        </header>
+
+        @if (_shop.Description is { } description)
+        {
+            <section aria-labelledby="about">
+                <h2 id="about">O wypożyczalni</h2>
+                <p class="text">@description</p>
+            </section>
+        }
+
+        @if (_shop.Gear.Count > 0)
+        {
+            <section aria-labelledby="gear">
+                <h2 id="gear">Cennik wypożyczenia</h2>
+                <ul class="items">
+                    @foreach (var item in _shop.Gear)
+                    {
+                        <li>
+                            <a href="products/@item.Id.ToString("D")">
+                                @Photo(item)
+                                <span class="title">
+                                    @if (item.Category is { } category)
+                                    {
+                                        <small>@category</small>
+                                    }
+                                    @item.Name
+                                </span>
+                                <span class="price">
+                                    <strong>@item.Price.PlnCompact()</strong> za dzień
+                                    @if (item.HourlyPrice is { } hourly)
+                                    {
+                                        <small>@hourly.PlnCompact() za godzinę</small>
+                                    }
+                                </span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+                <p><a href="@Catalog">Wybierz termin i zarezerwuj</a></p>
+            </section>
+        }
+
+        @if (_shop.Goods.Count > 0)
+        {
+            <section aria-labelledby="goods">
+                <h2 id="goods">Do kupienia</h2>
+                <p>@(_shop.ShippingPrice is { } shipping ? $"Odbiór na miejscu albo wysyłka za {shipping.PlnCompact()}." : "Odbiór na miejscu.")</p>
+                <ul class="items">
+                    @foreach (var item in _shop.Goods)
+                    {
+                        <li>
+                            <a href="goods/@item.Id.ToString("D")">
+                                @Photo(item)
+                                <span class="title">@item.Name</span>
+                                <span class="price"><strong>@item.Price.Pln()</strong></span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
+        <section class="visit" aria-labelledby="visit">
+            <h2 id="visit">Godziny i kontakt</h2>
+            <div>
+                @if (_shop.Week is { Count: > 0 })
+                {
+                    <table>
+                        <caption>Godziny otwarcia</caption>
+                        <tbody>
+                            @foreach (var (day, name) in Days)
+                            {
+                                <tr>
+                                    <th scope="row">@name</th>
+                                    <td>@(_shop.Week.FirstOrDefault(hours => hours.Day == day) is { } hours ? $"{hours.Open:HH\\:mm}–{hours.Close:HH\\:mm}" : "zamknięte")</td>
+                                </tr>
+                            }
+                            @foreach (var special in _shop.SpecialDays.Take(6))
+                            {
+                                <tr class="special">
+                                    <th scope="row">@special.Date.ToString("d MMMM", Polish)</th>
+                                    <td>@(special is { Open: { } open, Close: { } close } ? $"{open:HH\\:mm}–{close:HH\\:mm}" : "zamknięte")@(special.Reason is { } reason ? $" ({reason})" : "")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <p>Godziny odbioru ustal z wypożyczalnią.</p>
+                }
+                <address>
+                    <strong>@_shop.Name</strong>
+                    @if (_shop.PlaceText is { } place)
+                    {
+                        <span>@place</span>
+                    }
+                    @if (_shop.Phone is { } number)
+                    {
+                        <span>Telefon: <a href="tel:@Dial(number)">@number</a></span>
+                    }
+                    @if (_shop.Email is { } email)
+                    {
+                        <span>E-mail: <a href="mailto:@email">@email</a></span>
+                    }
+                    @if (Route is { } way)
+                    {
+                        <a href="@way" target="_blank" rel="noopener">Wyznacz trasę</a>
+                    }
+                </address>
+            </div>
+        </section>
+
+        @if (_shop.Opinions.Count > 0)
+        {
+            <section aria-labelledby="opinions">
+                <h2 id="opinions">Opinie klientów</h2>
+                <ul class="opinions">
+                    @foreach (var opinion in _shop.Opinions)
+                    {
+                        <li>
+                            <blockquote>@opinion.Comment</blockquote>
+                            <p>@opinion.Author, @PolishRentalTime.FromUtc(opinion.AtUtc).ToString("d MMMM yyyy", Polish) · ★ @opinion.Score.ToString("0.0", Polish) na 10</p>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+        <p class="others"><a href="@ShopLink.Root">Inne wypożyczalnie</a></p>
+    </article>
+}
+
+@code {
+    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
+    private static readonly (DayOfWeek Day, string Name)[] Days =
+    [
+        (DayOfWeek.Monday, "poniedziałek"), (DayOfWeek.Tuesday, "wtorek"), (DayOfWeek.Wednesday, "środa"), (DayOfWeek.Thursday, "czwartek"),
+        (DayOfWeek.Friday, "piątek"), (DayOfWeek.Saturday, "sobota"), (DayOfWeek.Sunday, "niedziela")
+    ];
+
+    [Parameter] public string Slug { get; set; } = string.Empty;
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+    private PublicShop? _shop;
+    private (bool Open, string Text)? _state;
+
+    private string Catalog => $"products?tenantId={_shop!.Id:D}";
+    private string? Route => _shop switch
+    {
+        { Lat: { } lat, Lon: { } lon } => string.Create(CultureInfo.InvariantCulture, $"https://www.google.com/maps/dir/?api=1&destination={lat},{lon}"),
+        { HasPlace: true } shop => $"https://www.google.com/maps/dir/?api=1&destination={Uri.EscapeDataString(shop.PlaceText!)}",
+        _ => null
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _shop = await Shops.FindAsync(Slug);
+        if (_shop is null)
+            return;
+        _state = _shop.StateAt(PolishRentalTime.NowLocal);
+        // Po zmianie nazwy albo miasta stary link prowadzi na nowy, a wyszukiwarka zna tylko jeden.
+        if (HttpContext is { Response.HasStarted: false } && !string.Equals($"{ShopLink.Root}/{Slug}", _shop.Path, StringComparison.Ordinal))
+            HttpContext.Response.Redirect($"/{_shop.Path}{HttpContext.Request.QueryString}", permanent: true);
+    }
+
+    private static string Dial(string phone) => string.Concat(phone.Where(c => char.IsAsciiDigit(c) || c == '+'));
+
+    private static RenderFragment Photo(ShopItem item) => item.ImageUrl is { } image
+        ? @<img src="@image" alt="" loading="lazy" decoding="async" />
+        : @<span class="blank" aria-hidden="true"><Icon Name="catalog" Size="30" StrokeWidth="1.4" /></span>;
+}

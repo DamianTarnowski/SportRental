@@ -30,17 +30,17 @@ internal sealed record CustomerDirectory(string? Search, Guid? Highlight)
         if (!string.IsNullOrWhiteSpace(search))
         {
             var text = search.Trim();
-            var pattern = $"%{SearchService.EscapeLikePattern(text)}%";
+            var pattern = PolishSearch.Pattern(text);
             var digits = text.All(c => char.IsAsciiDigit(c) || c is '+' or '(' or ')' or '-' or ' ')
                 ? string.Concat(text.Where(char.IsAsciiDigit)) : "";
-            query = query.Where(c => EF.Functions.ILike(c.FullName, pattern, "\\")
-                || (c.Email != null && EF.Functions.ILike(c.Email, pattern, "\\"))
-                || (c.CompanyName != null && EF.Functions.ILike(c.CompanyName, pattern, "\\"))
-                || (c.Tags != null && EF.Functions.ILike(c.Tags, pattern, "\\"))
-                || (c.PhoneNumber != null && (EF.Functions.ILike(c.PhoneNumber, pattern, "\\")
+            query = query.Where(c => EF.Functions.Like(PolishSearch.Plain(c.FullName), pattern, "\\")
+                || (c.Email != null && EF.Functions.Like(PolishSearch.Plain(c.Email), pattern, "\\"))
+                || (c.CompanyName != null && EF.Functions.Like(PolishSearch.Plain(c.CompanyName), pattern, "\\"))
+                || (c.Tags != null && EF.Functions.Like(PolishSearch.Plain(c.Tags), pattern, "\\"))
+                || (c.PhoneNumber != null && (EF.Functions.Like(PolishSearch.Plain(c.PhoneNumber), pattern, "\\")
                     || (digits != "" && c.PhoneNumber.Replace(" ", "").Replace("-", "")
                         .Replace("(", "").Replace(")", "").Contains(digits))))
-                || (c.Nip != null && (EF.Functions.ILike(c.Nip, pattern, "\\")
+                || (c.Nip != null && (EF.Functions.Like(PolishSearch.Plain(c.Nip), pattern, "\\")
                     || (digits != "" && c.Nip.Replace("-", "").Replace(" ", "").Contains(digits)))));
         }
 

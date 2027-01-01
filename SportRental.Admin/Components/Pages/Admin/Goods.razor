@@ -52,10 +52,10 @@
                            Label="Wysyłam towary do klientów" />
                 @if (_ships)
                 {
-                    <MudNumericField T="decimal" @bind-Value="_shippingPrice" Label="Cena wysyłki zamówienia" Min="0" Max="1000" Format="0.00"
+                    <NumberField @ref="_shippingField" T="decimal?" @bind-Value="_shippingPrice" Label="Cena wysyłki zamówienia" Min="0" Max="1000" Format="0.00"
                                      Culture="Polish" Adornment="Adornment.End" AdornmentText="zł" Variant="Variant.Outlined" Margin="Margin.Dense"
                                      Style="max-width: 220px;" data-testid="goods-shipping-price" />
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_savingShipping" OnClick="() => SaveShippingAsync(_shippingPrice)"
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_savingShipping" OnClick="SaveShippingPriceAsync"
                                data-testid="goods-shipping-save">
                         Zapisz cenę
                     </MudButton>
@@ -150,7 +150,8 @@
     private string? _error;
     private bool _ships;
     private bool _savingShipping;
-    private decimal _shippingPrice = 15m;
+    private decimal? _shippingPrice = 15m;
+    private NumberField<decimal?>? _shippingField;
     private decimal? _savedShipping;
     private AiActor _actor = new(null, null);
     private SportRental.Admin.Components.Shared.AiChangeList? _changes;
@@ -164,7 +165,6 @@
         Chat.Saved += OnAssistantSaved;
         if (AuthenticationStateTask is { } authentication)
             _actor = AiActor.From((await authentication).User);
-        await LoadAsync(1);
         if (Tenant == Guid.Empty)
             return;
         try
@@ -175,6 +175,20 @@
         {
             Logger.LogError(ex, "Nie udało się odczytać ceny wysyłki");
         }
+    }
+
+    /// <summary>Towar wybrany w wyszukiwarce nagłówka.</summary>
+    [SupplyParameterFromQuery(Name = "q")]
+    private string? Query { get; set; }
+    private (bool Done, string? Query) _opened;
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (_opened == (true, Query))
+            return Task.CompletedTask;
+        _opened = (true, Query);
+        _search = string.IsNullOrWhiteSpace(Query) ? null : Query.Trim();
+        return LoadAsync(1);
     }
 
     private void ShowShipping(decimal? price)
@@ -222,7 +236,7 @@
             { d => d.TenantId, Tenant },
             { d => d.Actor, _actor },
             { d => d.OnSaved, EventCallback.Factory.Create(this, ReloadAsync) }
-        }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+        }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true, BackdropClick = false });
     }
 
     private Task ImportAsync()
@@ -292,6 +306,16 @@
         _ships = on;
         if (!on && _savedShipping is not null)
             await SaveShippingAsync(null);
+    }
+
+    private Task SaveShippingPriceAsync()
+    {
+        if (_shippingField is not { HasErrors: false } || _shippingPrice is not { } price)
+        {
+            Snackbar.Add("Wpisz cenę wysyłki, np. 14,99. Wpisz 0, jeśli wysyłasz za darmo.", Severity.Warning);
+            return Task.CompletedTask;
+        }
+        return SaveShippingAsync(price);
     }
 
     private async Task SaveShippingAsync(decimal? price)

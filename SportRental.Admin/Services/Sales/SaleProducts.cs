@@ -26,11 +26,19 @@ public sealed record SaleProductDraft
     public bool IsActive { get; set; }
     public string? ImageUrl { get; set; }
 
-    public static SaleProductDraft From(SaleProduct product) => new()
+    /// <summary>Dane z chwili otwarcia. Zapis zmienia tylko to, co ktoś poprawił, więc druga otwarta karta nie cofnie nowej ceny.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public SaleProductDraft? Seen { get; init; }
+
+    public static SaleProductDraft From(SaleProduct product)
     {
-        Id = product.Id, Name = product.Name, Category = product.Category, Producer = product.Producer, Description = product.Description,
-        Price = product.Price, Stock = product.StockQuantity, StockSeen = product.StockQuantity, IsActive = product.IsActive, ImageUrl = product.ImageUrl
-    };
+        var seen = new SaleProductDraft
+        {
+            Id = product.Id, Name = product.Name, Category = product.Category, Producer = product.Producer, Description = product.Description,
+            Price = product.Price, Stock = product.StockQuantity, StockSeen = product.StockQuantity, IsActive = product.IsActive, ImageUrl = product.ImageUrl
+        };
+        return seen with { Seen = seen };
+    }
 }
 
 public sealed record SaleProductSaved(SaleProduct Product, string? Warning = null);
@@ -58,10 +66,10 @@ public sealed class SaleProducts(
         var query = db.SaleProducts.AsNoTracking().Where(p => !p.IsDeleted);
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = $"%{SearchService.EscapeLikePattern(search.Trim())}%";
-            query = query.Where(p => EF.Functions.ILike(p.Name, pattern, "\\")
-                || (p.Category != null && EF.Functions.ILike(p.Category, pattern, "\\"))
-                || (p.Producer != null && EF.Functions.ILike(p.Producer, pattern, "\\")));
+            var pattern = PolishSearch.Pattern(search);
+            query = query.Where(p => EF.Functions.Like(PolishSearch.Plain(p.Name), pattern, "\\")
+                || (p.Category != null && EF.Functions.Like(PolishSearch.Plain(p.Category), pattern, "\\"))
+                || (p.Producer != null && EF.Functions.Like(PolishSearch.Plain(p.Producer), pattern, "\\")));
         }
 
         var total = await query.CountAsync(ct);
@@ -189,20 +197,23 @@ public sealed class SaleProducts(
             db.SaleProducts.Add(product);
         }
 
-        product.Name = draft.Name.Trim();
-        product.Category = SaleOrders.Clean(draft.Category, 100);
-        product.Producer = SaleOrders.Clean(draft.Producer, 100);
-        product.Description = SaleOrders.Clean(draft.Description, 5000);
-        product.Price = draft.Price;
-        product.IsActive = draft.IsActive;
+        var seen = draft.Seen;
+        product.Name = Edited(draft.Name.Trim(), seen?.Name ?? string.Empty, product.Name);
+        product.Category = Edited(SaleOrders.Clean(draft.Category, 100), seen?.Category, product.Category);
+        product.Producer = Edited(SaleOrders.Clean(draft.Producer, 100), seen?.Producer, product.Producer);
+        product.Description = Edited(SaleOrders.Clean(draft.Description, 5000), seen?.Description, product.Description);
+        product.Price = Edited(draft.Price, seen?.Price ?? 0m, product.Price);
+        product.IsActive = Edited(draft.IsActive, seen?.IsActive ?? false, product.IsActive);
         product.UpdatedAtUtc = DateTime.UtcNow;
-        var url = SaleOrders.Clean(draft.ImageUrl, 2000);
+        var url = Edited(SaleOrders.Clean(draft.ImageUrl, 2000), seen?.ImageUrl, product.ImageUrl);
         if (!string.Equals(product.ImageUrl, url, StringComparison.Ordinal))
         {
             // Obok ręcznie podanego adresu nie ma wariantów rozmiaru.
             (product.ImageUrl, product.ImageBasePath, product.ImageVariantWidths) = (url, null, null);
         }
         return null;
+
+        T Edited<T>(T written, T opened, T current) => seen is not null && EqualityComparer<T>.Default.Equals(written, opened) ? current : written;
     }
 
     internal static string? Problem(SaleProductDraft draft)

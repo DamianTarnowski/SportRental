@@ -1,0 +1,66 @@
+@page "/wypozyczalnie"
+@layout SportRental.Client.Layout.MainLayout
+@using SportRental.Admin.Services.Visibility
+@inject PublicShops Shops
+
+<PageTitle>Wypożyczalnie sprzętu sportowego — RentSpot</PageTitle>
+
+<div class="shops">
+    <header>
+        <h1>Wypożyczalnie sprzętu sportowego</h1>
+        <p>Sprawdź adres, godziny i cennik, a potem zarezerwuj sprzęt na swój termin.</p>
+        <a href="map">Pokaż na mapie</a>
+    </header>
+    @if (_shops.Count == 0)
+    {
+        <p class="empty">Nie ma jeszcze żadnej wypożyczalni z ofertą. <a href="products">Zobacz katalog sprzętu</a></p>
+    }
+    @foreach (var city in _shops.GroupBy(shop => shop.City, StringComparer.CurrentCultureIgnoreCase))
+    {
+        <section aria-label="@city.Key">
+            <h2>@city.Key</h2>
+            <ul>
+                @foreach (var shop in city)
+                {
+                    <li>
+                        <a href="@shop.Path" data-testid="shop-card">
+                            @if (shop.LogoUrl is { } logo)
+                            {
+                                <img src="@logo" alt="" loading="lazy" width="56" height="56" />
+                            }
+                            else
+                            {
+                                <span class="letter" aria-hidden="true">@char.ToUpper(shop.Name[0])</span>
+                            }
+                            <span class="about">
+                                <strong>@shop.Name</strong>
+                                @if (shop.Place is { } place && !string.Equals(place, shop.City, StringComparison.CurrentCultureIgnoreCase))
+                                {
+                                    <span>@place</span>
+                                }
+                                <span>@Offer(shop)</span>
+                            </span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<ShopCard> _shops = [];
+
+    protected override async Task OnInitializedAsync() => _shops = await Shops.ListAsync();
+
+    private static string Offer(ShopCard shop)
+    {
+        List<string> parts = [];
+        if (shop.Gear > 0)
+            parts.Add($"sprzęt: {shop.Gear}{(shop.From is { } from ? $", od {from.PlnCompact()} za dzień" : "")}");
+        if (shop.Goods > 0)
+            parts.Add($"do kupienia: {shop.Goods}");
+        var text = string.Join(" · ", parts);
+        return char.ToUpper(text[0]) + text[1..];
+    }
+}

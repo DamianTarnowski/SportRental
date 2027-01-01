@@ -29,19 +29,25 @@ public sealed record SaleRegisterPage(IReadOnlyList<SaleRow> Rows, SaleCounts Co
 /// <summary>Lista zamówień towarów dla obsługi.</summary>
 internal static class SaleRegister
 {
-    internal static async Task<SaleRegisterPage> ReadAsync(ApplicationDbContext db, SaleFilter filter, string? search, int page, CancellationToken ct)
+    internal static IQueryable<SaleOrder> Match(IQueryable<SaleOrder> source, string? search)
     {
-        var source = db.SaleOrders.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = $"%{SearchService.EscapeLikePattern(search.Trim())}%";
-            source = source.Where(o => EF.Functions.ILike(o.Number, pattern, "\\")
-                || (o.BuyerName != null && EF.Functions.ILike(o.BuyerName, pattern, "\\"))
-                || (o.BuyerEmail != null && EF.Functions.ILike(o.BuyerEmail, pattern, "\\"))
-                || (o.TrackingNumber != null && EF.Functions.ILike(o.TrackingNumber, pattern, "\\"))
-                || o.Lines.Any(l => EF.Functions.ILike(l.Name, pattern, "\\")));
+            var pattern = PolishSearch.Pattern(search);
+            return source.Where(o => EF.Functions.Like(PolishSearch.Plain(o.Number), pattern, "\\")
+                || (o.BuyerName != null && EF.Functions.Like(PolishSearch.Plain(o.BuyerName), pattern, "\\"))
+                || (o.BuyerCompanyName != null && EF.Functions.Like(PolishSearch.Plain(o.BuyerCompanyName), pattern, "\\"))
+                || (o.BuyerNip != null && EF.Functions.Like(o.BuyerNip, pattern, "\\"))
+                || (o.BuyerEmail != null && EF.Functions.Like(PolishSearch.Plain(o.BuyerEmail), pattern, "\\"))
+                || (o.TrackingNumber != null && EF.Functions.Like(PolishSearch.Plain(o.TrackingNumber), pattern, "\\"))
+                || o.Lines.Any(l => EF.Functions.Like(PolishSearch.Plain(l.Name), pattern, "\\")));
         }
+        return source;
+    }
 
+    internal static async Task<SaleRegisterPage> ReadAsync(ApplicationDbContext db, SaleFilter filter, string? search, int page, CancellationToken ct)
+    {
+        var source = Match(db.SaleOrders.AsNoTracking(), search);
         var counts = await source.GroupBy(_ => 1).Select(g => new SaleCounts(g.Count(),
             g.Count(o => o.Status == SaleOrderStatus.Paid || o.Status == SaleOrderStatus.Ready),
             g.Count(o => o.Status == SaleOrderStatus.Shipped),

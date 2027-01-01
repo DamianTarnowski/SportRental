@@ -31,6 +31,7 @@ public sealed class GoodsPurchaseTests : AsyncBunitContext
     public GoodsPurchaseTests()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
+        SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         _shop.Items.Add(_wax);
         Services.AddMudServices();
         Services.AddSingleton<IGoodsApi>(_shop);

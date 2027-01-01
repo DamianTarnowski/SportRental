@@ -2894,6 +2894,45 @@ namespace SportRental.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.SearchPing", b =>
+                {
+                    b.Property<string>("Path")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("SentAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Path");
+
+                    b.ToTable("SearchPings", (string)null);
+                });
+
+            modelBuilder.Entity("SportRental.Infrastructure.Domain.SearchVisit", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.HasKey("TenantId", "Day", "Source");
+
+                    b.ToTable("SearchVisits", (string)null);
+                });
+
             modelBuilder.Entity("SportRental.Infrastructure.Domain.SmsConfirmation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2999,6 +3038,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<decimal?>("SaleShippingPrice")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<bool?>("SearchVisible")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("SecondaryColorHex")
                         .HasMaxLength(16)

@@ -11,6 +11,7 @@
 @inject ICustomerSessionService Session
 @inject AuthenticationStateProvider AuthState
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Płatność za towary — RentSpot</PageTitle>
 <ClientMudProviders />
@@ -24,7 +25,7 @@
     else if (_paymentUrl is not null)
     {
         <section role="alert">
-            <p>Płatność jest gotowa, ale przeglądarka nie zapisała koszyka. Po zapłacie sprawdź „Moje wynajmy”, zanim kupisz to samo ponownie.</p>
+            <p>Płatność jest gotowa, ale przeglądarka nie zapisała koszyka. Po zapłacie sprawdź „Moje zakupy” na stronie „Moje wynajmy”, zanim kupisz to samo ponownie.</p>
             <a class="goods-pay" href="@_paymentUrl" data-enhance-nav="false">Przejdź do płatności</a>
         </section>
     }
@@ -38,7 +39,7 @@
     else
     {
         <a href="cart">Wróć do koszyka</a>
-        <EditForm Model="_buyer" OnValidSubmit="PayAsync" OnInvalidSubmit="@(() => _problem = "Popraw oznaczone dane.")" class="goods-form">
+        <EditForm Model="_buyer" OnValidSubmit="PayAsync" OnInvalidSubmit="ShowProblemsAsync" class="goods-form">
             <DataAnnotationsValidator />
             <div>
             <GoodsDelivery Order="_order" Locked="_paying" OnChanged="StateHasChanged" />
@@ -158,9 +159,9 @@
     {
         if (_paying)
             return;
-        if (_order.Problem is { } missing)
+        if (_order.Problem is not null)
         {
-            _problem = missing;
+            await ShowProblemsAsync();
             return;
         }
         (_paying, _problem) = (true, null);
@@ -204,6 +205,21 @@
         finally
         {
             _paying = false;
+        }
+    }
+
+    /// <summary>Wszystkie braki naraz i kursor w pierwszym błędnym polu. Na telefonie czerwony opis był poza ekranem.</summary>
+    private async Task ShowProblemsAsync()
+    {
+        _problem = _order.Problem ?? "Popraw oznaczone dane.";
+        await Task.Yield();
+        try
+        {
+            await JS.InvokeVoidAsync("srFocusFirstProblem", ".goods-form");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+            // Komunikat przy przycisku wystarczy.
         }
     }
 

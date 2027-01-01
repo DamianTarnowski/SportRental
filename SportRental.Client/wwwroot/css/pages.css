@@ -3017,3 +3017,5 @@ html.dark .checkout-promo-feedback,
 .checkout-header::before, .checkout-mobile-header::before { display: none !important; }
 /* keep entrance content visible even if the fade-in animation is interrupted on load */
 .cart-empty, .cart-summary, .cart-item { animation-fill-mode: both; }
+
+.checkout-hint { margin: 0 0 .6rem; color: var(--text-secondary, #384967); font-size: .92rem; font-weight: 600; text-align: center; }

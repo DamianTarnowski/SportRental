@@ -98,6 +98,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     public DbSet<SaleOrderLine> SaleOrderLines => Set<SaleOrderLine>();
     public DbSet<AiChange> AiChanges => Set<AiChange>();
 
+    // Wejścia z wyszukiwarek i asystentów AI oraz strony już im zgłoszone
+    public DbSet<SearchVisit> SearchVisits => Set<SearchVisit>();
+    public DbSet<SearchPing> SearchPings => Set<SearchPing>();
+
     // Faza 8a — godziny pracy per tenant
     public DbSet<BusinessHoursSchedule> BusinessHoursSchedules => Set<BusinessHoursSchedule>();
     public DbSet<BusinessHoursDay> BusinessHoursDays => Set<BusinessHoursDay>();
@@ -126,6 +130,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        PolishSearch.Map(modelBuilder);
         modelBuilder.AddKombajnErrors();
 
         modelBuilder.Entity<ApplicationUser>(entity =>
@@ -182,12 +187,13 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
             // Klienci utworzeni w publicznym marketplace mogą być globalni (TenantId = Guid.Empty)
             // albo pochodzić z innego tenanta, jeżeli wcześniej korzystali z innej wypożyczalni.
             // Panel danego tenanta widzi takiego klienta dopiero, gdy istnieje jego wynajem
-            // w tym tenancie. Dzięki temu wspólne konto klienta działa cross-tenant bez
+            // albo zakup w tym tenancie. Dzięki temu wspólne konto klienta działa cross-tenant bez
             // ujawniania całej globalnej bazy klientów każdemu właścicielowi.
             entity.HasQueryFilter(c =>
                 TenantId == null ||
                 c.TenantId == TenantId ||
-                Rentals.Any(r => r.CustomerId == c.Id && r.TenantId == TenantId));
+                Rentals.Any(r => r.CustomerId == c.Id && r.TenantId == TenantId) ||
+                SaleOrders.Any(o => o.CustomerId == c.Id && o.TenantId == TenantId));
         });
 
         modelBuilder.Entity<Rental>(entity =>
@@ -761,6 +767,19 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
                 .HasColumnType("jsonb");
             entity.HasIndex(c => new { c.TenantId, c.AtUtc });
             entity.HasQueryFilter(c => TenantId == null || c.TenantId == TenantId);
+        });
+
+        modelBuilder.Entity<SearchVisit>(entity =>
+        {
+            entity.ToTable("SearchVisits");
+            entity.HasKey(v => new { v.TenantId, v.Day, v.Source });
+            entity.HasQueryFilter(v => TenantId == null || v.TenantId == TenantId);
+        });
+
+        modelBuilder.Entity<SearchPing>(entity =>
+        {
+            entity.ToTable("SearchPings");
+            entity.HasKey(p => p.Path);
         });
 
         modelBuilder.Entity<SaleProduct>(entity =>

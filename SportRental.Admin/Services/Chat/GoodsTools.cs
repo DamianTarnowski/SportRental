@@ -186,10 +186,10 @@ public sealed class GoodsTools(
         foreach (var word in words)
         {
             var stem = word.Length <= 4 || word.Any(char.IsDigit) ? word : word[..Math.Max(4, word.Length - 2)];
-            var pattern = $"%{SearchService.EscapeLikePattern(stem)}%";
-            goods = goods.Where(p => EF.Functions.ILike(p.Name, pattern, "\\")
-                || (p.Producer != null && EF.Functions.ILike(p.Producer, pattern, "\\"))
-                || (p.Category != null && EF.Functions.ILike(p.Category, pattern, "\\")));
+            var pattern = PolishSearch.Pattern(stem);
+            goods = goods.Where(p => EF.Functions.Like(PolishSearch.Plain(p.Name), pattern, "\\")
+                || (p.Producer != null && EF.Functions.Like(PolishSearch.Plain(p.Producer), pattern, "\\"))
+                || (p.Category != null && EF.Functions.Like(PolishSearch.Plain(p.Category), pattern, "\\")));
         }
         return await goods.OrderBy(p => p.Name).ThenBy(p => p.Id).Take(20).ToListAsync(ct);
     }

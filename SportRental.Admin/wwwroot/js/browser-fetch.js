@@ -64,4 +64,17 @@
             body: text
         };
     };
+
+    // Kursor w pierwszym błędnym polu formularza, po narysowaniu komunikatów.
+    window.srFocusFirstProblem = function (form) {
+        requestAnimationFrame(function () {
+            var root = document.querySelector(form);
+            var field = root && (root.querySelector('input.invalid, [aria-invalid="true"]') ||
+                Array.from(root.querySelectorAll('.delivery-address input')).find(function (input) { return !input.value.trim(); }));
+            if (field) {
+                field.focus({ preventScroll: true });
+                field.scrollIntoView({ block: 'center' });
+            }
+        });
+    };
 })();

@@ -106,16 +106,17 @@ public sealed class BusinessHoursService : IBusinessHoursService
             db.BusinessHoursSchedules.Add(schedule);
         }
 
-        db.BusinessHoursDays.RemoveRange(schedule.Days);
-        schedule.Days = days.Select(d => new BusinessHoursDay
+        foreach (var d in days)
         {
-            Id = Guid.NewGuid(),
-            ScheduleId = schedule.Id,
-            DayOfWeek = d.DayOfWeek,
-            IsClosed = d.IsClosed,
-            OpenFrom = d.IsClosed ? null : d.OpenFrom,
-            OpenTo = d.IsClosed ? null : d.OpenTo
-        }).ToList();
+            var day = schedule.Days.FirstOrDefault(existing => existing.DayOfWeek == d.DayOfWeek);
+            if (day is null)
+            {
+                // Dodany przez DbSet, bo dzień z nadanym Id dopisany do kolekcji EF uznałby za istniejący i próbował go zmienić.
+                day = new BusinessHoursDay { Id = Guid.NewGuid(), ScheduleId = schedule.Id, DayOfWeek = d.DayOfWeek };
+                db.BusinessHoursDays.Add(day);
+            }
+            (day.IsClosed, day.OpenFrom, day.OpenTo) = (d.IsClosed, d.IsClosed ? null : d.OpenFrom, d.IsClosed ? null : d.OpenTo);
+        }
         schedule.UpdatedAtUtc = DateTime.UtcNow;
 
         await db.SaveChangesAsync(ct);

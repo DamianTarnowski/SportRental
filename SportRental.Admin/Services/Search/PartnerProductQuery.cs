@@ -50,10 +50,10 @@ internal sealed record PartnerProductQuery
 
         if (!string.IsNullOrWhiteSpace(Search))
         {
-            var pattern = $"%{SearchService.EscapeLikePattern(Search.Trim())}%";
-            query = query.Where(row => EF.Functions.ILike(row.Product.Name, pattern, "\\")
-                || EF.Functions.ILike(row.Product.Sku, pattern, "\\")
-                || (row.Product.Category != null && EF.Functions.ILike(row.Product.Category, pattern, "\\")));
+            var pattern = PolishSearch.Pattern(Search);
+            query = query.Where(row => EF.Functions.Like(PolishSearch.Plain(row.Product.Name), pattern, "\\")
+                || EF.Functions.Like(PolishSearch.Plain(row.Product.Sku), pattern, "\\")
+                || (row.Product.Category != null && EF.Functions.Like(PolishSearch.Plain(row.Product.Category), pattern, "\\")));
         }
 
         var count = await query.CountAsync(ct);

@@ -16,10 +16,10 @@
         </div>
         <a href="cart">Koszyk@(Cart.Count > 0 ? $" ({Cart.Count})" : "")</a>
     </header>
-    <form role="search" class="goods-search" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+    <form action="goods" method="get" role="search" class="goods-search" @onsubmit="SearchAsync" @onsubmit:preventDefault>
         <label for="goods-query">Szukaj towaru</label>
         <div>
-            <input id="goods-query" type="search" maxlength="100" placeholder="np. wosk, smar, gogle" @bind="_text" @bind:event="oninput" />
+            <input id="goods-query" type="search" name="q" maxlength="100" placeholder="np. wosk, smar, gogle" @bind="_text" @bind:event="oninput" />
             <button type="submit">Szukaj</button>
         </div>
     </form>
@@ -76,30 +76,50 @@
     private string _text = string.Empty;
     private string? _shown;
     private bool _failed;
-    private bool _ready;
+
+    /// <summary>Lista wczytana na serwerze. Dzięki niej towary widać od razu, a wyszukiwarki nie muszą uruchamiać strony.</summary>
+    [PersistentState(AllowUpdates = false)]
+    public FirstGoods? First { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (RendererInfo.IsInteractive)
+            Cart.Changed += OnCartChanged;
+    }
 
     protected override Task OnParametersSetAsync()
     {
         _text = Query ?? string.Empty;
-        return _ready ? LoadAsync() : Task.CompletedTask;
+        var first = First;
+        First = null;
+        if (first is not null && first.Shop == Shop && first.Query == Query)
+        {
+            (_page, _shown) = (first.Page, Query);
+            return Task.CompletedTask;
+        }
+        return LoadAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
-            return;
-        _ready = true;
-        Cart.Changed += OnCartChanged;
-        await Cart.LoadAsync();
-        await LoadAsync();
-        StateHasChanged();
+        if (firstRender)
+            await Cart.LoadAsync();
     }
 
-    private Task LoadAsync()
+    private async Task LoadAsync()
     {
         _failed = false;
         var query = Query;
-        return _load.RunAsync(ct => Api.ReadAsync(Shop, search: query, ct: ct), page => (_page, _shown) = (page, query), _ => _failed = true);
+        await _load.RunAsync(ct => Api.ReadAsync(Shop, search: query, ct: ct), page => (_page, _shown) = (page, query), _ => _failed = true);
+        if (!RendererInfo.IsInteractive && _page is not null && !_failed)
+            First = new() { Shop = Shop, Query = query, Page = _page };
+    }
+
+    public sealed class FirstGoods
+    {
+        public Guid? Shop { get; set; }
+        public string? Query { get; set; }
+        public SaleProductPage? Page { get; set; }
     }
 
     private Task SearchAsync()

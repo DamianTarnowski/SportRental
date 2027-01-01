@@ -283,7 +283,7 @@
                                                                   Margin="Margin.Dense"
                                                                   Variant="Variant.Outlined" />
                                                     <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
-                                                        <MudNumericField T="decimal?"
+                                                        <NumberField T="decimal?"
                                                                          Value="@GetDraftFeePercent(tenant)"
                                                                          ValueChanged="@(v => SetDraftFeePercent(tenant.Id, v))"
                                                                          Label="Prowizja (%)"
@@ -567,7 +567,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd"), Severity.Error);
         }
         finally
         {
@@ -634,7 +634,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Zaproszenie utworzone, ale email nie został wysłany: {ex.Message}", Severity.Warning);
+            Snackbar.Add(ex.Because("Zaproszenie utworzone, ale email nie został wysłany"), Severity.Warning);
         }
     }
 

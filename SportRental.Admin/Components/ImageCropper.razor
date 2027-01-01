@@ -196,6 +196,20 @@
         if (!_disposed) StateHasChanged();
     }
 
+    /// <summary>Zatwierdza zdjęcie, które czeka w kadrowaniu. False, gdy się nie udało i formularz ma zostać otwarty.</summary>
+    public async Task<bool> ConfirmAsync()
+    {
+        if (_reading)
+        {
+            Snackbar.Add("Zdjęcie jeszcze się wczytuje. Zapisz za chwilę.", Severity.Info);
+            return false;
+        }
+        if (!_imageSelected)
+            return true;
+        await (_ready ? CropAndUpload() : SkipCrop());
+        return !_imageSelected;
+    }
+
     private async Task RotateImage(int degrees)
     {
         try
@@ -204,7 +218,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd podczas obracania: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd podczas obracania"), Severity.Error);
         }
     }
 
@@ -225,12 +239,11 @@
             }
 
             await OnBase64ImageReady.InvokeAsync(croppedBase64);
-            Snackbar.Add("Zdjęcie przycięte pomyślnie!", Severity.Success);
             await CleanUp();
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd"), Severity.Error);
         }
         finally
         {
@@ -250,7 +263,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd"), Severity.Error);
         }
     }
 

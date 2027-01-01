@@ -115,7 +115,7 @@
 
                 <div class="product-mobile-description">
                     <h3>Wypożyczalnia i odbiór</h3>
-                    <p><strong>@(product.TenantName ?? "Wypożyczalnia")</strong></p>
+                    <p><strong><a href="@ShopLink.Path(product.TenantId, product.TenantName, _tenantLocation?.City ?? product.City)" class="rs-crumb" data-testid="product-shop-link-mobile">@(product.TenantName ?? "Wypożyczalnia")</a></strong></p>
                     @if (_tenantReviewSummary is { Count: > 0 })
                     {
                         <p><a href="reviews" data-testid="product-shop-rating-mobile">★ @_tenantReviewSummary.AverageOverall.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')/10 (@_tenantReviewSummary.Count @ReviewPlural(_tenantReviewSummary.Count))</a></p>
@@ -266,7 +266,7 @@ else
                     }
                     <div class="product-shop mt-4 p-4 bg-gray-50 border border-gray-200 rounded-xl">
                         <div class="flex items-center justify-between gap-2 flex-wrap">
-                            <div class="font-semibold text-gray-900">@(product.TenantName ?? "Wypożyczalnia")</div>
+                            <div class="font-semibold text-gray-900"><a href="@ShopLink.Path(product.TenantId, product.TenantName, _tenantLocation?.City ?? product.City)" class="rs-crumb" data-testid="product-shop-link">@(product.TenantName ?? "Wypożyczalnia")</a></div>
                             @if (_tenantReviewSummary is { Count: > 0 })
                             {
                                 <a href="reviews" class="rs-crumb text-sm font-semibold" data-testid="product-shop-rating">

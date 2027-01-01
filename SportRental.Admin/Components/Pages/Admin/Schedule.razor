@@ -894,7 +894,7 @@ else
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Nie udało się zrotować klucza iCal: {ex.Message}", Severity.Warning);
+            Snackbar.Add(ex.Because("Nie udało się zrotować klucza iCal"), Severity.Warning);
         }
         finally
         {

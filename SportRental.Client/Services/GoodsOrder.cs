@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Microsoft.JSInterop;
 using SportRental.Shared.Models;
 using SportRental.Shared.Services;
 
@@ -28,6 +30,39 @@ public sealed class GoodsOrder(IGoodsCart cart)
     public decimal ShippingTotal => Shops.Where(s => s.Shipped).Sum(s => s.ShippingPrice ?? 0m);
     public decimal Total => ItemsTotal + ShippingTotal;
     public bool NeedsAddress => Shops.Any(s => s.Shipped);
+
+    private const string Key = "sport-rental-goods-delivery";
+    private sealed record Choice(Guid[] Shipped, string Street, string PostalCode, string City);
+
+    /// <summary>Wybór z tej karty przeglądarki, żeby odświeżenie strony nie kasowało adresu.</summary>
+    public async Task<bool> RestoreAsync(IJSRuntime js)
+    {
+        try
+        {
+            if (await js.InvokeAsync<string?>("sessionStorage.getItem", Key) is not { Length: > 0 } json ||
+                JsonSerializer.Deserialize<Choice>(json) is not { Shipped: { } shipped } choice)
+                return false;
+            _shipped.UnionWith(shipped);
+            (Street, PostalCode, City) = (choice.Street, choice.PostalCode, choice.City);
+            return true;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or JsonException)
+        {
+            return false;
+        }
+    }
+
+    public async Task RememberAsync(IJSRuntime js)
+    {
+        try
+        {
+            await js.InvokeVoidAsync("sessionStorage.setItem", Key, JsonSerializer.Serialize(new Choice([.. _shipped], Street, PostalCode, City)));
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+            // Zakup działa dalej, tylko odświeżenie strony skasuje wybór.
+        }
+    }
 
     public void Ship(Guid shop, bool ship)
     {

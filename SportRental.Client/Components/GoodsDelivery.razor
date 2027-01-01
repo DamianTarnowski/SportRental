@@ -1,3 +1,4 @@
+@inject IJSRuntime JS
 @* Podsumowanie towarów i wybór dostawy, wspólne dla obu stron płatności. *@
 @if (Order.Any)
 {
@@ -60,9 +61,18 @@
 
     private Task ChooseAsync(Guid shop, bool ship) => Set(() => Order.Ship(shop, ship));
 
-    private Task Set(Action change)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !await Order.RestoreAsync(JS))
+            return;
+        StateHasChanged();
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Set(Action change)
     {
         change();
-        return OnChanged.InvokeAsync();
+        await OnChanged.InvokeAsync();
+        await Order.RememberAsync(JS);
     }
 }

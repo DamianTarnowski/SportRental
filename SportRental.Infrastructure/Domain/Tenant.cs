@@ -66,5 +66,11 @@ namespace SportRental.Infrastructure.Domain
 
         /// <summary>Stała cena wysyłki kupionych towarów. Null oznacza, że sklep nie wysyła i zostaje odbiór na miejscu.</summary>
         public decimal? SaleShippingPrice { get; set; }
+
+        /// <summary>
+        /// Czy sklep chce być pokazywany w wyszukiwarkach i asystentach AI. Null oznacza, że właściciel jeszcze nie zdecydował:
+        /// jego sprzęt jest w katalogu, ale strony sklepu nie zgłaszamy i nie opisujemy jako prawdziwej firmy.
+        /// </summary>
+        public bool? SearchVisible { get; set; }
     }
 }

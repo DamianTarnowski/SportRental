@@ -23,7 +23,8 @@ public record DashboardMetrics(
     decimal DueTodayAmount,
     decimal OverdueAmount,
     decimal PaidTodayAmount,
-    decimal MonthRevenue);
+    decimal MonthRevenue,
+    int OpenSaleOrders = 0);
 
 public enum TimelineEventType { Pickup, Return, Overdue }
 
@@ -63,6 +64,8 @@ public class DashboardMetricsService
 
         var availableProducts = await CurrentInventory.Query(db, tenantId, nowUtc)
             .CountAsync(row => row.Free > 0, ct);
+
+        var openSales = await db.SaleOrders.CountAsync(o => o.Status == SaleOrderStatus.Paid || o.Status == SaleOrderStatus.Ready, ct);
 
         var agg = await db.Rentals
             .AsNoTracking()
@@ -124,7 +127,7 @@ public class DashboardMetricsService
                 0, 0, 0, availableProducts,
                 0m, 0, 0, 0,
                 0, 0,
-                0m, 0m, 0m, 0m);
+                0m, 0m, 0m, 0m, openSales);
         }
 
         var payments = (await RentalCashFlow.ReadAsync(db, nowUtc, null, ct)).Totals;
@@ -143,7 +146,8 @@ public class DashboardMetricsService
             payments.DueToday,
             payments.Overdue,
             payments.PaidToday,
-            payments.PaidThisMonth);
+            payments.PaidThisMonth,
+            openSales);
     }
 
     public Task<List<TimelineEvent>> GetTodayTimelineAsync(Guid tenantId, CancellationToken ct = default) =>

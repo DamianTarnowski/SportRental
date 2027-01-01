@@ -196,7 +196,7 @@
         }
         catch (Exception ex)
         {
-            _error = $"Błąd: {ex.Message}";
+            _error = ex.Because("Błąd");
         }
         finally
         {

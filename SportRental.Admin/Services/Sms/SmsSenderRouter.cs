@@ -37,6 +37,14 @@ public class SmsSenderRouter : ISmsSender
         };
     }
 
+    /// <summary>Czy SMS naprawdę wyjdzie do klienta. Konsola i wyłączony dostawca tylko zapisują treść w dzienniku.</summary>
+    public bool IsReady => ResolveInnerSender() switch
+    {
+        SmsApiSender => _serviceProvider.GetRequiredService<IOptions<SmsApiSettings>>().Value is { IsEnabled: true, AuthToken.Length: > 0 },
+        SerwerSmsSender => _serviceProvider.GetRequiredService<IOptions<SerwerSmsSettings>>().Value is { IsEnabled: true, Username.Length: > 0 },
+        _ => false
+    };
+
     private ISmsSender ResolveUnknownProvider(string provider)
     {
         _logger.LogWarning("Unknown Sms:Provider '{Provider}'. Falling back to SerwerSmsSender.", provider);

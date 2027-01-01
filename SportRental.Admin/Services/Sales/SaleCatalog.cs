@@ -41,10 +41,10 @@ internal static class SaleCatalog
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = $"%{SearchService.EscapeLikePattern(search.Trim())}%";
-            query = query.Where(p => EF.Functions.ILike(p.Name, pattern, "\\")
-                || (p.Category != null && EF.Functions.ILike(p.Category, pattern, "\\"))
-                || (p.Producer != null && EF.Functions.ILike(p.Producer, pattern, "\\")));
+            var pattern = PolishSearch.Pattern(search);
+            query = query.Where(p => EF.Functions.Like(PolishSearch.Plain(p.Name), pattern, "\\")
+                || (p.Category != null && EF.Functions.Like(PolishSearch.Plain(p.Category), pattern, "\\"))
+                || (p.Producer != null && EF.Functions.Like(PolishSearch.Plain(p.Producer), pattern, "\\")));
         }
 
         var total = await query.CountAsync(ct);

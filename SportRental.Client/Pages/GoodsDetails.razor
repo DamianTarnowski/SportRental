@@ -1,0 +1,186 @@
+@page "/goods/{Id:guid}"
+@rendermode InteractiveAuto
+@inject IGoodsApi Api
+@inject IGoodsCart Cart
+@inject ISnackbar Snackbar
+@implements IDisposable
+
+<PageTitle>@(_product?.Name ?? "Towar") — RentSpot</PageTitle>
+<ClientMudProviders />
+
+<div class="item-page">
+    <nav aria-label="Ścieżka"><a href="goods">Do kupienia</a></nav>
+    @if (_failed)
+    {
+        <div class="state" role="alert">
+            <p>Nie udało się wczytać towaru.</p>
+            <button type="button" @onclick="LoadAsync">Spróbuj ponownie</button>
+        </div>
+    }
+    else if (_product is { } product)
+    {
+        <article data-testid="goods-details">
+            <div class="photo">
+                @if (_image.Length > 0)
+                {
+                    <img src="@_image" data-fallback-src="@product.ImageUrl" alt="@product.Name" decoding="async" onerror="srImg(this)" />
+                }
+                else
+                {
+                    <Icon Name="tag" Size="72" StrokeWidth="1.1" />
+                }
+            </div>
+            <div class="about">
+                @if (!string.IsNullOrWhiteSpace(product.Category))
+                {
+                    <p class="kind">@product.Category</p>
+                }
+                <h1>@product.Name</h1>
+                <p class="price">@product.Price.Pln()</p>
+                <p class="stock">@Stock(product)</p>
+                @if (product.Available > 0)
+                {
+                    <div class="buy">
+                        <label>
+                            <span>Liczba sztuk</span>
+                            <input type="number" min="1" max="@Math.Max(1, product.Available - InCart)" inputmode="numeric" @bind="_quantity" disabled="@(!Ready)" />
+                        </label>
+                        <button type="button" @onclick="AddAsync" disabled="@(!Ready || InCart >= product.Available)" data-testid="goods-details-add">
+                            <Icon Name="cart-plus" Size="18" /> Do koszyka
+                        </button>
+                    </div>
+                }
+                @if (InCart > 0)
+                {
+                    <p class="in-cart">W koszyku: @InCart szt. <a href="cart">Przejdź do koszyka</a></p>
+                }
+                <dl>
+                    <div>
+                        <dt>Sprzedaje</dt>
+                        <dd><a href="@ShopLink.Path(product.TenantId, product.TenantName, product.City)">@product.TenantName</a>@(string.IsNullOrWhiteSpace(product.City) ? "" : $", {product.City}")</dd>
+                    </div>
+                    <div>
+                        <dt>Dostawa</dt>
+                        <dd>@(product.ShippingPrice is { } shipping ? $"Odbiór w wypożyczalni za darmo albo wysyłka za {shipping.Pln()}" : "Odbiór w wypożyczalni")</dd>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(product.Producer))
+                    {
+                        <div><dt>Producent</dt><dd>@product.Producer</dd></div>
+                    }
+                    <div><dt>Zwrot</dt><dd>14 dni od otrzymania. <a href="terms">Zasady zwrotu</a></dd></div>
+                </dl>
+                @if (!string.IsNullOrWhiteSpace(product.Description))
+                {
+                    <h2>Opis</h2>
+                    <p class="text">@product.Description</p>
+                }
+            </div>
+        </article>
+        <p class="more"><a href="goods?shop=@product.TenantId.ToString("D")">Zobacz inne towary tego sklepu</a></p>
+    }
+    else if (_missing)
+    {
+        <div class="state">
+            <h1>Tego towaru już nie ma</h1>
+            <p>Sklep wycofał go ze sprzedaży.</p>
+            <a href="goods">Zobacz, co jest do kupienia</a>
+        </div>
+    }
+    else
+    {
+        <p class="state" role="status">Wczytuję towar…</p>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [PersistentState(AllowUpdates = false)] public SaleProductDto? First { get; set; }
+
+    private readonly LatestRead _load = new();
+    private SaleProductDto? _product;
+    private string _image = string.Empty;
+    private int _quantity = 1;
+    private bool _missing, _failed, _adding;
+
+    private bool Ready => RendererInfo.IsInteractive && !_adding;
+    private int InCart => Cart.Lines.FirstOrDefault(l => l.Product.Id == Id)?.Quantity ?? 0;
+
+    protected override void OnInitialized()
+    {
+        if (RendererInfo.IsInteractive)
+            Cart.Changed += OnCartChanged;
+    }
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (_product?.Id == Id)
+            return Task.CompletedTask;
+        var first = First;
+        First = null;
+        _quantity = 1;
+        if (first?.Id != Id)
+            return LoadAsync();
+        Show(first);
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await Cart.LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        (_failed, _missing, _product) = (false, false, null);
+        var id = Id;
+        await _load.RunAsync(ct => Api.ReadAsync(ids: [id], ct: ct), page => Show(page.Items.FirstOrDefault()), _ => _failed = true);
+        if (!RendererInfo.IsInteractive)
+            First = _product;
+    }
+
+    private void Show(SaleProductDto? product)
+    {
+        _product = product;
+        _missing = product is null;
+        _image = product is null ? string.Empty : new ProductDto
+        {
+            ImageUrl = product.ImageUrl, ImageBasePath = product.ImageBasePath, ImageVariantWidths = product.ImageVariantWidths
+        }.GetImageUrl(800);
+    }
+
+    private async Task AddAsync()
+    {
+        if (_product is not { } product)
+            return;
+        _adding = true;
+        try
+        {
+            var quantity = Math.Clamp(_quantity, 1, Math.Max(1, product.Available - InCart));
+            if (await Cart.AddAsync(product, quantity) is { } problem)
+                Snackbar.Add(problem, Severity.Warning);
+            else
+                Snackbar.Add($"{product.Name} jest w koszyku.", Severity.Success);
+            _quantity = 1;
+        }
+        finally
+        {
+            _adding = false;
+        }
+    }
+
+    private static string Stock(SaleProductDto product) => product.Available switch
+    {
+        <= 0 => "Chwilowo niedostępny",
+        <= 3 => $"Zostało {product.Available} szt.",
+        _ => "Dostępny od ręki"
+    };
+
+    private void OnCartChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Cart.Changed -= OnCartChanged;
+        _load.Dispose();
+    }
+}

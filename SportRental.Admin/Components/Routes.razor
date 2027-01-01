@@ -1,5 +1,6 @@
 @using SportRental.Admin.Components.Account.Shared
 <Router AppAssembly="typeof(Routes).Assembly"
+        NotFoundPage="typeof(SportRental.Client.Pages.NotFound)"
         AdditionalAssemblies="new[] { typeof(SportRental.Client._Imports).Assembly }">
     <Found Context="routeData">
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
@@ -29,9 +30,4 @@
         </AuthorizeRouteView>
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
-    <NotFound>
-        <LayoutView Layout="typeof(SportRental.Client.Layout.MainLayout)">
-            <SportRental.Client.Pages.NotFound />
-        </LayoutView>
-    </NotFound>
 </Router>

@@ -17,7 +17,7 @@
         }
     </div>
     <div class="goods-copy">
-        <h3>@Product.Name</h3>
+        <h3><a href="goods/@Product.Id.ToString("D")">@Product.Name</a></h3>
         <p class="goods-shop">@Product.TenantName@(string.IsNullOrWhiteSpace(Product.City) ? "" : $", {Product.City}")</p>
         @if (Full && !string.IsNullOrWhiteSpace(Product.Description))
         {
@@ -34,7 +34,7 @@
             }
         </div>
         <p class="goods-delivery">@(Product.ShippingPrice is { } shipping ? $"Odbiór lub wysyłka za {shipping.Pln()}" : "Odbiór na miejscu")</p>
-        <button type="button" class="goods-add" disabled="@(_adding || InCart >= Product.Available)" @onclick="AddAsync"
+        <button type="button" class="goods-add" disabled="@(!RendererInfo.IsInteractive || _adding || InCart >= Product.Available)" @onclick="AddAsync"
                 aria-label="@($"Dodaj {Product.Name} do koszyka")" data-testid="goods-add-to-cart">
             <Icon Name="cart-plus" Size="17" /> Do koszyka
         </button>

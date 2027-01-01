@@ -50,7 +50,14 @@ else if (_cart.Items.Count == 0 && Goods.Lines.Count > 0)
         <h1>Twój koszyk</h1>
         <GoodsCartLines Locked="_updating" />
         <p class="cart-goods-total">Razem: <strong>@Goods.Total.Pln()</strong></p>
-        <a class="cart-checkout-btn" href="checkout/goods" data-testid="cart-goods-pay">Przejdź do płatności</a>
+        @if (Goods.Lines.Any(line => line.Problem is not null))
+        {
+            <p class="cart-goods-blocked" role="status" data-testid="cart-goods-blocked">Popraw pozycje oznaczone na czerwono, żeby przejść do płatności.</p>
+        }
+        else
+        {
+            <a class="cart-checkout-btn" href="checkout/goods" data-testid="cart-goods-pay">Przejdź do płatności</a>
+        }
         <a class="cart-continue-btn" href="products">Dodaj sprzęt do wypożyczenia</a>
         <GoodsShelf TenantId="Goods.Lines[0].Product.TenantId" Title="Więcej z tej wypożyczalni" SkipChosen="true" />
     </div>

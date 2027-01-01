@@ -687,7 +687,16 @@ namespace SportRental.Admin.Api
                     return Results.Conflict(new { error = msg, code = "invoice.create.cancelled_rental" });
                 }
 
-                var inv = await invoices.CreateForRentalAsync(id, rental.TenantId, ct);
+                Invoice inv;
+                try
+                {
+                    inv = await invoices.CreateForRentalAsync(id, rental.TenantId, ct);
+                }
+                catch (SellerDataMissingException ex)
+                {
+                    errorReporter.ReportRefusal("invoice.create.seller_data", ex.Message);
+                    return Results.Json(new { error = ex.Message, code = "invoice.create.seller_data" }, statusCode: StatusCodes.Status422UnprocessableEntity);
+                }
 
                 var ksefStatus = inv.KsefStatus.ToString();
                 var ksefNumber = inv.KsefNumber;

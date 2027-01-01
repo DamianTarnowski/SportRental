@@ -28,6 +28,7 @@
         </div>
     </TitleContent>
     <DialogContent>
+        <MudForm @ref="_form">
         <MudStack Spacing="2">
             @if (Rental is { PendingRefund: not null } waiting)
             {
@@ -73,7 +74,7 @@
 
             <MudGrid Spacing="2">
                 <MudItem xs="12" sm="6">
-                    <MudNumericField T="decimal"
+                    <NumberField T="decimal"
                                      Value="@_depositRefund"
                                      ValueChanged="OnDepositRefundChanged"
                                      Label="Do zwrotu"
@@ -86,7 +87,7 @@
                                      Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudNumericField T="decimal"
+                    <NumberField T="decimal"
                                      Value="@_damageCharge"
                                      ValueChanged="OnDamageChargeChanged"
                                      Label="Za uszkodzenia"
@@ -160,6 +161,7 @@
                 </MudExpansionPanel>
             </MudExpansionPanels>
         </MudStack>
+        </MudForm>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel" Variant="Variant.Text" Size="Size.Small">Anuluj</MudButton>
@@ -179,6 +181,7 @@
 </MudDialog>
 
 @code {
+    private MudForm _form = default!;
     [CascadingParameter]
     private IMudDialogInstance? MudDialog { get; set; }
 
@@ -241,6 +244,13 @@
     private async Task Submit()
     {
         if (Rental == null || Rental.PendingRefund is not null || _isProcessing || string.IsNullOrEmpty(_equipmentCondition)) return;
+
+        await _form.ValidateAsync();
+        if (!_form.IsValid)
+        {
+            Snackbar.Add("Popraw pola zaznaczone na czerwono.", Severity.Warning);
+            return;
+        }
 
         _isProcessing = true;
 

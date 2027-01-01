@@ -1,0 +1,52 @@
+.shop { max-width: 72rem; margin-inline: auto; padding: .25rem 0 3rem; color: var(--text-display, #1b2350); font-family: var(--font-sans); overflow-wrap: anywhere; }
+:where(.shop) :where(h1, h2, p, ul, blockquote, table) { margin: 0; }
+header { display: flex; flex-wrap: wrap; gap: 1rem 1.25rem; align-items: center; padding: clamp(1.1rem, 3vw, 2rem); border-radius: 1.25rem; background: #1b2350; color: #fff; }
+.logo { width: 84px; height: 84px; border-radius: 16px; background: #fff; object-fit: contain; }
+.name { flex: 1 1 18rem; min-width: 0; }
+header h1 { color: #fff; font: 700 clamp(1.5rem, 3vw, 2.1rem)/1.2 var(--font-sans); }
+header p { margin-top: .3rem; color: #e5e9f8; line-height: 1.5; }
+.facts { display: flex; flex-wrap: wrap; gap: .4rem .6rem; }
+.facts:empty { display: none; }
+.facts span { padding: .15rem .65rem; border-radius: 999px; background: #33407c; color: #fff; font-size: .9rem; }
+.facts .open { background: #146c43; }
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: .5rem 1.1rem; border: 1px solid #8e9ad0; border-radius: 10px; color: #fff; font-weight: 650; text-decoration: none; }
+.actions .main { border-color: #c83645; background: #c83645; color: #fff; }
+.actions .main:hover { background: #a72636; }
+@media (max-width: 40rem) { .actions, .actions a { width: 100%; } }
+section { margin-top: 2.25rem; }
+h2 { color: inherit; font: 700 1.35rem/1.3 var(--font-sans); }
+.text { margin-top: .6rem; max-width: 46rem; line-height: 1.65; white-space: pre-line; }
+section > p { margin-top: .7rem; line-height: 1.5; }
+section > p a, .others a, address a, .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr)); gap: .9rem; margin-top: .6rem; padding: 0; list-style: none; }
+.items a { display: grid; grid-template-rows: auto 1fr auto; gap: .5rem; height: 100%; padding-bottom: .9rem; overflow: hidden; border: 1px solid var(--line, #dde2ec); border-radius: 14px; background: var(--surface-card, #fff); color: inherit; text-decoration: none; }
+.items a:hover { border-color: #c83645; }
+.items img, .blank { width: 100%; aspect-ratio: 4 / 3; background: #fff; object-fit: contain; }
+.blank { display: grid; place-items: center; background: var(--surface-sunken, #eef1f9); color: #5b6aab; }
+.title, .price { padding-inline: .9rem; }
+.title { font-weight: 650; line-height: 1.35; }
+.title small { display: block; margin-bottom: .1rem; color: var(--text-secondary, #384967); font-size: .82rem; font-weight: 500; }
+.price { color: var(--text-secondary, #384967); font-size: .92rem; }
+.price strong { color: #ae2939; font-size: 1.2rem; }
+.price small { display: block; font-size: .88rem; }
+[data-theme="dark"] .price strong { color: #ff8f98; }
+@media (max-width: 40rem) {
+    .items a { grid-template: auto 1fr / 6.5rem 1fr; gap: .2rem 0; padding-bottom: 0; }
+    .items img, .blank { grid-row: 1 / 3; height: 100%; min-height: 5.5rem; aspect-ratio: auto; }
+    .title { padding-top: .75rem; }
+    .price { padding-bottom: .75rem; }
+}
+.visit > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1.25rem 2.5rem; margin-top: .7rem; }
+table { width: 100%; border-collapse: collapse; }
+caption { padding-bottom: .4rem; color: var(--text-secondary, #384967); text-align: left; caption-side: top; }
+:is(th, td) { padding: .45rem 0; border-bottom: 1px solid var(--line, #dde2ec); text-align: left; line-height: 1.4; }
+th { padding-right: 1rem; font-weight: 500; }
+td { font-weight: 650; font-variant-numeric: tabular-nums; }
+.special td { font-weight: 500; }
+address { display: grid; gap: .45rem; align-content: start; font-style: normal; line-height: 1.5; }
+.opinions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .9rem; margin-top: .7rem; padding: 0; list-style: none; }
+.opinions li { padding: 1rem; border: 1px solid var(--line, #dde2ec); border-radius: 14px; background: var(--surface-card, #fff); }
+blockquote { line-height: 1.55; white-space: pre-line; }
+.opinions p { margin-top: .6rem; color: var(--text-secondary, #384967); font-size: .88rem; }
+.others { margin-top: 2rem; }
+.shop :is(a):focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }

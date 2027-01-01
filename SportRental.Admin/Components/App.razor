@@ -2,22 +2,13 @@
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.AspNetCore.Http
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
-@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment HostEnvironment
 <!DOCTYPE html>
 <html lang="pl">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="RentSpot — ogólnopolska platforma rezerwacji sprzętu sportowego online: rowery, narty, snowboard, kajaki i deski SUP." />
-    <meta property="og:site_name" content="RentSpot" />
-    <meta property="og:locale" content="pl_PL" />
-    <meta property="og:type" content="website" />
-    @if (!string.IsNullOrEmpty(CanonicalUrl))
-    {
-        <link rel="canonical" href="@CanonicalUrl" />
-        <meta property="og:url" content="@CanonicalUrl" />
-    }
+    <SearchHead />
     <base href="/" />
     <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
@@ -194,43 +185,4 @@
         HttpContext?.AcceptsInteractiveRouting() == true
             ? HttpContext.GetEndpoint()?.Metadata.GetMetadata<RenderModeAttribute>()?.Mode
             : null;
-
-    private string? CanonicalUrl
-    {
-        get
-        {
-            if (HttpContext is null)
-                return null;
-
-            var path = HttpContext.Request.Path.HasValue ? HttpContext.Request.Path.Value! : "/";
-            if (!IsPublicCanonicalPath(path))
-                return null;
-
-            // Tag canonical oraz og:url muszą zawsze wskazywać jedną domenę główną/kanoniczną
-            // (nigdy host aliasu www / *.azurewebsites.net odwiedzony przed włączeniem przekierowania 301).
-            if (!SportRental.Admin.Services.ClientAppUrlResolver.TryResolveSecurityBaseUrl(
-                    Configuration,
-                    HostEnvironment,
-                    out var baseUrl))
-            {
-                return null;
-            }
-
-            return string.IsNullOrEmpty(path) || path == "/"
-                ? $"{baseUrl}/"
-                : $"{baseUrl}{path}";
-        }
-    }
-
-    private static bool IsPublicCanonicalPath(string path) =>
-        !path.StartsWith("/admin", StringComparison.OrdinalIgnoreCase) &&
-        !path.StartsWith("/dashboard", StringComparison.OrdinalIgnoreCase) &&
-        !path.StartsWith("/Account", StringComparison.OrdinalIgnoreCase) &&
-        !path.StartsWith("/api", StringComparison.OrdinalIgnoreCase) &&
-        !path.StartsWith("/checkout", StringComparison.OrdinalIgnoreCase) &&
-        !path.StartsWith("/my-rentals", StringComparison.OrdinalIgnoreCase) &&
-        !path.StartsWith("/profile", StringComparison.OrdinalIgnoreCase) &&
-        !path.StartsWith("/guest-access", StringComparison.OrdinalIgnoreCase) &&
-        !path.StartsWith("/confirm", StringComparison.OrdinalIgnoreCase) &&
-        !path.StartsWith("/ankieta", StringComparison.OrdinalIgnoreCase);
 }

@@ -393,7 +393,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd podczas generowania raportów: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd podczas generowania raportów"), Severity.Error);
         }
         finally
         {

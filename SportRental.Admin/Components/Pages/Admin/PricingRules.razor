@@ -190,7 +190,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to load price rules");
-            Snackbar.Add($"Błąd ładowania: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd ładowania"), Severity.Error);
         }
         finally
         {
@@ -276,7 +276,7 @@
                 catch (Exception ex)
                 {
                     Logger.LogError(ex, "Failed to delete price rule {Id}", rule.Id);
-                    Snackbar.Add($"Błąd usuwania: {ex.Message}", Severity.Error);
+                    Snackbar.Add(ex.Because("Błąd usuwania"), Severity.Error);
                 }
             },
             confirmText: "Usuń",

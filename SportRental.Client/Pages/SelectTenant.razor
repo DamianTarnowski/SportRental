@@ -70,6 +70,7 @@
                         
                         <div class="p-6">
                             <h3 class="select-tenant-title mb-3" style="font-size:1.25rem;font-weight:700;">@tenant.Name</h3>
+                            <p class="mb-3"><a href="@ShopLink.Path(tenant.Id, tenant.Name, null)" class="rs-crumb" @onclick:stopPropagation="true">Adres, godziny i cennik</a></p>
                             <button class="w-full hover:opacity-90 text-white font-semibold py-2.5 px-4 rounded-lg transition inline-flex items-center justify-center gap-1" style="background:#C83645;">
                                 Wybierz <Icon Name="chevron-right" Size="20" />
                             </button>

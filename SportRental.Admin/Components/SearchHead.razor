@@ -1,0 +1,81 @@
+@* Jedyne miejsce z opisem strony dla wyszukiwarek, podglądu linków i asystentów AI. Działa tylko po stronie serwera. *@
+@using SportRental.Admin.Services
+@using SportRental.Admin.Services.Visibility
+@inject PageSummaries Summaries
+@inject SearchVisits Visits
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment HostEnvironment
+@inject ILogger<SearchHead> Logger
+
+<meta name="description" content="@(_summary?.Description ?? General)" />
+<meta property="og:site_name" content="RentSpot" />
+<meta property="og:locale" content="pl_PL" />
+<meta property="og:type" content="website" />
+@if (_summary?.Title is { } title)
+{
+    <meta property="og:title" content="@title" />
+    <meta property="og:description" content="@(_summary.Description ?? General)" />
+}
+@if (_canonical is not null)
+{
+    <link rel="canonical" href="@_canonical" />
+    <meta property="og:url" content="@_canonical" />
+    <meta property="og:image" content="@(_summary?.ImageUrl ?? $"{_site}/images/outdoors/rentspot-1536.webp")" />
+    <meta name="twitter:card" content="summary_large_image" />
+}
+@if (_summary is not null)
+{
+    <meta name="robots" content="@(_summary.Hidden ? "noindex" : "max-image-preview:large")" />
+}
+@if (Configuration["Search:GoogleVerification"] is { Length: > 0 } google)
+{
+    <meta name="google-site-verification" content="@google" />
+}
+@if (Configuration["Search:BingVerification"] is { Length: > 0 } bing)
+{
+    <meta name="msvalidate.01" content="@bing" />
+}
+@foreach (var data in _summary?.Data ?? [])
+{
+    @((MarkupString)StructuredData.Script(data))
+}
+
+@code {
+    private const string General = "RentSpot — ogólnopolska platforma rezerwacji sprzętu sportowego online: rowery, narty, snowboard, kajaki i deski SUP.";
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+    private PageSummary? _summary;
+    private string? _canonical;
+    private string _site = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (HttpContext is null)
+            return;
+        var path = HttpContext.Request.Path.Value is { Length: > 1 } value ? value.TrimEnd('/') : "/";
+        // Adres główny wskazuje zawsze jedną domenę, także gdy ktoś wszedł przez www albo adres serwera.
+        var trusted = ClientAppUrlResolver.TryResolveSecurityBaseUrl(Configuration, HostEnvironment, out var site);
+        _site = trusted ? site.TrimEnd('/') : string.Empty;
+        try
+        {
+            _summary = await Summaries.ForAsync(path, _site, HttpContext.RequestAborted);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Opis jest dodatkiem. Strona ma się otworzyć także wtedy, gdy nie da się go przygotować.
+            Logger.LogWarning(ex, "Nie udało się opisać strony {Path}", path);
+        }
+
+        if (_summary is { Missing: true } && !HttpContext.Response.HasStarted)
+            HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+        if (trusted && _summary is not { Missing: true } && IsPublic(path))
+            _canonical = $"{_site}{(_summary?.Path ?? path)}";
+        // Przekierowanie ze starego adresu sklepu liczymy raz, już pod właściwym adresem.
+        if (_summary is { Missing: false } && string.Equals(_summary.Path, path, StringComparison.OrdinalIgnoreCase))
+            Visits.Record(HttpContext.Request, _summary.ShopId);
+    }
+
+    private static bool IsPublic(string path) => !Private.Any(start => path.StartsWith(start, StringComparison.OrdinalIgnoreCase));
+
+    private static readonly string[] Private =
+        ["/admin", "/dashboard", "/Account", "/api", "/checkout", "/my-rentals", "/profile", "/guest-access", "/confirm", "/ankieta"];
+}

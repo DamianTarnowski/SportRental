@@ -601,7 +601,7 @@
                                 </MudAutocomplete>
                             </MudItem>
                             <MudItem xs="6" md="2">
-                                <MudNumericField T="int" @bind-Value="selectedQty"
+                                <NumberField T="int" @bind-Value="selectedQty"
                                                   Label="Ilość"
                                                   Min="1"
                                                   Max="@Math.Max(1, CurrentAvail)"
@@ -657,7 +657,7 @@
                                               Class="rounded-lg" />
                             </MudItem>
                             <MudItem xs="6" md="2">
-                                <MudNumericField T="int" @bind-Value="skuQty" Label="Ilość" Min="1" Variant="Variant.Outlined" Class="rounded-lg" />
+                                <NumberField T="int" @bind-Value="skuQty" Label="Ilość" Min="1" Variant="Variant.Outlined" Class="rounded-lg" />
                             </MudItem>
                             <MudItem xs="6" md="2">
                                 <MudButton FullWidth="true"
@@ -728,7 +728,7 @@
                                     </MudStack>
                                 </MudTd>
                                 <MudTd DataLabel="Ilość" Style="text-align: center;">
-                                    <MudNumericField T="int" aria-label="Liczba sztuk"
+                                    <NumberField T="int" aria-label="Liczba sztuk"
                                                      Max="@Math.Max(context.Quantity, GetAvail(context.ProductId, context))"
                                                      Value="@context.Quantity"
                                                      Disabled="@(_saving || HasCustody)"
@@ -744,7 +744,7 @@
                                     }
                                     else
                                     {
-                                        <MudNumericField T="decimal" @key="(context.Id, editModel.RentalType)"
+                                        <NumberField T="decimal" @key="(context.Id, editModel.RentalType)"
                                                          aria-label="@RateLabel"
                                                          Value="@RentalDraftPricing.Rate(context, editModel.RentalType)"
                                                          Disabled="@_saving"
@@ -808,7 +808,7 @@
                                     </MudStack>
                                     <MudStack Row="true" Class="rs-rate-summary" Spacing="2">
                                         <div class="rs-custom-price">
-                                        <MudNumericField T="decimal?" @bind-Value="customTotalPrice"
+                                        <NumberField T="decimal?" @bind-Value="customTotalPrice"
                                                          Label="Cena indywidualna (opcjonalnie)"
                                                          Placeholder="@total.ToString("0.00")"
                                                          Variant="Variant.Outlined"
@@ -2123,7 +2123,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd podczas generowania umowy: {ex.Message}", MudBlazor.Severity.Error);
+            Snackbar.Add(ex.Because("Błąd podczas generowania umowy"), MudBlazor.Severity.Error);
         }
     }
 
@@ -2182,7 +2182,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd podczas wysyłania emaila: {ex.Message}", MudBlazor.Severity.Error);
+            Snackbar.Add(ex.Because("Błąd podczas wysyłania emaila"), MudBlazor.Severity.Error);
         }
     }
 
@@ -2251,7 +2251,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd podczas kończenia wynajmu: {ex.Message}", MudBlazor.Severity.Error);
+            Snackbar.Add(ex.Because("Błąd podczas kończenia wynajmu"), MudBlazor.Severity.Error);
         }
     }
 
@@ -2386,7 +2386,7 @@
                 }
                 catch (Exception ex)
                 {
-                    Snackbar.Add($"Błąd podczas usuwania wynajmu: {ex.Message}", MudBlazor.Severity.Error);
+                    Snackbar.Add(ex.Because("Błąd podczas usuwania wynajmu"), MudBlazor.Severity.Error);
                 }
             },
             confirmText: "Usuń",
@@ -2504,7 +2504,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to send custom SMS to {Phone}", customer.PhoneNumber);
-            Snackbar.Add($"Błąd wysyłania SMS: {ex.Message}", MudBlazor.Severity.Error);
+            Snackbar.Add(ex.Because("Błąd wysyłania SMS"), MudBlazor.Severity.Error);
         }
         finally
         {
@@ -2561,7 +2561,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to issue invoice for rental {RentalId}", rental.Id);
-            Snackbar.Add($"Błąd wystawiania faktury: {ex.Message}", MudBlazor.Severity.Error);
+            Snackbar.Add(ex.Because("Błąd wystawiania faktury"), MudBlazor.Severity.Error);
         }
     }
 
@@ -2590,7 +2590,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to submit invoice to KSeF for rental {RentalId}", rental.Id);
-            Snackbar.Add($"Błąd wysyłki do KSeF 2.0: {ex.Message}", MudBlazor.Severity.Error);
+            Snackbar.Add(ex.Because("Błąd wysyłki do KSeF 2.0"), MudBlazor.Severity.Error);
         }
     }
 
@@ -2610,7 +2610,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to export KSeF XML for rental {RentalId}", rental.Id);
-            Snackbar.Add($"Błąd eksportu KSeF XML: {ex.Message}", MudBlazor.Severity.Warning);
+            Snackbar.Add(ex.Because("Błąd eksportu KSeF XML"), MudBlazor.Severity.Warning);
         }
     }
 }

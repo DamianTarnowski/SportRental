@@ -393,6 +393,10 @@ builder.Services.AddScoped<SportRental.Admin.Services.Calendar.IIcalCalendarFeed
 builder.Services.AddScoped<SportRental.Admin.Services.IDiscountService, SportRental.Admin.Services.DiscountService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IVoucherService, SportRental.Admin.Services.VoucherService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IGoogleCalendarService, SportRental.Admin.Services.GoogleCalendarService>();
+builder.Services.AddScoped<SportRental.Admin.Services.Visibility.PublicShops>();
+builder.Services.AddScoped<SportRental.Admin.Services.Visibility.PageSummaries>();
+builder.Services.AddScoped<SportRental.Admin.Services.Visibility.ShopVisibility>();
+builder.Services.AddSingleton<SportRental.Admin.Services.Visibility.SearchVisits>();
 builder.Services.AddScoped<SportRental.Admin.Data.DemoTenantSeeder>();
 builder.Services.AddScoped<SportRental.Admin.Services.Dashboard.DashboardMetricsService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Reports.TenantReportsService>();
@@ -430,6 +434,8 @@ if (builder.Configuration.GetValue("BackgroundServices:Enabled", true) && !Komba
     builder.Services.AddHostedService<SportRental.Admin.Services.Email.ReviewRequestService>();
     builder.Services.AddHostedService<ExpiredHoldsCleaner>();
     builder.Services.AddHostedService<SportRental.Admin.Services.Sales.SaleUpkeep>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<SportRental.Admin.Services.Visibility.SearchVisits>());
+    builder.Services.AddHostedService<SportRental.Admin.Services.Visibility.SearchAnnouncer>();
     builder.Services.AddHostedService<SportRental.Admin.Services.Invoices.Ksef.KsefStatusPollingService>();
 }
 
@@ -868,6 +874,17 @@ else
         app.UseHsts();
     }
 }
+
+// Zły adres w przeglądarce pokazuje gotową stronę 404. API, pliki i zapisy dostają sam kod odpowiedzi.
+app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.Use(async (context, next) =>
+{
+    await next();
+    if (context.Features.Get<Microsoft.AspNetCore.Diagnostics.IStatusCodePagesFeature>() is { } page)
+        page.Enabled = context.Response.StatusCode == StatusCodes.Status404NotFound && HttpMethods.IsGet(context.Request.Method)
+            && !context.Request.Path.StartsWithSegments("/api")
+            && context.Request.GetTypedHeaders().Accept.Any(type => type.MediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase));
+});
 
 app.UseWhen(
     ctx => ctx.Request.Path.StartsWithSegments("/api"),

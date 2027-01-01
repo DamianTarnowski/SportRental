@@ -172,6 +172,7 @@
 {
     <div class="sr-drawer-overlay open" @onclick="ToggleDrawer" aria-hidden="true"></div>
     <div id="client-mobile-drawer" class="sr-drawer open" role="dialog" aria-modal="true" aria-label="Menu mobilne" tabindex="-1" @onkeydown="OnOverlayKeyDown">
+        <MudFocusTrap DefaultFocus="DefaultFocus.FirstChild">
         <div class="sr-drawer-header">
             <a href="home" class="sr-logo" @onclick="ToggleDrawer">
                 <div class="sr-logo-icon" style="color:#fff;font-weight:800;">R</div>
@@ -188,6 +189,7 @@
                 @Sidebar("Nawigacja mobilna")
             </div>
         </div>
+        </MudFocusTrap>
     </div>
 }
 

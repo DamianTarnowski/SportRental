@@ -59,10 +59,10 @@ internal static class CounterLookup
         var exact = text?.Trim().ToLowerInvariant() ?? "";
         if (!string.IsNullOrEmpty(exact))
         {
-            var pattern = $"%{SearchService.EscapeLikePattern(text!.Trim())}%";
-            query = query.Where(p => EF.Functions.ILike(p.Name, pattern, "\\") ||
-                EF.Functions.ILike(p.Sku, pattern, "\\") ||
-                p.Category != null && EF.Functions.ILike(p.Category, pattern, "\\"));
+            var pattern = PolishSearch.Pattern(text!);
+            query = query.Where(p => EF.Functions.Like(PolishSearch.Plain(p.Name), pattern, "\\") ||
+                EF.Functions.Like(PolishSearch.Plain(p.Sku), pattern, "\\") ||
+                p.Category != null && EF.Functions.Like(PolishSearch.Plain(p.Category), pattern, "\\"));
         }
         var ordered = exact.Length == 0
             ? query.OrderBy(p => p.Name)

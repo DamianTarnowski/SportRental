@@ -286,7 +286,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to load business hours");
-            Snackbar.Add($"Błąd ładowania: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd ładowania"), Severity.Error);
         }
         finally
         {
@@ -357,7 +357,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to save business hours");
-            Snackbar.Add($"Błąd zapisu: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd zapisu"), Severity.Error);
         }
         finally
         {
@@ -406,7 +406,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to save business hours exception");
-            Snackbar.Add($"Błąd zapisu wyjątku: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd zapisu wyjątku"), Severity.Error);
         }
         finally
         {
@@ -428,7 +428,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to delete business hours exception {ExceptionId}", exRow.Id);
-            Snackbar.Add($"Błąd usuwania wyjątku: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd usuwania wyjątku"), Severity.Error);
         }
     }
 

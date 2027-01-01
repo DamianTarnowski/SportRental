@@ -28,7 +28,7 @@
                 {
                     <div @key="line.Product.Id" class="d-flex align-center gap-2 flex-wrap" data-testid="counter-line">
                         <span style="flex: 1 1 160px; overflow-wrap: anywhere;">@line.Product.Name</span>
-                        <MudNumericField T="int" @bind-Value="line.Quantity" Min="1" Max="line.Product.StockQuantity" Label="Sztuk" Variant="Variant.Outlined"
+                        <NumberField T="int" @bind-Value="line.Quantity" Min="1" Max="line.Product.StockQuantity" Label="Sztuk" Variant="Variant.Outlined"
                                          Margin="Margin.Dense" Style="max-width: 100px;" />
                         <strong style="min-width: 90px; text-align: right;">@((line.Product.Price * line.Quantity).Pln())</strong>
                         <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="@($"Usuń {line.Product.Name}")" title="Usuń"

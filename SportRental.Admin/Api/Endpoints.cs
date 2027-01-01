@@ -324,6 +324,8 @@ namespace SportRental.Admin.Api
                     "Allow: /",
                     "Allow: /home",
                     "Allow: /products",
+                    "Allow: /goods",
+                    "Allow: /wypozyczalnie",
                     "Allow: /map",
                     "Allow: /reviews",
                     "Allow: /contact",
@@ -353,6 +355,11 @@ namespace SportRental.Admin.Api
                 return Results.Content(robots, "text/plain; charset=utf-8");
             }).RequireRateLimiting("api");
 
+            // Plik potwierdza wyszukiwarkom IndexNow, że zgłoszenia zmian wysyła właściciel domeny.
+            app.MapGet("/{key}.txt", [AllowAnonymous] (string key, IConfiguration configuration) =>
+                Services.Visibility.SearchAnnouncer.Key(configuration) is { } own && string.Equals(own, key, StringComparison.Ordinal)
+                    ? Results.Text(own) : Results.NotFound()).RequireRateLimiting("api");
+
             app.MapGet("/sitemap.xml", [AllowAnonymous] async (
                 HttpContext httpContext,
                 IConfiguration configuration,
@@ -367,6 +374,8 @@ namespace SportRental.Admin.Api
                     "/",
                     "/home",
                     "/products",
+                    "/goods",
+                    "/wypozyczalnie",
                     "/map",
                     "/reviews",
                     "/contact",
@@ -374,16 +383,8 @@ namespace SportRental.Admin.Api
                     "/privacy"
                 };
 
-                await using var db = await dbFactory.CreateDbContextAsync(ct);
-                var productIds = await db.Products.IgnoreQueryFilters().AsNoTracking()
-                    .Where(p => p.IsActive && !p.Disabled && !p.IsDeleted)
-                    .Join(db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => !t.IsDemo),
-                        p => p.TenantId,
-                        t => t.Id,
-                        (p, _) => new { p.Id, p.CreatedAtUtc })
-                    .OrderByDescending(p => p.CreatedAtUtc)
-                    .Take(1000)
-                    .ToListAsync(ct);
+                await using var db = await dbFactory.CreateSystemDbContextAsync(ct);
+                var pages = await Services.Visibility.SearchIndex.ReadAsync(db, ct);
 
                 var sb = new StringBuilder(4096);
                 sb.AppendLine(@"<?xml version=""1.0"" encoding=""UTF-8""?>");
@@ -398,12 +399,11 @@ namespace SportRental.Admin.Api
                     sb.AppendLine("  </url>");
                 }
 
-                foreach (var prod in productIds)
+                foreach (var page in pages)
                 {
-                    var escapedLoc = System.Security.SecurityElement.Escape($"{baseUrl}/products/{prod.Id}");
                     sb.AppendLine("  <url>");
-                    sb.Append("    <loc>").Append(escapedLoc).AppendLine("</loc>");
-                    sb.Append("    <lastmod>").Append(prod.CreatedAtUtc.ToString("yyyy-MM-dd")).AppendLine("</lastmod>");
+                    sb.Append("    <loc>").Append(System.Security.SecurityElement.Escape($"{baseUrl}{page.Path}")).AppendLine("</loc>");
+                    sb.Append("    <lastmod>").Append(page.ChangedAtUtc.ToString("yyyy-MM-dd")).AppendLine("</lastmod>");
                     sb.AppendLine("    <changefreq>weekly</changefreq>");
                     sb.AppendLine("  </url>");
                 }

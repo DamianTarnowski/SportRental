@@ -8,6 +8,7 @@
 
 <MudDialog>
     <DialogContent>
+        <MudForm @ref="_form">
         <MudStack Spacing="3">
             <MudTextField @bind-Value="Rule.Name" Label="Nazwa (np. Wysoki sezon, Ferie)" Required="true" Immediate="true" Variant="Variant.Outlined"
                           data-testid="price-rule-name-input" />
@@ -46,18 +47,19 @@
                 <MudSelectItem T="PriceRuleType" Value="@PriceRuleType.FixedReplace">Cena stała (zastępuje bazową)</MudSelectItem>
             </MudSelect>
 
-            <MudNumericField @bind-Value="Rule.Value" Label="@ValueLabel(Rule.Type)" Min="0.01m" Step="0.1m" Format="N2" Variant="Variant.Outlined"
+            <NumberField @bind-Value="Rule.Value" Label="@ValueLabel(Rule.Type)" Min="0.01m" Step="0.1m" Format="N2" Variant="Variant.Outlined"
                              data-testid="price-rule-value-input" />
 
             <MudGrid Spacing="2" Class="mud-align-center">
                 <MudItem xs="12" sm="6">
-                    <MudNumericField @bind-Value="Rule.Priority" Label="Priorytet (wyższy = wygrywa)" Min="0" Step="1" Variant="Variant.Outlined" />
+                    <NumberField @bind-Value="Rule.Priority" Label="Priorytet (wyższy = wygrywa)" Min="0" Step="1" Variant="Variant.Outlined" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
                     <MudSwitch @bind-Value="Rule.IsActive" Label="Aktywna" Color="Color.Primary" />
                 </MudItem>
             </MudGrid>
         </MudStack>
+        </MudForm>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel" data-testid="price-rule-dialog-cancel">Anuluj</MudButton>
@@ -75,6 +77,7 @@
 </MudDialog>
 
 @code {
+    private MudForm _form = default!;
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
 
     [Parameter] public PriceRule Rule { get; set; } = default!;
@@ -128,6 +131,13 @@
             Snackbar.Add("Niepoprawny zakres dat (od ≤ do).", Severity.Warning);
             return;
         }
+        await _form.ValidateAsync();
+        if (!_form.IsValid)
+        {
+            Snackbar.Add("Popraw pola zaznaczone na czerwono.", Severity.Warning);
+            return;
+        }
+
         Rule.FromDate = DateOnly.FromDateTime(_fromDate.Value);
         Rule.ToDate = DateOnly.FromDateTime(_toDate.Value);
 
@@ -185,7 +195,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to save price rule");
-            Snackbar.Add($"Błąd zapisu: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd zapisu"), Severity.Error);
         }
         finally
         {

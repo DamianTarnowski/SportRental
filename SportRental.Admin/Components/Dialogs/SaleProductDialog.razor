@@ -7,6 +7,7 @@
 
 <MudDialog>
     <DialogContent>
+        <MudForm @ref="_form">
         <MudStack Spacing="3">
             @if ((_preview ?? Draft.ImageUrl) is { Length: > 0 } picture)
             {
@@ -18,7 +19,7 @@
                     </MudButton>
                 </div>
             }
-            <ImageCropper MaxSizeMB="8" OnBase64ImageReady="PhotoReady" />
+            <ImageCropper @ref="_cropper" MaxSizeMB="8" OnBase64ImageReady="PhotoReady" />
             @if (_photo is not null && Reader.IsAvailable)
             {
                 <div class="d-flex align-center flex-wrap gap-3">
@@ -40,24 +41,26 @@
                     <MudTextField @bind-Value="Draft.Producer" Label="Producent" Placeholder="np. Swix" MaxLength="100" Variant="Variant.Outlined" />
                 </MudItem>
                 <MudItem xs="6">
-                    <MudNumericField T="decimal" @bind-Value="Draft.Price" Label="Cena brutto" Min="0" Format="0.00" Culture="Polish" Adornment="Adornment.End"
+                    <NumberField T="decimal" @bind-Value="Draft.Price" Label="Cena brutto" Min="0" Format="0.00" Culture="Polish" Adornment="Adornment.End"
                                      AdornmentText="zł" Variant="Variant.Outlined" HideSpinButtons="true" data-testid="goods-price" />
                 </MudItem>
                 <MudItem xs="6">
-                    <MudNumericField T="int" @bind-Value="Draft.Stock" Label="Sztuk na stanie" Min="0" Variant="Variant.Outlined" data-testid="goods-stock" />
+                    <NumberField T="int" @bind-Value="Draft.Stock" Label="Sztuk na stanie" Min="0" Variant="Variant.Outlined" data-testid="goods-stock" />
                 </MudItem>
             </MudGrid>
             <MudTextField @bind-Value="Draft.Description" Label="Opis" Placeholder="Do czego służy, na jaką temperaturę, ile wystarcza"
                           Lines="4" MaxLength="5000" Variant="Variant.Outlined" />
             <MudSwitch T="bool" @bind-Value="Draft.IsActive" Color="Color.Success" data-testid="goods-active"
                        Label="@(Draft.IsActive ? "Widoczny dla klientów" : "Ukryty przed klientami")" />
-            @if (_problem is not null)
-            {
-                <MudAlert Severity="Severity.Warning" Dense="true" role="alert">@_problem</MudAlert>
-            }
         </MudStack>
+        </MudForm>
     </DialogContent>
     <DialogActions>
+        @if (_problem is not null)
+        {
+            @* Obok przycisku, bo na telefonie dół formularza jest poza ekranem. *@
+            <MudAlert Severity="Severity.Warning" Dense="true" role="alert" Style="flex: 1 1 auto; min-width: 0;" data-testid="goods-problem">@_problem</MudAlert>
+        }
         <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">Anuluj</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving" data-testid="goods-save">
             @(_saving ? "Zapisuję..." : Draft.Id is null ? "Dodaj towar" : "Zapisz zmiany")
@@ -74,6 +77,8 @@
     [Parameter, EditorRequired] public AiActor Actor { get; set; } = default!;
     [Parameter] public EventCallback OnSaved { get; set; }
 
+    private MudForm _form = default!;
+    private ImageCropper _cropper = default!;
     private byte[]? _photo;
     private string? _preview;
     private string? _problem;
@@ -145,6 +150,15 @@
         _problem = null;
         try
         {
+            await _form.ValidateAsync();
+            if (!_form.IsValid)
+            {
+                _problem = "Popraw pola zaznaczone na czerwono.";
+                return;
+            }
+            // Zdjęcie wybrane, ale niezatwierdzone w kadrowaniu, też ma się zapisać.
+            if (!await _cropper.ConfirmAsync())
+                return;
             switch (await Products.SaveAsync(TenantId, Draft, _photo))
             {
                 case SaleRefused refused:

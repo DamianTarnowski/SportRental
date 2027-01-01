@@ -243,6 +243,12 @@ public sealed class ServerClientHttpHandler : HttpMessageHandler
         {
             result = await Endpoints.GetCartProductsAsync(syntheticContext.Request, dbFactory, ReadString(query, "ids"), ct);
         }
+        else if (string.Equals(path, "/api/goods", StringComparison.OrdinalIgnoreCase))
+        {
+            var ids = query.TryGetValue("ids", out var values)
+                ? values.Select(value => Guid.TryParse(value, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).ToArray() : null;
+            result = await Endpoints.GetGoodsAsync(dbFactory, ReadGuid(query, "tenantId"), ids, ReadString(query, "search"), ReadInt(query, "take"), ct);
+        }
         else if (string.Equals(path, "/api/products/facets", StringComparison.OrdinalIgnoreCase))
         {
             result = await Endpoints.GetProductFacetsResultAsync(dbFactory, ct);

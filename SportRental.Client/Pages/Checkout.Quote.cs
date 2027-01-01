@@ -25,6 +25,11 @@ public partial class Checkout
     private bool SubmitDisabled => CheckoutBusy || _isLookupInProgress || _profileNeedsReload.HasValue || !AllLegalAccepted ||
         _cart.Items.Count == 0 || _hasInvalidGroups || _displayedPrice is null || _quote is not { IsPreview: false } || _quoteError is not null;
 
+    /// <summary>Powód wyszarzonego przycisku, którego nie widać w innym miejscu strony.</summary>
+    private string? SubmitHint => !SubmitDisabled || CheckoutBusy || _isLookupInProgress || _quoteError is not null || _hasInvalidGroups ? null
+        : _quote is not { IsPreview: false } ? "Uzupełnij dane kontaktowe, a potwierdzimy cenę."
+        : !AllLegalAccepted ? "Zaznacz zgody powyżej, żeby zapłacić." : null;
+
     private GoodsOrder _goods = null!;
     private string? _goodsNotice;
     private decimal DueNow => (_quote?.DepositAmount ?? 0m) + _goods.Total;

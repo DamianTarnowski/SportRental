@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Time;
+using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
 
 namespace SportRental.Admin.Services.Search;
@@ -29,18 +30,18 @@ internal static class RentalSearch
         if (Guid.TryParse(reference, out var rentalId))
             return query.Where(r => r.Id == rentalId);
 
-        var pattern = $"%{SearchService.EscapeLikePattern(term)}%";
+        var pattern = PolishSearch.Pattern(term);
         var idPattern = term.StartsWith('#') && reference.Length > 0
             ? $"%{SearchService.EscapeLikePattern(reference)}%" : pattern;
 
         return query.Where(r =>
             EF.Functions.ILike(r.Id.ToString(), idPattern, "\\")
-            || (r.Notes != null && EF.Functions.ILike(r.Notes, pattern, "\\"))
-            || (r.Customer != null && (EF.Functions.ILike(r.Customer.FullName, pattern, "\\")
-                || (r.Customer.CompanyName != null && EF.Functions.ILike(r.Customer.CompanyName, pattern, "\\"))
-                || (r.Customer.PhoneNumber != null && EF.Functions.ILike(r.Customer.PhoneNumber, pattern, "\\"))
-                || (r.Customer.Email != null && EF.Functions.ILike(r.Customer.Email, pattern, "\\"))))
-            || r.Items.Any(i => i.Product != null && (EF.Functions.ILike(i.Product.Name, pattern, "\\")
-                || EF.Functions.ILike(i.Product.Sku, pattern, "\\"))));
+            || (r.Notes != null && EF.Functions.Like(PolishSearch.Plain(r.Notes), pattern, "\\"))
+            || (r.Customer != null && (EF.Functions.Like(PolishSearch.Plain(r.Customer.FullName), pattern, "\\")
+                || (r.Customer.CompanyName != null && EF.Functions.Like(PolishSearch.Plain(r.Customer.CompanyName), pattern, "\\"))
+                || (r.Customer.PhoneNumber != null && EF.Functions.Like(PolishSearch.Plain(r.Customer.PhoneNumber), pattern, "\\"))
+                || (r.Customer.Email != null && EF.Functions.Like(PolishSearch.Plain(r.Customer.Email), pattern, "\\"))))
+            || r.Items.Any(i => i.Product != null && (EF.Functions.Like(PolishSearch.Plain(i.Product.Name), pattern, "\\")
+                || EF.Functions.Like(PolishSearch.Plain(i.Product.Sku), pattern, "\\"))));
     }
 }

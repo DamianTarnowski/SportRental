@@ -891,7 +891,7 @@ namespace SportRental.Admin.Api
         };
 
         // Zwraca imię + pierwsza litera nazwiska — nie ujawniamy pełnych danych w publicznej liście.
-        private static string AnonymizeName(string? fullName)
+        internal static string AnonymizeName(string? fullName)
         {
             if (string.IsNullOrWhiteSpace(fullName)) return "Klient";
             var parts = fullName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);

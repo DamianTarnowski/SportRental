@@ -457,6 +457,10 @@ else if (_isMobile)
                         zapoznanie się z <a href="privacy" target="_blank" rel="noopener">polityką prywatności</a>.
                     </span>
                 </label>
+                @if (SubmitHint is { } hint)
+                {
+                    <p class="checkout-hint" role="status" data-testid="checkout-hint">@hint</p>
+                }
                 <button class="checkout-mobile-submit" 
                         disabled="@SubmitDisabled"
                         @onclick="SubmitAsync">
@@ -881,7 +885,11 @@ else
                         </span>
                     </label>
 
-                    <button class="checkout-submit-btn" 
+                    @if (SubmitHint is { } hint)
+                {
+                    <p class="checkout-hint" role="status" data-testid="checkout-hint">@hint</p>
+                }
+                <button class="checkout-submit-btn" 
                             disabled="@SubmitDisabled"
                             @onclick="SubmitAsync">
                         @if (_isSubmitting)

@@ -38,12 +38,14 @@ public static partial class Endpoints
         {
             var searchCandidates = LegacyPublicTextNormalizer.GetFilterCandidates(search);
             var legacy = searchCandidates.Legacy != searchCandidates.Canonical;
+            var wanted = PolishSearch.Pattern(searchCandidates.Canonical);
+            var mangled = PolishSearch.Pattern(searchCandidates.Legacy);
             query = query.Where(p =>
-                p.Name.ToLower().Contains(searchCandidates.Canonical) ||
-                (legacy && p.Name.ToLower().Contains(searchCandidates.Legacy)) ||
+                EF.Functions.Like(PolishSearch.Plain(p.Name), wanted, "\\") ||
+                (legacy && EF.Functions.Like(PolishSearch.Plain(p.Name), mangled, "\\")) ||
                 (p.Description != null &&
-                 (p.Description.ToLower().Contains(searchCandidates.Canonical) ||
-                  (legacy && p.Description.ToLower().Contains(searchCandidates.Legacy)))));
+                 (EF.Functions.Like(PolishSearch.Plain(p.Description), wanted, "\\") ||
+                  (legacy && EF.Functions.Like(PolishSearch.Plain(p.Description), mangled, "\\")))));
         }
 
         if (!string.IsNullOrWhiteSpace(category))

@@ -8,6 +8,7 @@
 
 <MudDialog>
     <DialogContent>
+        <MudForm @ref="_form">
         <MudStack Spacing="3">
             <MudTextField @bind-Value="Code.Code" Label="Kod (UPPERCASE)" Required="true" Immediate="true" Variant="Variant.Outlined"
                           HelperText="Np. LATO2026, PARTNER20, BLACKFRIDAY" data-testid="discount-code-input" />
@@ -20,7 +21,7 @@
                 <MudSelectItem T="DiscountType" Value="@DiscountType.FixedAmount">Kwotowy (50 = -50 zł)</MudSelectItem>
             </MudSelect>
 
-            <MudNumericField @bind-Value="Code.Value" Label="@ValueLabel(Code.Type)" Min="0" Step="1" Format="N2" Variant="Variant.Outlined"
+            <NumberField @bind-Value="Code.Value" Label="@ValueLabel(Code.Type)" Min="0" Step="1" Format="N2" Variant="Variant.Outlined"
                              data-testid="discount-value-input" />
 
             <MudGrid Spacing="2">
@@ -31,16 +32,17 @@
                     <MudDatePicker @bind-Date="_validTo" Label="Ważny do (opcjonalnie)" DateFormat="dd.MM.yyyy" Clearable="true" Variant="Variant.Outlined" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudNumericField @bind-Value="Code.MaxUses" Label="Max użyć (puste = bez limitu)" Min="1" Step="1" Variant="Variant.Outlined"
+                    <NumberField @bind-Value="Code.MaxUses" Label="Max użyć (puste = bez limitu)" Min="1" Step="1" Variant="Variant.Outlined"
                                      data-testid="discount-maxuses-input" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudNumericField @bind-Value="Code.MinOrderAmount" Label="Min. kwota zamówienia (PLN)" Min="0" Step="10" Format="N2" Variant="Variant.Outlined" />
+                    <NumberField @bind-Value="Code.MinOrderAmount" Label="Min. kwota zamówienia (PLN)" Min="0" Step="10" Format="N2" Variant="Variant.Outlined" />
                 </MudItem>
             </MudGrid>
 
             <MudSwitch @bind-Value="Code.IsActive" Label="Aktywny" Color="Color.Primary" />
         </MudStack>
+        </MudForm>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel" data-testid="discount-dialog-cancel">Anuluj</MudButton>
@@ -58,6 +60,7 @@
 </MudDialog>
 
 @code {
+    private MudForm _form = default!;
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public DiscountCode Code { get; set; } = default!;
     [Parameter] public bool IsNew { get; set; }
@@ -97,6 +100,13 @@
         if (Code.Type == DiscountType.FixedAmount && Code.Value <= 0)
         {
             Snackbar.Add("Kwota musi być dodatnia.", Severity.Warning);
+            return;
+        }
+
+        await _form.ValidateAsync();
+        if (!_form.IsValid)
+        {
+            Snackbar.Add("Popraw pola zaznaczone na czerwono.", Severity.Warning);
             return;
         }
 
@@ -162,7 +172,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Save failed");
-            Snackbar.Add($"Błąd zapisu: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd zapisu"), Severity.Error);
         }
         finally { _saving = false; }
     }

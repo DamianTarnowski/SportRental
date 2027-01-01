@@ -60,3 +60,4 @@
 .cart-goods h1 { margin: 0 0 1rem; font-size: 1.6rem; font-weight: 700; }
 .cart-goods-total { margin: 1.25rem 0 0; font-size: 1.2rem; text-align: right; }
 .cart-goods .cart-checkout-btn, .cart-goods .cart-continue-btn { text-decoration: none; box-sizing: border-box; }
+.cart-goods-blocked { margin: 1rem 0; padding: .8rem 1rem; border-radius: 10px; background: #fdecee; color: #8f1f2d; font-weight: 600; }

@@ -192,7 +192,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Błąd pobierania zgłoszeń: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd pobierania zgłoszeń"), Severity.Error);
         }
         finally
         {
@@ -212,7 +212,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Nie udało się: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Nie udało się"), Severity.Error);
         }
     }
 

@@ -101,7 +101,7 @@ public sealed class InvoiceService : IInvoiceService
             }
 
             var buyer = await ResolveBuyerSnapshotForRentalAsync(db, rental, ct);
-            var seller = source.Seller;
+            var seller = WithFullData(source.Seller);
             var nowUtc = _clock.GetUtcNow().UtcDateTime;
             var issuedLocal = PolishTimeZone.FromUtc(nowUtc);
             var number = postgres
@@ -198,7 +198,7 @@ public sealed class InvoiceService : IInvoiceService
             if (!order.Counts || order.PendingRefund is not null)
                 throw new InvalidOperationException("Nie można wystawić faktury do zwróconego zamówienia.");
 
-            var seller = await db.CompanyInfos.AsNoTracking().FirstOrDefaultAsync(c => c.TenantId == tenantId, ct);
+            var seller = WithFullData(await db.CompanyInfos.AsNoTracking().FirstOrDefaultAsync(c => c.TenantId == tenantId, ct));
             var shopName = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.Name).FirstOrDefaultAsync(ct);
             var nowUtc = _clock.GetUtcNow().UtcDateTime;
             var issuedLocal = PolishTimeZone.FromUtc(nowUtc);
@@ -250,6 +250,12 @@ public sealed class InvoiceService : IInvoiceService
             if (!postgres) InMemoryCounterLock.Release();
         }
     }
+
+    /// <summary>Faktura bez NIP albo adresu sprzedawcy jest nieważna, a jej numeru nie da się użyć drugi raz.</summary>
+    private static CompanyInfo WithFullData(CompanyInfo? seller) =>
+        seller is not null && !string.IsNullOrWhiteSpace(seller.NIP) && !string.IsNullOrWhiteSpace(seller.Address)
+            ? seller
+            : throw new SellerDataMissingException();
 
     private static async Task<long> AllocateNextNumberAsync(
         ApplicationDbContext db, Guid tenantId, int year, CancellationToken ct)
@@ -452,3 +458,7 @@ public sealed class InvoiceService : IInvoiceService
     private static string? Truncate(string? value, int maxLength) =>
         value is null || value.Length <= maxLength ? value : value[..maxLength];
 }
+
+/// <summary>Sklep nie podał danych, bez których nie wolno wystawić faktury.</summary>
+public sealed class SellerDataMissingException()
+    : InvalidOperationException("Uzupełnij NIP i adres firmy w „Ustawieniach firmy”, a potem wystaw fakturę.");

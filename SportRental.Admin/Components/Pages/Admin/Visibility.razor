@@ -1,0 +1,266 @@
+@page "/admin/visibility"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Owner,SuperAdmin")]
+@using SportRental.Admin.Services
+@using SportRental.Admin.Services.Ai
+@using SportRental.Admin.Services.Visibility
+
+@inject ShopVisibility Service
+@inject SearchVisits Visits
+@inject SportRental.Infrastructure.Tenancy.ITenantProvider TenantProvider
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment HostEnvironment
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+@inject ILogger<Visibility> Logger
+
+<PageTitle>Widoczność — RentSpot</PageTitle>
+<ZiarnoPageContext Screen="admin.visibility"
+                   Title="Widoczność w Google i asystentach AI"
+                   Summary="@Summary"
+                   EntityType="tenant" />
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4 mb-8">
+    <MudPaper Class="rs-page-banner pa-6 mb-4" Elevation="0">
+        <MudStack Row="true" Class="mud-align-center" Spacing="3">
+            <MudIcon Icon="@Icons.Material.Filled.TravelExplore" Size="Size.Large" />
+            <div>
+                <MudText Typo="Typo.h4" HtmlTag="h1" Style="font-weight: 700;">Widoczność</MudText>
+                <MudText Typo="Typo.subtitle1" Style="opacity: 0.9;">Jak znajdują Cię klienci w Google, ChatGPT i innych asystentach</MudText>
+            </div>
+        </MudStack>
+    </MudPaper>
+
+    @if (_failed)
+    {
+        <MudAlert Severity="Severity.Error">Nie udało się wczytać danych sklepu. <MudButton OnClick="LoadAsync">Spróbuj ponownie</MudButton></MudAlert>
+    }
+    else if (_loading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="Wczytuję" />
+    }
+    else if (_report is null)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Wybierz wypożyczalnię, żeby zobaczyć jej widoczność.</MudAlert>
+    }
+    else
+    {
+        var shop = _report.Shop;
+        <section class="panel">
+            <MudSwitch T="bool" Value="@(shop.SearchVisible == true)" ValueChanged="SetAsync" Disabled="@(_saving || _report.IsDemo)" Color="Color.Primary"
+                       Label="Pokazuj moją wypożyczalnię w Google i asystentach AI" data-testid="visibility-switch" />
+            <p data-testid="visibility-state">@State(_report)</p>
+            @if (!_report.IsDemo)
+            {
+                <div class="link">
+                    <code data-testid="visibility-url">@_url</code>
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="CopyAsync">Kopiuj</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="@($"/{shop.Path}")" Target="_blank" StartIcon="@Icons.Material.Filled.OpenInNew">Otwórz stronę</MudButton>
+                </div>
+            }
+        </section>
+
+        <div class="columns">
+            <section class="panel" aria-labelledby="checks">
+                <h2 id="checks">Co uzupełnić</h2>
+                <p data-testid="visibility-score">Gotowe: @_report.Done z @_report.Checks.Count</p>
+                <progress max="@_report.Checks.Count" value="@_report.Done" aria-labelledby="checks"></progress>
+                <ul class="checks">
+                    @foreach (var check in _report.Checks.OrderBy(check => check.Done))
+                    {
+                        <li @key="check.Key" data-done="@(check.Done ? "true" : "false")" data-testid="@($"check-{check.Key}")">
+                            <MudIcon Icon="@(check.Done ? Icons.Material.Filled.CheckCircle : Icons.Material.Outlined.RadioButtonUnchecked)" Title="@(check.Done ? "Gotowe" : "Do zrobienia")" />
+                            <div>
+                                <strong>@check.Title</strong>
+                                @if (!check.Done)
+                                {
+                                    <span>@check.Reason</span>
+                                }
+                            </div>
+                            @if (!check.Done)
+                            {
+                                <a href="@check.Link">@check.Action</a>
+                            }
+                        </li>
+                    }
+                </ul>
+            </section>
+
+            <div>
+                <section class="panel" aria-labelledby="preview">
+                    <h2 id="preview">Tak może wyglądać wynik w Google</h2>
+                    <div class="result" data-testid="visibility-preview">
+                        <small>@_host › wypozyczalnie</small>
+                        <strong>@PageSummaries.ShopTitle(shop)</strong>
+                        <p>@PageSummaries.ShopDescription(shop)</p>
+                    </div>
+                </section>
+
+                <section class="panel" aria-labelledby="visits">
+                    <h2 id="visits">Skąd trafiają do Ciebie, ostatnie 30 dni</h2>
+                    @if (_visits.Count == 0)
+                    {
+                        <p>Jeszcze nic. Liczymy wejścia na stronę sklepu, sprzętu i towarów od 1 stycznia 2027.</p>
+                    }
+                    @foreach (var (kind, title) in Groups)
+                    {
+                        var rows = _visits.Where(total => total.Source.Kind == kind).ToList();
+                        @if (rows.Count > 0)
+                        {
+                            <h3>@title</h3>
+                            <dl class="visits">
+                                @foreach (var row in rows)
+                                {
+                                    <div style="--share:@(Share(row.Count, rows[0].Count))%">
+                                        <dt>@row.Source.Name</dt>
+                                        <dd>@row.Count</dd>
+                                    </div>
+                                }
+                            </dl>
+                        }
+                    }
+                </section>
+            </div>
+        </div>
+
+        <div class="columns">
+            <section class="panel" aria-labelledby="ask">
+                <h2 id="ask">Zapytaj tak, jak pyta klient</h2>
+                <p>Sprawdź, czy asystent wymienia Twoją wypożyczalnię. Po włączeniu widoczności daj mu zwykle od kilku dni do kilku tygodni.</p>
+                @foreach (var question in Questions(shop))
+                {
+                    <div class="question">
+                        <q>@question</q>
+                        <span>
+                            <a href="https://chatgpt.com/?q=@Uri.EscapeDataString(question)" target="_blank" rel="noopener">ChatGPT</a>
+                            <a href="https://www.google.com/search?udm=50&q=@Uri.EscapeDataString(question)" target="_blank" rel="noopener">Google AI</a>
+                            <a href="https://www.perplexity.ai/search?q=@Uri.EscapeDataString(question)" target="_blank" rel="noopener">Perplexity</a>
+                        </span>
+                    </div>
+                }
+            </section>
+
+            <section class="panel" aria-labelledby="card">
+                <h2 id="card">Załóż wizytówkę Google</h2>
+                <p>Dla lokalnej wypożyczalni to najważniejszy krok. Z wizytówki korzystają Mapy Google, wyniki wyszukiwania i odpowiedzi AI.</p>
+                <ol>
+                    <li>Wejdź na <a href="https://business.google.com/create" target="_blank" rel="noopener">business.google.com</a> i dodaj firmę. To nic nie kosztuje.</li>
+                    <li>Wpisz tę samą nazwę, adres i telefon co w RentSpot.</li>
+                    <li>Jako stronę internetową wklej adres swojego sklepu z góry tej strony.</li>
+                    <li>Dodaj zdjęcia i proś klientów o opinie.</li>
+                </ol>
+                <p>Podobną wizytówkę ma <a href="https://www.bingplaces.com/" target="_blank" rel="noopener">Bing Places</a>. Z Binga korzysta też Copilot.</p>
+            </section>
+        </div>
+    }
+</MudContainer>
+
+@code {
+    private static readonly (SearchSourceKind Kind, string Title)[] Groups =
+    [
+        (SearchSourceKind.Visit, "Wejścia klientów"),
+        (SearchSourceKind.Answer, "Asystent zajrzał, żeby komuś odpowiedzieć"),
+        (SearchSourceKind.Index, "Wyszukiwarka przeczytała stronę")
+    ];
+
+    private VisibilityReport? _report;
+    private IReadOnlyList<SearchVisitTotal> _visits = [];
+    private AiActor _actor = new(null, null);
+    private string _url = string.Empty;
+    private string _host = string.Empty;
+    private bool _loading = true, _failed, _saving;
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    private Guid Tenant => TenantProvider.GetCurrentTenantId() ?? Guid.Empty;
+
+    private string Summary => _report is null ? "Ustawienia widoczności sklepu w wyszukiwarkach i asystentach AI."
+        : $"Widoczność jest {(_report.Shop.SearchVisible == true ? "włączona" : "wyłączona")}. Gotowe {_report.Done} z {_report.Checks.Count}. Brakuje: {string.Join(", ", _report.Checks.Where(c => !c.Done).Select(c => c.Title))}.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthenticationStateTask is { } authentication)
+            _actor = AiActor.From((await authentication).User);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        (_loading, _failed) = (true, false);
+        try
+        {
+            if (Tenant != Guid.Empty)
+            {
+                _report = await Service.ReadAsync(Tenant);
+                _visits = await Visits.ReadAsync(Tenant, 30);
+                var site = ClientAppUrlResolver.TryResolveSecurityBaseUrl(Configuration, HostEnvironment, out var trusted) ? trusted : Nav.BaseUri;
+                _url = $"{site.TrimEnd('/')}/{_report?.Shop.Path}";
+                _host = new Uri(_url).Host;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się wczytać widoczności sklepu");
+            _failed = true;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SetAsync(bool visible)
+    {
+        _saving = true;
+        try
+        {
+            if (await Service.SetAsync(Tenant, visible, _actor))
+                Snackbar.Add(visible ? "Twoja wypożyczalnia jest już widoczna dla wyszukiwarek." : "Wyszukiwarki przestaną pokazywać Twoją wypożyczalnię.", Severity.Success);
+            _report = await Service.ReadAsync(Tenant);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się zmienić widoczności sklepu");
+            Snackbar.Add("Nie udało się zapisać zmiany. Spróbuj ponownie.", Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task CopyAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _url);
+            Snackbar.Add("Adres skopiowany.", Severity.Success);
+        }
+        catch (JSException)
+        {
+            Snackbar.Add("Przeglądarka nie pozwoliła skopiować. Zaznacz adres i skopiuj go ręcznie.", Severity.Warning);
+        }
+    }
+
+    private static string State(VisibilityReport report) => report switch
+    {
+        { IsDemo: true } => "To sklep demonstracyjny, więc nie pokazujemy go publicznie. W prawdziwym sklepie włączysz tu widoczność jednym kliknięciem.",
+        { Shop.SearchVisible: true } => "Strona sklepu i cała oferta są w mapie strony dla wyszukiwarek, razem z adresem, godzinami i cenami.",
+        { Shop.SearchVisible: false } => "Prosimy wyszukiwarki, żeby nie pokazywały sklepu, sprzętu i towarów. Klienci nadal widzą ofertę w katalogu RentSpot.",
+        _ => "Sprzęt jest w katalogu, ale strona sklepu nie trafia jeszcze do wyszukiwarek. Włącz ją, gdy dane firmy są prawdziwe i aktualne."
+    };
+
+    private static IEnumerable<string> Questions(PublicShop shop)
+    {
+        var place = shop.City is { Length: > 0 } city ? city : "w mojej okolicy";
+        var gear = shop.Gear.GroupBy(item => item.Category ?? "", StringComparer.CurrentCultureIgnoreCase).Where(group => group.Key.Length > 0)
+            .OrderByDescending(group => group.Count()).Select(group => group.Key.ToLower(System.Globalization.CultureInfo.GetCultureInfo("pl-PL"))).FirstOrDefault();
+        yield return $"Gdzie wypożyczę sprzęt sportowy, {place}?";
+        if (gear is not null)
+            yield return $"Ile kosztuje wypożyczenie na dzień: {gear}, {place}?";
+        yield return $"Jakie opinie i godziny otwarcia ma {shop.Name}?";
+    }
+
+    private static string Share(int count, int most) => (100.0 * count / Math.Max(1, most)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+}

@@ -180,7 +180,7 @@
                                           Variant="Variant.Outlined" />
                             @if (_isSuperAdmin)
                             {
-                                <MudNumericField T="decimal?"
+                                <NumberField T="decimal?"
                                                  @bind-Value="tenant.PlatformFeePercent"
                                                  Label="Prowizja platformy (%)"
                                                  Min="0m"
@@ -218,7 +218,7 @@
                             <MudTextField @bind-Value="_ksefTokenInput"
                                           Label="Token autoryzacyjny KSeF 2.0"
                                           InputType="InputType.Password"
-                                          HelperText="@(_ksefSummary?.HasToken == true ? $"Zapisany token: {_ksefSummary.TokenMaskedPreview} (pozostaw puste, aby zachować)" : "Token z Aplikacji Podatnika KSeF 2.0 (szyfrowany per-tenant)")"
+                                          HelperText="@(_ksefSummary?.HasToken == true ? $"Zapisany token: {_ksefSummary.TokenMaskedPreview} (pozostaw puste, aby zachować)" : "Token z Aplikacji Podatnika KSeF 2.0 (zapisujemy go zaszyfrowanego)")"
                                           Margin="Margin.Dense"
                                           Variant="Variant.Outlined"
                                           Disabled="@(_ksefSummary?.IsDemoTenant == true || _ksefEnvironment == "Disabled")" />
@@ -392,9 +392,9 @@ else
                 <MudItem xs="12" md="6">
                     <MudPaper Class="pa-4" Elevation="0" Outlined="true" Style="border-radius: 12px;">
                         <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-3">Ustawienia SMS</MudText>
-                        <MudAlert Severity="Severity.Success" Dense="true" Class="mb-3">
+                        <MudAlert Severity="@(SmsReady ? Severity.Success : Severity.Info)" Dense="true" Class="mb-3">
                             <MudText Typo="Typo.body2">
-                                Integracja z SMSAPI.pl jest aktywna. SMS-y będą wysyłane do klientów.
+                                @(SmsReady ? "Wysyłanie SMS-ów działa." : "Wysyłanie SMS-ów nie jest jeszcze włączone. Klienci dostają wiadomości e-mail.")
                             </MudText>
                         </MudAlert>
                         <MudStack Spacing="3">
@@ -481,7 +481,7 @@ else
                             <MudItem xs="12" md="5">
                                 @if (_isSuperAdmin)
                                 {
-                                    <MudNumericField T="decimal?"
+                                    <NumberField T="decimal?"
                                                      @bind-Value="tenant.PlatformFeePercent"
                                                      Label="Prowizja platformy (%)"
                                                      Min="0m"
@@ -583,12 +583,12 @@ else
                                 </MudItem>
                             </MudGrid>
                             <MudStack Row="true" Spacing="2" Class="mb-2">
-                                <MudNumericField T="double?" @bind-Value="companyInfo.Lat" 
+                                <NumberField T="double?" @bind-Value="companyInfo.Lat" 
                                                  Label="Szerokość geograficzna" 
                                                  Format="F6"
                                                  ReadOnly="true"
                                                  Variant="Variant.Outlined" />
-                                <MudNumericField T="double?" @bind-Value="companyInfo.Lon" 
+                                <NumberField T="double?" @bind-Value="companyInfo.Lon" 
                                                  Label="Długość geograficzna" 
                                                  Format="F6"
                                                  ReadOnly="true"
@@ -627,7 +627,7 @@ else
                             }
                         </MudStack>
                         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
-                            Skonfiguruj połączenie z oficjalnym API KSeF 2.0 Ministerstwa Finansów (Sandbox <code>api-test.ksef.mf.gov.pl/v2</code>, Demo lub Produkcja). Token KSeF jest szyfrowany per-tenant przez ASP.NET Core DataProtection i nigdy nie jest ujawniany po zapisie.
+                            Skonfiguruj połączenie z oficjalnym API KSeF 2.0 Ministerstwa Finansów (Sandbox <code>api-test.ksef.mf.gov.pl/v2</code>, Demo lub Produkcja). Token zapisujemy zaszyfrowany i nie pokazujemy go po zapisie.
                         </MudText>
                         @if (_ksefSummary?.IsDemoTenant == true)
                         {
@@ -655,7 +655,7 @@ else
                                               Label="Token autoryzacyjny KSeF 2.0"
                                               InputType="InputType.Password"
                                               Variant="Variant.Outlined"
-                                              HelperText="@(_ksefSummary?.HasToken == true ? $"Aktualny token: {_ksefSummary.TokenMaskedPreview} — pozostaw puste, aby go zachować." : "Wklej token z Aplikacji Podatnika KSeF 2.0 (z uprawnieniem InvoiceWrite).")"
+                                              HelperText="@(_ksefSummary?.HasToken == true ? $"Aktualny token: {_ksefSummary.TokenMaskedPreview} — pozostaw puste, aby go zachować." : "Wklej token z Aplikacji Podatnika KSeF 2.0 (z prawem do wystawiania faktur).")"
                                               Disabled="@(_ksefSummary?.IsDemoTenant == true || _ksefEnvironment == "Disabled")" />
                             </MudItem>
                             <MudItem xs="12">
@@ -1031,6 +1031,8 @@ else
         companyInfo.Voivodeship = null;
     }
 
+    private bool SmsReady => Services.GetRequiredService<SportRental.Admin.Services.Sms.SmsSenderRouter>().IsReady && tenant is { IsDemo: false };
+
     private async Task Save()
     {
         if (tenant == null || companyInfo == null) return;
@@ -1079,21 +1081,20 @@ else
             return;
         }
 
-        // NXRE QA #7: blokada zapisu bez Miasto/Województwo
-        if (string.IsNullOrWhiteSpace(companyInfo.City))
+        // Wszystkie braki naraz, żeby właściciel nie odkrywał ich po jednym przy kolejnych próbach zapisu.
+        var nipIsValid = SportRental.Shared.Validation.PolishNipValidator.TryNormalize(companyInfo.NIP, out var normalizedCompanyNip);
+        companyInfo.Email = string.IsNullOrWhiteSpace(companyInfo.Email) ? null : companyInfo.Email.Trim();
+        string[] missing =
+        [
+            .. string.IsNullOrWhiteSpace(companyInfo.City) ? ["miasto (wskaż je na mapie albo wpisz)"] : Array.Empty<string>(),
+            .. string.IsNullOrWhiteSpace(companyInfo.Voivodeship) ? ["województwo"] : Array.Empty<string>(),
+            .. nipIsValid ? Array.Empty<string>() : ["poprawny NIP (10 cyfr)"],
+            .. companyInfo.Email is null || System.Net.Mail.MailAddress.TryCreate(companyInfo.Email, out var address) &&
+                address.Address == companyInfo.Email && address.Host.Contains('.') ? Array.Empty<string>() : ["poprawny adres e-mail"]
+        ];
+        if (missing.Length > 0)
         {
-            Snackbar.Add("Uzupełnij pole Miasto — wybierz lokalizację na mapie lub wpisz ręcznie.", Severity.Warning);
-            return;
-        }
-        if (string.IsNullOrWhiteSpace(companyInfo.Voivodeship))
-        {
-            Snackbar.Add("Wybierz województwo z listy.", Severity.Warning);
-            return;
-        }
-
-        if (!SportRental.Shared.Validation.PolishNipValidator.TryNormalize(companyInfo.NIP, out var normalizedCompanyNip))
-        {
-            Snackbar.Add("Podaj poprawny 10-cyfrowy numer NIP firmy (sprawdź cyfrę kontrolną).", Severity.Warning);
+            Snackbar.Add($"Uzupełnij: {string.Join(", ", missing)}.", Severity.Warning);
             return;
         }
         companyInfo.NIP = normalizedCompanyNip;

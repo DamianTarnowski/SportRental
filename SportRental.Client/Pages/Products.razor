@@ -15,11 +15,6 @@
 @implements IAsyncDisposable
 
 <PageTitle>RentSpot — Katalog produktów</PageTitle>
-<HeadContent>
-    <meta name="description" content="Katalog sprzętu sportowego do wypożyczenia: rowery, narty, snowboard, kajaki, SUP i akcesoria z rezerwacją online." />
-    <meta property="og:title" content="RentSpot — Katalog sprzętu sportowego" />
-    <meta property="og:description" content="Filtruj sprzęt sportowy według kategorii, miasta, ceny i terminu dostępności." />
-</HeadContent>
 <ClientMudProviders />
 
 @* ============================================
@@ -150,10 +145,10 @@
                 </div>
 
                 <div class="mobile-filter-row">
-                    <MudNumericField T="decimal?" Label="Za dzień od" Value="_filters.MinPrice" ValueChanged="OnMinPriceChanged"
+                    <NumberField T="decimal?" Label="Za dzień od" Value="_filters.MinPrice" ValueChanged="OnMinPriceChanged"
                                      Min="@(0m)" Max="_filters.MaxPrice" Clearable="true" Adornment="Adornment.End"
                                      AdornmentText="zł" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                    <MudNumericField T="decimal?" Label="Za dzień do" Value="_filters.MaxPrice" ValueChanged="OnMaxPriceChanged"
+                    <NumberField T="decimal?" Label="Za dzień do" Value="_filters.MaxPrice" ValueChanged="OnMaxPriceChanged"
                                      Min="@(_filters.MinPrice ?? 0m)" Clearable="true" Adornment="Adornment.End"
                                      AdornmentText="zł" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </div>
@@ -494,12 +489,12 @@ else
                 </MudItem>
 
                 <MudItem xs="6" md="3">
-                    <MudNumericField T="decimal?" Label="Za dzień od" Value="_filters.MinPrice" ValueChanged="OnMinPriceChanged"
+                    <NumberField T="decimal?" Label="Za dzień od" Value="_filters.MinPrice" ValueChanged="OnMinPriceChanged"
                                      Variant="Variant.Outlined" Adornment="Adornment.End" AdornmentText="zł"
                                      Min="@(0m)" Max="_filters.MaxPrice" Clearable="true" />
                 </MudItem>
                 <MudItem xs="6" md="3">
-                    <MudNumericField T="decimal?" Label="Za dzień do" Value="_filters.MaxPrice" ValueChanged="OnMaxPriceChanged"
+                    <NumberField T="decimal?" Label="Za dzień do" Value="_filters.MaxPrice" ValueChanged="OnMaxPriceChanged"
                                      Variant="Variant.Outlined" Adornment="Adornment.End" AdornmentText="zł"
                                      Min="@(_filters.MinPrice ?? 0m)" Clearable="true" />
                 </MudItem>

@@ -287,6 +287,91 @@ public sealed class GoodsSalesPostgresTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task BuyerWithoutARentalHasAnInvoiceAndIsVisibleOnlyToTheSellingShop()
+    {
+        await SeedAsync(stock: 5);
+        var other = Guid.NewGuid();
+        await using (var db = pg.CreateDbContext())
+        {
+            db.Tenants.Add(new Tenant { Id = other, Name = "Inny sklep" });
+            await db.SaveChangesAsync();
+            // Konto z publicznej strony nie należy do żadnego sklepu.
+            await db.Customers.ExecuteUpdateAsync(s => s.SetProperty(c => c.TenantId, Guid.Empty));
+        }
+        var session = await CheckoutAsync(null, Sale(1));
+        var order = (await Finalizer().PersistRentalsAsync(session.Id, "cs_1", "pi_1", 4_500, "pln", default)).PurchaseIds.Single();
+        var factory = new Factory(pg);
+        var writer = new InvoiceService(factory, Mock.Of<IFileStorage>(), NullLogger<InvoiceService>.Instance);
+
+        var invoice = await writer.CreateForSaleOrderAsync(order, _shop);
+
+        Encoding.ASCII.GetString(await writer.GeneratePdfAsync(invoice.Id, _shop), 0, 5).Should().Be("%PDF-");
+        var exporter = new KsefInvoiceExportService(factory, TimeProvider.System);
+        (await exporter.GenerateKsefFa3XmlAsync(invoice.Id, _shop)).InvoiceNumber.Should().Be(invoice.Number);
+        await using var own = pg.CreateDbContext();
+        own.RequireTenant(_shop);
+        (await own.Customers.SingleAsync()).FullName.Should().Be("Klient Testowy");
+        await using var foreign = pg.CreateDbContext();
+        foreign.RequireTenant(other);
+        (await foreign.Customers.AnyAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task InvoiceWithoutTheSellersDataIsRefusedAndKeepsTheNumberFree()
+    {
+        await SeedAsync(stock: 5);
+        var rental = await BookingAsync();
+        var session = await CheckoutAsync(null, Sale(1));
+        var order = (await Finalizer().PersistRentalsAsync(session.Id, "cs_1", "pi_1", 4_500, "pln", default)).PurchaseIds.Single();
+        var writer = new InvoiceService(new Factory(pg), Mock.Of<IFileStorage>(), NullLogger<InvoiceService>.Instance);
+        await using var db = pg.CreateDbContext();
+        await db.CompanyInfos.ExecuteUpdateAsync(s => s.SetProperty(c => c.Address, (string?)null));
+
+        foreach (var issue in new Func<Task>[] { () => writer.CreateForSaleOrderAsync(order, _shop), () => writer.CreateForRentalAsync(rental, _shop) })
+            (await issue.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("NIP i adres firmy");
+        (await db.Invoices.AnyAsync()).Should().BeFalse();
+
+        await db.CompanyInfos.ExecuteUpdateAsync(s => s.SetProperty(c => c.Address, "Krupówki 1"));
+        (await writer.CreateForSaleOrderAsync(order, _shop)).Number.Should().EndWith("/0001");
+    }
+
+    [Fact]
+    public async Task SecondOpenFormChangesOnlyItsOwnFields()
+    {
+        await SeedAsync(stock: 10);
+        var products = new SaleProducts(new Factory(pg), new ImageVariantService(Mock.Of<IFileStorage>(), NullLogger<ImageVariantService>.Instance),
+            Mock.Of<IAuditLogger>(), NullLogger<SaleProducts>.Instance);
+        var opened = (await products.ReadAsync(_shop, null, 1)).Items.Single();
+        SaleProductDraft first = SaleProductDraft.From(opened), second = SaleProductDraft.From(opened);
+
+        first.Price = 65m;
+        first.IsActive = false;
+        Assert.True(await products.SaveAsync(_shop, first) is SaleProductSaved);
+        second.Producer = "Swix";
+        Assert.True(await products.SaveAsync(_shop, second) is SaleProductSaved);
+
+        (await products.ReadAsync(_shop, null, 1)).Items.Single()
+            .Should().Match<SaleProduct>(p => p.Price == 65m && !p.IsActive && p.Producer == "Swix" && p.StockQuantity == 10);
+    }
+
+    [Theory]
+    [InlineData("rekawice")]
+    [InlineData("RĘKAWICE zolte")]
+    [InlineData("żółte")]
+    public async Task SearchWorksWithoutPolishLetters(string text)
+    {
+        await SeedAsync(stock: 5);
+        await using var db = pg.CreateDbContext();
+        await db.SaleProducts.ExecuteUpdateAsync(s => s.SetProperty(p => p.Name, "Rękawice żółte 100%"));
+
+        (await SaleCatalog.ReadAsync(db, null, null, text, 10, default)).Total.Should().Be(1);
+        (await SaleCatalog.ReadAsync(db, null, null, "100%", 10, default)).Total.Should().Be(1);
+        (await SaleCatalog.ReadAsync(db, null, null, "100_", 10, default)).Total.Should().Be(0, "znak _ nie jest symbolem wieloznacznym");
+        var hits = await new SportRental.Admin.Services.Search.SearchService(new Factory(pg)).SearchAsync(_shop, text);
+        hits.Should().ContainSingle(h => h.Type == SportRental.Admin.Services.Search.SearchHitType.Goods);
+    }
+
+    [Fact]
     public async Task PaymentOfAnotherInstallationIsLeftAlone()
     {
         await SeedAsync(stock: 1);
@@ -435,7 +520,7 @@ public sealed class GoodsSalesPostgresTests(PostgresFixture pg)
         await pg.ResetDataAsync();
         await using var db = pg.CreateDbContext();
         db.Tenants.Add(new Tenant { Id = _shop, Name = "Narty i spółka", SaleShippingPrice = 15m });
-        db.CompanyInfos.Add(new CompanyInfo { Id = Guid.NewGuid(), TenantId = _shop, Name = "Narty i spółka", Email = "sklep@example.test", NIP = "5260250274" });
+        db.CompanyInfos.Add(new CompanyInfo { Id = Guid.NewGuid(), TenantId = _shop, Name = "Narty i spółka", Email = "sklep@example.test", NIP = "5260250274", Address = "Krupówki 1" });
         db.Customers.Add(new Customer { Id = _customer, TenantId = _shop, FullName = "Klient Testowy", Email = "klient@example.test" });
         db.Products.Add(new Product { Id = _skis, TenantId = _shop, Name = "Narty", Sku = "N1", DailyPrice = 100m, IsActive = true, Available = true, AvailableQuantity = 1 });
         db.SaleProducts.Add(new SaleProduct { Id = _wax, TenantId = _shop, Name = "Swix PS7", Category = "Woski", Price = 45m, StockQuantity = stock, IsActive = true });

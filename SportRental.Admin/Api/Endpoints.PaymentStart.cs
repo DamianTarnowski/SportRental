@@ -148,7 +148,7 @@ namespace SportRental.Admin.Api
         {
             urls = new(string.Empty, string.Empty);
             if (string.IsNullOrWhiteSpace(stripe.SecretKey))
-                return Results.BadRequest(new { error = "Stripe is not configured." });
+                return Results.BadRequest(new { error = "Wypożyczalnia nie przyjmuje jeszcze płatności online. Zadzwoń do niej, żeby dokończyć zamówienie." });
 
             Stripe.StripeConfiguration.ApiKey = stripe.SecretKey;
 

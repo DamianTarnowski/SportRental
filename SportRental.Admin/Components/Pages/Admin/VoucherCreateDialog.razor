@@ -7,10 +7,11 @@
 
 <MudDialog>
     <DialogContent>
+        <MudForm @ref="_form">
         @if (_created == null)
         {
             <MudStack Spacing="3">
-                <MudNumericField @bind-Value="_balance" Label="Wartość vouchera (PLN)" Required="true" Min="1" Step="50" Format="N2" Variant="Variant.Outlined"
+                <NumberField @bind-Value="_balance" Label="Wartość vouchera (PLN)" Required="true" Min="1" Step="50" Format="N2" Variant="Variant.Outlined"
                                  data-testid="voucher-balance-input" />
                 <MudTextField @bind-Value="_toName" Label="Dla kogo (opcjonalnie)" Immediate="true" Variant="Variant.Outlined"
                               data-testid="voucher-recipient-name-input" />
@@ -44,6 +45,7 @@
                 </MudPaper>
             </MudStack>
         }
+        </MudForm>
     </DialogContent>
     <DialogActions>
         @if (_created == null)
@@ -68,6 +70,7 @@
 </MudDialog>
 
 @code {
+    private MudForm _form = default!;
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public Func<Task>? OnCreatedAsync { get; set; }
 
@@ -99,6 +102,13 @@
             Snackbar.Add("Wartość musi być dodatnia.", Severity.Warning);
             return;
         }
+        await _form.ValidateAsync();
+        if (!_form.IsValid)
+        {
+            Snackbar.Add("Popraw pola zaznaczone na czerwono.", Severity.Warning);
+            return;
+        }
+
         var tenantId = TenantProvider.GetCurrentTenantId();
         if (tenantId == null || tenantId.Value == Guid.Empty) return;
 
@@ -116,7 +126,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Create voucher failed");
-            Snackbar.Add($"Błąd: {ex.Message}", Severity.Error);
+            Snackbar.Add(ex.Because("Błąd"), Severity.Error);
         }
         finally { _saving = false; }
     }

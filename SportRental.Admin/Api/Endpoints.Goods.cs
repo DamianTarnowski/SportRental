@@ -16,14 +16,8 @@ public static partial class Endpoints
     private static void MapGoods(IEndpointRouteBuilder api)
     {
         // Oferta ze wszystkich wypożyczalni. Parametr tenantId zawęża ją, ale nie jest wymagany.
-        api.MapGet("/goods", async (
-            IDbContextFactory<ApplicationDbContext> factory, Guid? tenantId, Guid[]? ids, string? search, int? take, CancellationToken ct) =>
-        {
-            if (ids is { Length: > SaleCatalog.MaxLines } || search is { Length: > 100 })
-                return Results.BadRequest(new { error = "Zawęź listę towarów." });
-            await using var db = await factory.CreateDbContextAsync(ct);
-            return Results.Ok(await SaleCatalog.ReadAsync(db, tenantId, ids, search, take ?? GoodsLimit, ct));
-        });
+        api.MapGet("/goods", (IDbContextFactory<ApplicationDbContext> factory, Guid? tenantId, Guid[]? ids, string? search, int? take, CancellationToken ct) =>
+            GetGoodsAsync(factory, tenantId, ids, search, take, ct));
 
         api.MapGet("/my-purchases", [Authorize(AuthenticationSchemes = ApiAuthSchemes)] async (
             IDbContextFactory<ApplicationDbContext> factory, ClaimsPrincipal user, CancellationToken ct) =>
@@ -33,6 +27,15 @@ public static partial class Endpoints
             await using var db = await factory.CreateDbContextAsync(ct);
             return Results.Ok(await ReadPurchasesAsync(db, db.SaleOrders.IgnoreQueryFilters().Where(o => o.CustomerId == customer), ct));
         });
+    }
+
+    internal static async Task<IResult> GetGoodsAsync(
+        IDbContextFactory<ApplicationDbContext> factory, Guid? tenantId, Guid[]? ids, string? search, int? take, CancellationToken ct)
+    {
+        if (ids is { Length: > SaleCatalog.MaxLines } || search is { Length: > 100 })
+            return Results.BadRequest(new { error = "Zawęź listę towarów." });
+        await using var db = await factory.CreateDbContextAsync(ct);
+        return Results.Ok(await SaleCatalog.ReadAsync(db, tenantId, ids, search, take ?? GoodsLimit, ct));
     }
 
     internal static async Task<List<PurchaseDto>> ReadPurchasesAsync(ApplicationDbContext db, IQueryable<SaleOrder> source, CancellationToken ct)

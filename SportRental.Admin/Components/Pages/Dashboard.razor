@@ -137,6 +137,13 @@
                     <h2>Do sprawdzenia</h2>
                     <MudIcon Icon="@Icons.Material.Filled.NotificationsNone" Size="Size.Small" />
                 </div>
+                @if (metrics.OpenSaleOrders > 0)
+                {
+                    <a class="review-item" href="/admin/sales?view=todo" data-testid="dashboard-sales">
+                        <span>Zamówienia towarów do wydania</span>
+                        <strong class="return">@metrics.OpenSaleOrders</strong>
+                    </a>
+                }
                 <a class="review-item" href="/admin/rentals?view=late">
                     <span>Spóźnione zwroty</span>
                     <strong class="@(metrics.OverdueReturns > 0 ? "late" : null)">@metrics.OverdueReturns</strong>

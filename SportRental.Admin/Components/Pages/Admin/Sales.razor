@@ -82,6 +82,10 @@
                             <h2 id="@($"sale-{order.Id:N}")">@(order.BuyerName ?? "Sprzedaż przy ladzie")</h2>
                             <p class="sale-meta">
                                 <span class="sale-number">@order.Number</span>
+                                @if (!string.IsNullOrWhiteSpace(order.BuyerCompanyName))
+                                {
+                                    <span>@order.BuyerCompanyName@(string.IsNullOrWhiteSpace(order.BuyerNip) ? "" : $", NIP {order.BuyerNip}")</span>
+                                }
                                 @foreach (var contact in new[] { order.BuyerPhone, order.BuyerEmail }.Where(v => !string.IsNullOrWhiteSpace(v)))
                                 {
                                     <span>@contact</span>
@@ -256,9 +260,17 @@
         ("Zwroty", new SaleFilter.Returns(), _register.Counts.Returns)
     ];
 
-    protected override Task OnInitializedAsync()
+    [SupplyParameterFromQuery(Name = "view")]
+    private string? View { get; set; }
+    private (string? Query, string? View)? _opened;
+
+    protected override Task OnParametersSetAsync()
     {
+        if (_opened == (Query, View))
+            return Task.CompletedTask;
+        _opened = (Query, View);
         _search = string.IsNullOrWhiteSpace(Query) ? null : Query.Trim();
+        _filter = View == "todo" ? new SaleFilter.ToDo() : new SaleFilter.All();
         return LoadAsync(1);
     }
 
@@ -388,7 +400,7 @@
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "KSeF nie przyjął faktury {InvoiceId}", invoice.Id);
-            Snackbar.Add($"KSeF: {ex.Message}", Severity.Warning);
+            Snackbar.Add(ex.Because("KSeF"), Severity.Warning);
         }
         finally
         {
