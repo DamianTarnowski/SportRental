@@ -7,10 +7,10 @@ Kod aplikacji, testy i dane przykładowe są rozdzielone od usług zewnętrznych
 | Zestaw | Wymagane przypadki | Co sprawdza |
 | --- | ---: | --- |
 | [Klient](../scripts/qa/client-required.txt) | 264 | bUnit, strony SSR i interaktywne, formularze, obsługa terminów oraz kontrakty HTTP. |
-| [Serwer](../scripts/qa/admin-required.txt) | 1020 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
+| [Serwer](../scripts/qa/admin-required.txt) | 1023 | Testy domenowe i HTTP, integracja z PostgreSQL, transakcje, rozliczenia, generowanie dokumentów i izolacja wypożyczalni. |
 | [Przeglądarka](../scripts/qa/e2e-required.txt) | 138 | Playwright w Chromium, zakup, panel partnera, dane w bazie, testowy odbiornik poczty i dostępność z axe-core. |
 
-Łącznie bramka obejmuje **1422 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie. [Test spójności przewodnika](../SportRental.Admin.Tests/GuideCatalogTests.cs) porównuje liczby w tabeli i w instrukcji dla autorów z katalogami.
+Łącznie bramka obejmuje **1425 przypadków**. Źródłem list są pliki `scripts/qa/*-required.txt`. Po zmianie nazwy lub dodaniu testu zaktualizuj właściwy plik w tym samym commicie. [Test spójności przewodnika](../SportRental.Admin.Tests/GuideCatalogTests.cs) porównuje liczby w tabeli i w instrukcji dla autorów z katalogami.
 
 ## Szybki test z czystej kopii
 

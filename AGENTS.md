@@ -40,13 +40,13 @@ tenants (rental shops); each tenant is isolated via EF Core global query filters
 - **Integrations:** Stripe.net `49.0.0` (Checkout Sessions with `card` + `blik` + `p24` for `PLN`, optional Stripe Connect
   Express per-tenant `TransferData` + `ApplicationFeeAmount`, and PaymentIntents; external Stripe HTTP calls run
   outside `Serializable` DB transactions with `PostgresSerializationRetry` on `40001`/`40P01`), Druk
-  `0.2.0-preview.3` (PDF/A-2b contracts, immutable seller+buyer B2B/B2C VAT invoices & label sheets with embedded `Outfit` fonts and
+  `0.2.0-preview.4` (PDF/A-2b contracts, immutable seller+buyer B2B/B2C VAT invoices & label sheets with embedded `Outfit` fonts and
   Liberation Sans as fallback; `Druk.Images` draws the Code 128 barcodes) + full
   **KSeF 2.0 API (`v2.10.0`)** client/submission/polling/private UPO archive + KSeF FA(3) XML & UTF-8 BOM CSV export),
   signed revocable iCal `.ics` (RFC 5545) calendar feeds, SMSAPI.pl `2.2.1` (SMS), MailKit `4.16.0` (SMTP email), Azure.Identity
   `1.16.0` + Azure.Storage.Blobs `12.25.1` + Key Vault config provider `1.4.0`, Kadr
-  `0.1.0-preview.6` (product photos & logos: EXIF, sRGB, metadata removal, WebP), Skan `0.1.0-preview.2` (reads PDF, Office and CSV files) and Takt `0.1.0-preview.6` (reads recordings),
-  both from `own-packages/` with SHA-256 pins in `nuget/pakiety.props`. SkiaSharp is a test dependency only. Native `.NET 11` **Zstandard (`zstd`)** response
+  `1.0.0` (product photos & logos: EXIF, sRGB, metadata removal, WebP), Takt `0.1.0-preview.7` (reads recordings) and Skan `1.0.0` (reads PDF, Office, CSV and XML files;
+  built from its `v1.0.0` tag and pinned by SHA-256 in `own-packages/` until it is on nuget.org). SkiaSharp is a test dependency only. Native `.NET 11` **Zstandard (`zstd`)** response
   compression + request decompression + `System.Threading.Lock` enabled in host.
 - **Tests:** xUnit `2.9.3` + bUnit `2.15.2` + AwesomeAssertions `9.6.0` + Testcontainers.PostgreSql `4.16.0` +
   Playwright E2E (`tests/e2e` TypeScript + axe-core WCAG AA, plus Kombajn gate `kombajn.toml`).
@@ -76,8 +76,8 @@ dotnet run --project SportRental.Admin --urls http://localhost:5001  # unified B
 dotnet test SportRental.Client.Tests                                 # Client bUnit & contract tests
 dotnet test SportRental.Admin.Tests --filter "Category!=RequiresLiveServices&Category!=RequiresLiveDb"  # Admin/API/Postgres
 ```
-- The 2 in-sln xUnit projects total **1284 required tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
-  and the Kombajn quality gate enforces **1422 required cases** (`264` Client + `1020` Admin/Postgres + `138`
+- The 2 in-sln xUnit projects total **1287 required tests** (`SportRental.Admin.Tests` + `SportRental.Client.Tests`),
+  and the Kombajn quality gate enforces **1425 required cases** (`264` Client + `1023` Admin/Postgres + `138`
   Playwright E2E + `@axe-core/playwright` WCAG AA in `tests/e2e`, defined in `kombajn.toml`).
 - **Environment for tests/dev (never hardcode these):**
   - `SR_TEST_DB` — test PostgreSQL cluster connection for a disposable database (requires CREATEDB).

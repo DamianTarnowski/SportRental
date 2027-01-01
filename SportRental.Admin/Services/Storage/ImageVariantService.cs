@@ -15,7 +15,7 @@ public sealed class ImageVariantService(IFileStorage storage, ILogger<ImageVaria
 
     private static readonly int[] ImageWidths = [400, DefaultWidth, 1280];
 
-    private static readonly HashSet<PhotoFormat> AllowedFormats = [PhotoFormat.Jpeg, PhotoFormat.Png, PhotoFormat.WebP];
+    private const PhotoFormats AllowedFormats = PhotoFormats.Jpeg | PhotoFormats.Png | PhotoFormats.WebP;
 
     private static readonly PhotoLimits ProductLimits = new() { MaxSide = 8192, MaxPixels = 40_000_000, Formats = AllowedFormats };
 
@@ -114,19 +114,19 @@ public sealed class ImageVariantService(IFileStorage storage, ILogger<ImageVaria
                 return done;
             case PhotoResult.Rejected rejected:
                 logger.LogWarning("Odrzucono plik obrazu ({Reason}): {Message}", rejected.Reason, rejected.Message);
-                throw new InvalidDataException(Explain(rejected.Reason, upload, limits));
+                throw new InvalidDataException(Explain(rejected, limits));
             default:
                 throw new UnreachableException();
         }
     }
 
-    private static string Explain(PhotoRejection reason, byte[] upload, PhotoLimits limits) => reason switch
+    private static string Explain(PhotoResult.Rejected rejected, PhotoLimits limits) => rejected.Reason switch
     {
         PhotoRejection.Empty => "Plik obrazu jest pusty.",
         PhotoRejection.TooManyBytes => $"Plik obrazu jest za duży. Limit to {limits.MaxBytes / (1024 * 1024)} MB.",
-        PhotoRejection.TooLarge when PhotoHeader.TryRead(upload, out var header) =>
+        PhotoRejection.TooLarge when rejected.Source is { } header =>
             $"Obraz ma {header.Width}x{header.Height} pikseli, a najdłuższy bok może mieć {limits.MaxSide}, przy najwyżej {limits.MaxPixels / 1_000_000} mln pikseli.",
-        PhotoRejection.UnknownFormat or PhotoRejection.FormatNotAllowed => "Nieobsługiwany format obrazu. Wgraj plik JPG, PNG lub WebP.",
+        PhotoRejection.UnknownFormat or PhotoRejection.NotSupported or PhotoRejection.FormatNotAllowed => "Nieobsługiwany format obrazu. Wgraj plik JPG, PNG lub WebP.",
         _ => "Plik obrazu jest uszkodzony.",
     };
 }

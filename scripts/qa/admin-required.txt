@@ -1018,3 +1018,6 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Chat.FloatingChatSe
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.VoiceSpendPostgresTests.VoiceUsage_SeparatesCacheFromTextAndAudio
 SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.VoiceSpendPostgresTests.VoiceConversationCountsTowardsTheShopLimit_AndEndsWhenItIsUsedUp
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderDeliveryTests.ReminderWithOnlyAnAddressInTheTemplate_SendsTheReadyText
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.KsefInvoiceIsReadAsRowsWithoutTags
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Ai.GoodsReaderTests.ScannedInvoiceWithPrintedFooterIsShownToTheModelAsPicture
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Storage.ImageVariantServiceTests.SaveProductImageAsync_WithIphonePhotoNamedJpg_SaysWhichFormatsWork

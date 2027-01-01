@@ -14,7 +14,7 @@
             <div class="import-start" data-filled="@(_lines.Count > 0 ? "true" : "false")">
                 <MudIcon Icon="@Icons.Material.Filled.AutoAwesome" aria-hidden="true" />
                 <h2>@(Reader.HearsRecordings ? "Pokaż albo powiedz, co przyszło" : "Pokaż, co przyszło")</h2>
-                <p>Zdjęcie półki, faktura z hurtowni albo cennik: JPEG, PNG, PDF, Excel, Word, CSV. Asystent przygotuje listę, a Ty ją sprawdzisz.</p>
+                <p>Zdjęcie półki, faktura z hurtowni albo cennik: JPEG, PNG, PDF, Excel, Word, CSV albo XML z KSeF. Asystent przygotuje listę, a Ty ją sprawdzisz.</p>
                 <div class="d-flex justify-center flex-wrap gap-3">
                 <MudFileUpload T="IBrowserFile" FilesChanged="ReadFileAsync" Accept="@Accepted" Disabled="_busy || _recording">
                     <CustomContent>
@@ -102,7 +102,7 @@
 </MudDialog>
 
 @code {
-    private const string Accepted = ".jpg,.jpeg,.png,.webp,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt,.mp3,.m4a,.ogg,.opus,.wav";
+    private const string Accepted = ".jpg,.jpeg,.png,.webp,.pdf,.xlsx,.xls,.docx,.doc,.csv,.txt,.xml,.mp3,.m4a,.ogg,.opus,.wav";
     private static readonly System.Globalization.CultureInfo Polish = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
 
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;

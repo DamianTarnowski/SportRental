@@ -83,6 +83,7 @@ public sealed class GoodsReader(
           albo na pewno znasz ten model. Inaczej opisz ogólnie.
         - quantity: liczba sztuk do dodania na stan. Na zdjęciu policz widoczne sztuki, a bez podanej liczby wpisz 1.
         - purchaseNet, purchaseGross, vatPercent: cena zakupu ZA SZTUKĘ z faktury, dokładnie jak w dokumencie. Czego nie ma, zostaw null.
+          W XML z KSeF wiersz ma kody: P_7 nazwa, P_8B liczba, P_9A cena netto za sztukę, P_9B cena brutto za sztukę, P_12 stawka VAT.
         - salePrice: cena dla klienta brutto za sztukę, tylko gdy właściciel ją podał albo widać ją na cenniku detalicznym lub metce.
           Cena z faktury zakupu nigdy nie jest ceną sprzedaży.
         - marketPrice: orientacyjna cena brutto w polskich sklepach, gdy znasz ten towar. W razie wątpliwości null.
