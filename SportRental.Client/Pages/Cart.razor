@@ -530,7 +530,7 @@ else
             _viewport = new MobileViewport<Cart>(JS, this);
             await _viewport.StartAsync();
             if (_disposed) return;
-            await CartService.EnsureLoadedAsync();
+            await CartService.SettlePaidAsync();
             await Goods.LoadAsync();
         }
         catch (Exception ex) when (ex is JSException or OperationCanceledException or HttpRequestException)

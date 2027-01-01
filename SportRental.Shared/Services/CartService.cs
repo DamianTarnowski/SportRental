@@ -300,6 +300,16 @@ public partial class CartService : ICartService
             : new CartUpdated();
     }
 
+    public async Task SettlePaidAsync()
+    {
+        await EnsureLoadedAsync();
+        foreach (var payment in _cart.Items.Select(i => i.PendingCheckout).OfType<Guid>().Distinct().ToList())
+        {
+            if (await _apiService.IsCheckoutPaidAsync(payment))
+                await CompleteCheckoutAsync(payment);
+        }
+    }
+
     public Task<CartUpdateResult> ClearCartAsync() => ReleaseAsync(remove: true);
 
     public async Task<bool> ValidateAvailabilityAsync() => await CheckAvailabilityAsync() is CartReady;

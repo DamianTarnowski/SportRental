@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SportRental.Admin.Payments;
 using SportRental.Admin.Services.Ai;
 using SportRental.Admin.Services.Concurrency;
 using SportRental.Admin.Services.Rentals;
@@ -8,8 +9,8 @@ using SportRental.Infrastructure.Domain;
 namespace SportRental.Admin.Services.Sales;
 
 /// <summary>
-/// Dokańcza zwroty pieniędzy za anulowane zamówienia, gdy operator nie odpowiedział od razu, i usuwa stare wpisy historii asystenta.
-/// Bez tego klient czekałby na pieniądze, aż ktoś ze sklepu kliknie „Ponów zwrot”.
+/// Dokańcza zwroty pieniędzy za anulowane zamówienia, gdy operator nie odpowiedział od razu, dosyła zaległe maile o rezerwacjach
+/// i usuwa stare wpisy historii asystenta. Bez tego klient czekałby na pieniądze, aż ktoś ze sklepu kliknie „Ponów zwrot”.
 /// </summary>
 public sealed class SaleUpkeep(IServiceScopeFactory scopes, ILogger<SaleUpkeep> logger) : BackgroundService
 {
@@ -69,5 +70,7 @@ public sealed class SaleUpkeep(IServiceScopeFactory scopes, ILogger<SaleUpkeep> 
                 logger.LogWarning(ex, "Nie udało się ponowić zwrotu za zamówienie {OrderId}", order.Id);
             }
         }
+
+        await scope.ServiceProvider.GetRequiredService<CheckoutFinalizationService>().SendMissedAsync(now, ct);
     }
 }

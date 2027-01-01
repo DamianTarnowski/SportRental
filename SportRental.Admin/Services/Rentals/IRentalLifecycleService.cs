@@ -34,6 +34,8 @@ public sealed record RentalReturnCommand(
     string? ActorName = null,
     Guid? ExpectedAttempt = null);
 
+/// <param name="Reason">Powód podany przez wypożyczalnię. Trafia do wiadomości dla klienta.</param>
+/// <param name="BeforePickup">Odmawia, gdy ktoś w międzyczasie wydał sprzęt.</param>
 public sealed record RentalCancelCommand(
     Guid RentalId,
     Guid? CallerCustomerId,
@@ -42,7 +44,9 @@ public sealed record RentalCancelCommand(
     Guid CallerStaffTenantId,
     Guid? ActorUserId = null,
     string? ActorName = null,
-    Guid? ExpectedAttempt = null);
+    Guid? ExpectedAttempt = null,
+    string? Reason = null,
+    bool BeforePickup = false);
 
 public sealed record RentalRefundPaymentCommand(
     Guid TenantId,

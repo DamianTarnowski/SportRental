@@ -73,11 +73,26 @@ public static class RentalGuards
         if (rental.Status == RentalStatus.Completed || rental.ReturnedAtUtc.HasValue)
             return "Zakończonego wypożyczenia nie można anulować.";
         if (GetPaidAmount(rental) > Math.Max(0m, voucherRedeemed))
-            return "Opłaconego wynajmu nie można anulować automatycznie. Skontaktuj się z wypożyczalnią w sprawie rozliczenia.";
+            return PaidCancellation(byStaff);
         if (IsDepositCollected(rental) && string.IsNullOrWhiteSpace(rental.PaymentIntentId))
-            return "Wpłaconego wynajmu nie można anulować automatycznie. Skontaktuj się z wypożyczalnią w sprawie zwrotu.";
+            return byStaff
+                ? "Depozyt przyjęto poza płatnością online. Oddaj go klientowi i zapisz zwrot na stronie „Płatności”, a potem anuluj rezerwację."
+                : "Wpłaconego wynajmu nie można anulować automatycznie. Skontaktuj się z wypożyczalnią w sprawie zwrotu.";
         return null;
     }
+
+    internal static string PaidCancellation(bool byStaff) => byStaff
+        ? "Ten wynajem jest opłacony. Zwróć wpłatę na stronie „Płatności”, a potem anuluj rezerwację."
+        : "Opłaconego wynajmu nie można anulować automatycznie. Skontaktuj się z wypożyczalnią w sprawie rozliczenia.";
+
+    internal const string AlreadyIssued = "Sprzęt jest już wydany. Przyjmij zwrot, zamiast anulować rezerwację.";
+
+    /// <summary>Rezerwacji z pieniędzmi klienta nie wolno usunąć, bo zniknąłby ślad, że trzeba je oddać.</summary>
+    public static bool HoldsDeposit(Rental rental) => IsOpenBooking(rental) && IsDepositCollected(rental);
+
+    /// <summary>Rezerwację można odwołać, dopóki sprzęt nie wyszedł z wypożyczalni.</summary>
+    public static bool IsOpenBooking(Rental rental) =>
+        rental is { Status: RentalStatus.Draft or RentalStatus.Pending or RentalStatus.Confirmed, IssuedAtUtc: null, ReturnedAtUtc: null };
 
     /// <summary>
     /// Wylicza kwotę faktycznie pobraną w zadanym oknie UTC [fromUtc, toUtc), rozbijając zaliczkę

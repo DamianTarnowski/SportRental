@@ -308,6 +308,11 @@
                                        OnClick="() => SendContractByEmail(rental)">Wyślij umowę e-mailem</MudButton>
                             <MudButton StartIcon="@Icons.Material.Filled.Sms" Size="Size.Small"
                                        OnClick="() => OpenCustomSmsDialog(rental)">Wyślij SMS</MudButton>
+                            @if (RentalGuards.IsOpenBooking(rental))
+                            {
+                                <MudButton StartIcon="@Icons.Material.Filled.EventBusy" Color="Color.Error" Size="Size.Small" data-testid="rental-cancel"
+                                           OnClick="() => OpenCancellationAsync(rental)">Anuluj rezerwację</MudButton>
+                            }
                             <MudButton StartIcon="@Icons.Material.Filled.Delete" Class="remove-record"
                                        Color="Color.Error" Size="Size.Small" OnClick="() => Delete(rental)">
                                 Usuń wynajem
@@ -879,6 +884,39 @@
     </DialogActions>
 </MudDialog>
 
+<MudDialog @bind-Visible="_cancelOpen" Options="@(new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true })">
+    <TitleContent>Anuluj rezerwację</TitleContent>
+    <DialogContent>
+        @if (_cancelled is { } booking)
+        {
+            <MudText Class="mb-3">@GetRentalTitle(booking)</MudText>
+            <ul class="mb-4 ps-5" style="list-style:disc" data-testid="rental-cancel-effects">
+                <li>Sprzęt od razu wraca do oferty.</li>
+                @if (RentalGuards.IsDepositCollected(booking) && !string.IsNullOrWhiteSpace(booking.PaymentIntentId))
+                {
+                    <li>Klient dostanie zwrot depozytu: @booking.DepositAmount.Pln().</li>
+                }
+                @if (booking.SaleOrders.Any(order => order.Counts))
+                {
+                    <li>Kupione towary zostają na stronie „Zamówienia”.</li>
+                }
+                @if (_cancelMail)
+                {
+                    <li>Klient dostanie e-mail, a w nim powód, jeśli go podasz.</li>
+                }
+            </ul>
+            <MudTextField @bind-Value="_cancelReason" Label="Powód (opcjonalnie)" Placeholder="np. sprzęt jest w naprawie" MaxLength="300"
+                          Variant="Variant.Outlined" data-testid="rental-cancel-reason" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _cancelOpen = false" Disabled="_cancelling">Zostaw</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" Disabled="_cancelling" OnClick="CancelBookingAsync" data-testid="rental-cancel-confirm">
+            @(_cancelling ? "Anulowanie…" : "Anuluj rezerwację")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
 @* Dialog do wysyłania customowego SMS *@
 <MudDialog @bind-Visible="customSmsDialogOpen" Options="@(new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true })">
     <TitleContent>
@@ -1250,6 +1288,12 @@
         : $"{product.DailyPrice.Pln()}/dzień";
 
     private bool SupportsSelectedRate(Product product) => !IsHourly || product.HourlyPrice is > 0m;
+
+    private bool _cancelOpen;
+    private bool _cancelling;
+    private bool _cancelMail;
+    private Rental? _cancelled;
+    private string? _cancelReason;
 
     private bool customSmsDialogOpen;
     private Rental? customSmsRental;
@@ -2367,7 +2411,7 @@
 
         if (rental.Status == RentalStatus.Active && !rental.ReturnedAtUtc.HasValue)
         {
-            Snackbar.Add("Nie można usunąć aktywnego wynajmu z wydanym sprzętem. Najpierw przyjmij zwrot lub anuluj rezerwację.", MudBlazor.Severity.Warning);
+            Snackbar.Add("Nie można usunąć aktywnego wynajmu z wydanym sprzętem. Najpierw przyjmij zwrot.", MudBlazor.Severity.Warning);
             return Task.CompletedTask;
         }
 
@@ -2405,6 +2449,55 @@
             confirmText: "Usuń",
             cancelText: "Anuluj",
             confirmColor: Color.Error);
+    }
+
+    private async Task OpenCancellationAsync(Rental rental)
+    {
+        if (_cancelling)
+        {
+            Snackbar.Add("Poprzednie anulowanie jeszcze trwa.", Severity.Info);
+            return;
+        }
+        _cancelMail = rental.EndDateUtc > DateTime.UtcNow && !string.IsNullOrWhiteSpace(customersDict.GetValueOrDefault(rental.CustomerId)?.Email);
+        if (_cancelMail)
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            _cancelMail = !await db.Tenants.AnyAsync(t => t.Id == rental.TenantId && t.IsDemo);
+        }
+        (_cancelled, _cancelReason, _cancelOpen) = (rental, null, true);
+    }
+
+    private async Task CancelBookingAsync()
+    {
+        var tenantId = CurrentTenantId();
+        if (_cancelling || _cancelled is not { } rental || tenantId == Guid.Empty)
+            return;
+        _cancelling = true;
+        try
+        {
+            var user = (await AuthStateProvider.GetAuthenticationStateAsync()).User;
+            var result = await ServiceProvider.GetRequiredService<SportRental.Admin.Services.Rentals.IRentalLifecycleService>().CancelRentalAsync(new(
+                rental.Id, CallerCustomerId: null, CallerIsStaff: true, CallerIsSuperAdmin: false, CallerStaffTenantId: tenantId,
+                Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var actor) ? actor : null,
+                user.Identity?.Name, Reason: _cancelReason, BeforePickup: true));
+            if (!result.Succeeded)
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Nie udało się anulować rezerwacji.", Severity.Warning);
+                return;
+            }
+            Snackbar.Add(result.Refunded ? "Rezerwacja anulowana. Depozyt wraca do klienta." : "Rezerwacja anulowana.", Severity.Success);
+            _cancelOpen = false;
+            await LoadRentalsAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Nie udało się anulować rezerwacji {RentalId}", rental.Id);
+            Snackbar.Add("Nie udało się anulować rezerwacji. Odśwież stronę i sprawdź jej stan.", Severity.Error);
+        }
+        finally
+        {
+            _cancelling = false;
+        }
     }
 
     private async Task ExtendRental(Rental rental)

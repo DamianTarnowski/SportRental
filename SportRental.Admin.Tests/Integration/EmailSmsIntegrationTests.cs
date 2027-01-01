@@ -170,8 +170,8 @@ public class EmailSmsIntegrationTests : IAsyncLifetime
 
         var mockEmail = new Mock<IEmailSender>();
         mockEmail
-            .Setup(e => e.SendEmailWithAttachmentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-            .Callback<string, string, string, string>((to, subj, body, att) =>
+            .Setup(e => e.SendEmailWithAttachmentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>()))
+            .Callback<string, string, string, string?, string?>((to, subj, body, att, _) =>
             {
                 capturedTo = to;
                 capturedSubject = subj;
@@ -431,7 +431,7 @@ public class EmailSmsIntegrationTests : IAsyncLifetime
 
         var mockEmail = new Mock<IEmailSender>();
         mockEmail
-            .Setup(e => e.SendEmailWithAttachmentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .Setup(e => e.SendEmailWithAttachmentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>()))
             .Returns(Task.CompletedTask);
 
         var generator = new RentalContractGenerator(
@@ -459,7 +459,7 @@ public class EmailSmsIntegrationTests : IAsyncLifetime
         _output.WriteLine($"  [4] Email sent + IsEmailSent=true (Find pattern)");
 
         mockEmail.Verify(e => e.SendEmailWithAttachmentAsync(
-            _customer.Email!, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+            _customer.Email!, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Once);
 
         // STEP 5: Send SMS (mock)
         var mockSms = new Mock<ISmsSender>();

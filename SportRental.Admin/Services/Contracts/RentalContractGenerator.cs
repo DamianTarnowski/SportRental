@@ -1,5 +1,6 @@
 using SportRental.Infrastructure.Domain;
 using SportRental.Admin.Services.Email;
+using SportRental.Admin.Services.Guards;
 using SportRental.Admin.Services.Storage;
 using SportRental.Admin.Services.Time;
 using Druk;
@@ -704,8 +705,8 @@ namespace SportRental.Admin.Services.Contracts
             
             try
             {
-                var subject = $"🎿 Potwierdzenie wypożyczenia - {companyName} #{rental.Id.ToString()[..8]}";
-                await _emailSender.SendEmailWithAttachmentAsync(customer.Email, subject, htmlBody, tempPdfPath);
+                var subject = $"Potwierdzenie wypożyczenia: {companyName} (#{rental.Id.ToString()[..8]})";
+                await _emailSender.SendEmailWithAttachmentAsync(customer.Email, subject, htmlBody, tempPdfPath, MailFrame.ReplyTo(companyInfo?.Email));
                 _logger.LogInformation("Email potwierdzenia wysłany do {Email} dla wynajmu {RentalId}", customer.Email, rental.Id);
             }
             finally
@@ -725,9 +726,13 @@ namespace SportRental.Admin.Services.Contracts
             string rentalDuration)
         {
             var companyName = HtmlEncode(companyInfo?.Name ?? "RentSpot Partner");
-            var companyEmail = HtmlEncode(companyInfo?.Email ?? "kontakt@rentspot.eu");
+            var companyEmail = HtmlEncode(companyInfo?.Email);
             var companyPhone = HtmlEncode(companyInfo?.PhoneNumber ?? "");
-            var companyAddress = HtmlEncode(companyInfo?.Address ?? "");
+            var companyAddress = HtmlEncode(string.Join(", ", new[] { companyInfo?.Address, $"{companyInfo?.PostalCode} {companyInfo?.City}".Trim() }
+                .Where(part => !string.IsNullOrWhiteSpace(part))));
+            var depositPaid = RentalGuards.IsDepositCollected(rental);
+            var outstanding = RentalGuards.GetOutstandingAmount(rental);
+            var orderNumber = HtmlEncode(rental.MarketplaceOrder?.OrderNumber);
             var customerName = HtmlEncode(customer.FullName);
             var startsAt = PolishTimeZone.FromUtc(rental.StartDateUtc);
             var endsAt = PolishTimeZone.FromUtc(rental.EndDateUtc);
@@ -775,7 +780,7 @@ namespace SportRental.Admin.Services.Contracts
         <!-- Content -->
         <div style='padding: 30px 20px;'>
             <div style='background-color: #10b981; color: white; padding: 10px 20px; border-radius: 25px; display: inline-block; font-weight: 600; font-size: 14px; margin-bottom: 20px;'>
-                ✓ Rezerwacja potwierdzona
+                Rezerwacja potwierdzona
             </div>
             
             <p style='font-size: 16px; margin-bottom: 24px;'>
@@ -783,24 +788,29 @@ namespace SportRental.Admin.Services.Contracts
             </p>
             
             <p style='margin-bottom: 24px;'>
-                Twoja rezerwacja została potwierdzona! W załączniku znajdziesz umowę wypożyczenia w formacie PDF.
+                sprzęt jest zarezerwowany. Umowa wypożyczenia jest w załączniku.
             </p>
 
             <!-- Szczegóły rezerwacji -->
             <div style='margin-bottom: 30px;'>
-                <h3 style='font-size: 16px; font-weight: 600; color: #1f2937; margin-bottom: 12px; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px;'>📅 Szczegóły rezerwacji</h3>
+                <h3 style='font-size: 16px; font-weight: 600; color: #1f2937; margin-bottom: 12px; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px;'>Szczegóły rezerwacji</h3>
                 <div style='background-color: #f9fafb; border-left: 4px solid {primaryColor}; padding: 16px; border-radius: 4px;'>
                     <table style='width: 100%;'>
                         <tr>
                             <td style='padding: 6px 0; font-weight: 600; color: #6b7280;'>Numer rezerwacji:</td>
                             <td style='padding: 6px 0; text-align: right;'><strong>#{rental.Id.ToString()[..8].ToUpper()}</strong></td>
                         </tr>
+                        {(orderNumber.Length == 0 ? "" : $@"
                         <tr>
-                            <td style='padding: 6px 0; font-weight: 600; color: #6b7280;'>Data rozpoczęcia:</td>
+                            <td style='padding: 6px 0; font-weight: 600; color: #6b7280;'>Numer zamówienia:</td>
+                            <td style='padding: 6px 0; text-align: right;'>{orderNumber}</td>
+                        </tr>")}
+                        <tr>
+                            <td style='padding: 6px 0; font-weight: 600; color: #6b7280;'>Odbiór:</td>
                             <td style='padding: 6px 0; text-align: right;'>{startsAt:dd MMMM yyyy, HH:mm}</td>
                         </tr>
                         <tr>
-                            <td style='padding: 6px 0; font-weight: 600; color: #6b7280;'>Data zakończenia:</td>
+                            <td style='padding: 6px 0; font-weight: 600; color: #6b7280;'>Zwrot:</td>
                             <td style='padding: 6px 0; text-align: right;'>{endsAt:dd MMMM yyyy, HH:mm}</td>
                         </tr>
                         <tr>
@@ -813,7 +823,7 @@ namespace SportRental.Admin.Services.Contracts
 
             <!-- Wypożyczone produkty -->
             <div style='margin-bottom: 30px;'>
-                <h3 style='font-size: 16px; font-weight: 600; color: #1f2937; margin-bottom: 12px; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px;'>🎿 Wypożyczony sprzęt</h3>
+                <h3 style='font-size: 16px; font-weight: 600; color: #1f2937; margin-bottom: 12px; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px;'>Wypożyczony sprzęt</h3>
                 <table style='width: 100%; border-collapse: collapse;'>
                     <thead>
                         <tr style='background-color: #f3f4f6;'>
@@ -831,21 +841,21 @@ namespace SportRental.Admin.Services.Contracts
 
             <!-- Podsumowanie finansowe -->
             <div style='margin-bottom: 30px;'>
-                <h3 style='font-size: 16px; font-weight: 600; color: #1f2937; margin-bottom: 12px; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px;'>💰 Podsumowanie</h3>
+                <h3 style='font-size: 16px; font-weight: 600; color: #1f2937; margin-bottom: 12px; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px;'>Płatność</h3>
                 <div style='background-color: #f9fafb; border-left: 4px solid #10b981; padding: 16px; border-radius: 4px;'>
                     <table style='width: 100%;'>
                         <tr>
-                            <td style='padding: 6px 0; font-weight: 600; color: #6b7280;'>Wartość wypożyczenia:</td>
+                            <td style='padding: 6px 0; font-weight: 600; color: #6b7280;'>Wartość wynajmu:</td>
                             <td style='padding: 6px 0; text-align: right;'>{rental.TotalAmount:0.00} zł</td>
                         </tr>
                         {(rental.DepositAmount > 0 ? $@"
                         <tr>
-                            <td style='padding: 6px 0; font-weight: 600; color: #6b7280;'>Kaucja:</td>
+                            <td style='padding: 6px 0; font-weight: 600; color: #6b7280;'>{(depositPaid ? "Depozyt zwrotny, już zapłacony:" : "Depozyt zwrotny:")}</td>
                             <td style='padding: 6px 0; text-align: right; color: {primaryColor}; font-weight: 600;'>{rental.DepositAmount:0.00} zł</td>
                         </tr>" : "")}
                         <tr style='border-top: 2px solid #e5e7eb;'>
-                            <td style='padding: 12px 0 6px 0; font-weight: 700; font-size: 16px;'>RAZEM DO ZAPŁATY:</td>
-                            <td style='padding: 12px 0 6px 0; text-align: right; font-weight: 700; font-size: 16px; color: {primaryColor};'>{rental.TotalAmount:0.00} zł</td>
+                            <td style='padding: 12px 0 6px 0; font-weight: 700; font-size: 16px;'>{(outstanding > 0m ? "Do zapłaty za wynajem:" : "Wynajem opłacony:")}</td>
+                            <td style='padding: 12px 0 6px 0; text-align: right; font-weight: 700; font-size: 16px; color: {primaryColor};'>{(outstanding > 0m ? outstanding : rental.TotalAmount):0.00} zł</td>
                         </tr>
                     </table>
                 </div>
@@ -853,21 +863,21 @@ namespace SportRental.Admin.Services.Contracts
 
             <!-- Ważne informacje -->
             <div style='background-color: #fef3c7; border-left: 4px solid #f59e0b; padding: 16px; border-radius: 4px; margin-bottom: 30px;'>
-                <p style='margin: 0; font-weight: 600;'>ℹ️ Ważne informacje:</p>
+                <p style='margin: 0; font-weight: 600;'>Przy odbiorze</p>
                 <ul style='margin: 12px 0 0 0; padding-left: 20px;'>
-                    <li>Stawić się w punkcie wypożyczalni w dniu <strong>{startsAt:dd.MM.yyyy}</strong></li>
-                    <li>Zabrać ze sobą <strong>dokument tożsamości</strong></li>
-                    <li>Sprawdzić stan sprzętu przy odbiorze</li>
+                    <li>Przyjdź <strong>{startsAt:dd.MM.yyyy}</strong> od godziny <strong>{startsAt:HH:mm}</strong>{(companyAddress.Length == 0 ? "" : $": {companyAddress}")}.</li>
+                    <li>Weź <strong>dokument tożsamości</strong>.</li>
+                    <li>Obejrzyj sprzęt, zanim go zabierzesz.</li>
                 </ul>
             </div>
 
             <!-- Kontakt -->
             <div style='text-align: center; margin-top: 30px;'>
                 <p style='color: #6b7280; font-size: 14px;'>
-                    W razie pytań, skontaktuj się z nami:<br>
-                    {(string.IsNullOrWhiteSpace(companyEmail) ? "" : $"📧 <a href='mailto:{companyEmail}' style='color: {primaryColor};'>{companyEmail}</a><br>")}
-                    {(string.IsNullOrWhiteSpace(companyPhone) ? "" : $"📞 <strong>{companyPhone}</strong><br>")}
-                    {(string.IsNullOrWhiteSpace(companyAddress) ? "" : $"📍 {companyAddress}")}
+                    {(MailFrame.ReplyTo(companyInfo?.Email) is null ? "Masz pytania? Skontaktuj się z nami:" : "Masz pytania? Odpowiedz na tę wiadomość albo skontaktuj się z nami:")}<br>
+                    {(string.IsNullOrWhiteSpace(companyEmail) ? "" : $"<a href='mailto:{companyEmail}' style='color: {primaryColor};'>{companyEmail}</a><br>")}
+                    {(string.IsNullOrWhiteSpace(companyPhone) ? "" : $"<strong>{companyPhone}</strong><br>")}
+                    {(string.IsNullOrWhiteSpace(companyAddress) ? "" : companyAddress)}
                 </p>
             </div>
         </div>
@@ -875,10 +885,7 @@ namespace SportRental.Admin.Services.Contracts
         <!-- Footer -->
         <div style='background-color: #f9fafb; padding: 20px; text-align: center; border-top: 1px solid #e5e7eb;'>
             <p style='margin: 5px 0; font-weight: 600;'>{companyName}</p>
-            <p style='margin: 5px 0; color: #6b7280; font-size: 14px;'>Profesjonalne wypożyczalnie sprzętu sportowego</p>
-            <p style='font-size: 12px; color: #9ca3af; margin-top: 16px;'>
-                Ten email został wysłany automatycznie. W załączniku znajduje się umowa wypożyczenia.
-            </p>
+            {(orderNumber.Length == 0 ? "" : "<p style='font-size: 12px; color: #6b7280; margin-top: 16px;'>Numer zamówienia przyda się, gdy zechcesz sprawdzić albo anulować rezerwację na stronie.</p>")}
         </div>
     </div>
 </body>

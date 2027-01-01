@@ -176,6 +176,7 @@ W rozliczeniu szkody `damageCharge` oznacza pełny koszt, `depositAppliedToDamag
 |---|---|---|
 | `POST` | `/api/checkout/create-session` | Utworzenie wielotenantowej sesji **Stripe Checkout** (`MarketplaceOrder` + `CheckoutSession`); zewnętrzne wywołanie Stripe odbywa się poza transakcją `Serializable` DB. |
 | `POST` | `/api/checkout/finalize-session/{sessionId}` | Idempotentna weryfikacja i finalizacja opłaconej sesji po powrocie klienta na `/checkout/success` (równoległa i spójna z webhookiem). |
+| `GET` | `/api/checkout/paid/{reference}` | Zwraca `true`, gdy płatność o tym numerze jest rozliczona i niezwrócona. Koszyk sprawdza w ten sposób płatność, której strony potwierdzenia klient nie doczekał. Nie wymaga logowania. |
 | `POST` | `/api/payments/webhook` | Odbiór podpisanych zdarzeń Stripe (`Stripe.EventUtility.ValidateSignature` HMAC-SHA256 + `System.Text.Json`, kompatybilne z nowymi wersjami API konta Stripe np. `2025-09-30.clover`), obsługa `checkout.session.completed` oraz `checkout.session.async_payment_succeeded` (np. Przelewy24), finalizacja `MarketplaceOrder`, generowanie umów PDF i wysyłka powiadomień. |
 | `GET/POST` | `/api/sms/incoming`, `/api/sms/callback` | Webhooki przychodzących odpowiedzi i raportów doręczeń SMS (SMSAPI.pl / SerwerSMS). |
 | `POST` | `/api/sms/send-confirmation/{rentalId:guid}` | Wysłanie linku potwierdzenia warunków najmu SMS-em przez personel wypożyczalni. |

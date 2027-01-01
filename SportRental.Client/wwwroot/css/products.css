@@ -27,7 +27,7 @@
 .products-hero-title {
     font-family: var(--font-sans);
     font-size: clamp(1.6rem, 2.6vw, 2.1rem);
-    letter-spacing: -.025em;
+    letter-spacing: -.01em;
     font-weight: 700;
     line-height: 1.2;
     margin: 0;

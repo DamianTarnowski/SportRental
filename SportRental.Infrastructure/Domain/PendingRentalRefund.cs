@@ -14,10 +14,14 @@ public sealed record PendingRentalRefund(
     DateTime StartedAtUtc,
     DateTime AttemptedAtUtc,
     string? ProviderReference = null,
-    PendingReturnDetails? Equipment = null)
+    PendingReturnDetails? Equipment = null,
+    CancellationNote? Cancellation = null)
 {
     public string ProviderKey() => $"{Key}:{OperationId:N}";
 }
+
+/// <summary>Kto odwołał rezerwację i dlaczego. Zostaje przy zwrocie, bo dokończyć go może ktoś inny, a klient i sklep mają dostać prawdziwą wiadomość.</summary>
+public sealed record CancellationNote(bool ByShop, string? Reason);
 
 /// <summary>Original counter decisions required to resume the same equipment return after a restart.</summary>
 public sealed record PendingReturnDetails(

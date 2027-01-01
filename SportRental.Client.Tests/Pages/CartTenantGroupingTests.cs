@@ -185,7 +185,7 @@ public sealed class CartTenantGroupingTests : AsyncBunitContext
         var storage = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var service = new Mock<ICartService>();
         service.Setup(s => s.GetCart()).Returns(cart);
-        service.Setup(s => s.EnsureLoadedAsync()).Returns(storage.Task);
+        service.Setup(s => s.SettlePaidAsync()).Returns(storage.Task);
         var api = new Mock<IApiService>();
         api.Setup(s => s.GetPaymentQuoteAsync(It.IsAny<PaymentQuoteRequest>()))
             .ReturnsAsync(new PaymentQuoteResponse

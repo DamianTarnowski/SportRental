@@ -8,6 +8,8 @@ namespace SportRental.Admin.Services.Email
             SendEmailAsync(email, subject, htmlMessage);
 
         Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath = null);
+        Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath, string? replyTo) =>
+            SendEmailWithAttachmentAsync(email, subject, htmlMessage, attachmentPath);
         Task SendRentalContractAsync(string email, string customerName, byte[] contractPdf);
         Task SendReminderAsync(string email, string customerName, string reminderText);
 

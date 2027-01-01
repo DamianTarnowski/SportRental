@@ -1,0 +1,82 @@
+@using SportRental.Admin.Services.Dashboard
+@inject ShopSetup Setup
+@inject ISnackbar Snackbar
+@inject ILogger<SetupSteps> Logger
+
+@* „Pierwsze kroki” właściciela. Znika sama, gdy wszystko jest gotowe. *@
+@if (_hiddenFor != TenantId && List is { } list)
+{
+    <section class="setup" aria-labelledby="setup-title" data-testid="setup-steps">
+        <div class="setup-head">
+            <h2 id="setup-title">Przygotuj wypożyczalnię</h2>
+            <button type="button" @onclick="HideAsync" data-testid="setup-hide">Ukryj</button>
+        </div>
+        <p class="setup-count" data-testid="setup-count">Gotowe: @list.Done z @list.Steps.Count</p>
+        <progress max="@list.Steps.Count" value="@list.Done" aria-labelledby="setup-title"></progress>
+        <ul>
+            @foreach (var step in list.Steps.Where(step => !step.Done))
+            {
+                <li @key="step.Key" data-testid="@($"setup-{step.Key}")">
+                    <div>
+                        <strong>@step.Title</strong>
+                        <span>@step.Reason</span>
+                    </div>
+                    <a href="@step.Link">@step.Action</a>
+                </li>
+            }
+        </ul>
+        @if (list.Done > 0)
+        {
+            <p class="setup-ready">
+                <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" />
+                Masz już: @string.Join(", ", list.Steps.Where(step => step.Done).Select(step => step.Title.ToLower(Polish)))
+            </p>
+        }
+        @if (list.TrialPayments)
+        {
+            <p class="setup-trial" data-testid="setup-trial">
+                <MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" />
+                Płatności przez internet działają jeszcze testowo. Klienci nie zapłacą prawdziwą kartą, dopóki operator ich nie włączy.
+            </p>
+        }
+    </section>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Polish = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+
+    [Parameter, EditorRequired] public Guid TenantId { get; set; }
+    [Parameter] public SetupList? List { get; set; }
+
+    private Guid? _hiddenFor;
+
+    private async Task HideAsync()
+    {
+        if (await SetAsync(hidden: true))
+            Snackbar.Add("Lista ukryta.", Severity.Normal, options =>
+            {
+                options.Action = "Cofnij";
+                options.OnClick = _ => InvokeAsync(async () =>
+                {
+                    await SetAsync(hidden: false);
+                    StateHasChanged();
+                });
+            });
+    }
+
+    private async Task<bool> SetAsync(bool hidden)
+    {
+        try
+        {
+            await Setup.HideAsync(TenantId, hidden);
+            _hiddenFor = hidden ? TenantId : null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Nie udało się zmienić widoczności pierwszych kroków sklepu {TenantId}", TenantId);
+            Snackbar.Add("Nie udało się zapisać zmiany. Spróbuj ponownie.", Severity.Warning);
+            return false;
+        }
+    }
+}

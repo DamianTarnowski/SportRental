@@ -459,6 +459,35 @@ test.describe('Panel wypożyczalni', () => {
     await expect(page.getByTestId('rentals-context')).toContainText('#' + pending[1].Id.slice(0, 8).toUpperCase());
   });
 
+  test('obsługa anuluje rezerwację z podanym powodem', async ({ page }) => {
+    await signInAsDemo(page);
+    const tenantId = await demoId(page);
+    const id = await queryOracleScalar(
+      `SELECT "Id" FROM "Rentals" WHERE "TenantId" = '${tenantId}' AND "Status" = 1 ORDER BY "Id" LIMIT 1`,
+    );
+    await page.goto(`/admin/rentals?focus=${id}`, { waitUntil: 'domcontentloaded' });
+    await waitForBlazorReady(page);
+    const card = page.locator(`[data-rental-id="${id}"]`);
+    await act(page, () => card.locator('button[aria-controls^=rental-info-]').click());
+    await act(page, () => card.getByTestId('rental-cancel').click());
+    const dialog = page.locator('.mud-dialog').filter({ hasText: 'Anuluj rezerwację' });
+    await expect(dialog.getByTestId('rental-cancel-effects')).toContainText('Sprzęt od razu wraca do oferty.');
+    await page.setViewportSize({ width: 320, height: 800 });
+    await settle(page);
+    const audit = await new AxeBuilder({ page }).include('.mud-dialog')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(audit.violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
+    await enter(page, dialog.getByLabel('Powód (opcjonalnie)'), 'sprzęt jest w naprawie');
+    await act(page, () => dialog.getByTestId('rental-cancel-confirm').click());
+    await expect(dialog).toBeHidden();
+    await expect(card.getByTestId('rental-cancel')).toHaveCount(0);
+
+    expect(await queryOracleScalar(`SELECT "Status" FROM "Rentals" WHERE "Id" = '${id}'`)).toBe('5');
+    expect(await queryOracleScalar(
+      `SELECT COUNT(*) FROM "AuditLogs" WHERE "TenantId" = '${tenantId}' AND "Action" = 'RentalCancelled' AND "Message" LIKE '%sprzęt jest w naprawie'`,
+    )).toBe('1');
+  });
+
   test('plan dnia ma osobne odnośniki, mieści się na 320 px i działa w ciemnym motywie', async ({ page }) => {
     test.setTimeout(90_000);
     await signInAsDemo(page);

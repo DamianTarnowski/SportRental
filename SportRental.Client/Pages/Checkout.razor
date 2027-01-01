@@ -384,7 +384,7 @@ else if (_isMobile)
                                     <input type="checkbox"
                                            disabled="@OrderLocked" checked="@IsTenantTermsAccepted(tenant)"
                                            @onchange="@(args => OnTenantTermsAcceptanceChanged(tenant, args))" />
-                                    <span>Akceptuję regulamin wypożyczalni @tenant.TenantName.</span>
+                                    <span>Akceptuję regulamin wypożyczalni @(tenant.TenantName.TrimEnd('.')).</span>
                                 </label>
                             </article>
                         }
@@ -870,7 +870,7 @@ else
                                             <input type="checkbox"
                                                    disabled="@OrderLocked" checked="@IsTenantTermsAccepted(tenant)"
                                                    @onchange="@(args => OnTenantTermsAcceptanceChanged(tenant, args))" />
-                                            <span>Akceptuję regulamin wypożyczalni @tenant.TenantName.</span>
+                                            <span>Akceptuję regulamin wypożyczalni @(tenant.TenantName.TrimEnd('.')).</span>
                                         </label>
                                     </article>
                                 }
@@ -1044,7 +1044,7 @@ else
     {
         if (firstRender)
         {
-            await CartService.EnsureLoadedAsync();
+            await CartService.SettlePaidAsync();
             if (_disposed) return;
             await CartService.RefreshHoldsIfNeededAsync();
             if (_disposed) return;

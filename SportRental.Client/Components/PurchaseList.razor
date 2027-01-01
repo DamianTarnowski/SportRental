@@ -35,7 +35,7 @@
             <p>@PolishRentalTime.FromUtc(order.CreatedAtUtc).ToString("dd.MM.yyyy")</p>
             @if (order.Status is PurchaseStatus.Cancelled or PurchaseStatus.Refunded)
             {
-                <p>@order.ClosedReason @(order.Status == PurchaseStatus.Refunded ? "Pieniądze wróciły tą samą drogą, którą zapłacono." : "Zwrot pieniędzy jest w toku.")</p>
+                <p>@(order.ClosedReason is { Length: > 0 } reason ? $"{reason.TrimEnd('.')}. " : null)@(order.Status == PurchaseStatus.Refunded ? "Pieniądze wróciły tą samą drogą, którą zapłacono." : "Zwrot pieniędzy jest w toku.")</p>
             }
             else if (order is { Shipping: true, Address: { } address })
             {

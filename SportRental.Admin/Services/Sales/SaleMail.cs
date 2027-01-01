@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SportRental.Admin.Services.Email;
 using SportRental.Infrastructure.Data;
@@ -12,8 +10,6 @@ namespace SportRental.Admin.Services.Sales;
 public sealed class SaleMail(
     IDbContextFactory<ApplicationDbContext> factory, IEmailSender sender, IConfiguration configuration, ILogger<SaleMail> logger)
 {
-    private sealed record Shop(string Name, bool IsDemo, string? Address, string? Phone, string? Email, string? AdminEmail);
-
     /// <summary>Potwierdzenie zakupu dla klienta i wiadomość dla sklepu. Dwa równoległe wywołania wyślą je tylko raz.</summary>
     internal async Task ConfirmAsync(SaleOrder order, CancellationToken ct)
     {
@@ -35,16 +31,16 @@ public sealed class SaleMail(
             await MarkConfirmedAsync(order, null, ct);
 
         // Bez tej wiadomości sklep dowiedziałby się o zamówieniu dopiero po zajrzeniu do panelu.
-        var inbox = string.IsNullOrWhiteSpace(shop.AdminEmail) ? shop.Email : shop.AdminEmail;
-        if (string.IsNullOrWhiteSpace(inbox))
+        if (shop.Inbox is not { } inbox)
             return;
         try
         {
             var task = order.Delivery == SaleDelivery.Shipping ? "Do wysłania" : "Do przygotowania";
             await sender.SendEmailAsync(inbox, $"Nowe zamówienie {order.Number} ({order.TotalAmount.Pln()})",
-                Body(order, shop, $"{task}: zamówienie {order.Number}",
+                Body(order, shop, task,
                     $"Klient: {order.BuyerName ?? "—"}, {order.BuyerPhone ?? "brak telefonu"}, {order.BuyerEmail ?? "brak e-maila"}.",
-                    Link("/admin/sales", "Otwórz zamówienia")));
+                    MailFrame.Button(configuration, "/admin/sales", "Otwórz zamówienia"), forShop: true),
+                MailFrame.ReplyTo(order.BuyerEmail));
         }
         catch (Exception ex)
         {
@@ -85,15 +81,15 @@ public sealed class SaleMail(
         _ => "Paczka została nadana."
     };
 
-    private async Task<bool> SendAsync(SaleOrder order, Shop shop, string subject, string title, string text, CancellationToken ct)
+    private async Task<bool> SendAsync(SaleOrder order, MailShop shop, string subject, string title, string text, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(order.BuyerEmail))
             return true;
         try
         {
             ct.ThrowIfCancellationRequested();
-            await sender.SendEmailAsync(order.BuyerEmail, subject, Body(order, shop, title, text, Link("/my-rentals", "Zobacz zamówienie")),
-                replyTo: string.IsNullOrWhiteSpace(shop.Email) ? null : shop.Email);
+            await sender.SendEmailAsync(order.BuyerEmail, subject, Body(order, shop, title, text, MailFrame.Button(configuration, "/my-rentals", "Zobacz zamówienie")),
+                MailFrame.ReplyTo(shop.Email));
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -103,62 +99,26 @@ public sealed class SaleMail(
         }
     }
 
-    private static string Body(SaleOrder order, Shop shop, string title, string text, string link)
+    private static string Body(SaleOrder order, MailShop shop, string title, string text, string link, bool forShop = false)
     {
-        var rows = new StringBuilder();
-        foreach (var line in order.Lines.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase))
-            rows.Append(Row($"{line.Name} × {line.Quantity}", line.Subtotal.Pln()));
+        var rows = order.Lines.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(line => MailFrame.Row($"{line.Name} × {line.Quantity}", line.Subtotal.Pln())).ToList();
         if (order.ShippingAmount > 0m)
-            rows.Append(Row("Wysyłka", order.ShippingAmount.Pln()));
-        rows.Append(Row("Razem", order.TotalAmount.Pln(), strong: true));
+            rows.Add(MailFrame.Row("Wysyłka", order.ShippingAmount.Pln()));
+        rows.Add(MailFrame.Row("Razem", order.TotalAmount.Pln(), strong: true));
 
         var address = order.Delivery == SaleDelivery.Shipping
-            ? $"<p style=\"margin:16px 0 0;\"><strong>Adres wysyłki:</strong> {Encode(order.ShippingStreet)}, {Encode(order.ShippingPostalCode)} {Encode(order.ShippingCity)}</p>"
-            : shop.Address is null ? string.Empty : $"<p style=\"margin:16px 0 0;\"><strong>Odbiór:</strong> {Encode(shop.Address)}</p>";
-        var contact = string.Join(", ", new[] { shop.Phone, shop.Email }.Where(c => !string.IsNullOrWhiteSpace(c)).Select(Encode));
-        return $"""
-            <div style="background:#F4F6FA;padding:24px 12px;font-family:Outfit,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:1.55;color:#1B2350;">
-              <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #DDE2EC;border-radius:16px;overflow:hidden;">
-                <div style="padding:16px 24px;background:#1B2350;color:#FFFFFF;font-size:17px;font-weight:bold;">{Encode(shop.Name)}</div>
-                <div style="padding:24px;">
-                  <h2 style="margin:0 0 8px;font-size:22px;line-height:1.3;color:#1B2350;">{Encode(title)}</h2>
-                  <p style="margin:0 0 16px;">{Encode(text)}</p>
-                  <p style="margin:0 0 8px;font-size:13px;color:#5B6B82;">Numer zamówienia: {Encode(order.Number)}</p>
-                  <table role="presentation" style="border-collapse:collapse;width:100%;">{rows}</table>
-                  {address}
-                  {link}
-                </div>
-                {(contact.Length == 0 ? string.Empty : $"<div style=\"padding:14px 24px;border-top:1px solid #DDE2EC;background:#FAFBFD;font-size:13px;color:#5B6B82;\">Pytania o zamówienie: {contact}</div>")}
-              </div>
-            </div>
-            """;
-
-        static string Row(string name, string amount, bool strong = false)
-        {
-            var look = strong ? "font-weight:bold;font-size:17px;" : string.Empty;
-            return $"<tr><td style=\"padding:9px 0;border-top:1px solid #E3E6EF;{look}\">{Encode(name)}</td>"
-                + $"<td style=\"padding:9px 0;border-top:1px solid #E3E6EF;text-align:right;white-space:nowrap;{look}\">{Encode(amount)}</td></tr>";
-        }
+            ? $"<p style=\"margin:16px 0 0;\"><strong>Adres wysyłki:</strong> {MailFrame.Encode(order.ShippingStreet)}, {MailFrame.Encode(order.ShippingPostalCode)} {MailFrame.Encode(order.ShippingCity)}</p>"
+            : shop.Address is null || forShop ? string.Empty : $"<p style=\"margin:16px 0 0;\"><strong>Odbiór:</strong> {MailFrame.Encode(shop.Address)}</p>";
+        return MailFrame.Html(shop.Name, title, text,
+            $"<p style=\"margin:0 0 8px;font-size:13px;color:#5B6B82;\">Numer zamówienia: {MailFrame.Encode(order.Number)}</p>{MailFrame.Table(rows)}{address}{link}",
+            forShop ? string.Empty : MailFrame.Contact("Pytania o zamówienie", shop));
     }
 
-    private string Link(string path, string label) =>
-        ClientAppUrlResolver.Resolve(configuration, configuration["Admin:PublicBaseUrl"]) is { Length: > 0 } root
-            ? $"<p style=\"margin:20px 0 0;\"><a href=\"{Encode(root.TrimEnd('/') + path)}\" style=\"display:inline-block;padding:12px 22px;background:#C83645;color:#FFFFFF;font-weight:bold;text-decoration:none;border-radius:10px;\">{Encode(label)}</a></p>"
-            : string.Empty;
-
-    private static string Encode(string? value) => WebUtility.HtmlEncode(value?.Trim() ?? string.Empty);
-
-    private async Task<Shop?> ShopAsync(Guid tenantId, CancellationToken ct)
+    private async Task<MailShop?> ShopAsync(Guid tenantId, CancellationToken ct)
     {
         await using var db = factory.CreateSystemDbContext();
-        var row = await db.Tenants.AsNoTracking().Where(t => t.Id == tenantId)
-            .Select(t => new { t.Name, t.IsDemo, Company = db.CompanyInfos.FirstOrDefault(c => c.TenantId == t.Id) })
-            .SingleOrDefaultAsync(ct);
-        if (row is null)
-            return null;
-        var place = string.Join(", ", new[] { row.Company?.Address, $"{row.Company?.PostalCode} {row.Company?.City}".Trim() }
-            .Where(part => !string.IsNullOrWhiteSpace(part)));
-        return new(SaleCatalog.ShopName(row.Company?.Name, row.Name), row.IsDemo, place.Length == 0 ? null : place, row.Company?.PhoneNumber, row.Company?.Email, row.Company?.AdminEmail);
+        return await MailShop.ReadAsync(db, tenantId, ct);
     }
 
     private Task<bool> MarkConfirmedAsync(SaleOrder order, DateTime? at, CancellationToken ct) =>

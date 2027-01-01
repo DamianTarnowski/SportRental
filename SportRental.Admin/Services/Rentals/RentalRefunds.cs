@@ -49,7 +49,7 @@ internal static class RentalRefunds
     internal static async Task<RefundAdmission> SendAsync(
         IDbContextFactory<ApplicationDbContext> factory, IPaymentGateway gateway, ILogger logger, Rental before,
         decimal amount, string key, CancellationToken ct, RefundQuote? expected = null, bool beforePickup = false,
-        PendingReturnDetails? equipment = null)
+        PendingReturnDetails? equipment = null, CancellationNote? cancellation = null)
     {
         if (amount <= 0m || amount != decimal.Round(amount, 2) || string.IsNullOrWhiteSpace(before.PaymentIntentId))
             return new RefundBlocked("Sprawdź kwotę i źródło zwrotu.", RentalOperationErrorKind.ValidationError);
@@ -80,7 +80,7 @@ internal static class RentalRefunds
                 }
 
                 var claim = new PendingRentalRefund(Guid.NewGuid(), pending?.OperationId ?? Guid.NewGuid(), key, amount, before.PaymentIntentId,
-                    pending?.StartedAtUtc ?? now, now, pending?.ProviderReference, equipment);
+                    pending?.StartedAtUtc ?? now, now, pending?.ProviderReference, equipment, pending?.Cancellation ?? cancellation);
                 rental.PendingRefund = claim;
                 await db.SaveChangesAsync(token);
                 return (new Reserved(claim, pending is null), true);

@@ -72,5 +72,8 @@ namespace SportRental.Infrastructure.Domain
         /// jego sprzęt jest w katalogu, ale strony sklepu nie zgłaszamy i nie opisujemy jako prawdziwej firmy.
         /// </summary>
         public bool? SearchVisible { get; set; }
+
+        /// <summary>Kiedy właściciel schował „Pierwsze kroki” na pulpicie. Null oznacza, że lista nadal się pokazuje.</summary>
+        public DateTime? SetupHiddenAtUtc { get; set; }
     }
 }

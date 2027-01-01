@@ -25,7 +25,7 @@
     outline: 3px solid var(--brand);
     outline-offset: 3px;
 }
-.overview h2 { font-size: 1.12rem; font-weight: 650; letter-spacing: -.025em; }
+.overview h2 { font-size: 1.12rem; font-weight: 650; }
 .overview strong { font-weight: 650; }
 
 .rs-dash-hero {
@@ -63,7 +63,7 @@
     font-size: clamp(1.35rem, 2.1vw, 2rem);
     font-weight: 700;
     line-height: 1.15;
-    letter-spacing: -.035em;
+    letter-spacing: -.01em;
 }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .actions a,
@@ -114,7 +114,7 @@ button.refresh:disabled { cursor: progress; }
 }
 .kpi-grid > .rs-kpi-card:hover { border-color: var(--brand); box-shadow: 0 4px 12px rgba(27,35,80,.08); }
 .rs-kpi-label { font-size: .9rem; color: var(--muted); line-height: 1.2; }
-.kpi-grid .rs-kpi-value { font-size: clamp(1.32rem, 1.85vw, 1.8rem); line-height: 1.22; letter-spacing: -.035em; }
+.kpi-grid .rs-kpi-value { font-size: clamp(1.32rem, 1.85vw, 1.8rem); line-height: 1.22; letter-spacing: -.01em; }
 .rs-kpi-icon {
     display: grid;
     place-items: center;
@@ -209,7 +209,7 @@ button.refresh:disabled { cursor: progress; }
 .attention, .payments { display: flex; flex-direction: column; }
 .review-item { flex: 1; justify-content: space-between; min-height: 46px; }
 .review-item + .review-item { margin-top: 8px; }
-.review-item strong { min-width: 34px; font-size: 1.04rem; text-align: center; }
+.review-item strong { min-width: 34px; font-size: 1.04rem; font-variant-numeric: normal; text-align: center; }
 :is(.schedule-totals a, .review-item, .booking, .agenda a):hover {
     background: color-mix(in srgb, var(--ink) 8%, transparent);
 }

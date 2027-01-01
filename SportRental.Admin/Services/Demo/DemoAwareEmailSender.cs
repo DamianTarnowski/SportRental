@@ -36,14 +36,17 @@ public class DemoAwareEmailSender : IEmailSender
         await _inner.SendEmailAsync(email, subject, htmlMessage, replyTo);
     }
 
-    public async Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath = null)
+    public Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath = null) =>
+        SendEmailWithAttachmentAsync(email, subject, htmlMessage, attachmentPath, replyTo: null);
+
+    public async Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath, string? replyTo)
     {
         if (await IsDemoAsync())
         {
             _logger.LogInformation("DEMO SANDBOX: email+attachment to {Email} subject='{Subject}' attachment={Path}", email, subject, attachmentPath);
             return;
         }
-        await _inner.SendEmailWithAttachmentAsync(email, subject, htmlMessage, attachmentPath);
+        await _inner.SendEmailWithAttachmentAsync(email, subject, htmlMessage, attachmentPath, replyTo);
     }
 
     public async Task SendRentalContractAsync(string email, string customerName, byte[] contractPdf)

@@ -23,6 +23,7 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
     private readonly IRentalNotificationService _notifications;
     private readonly ILogger<RentalLifecycleService> _logger;
     private readonly IGoogleCalendarService? _googleCalendar;
+    private readonly BookingMail? _bookingMail;
 
     public RentalLifecycleService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -31,7 +32,8 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
         IAuditLogger auditLogger,
         IRentalNotificationService notifications,
         ILogger<RentalLifecycleService> logger,
-        IGoogleCalendarService? googleCalendar = null)
+        IGoogleCalendarService? googleCalendar = null,
+        BookingMail? bookingMail = null)
     {
         _dbFactory = dbFactory;
         _paymentGateway = paymentGateway;
@@ -40,6 +42,7 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
         _notifications = notifications;
         _logger = logger;
         _googleCalendar = googleCalendar;
+        _bookingMail = bookingMail;
     }
 
     public async Task<RentalOperationResult> IssueRentalAsync(RentalIssueCommand command, CancellationToken ct = default)
@@ -444,13 +447,16 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
         var cancelKey = RentalRefunds.CancellationKey(preflight.Id);
         if (RentalGuards.CancellationBlock(preflight, voucherRedeemedPreflight, managedByStaff, DateTime.UtcNow) is { } reason)
             return RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, reason, preflight.Status);
+        if (command.BeforePickup && !RentalGuards.IsOpenBooking(preflight))
+            return RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, RentalGuards.AlreadyIssued, preflight.Status);
 
+        var note = new CancellationNote(ByShop: managedByStaff && !ownedByCustomer, string.IsNullOrWhiteSpace(command.Reason) ? null : command.Reason.Trim());
         Guid? refundAttempt = null;
         if (RentalGuards.IsDepositCollected(preflight))
         {
             var admission = await RentalRefunds.SendAsync(_dbFactory, _paymentGateway, _logger, preflight,
                 preflight.DepositAmount, cancelKey, ct, RefundQuote.Capture(preflight, voucherRedeemedPreflight),
-                beforePickup: !managedByStaff);
+                beforePickup: !managedByStaff, cancellation: note);
             if (admission is not RefundApproved approved)
                 return admission is RefundBlocked refusal ? refusal.For(preflight)
                     : new RefundBlocked(RentalRefunds.InProgress).For(preflight);
@@ -508,6 +514,10 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
                         rental.Status), false);
                 }
 
+                // Po zwrocie pieniędzy wydanie jest zablokowane, więc ten wyścig dotyczy tylko rezerwacji bez depozytu.
+                if (command.BeforePickup && !refunded && !RentalGuards.IsOpenBooking(rental))
+                    return (RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, RentalGuards.AlreadyIssued, rental.Status), false);
+
                 if (ownedByCustomer && !managedByStaff &&
                     (rental.Status is not (RentalStatus.Pending or RentalStatus.Confirmed) ||
                      rental.IssuedAtUtc.HasValue ||
@@ -544,7 +554,7 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
 
                     return (RentalOperationResult.Fail(
                         RentalOperationErrorKind.Conflict,
-                        "Opłaconego wynajmu nie można anulować automatycznie. Skontaktuj się z wypożyczalnią w sprawie rozliczenia.",
+                        RentalGuards.PaidCancellation(managedByStaff),
                         rental.Status), false);
                 }
 
@@ -641,6 +651,7 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
                     rental.ReturnedAtUtc = now;
                 }
 
+                note = rental.PendingRefund?.Cancellation ?? note;
                 rental.PendingRefund = null;
                 rental.Status = RentalStatus.Cancelled;
 
@@ -678,7 +689,7 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
                 "RentalCancelled",
                 nameof(Rental),
                 command.RentalId,
-                $"Anulowano wypożyczenie {command.RentalId} (zwrotKaucji={refunded})",
+                $"Anulowano wypożyczenie {command.RentalId} (zwrotKaucji={refunded}){(note.Reason is null ? "" : $": {note.Reason}")}",
                 command.ActorUserId,
                 command.ActorName,
                 cancellationToken: CancellationToken.None);
@@ -694,6 +705,8 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
                 CancellationToken.None);
 
             await TrySyncGoogleCalendarAsync(command.RentalId);
+            if (_bookingMail is not null)
+                await _bookingMail.CancelledAsync(command.RentalId, note, refunded);
         }
 
         return txResult;
@@ -881,6 +894,7 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
 
                 if (precheckRental is not null && precheckRental.PendingRefund is null && precheckRental.DamagePayment is null
                     && !(precheckRental.Status == RentalStatus.Active && !precheckRental.ReturnedAtUtc.HasValue)
+                    && !RentalGuards.HoldsDeposit(precheckRental)
                     && !(precheckRental.MarketplaceOrderId.HasValue && RentalGuards.IsRentalPaid(precheckRental))
                     && !await precheckDb.Invoices.AnyAsync(i => i.RentalId == command.RentalId, ct)
                     && !(precheckRental.Status == RentalStatus.Completed
@@ -936,6 +950,9 @@ public sealed partial class RentalLifecycleService : IRentalLifecycleService
                 {
                     return (RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, "Nie można usunąć wynajmu z wystawioną fakturą VAT.", tracked.Status), false);
                 }
+
+                if (RentalGuards.HoldsDeposit(tracked))
+                    return (RentalOperationResult.Fail(RentalOperationErrorKind.Conflict, "Klient wpłacił depozyt. Najpierw anuluj rezerwację, żeby go oddać.", tracked.Status), false);
 
                 if (tracked.MarketplaceOrderId.HasValue && RentalGuards.IsRentalPaid(tracked))
                 {

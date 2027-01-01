@@ -18,6 +18,10 @@ internal static class CheckoutProviderState
     public static bool WasReleased(CheckoutSession session) =>
         session.IsProcessed && session.FailureReason is Rejected or Expired or Failed;
 
+    /// <summary>Płatności rozliczone i niezwrócone. Porzucona sesja też jest zamknięta, ale nikt za nią nie zapłacił.</summary>
+    public static IQueryable<CheckoutSession> WherePaid(IQueryable<CheckoutSession> sessions) => sessions.Where(s =>
+        s.IsProcessed && s.RefundedAtUtc == null && s.FailureReason != Rejected && s.FailureReason != Expired && s.FailureReason != Failed);
+
     public static async Task<CheckoutLink> RecordAsync(
         IDbContextFactory<ApplicationDbContext> factory, Guid checkoutId, Stripe.Checkout.Session provider)
     {

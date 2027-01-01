@@ -50,7 +50,7 @@ public abstract class MarketplaceNavigation : ComponentBase, IAsyncDisposable
     {
         if (!firstRender || Disposed)
             return;
-        await Cart.EnsureLoadedAsync();
+        await Cart.SettlePaidAsync();
         await Goods.LoadAsync();
         if (Disposed)
             return;

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using SportRental.Admin.Services;
 using SportRental.Admin.Services.Contracts;
 using SportRental.Admin.Services.Guards;
+using SportRental.Admin.Services.Rentals;
 using SportRental.Admin.Services.Sales;
 using SportRental.Infrastructure.Data;
 using SportRental.Infrastructure.Domain;
@@ -27,6 +28,7 @@ public sealed class CheckoutFinalizationService
     private readonly ILogger<CheckoutFinalizationService> _logger;
     private readonly IGoogleCalendarService? _googleCalendar;
     private readonly SaleOrders? _sales;
+    private readonly BookingMail? _bookingMail;
 
     public CheckoutFinalizationService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -36,7 +38,8 @@ public sealed class CheckoutFinalizationService
         IOptions<StripeOptions> stripeOptions,
         ILogger<CheckoutFinalizationService> logger,
         IGoogleCalendarService? googleCalendar = null,
-        SaleOrders? sales = null)
+        SaleOrders? sales = null,
+        BookingMail? bookingMail = null)
     {
         _dbFactory = dbFactory;
         _contracts = contracts;
@@ -46,6 +49,7 @@ public sealed class CheckoutFinalizationService
         _logger = logger;
         _googleCalendar = googleCalendar;
         _sales = sales;
+        _bookingMail = bookingMail;
     }
 
     public async Task<SportRentalShared.FinalizeSessionResponse> FinalizeAsync(
@@ -139,13 +143,14 @@ public sealed class CheckoutFinalizationService
                                         await NeedsArtifactRetryAsync(persisted.RentalIds, ct);
             if (shouldEnsureArtifacts)
             {
+                // Rezerwacja już jest, więc klient, który zamknie kartę, nie może przerwać maili do siebie i do sklepu.
                 foreach (var rentalId in persisted.RentalIds)
-                    await EnsureRentalArtifactsAsync(rentalId, ct);
+                    await EnsureRentalArtifactsAsync(rentalId, CancellationToken.None);
             }
 
             // Zwrot za wyprzedany towar i potwierdzenie same pilnują, czy są już załatwione.
             if (_sales is not null)
-                await _sales.FollowUpAsync(persisted.PurchaseIds, ct);
+                await _sales.FollowUpAsync(persisted.PurchaseIds, CancellationToken.None);
 
             return new SportRentalShared.FinalizeSessionResponse(
                 true,
@@ -574,6 +579,7 @@ public sealed class CheckoutFinalizationService
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var rental = await db.Rentals.IgnoreQueryFilters()
             .Include(r => r.Items)
+            .Include(r => r.MarketplaceOrder)
             .FirstOrDefaultAsync(r => r.Id == rentalId, ct);
         if (rental is null)
             return;
@@ -670,6 +676,9 @@ public sealed class CheckoutFinalizationService
             _logger.LogWarning(ex, "Generowanie umowy/emaila nie powiodło się dla wynajmu {RentalId}", rental.Id);
         }
 
+        if (!isDemoTenant && _bookingMail is not null)
+            await _bookingMail.BookedAsync(rental.Id);
+
         if (!isDemoTenant && _googleCalendar is not null)
         {
             try
@@ -682,7 +691,7 @@ public sealed class CheckoutFinalizationService
             }
         }
 
-        if (isDemoTenant || companyInfo?.SmsConfirmationEnabled != true ||
+        if (isDemoTenant || companyInfo?.SmsConfirmationEnabled != true || rental.IsSmsConfirmationSent || rental.IsSmsConfirmed ||
             (string.IsNullOrWhiteSpace(customer.PhoneNumber) && string.IsNullOrWhiteSpace(customer.Email)))
         {
             return;
@@ -710,6 +719,23 @@ public sealed class CheckoutFinalizationService
         }
     }
 
+    /// <summary>Dosyła umowę i maile, gdy serwer zatrzymał się tuż po zapłacie albo poczta chwilowo nie działała.</summary>
+    internal async Task SendMissedAsync(DateTime now, CancellationToken ct)
+    {
+        List<Guid> waiting;
+        await using (var db = _dbFactory.CreateSystemDbContext())
+        {
+            var (from, to) = (now.AddHours(-6), now.AddMinutes(-5));
+            waiting = await db.Rentals.AsNoTracking()
+                .Where(r => r.Source == RentalSource.Online && r.Status != RentalStatus.Cancelled && r.CreatedAtUtc > from && r.CreatedAtUtc < to
+                    && (r.ShopNotifiedAtUtc == null || !r.IsEmailSent && r.Customer!.Email != null && r.Customer.Email != "")
+                    && !db.Tenants.Any(t => t.Id == r.TenantId && t.IsDemo))
+                .OrderBy(r => r.CreatedAtUtc).Select(r => r.Id).Take(20).ToListAsync(ct);
+        }
+        foreach (var rentalId in waiting)
+            await EnsureRentalArtifactsAsync(rentalId, ct);
+    }
+
     private async Task<bool> NeedsArtifactRetryAsync(
         IReadOnlyList<Guid> rentalIds,
         CancellationToken ct)
@@ -726,6 +752,7 @@ public sealed class CheckoutFinalizationService
                 r.CreatedAtUtc,
                 r.ContractUrl,
                 r.IsEmailSent,
+                ShopWaits = r.ShopNotifiedAtUtc == null && r.Status != RentalStatus.Cancelled,
                 CustomerHasEmail = db.Customers.IgnoreQueryFilters()
                     .Any(c => c.Id == r.CustomerId && c.Email != null && c.Email != string.Empty),
                 IsDemo = db.Tenants.IgnoreQueryFilters()
@@ -741,6 +768,7 @@ public sealed class CheckoutFinalizationService
 
         return rentals.Any(r =>
             string.IsNullOrWhiteSpace(r.ContractUrl) ||
+            (!r.IsDemo && r.ShopWaits) ||
             (!r.IsDemo && r.CustomerHasEmail && !r.IsEmailSent));
     }
 

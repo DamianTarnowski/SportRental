@@ -263,6 +263,18 @@ public class ApiService : IApiService
         }
     }
 
+    public async Task<bool> IsCheckoutPaidAsync(Guid cartReference)
+    {
+        try
+        {
+            return await _httpClient.GetFromJsonAsync<bool>($"{_baseUrl}/api/checkout/paid/{cartReference}");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or IOException)
+        {
+            return false;
+        }
+    }
+
     public async Task<RentalResponse> CreateRentalAsync(CreateRentalRequest request)
     {
         var response = await _httpClient.PostAsJsonAsync($"{_baseUrl}/api/rentals", request);

@@ -13,11 +13,14 @@ progress::-webkit-progress-bar { background: var(--surface-sunken); }
 progress::-webkit-progress-value { border-radius: 999px; background: #1f8a5b; }
 progress::-moz-progress-bar { border-radius: 999px; background: #1f8a5b; }
 .checks { padding: 0; margin-top: .6rem !important; list-style: none; }
-.checks li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .2rem .75rem; padding: .75rem 0; border-top: 1px solid var(--line); }
+.checks { container-type: inline-size; }
+.checks li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: start; gap: .2rem .75rem; padding: .75rem 0; border-top: 1px solid var(--line); }
 .checks li:first-child { border-top: 0; }
-.checks div { flex: 1 1 11rem; display: grid; gap: .15rem; }
+.checks div { display: grid; gap: .15rem; }
 .checks strong { color: var(--text-display); font-weight: 650; }
 .checks span { color: var(--text-secondary); font-size: .9rem; line-height: 1.45; }
+.checks .act { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1rem; }
+@container (max-width: 30rem) { .checks .act { grid-column: 2; } }
 .checks a { display: inline-flex; align-items: center; min-height: 32px; }
 .checks [data-done="true"] ::deep .mud-icon-root { color: var(--status-success-fg); }
 .checks [data-done="false"] ::deep .mud-icon-root { color: var(--text-secondary); }

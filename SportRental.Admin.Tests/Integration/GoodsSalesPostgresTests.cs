@@ -513,7 +513,7 @@ public sealed class GoodsSalesPostgresTests(PostgresFixture pg)
         _gateway.Answer = new RefundAnswer.Approved("re_wait");
         var jobLock = new Mock<IPostgresJobLock>();
         jobLock.Setup(l => l.TryAcquireAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(Mock.Of<IAsyncDisposable>());
-        await using var services = new ServiceCollection().AddSingleton(jobLock.Object).AddSingleton(orders)
+        await using var services = new ServiceCollection().AddSingleton(jobLock.Object).AddSingleton(orders).AddSingleton(Finalizer())
             .AddSingleton<IDbContextFactory<ApplicationDbContext>>(new Factory(pg)).BuildServiceProvider();
         using var upkeep = new SaleUpkeep(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<SaleUpkeep>.Instance);
         await upkeep.RunOnceAsync(DateTime.UtcNow, default);

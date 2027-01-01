@@ -10,6 +10,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <SearchHead />
     <base href="/" />
+    @* Bez tego przeglądarka poznaje czcionkę dopiero po wszystkich stylach i na telefonie nagłówek przerysowuje się sekundę później. *@
+    <link rel="preload" href="/fonts/Outfit-Variable.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
     <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["SportRental.styles.css"]" />

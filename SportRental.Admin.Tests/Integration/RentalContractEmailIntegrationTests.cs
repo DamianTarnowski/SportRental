@@ -344,8 +344,8 @@ public class RentalContractEmailIntegrationTests : IAsyncLifetime
                 It.IsAny<string>(), 
                 It.IsAny<string>(), 
                 It.IsAny<string>(), 
-                It.IsAny<string>()))
-            .Callback<string, string, string, string>((to, subject, body, attachment) =>
+                It.IsAny<string>(), It.IsAny<string?>()))
+            .Callback<string, string, string, string?, string?>((to, subject, body, attachment, _) =>
             {
                 emailSent = true;
                 sentTo = to;

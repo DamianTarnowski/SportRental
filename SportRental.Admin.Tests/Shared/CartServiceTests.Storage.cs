@@ -191,6 +191,27 @@ public partial class CartServiceTests
         item.ProductId.Should().Be(product.Id);
     }
 
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    public async Task ReopenedCart_DropsOnlyEquipmentThatWasAlreadyPaid(bool paid, int left)
+    {
+        var storage = CreateJsRuntimeMock();
+        var api = new Mock<IApiService>();
+        var (service, product, id) = await HeldLineAsync(storage, api);
+        var payment = Guid.NewGuid();
+        await service.UpdateHoldExpirationsAsync([id], DateTime.UtcNow.AddMinutes(25), payment);
+        await service.DisposeAsync();
+        api.Setup(a => a.IsCheckoutPaidAsync(payment)).ReturnsAsync(paid);
+
+        await using var reopened = await CreateServiceAsync(storage, api.Object);
+        await reopened.SettlePaidAsync();
+
+        reopened.GetCart().Items.Should().HaveCount(left);
+        api.Verify(a => a.DeleteHoldAsync(It.IsAny<Guid>(), It.IsAny<string?>()), Times.Never);
+        storage.ActiveTickets.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task PaidReceipt_WhenAnotherTabAddsEquipment_RemovesOnlyTheCompletedLinesOnTheNewSnapshot()
     {

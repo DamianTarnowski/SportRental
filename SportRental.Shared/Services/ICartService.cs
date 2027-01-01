@@ -25,6 +25,8 @@ public interface ICartService
         int? hoursRented);
     Task<CartUpdateResult> ClearCartAsync();
     Task<CartUpdateResult> CompleteCheckoutAsync(Guid cartReference);
+    /// <summary>Usuwa sprzęt, za który klient zapłacił, ale zamknął stronę potwierdzenia, zanim zdążyła opróżnić koszyk.</summary>
+    Task SettlePaidAsync() => Task.CompletedTask;
     Task<CartAvailability> CheckAvailabilityAsync();
     Task<bool> ValidateAvailabilityAsync();
     Task<string> GetHoldSessionIdAsync();

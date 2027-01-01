@@ -385,6 +385,7 @@ builder.Services.AddScoped<SportRental.Admin.Services.Employees.IEmployeeOffboar
 builder.Services.AddScoped<SportRental.Admin.Payments.CheckoutFinalizationService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Sales.SaleOrders>();
 builder.Services.AddScoped<SportRental.Admin.Services.Sales.SaleMail>();
+builder.Services.AddScoped<SportRental.Admin.Services.Rentals.BookingMail>();
 builder.Services.AddScoped<SportRental.Admin.Services.Sales.SaleProducts>();
 builder.Services.AddScoped<SportRental.Admin.Services.IBusinessHoursService, SportRental.Admin.Services.BusinessHoursService>();
 builder.Services.AddScoped<SportRental.Admin.Services.IPriceCalculator, SportRental.Admin.Services.PriceCalculator>();
@@ -418,6 +419,7 @@ builder.Services.AddScoped<SportRental.Admin.Services.Visibility.ShopVisibility>
 builder.Services.AddSingleton<SportRental.Admin.Services.Visibility.SearchVisits>();
 builder.Services.AddScoped<SportRental.Admin.Data.DemoTenantSeeder>();
 builder.Services.AddScoped<SportRental.Admin.Services.Dashboard.DashboardMetricsService>();
+builder.Services.AddScoped<SportRental.Admin.Services.Dashboard.ShopSetup>();
 builder.Services.AddScoped<SportRental.Admin.Services.Reports.TenantReportsService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Search.SearchService>();
 builder.Services.AddScoped<SportRental.Admin.Services.Ai.IProductAiAssistant, SportRental.Admin.Services.Ai.ProductAiAssistant>();

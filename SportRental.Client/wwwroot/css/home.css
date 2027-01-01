@@ -68,7 +68,7 @@
 .sr-home-intro h1 {
     font-size: clamp(2.65rem, 4.5vw, 4.2rem);
     font-weight: 750;
-    letter-spacing: -.042em;
+    letter-spacing: -.02em;
     line-height: 1.04;
 }
 .sr-home-intro h1 span { color: #ff9695; display: block; }
@@ -144,7 +144,7 @@
 
 .sr-disciplines, .sr-instructions { padding-block: clamp(2.5rem, 5vw, 4.75rem); }
 .sr-home-heading { justify-content: space-between; gap: .3rem 1rem; margin-bottom: 1.5rem; }
-.sr-home h2 { font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.18; letter-spacing: -.025em; font-weight: 700; }
+.sr-home h2 { font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.18; letter-spacing: -.01em; font-weight: 700; }
 .sr-home-heading a, .sr-instructions a { color: var(--home-link); }
 .sr-instructions a { text-decoration: underline; font-weight: 550; }
 .sr-category-list {
@@ -191,7 +191,7 @@
 .sr-instructions li::before {
     content: counter(booking-step, decimal-leading-zero);
     color: var(--home-link);
-    font-family: "IBM Plex Mono", monospace;
+    font-variant-numeric: tabular-nums;
     font-size: .95rem;
     font-weight: 650;
 }

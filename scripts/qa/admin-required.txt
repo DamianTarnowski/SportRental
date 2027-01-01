@@ -1,3 +1,17 @@
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.BookingMailFallsBackToTheOwnerAccount
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.CancellationReachesEveryoneWhoDidNotMakeIt(byStaff: False, returnInDays: 2, recipients: "sklep@example.test klient@example.test")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.CancellationReachesEveryoneWhoDidNotMakeIt(byStaff: True, returnInDays: -5, recipients: "")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.CancellationReachesEveryoneWhoDidNotMakeIt(byStaff: True, returnInDays: 2, recipients: "klient@example.test")
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.DemoShopAndCounterRentalsNeverGetABookingMail
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.DepositReturnedEarlierIsNotPromisedAgain
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.FailedBookingMailIsSentAgainNextTime
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.IssuedEquipmentAndHeldDepositsStopTheShopFromLosingTheBooking
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.MailsMissedByARestartAreSentInTheBackground
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.OwnerSeesTheMissingStepsAndCanHideThem
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.ResumedRefundKeepsWhoCancelledAndWhy
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.SetupListDisappearsWhenTheShopIsReady
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.SetupListShowsOnlyWhatIsMissingAndCanBeHidden
+SportRental.Admin.Tests › SportRental.Admin.Tests.Integration.ShopAlertsPostgresTests.ShopLearnsAboutAnOnlineBookingExactlyOnce
 SportRental.Admin.Tests › SportRental.Admin.Tests.Utilities.ValidationHelperTests.IsValidPrice_WithVariousInputs_ShouldReturnCorrectResult(price: -1, expected: False)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Auth.SafeReturnUrlTests.ResolveClient_RequiresClientPathBoundary(input: "/products", expected: "/products")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractTemplateTests.ResolveTermsContent_TermsOnlyTemplate_PreservesCustomizedTerms
@@ -698,6 +712,8 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Guards.RentalGuards
 SportRental.Admin.Tests › SportRental.Admin.Tests.RentalLogicTests.AvailabilityValidation_DetectsOverlaps
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.ConsoleSmsSenderEnhancedTests.SendThanksMessageAsync_WithCustomMessage_ShouldUseCustomMessage
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.SendRentalConfirmationEmailAsync_ShouldSendEmailWithPdfAttachment
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.ConfirmationMailTellsWhatIsAlreadyPaidAndWhereToReply(depositPaid: False, expected: "Depozyt zwrotny:", replyTo: null)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Contracts.ContractGeneratorIntegrationTests.ConfirmationMailTellsWhatIsAlreadyPaidAndWhereToReply(depositPaid: True, expected: "już zapłacony", replyTo: "sklep@example.test")
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.RentalReminderEncodingTests.FormatRemaining_WhenNonPositive_ReturnsLadaChwila(minutes: -1)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rental_SetStatus_ShouldAcceptAllValidStatuses(status: Confirmed)
 SportRental.Admin.Tests › SportRental.Admin.Tests.ApiTests.Products_Get_Pagination_Works
@@ -712,6 +728,8 @@ SportRental.Admin.Tests › SportRental.Admin.Tests.Data.Domain.RentalTests.Rent
 SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.ValidateAvailabilityAsync_ReturnsFalseWhenStockInsufficient
 SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.LegacyCart_UsesOneMetadataRequestAndChecksAllStockWithoutDownloadingProductDetails
 SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.OrderLimits_RefuseExcessProductsOrShopsBeforePlacingAnyNewHolds
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.ReopenedCart_DropsOnlyEquipmentThatWasAlreadyPaid(paid: False, left: 1)
+SportRental.Admin.Tests › SportRental.Admin.Tests.Shared.CartServiceTests.ReopenedCart_DropsOnlyEquipmentThatWasAlreadyPaid(paid: True, left: 0)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_Role_ShouldAcceptAllValidRoles(role: Kierownik)
 SportRental.Admin.Tests › SportRental.Admin.Tests.Domain.EmployeeTests.Employee_RequiredFields_ShouldNotBeNull
 SportRental.Admin.Tests › SportRental.Admin.Tests.Services.Email.SmtpEmailSenderTests.SendEmailAsync_WithInvalidEmailFormat_ShouldThrowArgumentException(invalidEmail: "invalid-email")

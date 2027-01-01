@@ -288,8 +288,8 @@ public class ContractGeneratorIntegrationTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<string>(),
-                It.IsAny<string>()))
-            .Callback<string, string, string, string?>((email, subject, html, attachment) =>
+                It.IsAny<string>(), It.IsAny<string?>()))
+            .Callback<string, string, string, string?, string?>((email, subject, html, attachment, _) =>
             {
                 capturedEmail = email;
                 capturedSubject = subject;
@@ -328,6 +328,33 @@ public class ContractGeneratorIntegrationTests
         _output.WriteLine($"   Załącznik: {Path.GetFileName(capturedAttachmentPath)}");
     }
 
+    [Theory]
+    [InlineData(true, "już zapłacony", "sklep@example.test")]
+    [InlineData(false, "Depozyt zwrotny:", null)]
+    public async Task ConfirmationMailTellsWhatIsAlreadyPaidAndWhereToReply(bool depositPaid, string expected, string? replyTo)
+    {
+        var tenantId = Guid.NewGuid();
+        var customer = CreateTestCustomer(tenantId);
+        var companyInfo = CreateTestCompanyInfo(tenantId);
+        companyInfo.Email = replyTo ?? "to nie jest adres";
+        var products = CreateTestProducts(tenantId);
+        var rental = CreateTestRental(tenantId, customer.Id);
+        rental.DepositAmount = 30m;
+        rental.DepositPaidAtUtc = depositPaid ? DateTime.UtcNow : null;
+        rental.MarketplaceOrder = new MarketplaceOrder { OrderNumber = "RS-20270102-ABCD1234" };
+        (string Html, string? ReplyTo) sent = default;
+        _emailSenderMock
+            .Setup(x => x.SendEmailWithAttachmentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Callback<string, string, string, string?, string?>((_, _, html, _, reply) => sent = (html, reply))
+            .Returns(Task.CompletedTask);
+
+        await _generator.SendRentalConfirmationEmailAsync(rental, CreateTestRentalItems(rental.Id, products), customer, products, companyInfo);
+
+        sent.Html.Should().Contain(expected).And.Contain("RS-20270102-ABCD1234");
+        sent.Html.Contains("Odpowiedz na tę wiadomość").Should().Be(replyTo is not null);
+        sent.ReplyTo.Should().Be(replyTo);
+    }
+
     [Fact]
     public async Task SendRentalConfirmationEmailAsync_CustomerWithoutEmail_ShouldNotThrow()
     {
@@ -351,7 +378,7 @@ public class ContractGeneratorIntegrationTests
             It.IsAny<string>(),
             It.IsAny<string>(),
             It.IsAny<string>(),
-            It.IsAny<string>()
+            It.IsAny<string>(), It.IsAny<string?>()
         ), Times.Never, "Email nie powinien być wysłany gdy brak adresu");
 
         _output.WriteLine("✅ Poprawnie obsłużono brak emaila klienta");
@@ -602,8 +629,8 @@ Dziękujemy za skorzystanie z naszych usług!
         string? sentToEmail = null;
         string? emailSubject = null;
         _emailSenderMock
-            .Setup(x => x.SendEmailWithAttachmentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-            .Callback<string, string, string, string?>((email, subject, _, _) =>
+            .Setup(x => x.SendEmailWithAttachmentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>()))
+            .Callback<string, string, string, string?, string?>((email, subject, _, _, _) =>
             {
                 sentToEmail = email;
                 emailSubject = subject;

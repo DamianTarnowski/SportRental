@@ -43,6 +43,8 @@ public interface IApiService
     Task<VoucherValidateResponse> ValidateVoucherAsync(VoucherValidateRequest request);
     Task<CheckoutStartResult> CreateCheckoutSessionAsync(CreateCheckoutSessionRequest request);
     Task<FinalizeSessionResponse?> FinalizeCheckoutSessionAsync(string sessionId);
+    /// <summary>False także wtedy, gdy nie udało się tego sprawdzić.</summary>
+    Task<bool> IsCheckoutPaidAsync(Guid cartReference);
 
     // Wynajmy
     Task<RentalResponse> CreateRentalAsync(CreateRentalRequest request);

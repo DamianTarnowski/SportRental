@@ -2304,6 +2304,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<int>("ReviewRequestCount")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("ShopNotifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Source")
                         .HasColumnType("integer");
 
@@ -3045,6 +3048,9 @@ namespace SportRental.Infrastructure.Migrations
                     b.Property<string>("SecondaryColorHex")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime?>("SetupHiddenAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("StripeConnectedAccountId")
                         .HasMaxLength(64)

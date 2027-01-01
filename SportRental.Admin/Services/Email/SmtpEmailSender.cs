@@ -9,6 +9,9 @@ namespace SportRental.Admin.Services.Email
 {
     public class SmtpEmailSender : IEmailSender
     {
+        // Domyślne dwie minuty zatrzymałyby stronę, na której ktoś właśnie anuluje rezerwację.
+        private const int TimeoutMs = 20_000;
+
         private readonly IConfiguration _configuration;
         private readonly ILogger<SmtpEmailSender> _logger;
 
@@ -26,6 +29,9 @@ namespace SportRental.Admin.Services.Email
 
         public Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath = null) =>
             SendEmailCoreAsync(email, subject, htmlMessage, attachmentPath, replyTo: null);
+
+        public Task SendEmailWithAttachmentAsync(string email, string subject, string htmlMessage, string? attachmentPath, string? replyTo) =>
+            SendEmailCoreAsync(email, subject, htmlMessage, attachmentPath, replyTo);
 
         private async Task SendEmailCoreAsync(
             string email,
@@ -90,7 +96,7 @@ namespace SportRental.Admin.Services.Email
 
                 message.Body = bodyBuilder.ToMessageBody();
 
-                using var client = new SmtpClient();
+                using var client = new SmtpClient { Timeout = TimeoutMs };
                 var secureOption = ResolveSecureSocketOptions(smtpSettings);
                 await client.ConnectAsync(smtpSettings.Host, smtpSettings.Port, secureOption);
 
@@ -142,7 +148,7 @@ namespace SportRental.Admin.Services.Email
 
                 message.Body = bodyBuilder.ToMessageBody();
 
-                using var client = new SmtpClient();
+                using var client = new SmtpClient { Timeout = TimeoutMs };
                 var secureOption = ResolveSecureSocketOptions(smtpSettings);
                 await client.ConnectAsync(smtpSettings.Host, smtpSettings.Port, secureOption);
 

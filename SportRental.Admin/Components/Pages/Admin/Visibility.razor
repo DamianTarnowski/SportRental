@@ -85,14 +85,16 @@
                                     <span>@check.Reason</span>
                                 }
                             </div>
-                            @if (!check.Done && check.Key == "texts" && _report.Shop.Gear.Count > 0 && Texts.IsAvailable && !_report.IsDemo)
-                            {
-                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.AutoAwesome"
-                                           OnClick="WriteTextsAsync" data-testid="gear-texts">Napisz z AI</MudButton>
-                            }
                             @if (!check.Done)
                             {
-                                <a href="@check.Link">@check.Action</a>
+                                <span class="act">
+                                    @if (check.Key == "texts" && _report.Shop.Gear.Count > 0 && Texts.IsAvailable && !_report.IsDemo)
+                                    {
+                                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.AutoAwesome"
+                                                   OnClick="WriteTextsAsync" data-testid="gear-texts">Napisz z AI</MudButton>
+                                    }
+                                    <a href="@check.Link">@check.Action</a>
+                                </span>
                             }
                         </li>
                     }

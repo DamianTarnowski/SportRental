@@ -20,6 +20,15 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Strona „Zamówienia” prowadzi przez przygotowanie, nadanie paczki, wydanie, fakturę i zwrot pieniędzy. Klient dostaje mail o każdym etapie. Sprzedaż przy ladzie działa w panelu i w szczegółach wynajmu.
 - Towary są na umowie i w raportach, a faktura za nie jest osobnym dokumentem, także w KSeF. Regulamin ma nową część o zakupach i 14 dniach na zwrot.
 
+### Rezerwacje i początek pracy
+
+- Wypożyczalnia dostaje mail o nowej rezerwacji z internetu i o tym, że klient ją anulował. Odpowiedź na mail trafia prosto do klienta. Sklep demonstracyjny nadal niczego nie wysyła.
+- Obsługa może anulować rezerwację w szczegółach wynajmu i podać powód. Klient dostaje o tym mail, a depozyt wpłacony przez internet wraca automatycznie.
+- Mail z potwierdzeniem wynajmu mówi, co jest już zapłacone i ile zostało do zapłaty. Ma numer zamówienia, godzinę odbioru i pełny adres, a odpowiedź trafia do wypożyczalni.
+- Gdy serwer zatrzyma się tuż po zapłacie albo poczta chwilowo nie działa, umowa i maile o rezerwacji wychodzą same przy następnym sprawdzeniu.
+- Rezerwacji z wpłaconym depozytem nie da się usunąć bez oddania pieniędzy. Panel prosi, żeby najpierw ją anulować.
+- Karta „Przygotuj wypożyczalnię” na pulpicie pokazuje właścicielowi, czego brakuje, żeby zacząć przyjmować rezerwacje. Można ją ukryć.
+
 ### Widoczność w Google i asystentach AI
 
 - Każda wypożyczalnia ma swoją stronę z cennikiem, towarami, godzinami, opiniami i dojazdem, np. `/wypozyczalnie/nazwa-miasto-klucz`. Lista jest pod `/wypozyczalnie`, a każdy towar ma własny adres. Strony działają też bez JavaScriptu, więc czytają je wyszukiwarki i asystenci AI.
@@ -37,6 +46,8 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 
 ### Poprawki
 
+- Opłacony sprzęt znika z koszyka także wtedy, gdy klient zamknie stronę tuż po zapłacie.
+- Strony wczytują się szybciej, bo czcionki i zdjęcie na stronie głównej są lżejsze.
 - Karta sprzętu i „Do koszyka” zaczynają od najbliższego terminu, w którym sklep naprawdę wyda i przyjmie sprzęt. Wcześniej przy zamkniętej niedzieli klient od razu widział „Niedostępny”.
 - Kasa i „Moje wynajmy” pokazują tę samą nazwę wypożyczalni co katalog.
 - Da się zapisać godziny otwarcia. Wcześniej zapis kończył się błędem. Godziny 8–20, których nikt nie ustawił, nie są już podawane klientom jako prawdziwe.

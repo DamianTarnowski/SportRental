@@ -525,6 +525,14 @@ namespace SportRental.Admin.Api
                     : Results.Json(result, statusCode: StatusCodes.Status409Conflict);
             });
 
+            // Koszyk pyta o swoją płatność, gdy klient zamknął stronę potwierdzenia, zanim ten zdążył się opróżnić.
+            checkout.MapGet("/paid/{reference:guid}", [AllowAnonymous] async (
+                Guid reference, IDbContextFactory<ApplicationDbContext> dbFactory, CancellationToken ct) =>
+            {
+                await using var db = await dbFactory.CreateDbContextAsync(ct);
+                return await SportRental.Admin.Payments.CheckoutProviderState.WherePaid(db.CheckoutSessions).AnyAsync(s => s.Id == reference, ct);
+            });
+
             // POST /api/payments/webhook — primary source of truth. Stripe wysyła event po
             // pomyślnej płatności (checkout.session.completed / checkout.session.async_payment_succeeded).
             // Weryfikujemy podpis HMAC-SHA256 przez Stripe.EventUtility.ValidateSignature, a sam payload

@@ -124,10 +124,10 @@ public sealed class MarketplaceNavigationTests : AsyncBunitContext
     public async Task ClosingBeforeCartHydrates_DoesNotInitializeEitherHeaderAfterDisposal()
     {
         var loading = new TaskCompletionSource();
-        _cart.Setup(c => c.EnsureLoadedAsync()).Returns(loading.Task);
+        _cart.Setup(c => c.SettlePaidAsync()).Returns(loading.Task);
         var shell = Render<ClientShellNavigation>();
         Render<HomeNavigation>();
-        _cart.Verify(c => c.EnsureLoadedAsync(), Times.Exactly(2));
+        _cart.Verify(c => c.SettlePaidAsync(), Times.Exactly(2));
 
         await DisposeComponentsAsync();
         await shell.InvokeAsync(() => loading.SetResult());

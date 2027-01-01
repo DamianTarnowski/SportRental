@@ -56,7 +56,7 @@
     font-size: clamp(1.5rem, 3cqi, 2.125rem);
     line-height: 1.12;
     font-weight: 700;
-    letter-spacing: -.025em;
+    letter-spacing: -.01em;
 }
 .map-page .map-catalog {
     color: #fff;

@@ -76,6 +76,9 @@ namespace SportRental.Infrastructure.Domain
         public bool IsSmsConfirmationSent { get; set; } = false;  // Czy wysłano SMS z prośbą o potwierdzenie
         public bool IsSmsConfirmed { get; set; } = false;          // Czy klient potwierdził SMS-em
         public bool IsEmailSent { get; set; } = false;
+        /// <summary>Kiedy sklep dostał mail o tej rezerwacji. Null oznacza, że jeszcze go nie wysłaliśmy.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public DateTime? ShopNotifiedAtUtc { get; set; }
         public bool IsReminderSmsSent { get; set; } = false;
         public DateTime? ReminderSmsSentAtUtc { get; set; }
         public bool IsReminderEmailSent { get; set; } = false;

@@ -95,7 +95,7 @@
     font-weight: 700;
     color: var(--auth-text);
     margin: 0 0 0.375rem 0;
-    letter-spacing: -0.02em;
+    letter-spacing: -.01em;
 }
 
 .auth-title:focus,

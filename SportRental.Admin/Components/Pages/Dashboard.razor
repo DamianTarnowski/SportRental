@@ -53,6 +53,9 @@
         var metrics = state.Metrics;
         var week = state.Activity.Week;
         var peak = Math.Max(1, week.Max(d => d.Count));
+        <AuthorizeView Roles="Owner,SuperAdmin">
+            <SportRental.Admin.Components.Shared.SetupSteps TenantId="state.TenantId" List="state.Setup" />
+        </AuthorizeView>
         <nav class="kpi-grid" aria-label="Stan wypożyczalni">
             <a href="/admin/rentals?view=active" class="rs-kpi-card">
                 <span class="rs-kpi-icon active"><MudIcon Icon="@Icons.Material.Filled.PlayCircle" /></span>

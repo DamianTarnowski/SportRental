@@ -773,6 +773,19 @@ public sealed class BlazorWebAppUnifiedHostingTests(PostgresFixture pg)
         await using var db = pg.CreateDbContext().EnableSystemCrossTenantAccess();
         (await db.CheckoutSessions.CountAsync()).Should().Be(0);
         (await db.ReservationHolds.SingleAsync(h => h.Id == holdId)).CheckoutSessionId.Should().BeNull();
+
+        // Koszyk pyta o płatność bez logowania, bo klient mógł zamknąć stronę potwierdzenia. Zwrócona, porzucona ani odrzucona płatność nie opróżnia koszyka.
+        CheckoutSession Session(bool processed, DateTime? refunded = null, string? failure = null) => new()
+        {
+            Id = Guid.NewGuid(), IdempotencyKey = Guid.NewGuid().ToString("N"), PayloadJson = "{}", CreatedAtUtc = DateTime.UtcNow,
+            ExpiresAtUtc = DateTime.UtcNow.AddMinutes(30), IsProcessed = processed, RefundedAtUtc = refunded, FailureReason = failure
+        };
+        var paid = new[] { Session(true), Session(true, failure: "Chwilowy błąd zapisu, poprawiony przy drugiej próbie") };
+        CheckoutSession[] unpaid = [Session(false), Session(true, DateTime.UtcNow), Session(true, failure: CheckoutProviderState.Expired), Session(true, failure: CheckoutProviderState.Failed)];
+        db.CheckoutSessions.AddRange([.. paid, .. unpaid]);
+        await db.SaveChangesAsync();
+        foreach (var (reference, expected) in paid.Select(s => (s.Id, true)).Concat(unpaid.Select(s => (s.Id, false))).Append((Guid.NewGuid(), false)))
+            (await client.GetFromJsonAsync<bool>($"/api/checkout/paid/{reference}")).Should().Be(expected);
     }
 
     [Fact]
