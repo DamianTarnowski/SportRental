@@ -163,7 +163,7 @@
                                 <ul class="booking-items">
                                     @foreach (var item in rental.Items.Take(3))
                                     {
-                                        <li><span>@item.ProductName × @item.Quantity</span><strong>@item.TotalPrice.Pln()</strong></li>
+                                        <li><span>@item.ProductName&nbsp;×&nbsp;@item.Quantity</span><strong>@item.TotalPrice.Pln()</strong></li>
                                     }
                                 </ul>
                                 @if (rental.Items.Count > 3)

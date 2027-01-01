@@ -645,7 +645,7 @@ else
         <div class="history-equipment">
             @foreach (var item in rental.Items)
             {
-                <span>@(item.Product?.Name ?? "Sprzęt") × @item.Quantity</span>
+                <span>@(item.Product?.Name ?? "Sprzęt")&nbsp;×&nbsp;@item.Quantity</span>
             }
         </div>
         @if (!string.IsNullOrWhiteSpace(rental.IssueNotes))

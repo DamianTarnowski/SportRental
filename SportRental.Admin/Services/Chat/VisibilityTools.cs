@@ -37,7 +37,7 @@ public sealed class VisibilityTools(ShopVisibility visibility, SearchVisits visi
             {
                 "Wizytówka Google (business.google.com) z linkiem do shopPage, tym samym adresem, telefonem i godzinami.",
                 "Prośby o opinie w Google od prawdziwych klientów.",
-                "Reklama w ChatGPT (Polska jest na liście krajów) i Google Ads. Budżet i konto są po stronie właściciela."
+                "Reklama w ChatGPT (Polska jest na liście krajów, najniższy budżet 65 zł dziennie, stan na styczeń 2027) i Google Ads (bez najniższego budżetu). Konto i koszt są po stronie właściciela. Najpierw wizytówka, zdjęcia i opisy, bo są bezpłatne."
             },
             handledByRentSpot = "Mapa strony, dane schema.org, robots.txt z dostępem dla OAI-SearchBot i serwer MCP dla asystentów. Właściciel nie musi tego ustawiać ani zakładać podstron."
         }, Json);

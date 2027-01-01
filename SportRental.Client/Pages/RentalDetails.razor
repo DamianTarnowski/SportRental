@@ -105,7 +105,7 @@
                         {
                             <li>
                                 <div>
-                                    <strong>@item.ProductName × @item.Quantity</strong>
+                                    <strong>@item.ProductName&nbsp;×&nbsp;@item.Quantity</strong>
                                     <span>
                                         @(daily ? "Cena za dzień" : "Cena za godzinę")
                                         @(daily ? item.DailyPrice.Pln() : item.HourlyPrice?.Pln() ?? "Brak stawki")

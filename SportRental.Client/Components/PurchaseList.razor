@@ -67,7 +67,7 @@
         <ul>
             @foreach (var line in order.Lines)
             {
-                <li><span>@line.Name × @line.Quantity</span><span>@line.Subtotal.Pln()</span></li>
+                <li><span>@line.Name&nbsp;×&nbsp;@line.Quantity</span><span>@line.Subtotal.Pln()</span></li>
             }
             @if (order.ShippingAmount > 0m)
             {

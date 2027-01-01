@@ -36,7 +36,7 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
             text.Should().Contain("Wynajem godzinowy");
             text.Should().Contain("4 godziny");
             text.Should().Contain("Depozyt opłacony");
-            text.Should().Contain("Narty PRO × 2");
+            text.Should().Contain("Narty PRO\u00A0×\u00A02");
             text.Should().Contain("Opłacono za wynajem:");
             text.Should().Contain("Depozyt pobrany:");
             text.Should().Contain("125");
@@ -63,7 +63,7 @@ public sealed class MyRentalsFlowTests : AsyncBunitContext
             text.Should().Contain("Wynajem godzinowy");
             text.Should().Contain("4 godziny");
             text.Should().Contain("Depozyt opłacony");
-            text.Should().Contain("Narty PRO × 2");
+            text.Should().Contain("Narty PRO\u00A0×\u00A02");
             text.Should().Contain("Opłacono za wynajem:");
             text.Should().Contain("Depozyt pobrany:");
             text.Should().Contain("Do zapłaty za wynajem:");

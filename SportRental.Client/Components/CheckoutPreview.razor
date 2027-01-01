@@ -31,7 +31,7 @@
                     {
                         var price = Quote.Items.FirstOrDefault(line => line.ProductId == item.ProductId);
                         <li @key="item.ProductId">
-                            <span>@item.ProductName × @item.Quantity</span>
+                            <span>@item.ProductName&nbsp;×&nbsp;@item.Quantity</span>
                             <strong>@(price is null ? "Wycena niedostępna" : price.Subtotal.Pln())</strong>
                         </li>
                     }

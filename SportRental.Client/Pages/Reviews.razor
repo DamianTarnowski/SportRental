@@ -31,31 +31,31 @@
     }
     else
     {
-        <MudPaper Class="pa-4 mb-4 rounded-xl" Elevation="0" Outlined="true">
-            <MudStack Row="true" Spacing="4" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
-                <MudStack Spacing="0" AlignItems="AlignItems.Center">
-                    <MudText Typo="Typo.h3" Color="Color.Primary" Class="fw-bold">
-                        @_summary.AverageOverall.ToString("0.0")
-                    </MudText>
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">
-                        @_summary.Count @Plural(_summary.Count, "opinia", "opinie", "opinii")
-                    </MudText>
-                </MudStack>
-                <MudDivider Vertical="true" FlexItem="true" />
-                <MudStack Spacing="1" Style="flex: 1;">
-                    <ScoreBar Label="Jakość" Value="_summary.AverageQuality" />
-                    <ScoreBar Label="Cena" Value="_summary.AveragePrice" />
-                    <ScoreBar Label="Obsługa" Value="_summary.AverageService" />
-                </MudStack>
-            </MudStack>
-        </MudPaper>
-
         @if (_reviews.Count == 0)
         {
-            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Brak opinii. Bądź pierwszy!</MudAlert>
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Nie ma jeszcze opinii. Pierwszą możesz wystawić po zwrocie sprzętu, na stronie „Moje wynajmy”.</MudAlert>
         }
         else
         {
+            <MudPaper Class="pa-4 mb-4 rounded-xl" Elevation="0" Outlined="true">
+                <MudStack Row="true" Spacing="4" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+                    <MudStack Spacing="0" AlignItems="AlignItems.Center">
+                        <MudText Typo="Typo.h3" Color="Color.Primary" Class="fw-bold">
+                            @_summary.AverageOverall.ToString("0.0")
+                        </MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @_summary.Count @Plural(_summary.Count, "opinia", "opinie", "opinii")
+                        </MudText>
+                    </MudStack>
+                    <MudDivider Vertical="true" FlexItem="true" />
+                    <MudStack Spacing="1" Style="flex: 1;">
+                        <ScoreBar Label="Jakość" Value="_summary.AverageQuality" />
+                        <ScoreBar Label="Cena" Value="_summary.AveragePrice" />
+                        <ScoreBar Label="Obsługa" Value="_summary.AverageService" />
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+
             <MudStack Spacing="3">
                 @foreach (var r in _reviews)
                 {

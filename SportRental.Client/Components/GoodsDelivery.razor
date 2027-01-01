@@ -12,7 +12,7 @@
                     @foreach (var line in shop.Lines)
                     {
                         <li>
-                            <span>@line.Product.Name × @line.Quantity</span><span>@line.Total.Pln()</span>
+                            <span>@line.Product.Name&nbsp;×&nbsp;@line.Quantity</span><span>@line.Total.Pln()</span>
                             @if (line.Problem is not null)
                             {
                                 <em role="alert">@line.Problem <a href="cart">Popraw w koszyku</a></em>

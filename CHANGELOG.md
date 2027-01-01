@@ -61,6 +61,8 @@ Klienci API muszą wysyłać [`expectedPrice`](doc/API_DOCUMENTATION.md#zmiana-k
 - Koszt rozmowy głosowej wlicza się do limitu wypożyczalni. Po jego wyczerpaniu rozmowa się kończy, a asystent podaje powód. Wcześniej limit jej nie obejmował.
 - Na pytanie „czy jutro od 9 do 13 mam wolne narty?” asystent podaje sztuki wolne przez cały ten czas i cenę. Wcześniej znał tylko stan z tej chwili.
 - Zapytany o Google, ChatGPT lub reklamę asystent sprawdza stronę tego sklepu: mówi, czy jest widoczna, czego brakuje, skąd przychodzą klienci i gdzie to zmienić.
+- Strona z opiniami nie pokazuje oceny „0,0”, dopóki nikt nie wystawił opinii.
+- Gdy konfiguracja KSeF się nie zapisze, właściciel widzi zrozumiały komunikat zamiast technicznego błędu.
 - Okno asystenta mieści się pod górnym paskiem także na telefonie i niskim ekranie.
 - W „Ustawieniach asystenta” właściciel widzi, na co poszły środki (np. „Rozmowa na czacie”), zamiast technicznych nazw modeli.
 - W rozmowie głosowej widać, co powiedziały obie strony, i można zatwierdzić zmianę słowami. Wcześniej w oknie czatu nie pojawiał się żaden tekst.
